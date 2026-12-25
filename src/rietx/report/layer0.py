@@ -63,6 +63,33 @@ def _segment_regions(tt: np.ndarray, positions: np.ndarray, gap_deg: float) -> l
     return regions
 
 
+def _bank_regions(x: np.ndarray, channel: np.ndarray, at: np.ndarray,
+                  fwhm: np.ndarray) -> list[tuple[float, float]]:
+    """A bank's cluster regions, in µs, around the positions ``at``.
+
+    Each position covers half of :data:`TOF_REGION_GAP_CHANNELS` each side, or
+    :data:`TOF_REGION_REACH_FWHM` times its ``fwhm`` (µs) where that reaches
+    further, and positions whose covers meet share a region.  Where no width
+    reaches past the channels this is :func:`_segment_regions` at that gap.
+    """
+    if len(at) == 0:
+        return []
+    half = TOF_REGION_GAP_CHANNELS / 2
+    here = np.interp(at, x, channel)
+    lo, hi = (reach(here + sign * half, np.interp(
+        at + sign * TOF_REGION_REACH_FWHM * fwhm, x, channel))
+        for sign, reach in ((-1.0, np.minimum), (1.0, np.maximum)))
+    order = np.argsort(lo, kind="stable")
+    ends = [[lo[order[0]], hi[order[0]]]]
+    for a, b in zip(lo[order[1:]], hi[order[1:]], strict=True):
+        if a <= ends[-1][1]:
+            ends[-1][1] = max(ends[-1][1], b)
+        else:
+            ends.append([a, b])
+    return [(float(np.interp(a, channel, x)), float(np.interp(b, channel, x)))
+            for a, b in ends]
+
+
 def _channel_numbers(x: np.ndarray) -> np.ndarray:
     """Channel number of each point of a bank's ``x``, counting the channels
     an excluded range leaves out of it (#1978).
@@ -337,9 +364,9 @@ def background_clause(bg: BackgroundEvidence) -> str | None:
     (WP-2005) were verdicts on thresholds set on one LaB6 fixture each, and
     both are numbers on :class:`~rietx.report.schemas.BackgroundEvidence`.
 
-    A bank (#1978) keeps its line for the misfit.  Its regions are cut by :data:`TOF_REGION_GAP_CHANNELS` with no floor in
-    µs, so on a fine grid the flanks of a lone line lie outside its region,
-    and the line names them beside the background.
+    A bank (#1978) keeps its line for the misfit.  A strong line's exponential
+    or Lorentzian tail runs past its region (:data:`TOF_REGION_REACH_FWHM`), so
+    the line names the tails beside the background.
     """
     if not too_stiff(bg):
         return None
@@ -347,9 +374,10 @@ def background_clause(bg: BackgroundEvidence) -> str | None:
             f"(χ²_red={bg.off_region_chi2_reduced:.1f} over "
             f"{bg.off_region_points} channels, Durbin-Watson "
             f"d={bg.off_region_durbin_watson:.2f} where 2 is uncorrelated).\n"
-            f"On a bank a region reaches {TOF_REGION_GAP_CHANNELS / 2:.0f} "
-            f"channels past a line, so this can be the flanks of wider "
-            f"lines, a misfit background, or both.")
+            f"On a bank a region reaches {TOF_REGION_REACH_FWHM:.0f} line "
+            f"widths past a line, or {TOF_REGION_GAP_CHANNELS / 2:.0f} channels "
+            f"where that is further, so this can be the tails of strong lines, "
+            f"a misfit background, or both.")
 
 
 #: How near a predicted position an observed peak must be to count as *on* it,
@@ -368,11 +396,17 @@ LAYER0_PEAK_SIGMA = 5.0
 
 #: How a time-of-flight bank's misfit regions are cut (#1978): lines and
 #: residual peaks at most this many channels apart share a region, and a
-#: region reaches half of it past its outer ones.  The channel half of the
-#: scan's ``max(20 * median_step, 0.15)``, inherited and not chosen for a
-#: bank.  No other value has been tried on one.  On a finely binned bank a
-#: lone line's region cuts off the line's flanks.
+#: region reaches at least half of it past its outer ones.  The channel half of
+#: the scan's ``max(20 * median_step, 0.15)``, inherited and not chosen for a
+#: bank.
 TOF_REGION_GAP_CHANNELS = 20.0
+
+#: How far a bank's region reaches each side of a line at least, in the line's
+#: drawn FWHM, so that a finely binned line's flanks lie in its region.  A
+#: residual peak takes the width of the line nearest it.  Two whose reaches
+#: meet share a region.  *(Chosen: WP-2328, 2026-12-23 — ruled by Mike on
+#: PR #2253)*
+TOF_REGION_REACH_FWHM = 2.0
 
 
 #: What a bank's report says when it was built from the result alone (#1978).
@@ -684,8 +718,9 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     * a residual peak's distance is counted from the top of a reflection's drawn profile
       (:func:`_drawn_lines`);
     * regions are segmented :data:`TOF_REGION_GAP_CHANNELS` apart, the scan
-      rule's channel half, counted on the bank's own grid; its 0.15° floor has
-      no bank reading and is not carried.
+      rule's channel half, counted on the bank's own grid.  In place of its
+      0.15° floor a region reaches :data:`TOF_REGION_REACH_FWHM` drawn widths
+      past a line.
 
     The cumulative-χ² breakpoints stay empty: their field holds degrees.
     """
@@ -710,7 +745,12 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     # the drawn apexes, as for the residual peaks, not the flight times: a region
     # built on those could end short of the top of its own line
     all_pos = np.concatenate([apex, x[over]])
-    all_pos = all_pos[(all_pos >= x[0]) & (all_pos <= x[-1])]
+    wide = np.zeros(len(all_pos))
+    if len(apex):
+        order = np.argsort(apex, kind="stable")
+        wide = drawn[2][order][_nearest(apex[order], all_pos)]
+    inside = (all_pos >= x[0]) & (all_pos <= x[-1])
+    all_pos, wide = all_pos[inside], wide[inside]
     # the scan's rule is max(20 * median_step, 0.15°); its channel half is
     # read here on the bank's own grid, whose step grows with the flight time
     # (spaced in Δt/t), so the gap is counted in channels where they are
@@ -720,12 +760,9 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     after = np.clip(np.searchsorted(x, all_pos), 1, max(len(x) - 1, 1))
     if len(x) > 1:
         fitted = np.diff(channel)[after - 1] == 1.0
-        all_pos = all_pos[fitted | np.isin(all_pos, x)]
-    bounds_ch = _segment_regions(channel, np.interp(all_pos, x, channel),
-                                 gap_deg=TOF_REGION_GAP_CHANNELS)
-    regions_bounds = [(float(np.interp(lo, channel, x)),
-                       float(np.interp(hi, channel, x)))
-                      for lo, hi in bounds_ch]
+        kept_pos = fitted | np.isin(all_pos, x)
+        all_pos, wide = all_pos[kept_pos], wide[kept_pos]
+    regions_bounds = _bank_regions(x, channel, all_pos, wide)
     total_wd2 = float(wd2.sum())
     regions: list[TOFRegion] = []
     for lo, hi in regions_bounds:

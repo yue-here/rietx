@@ -1731,6 +1731,25 @@ def test_a_fits_own_scale_covariance_gives_its_esds_through_refinement_qpa(kerne
     assert ref.qpa(data).scale_cov is None
 
 
+def test_refinement_qpa_reads_the_last_fits_range():
+    """A phase with no line in the fitted range had no fraction in the fit, and
+    ``qpa(data)`` gave it one from its untouched scale (WP-2328)."""
+    from rietx import RefinementPlan, Stage
+
+    data, s, ins = _i1213_case("real weak")
+    ref = Refinement(s, ins)
+    # LaB6's (100) at 21.4° is in this range and no line of CaF2 is
+    fitted = ref.fit(data, two_theta_limits=(20.5, 22.5), telemetry=False,
+                     plan=RefinementPlan(stages=[Stage("s", ["phases.*.scale"])]))
+    assert fitted.qpa.unmeasured_phases == ["CaF2"]
+    q = ref.qpa(data)
+    assert q.unmeasured_phases == ["CaF2"]
+    assert [p.weight_fraction for p in q.phases] == [
+        p.weight_fraction for p in fitted.qpa.phases]
+    whole = (data.two_theta[0], data.two_theta[-1])
+    assert ref.qpa(data, two_theta_limits=whole).unmeasured_phases == []
+
+
 def test_refinement_qpa_raises_naming_the_case_when_there_is_no_fraction():
     """Design Rule 4: a verb raises on failure, and the message names which
     case holds, where the fit path reports the same cases as fields."""

@@ -556,6 +556,14 @@ sides, as a scan's does.  A report built from the result alone lists the peaks
 too, with ``reflection_tof`` and the offset ``None``.  No release wrote the old
 key, so a report a development build stored with it is refused.
 
+Also in 1.37 (WP-2328, Mike's ruling on PR #2253, 2026-12-23): a time-of-flight
+bank's misfit region reaches at least ``TOF_REGION_REACH_FWHM`` (2) drawn FWHM
+each side of every line and residual peak in it, and two whose reaches meet
+share a region.  On a finely binned bank there are fewer and wider
+``FitReport.tof_regions``, and the off-region numbers of
+``BackgroundEvidence`` no longer hold a line's flanks.  Nothing moved on a
+scan.
+
 Also in 1.37 (WP-2004): ``Region.local_rwp`` and ``TOFRegion.local_rwp`` are
 ``None`` where every count in the region is zero.  They read 0.0, a perfect
 fit.  An older build refuses a report holding the ``None``.

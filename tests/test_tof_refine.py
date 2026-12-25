@@ -1191,21 +1191,75 @@ def test_a_banks_regions_are_cut_by_the_named_channel_gap(tof_fit):
         np.testing.assert_allclose(got, [(x[a], x[b]) for a, b in want])
 
 
-def test_a_banks_report_does_not_call_a_lines_flanks_background(
-        bank_missing_a_phase):
-    """A bank's regions are 20 channels wide with no floor in µs, narrower than
-    a line on this grid, so the flanks of the left-out NaCl lines lie outside
-    them.  The summary called that misfit "between the peak regions" that "no
-    region entry covers", which sends a reader to the background.  It names
-    both readings now, and the evidence keeps its numbers."""
-    ref, _result, _t, _w = bank_missing_a_phase
-    report = ref.report()
+def test_a_banks_region_reaches_two_widths_each_side_of_a_line(tof_fit):
+    """Ruled by Mike on PR #2253 (2026-12-23): a region covers at least
+    ``TOF_REGION_REACH_FWHM`` drawn widths each side of its lines, and the
+    channel count where that is further.  Two whose reaches meet are one."""
+    from rietx.report.layer0 import (
+        TOF_REGION_GAP_CHANNELS,
+        TOF_REGION_REACH_FWHM,
+        _layer0_tof,
+    )
+
+    _ref, result = tof_fit
+    x = np.asarray(result.x())
+    step, t = x[1] - x[0], x[500]
+    half = TOF_REGION_GAP_CHANNELS / 2 * step
+
+    def regions(at, fwhm):
+        report = _layer0_tof(result, _DrawnComb(at, fwhm), {}, top_n=15,
+                             min_peak_sigma=1e9)
+        return sorted((r.tof_lo, r.tof_hi) for r in report.tof_regions)
+
+    narrow, wide = 0.4 * half, 3.0 * half
+    np.testing.assert_allclose(regions([t], narrow), [(t - half, t + half)])
+    reach = TOF_REGION_REACH_FWHM * wide
+    np.testing.assert_allclose(regions([t], wide), [(t - reach, t + reach)])
+    # further apart than the channel count joins, and one region or two by width
+    apart = 1.9 * reach
+    assert apart > 2 * half
+    np.testing.assert_allclose(regions([t, t + apart], wide),
+                               [(t - reach, t + apart + reach)])
+    assert len(regions([t, t + apart], narrow)) == 2
+    assert len(regions([t, t + 2.1 * reach], wide)) == 2
+    # and a region stops at the pattern's ends
+    first = regions([x[3]], wide)
+    np.testing.assert_allclose(first, [(x[0], x[3] + reach)])
+
+
+def test_a_foreign_lines_flanks_lie_in_its_region(bank_missing_a_phase):
+    """On this grid 20 channels are narrower than a line, so the flanks of the
+    left-out NaCl lines lay outside every region (χ²_red 12 there) and the
+    summary said so.  A residual peak now takes the width of the line nearest
+    it."""
+    ref, _result, t_strongest, fwhm = bank_missing_a_phase
+    report = ref.report(top_n=999)
+    assert report.background.off_region_chi2_reduced < 1.5
+    assert "Outside the regions" not in report.summary
+    held = [r for r in report.tof_regions if r.tof_lo <= t_strongest <= r.tof_hi]
+    assert len(held) == 1 and held[0].chi2_share > 0.1
+    # the nearest line is another d-spacing's, so its width is near, not equal
+    assert held[0].tof_lo < t_strongest - 1.5 * fwhm
+    assert held[0].tof_hi > t_strongest + 1.5 * fwhm
+
+
+def test_a_banks_misfit_outside_its_regions_names_the_tails_too(tof_fit):
+    """What lies outside a bank's regions can be a strong line's tail, so the
+    summary names that beside the background and keeps the numbers."""
+    from rietx.report.layer0 import build_layer0
+
+    ref, result = tof_fit
+    x = result.x()
+    waved = result.model_copy(update={
+        "y_obs": (np.asarray(result.y_obs)
+                  + 2.0 * result.sig() * np.sin((x - x[0]) / 2000.0)).tolist()})
+    report = build_layer0(waved, model=ref._model, values=ref._answer["values"])
     assert report.background.off_region_chi2_reduced > 1.5
     assert "Between the peak regions" not in report.summary
     assert "Outside the regions the residual is systematic" in report.summary
-    assert "the flanks of wider lines, a misfit background, or both" in report.summary
-    # positive arm: the misfit is there, and named by the regions
-    assert report.tof_regions[0].chi2_share > 0.1
+    assert ("a region reaches 2 line widths past a line, or 10 channels where "
+            "that is further, so this can be the tails of strong lines, a misfit "
+            "background, or both") in report.summary
 
 
 def test_a_bank_report_built_from_the_result_alone_lists_its_peaks(
@@ -2633,6 +2687,37 @@ def test_the_recipe_fit_profile_refuses_a_bank_by_name(tof_fit, tmp_path):
     assert not (tmp_path / "tables").exists()
 
 
+def _two_si_phases(s0: float, s1: float) -> Structure:
+    """Two silicons of different cells, so Z·M is equal and Z·M·V is not."""
+    st = silicon()
+    second = silicon(a=5.6).phases[0].model_copy(update={"name": "Si-b"})
+    st.phases.append(second)
+    st.phases[0].scale.value, st.phases[1].scale.value = s0, s1
+    return st
+
+
+def _two_phase_pattern(basis: str = "density") -> PatternData:
+    """A bank of :func:`_two_si_phases` at scales 12 and 6, with noise."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    grid = np.arange(TOF_LO, TOF_HI + 0.5 * TOF_STEP, TOF_STEP)
+    blank = PatternData(intensity_basis=basis, tof=grid.tolist(),
+                        intensity=[1.0] * len(grid))
+    gen, ins = _two_si_phases(12.0, 6.0), bank()
+    ins.background.coefficients[0].value = 40.0
+    table = ParameterTable(gen, ins)
+    y = np.asarray(compile_tof_model(gen, ins, blank).evaluate(table.decode(table.x0())))
+    noisy = np.random.default_rng(3).poisson(np.maximum(y, 0.0)).astype(np.float64)
+    return PatternData(intensity_basis=basis, tof=grid.tolist(),
+                       intensity=noisy.tolist(),
+                       sigma=np.sqrt(np.maximum(noisy, 1.0)).tolist())
+
+
+def _scale_and_background() -> rx.RefinementPlan:
+    return rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"])])
+
+
 def test_a_two_phase_bank_builds_its_result():
     """A bank holding two measured phases reaches the QPA screens, and
     ``QPA_INTENSITY_FACTOR`` (WP-2107) read the 2θ range (``model.tt``,
@@ -2643,32 +2728,86 @@ def test_a_two_phase_bank_builds_its_result():
 
     They are checked against the generating scales.  Both phases are Si with
     Z·M equal, so W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
-    from rietx.model.forward_tof import compile_tof_model
-
-    def two_phases(s0: float, s1: float) -> Structure:
-        st = silicon()
-        second = silicon(a=5.6).phases[0].model_copy(update={"name": "Si-b"})
-        st.phases.append(second)
-        st.phases[0].scale.value, st.phases[1].scale.value = s0, s1
-        return st
-
-    grid = np.arange(TOF_LO, TOF_HI + 0.5 * TOF_STEP, TOF_STEP)
-    blank = PatternData(intensity_basis="density", tof=grid.tolist(),
-                        intensity=[1.0] * len(grid))
-    gen, ins = two_phases(12.0, 6.0), bank()
-    ins.background.coefficients[0].value = 40.0
-    table = ParameterTable(gen, ins)
-    y = np.asarray(compile_tof_model(gen, ins, blank).evaluate(table.decode(table.x0())))
-    noisy = np.random.default_rng(3).poisson(np.maximum(y, 0.0)).astype(np.float64)
-    pattern = PatternData(intensity_basis="density", tof=grid.tolist(),
-                          intensity=noisy.tolist(),
-                          sigma=np.sqrt(np.maximum(noisy, 1.0)).tolist())
-    result = rx.Refinement(two_phases(8.0, 8.0), bank()).fit(
-        pattern, plan=rx.RefinementPlan(stages=[
-            rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
-        telemetry=False)
+    result = rx.Refinement(_two_si_phases(8.0, 8.0), bank()).fit(
+        _two_phase_pattern(), plan=_scale_and_background(), telemetry=False)
     assert result.qpa is not None and len(result.qpa.phases) == 2
     s0v0, s1v1 = 12.0 * A_GEN ** 3, 6.0 * 5.6 ** 3
     assert [p.weight_fraction for p in result.qpa.phases] == pytest.approx(
         [s0v0 / (s0v0 + s1v1), s1v1 / (s0v0 + s1v1)], abs=5e-3)
     assert "QPA_INTENSITY_FACTOR" not in {d.code for d in result.diagnostics}
+
+
+@pytest.mark.parametrize("history", [False, True])
+@pytest.mark.parametrize("basis", ["density", "counts"])
+def test_a_banks_fractions_at_the_fits_values_are_the_fits(basis, history):
+    """WP-2328: ``qpa(data)`` serves a bank.  Equal to the fit's own, never
+    close, and the fit's covariance gives the fit's esds."""
+    data = _two_phase_pattern(basis)
+    ref = rx.Refinement(_two_si_phases(8.0, 8.0), bank(), history=history)
+    before = ref.qpa(data)
+    assert ref.result_ is None and before.phases[0].weight_fraction_stderr is None
+    fitted = ref.fit(data, plan=_scale_and_background(), telemetry=False)
+    ours = ref.qpa(data, scale_cov=fitted.qpa.scale_cov)
+    assert ref.result_ is fitted
+    for name in ("weight_fraction", "weight_fraction_stderr", "mole_fraction",
+                 "zmv", "scale"):
+        got = [getattr(p, name) for p in ours.phases]
+        assert None not in got
+        assert got == [getattr(p, name) for p in fitted.qpa.phases], name
+    # a bank states no wavelength, so no absorption between grains to correct:
+    # the fields are None and the record says why, as the fit's does
+    for phase in ref.structure.phases:
+        phase.particle_radius_um = 5.0
+    skipped = ref.qpa(data)
+    assert skipped.microabsorption is None
+    assert "no wavelength" in skipped.microabsorption_skipped
+
+
+def test_a_banks_fractions_count_the_phases_with_a_line_in_the_range():
+    """Unasked, the range is the last fit's, as ``evaluate`` reads it: a phase
+    that fit could not see has no fraction here either."""
+    data = _two_phase_pattern()
+    # 111 of silicon (d = 3.14 Å) is in this range, and no line of a cell of 4.9 Å
+    limits = tuple(DIFC_GEN * d + TZERO_GEN for d in (3.05, 3.4))
+    structure = silicon()
+    structure.phases.append(
+        silicon(a=4.9).phases[0].model_copy(update={"name": "Si-b"}))
+    ref = rx.Refinement(structure, bank())
+    fitted = ref.fit(data, tof_limits=limits, plan=_scale_and_background(),
+                     telemetry=False)
+    assert fitted.qpa.unmeasured_phases == ["Si-b"]
+    ours = ref.qpa(data)
+    assert ours.unmeasured_phases == ["Si-b"]
+    assert [p.weight_fraction for p in ours.phases] == [
+        p.weight_fraction for p in fitted.qpa.phases]
+    whole = (TOF_LO, TOF_HI)
+    assert ref.qpa(data, tof_limits=whole).unmeasured_phases == []
+    d = tuple(ref.instrument.source.d_from_tof(np.asarray(limits)))
+    assert ref.qpa(data, d_limits=d).unmeasured_phases == ["Si-b"]
+    for call in (ref.qpa, ref.background):
+        with pytest.raises(ValueError, match="is a window in degrees 2θ"):
+            call(data, two_theta_limits=(20.0, 120.0))
+    empty = tuple(DIFC_GEN * d + TZERO_GEN for d in (3.7, 4.0))
+    with pytest.raises(ValueError, match=r"lies in the data's range .* µs\. Pass"):
+        ref.qpa(data, tof_limits=empty)
+
+
+@pytest.mark.parametrize("limits", [None, (12000.0, 40000.0)])
+@pytest.mark.parametrize("basis", ["density", "counts"])
+def test_a_banks_background_is_the_fits(basis, limits):
+    """WP-2328: ``background(data)`` serves a bank, before a fit and after."""
+    data = _synthetic_pattern().model_copy(update={"intensity_basis": basis})
+    ref = rx.Refinement(*_start_models())
+    assert ref.background(data).tolist() == ref.evaluate(data).y_background
+    assert ref.result_ is None
+    window = {} if limits is None else {"tof_limits": limits}
+    fitted = ref.fit(data, plan=_tof_plan(), telemetry=False, **window)
+    assert ref.background(data, **window).tolist() == fitted.y_background
+    # a bare array of flight times: the background asks no intensity basis
+    twin = rx.Refinement(ref.structure, ref.instrument)
+    assert twin.background(np.array(fitted.tof)).tolist() == fitted.y_background
+    # the whole pattern is evaluated unless a range is given
+    assert len(ref.background(data)) == len(data.tof)
+    for grid in (None, np.array(data.tof)):
+        with pytest.raises(ValueError, match=r"Pass the pattern: ref\.background"):
+            ref.background(grid, tof_limits=(12000.0, 40000.0))

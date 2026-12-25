@@ -145,7 +145,9 @@ A stage takes at least one iteration.
 `Refinement.background` returns the background curve at the current values, with the same two forms as `Refinement.predict`.
 It holds the background terms, a measured background and any declared background peaks.
 With no grid it is the curve `RefinementResult.y_background` holds after a fit.
-A grid form equals that curve only on the grid the fit ran on: the Chebyshev terms span the grid's own range, so after a fit with `two_theta_limits` the whole pattern's grid remaps them, as it does for `Refinement.predict`.
+A grid form equals that curve only on the grid the fit ran on: the Chebyshev terms span the grid's own range, so after a fit on a range the whole pattern's grid remaps them, as it does for `Refinement.predict`.
+Pass that range with the pattern, as `two_theta_limits`, `tof_limits` or `d_limits`, and the curve is the fit's.
+A time-of-flight bank's pattern is evaluated the same way.
 It changes nothing, so it replaces two workarounds.
 One set the phase scales to zero and called `predict`, which writes `set_value` nodes and clears `result_`.
 The other called `predict` on a refinement with no phases, `Refinement(Structure(phases=[]), refinement.instrument)`.

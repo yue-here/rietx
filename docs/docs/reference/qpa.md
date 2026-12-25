@@ -268,6 +268,8 @@ These counts come from one synthetic family, LaB₆ with one cubic minor phase u
 
 `Refinement.qpa(data)` gives the weight fractions at the values the refinement holds, with no fit (WP-2073).
 It reads `Refinement.structure` as it stands, whether a fit, `Refinement.set_values` or your own typing put the values there, and it compiles `data` to find which phases have a reflection in range.
+That range is the last fit's, or the whole pattern before a fit, unless `two_theta_limits`, `tof_limits` or `d_limits` gives another.
+`data` can be a time-of-flight bank's pattern, whose `intensity_basis` must be stated.
 `Refinement.result_` and the history are untouched, and the answer is a `QuantitativePhaseAnalysis`.
 `Refinement.set_values` refuses a tied path, such as a cubic `cell.b` that follows `cell.a`, so `values` names untied paths only: set the source of a tie, and the tie follows.
 

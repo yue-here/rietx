@@ -4304,6 +4304,14 @@ class Refinement:
                 return cut
         return {}
 
+    def _grid_cut(self) -> dict[str, float]:
+        """:meth:`_answer_compile` as :func:`_compile_for` takes it, the slack
+        spelled without a unit: degrees on a 2θ scan, microseconds on a bank."""
+        cut = self._answer_compile()
+        if "window_slack_deg" in cut:
+            cut["window_slack"] = cut.pop("window_slack_deg")
+        return cut
+
     def _invalidate_fit(self) -> None:
         """Drop everything that described the previous values.
 
@@ -10999,28 +11007,34 @@ class Refinement:
                 "before one has run. Fit first.")
         # the fit's own peak cut, so a grid draws the fit's curve (WP-2235,
         # ruling A); before any fit, compile_model's default
-        # (_compile_for spells the slack axis-neutrally: degrees on a 2θ scan,
-        # microseconds on a bank, as a stage's own compile passes it)
-        cut = self._answer_compile()
-        if "window_slack_deg" in cut:
-            cut["window_slack"] = cut.pop("window_slack_deg")
         model = _compile_for(self.structure, self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
-                             orbit_split=self._split_now(), **cut)
+                             orbit_split=self._split_now(), **self._grid_cut())
         if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
 
-    def background(self, two_theta=None) -> np.ndarray:
+    def background(self, two_theta=None, *,
+                   two_theta_limits: tuple[float, float] | None = None,
+                   tof_limits: tuple[float, float] | None = None,
+                   d_limits: tuple[float, float] | None = None) -> np.ndarray:
         """The background alone at the current parameters, without a fit.
 
         Parameters
         ----------
         two_theta
-            The grid: an array of 2θ values in degrees, or a ``PatternData``
-            whose 2θ column is used. ``None`` takes the grid of the last fit,
-            so it needs one to have run; a time-of-flight instrument takes only
-            ``None``.
+            The grid: a ``PatternData``, whose own axis is used, or an array in degrees
+            2θ, or in microseconds for a time-of-flight instrument. ``None`` takes the
+            grid of the last fit, so it needs one to have run.
+        two_theta_limits
+            ``(low, high)`` in degrees 2θ: only the pattern's channels in it are
+            evaluated. With no range given it is every channel, whatever range the
+            last fit had.
+        tof_limits
+            The same in µs, for a time-of-flight bank, which refuses
+            ``two_theta_limits``.
+        d_limits
+            The same in Å (:meth:`fit`).
 
         Notes
         -----
@@ -11031,7 +11045,9 @@ class Refinement:
         :meth:`predict`'s two forms (WP-1947, issue #894).  With a grid, an
         array of 2θ values or a :class:`~rietx.PatternData`, it compiles the
         models as they stand on that grid; with none it is the last fit's
-        answer on that fit's model, which is ``result_.y_background``.
+        answer on that fit's model, which is ``result_.y_background``.  A
+        Chebyshev background spans the grid it is compiled on, so after a fit
+        on a range the pattern gives the fit's curve with that range passed.
 
         Nothing is written or replaced.  It replaces two workarounds: setting
         the phase scales to zero and predicting, which writes ``set_value``
@@ -11040,6 +11056,15 @@ class Refinement:
         which this equals.
         """
         table = ParameterTable(self.structure, self.instrument)
+        window = {"two_theta_limits": two_theta_limits,
+                  "tof_limits": tof_limits, "d_limits": d_limits}
+        if not isinstance(two_theta, PatternData):
+            asked = [name for name, value in window.items() if value is not None]
+            if asked:
+                raise ValueError(
+                    f"Refinement.background(): {asked[0]} is a range of a "
+                    f"pattern's channels. Pass the pattern: "
+                    f"ref.background(data, {asked[0]}=(low, high)).")
         if two_theta is None:
             if self._model is None and not self._have_answer():
                 raise RuntimeError(
@@ -11053,19 +11078,56 @@ class Refinement:
             table.pull_moment_frames(self._model)
             return self._model.background(table.decode(table.x0()))
         if isinstance(two_theta, PatternData):
-            require_two_theta(two_theta, "Refinement.background()",
-                              instrument=self.instrument)
-            two_theta = two_theta.two_theta
-        tt = np.asarray(two_theta, dtype=np.float64)
-        grid = PatternData(two_theta=tt.tolist(), intensity=[0.0] * len(tt))
-        model = compile_model(self.structure, self.instrument, grid,
-                              mode=self._mode,
-                              moving_paths=set(table.moving_paths))
+            data = two_theta
+            require_matched_axis(data, "Refinement.background()",
+                                 instrument=self.instrument)
+            require_intensity_basis(data, "Refinement.background()")
+            limits = fit_window(data, "Refinement.background()",
+                                instrument=self.instrument, **window)
+            two_theta = data.x()
+            if limits is not None:
+                two_theta = two_theta[(two_theta >= limits[0])
+                                      & (two_theta <= limits[1])]
+        x = np.asarray(two_theta, dtype=np.float64)
+        bank = self.instrument.source.kind == "neutron_tof"
+        # what a bank's channels hold scales its Bragg sum and never its
+        # background, so a bare array needs no basis: either gives this curve
+        grid = PatternData(two_theta=None if bank else x.tolist(),
+                           tof=x.tolist() if bank else None,
+                           intensity=[0.0] * len(x),
+                           intensity_basis="density" if bank else None)
+        model = _compile_for(self.structure, self.instrument, grid,
+                             mode=self._mode,
+                             moving_paths=set(table.moving_paths))
         return model.background(table.decode(table.x0()))
 
-    def qpa(self, data: PatternData, *, scale_cov=None) -> QuantitativePhaseAnalysis:
+    def qpa(self, data: PatternData, *, scale_cov=None,
+            two_theta_limits: tuple[float, float] | None = None,
+            tof_limits: tuple[float, float] | None = None,
+            d_limits: tuple[float, float] | None = None
+            ) -> QuantitativePhaseAnalysis:
         """Weight fractions at the parameter values this object holds, with no fit.
 
+        Parameters
+        ----------
+        data
+            The pattern, a 2θ scan or a time-of-flight bank's, whose range decides
+            which phases have a reflection and so a fraction.
+        scale_cov
+            The covariance of those phases' scales, from which the esds are
+            propagated. ``None`` leaves every esd ``None``.
+        two_theta_limits
+            ``(low, high)`` in degrees 2θ, the range that counts. With no range given
+            it is the working state's: the last run's, the checked-out node's, or
+            the whole pattern before any.
+        tof_limits
+            The same in µs, for a time-of-flight bank, which refuses
+            ``two_theta_limits``.
+        d_limits
+            The same in Å (:meth:`fit`).
+
+        Notes
+        -----
         The route for "QPA at my values" (WP-2073, named by the maintainer
         2026-11-17): after :meth:`set_values`, or on a structure typed in, the
         fractions are ``S·ZMV`` normalised over the phases with a reflection in
@@ -11102,17 +11164,24 @@ class Refinement:
         phase, no phase has a reflection in ``data``'s range, or the scales give
         a non-positive Σ S·ZMV (the scales named that sit at or below zero).
         """
-        require_two_theta(data, "Refinement.qpa()", instrument=self.instrument)
+        require_matched_axis(data, "Refinement.qpa()", instrument=self.instrument)
+        require_intensity_basis(data, "Refinement.qpa()")
         if self._mode != "rietveld":
             raise RuntimeError(
                 f"qpa() forms weight fractions from Rietveld scales, and this "
                 f"object's mode is {self._mode!r}.")
         if not self.structure.phases:
             raise ValueError("qpa() has no fraction to form: the model has no phase.")
+        limits = fit_window(data, "Refinement.qpa()", instrument=self.instrument,
+                            two_theta_limits=two_theta_limits,
+                            tof_limits=tof_limits, d_limits=d_limits)
         table = ParameterTable(self.structure, self.instrument)
-        model = compile_model(self.structure, self.instrument, data,
-                              mode="rietveld", moving_paths=set(table.moving_paths),
-                              orbit_split=self._split_now())
+        # the fit's own cut: which lines reach the range is read off the windows
+        model = _compile_for(self.structure, self.instrument, data,
+                             mode="rietveld",
+                             limits=self._limits if limits is None else limits,
+                             moving_paths=set(table.moving_paths),
+                             orbit_split=self._split_now(), **self._grid_cut())
         values = table.decode(table.x0())
         unmeasured = sorted(_lineless_phases(model))
         # a phase fitted by Pawley beside Rietveld ones, or holding extracted
@@ -11136,9 +11205,8 @@ class Refinement:
                 "qpa() has no fraction to form: no reflection of "
                 + ", ".join(f"phase {ip} ({self.structure.phases[ip].name})"
                             for ip in unmeasured)
-                + f" lies in the data's range {model.tt_min:.4g}-"
-                f"{model.tt_max:.4g}°. Pass data whose range covers a "
-                f"reflection of at least one phase.")
+                + f" lies in the data's range {_range_text(model)}. Pass data "
+                f"whose range covers a reflection of at least one phase.")
         cov = None
         if scale_cov is not None:
             cov = np.asarray(scale_cov, dtype=np.float64)

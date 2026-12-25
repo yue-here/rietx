@@ -139,9 +139,11 @@ Layer 0 runs in the bank's own abscissa instead, into `FitReport.tof_regions` (`
 It finds residual peaks, walks the flanks and writes the summary by the method it uses on a scan.
 One thing differs: a residual peak's distance is counted from the top of the nearest reflection's drawn profile, since the two exponentials move that top away from the reflection's flight time.
 Lines and residual peaks no more than {{ TOF_REGION_GAP_CHANNELS }} channels apart share one region, and a region reaches half that past its outer ones.
+It also reaches at least {{ TOF_REGION_REACH_FWHM }} line widths (FWHM) each side of every line and residual peak in it, and two that meet share a region.
+A line's width is the one the fit drew, and a residual peak takes that of the line nearest it.
 An excluded range of two or more channels counts towards that distance.
-A region can be narrower than one line on a fine grid, and the line's flanks then lie outside it.
-The off-region numbers of `BackgroundEvidence` then hold both those flanks and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
+A strong line's tail can still run past its region.
+The off-region numbers of `BackgroundEvidence` then hold both those tails and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
 `FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
 
 The tops are read off the compiled model, which `Refinement.report()` has and `build_report(result)` without `model=` and `values=` has not.

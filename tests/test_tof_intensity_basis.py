@@ -457,6 +457,8 @@ def test_an_undeclared_bank_is_refused_before_any_work(tmp_path):
     _refused(lambda: ref.suggest(data), "Refinement.suggest()")
     _refused(lambda: ref.evaluate(data), "Refinement.evaluate()")
     _refused(lambda: ref.reflection_table(data), "Refinement.reflection_table()")
+    _refused(lambda: ref.background(data), "Refinement.background()")
+    _refused(lambda: ref.qpa(data), "Refinement.qpa()")
     _refused(lambda: compile_tof_model(silicon(), bank(), data),
              "compile_tof_model()")
 
