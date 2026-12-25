@@ -490,20 +490,19 @@ def test_the_trf_tolerances_are_the_module_constants(pattern, monkeypatch):
         assert c["xtol"] == XTOL and c["gtol"] is None
 
 
-@pytest.mark.parametrize("free, ended_by", [
-    # the scale column alone at its own minimum: no step lowers the cost
-    (["phases.0.scale"], "xtol"),
-    # a linear stage, solved in one step: the cost and the step stop together
-    (["instrument.background.*"], "xtol"),
+@pytest.mark.parametrize("free", [
+    ["phases.0.scale"],                 # one column, at its own minimum
+    ["instrument.background.*"],        # a linear stage, solved in one step
 ])
-def test_a_trf_stage_at_its_minimum_stops_on_the_step(pattern, monkeypatch, free,
-                                                      ended_by):
+def test_a_trf_stage_at_its_minimum_stops_on_the_step(pattern, monkeypatch, free):
     """The case that reaches ``XTOL`` (WP-2017 group E).
 
     ``ftol`` is asked only of a step that lowered the cost, so a stage that
-    starts where it ends has no other stop.  Without ``XTOL`` the scale case
-    spends hundreds of evaluations shrinking its trust region to the same
-    answer.  Two decades either side of the value change nothing."""
+    starts where it ends may have no other stop.  Whether a step there lowers the
+    cost is a matter of its last digit: with the start moved by 4e-15 of itself
+    ``ftol`` was met as well in 3 of 25 linear stages, and without ``XTOL`` a
+    stage took from 2 evaluations to its whole budget of 400.  So neither count
+    is asserted.  Two decades either side of the value change nothing."""
     import rietx.optimize.least_squares as ls
     from rietx.model.forward import compile_model
     from rietx.params.vector import ParameterTable
@@ -521,13 +520,13 @@ def test_a_trf_stage_at_its_minimum_stops_on_the_step(pattern, monkeypatch, free
 
     shipped = solve(ls.XTOL)
     assert shipped.status == "converged"
-    assert shipped.termination == ended_by
+    assert "xtol" in shipped.termination.split("+")
     assert shipped.n_iterations <= 5
     for xtol in (1e-10, 1e-14):
         out = solve(xtol)
         assert np.all(np.abs(out.theta - shipped.theta)
                       <= 1e-6 * shipped.stderr_internal), xtol
     unstopped = solve(None)
-    assert unstopped.n_iterations > 100
+    assert "xtol" not in unstopped.termination
     assert np.all(np.abs(unstopped.theta - shipped.theta)
                   <= 1e-6 * shipped.stderr_internal)

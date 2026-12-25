@@ -431,9 +431,9 @@ def test_a_step_does_not_call_a_limit_beside_a_row_clear(monkeypatch):
 
 # -- a tied value that rounds past its limit
 
-#: Zn = 1 - 0.5·Zr - 1.5·Ca, on a site that starts full.  Of these three
-#: starts the solve ends the first and the last past Zn's floor of 0, by one
-#: rounding, and the middle one inside it
+#: Zn = 1 - 0.5·Zr - 1.5·Ca, on a site that starts full, so the solve ends
+#: with Zn on its floor of 0 give or take a rounding.  Which side of it, for
+#: which start, is the platform's
 COEFFS = (0.5, 1.5)
 STARTS = (0.2, 0.3, 0.6)
 
@@ -457,41 +457,54 @@ FULL_PLAN = rx.RefinementPlan(stages=[
 
 @pytest.fixture
 def rounded_past(monkeypatch):
-    """Every Zn a solve handed the table under its floor."""
-    seen, commit = [], ParameterTable.commit
+    """Every write-back reads Zn one rounding of 1 under its floor, wherever
+    the solve left it on that floor.  Returns the table of each one."""
+    tables, commit = [], ParameterTable.commit
 
-    def spy(table, theta):
-        zn = table.decode(theta).get(OCC.format(1), 0.0)
-        if zn < 0.0:
-            seen.append(zn)
-        return commit(table, theta)
+    def past(table, theta):
+        def decode(at):
+            values = ParameterTable.decode(table, at)
+            if abs(values.get(OCC.format(1), 1.0)) < 1e-8:
+                values[OCC.format(1)] = -(2.0 ** -54)
+                tables.append(table)
+            return values
 
-    monkeypatch.setattr(ParameterTable, "commit", spy)
-    return seen
+        table.decode = decode
+        try:
+            return commit(table, theta)
+        finally:
+            del table.decode
+
+    monkeypatch.setattr(ParameterTable, "commit", past)
+    return tables
 
 
-def test_a_fit_that_rounds_past_a_tied_limit_ends_on_it(rounded_past):
-    """The fit was lost: the write-back refused -5.6e-17 on a floor of 0."""
-    data, n_past = _counted(), 0
+def _ends_on_its_floor(data):
+    """Each start's fit, and one from its own answer, with Zn on its limit."""
     for zr in STARTS:
         ref = rx.Refinement(_full_site(zr), _xray(), history=False)
         _fill(ref)
-        for _ in range(2):                      # and again from its own answer
-            rounded_past.clear()
+        for _ in range(2):
             result = ref.fit(data, plan=FULL_PLAN, telemetry=False)
             zn = result.parameter(OCC.format(1))
             assert ref.structure.phases[0].atoms[1].occ.value == zn.value
+            assert 0.0 <= zn.value < 1e-8
             # the limit is reported the same whichever side the rounding fell
             assert zn.at_bound is True
             assert "FLOOR_HIT" in {d.code for d in result.diagnostics
                                    if OCC.format(1) in d.where}
-            if rounded_past:
-                n_past += 1
-                assert zn.value == 0.0 and min(rounded_past) > -1e-15
-            else:
-                assert 0.0 <= zn.value < 1e-8
-    # if this fails the platform rounds these starts the other way: pick others
-    assert n_past
+            yield zn.value
+
+
+def test_a_fit_ends_on_a_tied_limit_whichever_way_it_rounds():
+    assert len(list(_ends_on_its_floor(_counted()))) == 2 * len(STARTS)
+
+
+def test_a_fit_that_rounds_past_a_tied_limit_ends_on_it(rounded_past):
+    """The fit was lost: the write-back refused -5.6e-17 on a floor of 0."""
+    for value in _ends_on_its_floor(_counted()):
+        assert rounded_past and value == 0.0
+        rounded_past.clear()
 
 
 def test_a_source_on_the_end_of_its_window_puts_the_tied_value_on_its_limit():
@@ -513,17 +526,30 @@ def test_a_source_on_the_end_of_its_window_puts_the_tied_value_on_its_limit():
     assert past > 0
 
 
-def test_a_joint_fit_and_a_series_end_on_it_too(rounded_past):
-    data = _counted()
+def _joint_and_series(data):
+    """Zn of a joint fit, then of each pattern of a series."""
     joint = rx.joint.JointRefinement(_full_site(STARTS[0]), [_xray(), _xray()])
     _fill(joint)
-    result = joint.fit([data, data], plan=FULL_PLAN)
-    assert 0.0 <= result.parameter(OCC.format(1)).value < 1e-8
+    yield joint.fit([data, data], plan=FULL_PLAN).parameter(OCC.format(1)).value
 
     series = rx.SequentialRefinement(_full_site(STARTS[0]), _xray()).fit(
         [data] * 3, plan=FULL_PLAN, constrain=lambda i, ref: _fill(ref))
     assert [e.status for e in series.entries] == ["converged"] * 3
-    assert rounded_past
+    yield from series.trajectory(OCC.format(1)).value
+
+
+def test_a_joint_fit_and_a_series_end_on_a_tied_limit_too():
+    values = list(_joint_and_series(_counted()))
+    assert len(values) == 4 and all(0.0 <= v < 1e-8 for v in values)
+
+
+def test_a_joint_fit_and_a_series_that_round_past_it_end_on_it_too(rounded_past):
+    values = _joint_and_series(_counted())
+    assert next(values) == 0.0
+    assert len({id(t) for t in rounded_past}) == 2      # one table a pattern
+    rounded_past.clear()
+    assert list(values) == [0.0] * 3
+    assert len({id(t) for t in rounded_past}) >= 3
 
 
 def test_a_full_site_takes_its_tie_whatever_the_split_rounds_to():
