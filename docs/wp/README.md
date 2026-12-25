@@ -59,11 +59,12 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2061](2061-a-crystallite-has-a-shape.md) | A crystallite has a shape: hkl-dependent size broadening on the analytical profile | 2026-11-28 | P3 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2062](2062-pawley-is-the-structure-free-default.md) | Pawley is the structure-free default | 2026-12-25 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2072](2072-the-le-bail-and-pawley-cell-against-the-srm-660c-certificate.md) | The Le Bail and Pawley cell, validated against the SRM 660c certificate | 2026-12-19 | P3 | [Unscheduled](#unscheduled-the-fit-has-no-reference) |
-| [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md) | The QPA record says what its fraction rests on, and QPA at given values has a route | 2026-12-24 | P2 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
+| [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md) | The QPA record says what its fraction rests on, and QPA at given values has a route | 2026-12-25 | P2 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2074](2074-the-report-says-where-the-residual-is-structured.md) | The report says where the residual is structured: a structured-residual scan, the background's bulge, a replica scan on isolated lines | 2026-12-25 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) | The result records its fit range, and what lies outside it | 2026-12-25 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2084](2084-lab6-has-two-minima-in-the-widths.md) | The SRM 660c protocol has two minima in the Gaussian widths, and the shipped start reaches the shallower | 2026-12-07 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2112](2112-an-engines-first-cell-stays-in-the-reported-list.md) | An engine's first cell stays in the reported list | 2026-12-23 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2115](2115-what-the-bounded-suggestion-gain-still-leaves-open.md) | What the bounded suggestion gain still leaves open | 2026-12-25 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2140](2140-every-atom-is-named-by-its-unique-label.md) | Every atom is named by its unique label | 2026-12-25 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2146](2146-the-facility-iparm-files-read-with-their-repairs-recorded.md) | The ISIS iparm files read, with each repair recorded | 2026-12-04 | P3 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2221](2221-a-group-with-no-tabulated-type-reaches-the-report.md) | A phase whose group has no tabulated type still gets its report and its CIF | 2026-12-24 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
@@ -778,7 +779,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2112](2112-an-engines-first-cell-stays-in-the-reported-list.md) | An engine's first cell stays in the reported list | 🔄 2026-12-23 | P3 | — |
 | [2113](2113-a-background-band-read-as-unmatched-peaks.md) | A background band read as unmatched peaks | ⬜ | P3 | — |
 | [2114](2114-turn-families-composition-does-not-keep.md) | Turn families composition does not keep: cross-body ties, a late hold, a profile | ✅ 2026-12-12 | — | [1805](1805-the-rigid-body.md) |
-| [2115](2115-what-the-bounded-suggestion-gain-still-leaves-open.md) | What the bounded suggestion gain still leaves open | ⬜ | P3 | [1998](1998-a-suggestion-past-its-bound.md) |
+| [2115](2115-what-the-bounded-suggestion-gain-still-leaves-open.md) | What the bounded suggestion gain still leaves open | 🔄 2026-12-25 | P3 | [1998](1998-a-suggestion-past-its-bound.md) |
 | [2117](2117-a-recipe-ties-the-axial-pair.md) | A recipe ties the axial pair instead of holding H/L | ⬜ | P4 | [2012](2012-the-axial-ratios-are-interchangeable.md) |
 | [2120](2120-a-tail-shoulder-offered-as-a-line.md) | A tail shoulder on its position bound is offered as a line | ✅ 2026-12-15 | — | — |
 | [2121](2121-a-restraint-follows-its-atoms-through-an-edit.md) | A restraint follows its atoms through an edit | ✅ 2026-11-09 | — | — |
@@ -906,7 +907,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1990](1990-the-correlation-matrix-reaches-the-result.md) | The correlation matrix reaches the result | 🔄 2026-12-24 | P3 | — ([1318](1318-strain-surface.md) soft) |
 | [2031](2031-a-history-log-holds-one-tree.md) | A history log holds one tree, and a stage is timed in one place | ✅ 2026-11-03 | — | — ([1322](1322-events-aggregator.md) soft) |
 | [2042](2042-a-result-names-its-radiation.md) | A result names its radiation | ✅ 2026-10-24 | — | — |
-| [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md) | The QPA record says what its fraction rests on, and QPA at given values has a route | 🔄 2026-12-24 | P2 | — ([2060](2060-the-likelihood-interval-where-an-esd-cannot-be-read.md) soft) |
+| [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md) | The QPA record says what its fraction rests on, and QPA at given values has a route | 🔄 2026-12-25 | P2 | — ([2060](2060-the-likelihood-interval-where-an-esd-cannot-be-read.md) soft) |
 | [2074](2074-the-report-says-where-the-residual-is-structured.md) | The report says where the residual is structured: a structured-residual scan, the background's bulge, a replica scan on isolated lines | 🔄 2026-12-25 | P3 | — ([2004](2004-the-fitreport-reasons-for-the-caller.md), [2339](2339-the-p-spline-stiffness-is-chosen-from-the-data.md) soft) |
 | [2111](2111-what-the-structure-figure-still-misleads.md) | What the structure figure still misleads a reader with, and the ORTEP controls asked for | ⬜ | P3 | [1468](1468-what-the-polyhedra-still-miss.md) |
 | [2124](2124-the-gui-port-server-defects.md) | The indexing routes the GUI port needs: an ungated screen, any cell adopted, the pick's options | ✅ 2026-11-09 | — | — |

@@ -1830,6 +1830,33 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
     assert series.qpa_trajectory("LaB6").unconstrained == [False, False, False]
 
 
+def test_a_qpa_trajectory_carries_the_molar_and_calibration_fields():
+    """Per point, from that pattern's row: the fractions in percent, the unit of
+    ``value`` and ``stderr``, and ``None`` where the row has none (#1653)."""
+    from rietx.schemas.results import QuantitativePhaseAnalysis
+    from rietx.schemas.sequential import SeriesEntry, SeriesResult
+
+    full = dict(weight_fraction_stderr=0.01, mole_fraction=0.2,
+                mole_fraction_stderr=0.02, mole_fraction_formula_unit=0.3,
+                mole_fraction_formula_unit_stderr=0.03,
+                weight_fraction_calibration_stderr=0.004,
+                cell_mass_calibration="PONKCS", element_counts={"Ca": 4.0, "F": 8.0})
+    series = SeriesResult(entries=[
+        SeriesEntry(index=i, x=float(i), qpa=QuantitativePhaseAnalysis(phases=[
+            PhaseQuantity(name="CaF2", weight_fraction=0.1, scale=1.0,
+                          cell_mass=1.0, cell_volume=1.0, zmv=1.0, **extra)]))
+        for i, extra in enumerate((full, {}))])
+    t = series.qpa_trajectory("CaF2")
+    assert t.stderr == [1.0, None]
+    assert t.mole_fraction == [20.0, None]
+    assert t.mole_fraction_stderr == [2.0, None]
+    assert t.mole_fraction_formula_unit == [30.0, None]
+    assert t.mole_fraction_formula_unit_stderr == [3.0, None]
+    assert t.weight_fraction_calibration_stderr == [0.4, None]
+    assert t.cell_mass_calibration == ["PONKCS", None]
+    assert t.element_counts == [{"Ca": 4.0, "F": 8.0}, None]
+
+
 @pytest.mark.slow
 @pytest.mark.xdist_group("qpa-issue-1213")
 def test_the_issue_1213_fits_are_drawn_for_inspection():

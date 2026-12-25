@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — the acceptance is tested and two tasks are open (#1477, 2026-12-14; #2263, 2026-12-23), and an unrefined scale is named on its row (#2640); the `### Inherited` entries remain: the reading of a scale its phase's width reproduces (2026-12-24; the row's half is built), two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
+Milestone: unscheduled · Status: 🔄 2026-12-25 — the table and trajectory carry the molar, calibration and composition fields, and an absent phase under a held scale is documented, not flagged (no reading separates it); open: the reading of a scale its phase's width reproduces, the place of the covariance matrix (Yue's), and #1600's five pieces
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P2 2026-12-24 — was P3: an absent phase over nearly the cell of a real one, with its scale held, takes 26 to 29 wt% with no finding (`### Inherited`, 2026-12-24); the row and the table's caveat now name the held scale
@@ -156,8 +156,10 @@ The 1b docs recipe rests on one synthetic family and says so.
   With both scales refined it goes to zero and is named (La/Ag, two seeds). The same reading shipped in 1.14.0 (WP-2320).
   Letting a Pawley phase's intensities move fixed the Pawley case; here that could hold a phase that is
   there, since either of two such phases can call the other's intensity its own (`_significance_columns`).
+  *(ii) is closed 2026-12-25: measured, and no form of the reading separates absent from present. See that day's
+  entry. (i) stays open.*
 
-- **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** `PhaseQuantity` now
+- **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** *(Built 2026-12-25.)* `PhaseQuantity` now
   carries `mole_fraction` (per unit cell), `mole_fraction_formula_unit` (per
   formula unit, `None` on every row unless every measured phase's Z is
   established), their esds and `z_source`, and
@@ -168,7 +170,7 @@ The 1b docs recipe rests on one synthetic family and says so.
   `formula_unit_withheld` when it is set, so a table never shows a
   per-formula-unit column on two bases.
 - **2026-12-02, from [2321](2321-a-structure-free-phase-beside-a-structural-one.md)
-  (PONKCS): a fraction can rest on a calibrated constant.** A phase holding extracted
+  (PONKCS): a fraction can rest on a calibrated constant.** *(Built 2026-12-25; the audit-row note at the end is not.)* A phase holding extracted
   intensities takes its Z·M·V as a cell mass calibrated on another mixture times its
   refined volume. `PhaseQuantity.cell_mass_calibration` names that calibration, and
   the phase's `z` and `molar_mass` are `None`. The constant's own esd is not in the
@@ -180,7 +182,7 @@ The 1b docs recipe rests on one synthetic family and says so.
   calibrated phase is now a third.
 
 - **2026-11-21, issue triage (#1653 items 1 and 2): two more fields the table and the
-  trajectory do not carry.** *Unblocked 2026-12-23: PR #1642 merged, so both fields are on `main`,
+  trajectory do not carry.** *(`element_counts` and the caveat line built 2026-12-25; the matrix's own place is Yue's.)* *Unblocked 2026-12-23: PR #1642 merged, so both fields are on `main`,
   and neither writer reads them yet. Item 3 is done too: that PR refuses a list member that carries
   its own `restraints`. As filed:* WP-1942 (PR #1642, open on 2026-11-21) adds
   `PhaseQuantity.element_counts` and `QuantitativePhaseAnalysis.weight_fraction_covariance`.
@@ -251,6 +253,10 @@ The 1b docs recipe rests on one synthetic family and says so.
       table and trajectory follow (2026-12-24).
 - [ ] The support reading of a scale column that its phase's cell and width columns reproduce
       (2026-12-24 (2nd) entry, § Part 2; the form over all the phase's columns is refuted).
+- [x] The table and the trajectory carry the mole fractions, the calibration with its share of the esd and the
+      element counts, and a `#` line says that the fractions are correlated (2026-12-25, #1653).
+- [x] An absent phase on nearly the cell of a real one, its scale held (`### Inherited`, 2026-12-24, (ii)): no safe
+      form of the reading, on 486 fits (2026-12-25).
 - [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
 
 ## Acceptance
@@ -273,6 +279,55 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2026-12-25** — The exported phase-fraction table now carries the mole fractions, the uncertainty a
+  calibrated cell mass adds, and the atoms in each cell. A series curve carries the same per point. The
+  silent case of an absent phase whose scale the user holds stays without a warning: every reading that would
+  catch it also calls real phases absent. The manual now says so and names the number to look at.
+  By a ghostshift runner, branch `fractions-1225`.
+
+  *The table and the curve (#1653).* `QPA_COLUMNS` gains seven columns at its end; none moved. A missing value is an
+  empty cell. `QPATrajectory` gains the same seven as lists. No fraction, esd or printed result changes.
+  `decision-check` judged three calls blind:
+  - The curve's mole fractions and calibration esd are percentages, the unit of its `value` and `stderr`. The row's
+    own unit (0 to 1) would make a calibration esd added to `stderr` 100 times too small. Agreed.
+  - `element_counts` is one cell in the form of `_chemical_formula_sum`, counted per unit cell. One column per element would
+    change the header from file to file. Agreed.
+  - The `#` line on the correlation. The first draft printed it wherever a covariance exists. The checker found that a
+    single-phase fit has one, a 1 × 1 zero. It now prints only where two or more phases have a fraction.
+
+  *The absent phase under a held scale: no safe form.* The trial releases the scale at the answer, takes one linear step
+  and divides by its esd, against the 3σ of the absent-phase rule. Simulated Cu Kα patterns, `mccusker_default`, six
+  pairs (LaAg and LaI over La, CaF2 and a perovskite over LaB6, Si over CeO2 and the reverse), the second phase at 0,
+  0.2, 1, 5 and 30 wt%, three seeds: 486 fits. The scale was refined, or held at the truth, at 2 and 0.1 times it, or at 5
+  or 30 wt%.
+
+  | reading | absent, read under 3σ (right) | present at 1 wt% or more, read under 3σ (wrong) |
+  |---|---|---|
+  | today | 6 of 36 | 14 of 270 |
+  | scale alone, all else fixed | 3 of 36 | 11 of 270 |
+  | step with every free column; esd with the other scales fixed | 20 of 36 | 36 of 270 |
+  | step and esd with every free column | 33 of 36 | 67 of 270 |
+
+  The last is the only one that finds the absent phase. It calls LaAg and LaI at 1 wt% absent in 6 of 6 fits with their
+  scale held at the truth, where today's reads 3.1 to 3.8σ. A phase called absent has its cell held. The reason is in the fit.
+  A wrong held scale drives the phase's cell onto the host's, 700 to 920 ppm away on La, and there a present and an
+  absent phase are the same curve. Releasing the scale is no cure for LaI: absent, with its scale refined, it took 31, 49 and
+  56 wt% at 79 to 142σ. The distance of the held value from the value the data give does not show it either: under 2.2 esd
+  for absent LaI, against up to 3.2 for a scale held at the truth. So no field was added.
+
+  *What says it today.* `conditional_on` and the table's caveat name the held scale. `IdentifiabilityEvidence.exchanges` gives it
+  an r² of 0.998 (LaAg) and 0.9997 (LaI) where the phase is absent, 0.89 and 0.86 where it is there at 5 wt%,
+  and 0.49 for CeO2 over Si. One seed each, so no rule rests on it. `reference/qpa.md` points to it.
+
+  *Checks* (win32, `[dev]`, with WP-2115's part on the same branch). The QPA, exporter, series, report, `suggest` and
+  held-phase files with their slow rows: 1427 passed, 4 xfailed. The tree-wide, manual and skill files: 1119 passed, 1 skipped.
+  `sphinx -W` passes, Vale has no error, `tests.reader_output` is unchanged and no audit row changed. No full suite
+  and no `/code-review`.
+
+  *Next:* (1) the narrow reading for a scale that its phase's cell and width reproduce (the open task): not touched here, and
+  this sweep holds no such runaway width. (2) The covariance matrix's own place, Yue's. (3) #1600's five pieces, and (i)
+  of the 2026-12-24 `### Inherited` entry.
 
 - **2026-12-24 (2nd)** — A phase fraction now says when it was computed from a scale the fit did not
   refine. Until now its row read as if nothing had been held, so a fraction from a typed number looked

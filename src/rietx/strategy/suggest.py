@@ -29,7 +29,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..optimize import lapack
 from ..optimize.statistics import (
+    _group_columns,
     _off_span,
     _span_basis,
     block_projection_r2,
@@ -211,7 +213,7 @@ def _bounded_single(proj: np.ndarray, rt: np.ndarray, c: Candidate,
     return gain if alpha == 1.0 else gain * alpha * (2.0 - alpha)
 
 
-def _bounded_group(proj: np.ndarray, rt: np.ndarray,
+def _bounded_group(jac: np.ndarray, q: np.ndarray | None, rt: np.ndarray,
                    members: Sequence[Candidate], gain: float) -> float:
     """A group's joint gain reachable inside its members' boxes (WP-1998).
 
@@ -219,27 +221,23 @@ def _bounded_group(proj: np.ndarray, rt: np.ndarray,
     the unconstrained least-squares step already lies inside it the joint gain
     is returned unchanged; otherwise the bounded problem is solved exactly
     (Lawson & Hanson's bounded-variable least squares, Stark & Parker 1995,
-    *Comput. Stat.* 10, 129, as ``scipy.optimize.lsq_linear(method="bvls")``)
-    on unit-norm columns, and the gain is what that answer reaches, never more
-    than the unbounded joint gain.
+    *Comput. Stat.* 10, 129, as ``scipy.optimize.lsq_linear(method="bvls")``),
+    and the gain is what that answer reaches, never more than the unbounded
+    joint gain.  Both solves take the columns the unbounded gain was computed
+    from (:func:`~rietx.optimize.statistics._group_columns`, WP-2115), so a
+    member with no column there takes no part here.
     """
     rooms = [_box_offsets(c) for c in members]
     if all(r is None for r in rooms) or gain <= 0.0:
         return gain
-    cols, scales = zip(*(_scaled(np.asarray(proj[:, c.index], dtype=np.float64))
-                         for c in members))
-    b = np.column_stack(cols)
-    norms = np.linalg.norm(b, axis=0)
-    if not np.all(norms > 0.0):
-        return gain
-    b = b / norms
-    # u_i (column units) = w_i · scale_i / norm_i
-    to_w = norms / np.asarray(scales)
+    b, kept, unit = _group_columns(jac, [c.index for c in members], q,
+                                   len(jac) * np.finfo(np.float64).eps ** 2)
+    rooms = [rooms[k] for k in kept]
     # a value outside its own box leaves a side of the wrong sign: no room
     # that way, as in :func:`_bounded_single`
-    lo = np.minimum([-np.inf if r is None else r[0] for r in rooms], 0.0) * to_w
-    hi = np.maximum([np.inf if r is None else r[1] for r in rooms], 0.0) * to_w
-    w, *_ = np.linalg.lstsq(b, -rt, rcond=None)
+    lo = np.minimum([-np.inf if r is None else r[0] for r in rooms], 0.0) / unit
+    hi = np.maximum([np.inf if r is None else r[1] for r in rooms], 0.0) / unit
+    w, *_ = lapack.lstsq(b, -rt, rcond=None)
     if np.all((w >= lo) & (w <= hi)):
         return gain
     from scipy.optimize import lsq_linear
@@ -375,7 +373,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         else:
             cols = [survivors[i][0].index for i in comp]
             gain = one_parameter_gains(jac, resid, free, [(cols, "g")])["g"]
-            gain = _bounded_group(proj, rt, [survivors[i][0] for i in comp],
+            gain = _bounded_group(jac, q, rt, [survivors[i][0] for i in comp],
                                   gain)
         groups.append(CandidateGroup(
             members=members, gain=gain, resolved=len(members) == 1,
@@ -385,6 +383,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
             delta_bic_raw_n=_predicted_delta_bic(gain, len(members),
                                                  chi2_state, n_rows)))
     groups.sort(key=lambda g: (-g.gain, g.members[0].path))
+    n_cut = len(groups[top_n:])
     groups = groups[:top_n]
     # read after the cut, so an absorbed twin whose group ``top_n`` dropped is
     # still reported
@@ -398,7 +397,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         noise_floor=floor, n_effective=n_eff,
         summary=_summary(groups, floor, len(scored), len(absorbed),
                          len(skipped), n_rows, n_eff,
-                         n_bound_limited=len(bound_limited),
+                         n_bound_limited=len(bound_limited), n_cut=n_cut,
                          n_admitted_below=sum(
                              pc.delta_bic is not None and pc.delta_bic > 0.0
                              for pc in (*bound_limited, *below_floor))))
@@ -424,7 +423,7 @@ def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
 def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
              n_non_separable: int, n_skipped: int, n_rows: int,
              n_eff: float | None = None, *, n_bound_limited: int = 0,
-             n_admitted_below: int = 0) -> str:
+             n_cut: int = 0, n_admitted_below: int = 0) -> str:
     """One deterministic sentence a human or agent can quote.
 
     The sentence carries both numbers because they answer different questions
@@ -442,12 +441,14 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
     (WP-1998): :meth:`~rietx.schemas.suggest.SuggestionResult.best_or_none`
     returns ``None`` for it, and the sentence says the same thing.  The
     candidates a bound kept below the floor are counted in the tail only when
-    there are any, so a box that changed nothing changes no text.
+    there are any, so a box that changed nothing changes no text.  So are the
+    groups ``top_n`` cut, whose members are in no list (WP-2115).
     """
     tail = (f"{n_evaluated} candidate(s) evaluated, {n_non_separable} "
             f"non-separable from the free set, {n_skipped} without leverage"
             + (f", {n_bound_limited} held back by a bound"
                if n_bound_limited else "")
+            + (f", {n_cut} lower group(s) past top_n" if n_cut else "")
             + f"; noise floor {floor:.4g}")
     if not groups and n_admitted_below:
         # ln N_eff under the floor's 9 (uncorrelated residuals, up to about

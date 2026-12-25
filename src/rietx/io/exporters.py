@@ -58,7 +58,7 @@ from ..schemas.results import (
     RefinementResult,
 )
 from ..schemas.structure import Structure, needs_atoms
-from .cif.blocks import block_name, write_document, write_structure_block
+from .cif.blocks import _hill, block_name, write_document, write_structure_block
 from .cif.numbers import LINE_MAX, number, text
 from .cif.powder import write_pattern_block, write_reflection_loop
 
@@ -391,7 +391,20 @@ QPA_COLUMNS = (
     "phase", "weight_fraction", "weight_fraction_esd",
     "weight_fraction_corrected", "scale", "cell_mass", "cell_volume", "zmv",
     "mu_r", "brindley_tau", "particle_radius_um",
+    # appended, so a reader of the eleven columns above finds them in place
+    # (WP-2073, #1653)
+    "mole_fraction", "mole_fraction_esd",
+    "mole_fraction_formula_unit", "mole_fraction_formula_unit_esd",
+    "weight_fraction_calibration_esd", "cell_mass_calibration",
+    "element_counts",
 )
+
+
+def _cell_contents(counts: dict[str, float] | None) -> str:
+    """``PhaseQuantity.element_counts`` as one cell of the table: the atoms per
+    unit cell in the ``_chemical_formula_sum`` form (``Fe4 La2.4 O12 Sr1.6``),
+    empty where the row has none."""
+    return "" if counts is None else _hill(counts, 1, reduced=False)
 
 
 def _rests_on_scale(row) -> bool:
@@ -417,6 +430,16 @@ def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
             + ".")
     if qpa.esd_basis is not None:
         lines.append(f"weight_fraction_esd: {qpa.esd_basis}")
+    # a lone phase is 100 % by definition and correlated with nothing
+    if (qpa.weight_fraction_covariance is not None
+            and sum(q.weight_fraction is not None for q in qpa.phases) > 1):
+        lines.append(
+            "The fractions are correlated, because they sum to 1: the esd of a "
+            "sum or a ratio of them does not follow from the esd columns alone. "
+            "The result's weight_fraction_covariance holds the correlations.")
+    if qpa.formula_unit_withheld is not None:
+        # the record's own sentence; one of its two spellings has no stop
+        lines.append(qpa.formula_unit_withheld.rstrip(".") + ".")
     # a row with no fraction has nothing to be conditional: its cause is above
     resting = [q for q in qpa.phases
                if q.conditional_on and q.weight_fraction is not None]
@@ -478,6 +501,11 @@ def qpa_table_csv(qpa: QuantitativePhaseAnalysis, *, delimiter: str = ",") -> st
             "" if q.mu_r is None else _g(q.mu_r),
             "" if q.brindley_tau is None else _g(q.brindley_tau),
             "" if q.particle_radius_um is None else _g(q.particle_radius_um),
+            *("" if v is None else _g(v) for v in (
+                q.mole_fraction, q.mole_fraction_stderr,
+                q.mole_fraction_formula_unit, q.mole_fraction_formula_unit_stderr,
+                q.weight_fraction_calibration_stderr)),
+            q.cell_mass_calibration or "", _cell_contents(q.element_counts),
         ])
     return buf.getvalue()
 

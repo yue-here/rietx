@@ -1487,3 +1487,10 @@ Also in 0.64 (WP-2075, #2174): ``RefinementState.tof_limits`` is new, the fit wi
 time-of-flight bank in µs.  A bank's state stored before it held those µs under
 ``two_theta_limits``, and is read with them moved to ``tof_limits``.  A scan's window stays in
 ``two_theta_limits``, in degrees.  An older build refuses a history holding the key.
+
+Also in 0.64 (WP-2073, #1653): ``QPATrajectory`` gains ``mole_fraction``,
+``mole_fraction_formula_unit``, their ``_stderr`` lists,
+``weight_fraction_calibration_stderr``, ``cell_mass_calibration`` and
+``element_counts``, one value per point.  The fractions and esds are percentages, the
+unit of ``value``.  Additive and defaulted to empty.  An older build refuses a stored
+trajectory carrying the keys.
