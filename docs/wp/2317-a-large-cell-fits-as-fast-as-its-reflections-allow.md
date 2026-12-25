@@ -1016,6 +1016,27 @@ what it costs here.
 
 ## Handover log
 
+### 2026-12-25, second entry — the three items the entry below left (#2648, ghostshift runner)
+
+1. **Four refits in a row fell in χ² and each read `converged`.** The mechanism is
+   [WP-2084](2084-lab6-has-two-minima-in-the-widths.md)'s: a stage that starts a hair under a Γ_G² row drops
+   the row. It is recorded there with its fix, which changes default fits and waits on Yue.
+2. **`NESTED_COST_MARGIN` = 2 is read in χ²** (`468b8e7c7c`). WP-2220's ruling of 2026-11-20 gives the margin "in
+   units of the minimised cost (data χ² plus any restraint and penalty rows)", ΔBIC's units.
+   `chi2_ordered` compared `cost_final`, half of that, so it allowed 4. No other reader has the factor.
+   `sequential._better` compares two costs, where it cancels. `_entry_cost` reads the whole χ².
+3. **The two interval ends that moved from their reference stay.** Both moves are far under 0.1 esd:
+
+| end | before | now | windows at 0.1 % | move from the reference, in the fit's esd | in the interval's own σ (end / 1.645) |
+|---|---|---|---|---|---|
+| extinction, fluorapatite (µm²) | 0.752 | 0.736 | 0.749 | 0.007 (esd 1.96) | 0.03 (0.455) |
+| Y on its floor, `test_acceptance_wavelength.py` (deg) | 0.01630 | 0.01612 | 0.01631 | 0.010 (esd 0.0181) | 0.02 (0.0099) |
+
+*Settled by Claude* (blind `decision-check`).
+- Item 2 is a fix under the 2026-11-20 ruling. The alternative was to write 4 in the comment.
+- Item 3 keeps the form, since the shifts are a tenth of the bar. The alternative was a closing stage of 1e-3 on every
+  refit, at 1.3 to 1.6 times each fit's time.
+
 ### 2026-12-25 — two fits rietx compares are read on one set of peak windows (#2648, ghostshift runner)
 
 A refit from a fit's own answer lands on another χ². WP-2062's 20th session measured 1.5 rms and left it
@@ -1089,11 +1110,12 @@ own windows. The ΔBIC of `distortion_block_tests` moves with `compare_freed`'s 
 seeds with all blocks truly zero, refits on one window set gave the same rows as before.
 
 *Found beside it.*
-- `StageResult.cost_final` is half the sum of squares. So `NESTED_COST_MARGIN` = 2 lets a fuller fit end
-  4 above in χ², while its comment reads the margin in ΔBIC's units.
+- `StageResult.cost_final` is half the sum of squares. So `NESTED_COST_MARGIN` = 2 let a fuller fit end
+  4 above in χ², while its comment reads the margin in ΔBIC's units. *Fixed the same day, entry above.*
 - On SRM 660c a closing stage at 1e-3 leaves the fit short of its minimum. Four refits in turn fell by 45, 214, 241 and 329
   in χ² (18906) while U, V and W slid by 1.4 to 3 esd, each reported `converged`.
   Turning the shift test off changes nothing. The Gaussian width variance sits on its floor there.
+  *Explained the same day, entry above.*
 
 *Tests.* `tests/test_one_window_set.py`. Release note `issue2648-windows.numbers-that-move.md`.
 *Gates* (Windows, `[dev]`, no jax or torch, so their rows skipped): the test files the change reaches with the documents' and
