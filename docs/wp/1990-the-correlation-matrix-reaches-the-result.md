@@ -116,6 +116,23 @@ disagree.
 
 ## Handover log
 
+- **2026-12-25, a step keeps the two findings on a moment** — on branch `magnetic-notes-1225`, from the fifteenth
+  stack (ghostshift runner, unattended). No PR yet: the shift lead merges it.
+  - **Agreed by Mike's session** on #1075 (2026-12-25), after two reviews of its own. Mike has not ruled on it.
+  - **Done.** `MAGNETIC_SITE_CHARGE_NOT_STATED` is one of `_model_diagnostics`, so `fit`, `run_stage` and a step drawn
+    again state it, a step of an old project included. `PLAN_FREES_NO_MOMENT` is stored in the diagnostics of a fit's
+    last step, as `VARIABLE_NOT_FREED` is. No field is new. A joint fit keeps no history, so nothing changed there.
+  - An old step stays silent on `PLAN_FREES_NO_MOMENT`, since no step holds the plan.
+  - **Settled by Claude, checked by a fresh subagent** (two picks, both agreed). It met the branch's code while it read,
+    so the check was not blind. Mike's session did not name either, so both go to Mike on #1075 for a yes:
+    - The fit's last step alone holds `PLAN_FREES_NO_MOMENT`, as it holds every finding about the whole plan. The
+      alternative, every step of the fit, breaks that convention for one code. A cancelled fit has no last step, so its
+      steps say nothing of the plan. `VARIABLE_NOT_FREED` has the same gap.
+    - `run_stage` states `MAGNETIC_SITE_CHARGE_NOT_STATED`. With the alternative, a step would say what the stage's own
+      result had not.
+  - **Found, not fixed, for Mike:** `PLAN_FREES_NO_MOMENT` fires on an X-ray pattern too, and advises freeing a moment
+    X-rays cannot see. The magnetic term is never built there (`model.forward.magnetic_wanted`). It did so before.
+
 - **2026-12-24, going back to a step gives the fit's model and settings** — on branch `history-step-redraw`, on
   top of `history-step-findings` (ghostshift runner, unattended). No PR yet: the shift lead merges it.
   - **Ruled by Yue on 2026-12-24, for item 3 below:** "Go with your lean on excluded region history. Essentially it
