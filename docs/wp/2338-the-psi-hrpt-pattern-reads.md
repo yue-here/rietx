@@ -73,16 +73,14 @@ maintainer's per-release reading (`python -m tests.reader_output`).
 
 ### Inherited
 
-- **2026-12-20, from [2394](2394-the-hdf5-readers-follow-ups.md) (the NeXus reader's
-  follow-ups): the HRPT reader records a wavelength and no `probe`.** The import
-  wizard's `suggest_instrument` (`src/rietx/gui/imports.py`) declines to pre-fill an
-  X-ray instrument only when `metadata["probe"] == "neutron"`, and pre-fills a
-  Debye-Scherrer X-ray instrument at any other stated wavelength. `fullprof_ins8`
-  records `wavelength` (`io/formats/fullprof_ins8.py`, the `pattern_data` call) and no
-  `probe`, so an HRPT file, a neutron pattern, gets an X-ray pre-fill. WP-2394 fixed the
-  same gap in the NeXus reader by reading `NXsource/probe`. Whether an `Ins = 8` file
-  states its probe, or the format itself establishes neutrons, is this WP's to answer
-  from the FullProf manual before recording one. Found by WP-2394's blind decision check.
+- **2026-12-20, from [2394](2394-the-hdf5-readers-follow-ups.md): the HRPT reader records a
+  wavelength and no `probe`**, so the GUI's import form filled in an X-ray instrument for a
+  neutron pattern. **Built 2026-12-25** (branch `silent-reads-1225`): `probe` is `neutron` where
+  the title opens with `HRPT` or `DMC`. The FullProf manual ties `Ins = 8` to a layout and not to
+  a radiation, so a file titled otherwise records none and is pre-filled as before. No `DMC`
+  file has been seen. No other pattern reader has the gap: `gpx` and `hdf5` record the probe,
+  the rest that record a wavelength are X-ray laboratory formats, and `gsas`, `pdcif`, `xy` and
+  `fullprof_ins0` record none. Settled by Claude, checked blind.
 
 ## Non-goals
 
