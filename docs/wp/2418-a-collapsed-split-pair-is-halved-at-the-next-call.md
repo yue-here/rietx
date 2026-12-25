@@ -59,7 +59,7 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ## Handover log
 
-### 2026-12-25 — ghostshift runner, PR #PRNUM.
+### 2026-12-25 — ghostshift runner, PR #2642.
 
 A joint fit can be repeated without each pattern in turn, to see which pattern pulls the shared
 answer. For an atom's position the reported pull was wrong: three patterns that agreed were each
