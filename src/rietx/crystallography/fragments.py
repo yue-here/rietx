@@ -134,6 +134,7 @@ caller types, in degrees.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections.abc import Sequence
@@ -471,7 +472,9 @@ def zmatrix_points(refs: Sequence[Sequence[int]], values: Sequence[Sequence[floa
     dihedral.  The tangent is propagated forward through the placement
     recursion with the closed-form partials of each placement
     (:func:`_place_partials`): a line's tangent is its own internals' column
-    plus the chain through its reference lines' tangents.
+    plus the chain through its reference lines' tangents.  Where a length only
+    carries a later line along its own bond, that line's partial is the bond's,
+    written as such rather than summed down the chain (:func:`_carried_lines`).
 
     **At an angle of exactly 0° or 180°** (from line 3 on) the position is
     B − r·cos θ·û, whatever the dihedral, and the dihedral's column is zero.
@@ -585,7 +588,74 @@ def zmatrix_points(refs: Sequence[Sequence[int]], values: Sequence[Sequence[floa
         tan[cols[0], i] += d_r
         tan[cols[1], i] += d_th
         tan[cols[2], i] += d_ph
-    return (pos, tan) if tangents else pos
+    if not tangents:
+        return pos
+    (c, i, p), still = _carried_lines(
+        tuple(tuple(int(k) for k in ref) for ref in refs),
+        tuple(len(v) > 1 and float(v[1]) in (0.0, 180.0) for v in values),
+        tuple(len(v) < 3 or float(v[2]) % 180.0 == 0.0 for v in values))
+    tan[c, i] = tan[c, p]
+    tan[still] = 0.0
+    return pos, tan
+
+
+@functools.lru_cache(maxsize=64)
+def _carried_lines(refs: tuple[tuple[int, ...], ...], on_line: tuple[bool, ...],
+                   flat: tuple[bool, ...]):
+    """The lines each length carries along its bond, and those it leaves still.
+
+    Line p's ``r`` moves line p by v, the unit vector along its bond p–q.  A
+    later line is placed from its references alone, A = B + r·g(û, half-plane
+    of D) with û along C → B, so it moves exactly as B does wherever the motion
+    turns neither û nor the plane through B, C and D.  Every line so far being
+    carried (by v) or still:
+
+    * û keeps its direction when B and C move alike, or both lie on the line
+      p–q, which v runs along;
+    * the plane keeps its own when B, C and D move alike, or it contains the
+      line p–q.  The planes through that line are told apart by a label, the
+      first line found in each: a line placed at a dihedral of 0° or 180°
+      (``flat``) over references in one of them is in it too;
+    * at an angle of 0° or 180° (``on_line``) the plane places nothing.
+
+    A line that meets neither is left to the recursion, and so is any placed
+    from it.  Read off the references and these exact values, never off a
+    computed partial: summed down a chain the partials of a carried line come
+    out apart by its rounding, 12 eps of their size over 20 lines and 116 over
+    150, where the truth is that they are equal.
+
+    ``on_line`` and ``flat`` are per line.  Returns ``(column, line, p)`` of
+    the carried lines and ``(column, line)`` of the still ones, as index
+    arrays, the columns in :func:`zmatrix_points`' order.
+    """
+    carried, still = [], []
+    for p in range(1, len(refs)):
+        q, column = refs[p][0], (0, 0, 1)[p] if p < 3 else 3 * p - 6
+        # per line: carried, still, or neither (None); and its plane through
+        # the line p–q (None: on that line, so in every one of them)
+        moves: list[bool | None] = [False] * p + [True]
+        plane: list[int | None] = [None if k in (p, q) else k for k in range(p + 1)]
+        if p >= 2 and on_line[p]:
+            plane[refs[p][1]] = None
+        elif p >= 3 and flat[p]:
+            plane[refs[p][2]] = plane[refs[p][1]]
+        for i in range(p + 1, len(refs)):
+            b, c = refs[i][:2]
+            line = {plane[k] for k in (b, c)} - {None}
+            seen = {plane[k] for k in refs[i]} - {None}
+            direction = moves[b] is not None and (
+                moves[b] == moves[c] or (moves[c] is not None and not line))
+            half_plane = on_line[i] or all(moves[k] is not None for k in refs[i]) and (
+                len({moves[k] for k in refs[i]}) == 1 or len(seen) <= 1)
+            moves.append(moves[b] if direction and half_plane else None)
+            if on_line[i]:
+                plane.append(None if not line else line.pop() if len(line) == 1 else i)
+            else:
+                plane.append(seen.pop() if flat[i] and len(seen) == 1 else i)
+            if moves[i] is not None:
+                (carried if moves[i] else still).append((column, i, p))
+    index = [np.array(x, dtype=np.intp).reshape(-1, 3).T for x in (carried, still)]
+    return index[0], (index[1][0], index[1][1])
 
 
 def zmatrix_reach(refs: Sequence[Sequence[int]]) -> tuple[frozenset[int], ...]:

@@ -63,8 +63,10 @@ from ..model.forward import (
 from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
-from ..model.restraints import restraint_partials
+from ..model.restraints import relative_atoms, restraint_partials
+from ..params.derived import cartesian_frame
 from ..params.vector import (
+    _CELL_NAMES,
     FLOOR_SEEDS,
     ParameterTable,
     is_variable_path,
@@ -729,7 +731,8 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
         tm = padded(len(se))
         if np.all(np.isfinite(se[touched])):
             c = np.eye(len(se)) if corr is None else np.asarray(corr, dtype=np.float64)
-            cov = c * np.outer(se, se)
+            with np.errstate(invalid="ignore"):   # an unmeasured column's inf esd
+                cov = c * np.outer(se, se)
             cov = np.where(np.isfinite(cov), cov, 0.0)
             tinv = np.linalg.inv(tm)
             new = tinv @ cov @ tinv.T
@@ -3637,6 +3640,142 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     return jacobian
 
 
+def _origin_shift_candidates(table: ParameterTable) -> list[tuple]:
+    """``(column, {phase: (atoms it moves, occupancy path per atom)})`` for each
+    free column that could slide whole phases: it moves coordinates alone, in
+    phases whose space group leaves the origin free along some direction.
+
+    Read off the table's structure and never off a value, since one that a tie
+    drives is stored as it was until the next commit.  What the column does at
+    one θ, and which atoms scatter there, is :func:`_still_columns`'s to ask.
+    """
+    occupancies: dict[int, dict[int, str]] = {}
+    for e in table.entries:
+        if (row := _SITE_ROW_PATH.match(e.path)) and row.group(3) == "occ":
+            occupancies.setdefault(int(row.group(1)), {})[int(row.group(2))] = e.path
+    out = []
+    for c, (path, extra, _own) in enumerate(
+            _column_identities(table, _column_extras(table))):
+        moved: dict[int, set[int]] = {}
+        for q in (path, *extra):
+            row = _SITE_ROW_PATH.match(q)
+            if row and row.group(3) in ("x", "y", "z"):
+                moved.setdefault(int(row.group(1)), set()).add(int(row.group(2)))
+            elif row or not (is_variable_path(q) or _SITE_PARENT_PATH.match(q)):
+                break
+        else:
+            if moved and all(table._phase_floats(ip)[0] for ip in moved):
+                out.append((c, {ip: (js, occupancies[ip]) for ip, js in moved.items()}))
+    return out
+
+
+#: How far rounding alone may take a slide's slopes off a slide, in eps of the
+#: shift in Å (:func:`_still_columns`).  Some thirty operations carry an atom's
+#: slope from the body's frame to Å (the turn, the cell's frame, the way back),
+#: and their errors mostly cancel: 5.3 was the most in 5999 bodies turned onto
+#: the floating directions of five polar groups, in cells as skewed as β = 140°.
+_SLIDE_EPS = 16.0
+
+
+def _still_columns(table: ParameterTable, theta: np.ndarray,
+                   candidates: list[tuple]) -> dict[int, dict[int, set[int]]]:
+    """The candidates that at ``theta`` only slide phases along floating origins,
+    each with ``{phase: the atoms it carries along}``.
+
+    In a polar group (P 1, P 2₁, Cc, …) the origin along a floating direction
+    (:func:`~rietx.crystallography.wyckoff.floating_origin_basis`) is
+    arbitrary (Flack & Schwarzenbach, 1988, *Acta Cryst.* A44, 499): moving
+    every atom by one vector along it multiplies each F by a phase factor and
+    leaves every |F|² as it was, so the data rows of such a column are zero in
+    truth.  Computed, they are a sum over the atoms that cancels only to
+    rounding, about 1e-16 of its terms.  The solver scales each column to unit
+    length, so it reads that noise as a gradient: a P 1 phase holding one
+    rigid body had its origin moved 4e11 cells in one stage, where a double no
+    longer holds the body's shape and the commit refused it
+    (``RIGID_BODY_TEMPLATE_DRIFT``).  The rule is the one
+    ``RigidBodyBlock._zero_still_atoms`` applies to an atom at a turn's
+    centre: a partial that is zero in truth is written as an exact zero.
+
+    The same slide leaves a distance, an angle, a torsion or a plane as it was,
+    since each reads differences of positions alone, and a floating direction is
+    unchanged by every rotation part of the group, so an atom's image moves with
+    it (``model.restraints.relative_atoms``).  Those restraint rows are zero in
+    truth too, and :func:`_jacobian_for` writes them so where the column carries
+    every atom of the row.  An atom that scatters nothing may be left behind, or
+    moved at another rate, and a row that reads it is a real gradient: carried
+    is asked of the slopes, atom by atom.
+
+    One free column has to do it alone.  That is the origin of the only body
+    in a phase, or a variable every atom's coordinate follows.  Where two or
+    more columns slide the phase together, as with every atom free, each
+    column is real and only their sum is flat, which the solver's eigenvalue
+    cut (``lm._solve_step``) already takes out.
+
+    Asked at each θ.  A body's internal can slide it along the axis in one
+    pose and off it once the body turns: a Z-matrix distance from a leading
+    dummy does.  And an atom at zero occupancy scatters nothing, so a column
+    may leave it behind, but only while θ has it there: the occupancies are
+    :meth:`~rietx.params.vector.ParameterTable.decode`'s, the ones the pattern
+    is computed from.
+
+    The slopes are compared in Å, to :data:`_SLIDE_EPS`, a rounding floor, so a
+    column is taken for a slide only where its departure from one is within the
+    rounding of the column itself.  Slopes summed down a Z-matrix come out apart
+    by a spread that grows with the chain, so a distance hands the one partial to
+    every line whose references show that it is carried
+    (``fragments._carried_lines``).  Where they do not show it (two right angles
+    that put a dummy and two atoms on one line), a slide of a body of some twenty
+    atoms can still be missed, and its column is left as computed.  A slope that is zero for every atom is
+    no slide: the column is left as it was computed.
+    """
+    values = table.decode(theta)
+    seen: dict[int, list[int]] = {}
+    for _c, phases in candidates:
+        for ip, (_moved, occupancies) in phases.items():
+            if ip not in seen:
+                seen[ip] = [j for j, path in occupancies.items() if values[path] != 0.0]
+    candidates = [(c, phases) for c, phases in candidates
+                  if all(seen[ip] and moved.issuperset(seen[ip])
+                         for ip, (moved, _occupancies) in phases.items())]
+    if not candidates:
+        return {}
+    with np.errstate(invalid="ignore"):   # a formula with no finite slope here
+        slopes = table.local_jacobian(theta).tocsc()
+    slack = _SLIDE_EPS * np.finfo(np.float64).eps
+
+    def carried(col: np.ndarray, ip: int, atoms: dict[int, str]) -> set[int]:
+        """The atoms ``col`` moves by one shift along a floating direction of
+        phase ``ip``, empty unless every atom that scatters is among them."""
+        frame = np.asarray(cartesian_frame([values[f"phases.{ip}.cell.{k}"]
+                                            for k in _CELL_NAMES]), dtype=np.float64)
+        steps = {j: frame @ col[[table._paths[f"phases.{ip}.atoms.{j}.{x}"] for x in "xyz"]]
+                 for j in atoms}
+        shift = steps[seen[ip][0]]
+        tol = slack * float(np.abs(shift).max())
+        along = {j for j, step in steps.items() if np.abs(step - shift).max() <= tol}
+        if not (tol > 0.0 and along.issuperset(seen[ip])):
+            return set()
+        floating = np.array(table._phase_floats(ip)[0], dtype=np.float64) @ frame.T
+        if len(floating) == 3:      # P 1: no direction is off them
+            return along
+        # the part of the shift off the one floating axis, or off the plane of two
+        if len(floating) == 1:
+            off = np.cross(floating[0], shift) / np.linalg.norm(floating[0])
+        else:
+            normal = np.cross(*floating)
+            off = normal @ shift / np.linalg.norm(normal)
+        return along if np.abs(off).max() <= tol else set()
+
+    out = {}
+    for c, phases in candidates:
+        col = slopes[:, [c]].toarray().ravel()
+        moved = {ip: carried(col, ip, occupancies)
+                 for ip, (_moved, occupancies) in phases.items()}
+        if all(moved.values()):
+            out[c] = moved
+    return out
+
+
 def _jacobian_for(model, table, backend: str):
     """The Jacobian callable for ``backend`` (lazy import keeps numpy pure).
 
@@ -3667,10 +3806,31 @@ def _jacobian_for(model, table, backend: str):
         raise ValueError(f"unknown backend {backend!r}; "
                          f"available: numpy, jax, {', '.join(TORCH_DEVICES)}")
 
+    candidates = _origin_shift_candidates(table)
+    n_table, n_data = len(table.free_paths), row_layout.layout(model)[0].n
+    relative = []       # (rows, phase, atoms) of each restraint a slide leaves as it is
+    if candidates and model.restraints is not None:
+        first = row_layout.block(model, "soft_restraint").start
+        relative = [(slice(first + rows.start, first + rows.stop), it.phase, atoms)
+                    for it, (rows, _paths) in zip(model.restraints.items,
+                                                  model.restraints.item_rows(), strict=True)
+                    if (atoms := relative_atoms(it)) is not None]
+
     def jacobian(theta: np.ndarray) -> np.ndarray:
+        J = inner(theta)
+        if candidates:
+            # any other row the column moves (a coordinate's target, the
+            # origin's, a restraint to an atom left behind) is a real gradient
+            still = _still_columns(table, np.asarray(theta, dtype=np.float64)[:n_table],
+                                   candidates)
+            for c, carried in still.items():
+                J[:n_data, c] = 0.0
+                for rows, ip, atoms in relative:
+                    if carried.get(ip, set()).issuperset(atoms):
+                        J[rows, c] = 0.0
         # policy read per call, not per closure build: a `with precision_policy`
         # block around a refine must take effect on an already-built solver
-        return get_precision_policy().cast_columns(inner(theta))
+        return get_precision_policy().cast_columns(J)
 
     return jacobian
 
