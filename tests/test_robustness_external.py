@@ -8,6 +8,7 @@ suite carries no third-party data; the measured stories live in the WP file.
 
 from __future__ import annotations
 
+import re
 from typing import get_args
 
 import numpy as np
@@ -568,29 +569,81 @@ def test_every_hkl_grid_refusal_names_the_way_past_it():
         assert "λ=1.5406 Å, 2θ_max=100°" in said
 
 
-def test_a_bank_past_the_grid_limit_is_refused_in_flight_times():
-    """The bank's compile lists reflections with a stand-in λ and 2θ_max = 180°,
-    which no user set, so its refusal names the flight times (#2173)."""
+def _large_cell_on_a_bank(first=2000.0, **calibration):
+    """A 40 Å cubic cell, a bank, and its pattern from ``first`` to 19995 µs."""
     import rietx as rx
-    from rietx.model.forward_tof import compile_tof_model
 
-    bank = rx.Instrument.tof_neutron_bank(difc=10000.0, two_theta_bank_deg=150.0)
+    bank = rx.Instrument.tof_neutron_bank(
+        **{"difc": 10000.0, "two_theta_bank_deg": 150.0, **calibration})
     bank.source.profile_tof.alpha0.value = bank.source.profile_tof.beta0.value = 0.1
-    tof = np.arange(2000.0, 20000.0, 5.0)
+    tof = np.arange(first, 20000.0, 5.0)
     data = rx.PatternData(tof=tof.tolist(), intensity=np.ones_like(tof).tolist(),
-                          intensity_basis="density")
+                          sigma=np.ones_like(tof).tolist(), intensity_basis="density")
     P = rx.Parameter
     atom = rx.Atom(label="Si", species="Si", x=P(value=0.0), y=P(value=0.0), z=P(value=0.0))
     structure = rx.Structure(phases=[rx.Phase(
         name="large", space_group="P m -3 m", cell=rx.Cell.cubic(40.0), atoms=[atom])])
+    return structure, bank, data
+
+
+def test_a_bank_past_the_grid_limit_is_refused_in_flight_times():
+    """The bank's compile lists reflections with a stand-in λ and 2θ_max = 180°,
+    which no user set, so its refusal gives d_min's flight time (#2173)."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    structure, bank, data = _large_cell_on_a_bank()
     with pytest.raises(ValueError, match="refusing to enumerate reflections") as err:
         compile_tof_model(structure, bank, data)
     said = str(err.value)
     assert "λ" not in said and "2θ" not in said and "wavelength" not in said
-    assert "flight times 2000-19995 µs" in said and "d_min=" in said
-    assert "starts at a longer flight time (PatternData.crop or excluded_regions)" in said
+    assert ("at d_min=0.184 Å (t=2000 µs on this bank, less 160 µs for a peak "
+            "that starts before the range)") in said
+    assert "starts at a longer flight time (PatternData.crop or excluded_regions" in said
     # and the way on works
     assert compile_tof_model(structure, bank, data.crop(4000.0, 20000.0)) is not None
+
+
+@pytest.mark.parametrize("calibration", [
+    {}, {"difa": -8.0, "tzero": 35.0, "difb": 6.0}])
+def test_the_flight_time_in_the_grid_refusal_is_the_number_to_crop_at(calibration):
+    """Cropped at the printed time, a longer pattern gives the list that starts
+    at the printed d_min: refused in the same words, and, for a cell small
+    enough to list, with its last reflections there (#2173)."""
+    import rietx as rx
+    from rietx.crystallography.lattice import d_spacings
+    from rietx.model.forward_tof import compile_tof_model
+
+    structure, bank, data = _large_cell_on_a_bank(first=1000.0, **calibration)
+
+    def refused(pattern, **window):
+        with pytest.raises(ValueError, match="refusing to enumerate") as err:
+            compile_tof_model(structure, bank, pattern, **window)
+        d, t, less = re.search(r"d_min=(\S+) Å \(t=(\S+) µs on this bank, less (\S+) µs",
+                               str(err.value)).groups()
+        return float(d), float(t), float(less)
+
+    d_min, t, less = refused(data, tof_limits=(2000.0, 20000.0))
+    assert t == 2000.0
+    assert refused(data.crop(t, 20000.0)) == (d_min, t, less)
+    assert refused(data)[0] < d_min                     # the pattern does run on
+    # the pair is the bank's own calibration, all four terms of it
+    assert float(bank.source.tof_from_d(d_min)) == pytest.approx(t - less, abs=1.0)
+
+    structure.phases[0].cell = rx.Cell.cubic(20.0)
+    model = compile_tof_model(structure, bank, data.crop(t, 20000.0))
+    d = d_spacings(model.phases[0].reflections.hkl, *structure.phases[0].cell.lengths_angles())
+    assert d.min() == pytest.approx(d_min, rel=2e-3)
+
+
+def test_a_joint_grid_refusal_gives_the_refused_banks_own_time():
+    import rietx as rx
+
+    structure, fits, data = _large_cell_on_a_bank(first=4000.0)
+    _, refused, other = _large_cell_on_a_bank(first=3000.0, difc=16000.0)
+    joint = rx.JointRefinement(structure, [fits, refused])
+    with pytest.raises(ValueError, match="pattern 1 of 2.*refusing to enumerate") as err:
+        joint.fit([data, other], plan="profile_only")
+    assert "(t=3000 µs on this bank" in str(err.value)
 
 
 def test_the_grid_limit_clears_every_physical_cell():

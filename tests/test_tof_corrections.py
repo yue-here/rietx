@@ -11,6 +11,7 @@ instrument file is in the repository.
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 import pytest
@@ -29,6 +30,7 @@ from rietx.model.tof_spectrum import (
     neutron_linear_attenuation,
 )
 from rietx.params.vector import ParameterTable
+from rietx.report.tof import _tof_absorption_diagnostics
 from rietx.schemas.instrument import IncidentSpectrum
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -647,6 +649,38 @@ def test_a_bank_outside_the_rouse_domain_warns_at_the_long_wavelength_end():
                    _generated(cobalt(0.5), small, 20260906))
     assert not [d for d in quiet.diagnostics
                 if d.code == "ABSORPTION_MU_R_OUT_OF_RANGE"]
+
+
+@pytest.mark.parametrize("calibration", [{}, {"difa": -6.0, "difb": 5.0, "tzero": 30.0}])
+def test_the_absorption_warning_names_the_flight_time_to_end_the_range_at(calibration):
+    """µR is a function of λ and the range is cut in µs, so the suggestion gives
+    the converted number, and a range ending there is inside the domain."""
+    ins = bank(capillary_radius_mm=3.0)
+    for name, value in calibration.items():
+        getattr(ins.source, name).value = value
+
+    def compiled(data):
+        return compile_tof_model(cobalt(), ins, data)
+    long = _tof_absorption_diagnostics(compiled(blank_pattern()))[1]
+    end = int(re.search(r"Ending the fitted range at (\d+) µs", long.suggestion)[1])
+    assert TOF_LO < end < TOF_HI
+    # inside the domain when it ends there, and out again two channels later
+    assert compiled(blank_pattern().crop(TOF_LO, end)).mu_r_range[1] <= CYLINDER_MU_R_MAX
+    later = compiled(blank_pattern().crop(TOF_LO, end + 2 * TOF_STEP))
+    assert later.mu_r_range[1] > CYLINDER_MU_R_MAX
+
+    # a range that would keep under the 10 channels a compile needs is not offered
+    for start, offered in ((end - 9 * TOF_STEP, True), (end - 8 * TOF_STEP, False)):
+        grid = np.arange(start, TOF_HI, TOF_STEP)
+        near = compiled(PatternData(intensity_basis="density", tof=grid.tolist(),
+                                    intensity=[1.0] * len(grid)))
+        assert (near.mu_r_domain_end == end) is offered
+
+    # past the domain at the short end too, no shorter range helps: none offered
+    ins.geometry.capillary_radius_mm = 8.0
+    model = compiled(blank_pattern())
+    assert model.mu_r_range[0] > CYLINDER_MU_R_MAX
+    assert "Ending" not in _tof_absorption_diagnostics(model)[1].suggestion
 
 
 # ---------------------------------------------------- extinction per reflection
