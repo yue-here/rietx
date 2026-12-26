@@ -1051,6 +1051,11 @@ docstring, the manual, the release note and the entries below said every magneti
 *Left to Mike's session:* sharing the magnetic windows (`win_mag`), the guard for peaks too broad extended to them, and the
 unequal cuts of a default fit that frees a magnetic width.
 
+*Checked* (Windows 11, Python 3.12, `[dev]`, `-n 3`, another session's tests running beside it). The report, comparison, interval,
+refine, extinction, FullProf, magnetic and distortion files with their slow rows: 5035 passed, 14 skipped, 19 xfailed. Indexing
+with its acceptance file, project readers, joint fits and the tree-wide checks: 7276 passed, 7 skipped, 3 xfailed. The two
+selections overlap. `python -m tests.reader_output` is unchanged against the base. The full suite was not run.
+
 ### 2026-12-25, second entry — the three items the entry below left (#2648, ghostshift runner)
 
 1. **Four refits in a row fell in χ² and each read `converged`.** The mechanism is
