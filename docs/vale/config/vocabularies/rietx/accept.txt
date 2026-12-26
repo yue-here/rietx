@@ -118,6 +118,7 @@ DIFB
 DIFC
 [dD]iffractometer
 [dD]ihedral
+Dioptas
 [dD]isplacive
 [dD]ocstring
 [dD]ocstrings
