@@ -1,3 +1,4 @@
+[aA]belian
 Abramowitz
 [aA]bsorber
 [aA]bsorbers
@@ -129,6 +130,7 @@ Dreele
 [eE]igenpairs
 [eE]lectronegative
 [eE]nantiomorphic
+[eE]nantiomorphs
 [eE]nantiopure
 [eE]qualities
 [eE]quilibrate
