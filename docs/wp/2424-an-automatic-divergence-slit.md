@@ -88,11 +88,19 @@ holds the topic as not yet validated, since no test in the repository makes this
   report an automatic slit and change no value.
   - *Settled by Claude under Rule 1's third kind.* The reader does not correct the intensities. A
     scan that the vendor's program converted to a fixed slit can still state the slit it was
-    measured with, so the file cannot say which it holds.
+    measured with, so the file cannot say which it holds. Schema 2.1 of `.xrdml` documents its
+    `<counts>` as not yet corrected, which settles that element alone.
 - **2026-12-26, later** — the correction built: `Geometry.divergence_slit`. *Verified* against the slit's geometry
   solved without approximation, against differences and the traced backends
   (`test_cross_backend.py`, `automatic_slit`), and by recovery: planted Biso 0.5 comes back at
   0.47 to 0.70(14), where the undeclared slit gives −2.1 to −2.8.
+  - *Settled by Claude*, each checked blind (`decision-check`). The correction is a declared field on
+    the calculated peaks, against converting the data (practice: four programs of five). A saved
+    instrument profile keeps the field, since the slit is optics, against clearing it. The foreign
+    writers refuse it or name it lost (the 2026-12-18 strict default), against writing TOPAS's
+    `scale_pks` unchecked. Rule 1's third kind decides that the reader does not set the field.
+  - The reader's warning stays on every fit's result until the field is set
+    (`refine._reader_note_settled`). The refinement CIF states `_pd_instr_cons_illum_flag yes`.
   - *Next.* Yue approves or renames the field, its two values and the two new codes
     (`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`, `PATTERN_COUNT_TIME_APPLIED`), and says whether a file's
     own statement should set the field.

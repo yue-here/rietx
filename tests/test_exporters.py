@@ -580,6 +580,14 @@ def test_the_experiment_and_refinement_items(fitted_lab6):
     assert block.find_value("_diffrn_radiation_probe") == "x-ray"
     assert block.find_value("_pd_calc_method").strip("'") == "Rietveld Refinement"
     assert "Debye-Scherrer" in block.find_value("_pd_instr_geometry")
+    # an automatic slit is stated, and the default is not
+    assert block.find_value("_pd_instr_cons_illum_flag") is None
+    slit = ref.fitted_instrument.model_copy(deep=True)
+    slit.geometry = slit.geometry.model_copy(
+        update=dict(kind="bragg_brentano", goniometer_radius_mm=240.0,
+                    divergence_slit="automatic"))
+    stated = refinement_cif_doc(result, ref.fitted_structure, slit)[0]
+    assert stated.find_value("_pd_instr_cons_illum_flag") == "yes"
     assert block.find_value("_diffrn_radiation_wavelength") is not None
     assert block.find_value("_refine_ls_number_restraints") == "0"
     assert float(block.find_value("_refine_ls_shift/su_max")) == pytest.approx(
