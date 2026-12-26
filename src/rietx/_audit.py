@@ -3508,6 +3508,25 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-27", response="info",
         responds=("read the child's cell as the parent's carried through the transform; seed the "
                   "strain off zero with set_values and free it to test for a shear")),
+    Row("PATTERN_FIXED_INCIDENCE", "code", tier=1, ambiguity=3,
+        evidence=("warning; the file states a scan of 2θ alone: .xrdml scanAxis 2Theta (the "
+                  "schema: omega and other axes remain in a fixed position), .ras and .rasx "
+                  "TwoTheta, .uxd _DRIVE 2THETA, .raw detector scan, .brml ScanAxes without "
+                  "Theta (io.formats.base.fixed_incidence, WP-2425). No number is weighed. "
+                  "Whether the specimen was a plate or a capillary the scan does not say, so "
+                  "the message is conditional, nothing is corrected, and a fit with a "
+                  "debye_scherrer instrument drops the note (refine._reader_note_settled). "
+                  "Synthetic corundum and rutile on a thick plate, true Al 0.30 and O 0.35 Å²: "
+                  "fixed at 1°, 3° and 10° Al reads 0.25, 0.19 and -0.15 at GoF 1.05, 1.06 and "
+                  "1.31. It fires on one of the repository's readable powder scans, "
+                  "rigaku_powder.rasx (omega fixed at 10°), and on the mesh .xrdml"),
+        grounds=("The factor 2 sin β/(sin α + sin β) is the absorption path integral of "
+                 "International Tables C § 6.3.3 with unequal angles, and every flat-plate "
+                 "model here is the symmetric case. The specimen's shape is outside the file, "
+                 "so the reader names the scan and stops (Rule 1, kind 3)."),
+        response="warning",
+        responds=("declare debye_scherrer for a capillary; for a plate, quote no Biso or phase "
+                  "fraction from the scan and measure a θ-2θ one")),
     Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT", "code", tier=1, ambiguity=3,
         evidence=('warning; fires when the file states a slit that keeps the irradiated length '
                   "constant: .xrdml "
@@ -15914,6 +15933,10 @@ ROWS: tuple[Row, ...] = (
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
         approved="2026-10-27"),
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
+    Row("PATTERN_FIXED_INCIDENCE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("one site (io.formats.base.fixed_incidence): names both specimens the scan "
+                  "can have had, the instrument for one and the other scan for the other; "
+                  "takes no action")),
     Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names the condition the file cannot settle (converted since or not) before the "
                   "remedy, which is to set Geometry.divergence_slit, the factor sin(theta) of ITC C "

@@ -1652,6 +1652,18 @@ def _geometry_unstated_silent() -> list:
                                  "flat_plate_transmission")
 
 
+def _fixed_incidence_notes(scan_axis: str) -> list:
+    """An .xrdml scan of 2θ alone, or of θ and 2θ together (WP-2425)."""
+    import rietx as rx
+    from tests.test_readers import write_xrdml
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        rx.read_pattern(write_xrdml(pathlib.Path(tmp) / "s.xrdml", scan_axis=scan_axis),
+                        diagnostics=found)
+    return found
+
+
 def _polarization_fires() -> list:
     """A tube's Kα1 line alone at the preset's unpolarised K (WP-2425)."""
     from tests.test_stated_facts import fitted
@@ -3579,6 +3591,9 @@ SILENCE: dict[str, Pair] = {
         _wavelength_held, _wavelength_held_silent, "tests/test_instrument_calibrate.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
+    "PATTERN_FIXED_INCIDENCE": Pair(
+        lambda: _fixed_incidence_notes("2Theta"), lambda: _fixed_incidence_notes("Gonio"),
+        "tests/test_stated_facts.py"),
     "PATTERN_AUTOMATIC_DIVERGENCE_SLIT": Pair(
         _automatic_slit_fires, _automatic_slit_silent,
         "tests/test_divergence_slit.py"),

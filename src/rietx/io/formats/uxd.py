@@ -61,6 +61,7 @@ from .base import (
     ascending,
     check_axis,
     divergence_slit,
+    fixed_incidence,
     head,
     pattern_data,
     report_missing_points,
@@ -305,6 +306,8 @@ def read_uxd(path: str | Path, *, scan: int | None = None,
         intensity_unit=_MARKER.match(marker).group("unit").lower(),
         count_time_s=count_time,
         goniometer_radius_mm=_float(header, "GONIOMETER_RADIUS"),
+        **fixed_incidence((axis or "").strip().lower() in {"2theta", "twotheta"},
+                          path=p, field=f"_DRIVE {axis}", diagnostics=diagnostics),
         **_divergence_slit(header, path=p, diagnostics=diagnostics))
 
 

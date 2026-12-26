@@ -160,3 +160,50 @@ def test_the_two_polarisation_numbers_sit_in_their_gaps():
 @pytest.mark.parametrize("two_theta_m, k", [(0.0, 0.5), (90.0, 1.0), (26.6, 0.5558)])
 def test_a_mosaic_crystals_k(two_theta_m, k):
     assert mosaic_crystal_polarization(two_theta_m) == pytest.approx(k, abs=1e-4)
+
+
+# ---------------------------------------------------------------- fixed incidence
+def _incidence(path, **options):
+    found: list = []
+    pattern = rx.read_pattern(path, diagnostics=found, **options)
+    return pattern, [d for d in found if d.code == "PATTERN_FIXED_INCIDENCE"]
+
+
+@pytest.mark.parametrize("axis, omega, said", [
+    ("2Theta", 3.0, "stayed at 3°"), ("2Theta", None, "stayed at one angle"),
+    ("Gonio", None, None), ("2Theta-Omega", None, None)])
+def test_an_xrdml_scan_of_two_theta_alone_is_named(axis, omega, said, tmp_path):
+    pattern, notes = _incidence(write_xrdml(
+        tmp_path / "s.xrdml", scan_axis=axis, omega=omega))
+    assert pattern.intensity == [10, 20, 30, 40]        # reported, never corrected
+    assert len(notes) == (said is not None)
+    if notes:
+        assert said in notes[0].message and notes[0].level == "warning"
+        assert pattern.metadata.get("incident_angle_deg") == (
+            None if omega is None else "3.0")
+
+
+def test_the_other_formats_name_it_too(tmp_path):
+    data = pathlib.Path(__file__).parent / "data"
+    pattern, notes = _incidence(data / "rigaku_powder.rasx")
+    assert len(notes) == 1 and pattern.metadata["incident_angle_deg"] == "10.0"
+    for silent in ("rigaku_zno_counts.rasx", "rigaku_nims.ras", "bruker_absorber.brml",
+                   "bruker_raw4_scrambled.raw", "panalytical_powder.xrdml"):
+        assert not _incidence(data / silent)[1], silent
+    for drive, count in (("2THETA", 1), ("COUPLED", 0)):
+        p = tmp_path / f"{drive}.uxd"
+        p.write_text(f"_FILEVERSION=2\n_DRIVE='{drive}'\n_STEPTIME=1.0\n_STEPSIZE=0.02\n"
+                     "_START=10.0\n_COUNTS\n 47 37 49 43\n", encoding="utf-8")
+        assert len(_incidence(p)[1]) == count, drive
+
+
+def test_a_capillary_settles_the_fixed_incidence_note(tmp_path):
+    counts = [50 + (900 if 40 <= i < 46 else 0) for i in range(600)]
+    pattern = rx.read_pattern(write_xrdml(tmp_path / "s.xrdml", scan_axis="2Theta",
+                                          start=25.0, end=55.0, counts=counts))
+    plan = rx.RefinementPlan(stages=[rx.Stage(name="scale", turn_on=["phases.*.scale"])])
+    for ins, count in ((rx.Instrument.bragg_brentano(radiation="CuKa"), 1),
+                       (rx.Instrument.debye_scherrer(1.5406), 0)):
+        fit = rx.Refinement(_structure(), ins, history=False).fit(pattern, plan=plan)
+        assert [d.code for d in fit.diagnostics].count("PATTERN_FIXED_INCIDENCE") == count
+

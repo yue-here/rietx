@@ -86,6 +86,7 @@ from .base import (
     ascending,
     check_axis,
     divergence_slit,
+    fixed_incidence,
     head,
     pattern_data,
     per_second,
@@ -333,6 +334,11 @@ def _positions(points: ET.Element, axis: str, n: int, *,
     return _number(_kid(element, "commonPosition"))
 
 
+def _at_one(positions: np.ndarray | float | None) -> float | None:
+    """An axis's position where it is one number, else ``None``."""
+    return positions if isinstance(positions, float) else None
+
+
 def _count_time(points: ET.Element, n: int, *, path: Path) -> np.ndarray | float | None:
     """Seconds per step — one number, or one per point for a pre-set-counts scan."""
     if (common := _number(_kid(points, "commonCountingTime"))) is not None:
@@ -466,6 +472,11 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
 
     meta: dict[str, Any] = dict(
         **_divergence_slit(measurement, points, path=path, diagnostics=diagnostics),
+        # "omega and other axes remain in a fixed position" (scanAxisType)
+        **fixed_incidence((axis or "").lower() == "2theta", path=path,
+                          field=f"scanAxis {axis}",
+                          angle_deg=_at_one(_positions(points, "Omega", n, path=path)),
+                          diagnostics=diagnostics),
         scan_axis=axis,
         anode=_text(_kid(measurement, "incidentBeamPath", "xRayTube",
                          "anodeMaterial")),

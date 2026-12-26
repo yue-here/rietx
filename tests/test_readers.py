@@ -3375,7 +3375,7 @@ def write_rasx(path: Path, scans, *, manifest_only=(), omit_conditions=False,
                 f'<HWConfigurations><XrayGenerator><TargetName>Cu</TargetName>'
                 f'<WavelengthKalpha1>1.540593</WavelengthKalpha1>'
                 f'</XrayGenerator></HWConfigurations><ScanInformation>'
-                f'<AxisName>{scan.get("axis", "TwoTheta")}</AxisName>'
+                f'<AxisName>{scan.get("axis", "TwoThetaTheta")}</AxisName>'
                 f'<Step>{scan.get("step", 0.02)}</Step>'
                 f'<Speed>{scan.get("speed", 1.0)}</Speed>'
                 f'<SpeedUnit>deg/min</SpeedUnit>'
@@ -3423,7 +3423,9 @@ def test_the_declared_unit_is_refuted_by_arithmetic_in_this_container_too():
     truth = rx.read_pattern(DATA / "rigaku_zno_counts.rasx", diagnostics=honest)
 
     assert liar.metadata["intensity_unit"] == truth.metadata["intensity_unit"]
-    assert [d.code for d in lying] == ["PATTERN_INTENSITY_SCALED"]
+    # and the liar is a scan of 2θ alone, ω fixed at 10° (WP-2425)
+    assert [d.code for d in lying] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_FIXED_INCIDENCE"]
     assert liar.sigma is None       # withheld, and said so
     assert honest == [] and truth.sigma is None   # withheld, and correct
     assert all(float(v).is_integer() for v in truth.intensity)

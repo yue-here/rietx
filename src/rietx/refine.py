@@ -17124,6 +17124,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
       ran would otherwise report itself refused.
     - ``PATTERN_AUTOMATIC_DIVERGENCE_SLIT``: the model carries the slit
       (``Geometry.divergence_slit = "automatic"``).
+    - ``PATTERN_FIXED_INCIDENCE``: the instrument is a capillary, whose
+      intensities do not read the incident angle.
 
     Handing such a note on would repeat advice already taken, for the reason
     :data:`_FIT_OWNED_READER_CODES` gives about dead channels.
@@ -17151,6 +17153,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
         return getattr(model, "intensity_basis", None) is not None
     if note.code == "PATTERN_AUTOMATIC_DIVERGENCE_SLIT":
         return model.automatic_slit
+    if note.code == "PATTERN_FIXED_INCIDENCE":
+        return model.geometry_kind == "debye_scherrer"
     return False
 
 

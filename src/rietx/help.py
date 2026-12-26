@@ -4819,6 +4819,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`phases.*.parent_cell.strain.*` in a stage's `turn_on`."
         ),
     ),
+    "PATTERN_FIXED_INCIDENCE": HelpEntry(
+        title="The scan moved 2θ alone, so the beam met the specimen at one angle",
+        description=(
+            "The file states a scan of 2θ alone. A capillary is measured that way, and "
+            "a debye_scherrer instrument settles the note. On a flat plate the incident "
+            "beam stayed at one angle α. A thick plate's intensities are then the "
+            "symmetric scan's times 2 sin β/(sin α + sin β), with β = 2θ − α, and its "
+            "displacement shift has another form. rietx models the symmetric scan alone. "
+            "A Biso from such a fit comes out low, by about 0.05 Å² at 1° of incidence "
+            "and 0.45 Å² at 10°, and Rwp hardly shows the smaller one."
+        ),
+    ),
     "PATTERN_AUTOMATIC_DIVERGENCE_SLIT": HelpEntry(
         title="The scan used an automatic divergence slit",
         description=(

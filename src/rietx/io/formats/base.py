@@ -228,6 +228,9 @@ METADATA_KEYS: dict[str, str] = {
              "exporter writes). Recorded, never used by a fit; the import "
              "wizard pre-fills no X-ray instrument for a neutron pattern. "
              "Absent means undeclared",
+    "incident_angle_deg": "the angle in degrees between the beam and the "
+                          "specimen surface, where the scan moved 2θ alone and "
+                          "the file states it",
     "anode": "the X-ray target element the file names",
     "wavelength": "the primary wavelength in Å, as the file states it, "
                   "digits included (a text file's own token) — recorded, "
@@ -1121,6 +1124,36 @@ def divergence_slit(kind: str | None, *, path: str | Path, field: str,
                         "Rietveld fit. Uncorrected, Biso and phase fractions "
                         "come out wrong.")))
     return dict(divergence_slit=kind, irradiated_length_mm=length_mm)
+
+
+def fixed_incidence(alone: bool, *, path: str | Path, field: str,
+                    angle_deg: float | None = None,
+                    diagnostics: list[Diagnostic] | None = None) -> dict[str, Any]:
+    """The metadata of a scan that moved 2θ alone, reported (WP-2425).
+
+    A capillary is measured so.  On a flat plate the beam then meets the surface
+    at one angle α, and a thick plate's intensity is the symmetric scan's times
+    2·sin β/(sin α + sin β) with β = 2θ − α, from the absorption path integral of
+    *International Tables* C § 6.3.3 with unequal angles.  rietx's plate models are the symmetric ones, so a flat-plate fit
+    of such a scan has a wrong Biso.  Which specimen it was the formats do not
+    say here, so the reader reports the scan and changes nothing.
+    """
+    if not alone:
+        return {}
+    if diagnostics is not None:
+        at = "one angle" if angle_deg is None else f"{angle_deg:.4g}°"
+        diagnostics.append(Diagnostic(
+            level="warning", code="PATTERN_FIXED_INCIDENCE",
+            message=(f"{Path(path).name} scanned 2θ alone ({field}), so the "
+                     f"incident beam stayed at {at}. On a flat plate the "
+                     "intensities are then not those of the symmetric θ–2θ scan "
+                     "rietx models. They were read as they are."),
+            where=["intensity"],
+            suggestion=("A capillary is measured this way, and "
+                        "Instrument.debye_scherrer is right for it. For a flat "
+                        "plate, use a θ–2θ scan for Biso and phase fractions: "
+                        "rietx has no correction for fixed incidence.")))
+    return dict(incident_angle_deg=angle_deg)
 
 
 def varies(count_time_s: Any) -> bool:
