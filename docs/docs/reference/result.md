@@ -127,9 +127,9 @@ They are on `RefinementResult.phase_agreement`, one `PhaseAgreement` row per pha
 |---|---|---|
 | `PhaseAgreement.r_bragg` | R<sub>B</sub>, the Bragg-intensity R-factor | how well the model reproduces the integrated intensities I = m·F², with m the multiplicity; written to a CIF as `_refine_ls_R_I_factor` |
 | `PhaseAgreement.r_f` | R<sub>F</sub>, the structure-factor R-factor | the same comparison on the amplitude, so it is the number a single-crystal R compares with directly; written as `_refine_ls_R_factor_all` |
-| `PhaseAgreement.n_reflections` | how many reflections were summed | smaller than the phase's reflection list whenever one falls off the Ewald sphere |
+| `PhaseAgreement.n_reflections` | how many reflections were summed | reflections centred outside the fitted range or in an excluded region are left out |
 
-`PhaseAgreement.r_bragg` and `PhaseAgreement.r_f` are `None` for a phase with no scattering power to partition at all.
+`PhaseAgreement.r_bragg` and `PhaseAgreement.r_f` are `None` for a phase with no scattering power, or with no reflection to sum.
 A joint fit reports the indices per pattern, on `PatternResult.phase_agreement`.
 The partition is of one pattern's counts, so there is no pooled value.
 
@@ -154,7 +154,7 @@ That is the guidelines' own warning, and it fixes what the indices are for: watc
 A trace phase's R<sub>B</sub> is not comparable with the major phase's.
 Neither index is weighted, so a reflection the fit barely constrains counts as much as one that dominates it.
 A minor phase's windows also sit under the major phase's peaks, where the counts the major phase failed to describe are handed out too.
-Measured on the 11-BM NAC pattern with its 1.34 wt % CaF₂ impurity, NAC reads R<sub>B</sub> 0.048 and the impurity 0.377.
+Measured on the 11-BM NAC pattern with its 1.34 wt % CaF₂ impurity, NAC reads R<sub>B</sub> 0.036 and the impurity 0.388.
 The whole of the impurity's misfit is in four reflections at I(obs)/I(calc) of 2.2 to 2.3, every one of them under a strong NAC peak with a large positive residual.
 Read R<sub>B</sub> beside the phase's weight fraction, and treat a trace phase's value as a question rather than a measurement.
 

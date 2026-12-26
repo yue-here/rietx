@@ -3336,6 +3336,8 @@ class JointRefinement:
             held = [q for p in held_all
                     if (q := self.mtable._unscope(h, p)) is not None]
             held_set = set(held)
+            moving = {q for p in self.mtable.moving_paths
+                      if (q := self.mtable._unscope(h, p)) is not None}
             values = table.decode(table.x0())
             fitted_y = self._fitted_y[h]
             out.append({
@@ -3346,10 +3348,10 @@ class JointRefinement:
                 "structure": structure.model_copy(deep=True),
                 "instrument": self.mtable.instruments[h].model_copy(deep=True),
                 "held": held,
-                # what ``Refinement._record_free_paths`` records: free, or
-                # held by the last stage
+                # free, tied to a free row, or held by the last stage: what
+                # ``Refinement.report`` counts as refined
                 "free_paths": [e.path for e in table.entries
-                               if e.vary or e.path in held_set]})
+                               if e.path in moving or e.path in held_set]})
         return out
 
     @contextmanager

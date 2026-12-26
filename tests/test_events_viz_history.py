@@ -846,7 +846,7 @@ def test_live_session_and_watch_server(tmp_path, synthetic_pattern):
     snapshot = json.loads((live / "snapshot.json").read_text(encoding="utf-8"))
     assert snapshot["stage"] == "profile"        # the last stage a fit runs
     assert len(snapshot["two_theta"]) == snapshot["n_drawn"]
-    assert snapshot["ticks"]["phase 0"]["n_total"] > 0
+    assert next(iter(snapshot["ticks"].values()))["n_total"] > 0
 
     status = json.loads((live / "status.json").read_text(encoding="utf-8"))
     assert status["stage"] == "profile"

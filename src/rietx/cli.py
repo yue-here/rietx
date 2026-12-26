@@ -132,11 +132,19 @@ def _html(argv: list[str]) -> int:
                         "a joint result of several is refused without it, and "
                         "the refusal lists them")
     args = p.parse_args(argv)
+    from pydantic import ValidationError
+
     from .schemas.results import RefinementResult
     from .viz.html import write_html
 
-    with open(args.result, encoding="utf-8") as fh:
-        result = RefinementResult.model_validate_json(fh.read())
+    try:
+        with open(args.result, encoding="utf-8") as fh:
+            result = RefinementResult.model_validate_json(fh.read())
+    except OSError as exc:
+        p.error(f"cannot read {args.result}: {exc.strerror or exc}")
+    except ValueError as exc:       # a pydantic report, or bytes that are not text
+        why = (exc.errors()[0]["msg"] if isinstance(exc, ValidationError) else str(exc))
+        p.error(f"{args.result} is not a RefinementResult saved as JSON: {why}")
     # a single fit is its own pattern 0
     n = max(1, len(result.patterns))
     if args.pattern is None and n > 1:
@@ -149,7 +157,10 @@ def _html(argv: list[str]) -> int:
                 f"counted from 0")
     if result.patterns:
         result = result.for_pattern(args.pattern or 0)
-    write_html(result, args.out)
+    try:
+        write_html(result, args.out)
+    except OSError as exc:
+        p.error(f"cannot write {args.out}: {exc.strerror or exc}")
     print(f"wrote {args.out}")
     return 0
 
@@ -290,6 +301,10 @@ def _skill(argv: list[str]) -> int:
                                            agents=agents, copy=args.copy)
         except KeyError as exc:
             print(f"rietx skill: {exc.args[0]}", file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print(f"rietx skill: cannot install into {args.install}: {exc}",
+                  file=sys.stderr)
             return 2
         print(f"skill installed at {written['canonical']}")
         for name in agents:

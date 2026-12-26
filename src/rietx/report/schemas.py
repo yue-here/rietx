@@ -1005,8 +1005,10 @@ class SuggestedAction(Base):
     refinement also moves regions that failed a gate and stretches no region entry
     covers (measured: 16.16 predicted against 16.30 observed for ``refine_cell``).
     ``predict_then_verify`` in :mod:`.layer2` measures the real one on a trial
-    fit.  ``vetoed_by`` is set when the staged plan already refines the
-    parameter, or when the refinement already frees it.
+    fit.  ``vetoed_by`` is set when the fit already refined every parameter the
+    action could move, or held it because the data do not determine it.  A
+    parameter the caller fixed (``vary=False``) leaves the action active, and
+    ``rationale`` names it.
 
     ``execution`` is the recipe table's ``how`` (``report/apply.py``), stamped
     by :func:`~rietx.report.build_report` on every action it emits — the fact

@@ -241,5 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--open", action="store_true", dest="open_browser",
                         help="open a browser window")
     args = parser.parse_args(argv)
+    if args.data is not None and not args.data.is_dir():
+        parser.error(f"--data {args.data} is not a directory")
     serve(args.data, port=args.port, open_browser=args.open_browser)
     return 0

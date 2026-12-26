@@ -3584,6 +3584,30 @@ def test_a_rerun_into_a_used_history_directory_is_refused_before_any_fit(
     assert sorted(f.name for f in hist.iterdir()) == ["a.jsonl", "b.cold.jsonl", "bb.jsonl"]
 
 
+@pytest.mark.parametrize("labels, said", [
+    (["300 K: a", "b"], "it holds :"),
+    (["a", "what?"], r"it holds \?"),
+    (["../up", "b"], "it holds /"),
+    (["a", "nul"], "for a device"),
+    (["a", "A"], "ignore case"),
+    (["a", "a.cold"], r"'a\.cold\.jsonl'"),
+    (["a", "x" * 201], "longer than 200 bytes"),
+])
+def test_a_label_that_cannot_name_its_log_is_refused_before_any_fit(
+        thermal_patterns, tmp_path, labels, said):
+    """On Windows a colon left every log an empty file, ``?`` raised after the
+    chain was done, and ``../`` wrote outside the folder.  One rule on every
+    system, the GUI's own; without a folder a label is only a name."""
+    structure, ins = _start_models()
+    ran = []
+    series = SequentialRefinement(structure, ins, history=tmp_path / "h")
+    with pytest.raises(ValueError, match=said):
+        series.fit(thermal_patterns[:2], labels=labels,
+                   prepare=lambda i, *a: ran.append(i))
+    assert not ran and not (tmp_path / "h").exists()
+    SequentialRefinement(structure, ins, history=True)._refuse_unusable_labels(labels)
+
+
 # -- Le Bail --------------------------------------------------------------
 
 @pytest.mark.slow

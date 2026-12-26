@@ -223,6 +223,7 @@ It returns a dict from each table's name to the path written.
 
 `<phase>` is the phase's name.
 `phase_names=` maps a phase name to another file name where they differ, and a recipe read with `read_recipe` needs no map.
+A name that cannot name a file on every system is refused before anything is written.
 `sigma_squared` and `gamma` are written in GSAS-II's centidegree units.
 `fit_profile.txt` holds the channels the fit used, as TOPAS writes it.
 GSAS-II writes the whole scan, with zeros outside the range.

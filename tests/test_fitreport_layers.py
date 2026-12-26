@@ -841,6 +841,126 @@ def test_veto_reads_a_plan_that_fixes_by_its_last_glob():
     assert freed.vetoed_by is not None
 
 
+def _by_rows(paths, plan, structure, ins, free=(), **kw):
+    from rietx.report.layer2 import _veto_by_rows
+
+    action = rx.SuggestedAction(kind="refine_cell", confidence=0.9, rationale="x",
+                                parameter_paths=list(paths))
+    [out] = _veto_by_rows([action], plan, ParameterTable(structure, ins),
+                          free_paths=list(free), **kw)
+    return out
+
+
+def test_a_report_reads_the_fits_rows_and_not_the_plans_globs(truth):
+    """Hunt 4, row 3: a glob names rows the model lacks and rows the caller
+    fixed, and the plan refined neither."""
+    structure, ins, _ = truth
+    plan = rx.RefinementPlan.mccusker_structural()
+    r = "phases.0.preferred_orientation.r"
+    zero = "instrument.zero_shift"
+    # no block on the phase, so no row
+    assert _by_rows([r], plan, structure, ins).active
+    textured = structure.model_copy(deep=True)
+    textured.phases[0].preferred_orientation = rx.PreferredOrientation(
+        axis=(0, 0, 1), r=rx.Parameter(value=1.0, min=0.05))
+    done = _by_rows([r], plan, textured, ins, [r])
+    assert done.vetoed_by == f"already refined by the staged plan ({r})"
+    # the row is there and this fit did not free it
+    assert _by_rows([r], plan, textured, ins).active
+    # a report on a plan still running answers for the stages to come
+    assert not _by_rows([r], plan, textured, ins, ahead=True).active
+    assert _by_rows([r], plan, structure, ins, ahead=True).active
+
+    # fixed by the caller: active, and the reader is told it is held
+    fixed = ins.model_copy(deep=True)
+    fixed.zero_shift.vary = False
+    for ahead in (False, True):
+        out = _by_rows([zero], plan, structure, fixed, ahead=ahead)
+        assert out.active
+        assert f"held at a fixed value by the refine setting (vary=False): {zero}." \
+            in out.rationale
+    # one of an action's rows left out is a row still to refine
+    widths = [f"instrument.profile.{k}" for k in "uvw"]
+    assert _by_rows(widths, plan, structure, ins, widths[2:]).active
+    assert not _by_rows(widths, plan, structure, ins, widths).active
+    # a cubic b and c follow a, and the angles are locked: a is every row there is
+    cell = _by_rows(["phases.*.cell.*"], plan, structure, ins, ["phases.0.cell.a"])
+    assert not cell.active
+    # held by the fit itself: not refined, and no news either
+    held = _by_rows(["phases.*.cell.*"], plan, structure, ins, ["phases.0.cell.a"],
+                    held=["phases.0.cell.a"])
+    assert "held it, because the data do not determine it" in held.vetoed_by
+    # some rows refined and the rest held by the fit: "already refined" is false
+    mixed = _by_rows(widths, plan, structure, ins, widths, held=widths[2:])
+    assert "held it, because the data do not determine it" in mixed.vetoed_by
+    assert widths[2] in mixed.vetoed_by
+
+
+def test_a_zero_is_vetoed_beside_a_displacement_the_fit_refined(truth):
+    from rietx.strategy.staged import resolve_plan
+
+    structure, ins, _ = truth
+    zero, displacement = "instrument.zero_shift", "instrument.geometry.sample_displacement"
+    plan = resolve_plan("mccusker_default", "rietveld", "bragg_brentano")
+    fixed = ins.model_copy(deep=True)
+    fixed.zero_shift.vary = False
+    for i in (ins, fixed):
+        out = _by_rows([zero], plan, structure, i, [displacement])
+        assert "near-degenerate" in out.vetoed_by
+    # planned, but held by the caller: nothing stands in the zero's way
+    pinned = ins.model_copy(deep=True)
+    pinned.geometry.sample_displacement.vary = False
+    assert _by_rows([zero], plan, structure, pinned).active
+
+
+def test_a_textured_fit_keeps_its_one_useful_suggestion(truth):
+    """The skill's worked default passes the plan it ran, and the suggestion to
+    refine a texture the model has no block for came back as already refined."""
+    _, ins, _ = truth
+    P = rx.Parameter
+    structure = rx.Structure(phases=[rx.Phase(
+        name="corundum", space_group="R -3 c:H",
+        cell=rx.Cell(a=P(value=4.7592), b=P(value=4.7592), c=P(value=12.9918),
+                     alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=120.0)),
+        atoms=[rx.Atom(label="Al1", species="Al", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.3522), biso=P(value=0.3)),
+               rx.Atom(label="O1", species="O", x=P(value=0.3063), y=P(value=0.0),
+                       z=P(value=0.25), biso=P(value=0.35))],
+        scale=P(value=1e-3, min=0.0))])
+    textured = structure.model_copy(deep=True)
+    textured.phases[0].preferred_orientation = rx.PreferredOrientation(
+        axis=(0, 0, 1), r=P(value=0.6, min=0.05))
+    tt = np.arange(20.0, 90.0, 0.03)
+    y = np.asarray(rx.Refinement(textured, ins, history=False).predict(tt))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                          sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
+    ref = rx.Refinement(structure, ins, history=False)
+    ref.fit(data, plan="mccusker_structural")
+    texture = ref.report(plan="mccusker_structural").action("refine_preferred_orientation")
+    assert texture is not None and texture.active
+    assert "add one" in texture.rationale
+
+
+def test_a_row_tied_to_a_free_one_was_refined(truth, monkeypatch):
+    """A caller's tie is on the refinement and not on the models."""
+    structure, ins, data = truth
+    ref = rx.Refinement(structure, ins, history=False)
+    ref.tie("instrument.profile.v", "instrument.profile.u", scale=-1.0)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["phases.*.scale", "instrument.background.*",
+                       "instrument.profile.u", "instrument.profile.w"])]))
+    seen = {}
+
+    def keep(actions, plan, table, **kw):
+        seen.update(kw)
+        return actions
+
+    monkeypatch.setattr("rietx.report._veto_by_rows", keep)
+    ref.report()
+    assert "instrument.profile.v" in seen["free_paths"]
+    assert "instrument.profile.x" not in seen["free_paths"]
+
+
 # ----------------------------------------------------------------------
 # texture → typed action (the WP-0307 orphan, claimed by WP-0602)
 # ----------------------------------------------------------------------

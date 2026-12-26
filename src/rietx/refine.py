@@ -169,6 +169,7 @@ from .optimize.statistics import (
     count_free_parameters,
     data_support,
     marginal_rows,
+    primary_line_measured,
     residual_is_noise,
     structure_r_factors,
 )
@@ -11390,6 +11391,10 @@ class Refinement:
         # the answer frozen with the result, never the live models: a later
         # cancelled fit keeps its completed stages and this result (WP-1421)
         answer = self._answer
+        # a row that followed a free one was refined with it, and the models
+        # alone cannot say which rows a caller tied
+        reach = self._working_table().entry_reach()
+        refined = _with_followers(answer["free_paths"], answer["held"], reach)
         live = self._answer_covariance
         kw.setdefault("covariance", live if live is not None
                       and live[0] is self.result_ else None)
@@ -11401,7 +11406,7 @@ class Refinement:
                             structure=answer["structure"],
                             instrument=answer["instrument"],
                             held=list(answer["held"]),
-                            free_paths=list(answer["free_paths"]),
+                            free_paths=refined,
                             instrument_y_refined=answer["instrument_y_refined"],
                             **kw)
 
@@ -14910,8 +14915,14 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
         if (model.phases[ip].mode != "rietveld"
                 or needs_atoms(structure.phases[ip])):
             continue          # a Pawley phase has no structure (WP-2321)
+        # a tail of a line past the range end or in an excluded region
+        # measures no intensity.  The reflection table keeps such a row
+        # (WP-2005, 2026-12-25), since a blank would take a number from its
+        # reader; here it would only add noise to a sum
+        measured = primary_line_measured(model, values, ip)
         r_b, r_f, n = structure_r_factors(
-            i_obs, i_calc, model.phases[ip].reflections.multiplicity)
+            np.where(measured, i_obs, np.nan), i_calc,
+            model.phases[ip].reflections.multiplicity)
         rows.append(PhaseAgreement(name=structure.phases[ip].name,
                                    r_bragg=r_b, r_f=r_f, n_reflections=n))
     return rows
@@ -15822,6 +15833,15 @@ def _crossed_limit_diagnostics(
                "solver='lm'."] if held else []),
             *(["No solver holds a limit on a moment component."]
               if no_lever else [])]))]
+
+
+def _with_followers(free: Iterable[str], held: Iterable[str],
+                    reach: Mapping[str, list[str]]) -> list[str]:
+    """``free`` and the rows tied to it, less what follows only a row the fit
+    ``held``: the paths a report counts as refined."""
+    held = set(held)
+    return list(dict.fromkeys(
+        q for p in free for q in ([p] if p in held else [p, *reach.get(p, ())])))
 
 
 def _moved_paths(table: ParameterTable, freed: Iterable[str]) -> set[str]:

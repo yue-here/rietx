@@ -62,6 +62,7 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 from .. import _about, _atom_paths, _writer, runs
+from .._filename import why_not
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
@@ -6560,8 +6561,10 @@ class GuiSession:
         """``directory/filename`` for the Export dialog, refused where it may not go."""
         folder = self._browsable_folder(directory)
         name = str(filename).strip()
-        if not name or name.startswith(".") or any(c in name for c in "/\\\0"):
-            raise GuiError(f"{filename!r} is not a file name", where=["filename"])
+        reason = "it begins with a dot" if name.startswith(".") else why_not(name)
+        if reason:
+            raise GuiError(f"{filename!r} is not a file name: {reason}",
+                           where=["filename"])
         return folder / name
 
     def _export_target(self, filename: str) -> Path:
@@ -6571,6 +6574,9 @@ class GuiSession:
         target = (root / filename).resolve()
         if not target.is_relative_to(root):
             raise GuiError(f"{filename!r} escapes the project's exports directory",
+                           where=["filename"])
+        if reason := why_not(target.name):
+            raise GuiError(f"{filename!r} is not a file name: {reason}",
                            where=["filename"])
         return target
 
@@ -7228,9 +7234,10 @@ def _project_name(name: str) -> str:
     text = str(name or "").strip()
     if text.endswith(_about.PROJECT_SUFFIX):
         text = text[: -len(_about.PROJECT_SUFFIX)].strip()
-    if not text or text.startswith(".") or any(c in text for c in "/\\\0"):
-        raise GuiError(f"{name!r} is not a project name: give one folder name, "
-                       "with no separator and no leading dot", where=["name"])
+    reason = "it begins with a dot" if text.startswith(".") else why_not(text)
+    if reason:
+        raise GuiError(f"{name!r} is not a project name: give one folder name. "
+                       f"As one, {reason}.", where=["name"])
     return f"{text}{_about.PROJECT_SUFFIX}"
 
 

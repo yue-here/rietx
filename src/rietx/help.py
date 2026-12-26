@@ -7496,7 +7496,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each phase's Bragg R-factor and structure-factor R-factor, with the number "
             "of reflections behind them (`optimize.statistics.structure_r_factors`). "
-            "The observed intensities are partitioned by the model's own prediction, so "
+            "A reflection centred outside the fitted range or in an excluded region is "
+            "left out. The observed intensities are partitioned by the model's own prediction, so "
             "a low value is not evidence that a phase is present. Empty outside "
             "Rietveld mode. A phase fitted by Pawley inside a Rietveld fit has no row."
         ),

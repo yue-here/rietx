@@ -11,6 +11,7 @@ import gemmi
 import numpy as np
 import pytest
 
+import rietx as rx
 from rietx import (
     Instrument,
     PatternData,
@@ -23,7 +24,7 @@ from rietx import (
     write_reflection_table,
 )
 from rietx.crystallography.lattice import d_spacings
-from rietx.io.exporters import ReflectionRow, qpa_table_csv
+from rietx.io.exporters import ReflectionRow, qpa_table_csv, refinement_cif_doc
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
@@ -858,6 +859,130 @@ def test_the_cif_torsion_loop_round_trips_the_table(fitted_lab6, tmp_path):
     assert not old_block.find_loop("_geom_torsion")
     assert "torsion" not in " ".join(
         old_block.find_value("_geom_special_details").split())
+
+
+def _hard_plate():
+    """Rutile on a plate with every term a plate can carry."""
+    p = rx.Parameter
+    phase = rx.Phase(
+        name="rutile", space_group="P 42/m n m", scale=p(value=0.02, min=0.0),
+        cell=rx.Cell(a=p(value=4.5937), b=p(value=4.5937), c=p(value=2.9587),
+                     alpha=p(value=90.0), beta=p(value=90.0), gamma=p(value=90.0)),
+        atoms=[rx.Atom(label="Ti1", species="Ti", x=p(value=0.0), y=p(value=0.0),
+                       z=p(value=0.0), biso=p(value=0.4),
+                       aniso=rx.AnisoU(u11=p(value=0.006), u22=p(value=0.006),
+                                       u33=p(value=0.005), u12=p(value=0.0002))),
+               rx.Atom(label="O1", species="O", x=p(value=0.305), y=p(value=0.305),
+                       z=p(value=0.0), biso=p(value=0.5), occ=p(value=0.98))],
+        microstrain=rx.StephensStrain(
+            s400=p(value=5.0), s040=p(value=5.0), s220=p(value=9.0), s004=p(value=30.0),
+            s202=p(value=15.0), s022=p(value=15.0)),
+        preferred_orientation=rx.PreferredOrientation(axis=(1, 1, 0), r=p(value=0.9)))
+    ins = Instrument.bragg_brentano()
+    ins.profile.w.value, ins.profile.x.value = 0.004, 0.03
+    ins.zero_shift.value = 0.01
+    ins.geometry.sample_displacement.value = 0.05
+    ins.geometry.sample_transparency.value = 0.0002
+    ins.geometry.surface_roughness = rx.schemas.instrument.RoughnessSuortti(
+        a=p(value=0.6, min=0.0, max=1.0), b=p(value=0.3, min=0.0))
+    ins.extra_components = [
+        rx.HumpComponent(position=p(value=26.0, unit="deg"), height=p(value=60.0, min=0.0),
+                         fwhm=p(value=8.0, min=1.0, max=20.0, unit="deg")),
+        rx.schemas.instrument.PeakComponent(
+            center=p(value=47.0, min=46.0, max=48.0, unit="deg"),
+            area=p(value=200.0, min=0.0), fwhm=p(value=0.2, min=0.05, max=0.6))]
+    return phase, ins
+
+
+def _hard_capillary():
+    """The same crystal in a capillary, on a manual background, with a variable."""
+    phase, _ = _hard_plate()
+    p = rx.Parameter
+    phase.microstrain = phase.preferred_orientation = None
+    phase.lor_size.value, phase.lor_strain.value = 0.02, 0.05
+    ins = Instrument.debye_scherrer(0.7)
+    ins.geometry.goniometer_radius_mm = 500.0
+    ins.geometry.capillary_offset_along_beam.value = 0.1
+    ins.geometry.capillary_offset_across_beam.value = -0.05
+    ins.profile.w.value, ins.profile.x.value = 0.002, 0.01
+    ins.background = rx.schemas.instrument.BackgroundManual(
+        two_theta=[4.0, 25.0, 51.0], heights=[p(value=v) for v in (300.0, 250.0, 240.0)])
+    return phase, ins
+
+
+def _hard_spline():
+    phase, ins = _hard_plate()
+    ins.background = rx.schemas.instrument.BackgroundPSpline(
+        breakpoints=[18.0, 50.0, 85.0, 120.0],
+        coefficients=[rx.Parameter(value=100.0) for _ in range(6)])
+    return phase, ins
+
+
+@pytest.mark.parametrize("build, span", [(_hard_plate, (18.0, 120.0)),
+                                         (_hard_spline, (18.0, 120.0)),
+                                         (_hard_capillary, (5.0, 50.0))])
+def test_every_refined_parameter_is_in_the_refinement_cif(build, span):
+    """Hunt 4, row 4: a refined Stephens block, zero shift, specimen offset,
+    roughness and background peak were in no item, and nothing said so.  So
+    walk the fit's own rows: each value is in the file with its su."""
+    from rietx.io.cif.numbers import number
+
+    phase, ins = build()
+    tt = np.arange(*span, 0.02)
+    structure = rx.Structure(phases=[phase])
+    y = np.asarray(Refinement(structure, ins, history=False).predict(tt))
+    phase.scale.value *= 2e4 / float(np.max(y))
+    y = np.asarray(Refinement(structure, ins, history=False).predict(tt))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.random.default_rng(0)
+                          .poisson(np.maximum(y, 1.0)).astype(float).tolist())
+    ref = Refinement(structure, ins, history=False)
+    if build is _hard_capillary:
+        ref.add_variable("shared_b", 0.5)
+        ref.tie("phases.0.atoms.O1.biso", "vars.shared_b")
+    # one stage with everything free: the esds are the test's, not the values
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("all", ["phases.*", "instrument.*", "vars.*"], max_iter=2)]))
+    doc = refinement_cif_doc(ref.result_, ref.fitted_structure, ref.fitted_instrument)
+    said = " ".join(doc.as_string().split())
+
+    rows = {row.path: row for row in ref.result_.parameters}
+    for path in (("instrument.zero_shift", "phases.0.microstrain.s400",
+                  "instrument.geometry.sample_displacement",
+                  "instrument.geometry.sample_transparency",
+                  "instrument.geometry.surface_roughness.a",
+                  "instrument.extra_components.0.position",
+                  "instrument.extra_components.1.area")
+                 if build is not _hard_capillary else
+                 ("instrument.geometry.capillary_offset_along_beam",
+                  "instrument.geometry.capillary_offset_across_beam",
+                  "instrument.background.h1", "vars.shared_b")):
+        assert path in rows
+    missing = []
+    for path, row in rows.items():
+        if ".dof." in path or ".adp." in path:
+            continue                    # the coordinate, tensor or S_HKL states it
+        value, su, tag = row.value, row.stderr, "_pd_proc_ls_special_details"
+        if path.endswith(".biso"):      # written as U
+            value, su = value / (8 * np.pi**2), su and su / (8 * np.pi**2)
+            tag = "_atom_site_U_iso_or_equiv"
+        if number(tag, value, su) not in said:
+            missing.append((path, number(tag, value, su)))
+    assert missing == []
+
+
+def test_a_cif_is_ascii_and_names_the_characters_ascii_lacks(tmp_path):
+    """The magic line says CIF 1.1, which is ASCII.  Greek and accents have the
+    IUCr's codes; a character with none is escaped, and a prime opens no quote."""
+    from rietx.io.cif.numbers import ascii_only
+
+    assert ascii_only("α-Al₂O₃, Mu\u0308ller, 25 °C, Å, 5′ 中") == (
+        r"\a-Al2O3, M\"uller, 25 \%C, \%A, 5\u2032 \u4e2d")
+    phase, _ = _hard_plate()
+    phase.name = "α′ rutile é"
+    path = tmp_path / "a.cif"
+    rx.Structure(phases=[phase]).to_cif(path)
+    assert path.read_bytes().isascii()
+    assert rx.Structure.from_cif(path).phases[0].atoms[1].label == "O1"
 
 
 def test_refinement_helpers_smoke(fitted_lab6, tmp_path):

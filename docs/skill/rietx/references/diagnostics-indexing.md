@@ -197,7 +197,7 @@ if cell is None:
     ...                        # read confidence_caveats; do NOT take candidates[0]
 
 phase = rietx.indexing.structure_from_candidate(cell)  # dummy atom, lattice group
-result = rietx.refine(data, phase, instrument, mode="pawley")
+result = rietx.refine(data, phase, instrument, mode="pawley", plan="pawley_default")
 
 screen = rietx.determine_extinction_symbol(data, cell, instrument)
 klass  = screen.best_or_none()          # an extinction *class*, never one group
@@ -296,10 +296,10 @@ for d in result.diagnostics:
 And ask the package what it can do rather than assuming: `rietx.capabilities()`
 returns the live registries — backends (with whether each optional dependency is
 importable *on this machine*), solvers, plan presets with their `when_to_use`
-text, modes, anodes, the pattern formats `read_pattern` opens, and the six
+text, modes, anodes, the pattern formats `read_pattern` opens, and the seven
 versioned contracts (`schema_version`, `report_thresholds_version`,
 `event_schema_version`, `project_format_version`, `textdoc_format_version`,
-`indexing_thresholds_version`). Its `features` map is derived
+`indexing_thresholds_version`, `expression_grammar_version`). Its `features` map is derived
 from the tree, so `features["indexing"]` tells you whether *this* build has an
 indexer instead of leaving you to try one.
 

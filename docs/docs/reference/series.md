@@ -67,6 +67,7 @@ Five settings are constructor arguments, because they describe the whole chain: 
 
 `history` behaves as it does for a single refinement ([The history setting](history.md#the-history-setting)), with one addition.
 Given a directory, each pattern's first attempt is written to `<dir>/<label>.jsonl`.
+A label that cannot name a file on every system is refused before any fit: one that holds `/ \ : * ? " < > |`, a Windows device name such as `NUL`, or one of two labels that differ only in case.
 A later attempt on the same pattern writes `<label>.warm_staged.jsonl` or `<label>.cold.jsonl`, and the backward chain of `direction="both"` adds `.backward` before that suffix.
 So the tree a refitted pattern's `SeriesEntry.node_id` points into is in the suffixed file.
 There is one tree per fit and none for the series.
@@ -105,7 +106,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 |---|---|---|
 | `patterns` | required | the series, in order; each pattern keeps its own σ, and patterns are never pooled |
 | `x`, `x_label` | `None`, `"index"` | the series coordinate and its name; without `x` the pattern index is the axis, and with `x` but no `x_label` the name is `"x"` |
-| `labels` | `p000`, `p001`, … | a name per pattern, used in messages, tables and history filenames |
+| `labels` | each pattern's file name, else `p000`, `p001`, … | a name per pattern, used in messages, tables and history filenames |
 | `mode` | `"rietveld"` | as for a single fit: `"rietveld"`, `"lebail"` or `"pawley"` |
 | `plan` | `"mccusker_default"` | the plan run on the first pattern and on any pattern refitted from the starting models |
 | `staged` | `None` | `None` walks the plan on the first pattern and collapses it into one stage for a warm-started one; `True` walks it on every pattern; `False` refines everything at once on every pattern |

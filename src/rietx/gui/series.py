@@ -39,6 +39,7 @@ from typing import Any
 
 import numpy as np
 
+from .._filename import why_not
 from ..schemas.pattern import PatternData
 from ..schemas.sequential import SeriesResult, _pattern_name, _rejected
 from ..sequential import (
@@ -214,11 +215,6 @@ def walk_key(setup: SeriesSetup) -> tuple:
 # ----------------------------------------------------------------------
 # the setup
 # ----------------------------------------------------------------------
-#: what a label may not hold, since it names a history file on every system
-#: a project is copied to (Windows refuses the last seven in a file name)
-_NOT_IN_A_FILE_NAME = "/\\\0:*?\"<>|"
-#: a file name's limit is 255 bytes; this leaves room for a log's suffixes
-_LABEL_MAX_BYTES = 200
 #: the suffixes a pattern's other logs take (``SequentialRefinement._history_spec``)
 _LOG_SUFFIXES = frozenset({"backward", "verify", *RUNGS})
 
@@ -304,15 +300,13 @@ def members_from(entries: Any, uploads: UploadStore,
     folded: dict[str, int] = {}
     for i, (member, label) in enumerate(zip(out, unique_labels(raw_labels),
                                             strict=True)):
-        if (any(c in label for c in _NOT_IN_A_FILE_NAME)
-                or len(label.encode("utf-8")) > _LABEL_MAX_BYTES):
+        if reason := why_not(label):
             # a label names the pattern's history log in the saved series
             # (``SequentialRefinement._history_spec``, WP-2376), and the
             # project must open on every system it is copied to
             raise SeriesRefused(f"patterns[{i}].label={label!r} cannot name the "
-                                "pattern's history file. A label holds none of "
-                                "/ \\ : * ? \" < > |. It is at most "
-                                f"{_LABEL_MAX_BYTES} bytes long.", f"patterns.{i}.label")
+                                f"pattern's history file: {reason}.",
+                                f"patterns.{i}.label")
         if label.rsplit(".", 1)[-1] in _LOG_SUFFIXES and "." in label:
             # ``<label>.cold.jsonl`` is also pattern ``<label>``'s cold rung
             raise SeriesRefused(f"patterns[{i}].label={label!r} ends in a reserved "

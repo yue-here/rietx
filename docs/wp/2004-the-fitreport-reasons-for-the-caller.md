@@ -346,6 +346,27 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-25 (hunt 4) — a suggestion is "already refined" only where the fit refined its rows (ghostshift runner, branch `hunt4-fixes-1225`, on batch 20)
+
+`report(plan=…)` matched a suggestion's globs against the plan's. So a textured corundum with no
+`preferred_orientation` block (Rwp 0.34, 0.06 with one) was told its texture was already refined, and the
+skill's worked default passes the plan. `layer2._veto_by_rows` now asks the fit's own rows: every row the
+suggestion can move has to exist and have been free, or tied to a free one. `apply_strategy_veto` keeps
+its behaviour for a caller with no models. A joint report counts the shared rows too. Where the fit refined some
+rows and held others itself, the reason says it held them (the generality review found that case).
+
+**Waits on Yue: a row a person fixed.** The suggestion stays active, and its rationale names the row and
+`set_vary(path, None)`, as the shift lead asked. The ruling of 2026-11-10 (WP-2208 decision 5) says "only a hold
+silences a suggestion", and since WP-2341 a hold is `vary=False`. The blind check leaned the other way: withhold it,
+with `vetoed_by` giving that true reason. Settled by Claude, blind-checked: the existence and was-free test.
+
+Also on the branch: a command given a wrong path (`html`, `watch`, `compare --data`, `skill --install`) refuses in one line,
+exit 2. The live view's legend names each phase (`snapshot.json`'s `ticks` are keyed by name). The two background refusals name
+`two_theta_limits`.
+
+**Not coded, for Yue.** `write_topas_inp` drops a March-Dollase block and names it only in `diagnostics=`. A refusal or a
+warning would be new to every such call.
+
 ### 2026-12-25 (zero area) — a declared peak can end at zero area with no diagnostic (ghostshift runner, branch `zero-area-1225`, on stack 16)
 
 A declared peak over empty background can end a fit with an area of exactly 0 and no `FLOOR_HIT`. No code

@@ -221,6 +221,11 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
+- **2026-12-25 (hunt 4)** — every python block of the skill's references runs in `tests/test_skill_blocks.py`, about 12 s
+  (ghostshift runner, branch `hunt4-fixes-1225`). The indexing loop's Pawley call had raised since WP-2341 and now passes
+  `plan="pawley_default"`. The history file's swap block no longer takes `max()` of an empty list. The list of versioned contracts has its
+  seventh.
+
 - **2026-12-23 (2nd entry)** — The skill's magnetic page is now two. What an agent needs to move a
   magnetic structure between programs has a page of its own, `references/magnetic-interchange.md`,
   and `references/magnetic.md` keeps the refinement. The text moved as it stood. PR #2063 (Michael

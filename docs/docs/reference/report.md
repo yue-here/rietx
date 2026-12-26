@@ -415,7 +415,7 @@ The package does not apply them on its own.
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |
 | `SuggestedAction.two_theta_range` | where the evidence is, in degrees | the span of the low-angle regions for axial asymmetry; `None` for the other kinds, whose evidence is a trend or the whole pattern |
-| `SuggestedAction.vetoed_by` | why the suggestion is inactive, or `None` | "already refined by the staged plan" when a stage of `plan=` frees one of its paths, "already free in this refinement" when the fit already frees one |
+| `SuggestedAction.vetoed_by` | why the suggestion is inactive, or `None` | "already refined by the staged plan" or "already free in this refinement" when the fit refined every parameter the suggestion could move. A parameter you fixed leaves the suggestion active, and `rationale` names it |
 | `SuggestedAction.execution` | how the kind is carried out: `"stage"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
 | `SuggestedAction.active` | true when `vetoed_by` is `None` | the predicate a trajectory filters on |
 

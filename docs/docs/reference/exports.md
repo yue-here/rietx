@@ -291,6 +291,13 @@ The two terms differ in a non-centrosymmetric group, both land in the same powde
 The CIF is the one a journal asks for, so it carries more than the coordinates.
 A joint fit writes one file per pattern: pass `result.for_pattern(h)` with `JointRefinement.fitted_structures[h]` and `fitted_instruments[h]`.
 The joint result itself is refused, because its curves are pattern 0's and its R factors are pooled.
+Every refined parameter is in the file with its esd.
+The zero shift and the specimen's own offsets are in `_pd_calibration_special_details`, as the equation that places a peak.
+Stephens' strain coefficients are in `_pd_proc_ls_profile_function`, and the background's coefficients and explicit peaks in `_pd_proc_ls_background_function`.
+A P-spline's coefficients stand beside its knots.
+`_pd_proc_ls_special_details` states the preferred orientation and the surface roughness, then lists by path each refined parameter that no item states, such as a phase scale or a named variable.
+The file is ASCII, as CIF 1.1 is, so a phase named `α-Fe` is written `\a-Fe`, the code CIF gives that letter.
+
 Per phase it writes the agreement indices of [The refinement result](result.md): `_refine_ls_R_I_factor` (R<sub>B</sub>), `_refine_ls_R_factor_all` (R<sub>F</sub>) and `_refine_ls_number_reflns`.
 It writes the bond distances, contacts and angles as `_geom_bond_`, `_geom_contact_` and `_geom_angle_` loops, with esds in value(esd) form.
 The loops list each bond once, where `GeometryTable` lists it from each end so that the rows naming an atom count its neighbours ([Derived quantities](derived.md#bonding-geometry)).

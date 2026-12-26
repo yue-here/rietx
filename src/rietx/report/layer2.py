@@ -1046,6 +1046,10 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     and a ``turn_off`` then fixes (WP-2208) is not refined by it: the last
     stage glob to match decides, the order ``staged.fixed_at_end`` reads.
 
+    Names are all this function is given, so a plan's glob counts as a
+    refined row whether or not the model has the row.  A report has the
+    models and asks them (:func:`_veto_by_rows`).
+
     A third veto keeps a suggestion from freeing what the plan's own choice
     rules out (#1405's review): the zero shift is not freed beside a specimen
     displacement this refinement frees.  On Bragg-Brentano a constant zero
@@ -1060,49 +1064,124 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     ``Geometry.kind`` is refused before any work, since a misspelt one would
     leave the plan's glob unread in silence.
     """
-    import fnmatch
-
     if geometry is not None:
         check_choice("geometry", geometry,
                      get_args(Geometry.model_fields["kind"].annotation))
 
-    stages = list(getattr(plan, "stages", []))
     free = set(free_paths or [])
 
-    def matches(path: str, globs) -> bool:
-        return any(fnmatch.fnmatchcase(g, path) or fnmatch.fnmatchcase(path, g)
-                   for g in globs)
-
-    def planned(path: str) -> bool:
-        last = False
-        for stage in stages:
-            if matches(path, stage.turn_on):
-                last = True
-            if matches(path, getattr(stage, "turn_off", ())):
-                last = False
-        return last
-
     def frees(path: str) -> bool:
-        return path in free or (geometry == "bragg_brentano" and planned(path))
+        return path in free or (geometry == "bragg_brentano" and _planned(plan, path))
 
     for action in actions:
         for path in action.parameter_paths:
-            if planned(path):
-                action.vetoed_by = f"already refined by the staged plan ({path})"
+            if _planned(plan, path):
+                action.vetoed_by = _BY_PLAN.format(path)
                 break
             if any(fnmatch.fnmatchcase(f, path) for f in free):
-                action.vetoed_by = f"already free in this refinement ({path})"
+                action.vetoed_by = _ALREADY_FREE.format(path)
                 break
             partner = _NOT_FREED_BESIDE.get(path)
             if partner is not None and frees(partner):
-                action.vetoed_by = (
-                    f"not freed beside {partner}, which this refinement "
-                    "frees: on Bragg-Brentano a constant zero shift and the "
-                    "displacement's cos θ shift are near-degenerate, so the "
-                    "zero stays at the instrument's value; if that value is "
-                    "wrong, calibrate it on a standard (the instrument_calibrate "
-                    "plan)")
+                action.vetoed_by = _BESIDE.format(partner)
                 break
+    return actions
+
+
+_BY_PLAN = "already refined by the staged plan ({})"
+_ALREADY_FREE = "already free in this refinement ({})"
+_HELD_BY_FIT = ("this fit was asked to refine it and held it, because the data "
+                "do not determine it ({})")
+_BESIDE = ("not freed beside {}, which this refinement "
+           "frees: on Bragg-Brentano a constant zero shift and the "
+           "displacement's cos θ shift are near-degenerate, so the "
+           "zero stays at the instrument's value; if that value is "
+           "wrong, calibrate it on a standard (the instrument_calibrate "
+           "plan)")
+
+
+def _planned(plan, path: str) -> bool:
+    """Does ``plan`` leave ``path`` free?  The last stage glob to match decides."""
+    def matches(globs) -> bool:
+        return any(fnmatch.fnmatchcase(g, path) or fnmatch.fnmatchcase(path, g)
+                   for g in globs)
+
+    last = False
+    for stage in getattr(plan, "stages", []):
+        if matches(stage.turn_on):
+            last = True
+        if matches(getattr(stage, "turn_off", ())):
+            last = False
+    return last
+
+
+def _veto_by_rows(actions: list[SuggestedAction], plan, table, *,
+                  free_paths: Collection[str] | None,
+                  held: Collection[str] = (), ahead: bool = False,
+                  ) -> list[SuggestedAction]:
+    """:func:`apply_strategy_veto`, asked of the fit's rows and not of globs.
+
+    A glob names rows the model may not have (``preferred_orientation.r`` on a
+    phase with no block) and rows the caller fixed, and no plan refines either.
+    So an action is "already refined" only where every row it could move was
+    refined.  ``table`` is a :class:`~rietx.params.vector.ParameterTable` of the
+    models the report reads, ``free_paths`` what the fit left free, a hold of
+    its own included, and ``held`` that hold (``StageResult.held``).  A locked
+    or tied row counts only through the column that moves it.
+
+    A row the caller fixed (``vary=False``, set in rietx or read with an
+    instrument profile) leaves the action active, and its rationale says so.
+
+    ``ahead`` is a report on a plan still running, or on models no fit has
+    touched: a row the plan is yet to free then counts as refined.
+    """
+    reach = table.entry_reach()
+    held = set(held)
+    moved = {q for p in free_paths or () if p not in held for q in reach.get(p, [p])}
+    stopped = {q for p in held for q in reach.get(p, [p])} - moved
+    entries = {e.path: e for e in table.entries}
+
+    def refined(path: str) -> bool:
+        if path in moved:
+            return True
+        e = entries.get(path)
+        return (ahead and e is not None and not e.locked and e.tie is None
+                and table.setting(path) is not False and _planned(plan, path))
+
+    for action in actions:
+        done: list[str] = []
+        kept: list[str] = []
+        fixed: list[str] = []
+        left = False
+        for glob in action.parameter_paths:
+            for path in fnmatch.filter(entries, glob):
+                e = entries[path]
+                if refined(path):
+                    done.append(glob)
+                elif path in stopped:
+                    kept.append(glob)
+                elif e.locked or e.tie is not None:
+                    continue
+                elif table.setting(path) is False:
+                    fixed.append(path)
+                else:
+                    left = True
+        partner = next((q for p in action.parameter_paths
+                        if (q := _NOT_FREED_BESIDE.get(p)) is not None and refined(q)),
+                       None)
+        if not left and not fixed and done and not kept:
+            said = _BY_PLAN if _planned(plan, done[0]) else _ALREADY_FREE
+            action.vetoed_by = said.format(done[0])
+        elif partner is not None:
+            action.vetoed_by = _BESIDE.format(partner)
+        elif not left and not fixed and kept:
+            action.vetoed_by = _HELD_BY_FIT.format(kept[0])
+        elif fixed:
+            named = ", ".join(fixed[:3]) + (
+                f" and {len(fixed) - 3} more" if len(fixed) > 3 else "")
+            action.rationale += (
+                f"; held at a fixed value by the refine setting (vary=False): {named}. "
+                "No plan frees a fixed row; set_vary(path, None) returns it to the plan")
     return actions
 
 

@@ -109,6 +109,7 @@ from typing import Any
 import numpy as np
 
 from .. import _atom_paths
+from .._filename import why_not
 from .._nearmiss import near_misses
 from ..crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion, normalize_element
 from ..crystallography.lattice import cell_volume
@@ -1828,7 +1829,8 @@ def write_recipe_tables(refinement, out_dir: str | Path, *,
     ``<phase>_unit_cell_report.csv`` and PowderLine's consumer looks them up by
     the key the recipe used.  Left ``None``, each phase's own name is used —
     which is what :attr:`Recipe.phase_names` already holds for a recipe read
-    here.
+    here.  A key that cannot name a file on every system is refused before
+    anything is written.
 
     Returns ``{name: path}`` for every file written.  Nothing else is:
     ``dummy.gpx`` and ``dummy.lst`` are GSAS-II artefacts, and a project in
@@ -1845,9 +1847,21 @@ def write_recipe_tables(refinement, out_dir: str | Path, *,
             "write_recipe_tables needs a finished refinement: call fit() first")
     # before any file is written: a bank's peak list has no 2θ to write
     require_two_theta_grid(result, "write_recipe_tables()")
+    names = phase_names or {}
+    keys: dict[str, str] = {}
+    for phase in refinement.fitted_structure.phases:
+        key = names.get(phase.name, phase.name)
+        reason = why_not(key)
+        if reason is None and key.casefold() in keys:
+            reason = (f"phase {keys[key.casefold()]!r} has the same one, or one that "
+                      "differs only in case")
+        if reason:
+            raise ValueError(f"write_recipe_tables: {key!r} cannot name phase "
+                             f"{phase.name!r}'s files: {reason}. Pass "
+                             "phase_names={phase name: file key}.")
+        keys[key.casefold()] = phase.name
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    names = phase_names or {}
 
     written: dict[str, Path] = {}
     written["refined_parameters"] = _write_refined_parameters(

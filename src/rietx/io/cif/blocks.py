@@ -77,7 +77,7 @@ import re
 import gemmi
 
 from ... import _atom_paths
-from .numbers import number, text
+from .numbers import ascii_only, number, text
 
 #: The CIF 1.1 magic line, the first line of every file this module writes.
 MAGIC = "#\\#CIF_1.1"
@@ -641,8 +641,11 @@ def structure_document(structure, *, created: str | None = None) -> gemmi.cif.Do
 
 
 def write_document(doc: gemmi.cif.Document, path) -> None:
-    """Write ``doc`` with the CIF 1.1 magic line first (Hall, Allen & Brown 1991)."""
+    """Write ``doc`` with the CIF 1.1 magic line first (Hall, Allen & Brown 1991).
+
+    CIF 1.1 is ASCII, so a phase name such as ``α-Fe`` is written ``\\a-Fe``.
+    """
     import os
     from pathlib import Path
 
-    Path(os.fspath(path)).write_text(f"{MAGIC}\n{doc.as_string()}", encoding="utf-8")
+    Path(os.fspath(path)).write_text(f"{MAGIC}\n{ascii_only(doc.as_string())}", encoding="ascii")

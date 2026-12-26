@@ -317,6 +317,20 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
+### 2026-12-25 (hunt 4) — every refined parameter is in the refinement CIF (ghostshift runner, branch `hunt4-fixes-1225`)
+
+The file left out the zero shift, the specimen's offsets, surface roughness, Stephens' S_HKL, the background's coefficients and added
+peaks, with no word. Each is now in the text item `cif_pd.dic` gives its kind. Any refined row no item states is listed by its path
+in `_pd_proc_ls_special_details` (`exporters._STATED_BY_AN_ITEM` says which are stated), so a new parameter is in the file from the start.
+`test_every_refined_parameter_is_in_the_refinement_cif` walks three hard fits row by row.
+
+*Settled by Claude* under Rule 5 *Practice*, blind-checked: `_pd_calib.2theta_offset` is deprecated and holds one additive number, so the
+positions are an equation in `_pd_calibration_special_details`, as a time-of-flight bank's are. The blind check asked for a
+P-spline's coefficients in full, with the knots, since the dictionary does.
+
+A CIF is now ASCII, as its CIF 1.1 heading says: `α-Fe` is written `\a-Fe`, the IUCr's code (`numbers.ascii_only`). GSAS-II's phase
+CIF has no such heading and is unchanged.
+
 ### 2026-12-24 — two faults that PR #2614 brought to the CIF symbol refusal are fixed (PR #2636, ghostshift runner)
 
 **PR #2614 introduced both, and it was on `main` for a few hours.** No release holds them. An independent
