@@ -6812,8 +6812,8 @@ def size_unit_refusal(phase: Phase, ip: int, *, bank: bool,
     it refuses too and its message does the arithmetic.
 
     ``bank`` names the arm asking; ``wavelength`` is a scan's, in Å, the
-    longest line's (the one every size surface reads,
-    ``params.multi._longest_wavelength``), and lets the scan's message do the
+    main line's (the one every size surface reads,
+    ``params.multi._main_wavelength``), and lets the scan's message do the
     arithmetic.  The unit is read off ``Parameter.unit``: a bank fit writes
     its unit back there (:meth:`~rietx.params.vector.ParameterTable.apply_to_models`).
     """
@@ -6844,7 +6844,7 @@ def size_unit_refusal(phase: Phase, ip: int, *, bank: bool,
         at = ""
         if wavelength:
             deg = (180.0 / math.pi * wavelength) ** power * p.value
-            at = (f"; at this instrument's λ = {wavelength:g} Å (its longest "
+            at = (f"; at this instrument's λ = {wavelength:g} Å (its main "
                   f"line) that is {deg:.4g} {'deg²' if square else 'deg'}")
         return (
             f"{caller}: {path} = {p.value:g} is stored in {p.unit!r}, a "
@@ -6942,11 +6942,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     structure._refuse_unstated_moment_ions()
     # the mirror of compile_tof_model's: a size a bank stored as K/L, held
     # here, would be read as degrees (#1548's follow-up, ruled 2026-11-26)
-    from ..params.multi import _longest_wavelength
+    from ..params.multi import _main_wavelength
 
-    longest = _longest_wavelength(instrument)
+    main = _main_wavelength(instrument.source)
     for ip, phase in enumerate(structure.phases):
-        refusal = size_unit_refusal(phase, ip, bank=False, wavelength=longest,
+        refusal = size_unit_refusal(phase, ip, bank=False, wavelength=main,
                                     caller="compile_model()")
         if refusal is not None:
             raise ValueError(refusal)

@@ -140,7 +140,7 @@ from .optimize.least_squares import (
     STATIONARY_ANGLE_STEP,
     _cancel_check,
     _jacobian_for,
-    _longest_line_wavelength,
+    _main_line_wavelength,
     _make_residual,
     covariance_estimates,
     floor_sets_esd,
@@ -15419,7 +15419,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # beam can express a specimen size in (T-3c), so the block reads L with no
     # wavelength rather than abstaining on a coefficient it could not invert.
     microstructure = microstructure_table(
-        structure, values, wavelength=_longest_line_wavelength(model),
+        structure, values, wavelength=_main_line_wavelength(model, values),
         esds=stderr_phys, floors=floors, tof=_is_tof(model))
 
     # WP-1343: whether the magnetic peaks are broader than the profile drew

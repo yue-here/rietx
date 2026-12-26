@@ -211,7 +211,7 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
 
     ``wavelength`` is the caller's, because "which emission line" is decided
     once for the whole package in
-    :func:`~rietx.optimize.least_squares._longest_line_wavelength` and this
+    :func:`~rietx.optimize.least_squares._main_line_wavelength` and this
     module must not have a second opinion.  ``None`` is a source that declares
     none: the strains still read, the sizes do not.
 
