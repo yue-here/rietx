@@ -943,10 +943,17 @@ Of the 129, 31 rest on fewer than three families, because the tree holds no thir
   - `PAWLEY_OFF_DATA_LAMBDA` moves the c axis of corundum, 1.15 wt % of cpd-1a, by 1.2 and 1.4. Its evidence, its grounds and the comment in `forward.py` now say so, and WP-2228 has the case.
   - `BISO_SEED` moves SRM 660c and FAP by up to 0.17 and 0.12, and cpd-1a's fluorite strain width by 8.1. Weight fractions move by at most 0.05 wt %.
   - `AXIAL_SIZING_FLOOR` passes it at both values, by 0.2 and 0.27. `NODES_PER_FWHM`, `SKIP_EXTENT_FWHM_RATIO`, `WINDOW_MOVE_FWHM` and `PAWLEY_OVERLAP_FWHM_FRAC` pass it at one value each, always the coarser, by 0.31 to 1.2.
+    The last is the windows again: at 1.0 the final stage is solved a second time on fresh ones (`pass_20261226_checks_summary.md`).
+  - The background's other numbers move Si, FAP or NAC by 0.29 to 1.6 where they move a score over a trigger. `_KNOT_STEP_HUMPY_DEG` moves Si 2.6 at 6°. `PSPLINE_LAMBDA_SMOOTH` moves Si's size by up to 0.59. Weight fractions move by at most 0.05 wt %.
+  - `CHEBYSHEV_MAX_ORDER` and `DW_STOP` act only on `kind="chebyshev"`. The cap is reached on four of five patterns and moves up to 3.0. No measurement picks another cap: Si's size is nearest its blank value at 8, one family.
 - **From nine starts far from the answer** no value of a solver number changes which starts reach it. Four do and five do not.
-- **The report's gates move no fitted number.** They trade silence against length. At half and twice `MATURITY_MAX_RWP` the planted cause is about a quarter of the entries, as it is now.
-- **The Kβ screen holds on real lines.** On FAP a made-up wavelength reached its bar of 5 in 5 of 199 draws. The row had said it never does.
+- **The report's gates move no fitted number.** They trade silence against length. `MIN_REGION_CHI2_RED` at 3 reads slightly better than at 1.5, which development data cannot decide. At half and twice `MATURITY_MAX_RWP` the planted cause is about a quarter of the entries, as it is now.
+- **The Kβ screen holds on real lines.** On FAP a made-up wavelength reaches its bar of 5. The row had said none does.
 - **A blank frame against a missed phase: closed with nothing built** (§ Tasks).
+
+*The `generality-review` agent read the table.* It found the copied numbers right, and eleven sentences too strong or one-sided. It found six rows whose older text the new numbers contradict. All are corrected in the text, with no approval touched.
+The two knot steps' approval of 2026-10-20 rests on a sentence NAC now refutes, so brief 1 covers them too.
+`PAWLEY_OVERLAP_FWHM_FRAC` was already waiting for a re-approval (WP-2062), and its row now carries the 1.2 esd and its cause.
 
 *Settled by Claude, checked blind by the `decision-check` agent, which agreed on all four and corrected the wording of three.*
 

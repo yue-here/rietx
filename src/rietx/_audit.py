@@ -6706,7 +6706,9 @@ ROWS: tuple[Row, ...] = (
                   "against 4.46 plain esd, LaB6 with cubic BN 0.34 against 1.44, LaB6 SRM 660a "
                   "1.16 against 5.05, NAC 0.67 against 2.07. The trigger takes 8 deg on the last "
                   "three, so it chose the worse step each time it was reached. ZnO planted on a "
-                  "flat background reads its truth with either step. Whether to remove it waits "
+                  "flat background reads within 1.0 esd of its truth at 3 deg and 1.6 at 8 (mean "
+                  "of five seeds); on a planted hump 3 deg is off by 2.3 to 7.4 and 8 deg by 12 "
+                  "to 27. Whether to remove it waits "
                   "for the maintainer"),
         grounds=("On the default path, since the skill tells every agent to call "
                  "auto_background (B12's ruling); the pick is kept, not an abstention (Yue, "
@@ -6741,13 +6743,16 @@ ROWS: tuple[Row, ...] = (
                   "against 4.46 plain esd, LaB6 with cubic BN 0.34 against 1.44, LaB6 SRM 660a "
                   "1.16 against 5.05, NAC 0.67 against 2.07; at 1.5 deg those four read 0.43, "
                   "0.29, 2.07 and 0.99, and at 5 deg 2.36, 0.75, 0.96 and 2.02, so no other step "
-                  "is nearer on all. 1.5 and 6 deg move cpd-1a's weight fractions by at most "
+                  "is nearer on all. 1.5 deg moves FAP 1.6 and 6 deg moves Si 2.6 and FAP 0.74; "
+                  "both move cpd-1a's weight fractions by at most "
                   "0.05 wt %, where the pick is 0.07 to 0.74 from the weighed ones "
                   "(pass_20261226_background_summary.md)"),
         grounds=("On the default path, since the skill tells every agent to call "
                  "auto_background (B12's ruling); kept as a pick rather than an abstention "
                  "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
-                 "refined value past 0.8 esd on the seven patterns measured, and the score and "
+                 "refined value past 0.8 esd on the seven patterns measured (2026-12-26: 11-BM "
+                 "NAC, one of them, scores 0.049 and its instrument Y moves 1.5 esd with the "
+                 "other step; waits with HUMP_TRIGGER), and the score and "
                  "its trigger travel beside the pick on BackgroundChoice."),
         approved="2026-10-20"),
     Row("rietx.background.auto._KNOT_STEP_SMOOTH_DEG", "constant", tier=3, value=8.0,
@@ -6779,7 +6784,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("On the default path, since the skill tells every agent to call "
                  "auto_background (B12's ruling); kept as a pick rather than an abstention "
                  "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
-                 "refined value past 0.8 esd on the seven patterns measured, and the score and "
+                 "refined value past 0.8 esd on the seven patterns measured (2026-12-26: 11-BM "
+                 "NAC, one of them, scores 0.049 and its instrument Y moves 1.5 esd with the "
+                 "other step; waits with HUMP_TRIGGER), and the score and "
                  "its trigger travel beside the pick on BackgroundChoice."),
         approved="2026-10-20"),
     Row("rietx.background.auto._MIN_FIT_CHANNELS", "constant", tier=1, value=10,
@@ -6795,7 +6802,8 @@ ROWS: tuple[Row, ...] = (
                   "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
                   "SRM 640c, development data; plain esd): it acts only by moving a score across "
                   "a trigger. 2 gives NAC 3 deg knots, 1.5; 8 drops the air term on SRM 660c, "
-                  "FAP and cpd-1a, 0.29, 0.53 and 0.19, and cpd-1a's weight fractions by at most "
+                  "FAP and cpd-1a, 0.29, 0.53 and 0.19 (SRM 660c also takes 8 deg knots then), "
+                  "and cpd-1a's weight fractions by at most "
                   "0.02 wt %"),
         grounds=("The air-scatter score's own parameter, behind AIR_SCATTER_TRIGGER's pick, which "
                  "is on the default path (B12's ruling) and travels with its score on "
@@ -6912,7 +6920,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.background.diagnostics.GHOST_MATCH_K", "constant", tier=3, value=3.0,
         evidence=("3 combined esds, which can only widen the 0.15 deg floor; at or under the "
                   "floor for 93.7 % of parent-line pairs on the 17 monochromated Cu patterns "
-                  "(WP-1442). Its own value has no sweep"
+                  "(WP-1442). Its own value had no sweep before 2026-12-26"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
                   "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
                   "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
@@ -6937,8 +6945,8 @@ ROWS: tuple[Row, ...] = (
                   "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
                   "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
                   "and a leak planted at 0.14 is found on 18 of 18. A made-up wavelength reaches "
-                  "the bar of 5 on 5 of 3582 draws, all on FAP, the pattern with the most lines "
-                  "(184), so the control no longer stays under the bar. No real line reaches it"),
+                  "the bar of 5 on FAP alone, the pattern with the most lines (184), so the "
+                  "control stays under the bar on the 17 others. No real line reaches it"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6947,14 +6955,15 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-22"),
     Row("rietx.background.diagnostics.GHOST_N_PARENTS", "constant", tier=3, value=8,
         evidence=("The eight strongest lines are searched, since a copy of a weak line is "
-                  "under the noise. No sweep; GHOST_MIN_PARENTS was calibrated with it at 8"
+                  "under the noise. No sweep before 2026-12-26; GHOST_MIN_PARENTS was calibrated "
+                  "with it at 8"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
                   "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
                   "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
                   "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
                   "and a leak planted at 0.14 is found on 18 of 18. 4 finds no leak, since the "
-                  "bar is 5; 16 finds all, and the made-up wavelength's most rises to 8 on one "
-                  "pattern, past the bar"),
+                  "bar is 5; 16 finds all, but a made-up wavelength then reaches the bar on 6 of "
+                  "18 patterns, with 8 on FAP"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6965,7 +6974,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("The ceiling is 1.6 times the largest tabulated 3d K-beta/K-alpha ratio "
                   "(Hoelzer et al. 1997 Table VI, 0.137 to 0.152), so the factor is rietx's; "
                   "an image injected into corundum is found through 0.24 and not from 0.26 "
-                  "(WP-1442). The 0.005 floor keeps noise-level lines out and has no sweep"
+                  "(WP-1442). The 0.005 floor keeps noise-level lines out and had no sweep "
+                  "before 2026-12-26"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
                   "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
                   "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
@@ -6987,8 +6997,9 @@ ROWS: tuple[Row, ...] = (
                   "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
                   "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
                   "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
-                  "and a leak planted at 0.14 is found on 18 of 18. 1 and 4 change neither; the "
-                  "made-up wavelength's most is 1 and 5 against 5"),
+                  "and a leak planted at 0.14 is found on 18 of 18. 1 and 4 leave the leak "
+                  "found; the made-up wavelength's most is 1 and 5 against 5, so FAP's 5 is this "
+                  "tolerance's cost"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6998,14 +7009,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.background.diagnostics.GHOST_TOL_DEG", "constant", tier=3, value=0.15,
         evidence=("A floor on the match window for the error of the predicted position: about "
                   "0.02 deg at 60 deg from the K-beta wavelength table, plus any unmodelled "
-                  "2theta shift. No sweep; the control behind GHOST_MIN_PARENTS was drawn "
+                  "2theta shift. No sweep before 2026-12-26; the control behind "
+                  "GHOST_MIN_PARENTS was drawn "
                   "with it"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
                   "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
                   "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
                   "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
-                  "and a leak planted at 0.14 is found on 18 of 18. 0.075 and 0.3 change "
-                  "neither; the made-up wavelength's most is 4 and 6 against 5"),
+                  "and a leak planted at 0.14 is found on 18 of 18. At 0.075 and 0.3 the "
+                  "K-beta's most is 1 and 3, the leak is found on 18 of 18, and a made-up "
+                  "wavelength's most is 4 and 6 against 5, so 0.3 passes the bar"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -7075,8 +7088,9 @@ ROWS: tuple[Row, ...] = (
                   "and whether BACKGROUND_SMOOTHING_AT_FLEXIBLE_END fires (WP-1931: none of "
                   "the 20 patterns under tests/data falls short of it, FAP.XRA nearest at "
                   "d = 1.26); select_arpls_lambda's signature default until the B14 lift"
-                  "; WP-2017, 2026-12-26, by Claude: choosing this one printed number takes 0.16 "
-                  "of diagnose()'s 0.17 s on SRM 660c, 0.18 of 0.19 s on FAP and 1.4 of 1.5 s on "
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_checks_summary.md, by "
+                  "Claude at cb7c37db1): choosing this one printed number takes 0.14 of "
+                  "diagnose()'s 0.15 s on SRM 660c, 0.16 of 0.17 s on FAP and 1.2 of 1.3 s on "
                   "11-BM NAC, and every other field is the same without it. Whether to keep it "
                   "waits for the maintainer"),
         grounds=("Reached through diagnose(), which auto_background calls on the default path; "
@@ -7085,7 +7099,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.background.select.CHEBYSHEV_MAX_ORDER", "constant", tier=3, value=16,
         evidence=("WP-1931/#833: 16 returned as the choice on 11-BM Si640c, LaB6 and FAP.XRA "
-                  "while BIC was still falling; harmless there (bias <= 0.7 % of a background "
+                  "while BIC was still falling; harmless there for the background itself (bias "
+                  "<= 0.7 % of a background "
                   "<= 0.4 % of the peak); reported as BACKGROUND_ORDER_AT_CAP (info); "
                   "select_chebyshev_order's signature default until the B14 lift"
                   "; WP-2017, 2026-12-26 "
@@ -7107,7 +7122,8 @@ ROWS: tuple[Row, ...] = (
                   "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
                   "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
                   "SRM 640c, development data; plain esd): 0.9 stops cpd-1a at order 6, 2.1, and "
-                  "moves corundum 0.36 wt % away from the weighed value; 3.6 changes nothing"),
+                  "moves corundum 0.36 wt % away from the weighed value and fluorite 0.39 "
+                  "nearer; 3.6 changes nothing"),
         grounds=("Stops auto_background(kind='chebyshev')'s order scan, which travels with "
                  "stopped_by_whiteness on BackgroundChoice.selection (B12, ruled 2026-10-19). "
                  "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
@@ -9910,7 +9926,10 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Pawley: 0.25 moves 0.03 esd (FAP, "
-                  "profile.v), 1 moves 1.2 esd (cpd-1a, p0.cell.a)"),
+                  "profile.v), 1 moves 1.2 esd (cpd-1a, p0.cell.a). There the changed grouping "
+                  "solves the last stage again on fresh windows, and corundum's a goes 4.7589 to "
+                  "4.7583 A, where 1e-3 windows at 0.5 give 4.7582: the windows' error, and no "
+                  "effect of the groups (pass_20261226_checks_summary.md)"),
         grounds=("On three default paths: the peak picker's duplicate and unresolved flags, "
                  "the line screen's testable mask, and "
                  "since WP-2011 every index_pattern validation, where an overlapped group "
@@ -9922,7 +9941,9 @@ ROWS: tuple[Row, ...] = (
                  "reflections for its report alone, with no restraint row, and with every "
                  "structure-free site on Pawley it reaches every fit a GUI Adopt or typed cell "
                  "opens, every extinction-screen fit and the fit the skill sends an agent to "
-                 "first; there no reading a user quotes on ordinary data moved over 0.25-1.0, "
+                 "first; there no reading a user quotes on ordinary data moved over 0.25-1.0 "
+                 "(but cpd-1a's corundum, 1.15 wt %, whose a moves 1.2 plain esd at 1.0 through "
+                 "the re-solve, 2026-12-26), "
                  "and no value removes the pseudo-symmetric failure; re-approval is the "
                  "maintainer's (WP-2062 handover, 2026-12-04), and 0.5 stands until ruled.  "
                  "Since PAWLEY_OVERLAP_LAMBDA went to 0 (WP-2062, 10th session) a group gets "
@@ -10051,7 +10072,8 @@ ROWS: tuple[Row, ...] = (
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.01 moves 1 esd (cpd-1a, "
                   "p0.scale), 0.04 moves 2 esd (SRM 660c, profile.x); Pawley: 0.01 moves 1.9 esd "
-                  "(cpd-1a, p0.cell.c), 0.04 moves 2.8 esd (cpd-1a, p0.cell.c). This is the "
+                  "(cpd-1a, p0.cell.c), 0.04 moves 2.8 esd (cpd-1a, p0.cell.c). At 0.04 FAP "
+                  "gains RESOLUTION_NOT_POSITIVE and cpd-1a CONSTRAINT_ACTIVE. This is the "
                   "windows' own error, which the default accepts (ruled 2026-11-19, WP-2222); "
                   "cpd-1a's corundum, whose cell moves most, is 1.15 wt % of the specimen"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
@@ -10092,9 +10114,11 @@ ROWS: tuple[Row, ...] = (
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.15 moves 0.63 esd (SRM "
                   "660c, profile.x), 0.6 moves 0.46 esd (cpd-1a, p0.cell.c); Pawley: 0.15 moves "
-                  "2.4 esd (cpd-1a, p0.cell.a), 0.6 moves 2.3 esd (cpd-1a, p0.cell.c). This is "
-                  "the windows' own error, which the default accepts (ruled 2026-11-19, "
-                  "WP-2222); cpd-1a's corundum, whose cell moves most, is 1.15 wt % of the "
+                  "2.4 esd (cpd-1a, p0.cell.a), 0.6 moves 2.3 esd (cpd-1a, p0.cell.c). At 0.15 "
+                  "FAP gains RESOLUTION_NOT_POSITIVE. This is the windows' own error, read as "
+                  "covered by the ruling of 2026-11-19 that turned the closing stage off "
+                  "(WP-2222), which does not name this number; cpd-1a's corundum, whose cell "
+                  "moves most, is 1.15 wt % of the "
                   "specimen"),
         grounds=("A numerical setting whose domain test covers less than the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  The cell start is measured "
@@ -10144,8 +10168,9 @@ ROWS: tuple[Row, ...] = (
                  "2026-11-27, WP-2317), never a third time; a second solve still past it is "
                  "warned only on the last stages (STAGE_WINDOWS_STALE).  From a start "
                  "whose cell is within 0.3 % the allowance sets only how often the re-solve is "
-                 "paid, and the measured answers moved under a tenth "
-                 "of an esd against the uniform slack's.  Widening peaks and a growing axial "
+                 "paid, and the measured answers moved under a tenth of an esd against the "
+                 "uniform slack's, in Rietveld (doubling it moves a 1.15 wt % phase's c by 0.32 "
+                 "in Pawley, 2026-12-26).  Widening peaks and a growing axial "
                  "extent lose the 0.3 deg headroom they had.  Where a widening stage outgrows "
                  "its windows and fits better, the re-solve covers it.  Where it fits no better, "
                  "as when peaks widen to find a cell 2 % off, the re-solve's own test refuses "
@@ -10457,8 +10482,9 @@ ROWS: tuple[Row, ...] = (
                  "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
                  "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays for "
                  "the declared stages, and the answer is sampled at the closing rule "
-                 "(CLOSING_NODES_PER_FWHM and its siblings).  It still computes the answer of a "
-                 "plan with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
+                 "(CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 a default fit has "
+                 "no closing stage, so this rule computes its answer, as it does for any plan "
+                 "with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
@@ -10478,8 +10504,9 @@ ROWS: tuple[Row, ...] = (
                  "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
                  "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays for "
                  "the declared stages, and the answer is sampled at the closing rule "
-                 "(CLOSING_NODES_PER_FWHM and its siblings).  It still computes the answer of a "
-                 "plan with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
+                 "(CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 a default fit has "
+                 "no closing stage, so this rule computes its answer, as it does for any plan "
+                 "with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
@@ -10494,13 +10521,15 @@ ROWS: tuple[Row, ...] = (
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 3 moves 0.35 esd (SRM "
                   "660c, profile.w), 12 moves 0.047 esd (cpd-1a, profile.v); Pawley: 3 moves "
-                  "0.27 esd (FAP, profile.w), 12 moves 0.014 esd (FAP, profile.w)"),
+                  "0.27 esd (FAP, profile.w) and gives FAP RESOLUTION_NOT_POSITIVE, 12 moves "
+                  "0.014 esd (FAP, profile.w)"),
         grounds=("A numerical setting whose domain test (tests/test_lab_instrument.py, the FCJ "
                  "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
                  "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays for "
                  "the declared stages, and the answer is sampled at the closing rule "
-                 "(CLOSING_NODES_PER_FWHM and its siblings).  It still computes the answer of a "
-                 "plan with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
+                 "(CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 a default fit has "
+                 "no closing stage, so this rule computes its answer, as it does for any plan "
+                 "with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
@@ -10520,8 +10549,9 @@ ROWS: tuple[Row, ...] = (
                  "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
                  "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays for "
                  "the declared stages, and the answer is sampled at the closing rule "
-                 "(CLOSING_NODES_PER_FWHM and its siblings).  It still computes the answer of a "
-                 "plan with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
+                 "(CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 a default fit has "
+                 "no closing stage, so this rule computes its answer, as it does for any plan "
+                 "with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
@@ -12831,7 +12861,7 @@ ROWS: tuple[Row, ...] = (
                   "model-free list on 12 and opening every gate put it there on 12 among 6.5 entries "
                   "for 2.4; and on 8 as unreadable (all fluorite and zincite), where the list held "
                   "the cause on none and would have held it on 8, first on 2, among 5.8 entries for "
-                  "1.8. The 0.35 is rietx's own and no other value was tried."
+                  "1.8. The 0.35 is rietx's own and no other value was tried before 2026-12-26."
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
                   "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
                   "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
@@ -12948,7 +12978,7 @@ ROWS: tuple[Row, ...] = (
                   "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
                   "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
                   "other entries. 0.75 changes no list; 3 abstains on 26 and lists it on 38, "
-                  "among 119"),
+                  "among 119, so it reads a little better here, on development data alone"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It leaves a region close "
                  "to the noise unread. The region's chi2_reduced and its coefficients are fields "
