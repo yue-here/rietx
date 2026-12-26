@@ -85,7 +85,7 @@ STATES: dict[int, str] = {
     144: "a Text-tab notice, which shows only over a stale or refused buffer",
     165: "a report that suggests an action; the walk's fits suggest none",
     168: "a report that suggests an action, so a predicted Δχ² to bound",
-    170: "an unmatched peak in the report; the walk's fits have none",
+    170: "a residual peak in the report; the walk's fits have none",
     214: "the rebuilt page draws the start screen only with no project open, so there is "
          "no project for Back to go to",
     218: "an open the server refuses",
@@ -1812,7 +1812,7 @@ def keys_probes(state):
     def r242(p):
         # a phase's command is named from the structure, which Parameters
         # reads after the page draws; a person opens the palette later than this.
-        # Two phases name one command each ("Change space group of second…").
+        # Two phases name one command each ("Change space group of phase 'second'…").
         _see(p.locator("section.model button.ink[data-path]").first)
         # "Run the stage" is named from the plan's selected stage, which on a
         # Windows machine loaded about a second after Parameters drew; wait
@@ -2139,6 +2139,10 @@ def series_probes(state):
 
     def loaded(p):
         enter(p)
+        # Add files… is enabled once the server's list is on the page, so an
+        # empty table before it is no answer
+        p.wait_for_function("[...document.querySelectorAll('.wfsteps button')].some("
+                            "b => b.textContent.trim() === 'Add files…' && !b.disabled)")
         if not p.locator("table.rows tbody tr").count():
             with p.expect_file_chooser() as chooser:
                 _btn(p, "Add files…").click()
@@ -2164,9 +2168,9 @@ def series_probes(state):
             _step(p, "Run")
             p.locator(".steppane:not(.gone) .foot, .wfsteps .foot").get_by_role(
                 "button", name=re.compile(r"^Run")).first.click()
-            p.wait_for_function("!document.querySelector('footer .stopslot button:enabled')",
-                                timeout=300_000)
-            _frames(p)
+            # the press moves the strip to Run only once every edit has landed,
+            # so Results is asked for after the run and never beside it
+            _see(p.locator(".wfsteps .foot >> text=See results"), timeout=300_000)
         _step(p, "Results")
         _see(p.locator(".wfsteps").get_by_text("Largest walk gap").or_(
             p.locator(".wfsteps dt")), timeout=60_000)

@@ -461,10 +461,10 @@ def test_an_injected_impurity_peak_is_listed_and_counted_in_the_summary(truth):
                            sigma=data.sigma)
 
     report = _report_for(structure, ins, doped)
-    assert any(u.kind == "unmatched_obs" and abs(u.two_theta - 29.35) < 0.15
-               for u in report.unmatched)
+    assert any(p.height_over_sigma > 0 and abs(p.two_theta - 29.35) < 0.15
+               for p in report.residual_peaks)
     assert report.suggested_actions == []
-    assert "observed peak(s) match no reflection" in report.summary
+    assert "above the calculated curve" in report.summary
 
 
 # ----------------------------------------------------------------------
@@ -903,7 +903,7 @@ def _doped(data, two_theta=29.35, height=900.0, width=0.06):
 
 def test_wrong_cell_abstained_lists_the_peaks_and_suggests_no_phase(truth):
     """The WP-1054 headline state: a +0.4 % cell error abstains (correctly)
-    and its displaced peaks read as 32 unmatched lines.  The report used to
+    and its displaced peaks leave tens of residual peaks.  The report used to
     offer ``add_impurity_phase`` for them, the phantom-phase invitation an
     on-haiku consumer quoted verbatim in WP-1053's pilot.  It lists the peaks
     and suggests nothing (WP-2004)."""
@@ -913,8 +913,7 @@ def test_wrong_cell_abstained_lists_the_peaks_and_suggests_no_phase(truth):
 
     report = _report_for(perturbed, ins, data)
     assert report.abstained_reason, "a 0.4 % cell error must abstain"
-    strong = [u for u in report.unmatched
-              if u.kind == "unmatched_obs" and u.height_over_sigma > 8.0]
+    strong = [p for p in report.residual_peaks if p.height_over_sigma > 8.0]
     assert len(strong) >= 20, len(strong)
     assert report.suggested_actions == []
 
@@ -963,10 +962,10 @@ def test_abstained_branch_actions_carry_execution_too(truth, monkeypatch):
 
 
 def test_broad_peak_lobes_are_listed_on_their_flank():
-    """Residual lobes of 0.66°-wide peaks under a 0.05° zero error read as
-    unmatched, since the 0.08° matching tolerance is tiny against the peak.
+    """Residual lobes of 0.66°-wide peaks under a 0.05° zero error are listed.
     Each row says it sits unresolved on the flank of a drawn peak
-    (``UnmatchedPeak.flank``, WP-1977), and the summary counts them.  The
+    (``ResidualPeak.flank``, WP-1977) and within a width or two of its
+    reflection.  The
     validity failures here are saturated-fit artefacts (4 of 12 misfitting
     regions; the true shift is inside the validity radius of these broad
     peaks)."""
@@ -976,11 +975,10 @@ def test_broad_peak_lobes_are_listed_on_their_flank():
 
     report = _report_for(structure, perturbed, data)
     assert report.abstained_reason, "the lobes must abstain the report"
-    strong = [u for u in report.unmatched
-              if u.kind == "unmatched_obs" and u.height_over_sigma > 8.0]
-    assert strong, "the residual lobes must still appear as unmatched"
-    assert all(u.flank.on_flank for u in strong), strong
-    assert "on a drawn flank" in report.summary
+    strong = [p for p in report.residual_peaks if p.height_over_sigma > 8.0]
+    assert strong, "the residual lobes must be listed"
+    assert all(p.flank.on_flank for p in strong), strong
+    assert all(abs(p.reflection_offset_fwhm) < 2.0 for p in strong), strong
 
     _plot_state(structure, perturbed, data, "wp1054_broad_zero_lobes")
 
@@ -1016,9 +1014,9 @@ def test_a_foreign_line_beside_a_zero_error_is_listed_resolved(truth):
 
     report = _report_for(structure, perturbed, doped)
     assert report.abstained_reason
-    near = [u for u in report.unmatched if u.kind == "unmatched_obs"
-            and abs(u.two_theta - 29.35) < 0.15]
-    assert near and not any(u.flank.on_flank for u in near), near
+    near = [p for p in report.residual_peaks if p.height_over_sigma > 0
+            and abs(p.two_theta - 29.35) < 0.15]
+    assert near and not any(p.flank.on_flank for p in near), near
     assert report.suggested_actions == []
 
 

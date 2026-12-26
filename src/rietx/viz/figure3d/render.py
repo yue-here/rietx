@@ -17,14 +17,16 @@ from __future__ import annotations
 
 import copy
 import functools
+import math
 import struct
 import zlib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 
+from .._page import DPI, FONT_SIZE, PIXELS, WIDTH, check_annotate
 from ..theme import TOKENS
 from . import cut, glyphs, raster, rings, scene3d, vector, views
 from . import report as rp
@@ -45,10 +47,14 @@ CANVAS_CSS_PX = 507.0
 FIT_PAD = 0.05
 #: The GUI's a, b, c: ``--text-sm``, in CSS px.
 LETTER_EM_CSS = 11.5
+#: The title's em, in CSS px: the other figures' type, on the page they share.
+TITLE_EM_CSS = FONT_SIZE / 72.0 * DPI * CANVAS_CSS_PX / PIXELS
+#: A title's line pitch, in ems, and the air over and under the lines.
+TITLE_LINE, TITLE_AIR = 1.4, 0.4
 #: An outline is this wide, in CSS px, when ``outline=True`` (D9).
 OUTLINE_CSS = 1.0
 #: The default long side: an agent looking at its own picture.
-DEFAULT_SIZE = 1000
+DEFAULT_SIZE = PIXELS
 #: The default antialiasing: samples along each side of a pixel.
 DEFAULT_SUPERSAMPLE = 2
 MAX_SUPERSAMPLE = 4
@@ -61,6 +67,8 @@ NOTEBOOK_COLOURS = 256
 #: ``viz.plots.PALETTES["dark"]["ground"]``, restated for the same reason and
 #: held equal by the same test.
 NOTEBOOK_DARK_GROUND = "#1d1813"
+#: The ground ``style=`` picks where ``background=`` is left at ``"auto"``.
+GROUNDS = {"light": "#ffffff", "dark": NOTEBOOK_DARK_GROUND}
 MODES = ("ball", "ellipsoid")
 #: What ``path=`` writes, by suffix: the picture (``.png``, or ``.svg`` as vector
 #: shapes, WP-1536 D1; the raster runs either way) or the scene for a ray tracer
@@ -145,9 +153,11 @@ class StructureFigure:
     def _repr_png_(self) -> tuple[bytes, dict]:
         """The picture, so a notebook cell holding a figure shows it (WP-1544).
 
-        Drawn at half its pixel width, as a fit figure is, so the default
-        1000 px raster is a sharp 500 CSS px on a HiDPI screen.  The width
-        alone, so a narrow output column scales it whole (WP-1957).
+        Drawn at half its pixel width, as a fit figure is, and never wider than
+        one: the default picture takes the 760 CSS px of a figure's 7.6 in
+        page.  What a cell stores is twice the width it shows, sharp on a HiDPI
+        screen.  The width alone is given, so a narrow output column scales it
+        whole (WP-1957).
 
         An opaque picture is palette-quantised as a fit figure is
         (:data:`NOTEBOOK_COLOURS`): the FAP view down c is 185 kB in
@@ -157,7 +167,8 @@ class StructureFigure:
         full colour either way.  Without pillow (an install made with
         ``--no-deps``) the picture is shown in full colour too, as this
         module's own encoder needs nothing."""
-        width = {"width": self.image.shape[1] // 2}
+        shown = min(self.image.shape[1] // 2, round(100 * WIDTH))
+        width = {"width": shown}
         if self.image[..., 3].min() < 255:
             return _png_bytes(self.image, None), width
         import io
@@ -167,7 +178,12 @@ class StructureFigure:
         except ImportError:
             return _png_bytes(self.image, None), width
 
-        palette = Image.fromarray(self.image[..., :3]).quantize(
+        picture = Image.fromarray(self.image[..., :3])
+        if picture.width > 2 * shown + 1:
+            picture = picture.resize(
+                (2 * shown, round(picture.height * 2 * shown / picture.width)),
+                Image.Resampling.LANCZOS)
+        palette = picture.quantize(
             colors=NOTEBOOK_COLOURS, method=Image.Quantize.MEDIANCUT,
             dither=Image.Dither.NONE)
         out = io.BytesIO()
@@ -188,11 +204,12 @@ class StructureFigure:
         png, meta = self._repr_png_()
         data, metadata = {"image/png": png}, {"image/png": meta}
         if (self._drawn_from is None or not wants_html(include, exclude)
-                or _colour(self.recipe.get("background")) != _colour("white")):
+                or self.recipe["style"] != "light"
+                or _ground(self.recipe["background"], "light") != _colour("white")):
             return data, metadata
         try:
             dark = render_structure(self._drawn_from, **{
-                **self.recipe, "background": NOTEBOOK_DARK_GROUND})
+                **self.recipe, "style": "dark", "background": "auto"})
         except Exception as exc:  # noqa: BLE001 - the light figure still shows
             no_dark_copy(exc)
             return data, metadata
@@ -225,13 +242,19 @@ def _colour(value) -> tuple[float, float, float] | None:
     if isinstance(value, str):
         hex_ = cut.NAMED_COLOURS.get(value.lower(), value)
         if not sc._HEX.match(hex_):
-            raise ValueError(f"background {value!r}: give 'white', 'black', "
+            raise ValueError(f"background {value!r}: give 'auto', 'white', 'black', "
                              "'#rrggbb', three channels in 0..1, or None")
         return tuple(sc.rgb(hex_))
     rgb = tuple(float(v) for v in value)
     if len(rgb) != 3 or not all(0.0 <= v <= 1.0 for v in rgb):
         raise ValueError(f"background {value!r}: three channels, each in 0..1")
     return rgb
+
+
+def _ground(background, style: str) -> tuple[float, float, float] | None:
+    """``background=`` as a colour, ``"auto"`` being ``style``'s own ground."""
+    auto = isinstance(background, str) and background == "auto"
+    return _colour(GROUNDS[style] if auto else background)
 
 
 def _species(geometry: Mapping, names) -> list[str]:
@@ -421,6 +444,46 @@ def _fit(extent, size, margin_css: float, pad: float = FIT_PAD) -> raster.Frame:
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     return raster.Frame(width=width, height=height, x0=cx - width / (2 * ppa),
                         y0=cy + height / (2 * ppa), ppa=ppa, px_scale=scale)
+
+
+def _titled(fit, size, title: str) -> tuple[raster.Frame, list[tuple], int, float]:
+    """``fit(size)`` with room for ``title`` above the picture, inside ``size``.
+
+    Returns the frame of the whole image, the title's lines as ``(text, x,
+    y)`` centred on image pixels, the height of their strip and their em.  The
+    picture is fitted under the strip, so the image keeps the size asked for."""
+    frame = fit(size)
+    w, h = frame.width, frame.height
+    long = max(w, h)
+
+    def laid(w):
+        # a word wider than the image makes the type smaller: words are not cut
+        em, room = TITLE_EM_CSS * long / CANVAS_CSS_PX, 0.94 * w
+        em *= min(1.0, room / max([glyphs.width(word, em) for word in title.split()] + [room]))
+        lines = glyphs.wrapped(title, em, room)
+        return em, lines, math.ceil((len(lines) * TITLE_LINE + 2.0 * TITLE_AIR) * em)
+
+    em, lines, strip = laid(w)
+    under = h
+    if isinstance(size, (tuple, list)):
+        under = h - strip
+    else:
+        for _ in range(4):      # a narrower picture may break the title again
+            if under + strip <= long:
+                break
+            under = long - strip
+            w = max(1, round(frame.width * under / h))
+            em, lines, strip = laid(w)
+    if under != h:
+        try:
+            frame = fit((w, under))
+        except ValueError as e:
+            raise ValueError(
+                f"size {size!r} has no room for a structure under its title") from e
+    at = [(text, w / 2, (TITLE_AIR + (k + 0.5) * TITLE_LINE) * em)
+          for k, text in enumerate(lines)]
+    return (replace(frame, height=frame.height + strip, y0=frame.y0 + strip / frame.ppa),
+            at, strip, em)
 
 
 def gui_frame(scene: dict, R, width: int, height: int, css_width: float) -> raster.Frame:
@@ -732,11 +795,28 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
                      hidden=(), boundary: bool = True, cell: bool = True, polyhedra=None,
                      axis_labels: bool = True, atom_labels: bool = False,
                      outline: bool = False, depth_cue: bool = False,
-                     planar_rings=False, faces=(), background="white", pad: float = FIT_PAD,
-                     path=None, dpi: float | None = None,
-                     annotate: bool = True) -> StructureFigure:
+                     planar_rings=False, faces=(), background="auto", pad: float = FIT_PAD,
+                     path=None, style: str = "light", title: str | None = None,
+                     dpi: float | None = DPI, annotate: bool = True) -> StructureFigure:
     """Draw one phase of a structure as the GUI's structure viewer draws it.
 
+    Parameters
+    ----------
+    annotate
+        ``True`` and ``False`` draw the same picture, which carries no text about
+        a result. The figure functions share the keyword ([figures](figures.md)).
+        ``axis_labels`` and ``atom_labels`` switch the letters.
+    style
+        ``"light"`` or ``"dark"``: the colours, and the ground where
+        ``background`` is not given.  A dark ``background`` alone takes the dark
+        colours too.
+    title
+        Your words above the structure, inside ``size``.  They are drawn in the
+        letters' strokes, which hold ASCII, °, Å, and digits, + and − as
+        subscripts and superscripts; another character raises.
+
+    Notes
+    -----
     ``structure`` is a :class:`~rietx.Structure`, or the dict
     ``rietx.gui.structure3d.build`` returns, edited as you like (a colour, a
     radius, a hidden site): the renderer draws what the dict says (D10).
@@ -786,9 +866,14 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     ``supersample`` the antialiasing, 1 to 4 samples a side.  ``pad`` is the
     share of the frame's width and height left empty on each side, 0.05 as in
     ChimeraX's ``view``; ``pad=0`` crops the picture to its ink, keeping only
-    the room a line's half-width, the a, b, c and any atom labels need.  ``background``
-    is ``"white"``, ``"black"``, ``"#rrggbb"``, three channels in 0..1, or
-    ``None`` for transparent.  ``outline=True`` inks silhouettes, off by
+    the room a line's half-width, the a, b, c and any atom labels need.
+    ``style="dark"`` draws in the dark page's colours on the ground the other
+    figures have there.  ``background`` is another ground, ``"white"``,
+    ``"black"``, ``"#rrggbb"``, three channels in 0..1, or ``None`` for
+    transparent.  Given both, the ground is ``background``'s and the colours
+    drawn are ``style``'s, as on the other figures' ``ax=``; a dark
+    ``background`` alone takes the dark colours too.
+    ``outline=True`` inks silhouettes, off by
     default because the GUI draws none.  ``depth_cue=True`` fades each surface
     toward the background with its depth, linearly from half-way back through
     the drawn atoms to the rearmost, where it is ``scene.LOOK["fog_max"]`` of
@@ -809,7 +894,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     label beside its atom, in the first of eight places around it clear of
     atoms, bonds and the labels before it.  The report counts what each label
     still meets.  ``path`` writes the file its suffix names: ``.png`` the
-    picture, with ``dpi`` only in its ``pHYs`` chunk; ``.svg`` the same picture
+    picture, where ``dpi`` changes no pixel and records the printed size; ``.svg`` the same picture
     as vector shapes (:mod:`.vector`, WP-1536), an element for each atom, stick
     piece, face and letter, each classed by its site, in user units that are
     the PNG's pixels and with ``dpi`` setting its physical size; ``.pov`` a
@@ -817,13 +902,11 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     camera and light, for a ray tracer to draw with shadows
     (:mod:`.scene3d`).  Render the ``.pov`` at the figure's size,
     ``povray +W<width> +H<height>``; a ``.glb`` opens in Blender with its
-    camera.  ``outline``, ``depth_cue``, ``supersample`` and ``dpi`` set how
+    camera.  ``outline``, ``depth_cue``, ``supersample``, ``title`` and ``dpi`` set how
     the picture is drawn and are refused with a scene, as is a scene with
     nothing in it (every species hidden and ``cell=False``), which glTF cannot
     hold.  The array, ``atoms``, ``letters`` and ``report`` are the PNG's
-    whatever the suffix.  ``annotate`` is shared with the other figure
-    functions and changes nothing here, since the picture carries no text about
-    a result; ``axis_labels`` and ``atom_labels`` switch the letters it has.
+    whatever the suffix.
     """
     from ...gui import structure3d as s3
 
@@ -844,7 +927,8 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     if suffix in SCENES:
         drawn_only = [name for name, asked in (
             ("outline=", bool(outline)), ("depth_cue=", bool(depth_cue)),
-            ("supersample=", s != DEFAULT_SUPERSAMPLE), ("dpi=", dpi is not None)) if asked]
+            ("supersample=", s != DEFAULT_SUPERSAMPLE), ("title=", title is not None),
+            ("dpi=", dpi is not None and dpi != DPI)) if asked]
         if drawn_only:
             one = len(drawn_only) == 1
             them = "it" if one else "them"
@@ -857,11 +941,13 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
             or not 0 <= pad < 0.5):
         raise ValueError(f"pad {pad!r}: the share of each side left empty, from 0 "
                          "(cropped to the ink) up to but not including 0.5")
-    if not isinstance(annotate, bool):
-        # the other figure functions' refusal, restated because this module
-        # imports nothing from theirs (tests/test_figure_boundary.py)
-        raise ValueError(f"annotate={annotate!r}: True or False; words of your own do not "
-                         "go on the picture, as render_structure has no title=")
+    check_annotate(annotate)
+    if style not in GROUNDS:
+        raise ValueError(f"style must be one of {sorted(GROUNDS)}, not {style!r}")
+    if title is not None and (lacks := glyphs.undrawable(title)):
+        raise ValueError(f"title {title!r}: the picture's letters have no {' '.join(lacks)}; "
+                         "they are ASCII, °, Å, and digits, + and − as subscripts and "
+                         "superscripts")
     if not isinstance(depth_cue, bool):
         raise ValueError(f"depth_cue {depth_cue!r}: True or False")
     if depth_cue and background is None:
@@ -910,8 +996,9 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         if lost["neighbours"] or lost["polyhedra"]:
             geometry = s3.build(structure, phase, max_atoms=s3._UNCAPPED, **built)
     geometry = _site_colours(geometry)
-    bg = _colour(background)
-    dark = bg is not None and sum(w * v for w, v in zip(sc.LOOK["luma"], bg)) < 0.5
+    bg = _ground(background, style)
+    dark = style == "dark" or (
+        bg is not None and sum(w * v for w, v in zip(sc.LOOK["luma"], bg)) < 0.5)
     tokens = TOKENS["dark" if dark else "light"]
     if dark:
         geometry = _on_dark_ground(geometry)
@@ -978,11 +1065,19 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     if atom_labels:
         extra, reach = _label_reach(scene, geometry, R)
         margin = max(margin, reach, 0.6 * LETTER_EM_CSS)
-    frame = _fit(_extent(scene, R, axis_labels, extra), size, margin + 1.0, float(pad))
+    fit = functools.partial(_fit, _extent(scene, R, axis_labels, extra),
+                            margin_css=margin + 1.0, pad=float(pad))
+    heading, strip, title_em = [], 0, 0.0
+    if title:
+        frame, heading, strip, title_em = _titled(fit, size, title)
+    else:
+        frame = fit(size)
     labels = _labels(scene, geometry, R, frame, probe.arrays, axis_labels=axis_labels,
                      atom_labels=atom_labels)
     strokes, letters = text_strokes(labels, frame, accent=tokens["--accent"],
                                     ink=tokens["--fg"])
+    for text, x, y in heading:
+        strokes += glyphs.strokes(text, x, y, title_em, sc.rgb(tokens["--fg"]))
     if suffix in SCENES and scene3d.empty(scene, strokes):
         why = ([f"hidden= leaves out {', '.join(map(str, hidden_asked))}"] if hidden else []
                ) + (["cell=False leaves out the frame"] if not cell else [])
@@ -1023,6 +1118,9 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
             items = vector.display_list(
                 scene, geometry, R, frame, labels=labels, em=LETTER_EM_CSS * frame.px_scale,
                 accent=sc.rgb(tokens["--accent"]), ink=sc.rgb(tokens["--fg"]), fog=fog)
+            items += [{"kind": "text", "depth": math.inf, "cls": "title", "text": text,
+                       "x": x, "y": y, "em": title_em, "color": sc.rgb(tokens["--fg"])}
+                      for text, x, y in heading]
             target.write_text(vector.svg(vector.joined(items), frame, background=bg, dpi=dpi,
                                          outline=ol),
                               encoding="utf-8")
@@ -1067,7 +1165,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         dangling_bonds=_dangling(geometry, scene),
         label_overlaps=_label_overlaps(labels, frame),
         label_atom_overlaps=sum(label[5] for label in labels),
-        label_bond_overlaps=sum(label[6] for label in labels), empty=_empty(image, bg),
+        label_bond_overlaps=sum(label[6] for label in labels), empty=_empty(image[strip:], bg),
         cut=cuts, note=geometry.get("note", ""), warnings=warnings)
     # every argument but the first and path: phase, probability, bond_tolerance
     # and max_atoms pick and build the geometry from a structure, and left out
@@ -1080,7 +1178,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         "axis_labels": asked_axis_labels, "atom_labels": atom_labels, "outline": outline,
         "depth_cue": depth_cue, "planar_rings": planar_rings,
         "faces": faces,
-        "background": background, "pad": pad, "dpi": dpi,
+        "background": background, "pad": pad, "style": style, "title": title, "dpi": dpi,
         "annotate": annotate}.items()}
     return StructureFigure(image=image, rotation=views.as_list(R),
                            pixels_per_angstrom=frame.ppa, origin=[float(frame.x0), float(frame.y0)],

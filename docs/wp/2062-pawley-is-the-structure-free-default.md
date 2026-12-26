@@ -159,6 +159,10 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-24 (PR #2638): the absent LaB6 that kept 20 wt% on NAC (18th session, *The harm the judge
+  asked about*) is filed in [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md).** Reproduced
+  on `main` after PR #2606's merge, with its cause and options. Nothing is owed here, and the hold's rule
+  stays as Yue ruled it.
 - **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
   Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
   `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic
@@ -1217,8 +1221,10 @@ its picks matched the author's on both calls).
 *Code review* (`/code-review high`, without `--fix`, since the suite was running in this tree).
 Eight findings. Applied: the clamp, the "either" wording, the help entry's condition, the value
 rounding, and the test's choice of covariance solve. Declined: (a) carrying the sum's esd on the
-result or the history record, which is alternative 1 above and a decision for Yue; (b) the
-skill row, which the review misread (its column lists what not to do, and "use an individual
+result or the history record, which is alternative 1 above. *Corrected 2026-12-24 (WP-2004):* the
+result half was never his. A result field is settled in its PR with a blind check (his ruling of
+2026-11-22), and it landed as `RefinementResult.overlap_groups` when the diagnostic was removed.
+The history record is a stored format, so that half is his; (b) the skill row, which the review misread (its column lists what not to do, and "use an individual
 intensity" belongs there); (c) a stale `PawleyBlock.stderr` after a later solve whose
 covariance fails, which is older than this change and shared by both fields.
 

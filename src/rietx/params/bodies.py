@@ -243,7 +243,9 @@ class ZMatrixMap:
 
     def points_traced(self, zeta) -> list:
         """T(ζ) over the atoms, a list of traced (3,) points: the placement of
-        ``fragments._place`` in ``xp`` ops (the traced twin, M28)."""
+        ``fragments._place`` in ``xp`` ops (the traced twin, M28), Coelho's
+        (2015, *TOPAS-Academic V6 Technical Reference*, § 10.22.7, printed
+        p. 103) as ``fragments``' module docstring fixes it."""
         xp = get_backend()
         vals = self._values(list(zeta))
         ex = xp.asarray(np.array([1.0, 0.0, 0.0]), dtype=np.float64)

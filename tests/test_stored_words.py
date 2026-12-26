@@ -28,9 +28,11 @@ from rietx import cli, skill
 from rietx._nearmiss import near_misses
 from rietx.gui import textdoc as td
 from rietx.indexing.engines import (
+    ASKABLE_CENTRINGS,
     CENTRINGS,
     SHIFT_TEMPLATES,
     SYSTEM_ORDER,
+    SearchSpec,
     engine_names,
 )
 from rietx.io import instrument_profile
@@ -414,8 +416,8 @@ def test_the_skill_command_names_the_section_and_the_harness(tmp_path, capsys):
 # ----------------------------------------------------------------------
 # a search, a reader option, a recipe
 # ----------------------------------------------------------------------
-@pytest.mark.parametrize("cls", [SearchSpecSpec])
-def test_a_stored_search_refuses_a_word_no_search_knows(cls):
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_a_search_and_its_stored_form_refuse_the_same_words(cls):
     for right, wrong in cases(SYSTEM_ORDER):
         for bad in ({"systems": (wrong,)}, {"centrings": {wrong: ("P",)}}):
             with pytest.raises(ValueError, match=f"did you mean {right!r}"):
@@ -425,9 +427,40 @@ def test_a_stored_search_refuses_a_word_no_search_knows(cls):
             cls(shift_template=wrong)
     with pytest.raises(ValueError, match="takes 'P', 'I' or 'F'"):
         cls(centrings={"cubic": ("R",)})
-    good = cls(systems=SYSTEM_ORDER, centrings=CENTRINGS)
+    good = cls(systems=SYSTEM_ORDER, centrings=ASKABLE_CENTRINGS)
     assert tuple(good.systems) == tuple(SYSTEM_ORDER)
     assert all(cls(shift_template=t).shift_template == t for t in SHIFT_TEMPLATES)
+
+
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_monoclinic_i_is_searched_when_asked_for_and_never_by_default(cls):
+    """Mike, 2026-12-25 (PR #2616): the default stays P and C."""
+    asked = cls(centrings={"monoclinic": ("I",)})
+    default = cls()
+    if cls is SearchSpecSpec:
+        assert cls.model_validate_json(asked.model_dump_json()) == asked
+        asked, default = asked.to_spec(), default.to_spec()
+    assert asked.centrings_for("monoclinic") == ("I",)
+    assert {s: default.centrings_for(s) for s in SYSTEM_ORDER} == CENTRINGS
+    assert CENTRINGS["monoclinic"] == ("P", "C")
+    assert {(s, c) for s in SYSTEM_ORDER for c in ASKABLE_CENTRINGS[s]
+            if c not in CENTRINGS[s]} == {
+                ("monoclinic", "A"), ("monoclinic", "I"),
+                ("orthorhombic", "A"), ("orthorhombic", "B")}
+
+
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_a_centring_its_system_cannot_have_is_refused(cls):
+    """These end in "unknown space group symbol" in mid-search."""
+    for system, letter in (("cubic", "C"), ("tetragonal", "C"),
+                           ("hexagonal", "R"), ("monoclinic", "B")):
+        with pytest.raises(ValueError, match=f"unknown centrings.*{letter!r}"):
+            cls(centrings={system: (letter,)})
+
+
+def test_a_search_refuses_one_system_typed_as_a_bare_string():
+    with pytest.raises(ValueError, match=re.escape("systems=['cubic']")):
+        SearchSpec(systems="cubic")
 
 
 def test_an_unknown_reader_option_names_the_option(pattern_file):

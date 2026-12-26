@@ -227,11 +227,13 @@ $\Gamma_{\mathrm{inst}}(2\theta)$ the resolution function of
 
 {source}`rietx.strategy.staged.HUMP_MIN_WIDTH_MULT`
 
-with $m =$ {{ HUMP_MIN_WIDTH_MULT }}. Below that width the term is a reflection
-with no cell and no structure factor behind it. The condition depends on the
-refined resolution parameters and on $2\theta_0$ itself, so it cannot be a box
-constraint. It is carried as a reported guard, like the Stephens strain cone,
-and a firing means the peak parameters are not quotable.
+with $m =$ {{ HUMP_MIN_WIDTH_MULT }}, rietx's own choice. Well below that width the
+term is a reflection with no cell and no structure factor behind it. The condition
+depends on the refined resolution parameters and on $2\theta_0$ itself, so it cannot
+be a box constraint. An angle-scanned fit does not test it. It reports
+$\Gamma/\Gamma_{\mathrm{inst}}(2\theta_0)$ for each hump, in
+`RefinementResult.hump_width_ratios`. A time-of-flight bank warns below $m$. The
+extinction screen floors its humps at it.
 
 ## Model-free estimation
 

@@ -49,5 +49,5 @@ for d in result.diagnostics:
 report = ref.report(plan="mccusker_structural")
 if report.abstained_reason:                                              # rule 17
     print("Layer 1 abstained:", report.abstained_kind, report.abstained_reason)
-print([u for u in report.unmatched if u.kind == "unmatched_obs"])        # rule 10
+print(report.residual_peaks[:10])                                        # rule 10
 print(ref.summary(deliverable="structure", report=report))               # §4b

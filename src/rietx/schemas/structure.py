@@ -1027,8 +1027,8 @@ class ZLine(Base):
     line indices, not atom labels, since a dummy has no label) at distance
     ``r`` (Å) from b, bond angle ``angle`` A–b–c (degrees) and dihedral
     ``dihedral`` A–b–c–d (degrees), the convention of
-    ``crystallography.fragments.from_zmatrix`` (Coelho, *TOPAS-Academic V6
-    Technical Reference*, § 10.22.1).  Line 0 has none of them, line 1 ``b``
+    ``crystallography.fragments.from_zmatrix`` (Coelho 2015, *TOPAS-Academic
+    V6 Technical Reference*, § 10.22.1, printed p. 98).  Line 0 has none of them, line 1 ``b``
     and ``r``, line 2 adds ``c`` and ``angle``, and every later line has all
     six.  ``atom`` is the member atom's label, or ``None`` for a dummy, which
     is placed (a later line may refer to it) and is no atom of the body.
@@ -1061,7 +1061,10 @@ def zmatrix_template(zmatrix: list[ZLine], origin) -> list[tuple[float, float, f
 
     Every line placed by ``fragments.zmatrix_points``, the dummies dropped, and
     the frozen point c₀ (``RigidBody.zmatrix_origin``) subtracted, so the
-    template is the record ``RigidBody.template`` must hold.
+    template is the record ``RigidBody.template`` must hold.  The placement is
+    Coelho's (2015, *TOPAS-Academic V6 Technical Reference*, § 10.22.7, printed
+    p. 103): the first line at the origin, the second on +z, the third in the
+    x–z plane (``fragments``' module docstring has the choices it fixes).
     """
     from ..crystallography.fragments import zmatrix_points
 
@@ -1278,7 +1281,7 @@ class TetherRestraint(Base):
     """A one-sided distance restraint: zero inside ``max_distance``, linear outside.
 
     TOPAS's ``Distance_Restrain_Keep_Within`` (Coelho, *TOPAS-Academic V6
-    Technical Reference*, 2016, p. 159; the program: Coelho 2018, *J. Appl.
+    Technical Reference*, 2015, p. 159; the program: Coelho 2018, *J. Appl.
     Cryst.* 51, 210) as a residual row √weight·max(0, d − max_distance)/sigma (WP-1809):
     a free atom held near a body (a counter-ion beside an anion) without fixing the
     distance.  Images as :class:`BondRestraint`.
@@ -1297,7 +1300,7 @@ class AntiBumpRestraint(Base):
     """A one-sided distance restraint: zero beyond ``min_distance``, linear inside.
 
     TOPAS's ``Distance_Restrain_Keep_Out`` / ``AI_Anti_Bump`` (Coelho,
-    *TOPAS-Academic V6 Technical Reference*, 2016, pp. 118–121, 159; Coelho
+    *TOPAS-Academic V6 Technical Reference*, 2015, pp. 118–121, 159; Coelho
     2018, *J. Appl. Cryst.* 51, 210) as a residual row
     √weight·min(0, d − min_distance)/sigma (WP-1809).  A pair list is
     **explicit** — each row names its two atoms and the image — and
@@ -1326,7 +1329,7 @@ class PlanarityRestraint(Base):
     Bergman 1959, *Acta Cryst.* 12, 600).  The rows' sum of squares is that
     eigenvalue, Σdₖ², so the term is order-free and needs no reference
     triple.  TOPAS's ``Flatten`` and ``AI_Flatten`` restrain the same
-    geometry (Coelho, *TOPAS-Academic V6 Technical Reference*, 2016, pp. 119,
+    geometry (Coelho, *TOPAS-Academic V6 Technical Reference*, 2015, pp. 119,
     159, which also asks for more than three sites); here the rows are the
     signed distances themselves, so the penalty is smooth at the plane.
 
@@ -2943,11 +2946,22 @@ class Structure(Base):
     def from_standard(cls, name: str, *, own_width: bool = True) -> "Structure":
         """A certified standard as a one-phase structure, its cell fixed.
 
-        ``name`` is the certificate's own, such as ``"SRM 640c"`` (silicon) or
-        ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them with
-        each certified cell, its uncertainty and the certificate read.  An
-        unknown name is refused with the list, and so is ``"SRM 674b"``, a set
-        of four powders: name one, ``"SRM 674b CeO2"``.
+        Parameters
+        ----------
+        name
+            The certificate's own name, such as ``"SRM 640c"`` (silicon) or
+            ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them. A name
+            the library lacks is refused, and so is ``"SRM 674b"``, a set of four
+            powders: name one, ``"SRM 674b CeO2"``.
+        own_width
+            ``True`` fixes the crystallite size and strain the certificate
+            states, where it states them; SRM 674b's are not applied. ``False``
+            leaves both at zero and to the plan.
+
+        Notes
+        -----
+        ``capabilities().standards`` gives each certified cell, its uncertainty
+        and the certificate read.
 
         Every length and angle is fixed at the certified value for 22.5 °C, so
         no plan refines it.  Nothing corrects it for the scan's temperature.
@@ -2960,9 +2974,8 @@ class Structure(Base):
         :class:`~rietx.Refinement` or :class:`~rietx.JointRefinement`; a copy
         dumped before then loses it, with a warning.  NIST gives both as
         information values, without an uncertainty for the size.
-        ``own_width=False`` leaves both at zero and to the plan, as for any
-        other structure.  So do SRM 640g and 676a, whose certificates state
-        neither, and SRM 674b: its certificate gives crystallite sizes that its
+        SRM 640g and 676a are left at zero and to the plan like any other
+        structure, since their certificates state neither, and so is SRM 674b: its certificate gives crystallite sizes that its
         own line list contradicts, so they are quoted in
         ``capabilities().standards`` and not applied.
 

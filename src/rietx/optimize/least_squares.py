@@ -782,7 +782,7 @@ def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
                       ) -> list[float | None]:
     """The esd of each overlapped group's summed intensity (#1852).
 
-    ``PAWLEY_OVERLAP_UNRESOLVED`` names a group's sum as the datum, and its
+    ``RefinementResult.overlap_groups`` carries a group's sum, and its
     members are anticorrelated, so √Σσᵢ² overstates the sum's esd: 24× on
     #1852's (0 1 2)/(1 0 2) pair, where ρ = −0.998.  The sum is gᵀCg with g
     the group's indicator, read off the covariance the solve formed before
@@ -2643,7 +2643,7 @@ def _pawley_normal_equations(model: CompiledModel, n_table: int):
         if not n_table:
             return A_pp, b
         A_pt = sparse.csr_matrix(Jp.T @ Jt)
-        A = sparse.bmat([[sparse.csr_matrix(Jt.T @ Jt), A_pt.T], [A_pt, A_pp]],
+        A = sparse.bmat([[sparse.csr_matrix(lapack.gram(Jt.T)), A_pt.T], [A_pt, A_pp]],
                         format="csr")
         return A, b
 

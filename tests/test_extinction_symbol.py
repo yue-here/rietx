@@ -82,6 +82,7 @@ def test_the_absence_free_class_is_the_lattice_group():
     for cell, system, centring in [((4.1566,) * 3 + (90.0,) * 3, "cubic", "P"),
                                    ((10.25,) * 3 + (90.0,) * 3, "cubic", "I"),
                                    (MONO_CELL, "monoclinic", "P"),
+                                   (MONO_CELL, "monoclinic", "I"),
                                    ((9.37, 9.37, 6.89, 90.0, 90.0, 120.0),
                                     "hexagonal", "P"),
                                    ((4.76, 4.76, 12.99, 90.0, 90.0, 120.0),
@@ -307,6 +308,32 @@ def mono_screen():
     return determine_extinction_symbol(
         data, _candidate(MONO_CELL, "monoclinic"), instrument,
         two_theta_limits=MONO_RANGE)
+
+
+def test_a_monoclinic_i_cell_passes_validation_and_the_screen():
+    """A caller may ask the search for monoclinic I (PR #2616), so what follows
+    the search has to take an I cell: the Pawley validation fits it, and the
+    screen names the a glide of the I 2/a specimen among I groups only."""
+    from rietx.indexing.workflow import validate_by_pawley
+
+    structure, instrument = _mono_models("I 1 2/a 1")
+    data = _pattern(structure, instrument)
+    cand = _candidate(MONO_CELL, "monoclinic", "I")
+    assert cand.lattice_group == "I 1 2/m 1"
+
+    validation = validate_by_pawley(cand, data, instrument,
+                                    two_theta_limits=MONO_RANGE)
+    assert validation.status == "converged"
+    assert validation.space_group == "I 1 2/m 1"
+    assert validation.unmatched_observed == 0
+
+    screen = determine_extinction_symbol(data, cand, instrument,
+                                         two_theta_limits=MONO_RANGE)
+    top = screen.candidates[0]
+    assert top.symbol == "I 1 a 1"
+    assert "I 1 2/a 1" in top.space_groups
+    assert not top.refuted
+    assert all(c.symbol.startswith("I ") for c in screen.candidates)
 
 
 def test_the_screw_axis_is_separated_from_its_screw_free_partner(mono_screen):
