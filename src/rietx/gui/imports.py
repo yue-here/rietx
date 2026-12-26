@@ -724,6 +724,12 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     found = ([] if named is None else ["the anode"]) + ([] if matched is None else ["the wavelength"])
     if radius is not None:
         found.append("the goniometer radius")
+    # the angle that makes the preset set K and kbeta together, as its
+    # monochromator_two_theta does from Python (WP-2425)
+    angle = None if through else _number(metadata, "monochromator_two_theta_deg")
+    if angle:
+        spec["monochromator_two_theta"] = angle
+        found.append("the monochromator")
     if mode in ("reflection", "transmission"):
         found.append("the geometry")
     listed = found[0] if len(found) == 1 else f"{', '.join(found[:-1])} and {found[-1]}"

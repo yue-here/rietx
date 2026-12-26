@@ -273,3 +273,17 @@ def test_an_xrdml_sample_mode_reaches_the_wizards_proposal(mode, preset, said, t
     assert said in hint["why"]
     built = instrument_from_preset({k: v for k, v in hint.items() if k != "why"})
     assert built.geometry.kind == preset
+
+
+def test_a_stated_monochromator_angle_sets_both_halves_of_the_declaration(tmp_path):
+    """``kbeta`` alone left K at 0.5; the preset's one field sets the two."""
+    from rietx.gui.imports import instrument_from_preset, suggest_instrument
+
+    hint = suggest_instrument(rx.read_pattern(write_xrdml(
+        tmp_path / "g.xrdml", diffracted=GRAPHITE.format("Graphite", 2))).metadata)
+    assert "the monochromator" in hint["why"]
+    source = instrument_from_preset({k: v for k, v in hint.items() if k != "why"}).source
+    typed = rx.Instrument.bragg_brentano(
+        radiation="CuKa", goniometer_radius_mm=240.0, monochromator_two_theta=26.55).source
+    assert source.kbeta == typed.kbeta == "monochromator"
+    assert source.polarization.value == typed.polarization.value
