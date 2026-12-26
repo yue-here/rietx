@@ -95,6 +95,14 @@ Each entry in `PeakList.peaks` is an `ObservedPeak`: one fitted component, with 
 | `ObservedPeak.flags` | what the fit or the screens noticed about this line ([The flags](#the-flags)) |
 | `ObservedPeak.origin` | `"fitted"` (detection proposed it), `"manual"` (a person placed it) or `"edited"` (a person moved a fitted line and its group was refitted) |
 
+An esd on a position is counting error, and it leaves out two things.
+It does not include an error in the line shape, such as an axial tail the instrument does not declare.
+It does not include an error in the 2θ zero or a displaced specimen either.
+Where the shape is right the distance from the true position has a median of 0.5 to 0.7 esd, as counting noise alone gives.
+On simulated patterns with an undeclared axial tail it was 3 to 39 esd, and χ²_red need not show it.
+So do not read a position's esd as its whole error.
+The search does not either: it adds a shift allowance to each line's esd ([The systematic shift](#the-systematic-shift-and-the-window-it-opens)).
+
 Two properties derive from these: `ObservedPeak.d` is the d-spacing in Å, and `ObservedPeak.usable` is true when no flag refuses the line.
 
 `ObservedPeak.fwhm` and `ObservedPeak.eta` belong to the group rather than the line.
@@ -449,6 +457,7 @@ Eight or more cubic cells passed that test on each of three simulated lists, so 
 Fewer than four lines are refused: the reason is written into `DataQualityReport.abstained_reason` and reported as [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient).
 
 A fitted list whose median σ(Q)/Q is above 1e-3 is searched, and close cells are hard to tell apart on it.
+The number says how finely the lines were counted, so it cannot see a shift or a wrong line shape.
 [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) gives the number, and every candidate is capped by `position_precision_low`.
 
 On a coarse list picked with a laboratory source, a tube's Kα doublet or one line at an anode's Kα1, Kα2 or weighted-mean wavelength (to 5e-4 Å, so `1.5405929`, `1.5406` and a vendor header's `1.5418` all read as Cu), whose axial apertures or profile were left at their defaults, the suggestion names declaring them first, since a re-pick is the cheapest remedy.

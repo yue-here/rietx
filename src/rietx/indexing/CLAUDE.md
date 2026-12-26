@@ -181,7 +181,9 @@ concentration against a seeded structureless null** (the published false-pair
 rule admits a zero-shift pattern at chance); **a window
 wider than the shift manufactures a confident wrong singleton**, so headroom
 scales the amplitude's *standard error*, never the pair scatter; and **an
-allowance is not a correction** — it finds lines, only `shift_template` moves the cell.
+allowance is not a correction** — it finds lines, only `shift_template` moves the cell,
+and its `None` still adopts a measured law where the choice cannot matter (one law left, or
+rivals within the median σ: `_adopt_measured_shift`; Mike, #1059).
 
 **The reversed questions are not asked in the search window** (C3): a common
 shift is estimated from the forward matches (`fom.common_shift`) and never
@@ -320,7 +322,7 @@ roughly the shift.
   (`svd.py`'s docstring). It needs neither references nor pairs — and still may not
   correct a cell, being the
   `constant` template *by construction*: **a shift measured without an attribution
-  sizes windows, and only a declared template moves a cell.**
+  sizes windows, and only a declared or adopted template moves a cell.**
 - **A search is driven by the *strongest* N lines, and "enumerate liberally" is a rule this
   package cannot have** (WP-1039, `engines.search_line_order`). *Which* twenty beats *how
   many* (by intensity over a `SEARCH_POOL_MULTIPLE` low-Q pool), and under a *declared*

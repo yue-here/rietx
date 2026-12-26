@@ -286,7 +286,9 @@ MIN_LINES_PER_DOF = 5.0
 MIN_LINES_CUBIC = 4
 #: Median σ(Q)/Q above which a *fitted* list's positions are too coarse to
 #: separate close candidate cells.  Read it as a *resolving power*: Q goes as
-#: 1/a², so 1e-3 in Q is 0.05 % in a cubic a, on one line.  It caps each
+#: 1/a², so 1e-3 in Q is 0.05 % in a cubic a, on one line.  It measures how finely
+#: the lines were counted, and cannot see a shift or a wrong line shape (Mike on
+#: #1059, 2026-12-26).  It caps each
 #: candidate (``position_precision_low``) and refuses no search: until #1059's
 #: answer 4 it did.
 MAX_RELATIVE_SIGMA_Q = 1e-3

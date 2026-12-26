@@ -13897,11 +13897,11 @@ ROWS: tuple[Row, ...] = (
                   "session, #1059, 2026-12-26). Mike keeps it (#1059, 2026-12-26); the row waits for a "
                   "date")),
     Row("rietx.schemas.indexing.PAIR_REFUTE_K_FRACTION", "constant", value=0.6,
-        evidence=("a shift law is adopted only where every other law clusters fewer than this share of "
-                  "the leader's pairs, and an adopted law moves the cell. On 1 439 simulated lists with a "
-                  "shift 0.6 leaves a single law on one, the right one; 0.95 does so on 234, and 83 of "
-                  "those are the wrong law (measured by Mike's session, #1059, 2026-12-26). Mike keeps it "
-                  "(#1059, 2026-12-26); the row waits for a date")),
+        evidence=("another shift law competes with the leader at this share of its pairs. A law with no "
+                  "competitor is adopted and moves the cell. On 1 439 simulated lists with a shift 0.6 "
+                  "leaves a single law on one, the right one; 0.95 does so on 234, and 83 of those are "
+                  "the wrong law (measured by Mike's session, #1059, 2026-12-26). Mike keeps it (#1059, "
+                  "2026-12-26); the row waits for a date")),
     Row("rietx.schemas.indexing.PAIR_WINDOW_DEG", "constant", tier=2, value=0.2,
         evidence=("Dong (1999) §3's own window, used there to find 11 pairs on a pattern "
                   "carrying −0.182°")),
@@ -16395,9 +16395,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("0 asks for DEFAULT_UNKNOWN_SHIFT_DEG or the measured width; their rows hold the "
                   "numbers. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.engines.SearchSpec:shift_template", "default", value=None,
-        evidence=("None adopts a measured law only where the choice cannot matter: where every other law "
-                  "clusters fewer than PAIR_REFUTE_K_FRACTION of the leader's pairs. Mike keeps it "
-                  "(#1059, 2026-12-26); the row waits for a date")),
+        evidence=("None adopts a measured law only where the choice cannot matter: no other law competes "
+                  "at PAIR_REFUTE_K_FRACTION, or the competing ones predict corrections closer than the "
+                  "list's median sigma. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.engines.SearchSpec:budget_seconds", "default", value=30.0,
         evidence=("a time a caller waits, not a claim about the data. Mike on #1059: tier 3 once #2525 is "
                   "fixed; the row waits for a date")),
