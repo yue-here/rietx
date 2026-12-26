@@ -186,6 +186,11 @@ def test_undo_leaves_the_model_alone_while_a_run_is_on_its_way(browser, fitted_o
         page.close()
 
 
+def _restore(page, node: str) -> None:
+    page.locator(f'section.bottom [data-node="{node}"]').first.get_by_role(
+        "button", name="Restore", exact=True).click()
+
+
 def _curve_is(page, client, node: str, word: str) -> bytes:
     """The graph draws ``node``'s own curve under ``word``: read under the
     pointer at the strongest calculated channel, against the curve the history
@@ -227,22 +232,21 @@ def edited(tmp_path_factory):
         httpd.shutdown()
 
 
-def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
+def test_restore_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
     """A fitted step is drawn as its fit, and a step that only edited a value as
     a curve calculated there, under a name that claims no fit (WP-2406)."""
     url, client, fit, edit = edited
     page = _open(browser, url)
 
-    def make_current(node: str) -> None:
-        page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
-        _item(page, "Make current").click()
+    def restore(node: str) -> None:
+        _restore(page, node)
         _wait_head(client, node)
 
     try:
         _bottom(page, "History")
-        make_current(fit)
+        restore(fit)
         fitted = _curve_is(page, client, fit, "Last fit")
-        make_current(edit)
+        restore(edit)
         calculated = _curve_is(page, client, edit, "Current values")
         assert _changed(fitted, calculated) > CHANGED_PIXELS
         # no part of the longer name is cut in the key
@@ -256,15 +260,14 @@ def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
         page.close()
 
 
-def test_make_current_offers_the_fits_html_report(browser, edited):  # noqa: F811
+def test_restore_offers_the_fits_html_report(browser, edited):  # noqa: F811
     """At a fitted step moved to, ``Export`` offers it; at a step no fit gave,
     the entry is refused and says why (WP-1990)."""
     url, client, fit, edit = edited
     page = _open(browser, url)
 
     def entry_at(node: str):
-        page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
-        _item(page, "Make current").click()
+        _restore(page, node)
         _wait_head(client, node)
         _curve_is(page, client, node, "Last fit" if node == fit else "Current values")
         page.locator("header .fm-name").click()
@@ -357,7 +360,7 @@ def _wait_regions(client, want: list, timeout: float = 30.0) -> None:
 def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
         browser, tmp_path_factory):  # noqa: F811
     """Fit A, exclude a region, fit B (WP-1990).  ⌘Z takes back the fit alone,
-    then the exclusion, and ⇧⌘Z puts each back.  Make current on A or B brings
+    then the exclusion, and ⇧⌘Z puts each back.  Restore on A or B brings
     that step's own regions, and the status bar and the Console say so."""
     httpd, client = _serve(tmp_path_factory, "undo-regions", phases=1, region=False,
                            fit={"kind": "fit"})
@@ -400,8 +403,7 @@ def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
         _bottom(page, "History")
         for node, want, words in ((a, [], "Excluded regions put back: none."),
                                   (b, out, "Excluded regions put back: ")):
-            page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
-            _item(page, "Make current").click()
+            _restore(page, node)
             _wait_head(client, node)
             _wait_regions(client, want)
             page.wait_for_function(

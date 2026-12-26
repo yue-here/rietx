@@ -9,11 +9,11 @@
    *   `GET /api/history/curves`, which replays the node. One node at a time;
    *   a second press clears it. It changes nothing, so it echoes nothing.
    * - **Restore** goes back to the node whole, as undo does in any program
-   *   (settled by Claude under the ruling of 2026-12-24, asked of Yue): the
-   *   menu's Make current, one press away. Nothing is compared, since a checkout replaces the model.
+   *   (Yue, 2026-12-24 and 2026-12-26). Nothing is compared, since a checkout
+   *   replaces the model. It is on the first row too, which has no fit to compare.
    * - **The node's menu** (right-click, or the context-menu key on a focused
    *   row) holds the verbs that act at once, in plain words (question 5):
-   *   Make current, Name…, Note… and Branch from here. Each tooltip says what
+   *   Name…, Note… and Branch from here. Each tooltip says what
    *   the click does with the Python call on its second line, and the Console
    *   echoes the call. Compare values… opens the diff pane.
    * - **The pane at the tab's right** (questions 6 and 7, ruled 2026-12-01)
@@ -256,7 +256,7 @@
     }
   }
 
-  async function makeCurrent(id: string) {
+  async function restore(id: string) {
     note = "";
     // read before the call: the run frame may report the move first
     const from = head;
@@ -304,9 +304,6 @@
         title: isHead ? "This is the current state"
           : `Show which values differ from the current state\np.history.diff(${call(node.id)}, ${call(current ?? "")})` },
       "-",
-      { id: "current", label: "Make current", disabled: busy || applying || isHead,
-        title: isHead ? "This is the current state"
-          : `Make this the working state now\nref.checkout(${call(node.id)})` },
       { id: "branch", label: "Branch from here…", disabled: busy || applying,
         title: `Make this current and name it: the next run starts a branch here\nref.checkout(${call(node.id)})` },
       "-",
@@ -322,7 +319,6 @@
     if (!target) return;
     if (id === "values") openDiff(target.node);
     else if (id === "show") show(target.node);
-    else if (id === "current") void makeCurrent(target.node.id);
     else ask = { at: target.at, node: target.node, verb: id as "name" | "note" | "branch" };
   }
 
@@ -365,12 +361,12 @@
     <!-- a curve is a replay, refused while a run is in flight; taking one off is not -->
     <button class="ib words act" aria-pressed={compared === node.id} disabled={busy && !watch && compared !== node.id}
       title="Overlay this fit on the pattern" onclick={() => compare(node)}>Compare</button>
-    {#if !watch}
+  {/if}
+  {#if !watch}
     <button class="ib words act" disabled={busy || applying || node.id === current} title={node.id === current
       ? "This is the current state"
       : `Go back to this step: its model, plan and fitted range\nref.checkout(${call(node.id)})`}
-      onclick={() => makeCurrent(node.id)}>Restore</button>
-    {/if}
+      onclick={() => restore(node.id)}>Restore</button>
   {/if}
   {#if watch}
     <button class="ib words act" aria-pressed={node.id === head}

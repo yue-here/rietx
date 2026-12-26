@@ -498,7 +498,7 @@ def test_going_back_returns_what_they_had_as_they_took_it(window):  # noqa: F811
     assert session.project.doc.excluded_regions == [(120.0, 130.0)]
 
 
-def test_make_current_across_a_proposal_takes_each_steps_own_settings(window):  # noqa: F811
+def test_restore_across_a_proposal_takes_each_steps_own_settings(window):  # noqa: F811
     """WP-1990: a step goes back whole, whoever set its regions, and ⌘Z over the
     same proposal still returns what the person had."""
     session, state, _ = window

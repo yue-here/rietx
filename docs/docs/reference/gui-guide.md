@@ -816,11 +816,12 @@ status, iterations, free count, Rwp and GoF, when it was made, its note and its
 diagnostics. After a Le Bail run that alternated, the details say which pass of
 the alternation the node belongs to and whether the fit kept it.
 
-Two buttons sit on every row but the root:
+Two buttons sit on a row:
 
 - `Compare` overlays that node's fit on the Pattern graph, recomputed at its
-  own values, with its own legend entry. Press it again to take it off.
-- `Restore` goes back to that node whole, as `Make current` does. Its atoms and
+  own values, with its own legend entry. Press it again to take it off. The first
+  row has no fit, so it has no `Compare`.
+- `Restore` goes back to that node whole. Its atoms and
   phases, values, ties, holds, restraints and [settings](gui-menus.md#a-node-you-move-to)
   come back, and an edit not yet applied stays pending.
 
@@ -832,7 +833,6 @@ with the Python call on its second line, and the Console echoes the call.
 | Item | Does | Python |
 |---|---|---|
 | `Compare values…` | shows which values differ from the current state | `p.history.diff(…)` |
-| `Make current` | goes back to this node, as `Restore` does | `ref.checkout(…)` |
 | `Branch from here…` | starts a new lane from this node, under a name | `ref.branch(…)` |
 | `Name…` | names the node | `history.tag(…)` |
 | `Note…` | attaches a note | `history.annotate(…)` |
@@ -914,7 +914,7 @@ graph. Trends, attribution, texture and strain sit under `Advanced`.
 - `Apply` runs one stage, so it takes the same path as the Plan tab's
   `Run this stage` and records one history node. A note then reads
   `Applied` with the predicted and observed Δχ², and `Undo` puts the project
-  back where it stood, and draws that fit again as `Make current` does.
+  back where it stood, and draws that fit again as `Restore` does.
 
 (peaks)=
 
