@@ -41,7 +41,6 @@ PatternDiagnostics of 5753 points, 15–130.04° 2θ
     air_scatter_gain:     0.745
     amorphous_hump_score: 0.162
   rietx's own measurements
-    baseline_lambda:      10000
     noise_sigma_median:   12.0
     peak_fraction:        0.524
     n_peaks:              97
@@ -52,7 +51,7 @@ The rows fall under three headings.
 Read the first group on every pattern.
 The second group matters on some instruments and specimens: a detector with dead cells, a bank of detectors, air scatter at low angle, or an amorphous hump.
 In it, `coverage_plateau` and `coverage_regions` describe the σ your file gives, and they ask for no action, because the fit weights each point by its own σ.
-The third holds numbers rietx measures for its own use, such as the baseline stiffness it chose.
+The third holds numbers rietx measures for its own use, such as the median channel noise.
 A row reads `none` when its check ran and found nothing, and `not checked` when the check could not run.
 
 Every field is measured over the whole range of the pattern it is given.

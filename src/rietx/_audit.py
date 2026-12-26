@@ -7120,18 +7120,12 @@ ROWS: tuple[Row, ...] = (
         evidence="arithmetic: exp[-4 ln2 (x/Gamma)^2] has half height at x = Gamma/2"),
     Row("rietx.background.select.ARPLS_DW_FLOOR", "constant", tier=3, value=1.2,
         evidence=("v0.2: the largest lambda whose masked residuals look white; no source for "
-                  "1.2; feeds PatternDiagnostics.baseline_lambda, which nothing in src reads, "
-                  "and whether BACKGROUND_SMOOTHING_AT_FLEXIBLE_END fires (WP-1931: none of "
+                  "1.2; decides whether BACKGROUND_SMOOTHING_AT_FLEXIBLE_END fires (WP-1931: none of "
                   "the 20 patterns under tests/data falls short of it, FAP.XRA nearest at "
-                  "d = 1.26); select_arpls_lambda's signature default until the B14 lift"
-                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_checks_summary.md, by "
-                  "Claude at cb7c37db1): choosing this one printed number takes 0.14 of "
-                  "diagnose()'s 0.15 s on SRM 660c, 0.16 of 0.17 s on FAP and 1.2 of 1.3 s on "
-                  "11-BM NAC, and every other field is the same without it. Whether to keep it "
-                  "waits for the maintainer"),
-        grounds=("Reached through diagnose(), which auto_background calls on the default path; "
-                 "its answer is reported on PatternDiagnostics.baseline_lambda and read by "
-                 "nothing (B12, ruled 2026-10-19)."),
+                  "d = 1.26); select_arpls_lambda's signature default until the B14 lift"),
+        grounds=("Reached only where a caller calls select_arpls_lambda and passes no dw_floor: "
+                 "no fit and no other function in the package calls it. The whole scan travels "
+                 "on the BackgroundSelection it returns (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.background.select.CHEBYSHEV_MAX_ORDER", "constant", tier=3, value=16,
         evidence=("WP-1931/#833: 16 returned as the choice on 11-BM Si640c, LaB6 and FAP.XRA "
