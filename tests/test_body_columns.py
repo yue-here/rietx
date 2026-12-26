@@ -624,3 +624,192 @@ def test_a_phase_with_a_fixed_origin_asks_nothing_per_jacobian():
         table = ParameterTable(body_structure(Q_TRUE, sg=sg), INS)
         table.set_vary([g for g in BODY_GLOBS if "rotation" not in g], True)
         assert len(LS._origin_shift_candidates(table)) == expected
+
+
+# ------------------------------------------- the restraints beside a slide
+#: each kind that reads differences of positions alone, over a chain's first
+#: atoms, the last of them at an image ``(op_index, translation)``
+_RELATIVE = {
+    "BondRestraint": lambda op, tr: dict(atom_i=0, atom_j=2, target=1.0, op_index=op,
+                                         translation=tr),
+    "TetherRestraint": lambda op, tr: dict(atom_i=0, atom_j=2, max_distance=0.1, op_index=op,
+                                           translation=tr),
+    "AntiBumpRestraint": lambda op, tr: dict(atom_i=0, atom_j=2, min_distance=900.0,
+                                             op_index=op, translation=tr),
+    "AngleRestraint": lambda op, tr: dict(atom_i=0, atom_j=1, atom_k=3, target_deg=80.0,
+                                          op_index_i=0, op_index_k=op, translation_k=tr),
+    "TorsionRestraint": lambda op, tr: dict(atoms=[0, 1, 2, 4], target_deg=20.0,
+                                            op_indices=[0, 0, 0, op],
+                                            translations=[(0, 0, 0)] * 3 + [tr]),
+    "PlanarityRestraint": lambda op, tr: dict(atoms=[0, 1, 2, 3, 4], op_indices=[0] * 4 + [op],
+                                              translations=[(0, 0, 0)] * 4 + [tr]),
+}
+
+
+def _restrained(structure, *restraints):
+    phase = structure.phases[0]
+    return structure.model_copy(update={"phases": [
+        phase.model_copy(update={"restraints": list(restraints)})]})
+
+
+def _whole_columns(structure, globs, prepare=None):
+    """``(table, model, J, data rows)``: the solver's Jacobian, every row of it,
+    over a short flat pattern."""
+    from rietx.model.forward import compile_model
+    from rietx.optimize.least_squares import _jacobian_for
+    from rietx.params.vector import ParameterTable
+    from rietx.schemas.pattern import PatternData
+    from tests.test_rigid_body import INS
+
+    tt = np.arange(8.0, 25.0, 0.05)
+    data = PatternData(two_theta=tt.tolist(), intensity=np.full_like(tt, 50.0).tolist())
+    model = compile_model(structure, INS, data, mode="rietveld")
+    table = ParameterTable(structure, INS)
+    if prepare is not None:
+        prepare(table)
+    table.set_vary(globs, True)
+    return table, model, np.asarray(_jacobian_for(model, table, "numpy")(table.x0())), len(
+        model.tt)
+
+
+@pytest.mark.parametrize("kind", list(_RELATIVE))
+def test_a_restraint_on_differences_of_positions_leaves_a_slide_still(kind):
+    """A distance, an angle, a torsion or a plane reads differences of
+    positions, which a slide keeps: also to a glide image and across a cell
+    edge, since a floating direction is unchanged by every rotation part.  So
+    its rows are zero in a sliding column, as the data's are, where they were
+    rounding noise the solver walked on; they stay in the columns that bend
+    the body."""
+    import rietx.schemas.structure as schemas
+    from rietx.model.restraints import restraint_residual
+
+    poses = {"P 1": ((8.1, 9.2, 10.3, 82.0, 97.0, 101.0), (0.8, 0.36, 0.48, 0.0)),
+             "P 1 c 1": ((97.0, 88.0, 141.0, 90.0, 101.0, 90.0), (1.0, 0.0, 0.0, 0.0))}
+    for sg, op, translation in (("P 1", 0, (0, 0, 0)), ("P 1", 0, (1, 0, -1)),
+                                ("P 1 c 1", 1, (0, 1, 0)), ("P 1 c 1", 0, (0, 0, 1))):
+        cell, q = poses[sg]
+        structure = _restrained(
+            _chain_body(6, 4, sg=sg, quaternion=q, cell=cell),
+            getattr(schemas, kind)(sigma=0.5, **_RELATIVE[kind](op, translation)))
+        table, model, J, n = _whole_columns(structure, ["phases.*.rigid_bodies.*.zmatrix.*"])
+        c = table.free_paths.index("phases.0.rigid_bodies.0.zmatrix.1.r")
+        slid = table.x0()
+        slid[c] += 0.4
+        before, after = (np.asarray(restraint_residual(model.restraints, table.decode(x)),
+                                    dtype=float) for x in (table.x0(), slid))
+        assert np.abs(before).max() > 0.01
+        np.testing.assert_allclose(after, before, rtol=0, atol=1e-9)
+        assert not J[:, c].any(), (sg, op, translation)
+        assert np.abs(np.delete(J[n:], c, axis=1)).max() > 1e-3
+
+
+def test_a_restraint_to_an_atom_the_slide_does_not_carry_is_a_real_gradient():
+    """The fourth atom scatters nothing, so the shift slides the pattern; an
+    angle to it changes unless the shift carries it along at the full rate."""
+    from rietx.params.vector import AffineTie
+    from rietx.schemas.structure import AngleRestraint
+
+    master = "phases.0.atoms.0.dof.0"
+    structure = _restrained(
+        _p1_four_atoms(0.0, 1.0, 0.0),
+        AngleRestraint(atom_i=0, atom_j=1, atom_k=3, target_deg=80.0, sigma=0.5),
+        AngleRestraint(atom_i=0, atom_j=1, atom_k=2, target_deg=80.0, sigma=0.5))
+
+    def column(rate):
+        def tie(table):
+            for j, k in ((1, 1.0), (2, 1.0), *(((3, rate),) if rate else ())):
+                table.set_tie(f"phases.0.atoms.{j}.dof.0", AffineTie(terms=((master, k),)))
+        _table, _model, J, n = _whole_columns(structure, [master], tie)
+        assert not J[:n].any()
+        return np.abs(J[n:, 0])
+
+    for rate in (0.0, 0.5):
+        left, carried = column(rate)
+        assert left > 1.0 and carried == 0.0
+    assert column(1.0).tolist() == [0.0, 0.0]
+
+
+def test_a_restraint_of_any_other_kind_keeps_its_gradient():
+    """A value, a linear and a formula row read coordinates as they are, and
+    a kind this test does not know is never taken for a relative one."""
+    from rietx.model.restraints import relative_atoms
+    from rietx.schemas.structure import (
+        ExpressionRestraint,
+        LinearRestraint,
+        ValueRestraint,
+    )
+
+    x = "phases.0.atoms.0.x"
+    structure = _restrained(_p1_atoms(), ValueRestraint(path=x, target=0.2, sigma=0.01))
+    structure.restraints = [
+        LinearRestraint(terms=[(x, 1.0)], target=0.2, sigma=0.01),
+        ExpressionRestraint(expression="u*u", paths={"u": x}, target=0.04, sigma=0.01)]
+    _table, model, J, n = _whole_columns(structure, ["vars.none", "phases.0.atoms.0.dof.0"],
+                                         _shift_all)
+    assert not J[:n].any()
+    assert np.abs(J[n:, 0]).tolist() == pytest.approx([100.0, 100.0, 20.0])
+    assert [relative_atoms(it) for it in model.restraints.items] == [None] * 3
+    assert relative_atoms(object()) is None
+
+
+def _shift_all(table):
+    from rietx.params.vector import AffineTie
+
+    for j in (1, 2):
+        table.set_tie(f"phases.0.atoms.{j}.dof.0",
+                      AffineTie(terms=(("phases.0.atoms.0.dof.0", 1.0),)))
+
+
+@pytest.mark.parametrize("pull", [False, True])
+def test_a_shift_beside_an_angle_restraint_goes_only_where_something_pulls_it(pull):
+    """Three atoms on one variable read converged at x = -7e13 on the angle
+    row's rounding.  The angle alone leaves them; a target on x moves them to
+    it, since the pattern does not mind."""
+    from rietx import Refinement
+    from rietx.schemas.structure import AngleRestraint, ValueRestraint
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_rigid_body import INS, _save_fit_png, synthesize
+
+    rows = [AngleRestraint(atom_i=0, atom_j=1, atom_k=2, target_deg=100.0, sigma=1.0)]
+    if pull:
+        rows.append(ValueRestraint(path="phases.0.atoms.0.x", target=0.25, sigma=0.01))
+    ref = Refinement(_restrained(_p1_atoms(0.004), *rows), INS, history=False)
+    _shift_ties(ref)
+    result = ref.fit(synthesize(_p1_atoms()), plan=RefinementPlan(stages=[
+        Stage("s", ["phases.*.scale", "instrument.background.*", "vars.shift"])]))
+    _save_fit_png(result, f"p1_shift_beside_an_angle_{'pulled' if pull else 'free'}")
+    assert result.status == "converged"
+    x = ref.fitted_structure.phases[0].atoms[0].x.value
+    assert x == pytest.approx(0.25 if pull else 0.104, abs=1e-6 if pull else 1e-12)
+
+
+@pytest.mark.parametrize("kind", ["AngleRestraint", "TorsionRestraint", "PlanarityRestraint"])
+def test_a_p1_body_beside_a_restraint_stays_where_it_was_put(kind):
+    """The angle and the torsion raised ``RIGID_BODY_TEMPLATE_DRIFT`` and the
+    plane moved the body 1400 cells, each on its row's rounding."""
+    import rietx.schemas.structure as schemas
+    from rietx import Refinement
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_rigid_body import (
+        BODY_GLOBS,
+        INS,
+        Q_TRUE,
+        _angle_deg,
+        _save_fit_png,
+        synthesize,
+    )
+
+    values = {"AngleRestraint": dict(atom_i=0, atom_j=1, atom_k=2, target_deg=100.0),
+              "TorsionRestraint": dict(atoms=[0, 1, 2, 3], target_deg=10.0),
+              "PlanarityRestraint": dict(atoms=[0, 1, 2, 3])}[kind]
+    start = _restrained(_p1_body(1.0), getattr(schemas, kind)(sigma=1.0, **values))
+    ref = Refinement(start, INS, history=False)
+    result = ref.fit(synthesize(_p1_body()), plan=RefinementPlan(
+        stages=[Stage("body", BODY_GLOBS, max_iter=200)]))
+    _save_fit_png(result, f"p1_body_beside_{kind}")
+    assert result.status == "converged"
+    body = ref.fitted_structure.phases[0].rigid_bodies[0]
+    assert body.origin.values() == start.phases[0].rigid_bodies[0].origin.values()
+    assert _angle_deg(body.orientation, Q_TRUE) < 0.1
+    (found,) = [d for d in result.diagnostics if d.code == "RIGID_BODY_UNSUPPORTED"]
+    assert found.where == [f"phases.0.rigid_bodies.0.origin.dof.{k}" for k in range(3)]

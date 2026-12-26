@@ -287,6 +287,29 @@ def _item_paths(it) -> tuple[str, ...]:
                     for c in _XYZ))
 
 
+def relative_atoms(it) -> tuple[int, ...] | None:
+    """The atoms of an item that reads **differences** of their positions alone.
+
+    A distance (a bond, a tether or an anti-bump row), an angle, a torsion and
+    a distance to a fitted plane are unchanged when all their atoms move by one
+    vector.  An image R·x + t + n moves by R·v, so v has to be a vector every
+    rotation part of the group leaves as it is, which is what a floating
+    direction of the origin is (:func:`~rietx.crystallography.wyckoff.
+    floating_origin_basis`); t and n are constants.
+
+    ``None`` for every other kind, one this function does not know included: a
+    value, linear or formula row reads entries as they are, and its gradient is
+    never presumed zero.
+    """
+    if isinstance(it, _Bond):
+        return it.i, it.j
+    if isinstance(it, _Angle):
+        return it.i, it.j, it.k
+    if isinstance(it, (_Plane, _Torsion)):
+        return tuple(it.atoms)
+    return None
+
+
 @dataclass
 class CompiledRestraints:
     """The frozen restraint rows of a compiled model, in schema order.

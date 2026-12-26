@@ -63,7 +63,7 @@ from ..model.forward import (
 from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
-from ..model.restraints import restraint_partials
+from ..model.restraints import relative_atoms, restraint_partials
 from ..params.derived import cartesian_frame
 from ..params.vector import (
     _CELL_NAMES,
@@ -3678,8 +3678,9 @@ _SLIDE_EPS = 16.0
 
 
 def _still_columns(table: ParameterTable, theta: np.ndarray,
-                   candidates: list[tuple]) -> list[int]:
-    """The candidates that at ``theta`` only slide phases along floating origins.
+                   candidates: list[tuple]) -> dict[int, dict[int, set[int]]]:
+    """The candidates that at ``theta`` only slide phases along floating origins,
+    each with ``{phase: the atoms it carries along}``.
 
     In a polar group (P 1, P 2₁, Cc, …) the origin along a floating direction
     (:func:`~rietx.crystallography.wyckoff.floating_origin_basis`) is
@@ -3694,6 +3695,15 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
     (``RIGID_BODY_TEMPLATE_DRIFT``).  The rule is the one
     ``RigidBodyBlock._zero_still_atoms`` applies to an atom at a turn's
     centre: a partial that is zero in truth is written as an exact zero.
+
+    The same slide leaves a distance, an angle, a torsion or a plane as it was,
+    since each reads differences of positions alone, and a floating direction is
+    unchanged by every rotation part of the group, so an atom's image moves with
+    it (``model.restraints.relative_atoms``).  Those restraint rows are zero in
+    truth too, and :func:`_jacobian_for` writes them so where the column carries
+    every atom of the row.  An atom that scatters nothing may be left behind, or
+    moved at another rate, and a row that reads it is a real gradient: carried
+    is asked of the slopes, atom by atom.
 
     One free column has to do it alone.  That is the origin of the only body
     in a phase, or a variable every atom's coordinate follows.  Where two or
@@ -3728,36 +3738,41 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
                   if all(seen[ip] and moved.issuperset(seen[ip])
                          for ip, (moved, _occupancies) in phases.items())]
     if not candidates:
-        return []
+        return {}
     with np.errstate(invalid="ignore"):   # a formula with no finite slope here
         slopes = table.local_jacobian(theta).tocsc()
-    rows = {ip: [[table._paths[f"phases.{ip}.atoms.{j}.{x}"] for x in "xyz"] for j in js]
-            for ip, js in seen.items()}
     slack = _SLIDE_EPS * np.finfo(np.float64).eps
 
-    def slides(col: np.ndarray, ip: int) -> bool:
+    def carried(col: np.ndarray, ip: int, atoms: dict[int, str]) -> set[int]:
+        """The atoms ``col`` moves by one shift along a floating direction of
+        phase ``ip``, empty unless every atom that scatters is among them."""
         frame = np.asarray(cartesian_frame([values[f"phases.{ip}.cell.{k}"]
                                             for k in _CELL_NAMES]), dtype=np.float64)
-        steps = col[rows[ip]] @ frame.T
-        size = float(np.abs(steps).max())
-        if not (size > 0.0 and np.abs(steps - steps[0]).max() <= slack * size):
-            return False
+        steps = {j: frame @ col[[table._paths[f"phases.{ip}.atoms.{j}.{x}"] for x in "xyz"]]
+                 for j in atoms}
+        shift = steps[seen[ip][0]]
+        tol = slack * float(np.abs(shift).max())
+        along = {j for j, step in steps.items() if np.abs(step - shift).max() <= tol}
+        if not (tol > 0.0 and along.issuperset(seen[ip])):
+            return set()
         floating = np.array(table._phase_floats(ip)[0], dtype=np.float64) @ frame.T
         if len(floating) == 3:      # P 1: no direction is off them
-            return True
+            return along
         # the part of the shift off the one floating axis, or off the plane of two
         if len(floating) == 1:
-            off = np.cross(floating[0], steps[0]) / np.linalg.norm(floating[0])
+            off = np.cross(floating[0], shift) / np.linalg.norm(floating[0])
         else:
             normal = np.cross(*floating)
-            off = normal @ steps[0] / np.linalg.norm(normal)
-        return bool(np.abs(off).max() <= slack * size)
+            off = normal @ shift / np.linalg.norm(normal)
+        return along if np.abs(off).max() <= tol else set()
 
-    out = []
+    out = {}
     for c, phases in candidates:
         col = slopes[:, [c]].toarray().ravel()
-        if all(slides(col, ip) for ip in phases):
-            out.append(c)
+        moved = {ip: carried(col, ip, occupancies)
+                 for ip, (_moved, occupancies) in phases.items()}
+        if all(moved.values()):
+            out[c] = moved
     return out
 
 
@@ -3793,15 +3808,26 @@ def _jacobian_for(model, table, backend: str):
 
     candidates = _origin_shift_candidates(table)
     n_table, n_data = len(table.free_paths), row_layout.layout(model)[0].n
+    relative = []       # (rows, phase, atoms) of each restraint a slide leaves as it is
+    if candidates and model.restraints is not None:
+        first = row_layout.block(model, "soft_restraint").start
+        relative = [(slice(first + rows.start, first + rows.stop), it.phase, atoms)
+                    for it, (rows, _paths) in zip(model.restraints.items,
+                                                  model.restraints.item_rows(), strict=True)
+                    if (atoms := relative_atoms(it)) is not None]
 
     def jacobian(theta: np.ndarray) -> np.ndarray:
         J = inner(theta)
         if candidates:
-            # the data rows alone: a restraint or an origin row the column
-            # moves is a real gradient
+            # any other row the column moves (a coordinate's target, the
+            # origin's, a restraint to an atom left behind) is a real gradient
             still = _still_columns(table, np.asarray(theta, dtype=np.float64)[:n_table],
                                    candidates)
-            J[:n_data, still] = 0.0
+            for c, carried in still.items():
+                J[:n_data, c] = 0.0
+                for rows, ip, atoms in relative:
+                    if carried.get(ip, set()).issuperset(atoms):
+                        J[rows, c] = 0.0
         # policy read per call, not per closure build: a `with precision_policy`
         # block around a refine must take effect on an already-built solver
         return get_precision_policy().cast_columns(J)
