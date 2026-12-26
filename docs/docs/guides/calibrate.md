@@ -93,7 +93,7 @@ Do not save a calibration that reports [`RESOLUTION_NOT_POSITIVE`](../reference/
 It says U, V and W give a negative Gaussian width somewhere in the fitted range.
 The model then clamps the width to a floor finer than any diffractometer, so a size or strain read against it is wrong.
 It happens on a standard whose peaks are mostly Lorentzian, where the data cannot fix three Gaussian terms.
-Fit the standard again with U and V fixed at 0, their starting value, so that W is one constant Gaussian width:
+Fit such a standard again with U and V fixed at 0, their starting value, so that W is one constant Gaussian width:
 
 <!-- api-doc: no-exec — the standard here does not need it -->
 ```python
@@ -104,6 +104,8 @@ calibration.fit(standard("first"), plan="instrument_calibrate")
 
 On a laboratory scan of SRM 660c this clears the finding, and GoF goes from 1.80 to 1.83.
 [`RESOLUTION_UNCONSTRAINED`](../reference/diagnostics-refinement.md#resolution_unconstrained) may then name W, because peaks this Lorentzian hardly measure a Gaussian width.
+Where you know the instrument's U, V and W, you can hold those instead.
+Do so where the peaks are mostly Gaussian, as on a neutron diffractometer.
 
 ## Save it and reuse it on a sample
 

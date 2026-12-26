@@ -5753,8 +5753,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and a negative one is not a peak shape. Do not quote the widths, or the "
             "size and strain derived from them. Refit the resolution on a standard "
             "with its certified cell held fixed, or load a measured profile. If the "
-            "pattern is that standard and the finding names U, V and W, hold U and V at 0 "
-            "and refit, so that W is one constant Gaussian width."
+            "pattern is that standard and the finding names U, V and W, constrain them and "
+            "refit. Hold the three at the instrument's known values where you have them. "
+            "Where its peaks are mostly Lorentzian you can instead hold U and V at 0, so that "
+            "W is one constant Gaussian width."
         ),
     ),
     "RESOLUTION_UNCONSTRAINED": HelpEntry(
@@ -5913,7 +5915,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The series was cancelled part way. The pattern being fitted was abandoned "
             "and the remaining patterns were never started. The fits that finished are "
             "complete and stand on their own. The trajectory is truncated, so its last "
-            "point is not the end of the ramp. Run the series again to extend it."
+            "point is not the end of the ramp. Run the series again to extend it. A "
+            "series stopped after its last pattern was reached lacks none, and the "
+            "message says so."
         ),
     ),
     "SEQUENTIAL_MOMENT_HOLD": HelpEntry(

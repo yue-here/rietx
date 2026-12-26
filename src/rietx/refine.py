@@ -12882,8 +12882,10 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
     for finding in guard.nonpositive_resolution:
         msg = str(finding)
         # the Lorentzian finding names X and Y, which this does not touch
-        on_standard = (" If this pattern is the standard, hold U and V at 0 and "
-                       "refit." if "instrument.profile.u" in finding.paths else "")
+        on_standard = (" If this pattern is the standard, hold U and V at 0 "
+                       "where its peaks are mostly Lorentzian, or U, V and W at "
+                       "the instrument's known values, and refit."
+                       if "instrument.profile.u" in finding.paths else "")
         out.append(Diagnostic(
             level="warning", code="RESOLUTION_NOT_POSITIVE",
             where=list(finding.paths), value=finding.value,

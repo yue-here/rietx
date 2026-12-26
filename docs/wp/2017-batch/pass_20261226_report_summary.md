@@ -43,3 +43,9 @@ Written by `pass_20261226_report.py summary`; its docstring says what is counted
 | `background.diagnostics.GHOST_RATIO_TOL` | 4.0 | 5 | 2 | 7 | 6 | 18 |
 | `background.diagnostics.GHOST_ESD_MAX_DEG` | 0.075 | 5 | 2 | 7 | 6 | 18 |
 | `background.diagnostics.GHOST_ESD_MAX_DEG` | 0.3 | 5 | 2 | 7 | 6 | 18 |
+
+The made-up wavelength is at or over the bar of 5 on these patterns, read from the same run:
+
+- As shipped: FAP alone (184 lines), with 5. FAP alone too wherever the table says 5, at a `GHOST_TOL_DEG` of 0.15.
+- `GHOST_TOL_DEG` 0.3: cpd-1h 5, cpd-4 6, magnetite 5 and FAP 5.
+- `GHOST_N_PARENTS` 16: cpd-1b, cpd-1c, cpd-1f and cpd-2 with 5, cpd-4 with 6 and FAP with 8.

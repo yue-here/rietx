@@ -4948,7 +4948,9 @@ ROWS: tuple[Row, ...] = (
                   "follow-up) and what was dropped because the position fixes it, or couples "
                   "it under a tie. The direction of a "
                   "DOF is the nullspace of the site group, so the map is derived, never "
-                  "chosen (#1014, rounds 5-6)")),
+                  "chosen (#1014, rounds 5-6). It also names a vary=True that a fit dropped by "
+                  "ending on a position that fixes every coordinate, where no table can refine "
+                  "the site (tests/test_site_multiplicity_kept.py, WP-2418)")),
     Row("SITE_MULTIPLICITY_KEPT", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("decide whether the site is one atom on the special position or a split "
@@ -6705,7 +6707,9 @@ ROWS: tuple[Row, ...] = (
                   "the largest move of a row that is no background coefficient: Si SRM 640c 0.82 "
                   "against 4.46 plain esd, LaB6 with cubic BN 0.34 against 1.44, LaB6 SRM 660a "
                   "1.16 against 5.05, NAC 0.67 against 2.07. The trigger takes 8 deg on the last "
-                  "three, so it chose the worse step each time it was reached. ZnO planted on a "
+                  "three, so on these patterns it chose the worse step each time it was reached. "
+                  "The one planted case under the trigger (ZnO of 50 nm on a flat background) "
+                  "reads alike with either step, 0.8 esd at 8 deg and 0.9 at 3. ZnO planted on a "
                   "flat background reads within 1.0 esd of its truth at 3 deg and 1.6 at 8 (mean "
                   "of five seeds); on a planted hump 3 deg is off by 2.3 to 7.4 and 8 deg by 12 "
                   "to 27. Whether to remove it waits "
@@ -6734,7 +6738,8 @@ ROWS: tuple[Row, ...] = (
                   "WP-2017 group F (2026-11-16), 3 against 8 deg only: on Si SRM 640c's Kapton hump 3 "
                   "deg knots stay within 0.43 esd of the measured-blank arm on lambda, zero and Biso, "
                   "where 8 deg move Biso 3.0 esd from it and lor_size 4.0 esd from the pick; on cpd-1a "
-                  "to -1h, 0.20-1.21 esd and at most 0.19 wt %; no step between or beyond was tried "
+                  "to -1h, 0.20-1.21 esd and at most 0.19 wt %; no step between or beyond was "
+                  "tried then "
                   "(docs/wp/2017-batch/group_f_summary.md)"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_knots_summary.md, by "
                   "Claude at cb7c37db1; development data): against the measured empty capillary "
@@ -6946,7 +6951,7 @@ ROWS: tuple[Row, ...] = (
                   "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
                   "and a leak planted at 0.14 is found on 18 of 18. A made-up wavelength reaches "
                   "the bar of 5 on FAP alone, the pattern with the most lines (184), so the "
-                  "control stays under the bar on the 17 others. No real line reaches it"),
+                  "control stays under the bar on the 17 others. The real K-beta never reaches it"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6997,9 +7002,11 @@ ROWS: tuple[Row, ...] = (
                   "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
                   "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
                   "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
-                  "and a leak planted at 0.14 is found on 18 of 18. 1 and 4 leave the leak "
-                  "found; the made-up wavelength's most is 1 and 5 against 5, so FAP's 5 is this "
-                  "tolerance's cost"),
+                  "and a leak planted at 0.14 is found on 18 of 18. 1 and 4 leave the leak found "
+                  "(at 1 by construction, since the planted images share one exact ratio). A "
+                  "made-up wavelength's most is 1 at 1 and 5 at 4, against 5 as shipped and a "
+                  "bar of 5. A narrower GHOST_TOL_DEG or a wider GHOST_MATCH_K also lowers it, "
+                  "to 4"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -7018,7 +7025,8 @@ ROWS: tuple[Row, ...] = (
                   "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
                   "and a leak planted at 0.14 is found on 18 of 18. At 0.075 and 0.3 the "
                   "K-beta's most is 1 and 3, the leak is found on 18 of 18, and a made-up "
-                  "wavelength's most is 4 and 6 against 5, so 0.3 passes the bar"),
+                  "wavelength's most is 4 and 6. The bar is 5: the shipped 0.15 reaches it on "
+                  "FAP alone, and 0.3 on four of the 18"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -9645,7 +9653,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.01 moves 0.2 esd (FAP, "
-                  "geometry.axial_sl), 0.04 moves 0.27 esd (FAP, p0.scale); Pawley: 0.01 changes "
+                  "geometry.axial_sl), 0.04 moves 0.27 esd (FAP, p0.scale); Pawley (not SRM 660c): 0.01 changes "
                   "no bit, 0.04 moves 0.086 esd (FAP, zero_shift)"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  The seventh round's Q2 (ruled "
@@ -9680,7 +9688,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.01 moves under 0.01 "
-                  "esd, 0.04 moves 0.057 esd (cpd-1a, profile.v); Pawley: 0.01 changes no bit, "
+                  "esd, 0.04 moves 0.057 esd (cpd-1a, profile.v); Pawley (not SRM 660c): 0.01 changes no bit, "
                   "0.04 changes no bit"),
         grounds=("A starting value for a degenerate-at-zero column, tier 3: the answer's "
                  "invariance to the start is measured on four real families from three "
@@ -9723,7 +9731,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 1.5e-06 moves under 0.01 "
-                  "esd, 6e-06 moves under 0.01 esd; Pawley: 1.5e-06 changes no bit, 6e-06 "
+                  "esd, 6e-06 moves under 0.01 esd; Pawley (not SRM 660c): 1.5e-06 changes no bit, 6e-06 "
                   "changes no bit"),
         grounds=("A numerical setting scanned on the apertures the suite carries and tested at "
                  "0.001 to 0.005 with both apertures nonzero and under the xi cap (WP-1955 task 6); "
@@ -9756,7 +9764,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): no value changes a bit, so ordinary "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): no value changes a bit, so ordinary "
                   "fits do not test this number"),
         grounds=("A starting value with no stated source, on index_pattern's and the "
                  "extinction screen's default paths since WP-2011 and WP-2076.  Kept on the "
@@ -9871,7 +9879,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): no value changes a bit, so ordinary "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): no value changes a bit, so ordinary "
                   "fits do not test this number"),
         grounds=("On index_pattern's default path since WP-2011, where a validation fit "
                  "carries off-data reflections (four of probe 9's nine true cells, two of "
@@ -9925,7 +9933,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): Pawley: 0.25 moves 0.03 esd (FAP, "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): 0.25 moves 0.03 esd (FAP, "
                   "profile.v), 1 moves 1.2 esd (cpd-1a, p0.cell.a). There the changed grouping "
                   "solves the last stage again on fresh windows, and corundum's a goes 4.7589 to "
                   "4.7583 A, where 1e-3 windows at 0.5 give 4.7582: the windows' error, and no "
@@ -9978,7 +9986,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): Pawley: 0.5 moves 1.2 esd (cpd-1a, "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): 0.5 moves 1.2 esd (cpd-1a, "
                   "p0.cell.c), 2 moves 1.4 esd (cpd-1a, p0.cell.c). Failing case: cpd-1a's "
                   "corundum, 1.15 wt % by weighing, whose (3 -1 -14) and (1 0 16) lie 0.24 and "
                   "0.59 deg past the data; its c reads 12.9818 A with no ridge, 12.9863 at 1 and "
@@ -10051,7 +10059,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.25 moves under 0.01 "
-                  "esd, 1 moves under 0.01 esd; Pawley: 0.25 moves 0.061 esd (FAP, profile.v), 1 "
+                  "esd, 1 moves under 0.01 esd; Pawley (not SRM 660c): 0.25 moves 0.061 esd (FAP, profile.v), 1 "
                   "moves 0.051 esd (FAP, profile.u)"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh "
@@ -10071,9 +10079,10 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.01 moves 1 esd (cpd-1a, "
-                  "p0.scale), 0.04 moves 2 esd (SRM 660c, profile.x); Pawley: 0.01 moves 1.9 esd "
-                  "(cpd-1a, p0.cell.c), 0.04 moves 2.8 esd (cpd-1a, p0.cell.c). At 0.04 FAP "
-                  "gains RESOLUTION_NOT_POSITIVE and cpd-1a CONSTRAINT_ACTIVE. This is the "
+                  "p0.scale), 0.04 moves 2 esd (SRM 660c, profile.x); Pawley (not SRM 660c): 0.01 moves 1.9 esd "
+                  "(cpd-1a, p0.cell.c), 0.04 moves 2.8 esd (cpd-1a, p0.cell.c). In Pawley at "
+                  "0.04 FAP gains RESOLUTION_NOT_POSITIVE and cpd-1a CONSTRAINT_ACTIVE. This is "
+                  "the "
                   "windows' own error, which the default accepts (ruled 2026-11-19, WP-2222); "
                   "cpd-1a's corundum, whose cell moves most, is 1.15 wt % of the specimen"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
@@ -10113,9 +10122,10 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.15 moves 0.63 esd (SRM "
-                  "660c, profile.x), 0.6 moves 0.46 esd (cpd-1a, p0.cell.c); Pawley: 0.15 moves "
-                  "2.4 esd (cpd-1a, p0.cell.a), 0.6 moves 2.3 esd (cpd-1a, p0.cell.c). At 0.15 "
-                  "FAP gains RESOLUTION_NOT_POSITIVE. This is the windows' own error, read as "
+                  "660c, profile.x), 0.6 moves 0.46 esd (cpd-1a, p0.cell.c); Pawley (not SRM 660c): 0.15 moves "
+                  "2.4 esd (cpd-1a, p0.cell.a), 0.6 moves 2.3 esd (cpd-1a, p0.cell.c). In Pawley "
+                  "at 0.15 FAP gains RESOLUTION_NOT_POSITIVE. This is the windows' own error, "
+                  "read as "
                   "covered by the ruling of 2026-11-19 that turned the closing stage off "
                   "(WP-2222), which does not name this number; cpd-1a's corundum, whose cell "
                   "moves most, is 1.15 wt % of the "
@@ -10159,7 +10169,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 1.5 moves 0.048 esd (SRM "
-                  "660c, profile.w), 6 moves 0.017 esd (SRM 660c, profile.v); Pawley: 1.5 moves "
+                  "660c, profile.w), 6 moves 0.017 esd (SRM 660c, profile.v); Pawley (not SRM 660c): 1.5 moves "
                   "0.064 esd (cpd-1a, p0.cell.c), 6 moves 0.32 esd (cpd-1a, p0.cell.c); from "
                   "nine starts far from the answer (pass_20261226_hard_summary.md) no value "
                   "changes which of them reach it"),
@@ -10170,7 +10180,7 @@ ROWS: tuple[Row, ...] = (
                  "whose cell is within 0.3 % the allowance sets only how often the re-solve is "
                  "paid, and the measured answers moved under a tenth of an esd against the "
                  "uniform slack's, in Rietveld (doubling it moves a 1.15 wt % phase's c by 0.32 "
-                 "in Pawley, 2026-12-26).  Widening peaks and a growing axial "
+                 "esd in Pawley, 2026-12-26).  Widening peaks and a growing axial "
                  "extent lose the 0.3 deg headroom they had.  Where a widening stage outgrows "
                  "its windows and fits better, the re-solve covers it.  Where it fits no better, "
                  "as when peaks widen to find a cell 2 % off, the re-solve's own test refuses "
@@ -10189,7 +10199,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.forward._BASES_CHUNK_ROWS", "constant", tier="invariant", value=128,
         evidence=("chunking of the derivative bases; bit-identical at 1, 7, 128 and 4096 rows on a "
                   "298-row node bucket, every derivative plane and the forward pattern, tchz_pv and "
-                  "voigt (tests/test_derivative_bases_batched.py)"),
+                  "voigt (tests/test_derivative_bases_batched.py). The matrix a Le Bail partition "
+                  "reads is written in the same chunks, bit-identical at 1, 7 and 4096 "
+                  "(tests/test_lebail_cycles.py::"
+                  "test_the_partitions_matrix_is_the_same_at_any_chunk)"),
         grounds=("An internal split whose test asserts the identity; invariant under B10 "
                  "option 2 (ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -10451,7 +10464,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 5e-09 moves 0.03 esd (SRM "
-                  "660c, profile.w), 2e-08 moves under 0.01 esd; Pawley: 5e-09 changes no bit, "
+                  "660c, profile.w), 2e-08 moves under 0.01 esd; Pawley (not SRM 660c): 5e-09 changes no bit, "
                   "2e-08 changes no bit"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19) until it is ruled on."),
@@ -10481,15 +10494,16 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 32 moves 0.05 esd (SRM "
-                  "660c, geometry.axial_sl), 128 changes no bit; Pawley: 32 changes no bit, 128 "
+                  "660c, geometry.axial_sl), 128 changes no bit; Pawley (not SRM 660c): 32 changes no bit, 128 "
                   "changes no bit"),
         grounds=("A numerical setting whose domain test (tests/test_lab_instrument.py, the FCJ "
                  "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
-                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays for "
-                 "the declared stages, and the answer is sampled at the closing rule "
-                 "(CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 a default fit has "
-                 "no closing stage, so this rule computes its answer, as it does for any plan "
-                 "with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
+                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays "
+                 "for the declared stages, and a closing stage samples the answer at the closing "
+                 "rule (CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 only "
+                 "instrument_calibrate, a fit that frees a magnetic width, or a plan that asks "
+                 "for it has a closing stage. In any other fit this rule computes the answer "
+                 "(its error is in the evidence), and "
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
@@ -10503,15 +10517,16 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 4 changes no bit, 16 "
-                  "moves 0.046 esd (cpd-1a, profile.v); Pawley: 4 changes no bit, 16 moves 0.016 "
+                  "moves 0.046 esd (cpd-1a, profile.v); Pawley (not SRM 660c): 4 changes no bit, 16 moves 0.016 "
                   "esd (FAP, profile.w)"),
         grounds=("A numerical setting whose domain test (tests/test_lab_instrument.py, the FCJ "
                  "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
-                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays for "
-                 "the declared stages, and the answer is sampled at the closing rule "
-                 "(CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 a default fit has "
-                 "no closing stage, so this rule computes its answer, as it does for any plan "
-                 "with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
+                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays "
+                 "for the declared stages, and a closing stage samples the answer at the closing "
+                 "rule (CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 only "
+                 "instrument_calibrate, a fit that frees a magnetic width, or a plan that asks "
+                 "for it has a closing stage. In any other fit this rule computes the answer "
+                 "(its error is in the evidence), and "
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
@@ -10525,16 +10540,17 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 3 moves 0.35 esd (SRM "
-                  "660c, profile.w), 12 moves 0.047 esd (cpd-1a, profile.v); Pawley: 3 moves "
+                  "660c, profile.w), 12 moves 0.047 esd (cpd-1a, profile.v); Pawley (not SRM 660c): 3 moves "
                   "0.27 esd (FAP, profile.w) and gives FAP RESOLUTION_NOT_POSITIVE, 12 moves "
                   "0.014 esd (FAP, profile.w)"),
         grounds=("A numerical setting whose domain test (tests/test_lab_instrument.py, the FCJ "
                  "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
-                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays for "
-                 "the declared stages, and the answer is sampled at the closing rule "
-                 "(CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 a default fit has "
-                 "no closing stage, so this rule computes its answer, as it does for any plan "
-                 "with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
+                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays "
+                 "for the declared stages, and a closing stage samples the answer at the closing "
+                 "rule (CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 only "
+                 "instrument_calibrate, a fit that frees a magnetic width, or a plan that asks "
+                 "for it has a closing stage. In any other fit this rule computes the answer (up "
+                 "to 5.6e-3 of a lab peak's maximum), and "
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
@@ -10548,15 +10564,16 @@ ROWS: tuple[Row, ...] = (
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.01 moves 0.017 esd "
                   "(FAP, p0.cell.c), 0.04 moves 0.31 esd (cpd-1a, geometry.sample_displacement); "
-                  "Pawley: 0.01 moves 0.031 esd (FAP, p0.cell.c), 0.04 moves 0.07 esd (FAP, "
+                  "Pawley (not SRM 660c): 0.01 moves 0.031 esd (FAP, p0.cell.c), 0.04 moves 0.07 esd (FAP, "
                   "p0.cell.c)"),
         grounds=("A numerical setting whose domain test (tests/test_lab_instrument.py, the FCJ "
                  "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
-                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays for "
-                 "the declared stages, and the answer is sampled at the closing rule "
-                 "(CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 a default fit has "
-                 "no closing stage, so this rule computes its answer, as it does for any plan "
-                 "with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
+                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays "
+                 "for the declared stages, and a closing stage samples the answer at the closing "
+                 "rule (CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 only "
+                 "instrument_calibrate, a fit that frees a magnetic width, or a plan that asks "
+                 "for it has a closing stage. In any other fit this rule computes the answer "
+                 "(its error is in the evidence), and "
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
@@ -10787,7 +10804,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): no value changes a bit, so ordinary "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): no value changes a bit, so ordinary "
                   "fits do not test this number"),
         grounds=("A constant that decides where a line search stops, the textbook Armijo "
                  "value; no source validated it on rietx's problems, so tier 3 until refits "
@@ -10877,7 +10894,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): no value changes a bit, so ordinary "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): no value changes a bit, so ordinary "
                   "fits do not test this number"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
@@ -10907,7 +10924,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): no value changes a bit, so ordinary "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): no value changes a bit, so ordinary "
                   "fits do not test this number"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
@@ -11083,7 +11100,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 5e-07 moves 0.017 esd "
-                  "(SRM 660c, profile.v), 2e-06 moves 0.026 esd (SRM 660c, profile.w); Pawley: "
+                  "(SRM 660c, profile.v), 2e-06 moves 0.026 esd (SRM 660c, profile.w); Pawley (not SRM 660c): "
                   "5e-07 moves under 0.01 esd, 2e-06 moves under 0.01 esd"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19) until it is ruled on."),
@@ -11121,7 +11138,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): Pawley: 0.025 moves under 0.01 esd, "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): 0.025 moves under 0.01 esd, "
                   "0.1 changes no bit"),
         grounds=("A solver-path switch no refiner has a view on: which arithmetic forms JtJ, "
                  "never which answer beyond the stop tolerance.  Confirmed under the "
@@ -11309,7 +11326,7 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): Pawley: 64 moves 0.063 esd (cpd-1a, "
+                  "is no background coefficient, plain esd): Pawley (not SRM 660c): 64 moves 0.063 esd (cpd-1a, "
                   "p0.cell.c), 256 moves under 0.01 esd"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
@@ -11357,7 +11374,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 5e-10 changes no bit, "
-                  "2e-09 changes no bit, 1e-08 changes no bit; Pawley: 5e-10 changes no bit, "
+                  "2e-09 changes no bit, 1e-08 changes no bit; Pawley (not SRM 660c): 5e-10 changes no bit, "
                   "2e-09 changes no bit, 1e-08 changes no bit; from nine starts far from the "
                   "answer (pass_20261226_hard_summary.md) no value changes which of them reach "
                   "it"),
@@ -11436,7 +11453,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 2 moves 0.039 esd (SRM "
-                  "660c, profile.w), 6 moves under 0.01 esd; Pawley: 2 moves under 0.01 esd, 6 "
+                  "660c, profile.w), 6 moves under 0.01 esd; Pawley (not SRM 660c): 2 moves under 0.01 esd, 6 "
                   "moves under 0.01 esd; from nine starts far from the answer "
                   "(pass_20261226_hard_summary.md) no value changes which of them reach it"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
@@ -11469,7 +11486,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.5 changes no bit, 2 "
-                  "changes no bit; Pawley: 0.5 changes no bit, 2 changes no bit; from nine "
+                  "changes no bit; Pawley (not SRM 660c): 0.5 changes no bit, 2 changes no bit; from nine "
                   "starts far from the answer (pass_20261226_hard_summary.md) no value changes "
                   "which of them reach it"),
         grounds=("A constant that decides where a solve stops, rietx's own; tier 3 until "
@@ -11487,7 +11504,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 150 changes no bit, 600 "
-                  "changes no bit; Pawley: 150 changes no bit, 600 changes no bit; from nine "
+                  "changes no bit; Pawley (not SRM 660c): 150 changes no bit, 600 changes no bit; from nine "
                   "starts far from the answer (pass_20261226_hard_summary.md) no value changes "
                   "which of them reach it"),
         grounds=("Sets where the slow-descent rule can act; rietx's own, tier 3 with "
@@ -11505,7 +11522,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 50 changes no bit, 200 "
-                  "changes no bit; Pawley: 50 changes no bit, 200 changes no bit; from nine "
+                  "changes no bit; Pawley (not SRM 660c): 50 changes no bit, 200 changes no bit; from nine "
                   "starts far from the answer (pass_20261226_hard_summary.md) no value changes "
                   "which of them reach it"),
         grounds=("Sets where the slow-descent rule can act; rietx's own, tier 3 with "
@@ -11621,7 +11638,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 5 changes no bit, 20 "
-                  "changes no bit; Pawley: 5 changes no bit, 20 changes no bit; from nine starts "
+                  "changes no bit; Pawley (not SRM 660c): 5 changes no bit, 20 changes no bit; from nine starts "
                   "far from the answer (pass_20261226_hard_summary.md) no value changes which of "
                   "them reach it"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
@@ -11648,7 +11665,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.05 changes no bit, 0.2 "
-                  "changes no bit; Pawley: 0.05 changes no bit, 0.2 changes no bit; from nine "
+                  "changes no bit; Pawley (not SRM 660c): 0.05 changes no bit, 0.2 changes no bit; from nine "
                   "starts far from the answer (pass_20261226_hard_summary.md) no value changes "
                   "which of them reach it"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
@@ -11678,7 +11695,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 5 changes no bit, 20 "
-                  "changes no bit; Pawley: 5 changes no bit, 20 changes no bit; from nine starts "
+                  "changes no bit; Pawley (not SRM 660c): 5 changes no bit, 20 changes no bit; from nine starts "
                   "far from the answer (pass_20261226_hard_summary.md) no value changes which of "
                   "them reach it"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
@@ -11709,7 +11726,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.2 changes no bit, 0.8 "
-                  "moves 0.025 esd (SRM 660c, profile.w); Pawley: 0.2 changes no bit, 0.8 moves "
+                  "moves 0.025 esd (SRM 660c, profile.w); Pawley (not SRM 660c): 0.2 changes no bit, 0.8 moves "
                   "under 0.01 esd; from nine starts far from the answer "
                   "(pass_20261226_hard_summary.md) no value changes which of them reach it"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
@@ -11800,7 +11817,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 3 moves under 0.01 esd, "
-                  "10 changes no bit; Pawley: 3 changes no bit, 10 changes no bit; from nine "
+                  "10 changes no bit; Pawley (not SRM 660c): 3 changes no bit, 10 changes no bit; from nine "
                   "starts far from the answer (pass_20261226_hard_summary.md) no value changes "
                   "which of them reach it"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
@@ -12112,7 +12129,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 0.0005 moves under 0.01 "
-                  "esd, 0.002 moves under 0.01 esd; Pawley: 0.0005 moves under 0.01 esd, 0.002 "
+                  "esd, 0.002 moves under 0.01 esd; Pawley (not SRM 660c): 0.0005 moves under 0.01 esd, 0.002 "
                   "moves under 0.01 esd"),
         grounds=("The cpd-1a width and W esds follow the finite-difference step (51, 511, 4.26 "
                  "at x1, x10, /10), and Q22a says a live column's esd should not depend on it; "
@@ -13823,7 +13840,7 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Rietveld: 5e-07 changes no bit, "
-                  "2e-06 changes no bit, 1e-09 moves under 0.01 esd; Pawley: 5e-07 moves under "
+                  "2e-06 changes no bit, 1e-09 moves under 0.01 esd; Pawley (not SRM 660c): 5e-07 moves under "
                   "0.01 esd, 2e-06 moves under 0.01 esd, 1e-09 moves under 0.01 esd; from nine "
                   "starts far from the answer (pass_20261226_hard_summary.md) no value changes "
                   "which of them reach it"),
@@ -16821,20 +16838,25 @@ ROWS: tuple[Row, ...] = (
     Row("RECIPE_FIT_RANGE_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read recipe.py:464: 'Check this count against the reference engine's before "
                   "you compare any Rwp', root CLAUDE.md's protocol-adoption rule")),
-    Row("RESOLUTION_NOT_POSITIVE.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
+    Row("RESOLUTION_NOT_POSITIVE.suggestion", "suggestion", tier=2, ambiguity=3, value=1,
         evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 5: where the data do not "
                   "determine U, V and W, constrain or fix them; a standard with its certified cell "
-                  "held fixed is how the fixed values are measured (lab_calibrate), and a squared "
+                  "held fixed is how the fixed values are measured (instrument_calibrate), and a squared "
                   "width below zero is no width to report. On the standard itself, and only where "
-                  "the finding names U, V and W, it adds: hold U and V at 0 and refit. The same "
-                  "section says to apply 'some kind of constraint function' where free U, V and W "
-                  "give 'nonphysical results', and does not name this one. It is the constraint "
-                  "that removes the finding by arithmetic: Gamma_G^2 is then W at every angle, "
-                  "and W's bound is above zero. Its cost, measured on NIST SRM 660c (Cu Kalpha, "
-                  "instrument_calibrate, six background terms, 2026-12-26, by Claude): free, the "
-                  "Gaussian variance falls to -3.3e-4 deg^2 and GoF is 1.876; held, no finding "
-                  "and GoF 1.911. One standard. A Gaussian width that does change with angle is "
-                  "then left to X and Y")),
+                  "the finding names U, V and W, it adds the paper's two remedies and leaves the "
+                  "choice to the caller: 'some kind of constraint function', or 'the parameters "
+                  "fixed at the instrumental values'. The paper names no constraint. U = V = 0 is "
+                  "rietx's choice, offered only for the paper's case, 'the predominantly "
+                  "Lorentzian character of high-resolution data': Gamma_G^2 is then W at every "
+                  "angle, and W's bound is above zero. Measured on NIST SRM 660c (Cu Kalpha, "
+                  "Lorentzian at every point, instrument_calibrate, six background terms, "
+                  "2026-12-26, by Claude, no script kept): free, the Gaussian variance falls to "
+                  "-3.3e-4 deg^2 and GoF is 1.876; held, this code is gone and GoF is 1.911 (1.80 "
+                  "and 1.83 with the settings behind docs/docs/guides/calibrate.md). One standard. "
+                  "RESOLUTION_UNCONSTRAINED may then name W. A Gaussian width that changes with "
+                  "angle, as on a neutron or an 11-BM instrument (GSAS-II ships U 1.163, V -0.126, "
+                  "W 0.063 for 11-BM, docs/practice.md), is wrong at U = V = 0, so there the known "
+                  "values are the remedy")),
     Row("RESOLUTION_UNCONSTRAINED.suggestion", "suggestion", tier=2, ambiguity=3, value=1,
         evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 5, Synchrotron, names the "
                   "failure (U, V, W unconstrained on predominantly Lorentzian data) and says to "
@@ -16872,7 +16894,9 @@ ROWS: tuple[Row, ...] = (
                   "or a second d-spacing")),
     Row("SEQUENTIAL_CANCELLED.suggestion", "suggestion", tier="caller", ambiguity=1, value=1,
         evidence=("opt-in, as its code: says the one way to extend a trajectory the caller "
-                  "stopped, re-running it (sequential.py:2166)")),
+                  "stopped, re-running it; where every pattern had been reached there is none to "
+                  "add, and it says to read the trajectory as the whole series "
+                  "(sequential._cancelled_diagnostic)")),
     Row("SEQUENTIAL_MOMENT_HOLD.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the record to plot (series.magnetic_trajectory()) and "
                   "says to quote the held points as held, which is what the code counts; "

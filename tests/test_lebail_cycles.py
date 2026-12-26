@@ -772,6 +772,20 @@ def test_the_partitions_matrix_is_the_fixed_counts_terms(monkeypatch, family, sc
     np.testing.assert_allclose(mine, area, rtol=1e-13)
 
 
+def test_the_partitions_matrix_is_the_same_at_any_chunk(monkeypatch):
+    """``_BASES_CHUNK_ROWS`` splits the writing of the matrix and no number in it:
+    each profile is weighted and copied on its own."""
+    model, values = _family_model("fap")
+    owners = list(range(len(model.phases)))
+    want, area = model._partition_system(values, owners)
+    assert max(len(cp.batch.k) for cp in model.phases) > 128, "one chunk holds it all"
+    for rows in (1, 7, 4096):
+        monkeypatch.setattr("rietx.model.forward._BASES_CHUNK_ROWS", rows)
+        got, mass = model._partition_system(values, owners)
+        assert (got != want).nnz == 0 and got.nnz == want.nnz
+        assert np.array_equal(mass, area)
+
+
 def test_a_partitions_plain_cycle_is_the_fixed_counts_step():
     """One cycle of a partition with a stop is Le Bail's step, whichever way it
     is summed, a reflection whose curve is under the cut included."""
