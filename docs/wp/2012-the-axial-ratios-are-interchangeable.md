@@ -162,6 +162,77 @@ choosing a fix.
 
 ## Handover log
 
+### 2026-12-26 (sized start) — the start is read off the scan, and a long tail is drawn smooth (ghostshift runner, branch `axial-start-1226`)
+
+**Asked.** The maintainer, 2026-12-26, on a build that put the zeros back and solved again: "I don't think restarting it is
+the right answer. I think it's just because your nudge is way too large. It should be proportional to the peak width or the
+radiation type or something." The restart (branch `seeded-stage-1226`) is not used.
+
+**Found.** The 0.1665 Å DRX_33 cathode stopped at Rwp 0.241 for two reasons. S/L = H/L = 0.02 smears its lines at 2° over
+40 FWHM. The declared stages drew that tail with 64 copies of the peak, about 1.5 a FWHM. The copies stood apart and χ²
+along S/L had false minima, at 0.0177, 0.0201 and 0.0212. Compiled again at each point the dips stay. With enough copies
+there is one minimum. From a forced 0.02 or 0.03 every fit then returns.
+
+**Built.**
+
+- `fcj_node_count`: the tail the ratios draw takes what the declared rule asks, to `CLOSING_MAX_NODES` (1024). The sizing
+  floor, room for a stage to refine the ratios into, keeps `MAX_NODES` (64). 1024 there gave the same answers and took
+  4.2 times as long on 11-BM NAC. The indexing peak fit follows the same count.
+- `seed_floored` refreshes ties. The compile had read a tied H/L at 0 and sized half the tail.
+- `forward.axial_start_scale`: one factor on 0.02 and 0.01, so that their tail is at most `AXIAL_START_TAIL_FWHM` (1) FWHM,
+  averaged over reflections by what the data see of each. Never above 1. `refine`, `joint` (the smallest over the patterns
+  for a shared ratio) and `suggest` read it. A stage with a seed of its own, such as the one a flags-derived plan ends on,
+  takes the same start; that one had used 0.02 for a tied pair and ended DRX_33 at 0.241.
+
+**Measured** (Windows x86-64, `[dev]`, other sessions running; both ratios put to 0; all development data).
+
+| Pattern (`lab_bragg_brentano`, Rietveld) | λ / Å | Start | Iterations, was 0.01 | Rwp, both |
+|---|---|---|---|---|
+| DRX_33 cathode (PowderLine) | 0.1665 | 0.0022 | 70, 89 | 0.0723 |
+| LaB6 (PowderLine) | 0.1665 | 0.0024 | 49, 86 | 0.0538 |
+| NAC, 11-BM | 0.414 | 0.0016 | 53, 58 | 0.0900 |
+| Si 640c, 11-BM | 0.412 | 0.0019 | 97, 102 | 0.0827 |
+| LaB6 + c-BN, 11-BM | 0.414 | 0.0020 | 81, 91 | 0.1342 |
+| LaB6 capillary, 11-BM | 0.413 | 0.0018 | 64, 70 | 0.1031 |
+| ZnO, 11-BM | 0.413 | 0.0032 | 115, 124 | 0.1060 |
+| acridine | 0.700 | 0.0044 | 78, 77 | 0.0966 |
+
+Sixteen start at 0.01 as before and draw no tail past 10 FWHM, so the same fit runs: LaMnO3, PbSO4 (X-ray and
+neutron), ZnO (neutron), SRM 660c, FAP, SRM 1976a, corundum, fluorite, zincite, brucite, and the round robin's 1a, 1b, 1e, 1h and
+2. Shares of 0.1 and 10 give the eight the same rows within 0.02 esd, and Pawley agrees. In Le Bail the PowderLine LaB6
+calibration's axial stage had ended at 700 times the χ² it began at; it no longer rises, and Y moves 2.2 esd at the same Rwp.
+
+Stages that end above where they began, over the 41 fits run: 2 from the old start, 0 from the new. A take-back would
+never fire, so it was not built.
+
+Simulated scans (six wavelengths and radiations, true S/L = H/L 0 to 0.04, 46 scans, run with 1024 copies on the floor
+too): shares of 0.01 to 10 all right, 30 wrong once. Run again as shipped on DRX_33's kind of scan, true ratios 0 to
+0.02: shares of 0.01 to 100 all right, one stage at 100 ending above its start. The 0.41 Å and LaB6 scans were not run again as shipped.
+
+The start reads the model's widths at the moment it is asked. The fluorapatite guide asks `suggest` before any width is refined,
+so S/L is scored there from 0.0175, and it comes back in one unresolved group with H/L where it had stood alone. The guide
+page quotes the new output.
+
+**The other starts.** Stephens strain from 30, 300, 1000, 3000 and 10 000 ppm: one answer on nine patterns, within 0.09 esd.
+Surface roughness
+from 0.03 and 0.3: one answer on seven plates, within 0.2 esd. From 3 Suortti's b moved to another minimum on six. Neither is sized
+to the scan. Nothing was built.
+
+**Settled by Claude**, checked blind by `decision-check`: the cap (under the domain test and practice), one factor for both
+ratios (under the quoted ruling), one FWHM (the middle of the flat range), no take-back (the ruling), the flags plan (Rule 5,
+*Convention*).
+
+**Gates** (this PC, `[dev]`, `-n 1` beside other sessions). Joint, series, plan, Pawley, Le Bail and calibration files: 1072
+passed. Acceptance of the calibrating presets with the staged-start file: 101 passed, 4 xfailed. Tree-wide, axial, node and
+backend files: 3145 passed, 320 skipped, 18 xfailed, 1 failed (the row below). Peak, Jacobian and window files: 848 passed,
+12 skipped, 10 xfailed. Examples and planted series: 324 passed, 3 xfailed, and the
+guide page above, re-pinned and green. Indexing acceptance: 45 passed. The bit-identity goldens skip on Windows, so their ten states were captured here on the base and on
+this branch: all 52 arrays agree to the bit. `reader_output`: unchanged. The full suite was not run.
+
+**Waits for the maintainer.** `AXIAL_START_TAIL_FWHM`'s audit row has no approval, so
+`test_an_audited_row_carries_its_evidence` fails until he dates it. The cap changes his 2026-10-21 ruling that 64 "stays for
+the declared stages", made while a closing stage redrew the answer (off by default since WP-2222).
+
 ### 2026-12-26 (tied start) — a tied pair starts at 0.01 (ghostshift runner, branch `upgrade-rehearsal-1226`)
 
 A tied S/L = H/L pair that a stage frees from zero now starts at 0.01. It started at 0.02. On eight real patterns

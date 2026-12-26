@@ -607,9 +607,12 @@ def test_the_lift_starts_off_the_partners_value_in_a_joint_fit():
     plan = rx.RefinementPlan(stages=[
         rx.Stage("axial", list(_AXIAL), max_iter=3)])
     res = rx.refine_joint(patterns, structure, instruments, plan=plan)
-    assert res.stages[0].seeded == {
-        f"pattern.{h}.{p}": v for p, v in ((_SL, 0.02), (_HL, 0.01))
-        for h in (0, 1)}
+    seeded = res.stages[0].seeded
+    assert set(seeded) == {f"pattern.{h}.{p}" for p in (_SL, _HL) for h in (0, 1)}
+    # each pattern sizes its own pair (WP-2012), the two apart by the same 2:1,
+    # and the shorter wavelength's lines sit lower and start on less
+    sl, hl = ([seeded[f"pattern.{h}.{p}"] for h in (0, 1)] for p in (_SL, _HL))
+    assert sl == pytest.approx([2 * v for v in hl]) and sl[0] < sl[1] < 0.02
 
 
 def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():

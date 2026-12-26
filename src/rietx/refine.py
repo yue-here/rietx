@@ -108,6 +108,7 @@ from .model.forward import (
     Mode,
     apertures_to_lift,
     axial_lift_start,
+    axial_start_scale,
     axial_tie_fits,
     compile_model,
     no_held_row,
@@ -7471,8 +7472,10 @@ class Refinement:
         # an FCJ aperture on zero, from where a stage freeing it starts
         # (WP-1955): S/L first, so H/L reads its partner's lifted value and
         # the pair never sits on the S/L = H/L line
-        for p in apertures_to_lift(cand_paths):
-            start = axial_lift_start(p, table)
+        lift = apertures_to_lift(cand_paths)
+        scale = self._axial_start_scale(lift, table, compiled[0], data, mode, limits)
+        for p in lift:
+            start = axial_lift_start(p, table, scale)
             seeded.update(dict.fromkeys(table.seed_floored([p], start), start))
         if seeded:
             jac2, _ = probe()
@@ -8289,6 +8292,31 @@ class Refinement:
         self._applied_ties.add(hl)
         return {hl: sl}
 
+    def _axial_start_scale(self, lift: list[str], table: ParameterTable,
+                           model: CompiledModel | None, data: PatternData,
+                           mode: Mode, limits: tuple[float, float] | None
+                           ) -> float:
+        """:func:`~rietx.model.forward.axial_start_scale` where a row of
+        ``lift`` stands on its floor, and 1 where none does (WP-2012).
+
+        Read on ``model``, the compile this stage takes over.  A fit's first
+        stage has none, so one is compiled at the values it starts from.
+        """
+        if not table.on_floor(lift):
+            return 1.0
+        values = table.decode(table.x0())
+        if model is None:
+            self._write_back(table)
+            model = _compile_for(self.structure, self.instrument, data,
+                                 mode=mode, limits=limits,
+                                 orbit_split=self._orbit_split)
+            table.push_moment_frames(model)
+            if self._pending_reflections:
+                _restore_lebail(self._pending_reflections, model)
+            elif mode == "lebail":
+                model.lebail_update(values)
+        return axial_start_scale(model, values)
+
     def _solve_stage(self, stage: Stage, data: PatternData, mode: Mode,
                      table: ParameterTable, model: CompiledModel | None,
                      limits: tuple[float, float] | None,
@@ -8438,12 +8466,15 @@ class Refinement:
         # finds it off its floor.  Not one an earlier stage of this fit
         # refined, so a closing stage that names it again leaves it where the
         # data put it, while a row freed by hand and then run is lifted
-        # (WP-1955)
-        lift = apertures_to_lift([p for p in freed if p not in refined_before])
+        # (WP-1955), unless the stage asks for a start itself, as a plan read
+        # off the refine flags ends (``plan_from_flags``)
+        lift = apertures_to_lift([p for p in freed
+                                  if p not in refined_before or stage.seed])
+        scale = self._axial_start_scale(lift, table, model, data, mode, limits)
         seeded: dict[str, float] = {}
         for path in lift:
             # the partner's live value, so S/L's lift is already in it
-            start = axial_lift_start(path, table)
+            start = axial_lift_start(path, table, scale)
             seeded.update(dict.fromkeys(table.seed_floored([path], start), start))
         if stage.seed:
             # start a freed row sitting on its floor where the plan says:

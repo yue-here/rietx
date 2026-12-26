@@ -373,7 +373,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "gives the same pattern. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
-            "move it (see `axial_hl`). `Refinement.suggest` scores it from that start "
+            "move it (see `axial_hl`), or lower where that tail would be longer than the "
+            "low-angle peaks are wide. `Refinement.suggest` scores it from that start "
             "too."
         ),
         unit=None, default="0.0",
@@ -399,7 +400,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "and integration points sized for a ratio of 0.02, so the curve differs from the same model with "
             "both held by up to about 5e-5 of the strongest peak. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.01, or at 0.02 "
-            "when `axial_sl` already sits at 0.01. `Refinement.suggest` scores it from "
+            "when `axial_sl` already sits at 0.01, or lower as `axial_sl` does. `Refinement.suggest` scores it from "
             "that start too."
         ),
         unit=None, default="0.0",
@@ -8283,7 +8284,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each row this stage moved before solving, with the value it started at. An "
             "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
-            "(`axial_hl`), a freed row sitting on a floor starts at the stage's `seed`, and an all-zero "
+            "(`axial_hl`, or a tied pair), or lower where that tail would be longer than "
+            "the low-angle peaks are wide. A freed row sitting on a floor starts at the "
+            "stage's `seed`, and an all-zero "
             "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
             "moved there because it started outside its cone (`strain_start_moved`). An "
             "empty mapping lifted nothing; `None` means a result stored before the field."

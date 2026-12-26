@@ -421,7 +421,8 @@ class StageSpec(Base):
     seed: float = Field(0.0, description=(
         "start at this value every parameter this stage frees that sits "
         "exactly on a lower bound of 0 or above (e.g. surface roughness, "
-        "whose correction is the identity at 0)"))
+        "whose correction is the identity at 0); an axial-divergence ratio "
+        "takes a start sized from the scan instead"))
     strain_seed: float = Field(0.0, description=(
         "microstrain (ppm) of the isotropic ray a freed Stephens block is put "
         "on before solving: it starts an all-zero block (exploding-gradient "

@@ -69,6 +69,7 @@ from .model.forward import (
     PHASE_SUPPORT_SIGMA,
     apertures_to_lift,
     axial_lift_start,
+    axial_start_scale,
     orbit_split_of,
     recorded_window_tol,
     share_windows,
@@ -3574,14 +3575,36 @@ class JointRefinement:
                 seeded: dict[str, float] = {}
                 # the single-pattern runner's lift (``_run_stage``,
                 # WP-1955): an FCJ aperture this stage frees on zero starts
-                # off it, unless an earlier stage already refined it, before
-                # the plan's seed
-                for path in apertures_to_lift([p for p in freed
-                                               if p not in refined_before]):
+                # off it, unless an earlier stage already refined it and this
+                # one asks for no start itself, before the plan's seed
+                mt = self.mtable
+                scales: dict[int, float] = {}
+
+                def scale_of(h, scales=scales, stage=stage):
+                    """The lift's size on pattern ``h`` (WP-2012)."""
+                    if h not in scales:
+                        tab = mt.tables[h]
+                        if models is None:
+                            mt.apply_to_models()
+                        model = models[h] if models is not None else _compile_pattern(
+                            h, len(data), mt.structures[h], mt.instruments[h],
+                            data[h], mode=mode, limits=limits[h],
+                            orbit_split=orbit_splits[h])
+                        scales[h] = axial_start_scale(model, tab.decode(tab.x0()))
+                    return scales[h]
+
+                for path in apertures_to_lift(
+                        [p for p in freed if p not in refined_before or stage.seed]):
+                    # a shared ratio starts where its narrowest pattern asks
+                    owner = mt._owner(path)
+                    owners = range(len(mt.tables)) if owner is None else [owner]
+                    h = owners[0]
+                    if not any(mt.tables[k].on_floor([mt._unscope(k, path)])
+                               for k in owners):
+                        continue
                     # the partner's live value, so S/L's lift is already in it
-                    mt = self.mtable
-                    h = mt._owner(path) or 0
-                    start = axial_lift_start(mt._unscope(h, path), mt.tables[h])
+                    start = axial_lift_start(mt._unscope(h, path), mt.tables[h],
+                                             min(scale_of(k) for k in owners))
                     seeded.update(dict.fromkeys(
                         mt.seed_floored([path], start), start))
                 refined_before.update(self.mtable.free_paths)

@@ -164,7 +164,8 @@ class Stage:
     #: start every row this stage frees that sits exactly on a lower bound of
     #: 0 or above at this value, before solving
     #: (``ParameterTable.seed_floored``; recorded in ``StageResult.seeded``).
-    #: 0 = no seed.  A row that can go negative is never seeded.  The
+    #: 0 = no seed.  A row that can go negative is never seeded, and an axial
+    #: ratio takes the lift's start instead (``forward.axial_lift_start``).  The
     #: roughness stage is the one shipped stage that seeds, at 0.3.  Suortti
     #: roughness is the identity at b = 0, so the seed says where its solve
     #: starts, near the band where the data see it.  The extinction and
@@ -1786,7 +1787,8 @@ def plan_from_flags(paths: Iterable[str],
     started from, so the answer is solved once more on windows cut at the
     widths it found, as the presets' own last stage does where the model has
     nothing for it to free.  It also starts an axial ratio S/L that stands at
-    zero from ``AXIAL_SL_START``.  A stage that frees S/L before the sample's
+    zero off it again, where the lift would (its ``seed`` asks for a start, and
+    :func:`~rietx.model.forward.axial_lift_start` gives the number).  A stage that frees S/L before the sample's
     widths can drive it to zero, where its column vanishes and no later stage
     moves it (:func:`~rietx.model.forward.apertures_to_lift`).  Half of the
     fluorapatite standard's points ended there, the cell 2.5 esd off.  Where the

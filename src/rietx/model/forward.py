@@ -491,8 +491,9 @@ def window_fwhm_mult_interp(eta: np.ndarray, tol: float | None = None) -> np.nda
 #: change to this floor cannot move a start (WP-1955, the review of #1372).
 AXIAL_SIZING_FLOOR = 0.02
 
-#: Where a stage starts S/L, and H/L, when it frees one sitting on zero
-#: (:func:`axial_lift_start`, WP-1955).  Two numbers and not one, because the
+#: Where a stage starts S/L, and H/L, when it frees one sitting on zero, at
+#: most (:func:`axial_lift_start`, WP-1955; :func:`axial_start_scale` lowers
+#: both, WP-2012).  Two numbers and not one, because the
 #: pattern is symmetric in the pair: at S/L = H/L the two columns are
 #: identical and a step keeps them equal, so a fit started on that line can
 #: stop on it, 0.005 to 0.017 from the truth, with an esd that excludes the
@@ -501,6 +502,11 @@ AXIAL_SIZING_FLOOR = 0.02
 #: ``max(value, AXIAL_SIZING_FLOOR)``.
 AXIAL_SL_START = 0.02
 AXIAL_HL_START = 0.01
+
+#: The longest tail a lifted pair may start with, in FWHM of the peaks that
+#: show it (:func:`axial_start_scale`, WP-2012).  Past it the two numbers above
+#: shrink together.  One FWHM is a tail as long as its peak is wide.
+AXIAL_START_TAIL_FWHM = 1.0
 
 #: Step of the forward second-order difference that gives a node's derivative
 #: with respect to an aperture (:func:`_aperture_node_derivs`).
@@ -550,19 +556,51 @@ def axial_partner(path: str) -> str:
     return f"{scope}.{hl_name if name == sl_name else sl_name}"
 
 
-def axial_lift_start(path: str, table) -> float:
-    """Where ``path`` (one of :func:`apertures_to_lift`'s answer) starts:
-    S/L at :data:`AXIAL_SL_START`, H/L at :data:`AXIAL_HL_START`, but never at
-    the value its partner ratio has when it is written (WP-1955).  ``table`` is
-    the pattern's ``ParameterTable`` and ``path`` its own name there.
+def axial_start_scale(model: CompiledModel, values: dict[str, float]) -> float:
+    """What a stage multiplies :data:`AXIAL_SL_START` and :data:`AXIAL_HL_START`
+    by, so the pair's tail starts no longer than :data:`AXIAL_START_TAIL_FWHM`
+    (WP-2012).
 
-    **A tied pair starts at the smaller number.**  The profile's reach below
-    2θ goes as (S/L + H/L)² (Finger, Cox & Jephcoat 1994), so both at
-    0.02 start a fit at four times the reach of S/L alone.  On a 0.1665 Å
-    capillary scan from 1° 2θ that start left ``lab_bragg_brentano`` at Rwp
-    0.241, where the stage before had reached 0.073, and 80 wt % of one
-    phase for 71.  From 0.01 it returns to zero and 0.072.  Seven
-    other patterns give the same answer from both (WP-2012).
+    The FCJ profile reaches a = S/L + H/L below a peak by about
+    (a²/2)·cot 2θ radians (Finger, Cox & Jephcoat, 1994, J. Appl. Cryst. 27,
+    892, from cos 2φ = cos 2θ·√(1 + a²)).  At the two starts' a of 0.03, that
+    is 0.8 FWHM at a laboratory LaB6's first line and over 20 at 2° 2θ on a
+    0.17 Å scan.  In FWHM the tail is a²·g, g = |cot 2θ|/(2Γ).
+
+    Many peaks show it and one a serves them all, so g is averaged, each
+    reflection weighted by what the data see of its response to a²: (z·g)²,
+    with z its contribution ‖y/σ‖ (:meth:`CompiledModel.reflection_support`).
+    A strong low-angle line then sets the start, and a line too weak to see
+    does not.  The two starts' sum is what is sized, so a tied pair, both at
+    the smaller, starts on 0.44 of that tail.  ``model`` is a compile of the pattern and ``values`` the state
+    the stage found.  Capped at 1, and 1 where nothing is seen.
+    """
+    weight = moment = 0.0
+    for ip in range(len(model.phases)):
+        support = model.reflection_support(ip, values)
+        for z, (pos, w1, w2, _) in zip(support, model.phase_peaks(ip, values),
+                                       strict=True):
+            fwhm = np.radians(np.asarray(model.peak_gamma_eta(w1, w2)[0]))
+            seen = (z > 0.0) & np.isfinite(pos) & (fwhm > 0.0)
+            g = 0.5 * np.abs(1.0 / np.tan(np.radians(pos[seen]))) / fwhm[seen]
+            w = (z[seen] * g) ** 2
+            weight += float(w.sum())
+            moment += float((w * g).sum())
+    if not moment > 0.0:
+        return 1.0
+    reach = np.sqrt(AXIAL_START_TAIL_FWHM * weight / moment)
+    return min(1.0, float(reach) / (AXIAL_SL_START + AXIAL_HL_START))
+
+
+def axial_lift_start(path: str, table, scale: float = 1.0) -> float:
+    """Where ``path`` (one of :func:`apertures_to_lift`'s answer) starts:
+    S/L at :data:`AXIAL_SL_START`, H/L at :data:`AXIAL_HL_START`, each times
+    ``scale`` (:func:`axial_start_scale` of the pattern), but never at the
+    value its partner ratio has when it is written (WP-1955).  ``table`` is the
+    pattern's ``ParameterTable`` and ``path`` its own name there.
+
+    **A tied pair starts at the smaller number**, since the profile's reach
+    below 2θ goes as (S/L + H/L)² and one number is written to both (WP-2012).
 
     Equal values put the pair on the S/L = H/L line, where the two columns are
     identical and a step keeps them so, and a fit there can end ``converged``
@@ -571,12 +609,13 @@ def axial_lift_start(path: str, table) -> float:
     number instead.  Callers write S/L first and read the partner's *live*
     value, so a partner that was lifted counts at its start and one that
     could not be (a start the caller chose, above its floor) at its own.  Both
-    lifted: S/L 0.02, H/L 0.01.  By the symmetry of the pair either order is a
-    valid answer, so two patterns of one instrument may land on opposite
-    orders in a joint fit.
+    lifted: S/L 0.02, H/L 0.01, times ``scale``.  By the symmetry of the pair
+    either order is a valid answer, so two patterns of one instrument may land
+    on opposite orders in a joint fit.
     """
     own, other = ((AXIAL_SL_START, AXIAL_HL_START) if path.endswith("axial_sl")
                   else (AXIAL_HL_START, AXIAL_SL_START))
+    own, other = own * scale, other * scale
     partner = next((e for e in table.entries if e.path == axial_partner(path)), None)
     if partner is None:
         return own

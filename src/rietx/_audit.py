@@ -5961,7 +5961,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.results.StageResult.seeded", "action", tier=3, ambiguity=1,
         evidence=("the one shipped seed of a stage's own is _ROUGHNESS_STAGE's 0.3, recorded per "
                   "model; the runner also writes a row here itself, an FCJ axial ratio a stage "
-                  "newly frees on zero, started at AXIAL_SL_START / AXIAL_HL_START (WP-1955, "
+                  "newly frees on zero, started at AXIAL_SL_START / AXIAL_HL_START at most (WP-1955, "
                   "whose rows carry that evidence). Suortti's "
                   "b: start-invariant from 0.3 and 0 on five lab patterns from three families "
                   "(NIST LaB6, GSAS-II FAP, CPD corundum, fluorite, zincite), every Biso, scale "
@@ -5981,7 +5981,9 @@ ROWS: tuple[Row, ...] = (
                  "a lower chi2 the model flags as invalid (the sixth round's Q3, ruled (c) "
                  "2026-10-21: one number in the code, the two models recorded apart); since "
                  "WP-2412 the two starts agree and nothing measured favours another value; at c = 0 "
-                 "tau has no effect, so a start off zero lets the data weigh both."),
+                 "tau has no effect, so a start off zero lets the data weigh both. The approval "
+                 "below does not cover the axial lift's size being read from the scan "
+                 "(WP-2012, AXIAL_START_TAIL_FWHM), which waits for a dated one."),
         approved="2026-10-21"),
     Row("rietx.schemas.results.StageResult.tied", "action", tier=2, ambiguity=1,
         evidence=("GSAS-II has one SH/L parameter and its pypowder.for:146 passes SH/L/2 as both "
@@ -9767,13 +9769,15 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): no value changes a bit, so ordinary "
-                  "fits did not test this number; since then it is also where a tied pair "
-                  "starts (WP-2012), which both lab presets reach where no slit height is "
+                  "fits did not test this number; since then it is also the most a tied pair "
+                  "starts at (WP-2012), which both lab presets reach where no slit height is "
                   "declared: lab_bragg_brentano from 0.02, 0.01, 0.005, 0.002 and 0.001 gives "
                   "one answer, S/L within 2e-6, on LaB6 and Nd2Ru2O7 at 0.413 A, NAC, SRM "
                   "660c, a 0.1665 A LaB6, fluorite and PbSO4, and on the 0.1665 A DRX_33 "
                   "cathode Rwp 0.241 from 0.02 against 0.072 from the other four "
-                  "(tests/test_axial_tie.py pins the 0.01 arm; 2026-12-26, development data)"),
+                  "(2026-12-26, development data); the 0.241 was the node cap of 64 "
+                  "(MAX_NODES' row), and with it lifted 0.02 "
+                  "returns too (tests/test_axial_tie.py)"),
         grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START.  On real "
                  "data its number is reached as a tied pair's start, and as S/L's start beside "
                  "a declared H/L of 0.02 (FAP, invariant to the start under WP-1955 task 6); no "
@@ -9781,6 +9785,32 @@ ROWS: tuple[Row, ...] = (
                  "mirrors FAP's measured arm.  A tied pair has real data on eight patterns; two "
                  "free columns lifted together have synthetic evidence only."),
         approved="2026-12-26", approved_by="checked"),
+    Row("rietx.model.forward.AXIAL_START_TAIL_FWHM", "constant", tier=3, value=1.0,
+        evidence=("the tail, in FWHM, that the two axial starts' sum may draw before both are "
+                  "scaled down (forward.axial_start_scale, WP-2012), so AXIAL_SL_START and "
+                  "AXIAL_HL_START are the most a start can be. A mean over the peaks weighted by "
+                  "what the data see, so a weak lower line may exceed it, and a tied pair, both at "
+                  "the smaller number, draws 0.44 of it. Simulated X-ray scans at 0.16, "
+                  "0.41, 0.71 and 1.54 A and neutron scans at 1.54 and 2.4 A, true S/L = H/L 0 to "
+                  "0.04: every share from 0.01 to 10 gave the same answer on all 46, no "
+                  "stage ending above its start; 30 gave one wrong answer. Of 24 public patterns "
+                  "(named in WP-2012's entry of 2026-12-26) "
+                  "8 start under 0.01 and 16 where they did, every lab one that ran among them; "
+                  "0.1, 1, 10 and the old fixed "
+                  "0.01 end within 0.02 esd of each other, in 1465, 1446, 1567 and 1652 "
+                  "iterations over 19 Rietveld and Pawley fits, so no final answer from the old "
+                  "start was wrong there. From it a 0.1665 A LaB6 calibration's axial stage "
+                  "ended at 60 times the chi2 it began at, which the last stage recovered, and "
+                  "in Le Bail at 700 times, the last stage then 2.2 esd away on Y at the same "
+                  "Rwp; from 0.1 to 10 none does (development data)"),
+        grounds=("A starting value inside a flat range, three decades on the simulations and "
+                 "two on the real patterns, so any number near it gives the same answer; 1 reads "
+                 "as a tail as long as its peak is wide, and leaves the laboratory starts where "
+                 "they were measured. The weight is each line's share of the pair's Fisher "
+                 "information, so a line too weak to see does not set the start; a joint fit's "
+                 "shared ratio takes its narrowest pattern's. None of the four programs read "
+                 "(GSAS-II, FullProf, TOPAS, RIETAN-FP) sizes this start (docs/practice.md). "
+                 "Not approved yet: it waits for the maintainer.")),
     Row("rietx.model.forward.AXIAL_NODE_STEP", "constant", tier=3, value=3e-06,
         evidence=("the step of the second-order forward difference giving a node's derivative "
                   "with respect to an aperture, from a scan against jax's exact column (WP-1955): "
