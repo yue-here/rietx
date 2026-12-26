@@ -9,6 +9,8 @@ and the pinned thresholds, and docs/DESIGN.md for the design rationale.
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
+
 import numpy as np
 
 from ..model.forward import _holding_planes
@@ -696,8 +698,9 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         return report
 
     report.layer1_available = True
-    report.trends = analyse_trends(attributions, model.wavelength,
-                                   model.geometry_kind)
+    report.trends = analyse_trends(
+        attributions, model.wavelength, model.geometry_kind,
+        scale_free=any(fnmatchcase(p, "phases.*.scale") for p in free_paths or ()))
     # The size/strain separability caveat, carried **beside the number**
     # (WP-1131): over a narrow 2θ range 1/cosθ and tanθ are collinear, and a
     # domain size quoted without saying so is the confident wrong singleton

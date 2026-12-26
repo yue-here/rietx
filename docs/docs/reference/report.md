@@ -309,11 +309,18 @@ The templates are correlated by construction, and a joint fit of collinear templ
 Measured, a 0.02° zero-point shift came back as a 1.8° `constant` cancelled by a −1.8° `cos_theta`.
 So the templates are compared rather than combined, and the ambiguity is reported as how close the runner-up came.
 
+`sin2_over_lambda2` is the exception where the fit refined a phase scale.
+That scale has already taken the mean of the intensity errors, so a wrong Biso leaves errors that change sign partway through the pattern, and no line through the origin follows them.
+The template is then fitted beside a constant, from four regions or more.
+Half its coefficient is about how far the model's Biso is too high, in Å².
+Absorption, surface roughness, extinction, a beam wider than the sample at low angle and a wrong polarisation fraction give the same trend.
+So `refine_biso` names them, and its confidence is at most 0.3.
+
 | Field | Is | Reads as |
 |---|---|---|
 | `TrendAnalysis.observable` | `"position"`, `"width"` or `"intensity"` | which kind of coefficient was regressed |
 | `TrendAnalysis.n_regions_used` | regions that passed their gates and carried a coefficient of this kind | below three, no template is fitted |
-| `TrendAnalysis.templates` | one `TrendTemplate` per candidate shape | rivals, each fitted alone |
+| `TrendAnalysis.templates` | one `TrendTemplate` per candidate shape | rivals, each fitted alone, but for the exception above |
 | `TrendAnalysis.max_template_collinearity` | the largest \|correlation\| between two templates over the angles sampled | near 1 means this range cannot separate them |
 | `TrendAnalysis.separability_ratio` | the runner-up's unexplained sum of squares over the best template's | 1.0 is a tie, and a large value is a clean win |
 | `TrendAnalysis.separable` | whether that ratio exceeds {{ SEPARABILITY_MIN_SS_RATIO }} | the field to branch on, once `templates` is non-empty |
@@ -324,7 +331,7 @@ So the templates are compared rather than combined, and the ambiguity is reporte
 | `TrendTemplate.name` | the template | the cause in the table above |
 | `TrendTemplate.coefficient` | the fitted amplitude | in the observable's units |
 | `TrendTemplate.stderr` | its standard error | |
-| `TrendTemplate.r2` | how much of the observed trend this one cause accounts for | measured against the uncentred total, because the fit goes through the origin; compare templates with each other, not with a fixed bar |
+| `TrendTemplate.r2` | how much of the observed trend this one cause accounts for | measured against the uncentred total, because the fit goes through the origin; compare templates with each other, not with a fixed bar; for `sin2_over_lambda2` beside a constant it is the share the slope adds |
 
 With fewer than three regions `templates` is empty.
 `separable` and `separability_ratio` then keep their defaults, `True` and 0.0, which are not a verdict.

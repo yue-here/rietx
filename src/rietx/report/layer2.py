@@ -979,6 +979,8 @@ def suggest_actions(attributions: list[RegionAttribution],
 
         def _conf(name: str) -> float:
             c = quality * importance
+            if "sin2_over_lambda2" in (name, best):
+                c = min(c, 0.3)    # the inseparable reading's cap, as above
             return round(float(c if name == best else 0.5 * c), 3)
 
         fixed = {f"refine_{name}" for name in fixed_by_mode}
@@ -987,9 +989,14 @@ def suggest_actions(attributions: list[RegionAttribution],
             actions.append(SuggestedAction(
                 kind="refine_biso", confidence=_conf("sin2_over_lambda2"),
                 rationale=(f"relative intensity error trends with sin²θ/λ² "
-                           f"({adp[0]:+.3g} ± {adp[1]:.2g} Å⁻²·rel, "
-                           f"{intensity.misfit_share:.0%} of χ²) — the atomic "
-                           "displacement-parameter signature"),
+                           f"({adp[0]:+.3g} ± {adp[1]:.2g} Å², "
+                           f"{intensity.misfit_share:.0%} of χ²), as it would "
+                           f"with Biso about {abs(adp[0]) / 2:.2g} Å² too "
+                           f"{'high' if adp[0] > 0 else 'low'}. Absorption, "
+                           "surface roughness, extinction, a beam wider than the "
+                           "sample at low angle and a wrong polarisation K give "
+                           "the same trend, and the pattern cannot tell them "
+                           "apart. Rule out those you can from the experiment"),
                 parameter_paths=["phases.*.atoms.*.biso"],
                 alternatives=[k for k in ("increase_background_flexibility",
                                           "refine_scale") if k not in fixed]))
