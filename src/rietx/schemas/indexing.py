@@ -1842,6 +1842,15 @@ class SearchSpecSpec(Base):
         check_search_words(centrings=v)
         return v
 
+    @field_validator("budget_seconds", "total_budget_seconds", mode="before")
+    @classmethod
+    def _a_time_above_zero(cls, v, info):
+        from ..indexing.engines import check_time_budget
+
+        if isinstance(v, (int, float)):       # pydantic answers for the rest
+            check_time_budget(info.field_name, v)
+        return v
+
     @field_validator("shift_template")
     @classmethod
     def _known_template(cls, v):

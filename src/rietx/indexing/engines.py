@@ -87,6 +87,20 @@ ASKABLE_CENTRINGS: dict[str, tuple[str, ...]] = {
     "monoclinic": (*CENTRINGS["monoclinic"], "A", "I")}
 
 
+def check_time_budget(name: str, seconds: float) -> None:
+    """Refuse a time budget that is not a time above 0, before any search.
+
+    0 used to run a search with no limit, which is not what a caller who types
+    it can be sure of (#1059, 2026-12-26).  :class:`SearchSpec` and
+    ``SearchSpecSpec`` both ask here.
+    """
+    if not seconds > 0.0:
+        raise ValueError(f"{name}={seconds} is not a time in seconds: give one "
+                         "above 0. For a run with no whole-run limit pass "
+                         "preset='full', which leaves budget_seconds as the "
+                         "limit of each engine on each system")
+
+
 def check_search_words(*, systems: Iterable[str] | None = None,
                        centrings: Mapping[str, Iterable[str]] | None = None,
                        shift_template: str | None = None) -> None:
@@ -476,9 +490,8 @@ class SearchSpec:
             raise ValueError(f"n_unindexed={n} is negative")
         for name in ("budget_seconds", "total_budget_seconds"):
             v = getattr(self, name)
-            if v is not None and not v >= 0.0:      # Budget reads 0 as no limit
-                raise ValueError(f"{name}={v} is not a time in seconds: give one "
-                                 "above 0")
+            if v is not None:
+                check_time_budget(name, v)
         check_search_words(systems=self.systems, centrings=self.centrings,
                            shift_template=self.shift_template)
 

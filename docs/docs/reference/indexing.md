@@ -172,7 +172,7 @@ assert spec.max_volume == 600.0
 The model refuses, as `SearchSpec` does, rather than narrowing in silence.
 It raises a `ValidationError` naming the live vocabulary for an unknown crystal system, centring, shift template, preset or space-group symbol, and for a centring its system does not take.
 An empty centring list is refused: leave the key out to keep the default set, and drop a system through `systems`.
-A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative budget, d-spacing or volume floor, and `n_search_lines` below 2.
+A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative time budget (`preset="full"` asks for a run with no whole-run ceiling), d-spacing or volume floor, and `n_search_lines` below 2.
 
 `SearchSpecSpec.shift_allowance_deg` takes the shift's amplitude, `ShiftScreen.allowance_deg`, never the scatter `ShiftScreen.sigma_sys_deg`.
 An assumed window caps every candidate ([The systematic shift, and the window it opens](peaks.md#the-systematic-shift-and-the-window-it-opens)).
