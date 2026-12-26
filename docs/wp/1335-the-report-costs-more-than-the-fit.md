@@ -254,9 +254,10 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
 - [x] The strain extraction's growth with the reflection count (WP-2347, #2104).
       **Done 2026-12-24 by WP-2004** (PR #2601), which replaced the extraction. PR #2591, this WP's
       own cure for the old one, is superseded and not merged. The 2026-12-24 entry compares them.
-- [ ] The strain screen is still most of a large cell's report: 36 of 42 s at 1 175 reflections, 26 s
+- [x] The strain screen is still most of a large cell's report: 36 of 42 s at 1 175 reflections, 26 s
       of it the fit with a width per reflection. Look for a cheaper step in that fit. Ordered by
       2θ, its normal matrix is zero between peaks that share no point, so measure its bandwidth first.
+      **Done 2026-12-26** (that entry): solved sparse where at most a quarter of it is nonzero.
 - [ ] The misfit twin's windows (Inherited, WP-2347).
 - [ ] A cheaper product for the Le Bail gap's Hessian, chosen on density (Inherited, WP-2004).
 - [ ] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
@@ -287,6 +288,35 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-26 — the strain screen solves its matrix sparse where it is mostly zeros (ghostshift runner)
+
+The screen takes about half the time it did on a pattern whose peaks do not all overlap. Its largest
+fit has a height and a width per reflection, and two peaks that share no point have a zero between
+them. `report/strain._as_solved` hands that matrix to the step solve as sparse, which the solve already
+takes for a Pawley fit (WP-2315), and each step starts from the bounds the last one ended on.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, processor seconds of the screen alone, one
+run each; other work ran on the machine). The Lorentzian width is `instrument.profile.x` on a
+4 000-point Cu Kα pattern.
+
+| reflections | width | share nonzero | dense | sparse |
+|---|---|---|---|---|
+| 834 | 0.03 | not read | 13.0 | 8.4 |
+| 834 | 0.1 | 0.13-0.24 | 12.5 | 6.5 |
+| 834 | 0.4 | 0.35-0.54 | 17.8 | 18.0 |
+| 834 | 1.5 | 0.76-0.98 | 41 | 65 |
+| 1 653 | 0.03 | not read | 60 | 23 |
+| 1 653 | 0.1 | not read | 47 | 27 |
+
+So the switch is at a quarter nonzero (`_SPARSE_FILL`), and a pattern of very broad peaks keeps the
+dense solve. Both solves stop at the same tolerance. The screen's r², ΔBIC and condition number
+agree to 1e-9 on these patterns.
+
+*Left.* What remains at 1 653 reflections is spread over real iterations: 667 sparse factorisations,
+the solve over the strain cone and the summing of the matrix. No part of it repeats another.
+The other half of a large report is the Le Bail gap and the misfit twin, whose tasks stay open.
+WP-2347's entry of the same day has the sweep that measured this.
 
 ### 2026-12-24 (second) — a large product stalled on every BLAS thread (ghostshift runner)
 

@@ -1004,7 +1004,7 @@ class RefinementTree:
         target = self.resolve(node_id)
         return [self.nodes[n] for n in self.order if target in self.nodes[n].parents]
 
-    def children_by_node(self) -> dict[str, list[HistoryNode]]:
+    def _children_by_node(self) -> dict[str, list[HistoryNode]]:
         """:meth:`children` of every node that has any, from one walk of the
         tree.  A drawing of the whole tree reads this, since asking node by node
         walks it once per node."""
@@ -1139,7 +1139,7 @@ class RefinementTree:
         40 levels deep and made the text wider than the screen (WP-1545).
         """
         head = self.head
-        children = self.children_by_node()
+        children = self._children_by_node()
         lines = [f"{self.header.tree_id}  {len(self.order)} nodes"
                  f"  data={self.header.data_source or self.header.data_fingerprint[:8]}"]
 

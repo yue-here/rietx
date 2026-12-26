@@ -224,16 +224,16 @@ common paths.*
 
 | # | where | cost → achievable | owner |
 |---|---|---|---|
-| B1 | `forward.py:3813 texture_intensity_grad`, called per column | bypasses the `_memo` f2 slot and rebuilds the whole harmonic matrix K per column: n_tex·(SF + N·n_tex) → SF + N·n_tex | — |
+| B1 | `forward.py:3813 texture_intensity_grad`, called per column | bypasses the `_memo` f2 slot and rebuilds the whole harmonic matrix K per column: n_tex·(SF + N·n_tex) → SF + N·n_tex | done 2026-12-26 |
 | B2 | `joint.py:652 _joint_answer_significance` | rederives the same column set per (pattern, phase): O(H²·p) per stage → memoise per phase. `:616 _joint_scale_esds` builds dense n×n corr and covariance for diagonal blocks (R) | — |
-| B3 | `model/geometry.py:551 _sigmas` | `einsum("ra,ab,rb->r")` with `optimize=False` is a naive C loop, ×3-4 per kind: O(n_atoms³) → `((g@cov)*g).sum(1)` or each row's ≤18 nonzeros. Not bit-identical (summation order) | — |
-| B4 | `geometry.py:268 _neighbours` / `:181 _shell` | n_asym² pairs × m ops × 125 shifts (27 suffice after centring) → expand the images once, then a cKDTree or cell list | — |
+| B3 | `model/geometry.py:551 _sigmas` | `einsum("ra,ab,rb->r")` with `optimize=False` is a naive C loop, ×3-4 per kind: O(n_atoms³) → `((g@cov)*g).sum(1)` or each row's ≤18 nonzeros. Not bit-identical (summation order) | done 2026-12-26 |
+| B4 | `geometry.py:268 _neighbours` / `:181 _shell` | n_asym² pairs × m ops × 125 shifts (27 suffice after centring) → expand the images once, then a cKDTree or cell list | done 2026-12-26 |
 | B5 | `gui/structure3d.py:1274 _bonds`, `:1526 _polyhedra` | dense n×n×27 translations; `owner.index` in a loop → periodic cKDTree | — |
 | B6 | `crystallography/magnetic/supercell.py:951 _partition_into_child_orbits` (also ~1038, 1069, 1133, 1725) | O(N²) Python → a dict keyed by the rounded wrapped position | a line in WP-1327's Inherited (2026-12-08) |
 | B7 | `crystallography/twins.py:952 applied_twin_merges`; `cif.py:598 _sites_listed_twice` | uncached `site_orbit` per (merge, atom); gemmi per op per same-species pair → one cached orbit per atom through `structure_from_cif`, and a vectorised image compare | — |
 | B8 | `magnetic/isotropy.py` ~2335 `_standard_child`; `representation/distortion.py` ~569, 586, 1751, 2025 | O(\|ops\|·N²), O(\|G\|·N³) worst case; a dense 3N×3N action per operation (R) → hashed permutations, and each action as (perm, 3×3 block) | — |
 | B9 | `forward_tof.py` (~486 `analytic_jacobian = False`, ~1106) | whole-model FD per column with no memo in `phase_peaks`: p·(SF + all windows) → the CW arm's `_memo` first (R) | a line in WP-2328's Inherited (2026-12-08) |
-| B10 | `history/tree.py:475 children()`, called per node by `:580 summary`, `__str__` and `gui/session.py:4353 tree_payload` | O(N²) in nodes, on every `/api/history` request → one parent→children dict per call; an ETag on the route | — |
+| B10 | `history/tree.py:475 children()`, called per node by `:580 summary`, `__str__` and `gui/session.py:4353 tree_payload` | O(N²) in nodes, on every `/api/history` request → one parent→children dict per call; an ETag on the route | done 2026-12-26 |
 | B11 | `schemas/sequential.py:1146 SeriesResult.trajectory` | `next(...)` scan per entry: O(N·p) per path, O(N·p²) through `_series_steps`, `_direction_gaps`, `moved_paths`, `to_table` and `gui/series.py` ~496 → a per-entry `{path: row}` index | — |
 | B12 | `forward.py` ~1097, the Le Bail Newton partition | dense Hessian: O(n_refl²) memory and O(n_refl³) time → banded Cholesky | already WP-2316 |
 | B13 | `optimize/least_squares.py` ~2835, the dense Pawley Jacobian | about 1 GB at 61 000 × 2 230 | already WP-2315 / WP-2317 |
@@ -374,6 +374,64 @@ single `set_vary` call (same free set).
   part).
 
 ## Handover log
+
+### 2026-12-26 — seven costs that grew faster than their problem, found by a sweep of sizes (ghostshift runner)
+
+A sweep of one size at a time, on synthetic patterns, found seven places that did more work than
+their problem asks. Each is repaired and has a test that counts calls (`tests/test_cost_growth.py`).
+This file stays the inventory: B1, B3, B4 and B10 are done here, and B11 no longer costs anything
+that shows (150 patterns, every trajectory, under 0.02 s).
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, one BLAS thread, processor seconds, the
+better of two runs; three runs above 8 s are single. Other work ran on the machine).
+
+| what | size | before | after |
+|---|---|---|---|
+| report of one phase | 412 / 834 / 1 653 reflections | 2.5 / 11 / 51 | 2.4 / 7.8 / 34 |
+| geometry table with esds | 100 atoms, P-1, all free | 3.1 | 2.0 |
+| the fit of that structure, three steps | 100 atoms | 6.1 | 4.1 |
+| `evaluate` | 10 phases, 7 878 reflections | 2.9 | 1.5 |
+| peak search | 178 / 100 peaks | 4.3 / 6.3 | 3.5 / 4.3 |
+| history sent to the GUI | 2 000 steps | 0.36 | 0.02 |
+| `print(ref.history)` | 2 000 steps | 0.25 | under 0.02 |
+| one Jacobian of 44 texture coefficients | 1 653 reflections, 30 atoms | 0.27 | 0.02 |
+
+*What each did, and what moved.*
+
+- *Bond search* (B4, `model/geometry._neighbours`). It placed every atom's images again for each
+  atom it searched around. They are placed once. The rows and their order are the same bits.
+- *Variances* (B3, `lapack.quadratic_forms`). numpy runs a product of three operands as one plain
+  loop. The geometry esds, the background band and the joint fit's esds now make two BLAS products.
+  Over 26 953 numbers from five space groups and a fit, only esds moved, by at most 1.9e-15 of
+  themselves. The bound is in the docstring and the test holds it.
+- *Peak fit* (`indexing/peakfit._GroupModel._shapes`). The Jacobian drew again the profiles the
+  residual at the same point had drawn. Same bits (2 884 numbers).
+- *Observed intensities* (`forward.structure_intensity_partition`). One Python call per reflection
+  and line became the planes the fit drew. It agrees to 1e-15.
+- *Strain screen* (`report/strain._as_solved`). WP-1335 has the entry.
+- *Texture columns* (B1). Each coefficient's column rebuilt the whole harmonic matrix and |F|². Both
+  go through the model's memo. Same bits.
+- *History* (B10). `children()` walks the tree, and two readers called it once a step.
+
+*Macs.* The bit-pinned goldens run only there. The regrouped sums could move the last digits of a
+geometry esd, a background band, a joint esd, an observed intensity (so R_Bragg and R_F) and a
+strain-screen number. No golden path in `tests/test_backend_shim.py` was run here.
+The peak fit, the texture columns, the bond search and the history cannot move.
+
+*Grows badly and left.*
+
+- A Pawley fit with overlapped peaks took 1.0 s at 412 reflections, 10 s at 834 and more than 140 s
+  at 1 653. The time is the bounded step solve restarting as intensities reach zero. That is
+  WP-2315's solver, and a cure is a change of method.
+- The Le Bail gap in the report takes 86 s for 10 phases with 7 878 reflections, on 4 000 points. It
+  needs 507 cycles, and each factors a dense matrix. WP-1335 has the open task.
+- `fit_peaks` still takes 9 to 13 s for 40 peaks: scipy's TRF runs over 300 iterations at its 1e-12
+  stop. A looser stop is a tolerance change.
+- A joint fit holds its Jacobian dense up to 256 MiB, by WP-2355's own switch. At 30 patterns that
+  is 104 MB, held three times at the answer.
+- Everything else grew no faster than its size: compile, residual, Jacobian and opening a project
+  (1 000 steps, 1.8 s), up to 60 000 points, 151 free parameters, 8 emission lines and a series of
+  150 patterns.
 
 ### 2026-12-13 — post-close record (bookkeeping PR #2217)
 

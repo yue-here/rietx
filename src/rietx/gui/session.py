@@ -6884,7 +6884,7 @@ def tree_payload(tree) -> dict:
     # before the steps are read: a run commits meanwhile, and the head sent
     # must be one of the steps sent
     head = tree.head
-    children = tree.children_by_node()
+    children = tree._children_by_node()
     nodes = []
     for node_id in tree.order:
         node = tree.nodes[node_id]
