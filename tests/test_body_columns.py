@@ -576,6 +576,45 @@ def test_a_distance_off_a_polar_axis_is_never_still_however_small_the_tilt(n):
     assert stills == [{r}] + [set()] * (len(tilts) - 1)
 
 
+@pytest.mark.parametrize("dummies", [1, 2, 3])
+@pytest.mark.parametrize(("sg", "cell", "axes"), [
+    ("P 1 21 1", (61.0, 93.0, 47.0, 90.0, 131.0, 90.0), [(0, 1, 0)]),
+    ("P 1 c 1", (61.0, 93.0, 47.0, 90.0, 131.0, 90.0), [(1, 0, 0), (0, 0, 1)]),
+    ("R 3 :R", (103.0, 103.0, 103.0, 41.0, 41.0, 41.0), [(1, 1, 1)]),
+])
+def test_a_body_turned_onto_a_polar_direction_is_still_in_a_skewed_cell(sg, cell, axes,
+                                                                        dummies):
+    """The turn that lays the sliding distance on a floating direction is
+    itself rounded, as are the cell's frame and the bond's own direction behind
+    several dummies: from any orientation the column is still there, and live
+    once the body is 1e-12 rad off it."""
+    from rietx.params.derived import cartesian_frame
+    from rietx.params.vector import ParameterTable
+    from tests.test_rigid_body import INS
+
+    rng = np.random.default_rng(dummies)
+    r = f"phases.0.rigid_bodies.0.zmatrix.{dummies}.r"
+    frame = np.asarray(cartesian_frame(cell))
+    for seed in range(20):
+        q = rng.normal(size=4)
+        structure = _chain_body(4, seed, sg=sg, quaternion=q / np.linalg.norm(q),
+                                dummies=dummies, cell=cell)
+        table = ParameterTable(structure, INS)
+        table.set_vary([r], True)
+        column = table.local_jacobian(table.x0()).toarray()[:, table.free_paths.index(r)]
+        now = frame @ [column[table._paths[f"phases.0.atoms.0.{x}"]] for x in "xyz"]
+        onto = frame @ (np.array(axes).T @ rng.normal(size=len(axes)))
+        off = np.cross(onto, [0.3, 0.5, 0.8]) if len(axes) == 1 else np.array([0.0, 1.0, 0.0])
+
+        def turn(to, start=now / np.linalg.norm(now)):
+            w = np.cross(start, to / np.linalg.norm(to))
+            return w * np.arctan2(np.linalg.norm(w), start @ to / np.linalg.norm(to)
+                                  ) / np.linalg.norm(w)
+
+        tilted = onto / np.linalg.norm(onto) + 1e-12 * off / np.linalg.norm(off)
+        assert _still(structure, [TURN, r], [turn(onto), turn(tilted)]) == [{r}, set()]
+
+
 def test_a_phase_with_a_fixed_origin_asks_nothing_per_jacobian():
     """P -1 has no floating direction, so no column of it is ever a candidate."""
     from rietx.params.vector import ParameterTable

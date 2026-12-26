@@ -3669,12 +3669,12 @@ def _origin_shift_candidates(table: ParameterTable) -> list[tuple]:
     return out
 
 
-#: Rounding errors behind one slope of :func:`_still_columns`, in Å: the
-#: turn (Rodrigues 8, times the anchor 3, whose own quaternion form is 4), the
-#: fractional frame (4) and the product with it (3), the chain through C (1),
-#: the way back to Å (3), and two products for the part off the floating
-#: directions (6)
-_SLIDE_ROUNDINGS = 32
+#: How far rounding alone may take a slide's slopes off a slide, in eps of the
+#: shift in Å (:func:`_still_columns`).  Some thirty operations make a slope (the
+#: turn, the cell's frame, the way back to Å), none of them growing with a body,
+#: and their errors mostly cancel: 5.3 was the most in 6 000 bodies turned onto
+#: the floating directions of five polar groups, in cells as skewed as β = 140°.
+_SLIDE_EPS = 16.0
 
 
 def _still_columns(table: ParameterTable, theta: np.ndarray,
@@ -3708,14 +3708,12 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
     :meth:`~rietx.params.vector.ParameterTable.decode`'s, the ones the pattern
     is computed from.
 
-    The slopes are compared in Å, where the rounding of each is a few parts in
-    1e16 of the shift itself: :data:`_SLIDE_ROUNDINGS` errors of at most eps/2
-    each (Higham, 2002, *Accuracy and Stability of Numerical Algorithms*,
-    2nd ed., § 3.1).  The count does not grow with a body, because a
-    distance that carries a Z-matrix's lines along hands each of them the one
-    partial (``fragments._carried_lines``); summed down the chain, it did.  So
-    a column is taken for a slide only where its departure from one is within
-    the rounding of the column itself.  A slope that is zero for every atom is
+    The slopes are compared in Å, to :data:`_SLIDE_EPS`, a rounding floor, so a
+    column is taken for a slide only where its departure from one is within the
+    rounding of the column itself.  The floor does not grow with a body, because
+    a distance that carries a Z-matrix's lines along hands each of them the one
+    partial (``fragments._carried_lines``); summed down the chain, their spread
+    did.  A slope that is zero for every atom is
     no slide: the column is left as it was computed.
     """
     values = table.decode(theta)
@@ -3733,7 +3731,7 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
         slopes = table.local_jacobian(theta).tocsc()
     rows = {ip: [[table._paths[f"phases.{ip}.atoms.{j}.{x}"] for x in "xyz"] for j in js]
             for ip, js in seen.items()}
-    slack = 0.5 * _SLIDE_ROUNDINGS * np.finfo(np.float64).eps
+    slack = _SLIDE_EPS * np.finfo(np.float64).eps
 
     def slides(col: np.ndarray, ip: int) -> bool:
         frame = np.asarray(cartesian_frame([values[f"phases.{ip}.cell.{k}"]
