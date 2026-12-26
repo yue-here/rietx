@@ -199,6 +199,14 @@ again, over a report, a hold or smaller starts; the stage's own `ftol` as the ba
 existing `seeded` as the record, over a new stored field; Stephens blocks left out. The audit row's 2026-10-21 approval
 does not cover the take-back, so a dated one waits on the maintainer.
 
+*Gates* (`[dev]`, Windows x86-64, slow rows included, no full suite): tree-wide 2522 passed, 1 skipped; plan, seed, axial,
+strain, series, joint, Le Bail and Pawley files 1280 passed, 24 xfailed, 1 failed, then fixed; start invariance and
+the PowderLine, Stephens and series acceptance files 58 passed, 3 xfailed; calibration, window, history and lab
+acceptance files 1388 passed, 6 skipped, 31 xfailed. The failure was
+`test_the_lift_starts_off_the_partners_value_in_a_joint_fit`: its patterns have no asymmetry, so the joint fit
+now takes the lift back, and the test reads the lift where the first solve starts. `tests.reader_output` is
+unchanged against `e26e9c80c7`.
+
 ### 2026-12-26 (hunt 9) — H/L and S/L are half-heights over the radius (ghostshift runner, branch `hunt89-fixes`)
 
 The help, the calibration guide and its example gave the full slit height over the radius. The code uses the

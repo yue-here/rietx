@@ -4,6 +4,7 @@ Fast unit/property tests; the SRM 660c real-data acceptance lives in
 ``test_acceptance_srm660c.py`` (marked slow).
 """
 
+import sys
 from functools import lru_cache
 
 import numpy as np
@@ -591,12 +592,24 @@ def test_an_aperture_the_caller_freed_by_hand_is_lifted_too():
     assert res.stages[-1].seeded == {_SL: 0.02, _HL: 0.01}
 
 
-def test_the_lift_starts_off_the_partners_value_in_a_joint_fit():
+def test_the_lift_starts_off_the_partners_value_in_a_joint_fit(monkeypatch):
     """WP-1955, the review of #1372: the joint runner writes the same lift,
     one row per pattern, and records all four.  By the symmetry of the pair
     the two patterns of one instrument may end on opposite orders of the
     pair, where main had them the same.
+
+    The data have no axial asymmetry, so the solve from the lift ends above
+    where the stage stood, capped or converged, and the stage takes all four
+    back (WP-2012).  The lift is read where the first solve starts.
     """
+    joint_mod = sys.modules["rietx.joint"]
+    real, starts = joint_mod.run_multi_least_squares, []
+
+    def spy(models, mtable, **kw):
+        starts.append([{p: v[p] for p in _AXIAL} for v in mtable.decode(mtable.x0())])
+        return real(models, mtable, **kw)
+
+    monkeypatch.setattr(joint_mod, "run_multi_least_squares", spy)
     from tests import test_multi_histogram as tm
     patterns = [
         tm.synthesize(0.41390, 3.0, 24.0, scale=5e-4, zero=0.006,
@@ -607,9 +620,9 @@ def test_the_lift_starts_off_the_partners_value_in_a_joint_fit():
     plan = rx.RefinementPlan(stages=[
         rx.Stage("axial", list(_AXIAL), max_iter=3)])
     res = rx.refine_joint(patterns, structure, instruments, plan=plan)
+    assert starts == [[{_SL: 0.02, _HL: 0.01}] * 2, [{_SL: 0.0, _HL: 0.0}] * 2]
     assert res.stages[0].seeded == {
-        f"pattern.{h}.{p}": v for p, v in ((_SL, 0.02), (_HL, 0.01))
-        for h in (0, 1)}
+        f"pattern.{h}.{p}": 0.0 for p in (_SL, _HL) for h in (0, 1)}
 
 
 def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():
