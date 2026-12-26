@@ -61,6 +61,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..model import rows as row_layout
+from . import lapack
 from .statistics import (
     berar_lelann_factor,
     count_free_parameters,
@@ -151,7 +152,7 @@ def background_esd(model, table, theta: np.ndarray, jac: np.ndarray,
     gone = set(discarded.tolist()) & {k for k, m in zip(touches, moves, strict=True) if m}
     a = g * scales  # g·diag(1/d)
     kb = k[np.ix_(touches, touches)]
-    var = np.einsum("ni,ij,nj->n", a, kb, a)
+    var = lapack.quadratic_forms(a, kb)
     undetermined = np.any(g[:, dead] != 0.0, axis=1)
     if basis.shape[1]:
         # ‖Bᵀc‖² is in the units of K before χ² (``discarded_directions``),

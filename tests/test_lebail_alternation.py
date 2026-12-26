@@ -26,8 +26,7 @@ Under LM, from +0.20 % to +0.52 % pass 1 reads 13.918-13.920 % and pass 2
 13.932 %.  +0.10 % and +0.56 % converged instead before WP-2317 R7 (macOS
 arm64, ``[dev]``; since R7 every start from -0.15 % to +0.6 % is a worse-pass
 one, the converging test's docstring), so
-``WORSE_START`` is the middle of that range.  The one
-``slow`` test keeps 5.1-50° (``WIDE_LIMITS``), where its pins were measured.
+``WORSE_START`` is the middle of that range.
 
 At 5.1-50° the per-pass numbers were re-measured in WP-1930.  Its floor seed
 started ``instrument.profile.y`` off its softplus floor, where it had stayed,
@@ -51,14 +50,13 @@ import pytest
 
 import rietx as rx
 from rietx.schemas.instrument import BackgroundChebyshev
-from rietx.schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
+from rietx.schemas.plan import PlanSpec
 from rietx.schemas.structure import lebail_scaffold
 from rietx.strategy.staged import resolve_plan
 
 DATA = Path(__file__).parent / "data"
 PATTERN = DATA / "11BM_LaB6_cBN_mg2044.xye"
 LIMITS = (5.1, 25.0)
-WIDE_LIMITS = (5.1, 50.0)
 CODE = "LEBAIL_ALTERNATION_STOPPED"
 #: Rwp is quoted from a converged fit, whose stopping point moves with the
 #: platform's libm.  The spread below was measured under TRF.  Before WP-1930 the exact-cell pass 1 at 5.1-50° read
@@ -242,31 +240,20 @@ def test_the_cap_is_a_cap_and_says_it_truncated(pattern):
     assert "Pass 2 of 2 was kept" in stop.message
 
 
-@pytest.mark.slow       # the +2 % start wanders; with the closing stage declared, pass 2 comes back worse and stops it
 def test_the_state_the_loop_keeps_is_the_state_a_hand_loop_would_continue_from(pattern):
-    """Restoring the best pass must not hand the next ``fit`` a start the hand
-    loop never had.  Seeding the restored intensities does exactly that: the
-    +2 % start measured 254.09 % against the loop's 194.56 % on pass 4
-    (194.55 % under LM).  So the next fit's Rwp is the loop's next pass,
-    read off the stop message.
+    """The loop puts back the pass it kept, so the next ``fit`` is the pass the
+    loop ran after it, and its Rwp is that pass's, read off the stop message.
+    Left at the discarded pass's answer, the next fit reads 13.935 % and not 13.927 %.
 
-    The wander's numbers are not pinned, and nor is which pass it keeps.
-    Since WP-1953's held column scale they depend on the start: the kept pass
-    read 155.22 % from the exact +2 % and 177.80 % from starts 1e-14 either
-    side.  Since WP-2002 a cell that runs past 15 % is reset to its stage
-    start rather than clamped at the edge, and the cell stage here does run
-    away (``CELL_RUNAWAY``), so the wander kept pass 2 of 3 where it had
-    kept pass 3 of 4.  What is asserted is the invariant: the result is the kept
-    pass, and the next fit continues from it as the hand loop would.
-
-    Both halves declare the closing stage (WP-2036), as ``worse`` declares
-    its own setting.  Since WP-2222 turned it off by default, the default
-    loop read 888 % on pass 1, ran four passes, and its Le Bail partitions settled for
-    minutes each: 1604 s alone on an arm64 Mac and 5586-8230 s on the Linux
-    nightly.  With it the loop kept pass 1 of 2 on an arm64 Mac (103.09 %,
-    then 434.03 %), and the hand fit read 434.03 %."""
-    ref = _refinement(1.02)
-    result = _fit(ref, pattern, 8, limits=WIDE_LIMITS, closing_window_tol=CLOSING_WINDOW_TOL)
+    This ran from a +2 % start at 5.1-50° until 2026-12-26 (WP-1323).  From
+    there the widths run away until every window is the whole pattern, and the
+    cells grow by a tenth a stage, so the list went from 124 reflections to
+    past 800 and the platform's last bits decided where it stopped.  On the
+    Linux nightly it took 500-1200 s, and on three runners with AVX-512 it took
+    the machine's memory.  The invariant needs a pass that comes back worse,
+    which this start gives in two."""
+    ref = _refinement(WORSE_START)
+    result = _fit(ref, pattern, 8)
     stop = _stop(result)
     kept, ran = (int(v) for v in re.search(
         r"Pass (\d+) of (\d+) was kept", stop.message).groups())
@@ -274,10 +261,8 @@ def test_the_state_the_loop_keeps_is_the_state_a_hand_loop_would_continue_from(p
     per_pass = [float(v) / 100.0 for v in re.search(
         r"Rwp % per pass: ([\d., ]+)\)", stop.message).group(1).split(", ")]
     assert result.statistics.rwp == pytest.approx(per_pass[kept - 1], abs=1e-5)
-    nxt = ref.fit(pattern, mode="lebail", plan=_plan(1, closing_window_tol=CLOSING_WINDOW_TOL),
-                  two_theta_limits=WIDE_LIMITS, telemetry=False)
+    nxt = _fit(ref, pattern, 1)
     assert nxt.statistics.rwp == pytest.approx(per_pass[kept], abs=1e-5)
-    _plot(result, "lebail_alternation_wander_kept.png")
 
 
 @pytest.mark.xdist_group("lebail-worse")

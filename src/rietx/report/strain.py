@@ -102,6 +102,7 @@ from functools import cached_property
 from typing import NamedTuple
 
 import numpy as np
+from scipy import sparse
 
 from ..crystallography.lattice import d_spacings
 from ..crystallography.stephens import monomial_matrix, stephens_basis
@@ -431,6 +432,25 @@ class _Widths(NamedTuple):
         return self.at.chi2
 
 
+#: A width fit's normal matrix is solved sparse where no more than this share
+#: of its entries is nonzero.  Two peaks that share no point have a zero
+#: between them, so the share falls as the pattern spreads out.  The solve is
+#: the same model to the same tolerance either way (:func:`.lm._solve_step`),
+#: so this moves time and no answer beyond that tolerance.  On 834 reflections
+#: the sparse solve halved the CPU time at 0.13-0.24, drew at 0.35-0.5 and
+#: lost at 0.8-1.
+_SPARSE_FILL = 0.25
+
+
+def _as_solved(jtj: np.ndarray) -> np.ndarray | sparse.csr_matrix:
+    """``jtj`` as the step solve should read it: sparse where most of it is
+    zero and the solve is past the size it densifies at."""
+    if (len(jtj) <= lm.BVLS_MAX_COLUMNS
+            or np.count_nonzero(jtj) > _SPARSE_FILL * jtj.size):
+        return jtj
+    return sparse.csr_matrix(jtj)
+
+
 def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
            width_of, jac_of, cone: np.ndarray | None = None,
            at: _Trial | None = None, share_of: float | None = None) -> _Widths:
@@ -469,6 +489,7 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
     # a pattern the model itself drew has no noise to measure against, and
     # its χ² stops falling at rounding
     floor = 1e-12 * float(drawn.target @ drawn.target)
+    held = None         # the bounds the last step was solved onto, a sparse solve's start
     for _ in range(_MAX_STEPS):
         jtj, jtr = at.projected(jac_of(x[ng:]))
         # a peak past the end of the pattern reaches it by the last of its
@@ -479,9 +500,12 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
         if gone.any():
             jtj, jtr = jtj.copy(), jtr.copy()     # the trial's own is read again
             jtj[gone], jtj[:, gone], jtr[gone] = 0.0, 0.0, 0.0
+        jtj = _as_solved(jtj)
         while True:
             step, side, _ = lm._trial_step(jtj, jtr, damp, x, low, high, rows,
-                                           n_rows=n_points, scale=None, check=None)
+                                           n_rows=n_points, scale=None, check=None,
+                                           start=held)
+            held = side
             gain = float(2.0 * jtr @ step - step @ jtj @ step)
             if not np.isfinite(gain):   # no damping mends it: not a minimum
                 return _Widths(at, x[ng:], False)

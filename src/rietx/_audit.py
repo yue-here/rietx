@@ -10346,6 +10346,11 @@ ROWS: tuple[Row, ...] = (
                   "d^2 (>0.1 A^2) gives the same lists; the neighbour search and _coincide read it, "
                   "which lists no angle between two atoms on one position (two species split by "
                   "more than 0.001 A still list one)")),
+    Row("rietx.model.geometry._NEIGHBOUR_BLOCK", "constant", tier="invariant", value=100_000,
+        evidence=("images x lattice shifts the bond search measures in one step; it bounds the "
+                  "memory, and the rows and their order are the same at any value. "
+                  "tests/test_cost_growth.py::test_the_bond_search_reads_the_same_in_blocks "
+                  "(WP-2347)")),
     Row("rietx.model.microstructure.BOUND_QUANTILE", "constant", tier=2,
         value=1.6448536269514715,
         evidence=("the one-sided normal quantile at PARAMETER_INTERVAL_LEVEL (0.95, its own "
@@ -13128,6 +13133,14 @@ ROWS: tuple[Row, ...] = (
                   "beyond rounding; tests/test_report_cost.py::"
                   "test_the_width_fits_normal_matrix_is_the_same_in_blocks holds two block "
                   "sizes to 1e-12 (WP-2004)")),
+    Row("rietx.report.strain._SPARSE_FILL", "constant", tier="invariant", value=0.25,
+        evidence=("the share of nonzero entries up to which a width fit's normal matrix is "
+                  "solved sparse. Both solves are lm._solve_step's projected CG on one model to "
+                  "one tolerance, so it moves time and no answer beyond that tolerance; "
+                  "tests/test_cost_growth.py::"
+                  "test_a_width_fits_step_is_solved_sparse_and_is_the_same_step. On 834 "
+                  "reflections sparse halved the CPU time at 0.13-0.24 and drew at 0.35-0.5 "
+                  "(WP-1335)")),
     Row("rietx.report.strain._GAIN_TOL", "constant", tier=3, value=0.02,
         evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "

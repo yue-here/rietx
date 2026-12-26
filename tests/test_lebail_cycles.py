@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import sys
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
@@ -26,13 +27,13 @@ from rietx.model.forward import (
     LEBAIL_NEWTON_START_SHARE,
     CompiledModel,
     _newton_partition,
-    _partition_matrix,
     compile_model,
 )
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.least_squares import _cancel_check
 from rietx.params.vector import ParameterTable
 from rietx.schemas.plan import CLOSING_WINDOW_TOL, StageSpec
+from rietx.schemas.structure import lebail_scaffold
 from rietx.sequential import _collapse
 from rietx.strategy.staged import Stage, resolve_plan
 from tests.test_auto_background_seed import _neutron, _phase
@@ -317,12 +318,7 @@ def test_an_exact_overlap_keeps_the_ratio_it_started_with():
 def _poisson_objective(model, values):
     """The f the partition minimises, at the model's at-rest intensities:
     Σ_k A_k·I_k − Σ_i net_i·log y_i (``forward._newton_partition``)."""
-    terms = model._partition_terms(values)
-    sizes = [cp.hkl_intensity.size for cp in model.phases]
-    a = _partition_matrix(terms, sizes, model.tt.size)
-    area = np.concatenate([
-        sum((np.bincount(line.first, weights=line.w_line * line.mass, minlength=n)
-             for line in lines), np.zeros(n)) for n, lines in zip(sizes, terms, strict=True)])
+    a, area = model._partition_system(values, list(range(len(model.phases))))
     net = np.maximum(np.asarray(model.y_obs) - np.asarray(model.background(values)), 0.0)
     x = np.concatenate([cp.hkl_intensity for cp in model.phases])
     y = a @ x
@@ -752,3 +748,66 @@ def test_the_bench_case_partitions_in_newton_steps_not_thousands_of_cycles():
     assert all(stage.lebail_settled for stage in result.stages), runs
     assert max(runs) <= BENCH_PARTITION_CYCLES, runs
     assert sum(runs) <= BENCH_FIT_CYCLES, runs
+
+
+@pytest.mark.parametrize("scalar", [False, True])
+@pytest.mark.parametrize("family", ["issue-740", "fap"])
+def test_the_partitions_matrix_is_the_fixed_counts_terms(monkeypatch, family, scalar):
+    """A partition with a stop reads one matrix, a fixed count flat lists
+    (WP-2036).  Both are the same curves on the same windows."""
+    model, values = _family_model(family)
+    terms = model._partition_terms(values)
+    if scalar:
+        monkeypatch.setattr(model, "_partition_columns", model._partition_columns_scalar)
+    a, mine = model._partition_system(values, list(range(len(model.phases))))
+    lists = np.zeros(a.shape)
+    area, off = np.zeros(a.shape[1]), 0
+    for cp, lines in zip(model.phases, terms, strict=True):
+        for line in lines:
+            np.add.at(lists, (line.channel, off + line.owner),
+                      line.weight[line.owner] * line.omega)
+            area[off + line.first] += line.w_line * line.mass
+        off += len(cp.reflections)
+    assert (np.abs(a.toarray() - lists) <= 1e-13 * lists.max(axis=0)).all()
+    np.testing.assert_allclose(mine, area, rtol=1e-13)
+
+
+def test_a_partitions_plain_cycle_is_the_fixed_counts_step():
+    """One cycle of a partition with a stop is Le Bail's step, whichever way it
+    is summed, a reflection whose curve is under the cut included."""
+    model, values = _family_model("issue-740")
+    model.phases[0].hkl_intensity = model.phases[0].hkl_intensity.copy()
+    model.phases[0].hkl_intensity[-3:] = 1e-30
+    start = model.phases[0].hkl_intensity.copy()
+    assert model.lebail_update(values, n_cycles=1) == (1, None)
+    step = model.phases[0].hkl_intensity
+    model.phases[0].hkl_intensity = start
+    assert model.lebail_update(values, n_cycles=1, tol=1e-30) == (1, False)
+    np.testing.assert_allclose(model.phases[0].hkl_intensity, step, rtol=1e-12)
+
+
+def test_a_partition_on_broad_windows_holds_little_beside_the_model():
+    """A Lorentzian's window covers much of a pattern, so a partition's memory
+    is a number of bytes for each window point.  The flat lists held 92 bytes a
+    point here and the one matrix holds 32; on a broad lab pattern of 2 709
+    reflections that was 2.4 GB and 0.7 GB (WP-2036)."""
+    structure = lebail_scaffold("P 1 21/c 1", [9.0, 7.0, 8.0, 90.0, 103.0, 90.0])
+    ins = rx.Instrument.bragg_brentano()
+    ins.profile.x.value = 0.3
+    grid = np.arange(5.0, 90.0, 0.04)
+    data = rx.PatternData(two_theta=grid.tolist(),
+                          intensity=(200.0 + 50.0 * np.sin(grid)).tolist())
+    table = ParameterTable(structure, ins)
+    model = compile_model(structure, ins, data, mode="lebail",
+                          moving_paths=set(table.moving_paths))
+    values = table.decode(table.x0())
+    points = int(model.phases[0].batch.width.sum())
+    assert points > 1e6
+    model.evaluate(values)
+    tracemalloc.start()
+    try:
+        model.lebail_update(values, n_cycles=40, tol=1e-7)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 60 * points, peak / points

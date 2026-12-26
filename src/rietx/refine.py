@@ -963,7 +963,7 @@ def _improved_on_fresh_windows(model: CompiledModel, found: dict[str, float],
     intensity its windows dropped, not the data, and a second solve from it
     polishes that walk: on the Le Bail alternation's +2 % start, the
     re-solved profile stage widened its peaks until the closing stage's
-    partition ran for minutes (``tests/test_lebail_alternation.py``).
+    partition ran for minutes (WP-2036).
     Such a stage keeps its first answer and its window loss, and
     ``STAGE_WINDOWS_STALE`` reports it on the last stages.  A Rietveld stage
     on a sized slack starts over instead (:meth:`Refinement._run_stage`).

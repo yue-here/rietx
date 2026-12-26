@@ -1,6 +1,7 @@
 """The decompositions a fit makes, with a second LAPACK driver where the first does not converge.
 
-:func:`gram` is the one product here: the normal matrix they decompose.
+Two products are here too: :func:`gram`, the normal matrix they decompose, and
+:func:`quadratic_forms`, the variances read off its inverse.
 
 numpy's ``eigh``, ``eigvalsh``, ``svd``, ``pinv``, ``lstsq`` and ``cond`` call LAPACK's
 divide-and-conquer drivers (``syevd``, ``gesdd``, ``gelsd``), and so does
@@ -97,6 +98,20 @@ def gram(a: np.ndarray) -> np.ndarray:
             out[rows, cols] = a[rows] @ a[cols].T
             out[cols, rows] = out[rows, cols].T
     return out
+
+
+def quadratic_forms(rows: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """``rows[r] @ m @ rows[r]`` for every row r: the variance of each of many
+    linear functions under one covariance.
+
+    ``np.einsum("ra,ab,rb->r", rows, m, rows)`` is the same sum with no BLAS in
+    it, since numpy contracts three operands in one plain loop unless asked to
+    pair them.  On 3 000 rows over 306 entries (a 100-atom structure's angles) it
+    took 0.34 s against 0.02 s here.  The two add the same products in another
+    order, each within ``2n·eps·(|rows| @ |m| @ |rows|ᵀ)`` of the exact form for n
+    entries (Higham 2002, §3.5).
+    """
+    return np.einsum("ra,ra->r", rows @ m, rows)
 
 
 def eigh(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

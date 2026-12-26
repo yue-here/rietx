@@ -53,12 +53,14 @@ are listed at each vertex over that vertex's complete bonded environment.
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 import gemmi
 import numpy as np
 
 from .. import _atom_paths
 from ..crystallography.symmetry import as_group, resolve_group
+from ..optimize import lapack
 from ..params.derived import cartesian_frame
 from .restraints import (
     _COS_CLAMP,
@@ -268,28 +270,54 @@ def _code_of(symops, rot: np.ndarray, tran: np.ndarray) -> str | None:
     return None
 
 
-def _neighbours(sites, values, bases: tuple[str, ...], i: int, g: np.ndarray,
-                shifts: np.ndarray, cutoff: float) -> list[tuple]:
-    """``(j, R, t, n, d)`` for every image within ``cutoff`` of atom ``i``.
+#: Images × lattice shifts one step of :func:`_neighbours` measures at once.  A
+#: cost bound alone: the rows and their order are the same at any value.
+_NEIGHBOUR_BLOCK = 100_000
 
-    Vectorised over (orbit op × lattice shift) per neighbour site, because the
-    scalar loop is O(n²·m·shell³) and this runs at fit close.  Each image is
+
+class _Images(NamedTuple):
+    """Every image of every atom under the frozen orbit operations, by atom."""
+
+    atom: np.ndarray      # (M,) which atom each image is of
+    rot: np.ndarray       # (M, 3, 3)
+    tran: np.ndarray      # (M, 3)
+    pos: np.ndarray       # (M, 3) R·x + t
+
+
+def _images(sites, values, bases: tuple[str, ...]) -> _Images:
+    """The images one phase's bond search measures, placed once for all its atoms."""
+    pos = [np.einsum("mab,b->ma", ops_r, _xyz_np(values, bases, j)) + ops_t
+           for j, (ops_r, ops_t) in enumerate(sites.ops)]
+    if not pos:
+        return _Images(np.zeros(0, dtype=np.intp), np.zeros((0, 3, 3)),
+                       np.zeros((0, 3)), np.zeros((0, 3)))
+    return _Images(np.repeat(np.arange(len(pos)), [len(q) for q in pos]),
+                   np.concatenate([ops_r for ops_r, _ in sites.ops]),
+                   np.concatenate([ops_t for _, ops_t in sites.ops]),
+                   np.concatenate(pos))
+
+
+def _neighbours(images: _Images, x_i: np.ndarray, g: np.ndarray,
+                shifts: np.ndarray, cutoff: float) -> list[tuple]:
+    """``(j, R, t, n, d)`` for every image within ``cutoff`` of the atom at ``x_i``.
+
+    Vectorised over (image × lattice shift), because the scalar loop is
+    O(n²·m·shell³) and this runs at fit close.  Each image is
     first centred on the reference atom (``round(x_i − image)``), so ``shifts``
     only has to cover the cutoff rather than wherever the stored coordinates
     happen to sit.
     """
-    x_i = _xyz_np(values, bases, i)
     out = []
-    for j in range(sites.n_asym):
-        ops_r, ops_t = sites.ops[j]
-        x_j = _xyz_np(values, bases, j)
-        img0 = np.einsum("mab,b->ma", ops_r, x_j) + ops_t          # (m, 3)
+    step = max(1, _NEIGHBOUR_BLOCK // len(shifts))
+    for lo in range(0, len(images.pos), step):
+        img0 = images.pos[lo:lo + step]
         base = np.round(x_i - img0)                                # (m, 3)
         dx = (img0 + base)[:, None, :] + shifts[None, :, :] - x_i  # (m, s, 3)
         d2 = np.einsum("msa,ab,msb->ms", dx, g, dx)
         for m, s in np.argwhere((d2 > _COINCIDENT_D2) & (d2 <= cutoff * cutoff)):
-            out.append((j, ops_r[m], ops_t[m], base[m] + shifts[s],
-                        math.sqrt(float(d2[m, s]))))
+            at = lo + m
+            out.append((int(images.atom[at]), images.rot[at], images.tran[at],
+                        base[m] + shifts[s], math.sqrt(float(d2[m, s]))))
     out.sort(key=lambda row: row[4])
     return out
 
@@ -362,13 +390,14 @@ def _phase_items(phase, sites, values, ip: int, notes: list[str]):
     bonds, contacts, angles = [], [], []
     bonded_of: list[list] = []
     dropped = 0
+    images = _images(sites, values, bases)
     for i in range(sites.n_asym):
         bonded, near = [], []
         # sized per atom, so a light atom beside a heavy one searches the
         # contact radius's shell rather than the heavy atom's
         reach = max(CONTACT_MAX_ANG, radii[i] + longest + BOND_SLACK_ANG)
-        for j, rot, tran, shift, d in _neighbours(sites, values, bases, i, g,
-                                                  _shell(g, reach), reach):
+        for j, rot, tran, shift, d in _neighbours(
+                images, _xyz_np(values, bases, i), g, _shell(g, reach), reach):
             entry = (j, rot, tran, shift, d,
                      _symmetry_code(_symop_index(symops, rot, tran), shift))
             if (d <= radii[i] + radii[j] + BOND_SLACK_ANG
@@ -625,14 +654,14 @@ def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
     rows = restraint_partials(compiled, values, table, gross=gross_rows)
     cols = [table._paths[p] for p in _phase_paths(ip, bases)]
     g = rows[:, cols]
-    var_full = np.einsum("ra,ab,rb->r", g, cov_full, g)
-    var_diag = np.einsum("ra,ab,rb->r", g, cov_diag, g)
+    var_full = lapack.quadratic_forms(g, cov_full)
+    var_diag = lapack.quadratic_forms(g, cov_diag)
     # the quadratic form's absolute terms, with a row's partials taken gross
     # (before two images of one atom cancel): a torsion fixed by symmetry has
     # roundoff for every net partial, and a floor scaled by those is roundoff
     # too.  Every other kind's gross row is |g|, the scale this always had.
     gross = gross_rows[:, cols]
-    scale = np.einsum("ra,ab,rb->r", gross, np.abs(cov_full), gross)
+    scale = lapack.quadratic_forms(gross, np.abs(cov_full))
     floor = VARIANCE_CANCELLATION_FLOOR * scale
     touches_blind = (np.abs(g[:, blind]) > 0.0).any(axis=1) if blind.any() \
         else np.zeros(len(items), dtype=bool)
@@ -644,9 +673,9 @@ def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
             # only the kept rows read the pseudo-inverse's covariance, and
             # their floor with them: every other row keeps its bits
             gk, gross_k = g[kept], gross[kept]
-            var_full[kept] = np.einsum("ra,ab,rb->r", gk, cov_kept, gk)
-            floor[kept] = VARIANCE_CANCELLATION_FLOOR * np.einsum(
-                "ra,ab,rb->r", gross_k, np.abs(cov_kept), gross_k)
+            var_full[kept] = lapack.quadratic_forms(gk, cov_kept)
+            floor[kept] = VARIANCE_CANCELLATION_FLOOR * lapack.quadratic_forms(
+                gross_k, np.abs(cov_kept))
     return [(None, None) if (b or f <= max(fl, 0.0)) else
             (math.sqrt(f), None if k else math.sqrt(max(float(d), 0.0)))
             for f, d, fl, b, k in zip(var_full, var_diag, floor, touches_blind,

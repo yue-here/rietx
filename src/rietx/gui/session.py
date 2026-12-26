@@ -6884,6 +6884,7 @@ def tree_payload(tree) -> dict:
     # before the steps are read: a run commits meanwhile, and the head sent
     # must be one of the steps sent
     head = tree.head
+    children = tree._children_by_node()
     nodes = []
     for node_id in tree.order:
         node = tree.nodes[node_id]
@@ -6902,7 +6903,7 @@ def tree_payload(tree) -> dict:
             "n_diagnostics": len(node.diagnostics),
             "diagnostics": [d.model_dump(mode="json") for d in node.diagnostics],
             "tags": tags.get(node.id, []),
-            "children": [c.id for c in tree.children(node.id)],
+            "children": [c.id for c in children.get(node.id, [])],
             "scores": dict(node.scores), "notes": dict(node.notes),
         })
     return {"tree_id": tree.header.tree_id, "head": head,

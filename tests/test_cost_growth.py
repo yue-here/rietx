@@ -1,0 +1,244 @@
+"""Work that grew faster than its problem, counted at the size it grew in (WP-2347).
+
+Each count is of calls or bytes, never seconds.  Where a repair regrouped
+arithmetic, the old spelling is the oracle at fixed parameters, held to the
+rounding bound the repair states."""
+
+import pathlib
+import re
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.backend import get_backend
+from rietx.history.tree import RefinementTree
+from rietx.indexing.peakfit import _GroupModel
+from rietx.model import forward, geometry
+from rietx.model.forward import compile_model
+from rietx.optimize import lapack, lm
+from rietx.params.vector import ParameterTable
+from rietx.report import strain as strain_mod
+from tests.test_peak_picking import _instrument, _toy_group
+from tests.test_report_cost import _brucite_model
+
+EPS = np.finfo(np.float64).eps
+
+
+# --- variances: one product, never a plain loop over three operands ---------
+
+
+@pytest.mark.parametrize("shape", [(1, 1), (40, 7), (500, 90)])
+def test_quadratic_forms_is_the_three_operand_sum_to_its_rounding_bound(shape):
+    rng = np.random.default_rng(shape[0])
+    rows = rng.normal(size=shape)
+    m = rng.normal(size=(shape[1],) * 2)
+    plain = np.einsum("ra,ab,rb->r", rows, m, rows)
+    bound = 2 * shape[1] * EPS * np.einsum("ra,ab,rb->r", abs(rows), abs(m), abs(rows))
+    assert np.all(np.abs(lapack.quadratic_forms(rows, m) - plain) <= bound)
+
+
+def test_no_variance_in_the_solver_is_a_plain_loop_over_three_operands():
+    root = pathlib.Path(rx.__file__).parent / "optimize"
+    form = re.compile(r'einsum\(\s*"(\w)(\w),\2(\w),\1\3->\1"')
+    found = [f"{p.name}: {m[0]}" for p in root.glob("*.py")
+             if p.name != "lapack.py"
+             for m in form.finditer(p.read_text(encoding="utf-8"))]
+    assert found == []
+
+
+# --- the bond search --------------------------------------------------------
+
+
+def _light_cell(n: int) -> rx.Structure:
+    """``n`` atoms on general positions of P1, a crowded cell on purpose."""
+    rng = np.random.default_rng(3)
+    atoms = [{"label": f"C{k}", "species": "C",
+              **{c: {"value": float(v)} for c, v in zip("xyz", xyz, strict=True)}}
+             for k, xyz in enumerate(rng.random((n, 3)))]
+    cell = {k: {"value": v} for k, v in
+            dict(a=8.1, b=9.2, c=10.3, alpha=81.0, beta=97.0, gamma=103.0).items()}
+    return rx.Structure.model_validate({"phases": [
+        {"name": "light", "space_group": "P 1", "cell": cell, "atoms": atoms}]})
+
+
+def _bonds(n: int):
+    structure = _light_cell(n)
+    instrument = rx.Instrument.debye_scherrer(wavelength=1.5406)
+    tt = np.arange(15.0, 30.0, 0.1)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    model = compile_model(structure, instrument, data, mode="rietveld")
+    table = ParameterTable(structure, instrument)
+    return geometry.fit_geometry_table(model, table, table.x0(), structure)
+
+
+def test_the_bond_search_places_each_atoms_images_once(monkeypatch):
+    """It placed every atom's images again for every atom it searched around,
+    so 100 atoms took 10 000 placings of 100."""
+    calls = []
+    real = geometry._xyz_np
+    monkeypatch.setattr(geometry, "_xyz_np", lambda *a: calls.append(1) or real(*a))
+    _bonds(12)
+    # 24 for the search, and a few for each row it finds
+    assert 24 <= len(calls) < 12 * 12
+
+
+def test_the_bond_search_reads_the_same_in_blocks(monkeypatch):
+    whole = _bonds(6)
+    assert len(whole.distances) > 5
+    monkeypatch.setattr(geometry, "_NEIGHBOUR_BLOCK", 1)
+    assert _bonds(6) == whole
+
+
+# --- the peak fit -----------------------------------------------------------
+
+
+def test_the_jacobian_at_a_drawn_point_draws_nothing(monkeypatch):
+    """The solver asks for the residual at a point, then the Jacobian there."""
+    *_, m, p = _toy_group(_instrument(axial=(0.03, 0.01)), [40.0, 40.06])
+    drawn = []
+    real = _GroupModel._shape_terms
+    monkeypatch.setattr(_GroupModel, "_shape_terms",
+                        lambda self, *a: drawn.append(1) or real(self, *a))
+    q = p * 1.001
+    m.residual(q)
+    once = len(drawn)
+    held = m.jacobian(q)
+    assert once == m.n * len(m.lam) and len(drawn) == once
+    m._drawn = None
+    assert np.array_equal(m.jacobian(q), held)
+    # another point, or the same one after a new node count, is drawn
+    m.residual(p)
+    assert len(drawn) == 3 * once
+    m.freeze(p[2:2 + 2 * m.n:2])
+    m.residual(p)
+    assert len(drawn) == 4 * once
+
+
+# --- the observed intensities ----------------------------------------------
+
+
+class _Loop:
+    """numpy under another name, so a model takes its per-reflection path."""
+
+    name = "loop"
+
+    def __getattr__(self, name):
+        return getattr(get_backend(), name)
+
+
+def test_observed_intensities_come_off_the_planes_the_fit_drew(monkeypatch):
+    """A partition over the structural model drew every reflection's profile
+    alone, one python call each; the loop is the oracle."""
+    model, values = _brucite_model(15.0, 120.0)
+    calls = []
+    real = forward.CompiledModel._reflection_profile
+    monkeypatch.setattr(forward.CompiledModel, "_reflection_profile",
+                        lambda self, *a, **k: calls.append(1) or real(self, *a, **k))
+    (got,) = model.structure_intensity_partition(values)
+    assert calls == []
+    monkeypatch.setattr(forward, "get_backend", _Loop)
+    (want,) = model.structure_intensity_partition(values)
+    assert len(calls) == len(model.phases[0].batch.k)
+    for x, y in zip(got, want, strict=True):
+        assert np.isfinite(y).any()
+        np.testing.assert_allclose(x, y, rtol=1e-12)
+
+
+# --- the strain screen ------------------------------------------------------
+
+
+def _spread_peaks(n: int, reach: int) -> tuple[np.ndarray, np.ndarray]:
+    """The normal matrix of ``n`` heights and ``n`` widths, each peak sharing
+    points with ``reach`` neighbours either side, and its gradient."""
+    rng = np.random.default_rng(7)
+    grid = np.arange(12 * (n + 2 * reach))
+    at = 12.0 * (np.arange(n) + reach)
+    u = (grid[:, None] - at) / 5.0
+    inside = np.abs(u) < 12.0 * reach / 10.0
+    height = np.where(inside, np.exp(-u * u / 2), 0.0)
+    j = np.hstack([height, height * (u * u - 1.0)])
+    return j.T @ j, j.T @ rng.normal(size=len(grid)) * 0.1
+
+
+def test_a_width_fits_step_is_solved_sparse_and_is_the_same_step():
+    n = 150
+    jtj, jtr = _spread_peaks(n, 3)
+    solved = strain_mod._as_solved(jtj)
+    assert solved is not jtj and solved.nnz == np.count_nonzero(jtj) < 0.1 * jtj.size
+    x = np.concatenate([np.ones(n), np.full(n, 0.02)])
+    low, high = np.zeros(2 * n), np.full(2 * n, np.inf)
+
+    def step(a, start=None):
+        return lm._trial_step(a, jtr, 1e-3, x, low, high, [], n_rows=4000,
+                              scale=None, check=None, start=start)[:2]
+
+    want, side = step(jtj)
+    for got, got_side in (step(solved), step(solved, side)):
+        assert np.array_equal(got_side, side)
+        np.testing.assert_allclose(got, want, rtol=1e-8, atol=1e-8 * np.abs(want).max())
+    assert side.any()       # some width was solved onto zero
+
+
+def test_a_full_or_a_small_normal_matrix_stays_dense():
+    full, _ = _spread_peaks(80, 80)
+    assert np.count_nonzero(full) > strain_mod._SPARSE_FILL * full.size
+    assert strain_mod._as_solved(full) is full
+    small, _ = _spread_peaks(40, 1)
+    assert strain_mod._as_solved(small) is small
+
+
+# --- the history ------------------------------------------------------------
+
+
+def test_drawing_a_history_walks_the_tree_once(monkeypatch):
+    """Asking each step for its children walked every step once per step."""
+    from rietx.gui.session import tree_payload
+    from tests.test_refine_synthetic import perturbed_models, synthesize
+
+    ref = rx.Refinement(*perturbed_models())
+    ref.fit(synthesize(), plan="mccusker_default")
+    first = ref.history.head
+    ref.set_vary("*", False)
+    ref.checkout(first)
+    ref.set_vary("*.scale", False)
+    tree = ref.history
+    want = {k: [c.id for c in tree.children(k)] for k in tree.order}
+    assert max(map(len, want.values())) == 2
+    monkeypatch.setattr(RefinementTree, "children",
+                        lambda *a: pytest.fail("asked one step at a time"))
+    assert {n["id"]: n["children"] for n in tree_payload(tree)["nodes"]} == want
+    assert "├─ " in tree.summary()
+
+
+# --- the texture columns ----------------------------------------------------
+
+
+def test_a_jacobian_builds_the_texture_harmonics_once(monkeypatch):
+    """Each coefficient's column built the whole harmonic matrix and |F|² again."""
+    from rietx.optimize import least_squares
+    from rietx.schemas.structure import SphericalHarmonicTexture
+
+    structure = _light_cell(3)
+    structure.phases[0].texture = SphericalHarmonicTexture(order=4)
+    instrument = rx.Instrument.debye_scherrer(wavelength=1.5406)
+    tt = np.arange(15.0, 30.0, 0.1)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    model = compile_model(structure, instrument, data, mode="rietveld")
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    table.set_vary(["phases.0.texture.*"], True)
+    assert len(table.free_paths) == 14          # the P1 terms of degrees 2 and 4
+    calls = {"_texture_harmonics": 0, "_line_f2": 0}
+    for name in calls:
+        def counted(self, *a, _name=name, _real=getattr(forward.CompiledModel, name)):
+            calls[_name] += 1
+            return _real(self, *a)
+        monkeypatch.setattr(forward.CompiledModel, name, counted)
+    jacobian = least_squares._make_jacobian(model, table)
+    held = np.array(jacobian(table.x0()))
+    # the residual's own texture factor and the columns' matrix
+    assert calls["_texture_harmonics"] <= 2 and calls["_line_f2"] == 1
+    model.phases[0].scalar_cache = None         # the memo denied
+    assert np.array_equal(least_squares._make_jacobian(model, table)(table.x0()), held)
+    assert calls["_line_f2"] == 15 and held.any()
