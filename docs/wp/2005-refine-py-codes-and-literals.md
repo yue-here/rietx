@@ -52,6 +52,12 @@ its tier.
 
 ### Inherited
 
+- **2026-12-26, from a trial on public series (branch `real-series-fixes`): `PEAK_WIDTH_LAW_MISMATCH`
+  on noise picks.** An operando coin cell (Zenodo 21443806, 162 patterns over 3.5°) fires the code on
+  145 of 162 patterns that are fitted well. `d2f6ca3f4f` left out picks with no width
+  and `f4e1621700` made the finding say how many lines it measured. What is left is a pick on noise that has a
+  width. WP-2004's clash table has the same code on 30 simulated patterns whose widths are right.
+
 - **2026-12-24, from a trial with fresh agents: two suggestions point away from the cause.** Three
   agents with only the manual and the skill were asked to limit a copper cell edge at 3.6215 Å.
   Both cases were run again on `main` at `652a88196` (synthetic Cu, first line at 43.2°, FWHM

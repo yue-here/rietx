@@ -432,6 +432,44 @@ summary).
 
 ## Handover log
 
+### 2026-12-26 — an unseen phase goes back, and the code line names three codes (ghostshift runner, branch `absent-cell-1226`)
+
+**The defect.** One stage took an absent phase for a present one and walked its cell on misfit beside it. The next stage found the phase
+unseen and held the walked cell (WP-1301), and every later pattern started from it. In a public cement series (Zenodo 2565904)
+portlandite went from c = 4.911 to 4.773 Å in pattern 1 and then read 0 to 1.7 wt%, where separate fits give 24 to 40.
+
+**Built.** In a fit, a phase the stage's answer cannot see goes back to the values the fit began with, or to the seed a stage gave them;
+at the last stage one more solve follows (`ParameterTable.put_back`, both runners). `StageResult.collapsed` lists it on the stage that holds it.
+Along a series, `_unseen_as_handed_in` does the same for the carried start, because a phase that falls under 3σ in the *last* solve ends free.
+The scale is carried as fitted. So a chain hands on the values of the last pattern that saw the phase, or the declared ones.
+
+**Measured**, seven public series, median Rwp and evaluations, forward (F) and backward (B):
+
+| | today | in the fit only | series boundary only | both | declared cell instead of last seen |
+|---|---|---|---|---|---|
+| cement, 61 | .0846, 1363 | .0560, 720 | .0564, 671 | .0560, 720 | .0559, 605 |
+| Li-S cell, 131: scale against the depositor's Li₂S area | r = .16 | .04 | .73 | .73 | .01 |
+| KNbO₃, 103 | .0827 | identical | identical | identical | .0787 |
+
+The other four (ethane, two layered-oxide ramps, a coin cell) and two one-phase KNbO₃ runs are bit-identical in every pattern.
+BACKWARD_ROW
+In Li-S the median Rwp rises from .0940 to .0969: S₈ no longer borrows Li₂S's lines. The KNbO₃ gain with the declared cell is luck: another phase, seen throughout, took another path.
+Planted series, a phase 0.2 to 1.2 % in cell from where it was last seen: both cells find it in every pattern up to 0.6 %. At 1.2 % the nearer
+one wins. Returning hotter, last seen finds 8 of 8 and declared 7 of 8; returning cold after being seen hot, 7 of 10 and 10 of 10.
+
+**The printed code line** names three codes, each with its first path and the number of others. One unseen phase used to fill all three places.
+
+*Settled by Claude*, blind-checked: every structural row goes back and the scale stays (kind 1, WP-1301's rule); a seeded row goes back to its
+seed, as the collapse already did; the code line is grouped by code. No column was added to `to_table()` or the GUI, since both print Rwp on every row.
+
+**For Yue.** (1) The carry between patterns is a default action, so it waits for his dated approval, and then takes an entry field that says it
+fired and an audit row. (2) A line naming the pattern whose Rwp stands highest over its neighbours: his ruling of 2026-11-03 forbids it
+("a ranked line is noise", `2003-batch/batch.md`), on the ground that every pattern already prints its Rwp. Above ten patterns the middle ones do not.
+The checker's alternative is to give the hidden rows' range where they are cut, `… 51 more, Rwp 0.0529 to 0.0701 …`. Nothing is built.
+
+**Left.** A node committed between two stages holds the walked value, so a `run_stage` from there starts at it.
+LADDER_ROW
+
 ### 2026-12-26 (hunt 9) — the series guides name the plan and the pattern to calibrate on (ghostshift runner, branch `hunt89-fixes`)
 
 "Leave out `plan=`" raised, so both pages name `mccusker_default`. With no standard, the calibration goes on the

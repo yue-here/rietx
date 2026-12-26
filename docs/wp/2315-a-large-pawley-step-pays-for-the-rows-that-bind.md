@@ -236,6 +236,12 @@ free swap under LM.
 
 ### Inherited
 
+- **2026-12-26, from a trial on public series: a six-phase Pawley fit that says nothing for minutes.**
+  The last pattern of a cement series (Zenodo 2565904, 5-30° at 0.6225 Å, 5 999 points, six phases
+  with 893 reflections, most of them overlapped) was fitted with `mode="pawley"`. It had not finished in
+  several minutes, on the tree of 2026-12-26 (`9949eaf554`), and was stopped, so the full time is not
+  known. It printed nothing: progress is a line per stage. Time it on this WP's current step first.
+
 - **2026-11-30, from WP-2317 (the cone runner): the cone decision came back
   to the maintainer.** The maintainer ruled option B (the cone off by
   default, with an opt-in) behind a measurement gate. The gate stopped it:
