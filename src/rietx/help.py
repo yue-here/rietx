@@ -8340,8 +8340,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "held, because its first solve found them flat: a phase whose scale fell "
             "under support, or a moment direction that stopped moving the pattern. "
             "Their first-solve values were a walk, not a measurement. A parameter an "
-            "earlier stage moved, of a phase no longer seen, is here too, back at the "
-            "value the fit began with. A subset of `held`; `None` means a result stored before the field."
+            "earlier stage moved is here too, back at the value the fit began with, where "
+            "no phase it reaches is seen any longer. A subset of `held`; `None` means a "
+            "result stored before the field."
         ),
     ),
     # --------------------------------------------------------------- SeriesEntry

@@ -5902,10 +5902,14 @@ ROWS: tuple[Row, ...] = (
                   "earlier stage walked and a later one no longer sees goes back to where the fit "
                   "began and joins the field on the stage that holds it (tests/test_held_phase.py "
                   "_walked_inputs; a cement series whose portlandite cell went 4.911 to 4.773 A in "
-                  "one stage and was held there); settled by Claude under B1's ground, with a blind "
-                  "check"),
+                  "one stage and was held there). On a Li-S cell series that part alone lowered the "
+                  "correlation of the Li2S scale with the depositor's peak area from .16 to .04, "
+                  "and with the carry between patterns it is .73 (WP-2003, 2026-12-26). A path the "
+                  "next stage releases is refined there and not listed. This extension waits for "
+                  "the maintainer's approval; the date is the original restore's"),
         grounds=("A cell chased into noise is no measurement, so a refiner puts it back where "
-                 "the data last constrained it; kept with the hold and the release (B1, ruled "
+                 "the data last constrained it, and where only a cruder earlier stage saw the "
+                 "phase, back to the start, since the fuller model says that sight was misfit; kept with the hold and the release (B1, ruled "
                  "2026-10-19), the moment direction's with the moment actions (B2, ruled "
                  "2026-10-19), and given its own field by B14's option 3 (ruled 2026-10-20)."),
         approved="2026-10-19"),
