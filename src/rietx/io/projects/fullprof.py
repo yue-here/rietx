@@ -5499,7 +5499,8 @@ def _fitted_range(view: FullProfModel) -> tuple[float, float] | None:
     """The 2θ range the file fits, less an excluded region at either end.
 
     ``None`` where it states none: :func:`write_fullprof_pcr` writes a
-    placeholder (:data:`_NO_RANGE`), since it is given no pattern.
+    placeholder (:data:`_NO_RANGE`), since it is given no pattern. A range that
+    is empty, or wholly excluded, bounds nothing, so it is the whole axis.
     """
     start, end = (float(view.cycles[key]) for key in ("thmin", "thmax"))
     if view.title == _OWN_TITLE and (start, end) == _NO_RANGE:
@@ -5513,7 +5514,7 @@ def _fitted_range(view: FullProfModel) -> tuple[float, float] | None:
     for a, b in reversed(regions):
         if a < end <= b:
             end = a
-    return (start, end) if end > start else None
+    return (start, end) if end > start else (0.0, 180.0)
 
 
 def _total_widths(ph: FullProfPhase, where: str,
@@ -5658,29 +5659,33 @@ def _the_background(view: FullProfModel, where: str,
                          f"FullProfModel."),
                 suggestion=suggestion))
 
-    # The words for each analytic form, and the terms of the Chebyshev
-    # background that draws the same curves. The forms are the manual's
+    # The words for each analytic form, and whether a Chebyshev background of as
+    # many terms draws the same curves. The forms are the manual's
     # eqs 3.4 and 3.4' (p. 45). A polynomial of n terms and a Chebyshev series
     # of n terms on any interval span the same curves, but the coefficients
     # depend on the interval: rietx's is the fitted 2θ range, which a file read
     # without its pattern does not give, so none is converted.
     analytic = {
-        "polynomial_6": ("a polynomial in 2θ of 6 terms", 6),
-        "polynomial_12": ("a polynomial in 2θ of 12 terms", 12),
+        "polynomial_6": ("a polynomial in 2θ of 6 terms", True),
+        "polynomial_12": ("a polynomial in 2θ of 12 terms", True),
         "polynomial_6_debye": ("a polynomial in 2θ of 6 terms plus 6 Debye-like "
                                "sin(Qr)/(Qr) terms, which no rietx background "
-                               "has", None),
+                               "has", False),
         "fourier_cosine_18": ("a cosine series in 2θ, which no rietx background "
-                              "has", None),
-        "chebyshev_24": ("a Chebyshev series of 24 terms", 24),
+                              "has", False),
+        "chebyshev_24": ("a Chebyshev series of 24 terms", True),
     }
     points = sorted(view.background, key=lambda point: point[0])
     if not points:
-        what, terms = analytic[view.background_kind]
+        what, same = analytic[view.background_kind]
+        # the terms the file uses, not the slots its format has: a spare term
+        # is flexibility that biases Biso and the scale
+        used = max((k for k, c in enumerate(
+            view.background_coefficients["back"], 1)
+            if c.value or c.codeword), default=1)
         kept(f"Nba = {view.control['nba']} is {what}",
-             None if terms is None else
-             f"Refine BackgroundChebyshev.with_terms({terms}), which draws the "
-             f"same curves.")
+             f"Refine BackgroundChebyshev.with_terms({used}), which draws the "
+             f"same curves as the terms the file uses." if same else None)
         return None
     if view.title == _OWN_TITLE and _NO_BACKGROUND == tuple(
             (tt, v.value) for tt, v in points) and not any(
@@ -5715,8 +5720,9 @@ def _the_background(view: FullProfModel, where: str,
                      f"points at 2θ = "
                      f"{', '.join(f'{points[k][0]:g}' for k in tied)}°, and each "
                      f"refines alone here."),
-            suggestion="Re-declare it with Refinement.tie, one height on "
-                       "another.")
+            suggestion="Re-declare it with Refinement.tie(path, source, scale=m, "
+                       "offset=path's value - m*source's value), m being path's "
+                       "multiplier over source's.")
             for number, tied in shared.items() if len(tied) > 1)
     return BackgroundManual(
         two_theta=[tt for tt, _ in points], curve="linear",

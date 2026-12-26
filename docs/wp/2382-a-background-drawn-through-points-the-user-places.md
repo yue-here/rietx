@@ -596,6 +596,8 @@ npm --prefix gui test && npm --prefix gui run check
   would refuse a file that reads today. (5) The writer's own placeholder is recognised by title,
   points and codewords and read as no background, silently, since the write already said it. The
   alternative, a warning, was close.
+  *Audit review*: the suggested Chebyshev now has the terms the file uses, not the 24 slots its
+  format has, since a spare term biases Biso; the tie's suggestion keeps both heights.
   *Next*: nothing here. WP-2341 B2 gives the heights the file's flags with the rest.
 
 - **2026-12-20 (ghostshift runner, GUAIGUAI-7194-9db21f)** — A hold now stays on the point the

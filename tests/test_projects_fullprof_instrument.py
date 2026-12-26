@@ -174,10 +174,10 @@ def test_a_region_the_file_excludes_needs_no_background_point(tmp_path):
 
 
 @pytest.mark.parametrize("nba, groups, match, terms", [
-    (0, 1, "polynomial in 2θ of 6 terms", "with_terms(6)"),
-    (-3, 2, "polynomial in 2θ of 12 terms", "with_terms(12)"),
+    (0, 1, "polynomial in 2θ of 6 terms", "with_terms(3)"),
+    (-3, 2, "polynomial in 2θ of 12 terms", "with_terms(9)"),
     (-1, 3, "Debye-like", None), (-4, 3, "cosine series", None),
-    (-5, 4, "Chebyshev series", "with_terms(24)")])
+    (-5, 4, "Chebyshev series", "with_terms(21)")])
 def test_an_analytic_background_is_named_and_the_callers_kept(
         tmp_path, nba, groups, match, terms):
     pair = ("120.000 -3.000 0.500 0.000 0.000 0.000\n"
@@ -344,6 +344,11 @@ def test_a_width_negative_only_outside_the_files_range_is_read(
     for column, name in (("u", "u"), ("x", "y")):
         if column in planted:
             assert getattr(out.profile, name).value == planted[column]
+    # a range the file wholly excludes bounds nothing: the whole axis is judged
+    model.patterns[0].excluded_regions = [(0.0, 180.0)]
+    with pytest.raises(ValueError, match="inside the 0 to 180° the file fits"):
+        to_instrument(model, _neutron(), dataset=0)
+    model.patterns[0].excluded_regions = []
     # the same file fitting past the dip is refused
     model.patterns[0].fitted_range = (1.0, 170.0)
     with pytest.raises(ValueError, match="inside the 1 to 170° the file fits"):

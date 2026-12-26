@@ -432,7 +432,7 @@ In these cases the instrument you pass keeps its background, and the same warnin
 - the points stop short of the range the file fits, because FullProf's manual does not say what the background is outside them;
 - two points share one 2θ.
 
-For a polynomial or a Chebyshev series, the warning names the `BackgroundChebyshev` that draws the same curves.
+For a polynomial or a Chebyshev series, the warning names the `BackgroundChebyshev` that draws the same curves, with as many terms as the file uses.
 [`FULLPROF_TIE_DROPPED`](diagnostics-projects.md#fullprof_tie_dropped) names background points that shared one codeword.
 
 `dataset=` picks one pattern of a multi-pattern file, counted from 0.

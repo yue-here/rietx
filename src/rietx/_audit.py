@@ -1739,7 +1739,8 @@ ROWS: tuple[Row, ...] = (
                  "restore. No refiner would drop the file's value for it."),
         response="info",
         responds=("nothing, unless a later stage frees the parameter: the widened bound "
-                  "is then its box")),
+                  "is then its box; for a width negative outside the file's range, keep "
+                  "the fit out of the angles named")),
     Row("FULLPROF_INSTRUMENT_DIFFERS", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read could not carry: "
                   "io.projects.fullprof.to_instrument, for the three terms it does not carry "
@@ -1749,7 +1750,7 @@ ROWS: tuple[Row, ...] = (
                   "muR differing from the caller's mu_r, a 0 in either included. Reported "
                   "and never set, since FullProf's absorption factor has not been held "
                   "against rietx's. The background, where the file's is an analytic form, "
-                  "or points that share a 2θ or stop more than one file step short of "
+                  "or points that share a 2θ, hold a non-finite number or stop more than one file step short of "
                   "what the file fits: the caller's is kept, since FullProf's manual "
                   "(July 2001) states no background outside its points and a series' "
                   "coefficients need the fitted range, which the file does not settle "
@@ -2028,8 +2029,8 @@ ROWS: tuple[Row, ...] = (
                  'since a shared path needs one starting value in every pattern, and names '
                  'Declaration.shared.'),
         response="warning",
-        responds=("re-declare the tie before quoting the cell, coordinate, Biso or occupancy it "
-                  "held")),
+        responds=("re-declare the tie before quoting the cell, coordinate, Biso, occupancy "
+                  "or background height it held")),
     Row("GEOMETRY_UNSTATED", "code", tier=3, ambiguity=3,
         evidence=("warning; fires on every fit whose Geometry.kind is 'unstated', the default "
                   "of a hand-built Geometry (WP-2015) and what a .prm, or a .instprm with no "
@@ -5310,7 +5311,8 @@ ROWS: tuple[Row, ...] = (
                  "bound so they can restore it."),
         response="info",
         responds=("nothing, unless a later stage frees the parameter: the widened bound "
-                  "is then its box")),
+                  "is then its box; for a width negative outside the file's range, keep "
+                  "the fit out of the angles named")),
     Row("TOPAS_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:3700: a record of a respelling the format fixes: '
                   "the file's species token is one this program spells its own way, and the "
@@ -15426,13 +15428,13 @@ ROWS: tuple[Row, ...] = (
                   "file's, and it names the refinement alone")),
     Row("FULLPROF_INSTRUMENT_DIFFERS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: for a polynomial or Chebyshev background names the "
-                  "BackgroundChebyshev of as many terms, which spans the same curves on any "
-                  "interval; for points it names the point to add or remove. None for a form "
+                  "BackgroundChebyshev of as many terms as the file uses (its last with a "
+                  "value or a codeword), which spans the same curves on any interval; for points it names the point to add or remove. None for a form "
                   "rietx has no equal of")),
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
         evidence=('read the six sites: four in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
-                  'signed group), to_instrument names tie for two background heights, and to_joint names Declaration.shared; the DOF-path rule is tested '
+                  'signed group), to_instrument names tie with both for two background heights, and to_joint names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "
