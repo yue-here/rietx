@@ -40,6 +40,7 @@ from ..optimize.statistics import (
     one_parameter_gains,
 )
 from ..schemas.suggest import (
+    KNOWN_FROM_THE_OPTICS,
     SUGGEST_ABSORPTION_MAX,
     SUGGEST_GROUP_R2,
     SUGGEST_MIN_GAIN,
@@ -393,7 +394,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         skipped=skipped, n_evaluated=len(scored), chi2_red=chi2_red,
         noise_floor=floor, n_effective=n_eff,
         summary=_summary(groups, floor, len(scored), len(absorbed),
-                         len(skipped), n_rows, n_eff,
+                         len(skipped), n_rows, n_eff, chi2=chi2_state,
                          n_bound_limited=len(bound_limited), n_cut=n_cut,
                          n_admitted_below=sum(
                              pc.delta_bic is not None and pc.delta_bic > 0.0
@@ -419,13 +420,18 @@ def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
 
 def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
              n_non_separable: int, n_skipped: int, n_rows: int,
-             n_eff: float | None = None, *, n_bound_limited: int = 0,
+             n_eff: float | None = None, *, chi2: float, n_bound_limited: int = 0,
              n_cut: int = 0, n_admitted_below: int = 0) -> str:
     """One deterministic sentence a human or agent can quote.
 
     The sentence carries both numbers because they answer different questions
     and can disagree: ``Δχ²`` is the leverage that ranks, ΔBIC is whether the
-    leverage pays for the parameter at this ``N`` (WP-1305).
+    leverage pays for the parameter at this ``N`` (WP-1305).  The gain is also
+    given as a share of the state's χ², penalty and restraint rows included
+    as they are in the gain (WP-2004): where the cause is no row of the model
+    (an absent atom, a wrong cell, a texture block not declared) the leader is
+    only the held row nearest to it.  At a χ²_red well above 1 a small share
+    says that no single held row explains most of the misfit.
 
     Both are printed no finer than a rerun reproduces them (WP-2002): three
     significant figures of Δχ² and one decimal of ΔBIC.  Both move with where the fit stopped.  On the
@@ -436,7 +442,8 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
 
     A resolved leader ΔBIC refuses is said to *lead*, never to be freed next
     (WP-1998): :meth:`~rietx.schemas.suggest.SuggestionResult.best_or_none`
-    returns ``None`` for it, and the sentence says the same thing.  The
+    returns ``None`` for it, and the sentence says the same thing.  So with a
+    leading group that holds the polarisation fraction (WP-2004).  The
     candidates a bound kept below the floor are counted in the tail only when
     there are any, so a box that changed nothing changes no text.  So are the
     groups ``top_n`` cut, whose members are in no list (WP-2115).
@@ -459,17 +466,21 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
     dbic = top.delta_bic
     said = ("ΔBIC undefined, since the predicted χ² is not positive"
             if dbic is None else f"ΔBIC {dbic:+.1f}")
+    optics = any(pc.path == KNOWN_FROM_THE_OPTICS for pc in top.members)
+    share = top.gain / chi2 if chi2 > 0.0 else 0.0
+    gain = (f"Δχ² {top.gain:.3g} "
+            f"({'under 1%' if share < 0.01 else f'{share:.0%}'} of χ²)")
     if top.resolved:
-        verb = ("free {} next" if dbic is not None and dbic > 0.0
+        verb = ("free {} next" if dbic is not None and dbic > 0.0 and not optics
                 else "{} leads")
-        head = (verb.format(top.members[0].path) + ": predicted "
-                f"Δχ² {top.gain:.3g}, {said}")
+        head = (verb.format(top.members[0].path)
+                + f": predicted {gain}, {said}")
         if top.members[0].action_kind:
             head += f" (Layer 2 agrees: {top.members[0].action_kind})"
     else:
         paths = ", ".join(pc.path for pc in top.members)
         head = (f"the data cannot separate {paths}: joint predicted "
-                f"Δχ² {top.gain:.3g}, {said} — free one, "
+                f"{gain}, {said} — free one, "
                 "not on this evidence alone")
     if dbic is not None and dbic <= 0.0:
         head += (f"; ΔBIC refuses it — the predicted gain does not pay for "
@@ -477,4 +488,9 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
                  + (f"N={n_rows}" if n_eff is None else
                     f"N_eff={n_eff:.0f} ({n_rows} rows over the squared "
                     f"esd inflation)"))
+    if optics:
+        head += (f"; {KNOWN_FROM_THE_OPTICS} is known from the beam optics, and a "
+                 "wrong Biso, absorption or surface roughness looks the same: set "
+                 "it from the optics, fix it with set_vary(path, False), and ask "
+                 "again")
     return f"{head} ({tail})"

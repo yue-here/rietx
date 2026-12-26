@@ -596,6 +596,14 @@ windows, where the two can share them.  A fit with a magnetic phase keeps its
 own windows, and its ordering check has the new margin.
 ``NESTED_COST_MARGIN`` keeps its value.  No fitted number moved.
 
+Also in 1.37 (WP-2004, settled by Claude): where the fit refined a phase scale,
+the ``sin2_over_lambda2`` template is fitted beside a constant, from four regions
+or more, and its ``r2`` is the share it adds.  It was fitted alone through the origin, which
+a free scale makes blind to a wrong Biso.  ``refine_biso`` is capped at confidence
+0.3, and its rationale gives the implied Biso error in Å² and names the causes with
+the same trend.  Its coefficient's unit was printed as Å⁻²·rel and is Å².
+No fitted number moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

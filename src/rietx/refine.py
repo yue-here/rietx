@@ -11921,15 +11921,19 @@ class Refinement:
         if plan_line is not None:
             lines.append(f"    {plan_line}")
         rows = self.parameters()
-        # exhaustive over ParameterRow.held_because's four reasons, minus
-        # "tied" (excluded above: a tied path moves with its source, so it
-        # is not held in this sense — CLAUDE.md's moving_paths rule). A row
-        # reaching neither mode_fixed, locked nor refinable can only be
-        # needs_held_cell, so this catches it by name rather than into a
-        # silent "other" (code review finding: a row held because its cell
-        # is free was landing unlabelled).
+        # exhaustive over ParameterRow.held_because's reasons, minus "tied"
+        # (excluded above: a tied path moves with its source, so it is not
+        # held in this sense — CLAUDE.md's moving_paths rule).  "user-fixed"
+        # is the caller's own ``vary=False``; a row nobody fixed and no stage
+        # left free is the plan's doing, and counting it as the caller's
+        # credited a default fit with choices nobody made.
         held: dict[str, list[str]] = {"mode_fixed": [], "symmetry-locked": [],
-                                      "user-fixed": [], "wavelength-blocked": []}
+                                      "user-fixed": [], "origin-fixed": [],
+                                      "wavelength-blocked": [],
+                                      "left fixed by the plan": []}
+        last = self.result_.stages[-1] if self.result_.stages else None
+        # a stage's own holds are counted below, each once
+        by_stage = set(last.held) if last is not None else set()
         for row in rows:
             if row.tie is not None or row.free:
                 continue
@@ -11937,11 +11941,14 @@ class Refinement:
                 held["mode_fixed"].append(row.path)
             elif row.locked:
                 held["symmetry-locked"].append(row.path)
-            elif row.refinable:
+            elif row.origin_axis is not None:
+                held["origin-fixed"].append(row.path)
+            elif row.held:
                 held["user-fixed"].append(row.path)
-            else:
+            elif row.needs_held_cell:
                 held["wavelength-blocked"].append(row.path)
-        last = self.result_.stages[-1] if self.result_.stages else None
+            elif row.path not in by_stage:
+                held["left fixed by the plan"].append(row.path)
         # the last stage's ``held`` carries every hold's columns; the ones the
         # scale-B test took are counted apart, read off its own record
         # (WP-1534).  A moment-direction hold still lands under the WP-1301
@@ -12580,7 +12587,7 @@ def _cell_lines(result: RefinementResult) -> list[str]:
 
 
 def _exchangeability_lines(result: RefinementResult, about: str | None = None) -> list[str]:
-    """The exchange rows, worst five: what ``structure`` and ``cell`` both
+    """The exchange rows, the five highest R² first: what ``structure`` and ``cell`` both
     decide on, since a held parameter the free ones imitate moves either.
     ``about`` keeps the rows naming a path containing it (``".cell."``), so a
     cell is not read against five rows of Biso exchanges."""
@@ -12592,8 +12599,10 @@ def _exchangeability_lines(result: RefinementResult, about: str | None = None) -
                 if about in row.held or any(about in p for p in row.partners)]
     noun = "row(s)" if about is None else f"row(s) naming a {about.strip('.')} path"
     lines = [f"    exchangeability: {len(exch)} {noun}"]
-    for row in exch[:5]:
-        lines.append(f"      {row.held} ~ {', '.join(row.partners)} "
+    # the scan's own order is the table's, which puts every atom's Biso ahead
+    # of the zero shift, so on six atoms the first five hid an R² of 1.00
+    for row in sorted(exch, key=lambda row: -row.r2)[:5]:
+        lines.append(f"      {row.held} ~ {', '.join(row.partners) or 'no one parameter'} "
                      f"(R²={row.r2:.2f})")
     return lines
 
@@ -15141,8 +15150,12 @@ def _polarization_diagnostics(model: CompiledModel,
         fact = f"at K = 0.5, an unpolarised beam, and {fact}. A crystal polarises the beam"
         remedy = f"Set {_K_FIELD} to {number}."
         if alone and not listed and model.source_kbeta is None:
+            # a filter or a mirror passes both Kα lines, so a beam without a
+            # crystal carries the Kα2 this source leaves out
             remedy += (" If no crystal stands in the beam, declare what does, "
-                       "source.kbeta = 'filter' or 'mirror'.")
+                       "source.kbeta = 'filter' or 'mirror', and declare the "
+                       "Kα2 line too unless it was stripped from the data "
+                       f"(radiation='{line.split()[0]}Ka').")
     return [Diagnostic(
         level="warning", code="POLARIZATION_DEFAULT_CONTRADICTED", where=[path],
         value=float(held),
@@ -18603,8 +18616,8 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 "Treat those values as unmeasured. In a plot, look near this "
                 "phase's own tick marks (its row in result.ticks) for peaks "
                 "that no other phase explains. If there are some beside the "
-                "ticks, its starting cell or the zero shift is off: correct "
-                "it and refit. If there are none, the phase is absent or too "
+                "ticks, or displaced from all of them, its starting cell, the zero shift or the wavelength is "
+                "off: correct it and refit. If there are none, the phase is absent or too "
                 "weak to refine: take it out of the model."
                 + (" If Pawley lines cover its lines, only a line of it that "
                    "no Pawley line covers can show it, or a fit of the Pawley "

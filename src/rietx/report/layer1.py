@@ -405,7 +405,8 @@ def _templates(observable: str, two_theta: np.ndarray, wavelength: float,
 
 
 def analyse_trends(attributions: list[RegionAttribution], wavelength: float,
-                   geometry: str | None = None) -> list[TrendAnalysis]:
+                   geometry: str | None = None, *,
+                   scale_free: bool = False) -> list[TrendAnalysis]:
     """Fit the angular templates to the per-region coefficients.
 
     Only regions that passed their local gates contribute — a coefficient the
@@ -421,6 +422,15 @@ def analyse_trends(attributions: list[RegionAttribution], wavelength: float,
     that instrument (:data:`POSITION_TEMPLATES`); ``None`` offers them all,
     which is the pre-WP-1073 behaviour and what a caller with no instrument in
     hand gets.
+
+    ``scale_free`` says the fit refined a scale of any phase, a tied one
+    included.  A free scale takes the mean of any intensity error, so what a
+    wrong Biso leaves crosses zero mid-range and no line through the origin
+    follows it.  ``sin2_over_lambda2`` is then fitted beside a constant, and
+    its ``r2`` is the share the slope adds to the constant's (WP-2004).  The two columns correlate at about 0.9,
+    not at the position templates' 0.98 and above, so the amplitudes stay
+    physical.  It needs a fourth region, so that as many are spare as in the
+    other fits.
     """
     kind_for = {"position": "position", "width": "width", "intensity": "intensity"}
     out: list[TrendAnalysis] = []
@@ -462,16 +472,28 @@ def analyse_trends(attributions: list[RegionAttribution], wavelength: float,
         # trend does this single physical cause account for"
         ss_tot = float(b @ b)
         fitted: list[TrendTemplate] = []
+        unexplained: list[float] = []
         for name in names:
-            col = (templates[name] * w)[:, None]
-            coef, *_ = lapack.lstsq(col, b, rcond=None)
-            resid = b - col @ coef
-            r2 = float(1.0 - (resid @ resid) / ss_tot) if ss_tot > 0 else 0.0
-            dof = max(len(pts) - 1, 1)
-            var = float(resid @ resid) / dof / max(float(col.ravel() @ col.ravel()), 1e-300)
+            col, target, dof = templates[name] * w, b, len(pts) - 1
+            beside = 0.0            # the share a constant fitted with it takes
+            if scale_free and name == "sin2_over_lambda2":
+                if len(pts) < 4:
+                    continue
+                # the constant projected out of both sides leaves the joint
+                # fit's slope and residual
+                unit = w / np.linalg.norm(w)
+                col, target = col - unit * (unit @ col), b - unit * (unit @ b)
+                dof -= 1
+                beside = float(unit @ b) ** 2 / ss_tot if ss_tot > 0 else 0.0
+            coef, *_ = lapack.lstsq(col[:, None], target, rcond=None)
+            resid = target - col * coef[0]
+            ss_res = float(resid @ resid)
+            r2 = float(1.0 - ss_res / ss_tot) if ss_tot > 0 else 0.0
+            unexplained.append(1.0 - r2)
+            var = ss_res / dof / max(float(col @ col), 1e-300)
             fitted.append(TrendTemplate(name=name, coefficient=float(coef[0]),
                                         stderr=float(np.sqrt(max(var, 0.0))),
-                                        r2=r2))
+                                        r2=r2 - beside))
 
         # collinearity between templates over the angles actually sampled
         norm = design / np.maximum(np.linalg.norm(design, axis=1, keepdims=True), 1e-300)
@@ -479,11 +501,10 @@ def analyse_trends(attributions: list[RegionAttribution], wavelength: float,
         np.fill_diagonal(gram, 0.0)
         collinearity = float(gram.max()) if len(names) > 1 else 0.0
 
-        ranked = sorted(fitted, key=lambda t: -t.r2)
-        if len(ranked) > 1:
+        unexplained.sort()
+        if len(unexplained) > 1:
             # residual-SS ratio: how much more the runner-up leaves unexplained
-            best_ss = max(1.0 - ranked[0].r2, 1e-12)
-            ratio = (1.0 - ranked[1].r2) / best_ss
+            ratio = unexplained[1] / max(unexplained[0], 1e-12)
         else:
             ratio = np.inf
         out.append(TrendAnalysis(

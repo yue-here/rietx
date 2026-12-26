@@ -334,6 +334,99 @@ def test_an_intensity_the_mode_fixes_is_not_suggested(fixed, expected):
     assert {a.kind: a.alternatives for a in actions} == expected
 
 
+def _refit_with_biso_held(biso=0.0, k=0.0):
+    """The report of a synchrotron LaB6 fit that refined the scale and
+    background, and held a Biso or a polarisation K the specimen has not."""
+    from rietx.schemas.instrument import BackgroundChebyshev
+
+    structure = make_lab6()
+    structure.phases[0].scale.value = 6e-4
+    ins = rx.Instrument.debye_scherrer(0.7)
+    ins.profile.w.value = 1e-3
+    ins.profile.x.value = 0.02
+    ins.background = BackgroundChebyshev(coefficients=[
+        rx.Parameter(value=60.0), rx.Parameter(value=0.0)])
+    tt = np.arange(8.0, 60.0, 0.01)
+    grid = rx.PatternData(two_theta=tt.tolist(), intensity=[0.0] * len(tt))
+    table = ParameterTable(structure, ins)
+    y = compile_model(structure, ins, grid, mode="rietveld").evaluate(
+        table.decode(table.x0()))
+    data = rx.PatternData(
+        two_theta=tt.tolist(),
+        intensity=np.random.default_rng(17).poisson(y).astype(float).tolist())
+    for atom in structure.phases[0].atoms:
+        atom.biso.value += biso
+    ins.source.polarization.value += k
+    ref = rx.Refinement(structure, ins)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.*"])]))
+    return ref.report()
+
+
+@pytest.mark.parametrize("planted, too", [
+    (dict(biso=0.8), "high"),
+    (dict(biso=-0.3), "low"),
+    (dict(k=-0.5), None),            # another cause, with the same trend
+])
+def test_a_held_biso_is_named_beside_its_imitators_after_the_scale_refined(
+        planted, too):
+    """WP-2004: the free scale takes the mean of the error, so the slope is
+    read beside a constant, and the reading never stands alone."""
+    report = _refit_with_biso_held(**planted)
+    assert report.layer1_available, report.abstained_reason
+    trend = next(t for t in report.trends if t.observable == "intensity")
+    slope = next(t for t in trend.templates if t.name == "sin2_over_lambda2")
+    action = next(a for a in report.suggested_actions if a.kind == "refine_biso")
+    assert action.active and action.confidence <= 0.3
+    assert "polarisation K" in action.rationale
+    assert "cannot tell them apart" in action.rationale
+    if too is not None:
+        assert f"too {too}" in action.rationale
+        assert slope.coefficient / 2 == pytest.approx(planted["biso"], rel=0.3)
+
+
+def test_a_right_biso_held_beside_a_free_scale_is_not_named():
+    assert "refine_biso" not in {
+        a.kind for a in _refit_with_biso_held().suggested_actions}
+
+
+def test_the_intensity_slope_is_read_beside_a_constant_only_where_a_scale_is_free():
+    from rietx.report.layer1 import analyse_trends
+    from rietx.report.schemas import BasisCoefficient, RegionAttribution
+
+    tt = np.linspace(20.0, 120.0, 8)
+    x = (np.sin(np.radians(tt / 2)) / WAVELENGTH) ** 2
+    noise = 1e-3 * np.array([1, -1, -1, 1, 1, -1, -1, 1])
+
+    def fitted(value, n=8, **kw):
+        regions = [RegionAttribution(
+            two_theta_lo=t - 0.5, two_theta_hi=t + 0.5, mean_two_theta=t,
+            n_reflections=1, mean_fwhm=0.1, chi2_share=0.1, r2=0.9,
+            gram_condition=1.0, gates_passed=True,
+            coefficients=[BasisCoefficient(
+                kind="intensity", value=v, stderr=0.01, significant=True, share=1.0)])
+            for t, v in zip(tt[:n], value[:n])]
+        trend = next(t for t in analyse_trends(regions, WAVELENGTH, **kw)
+                     if t.observable == "intensity")
+        return {t.name: t for t in trend.templates} | {"trend": trend}
+
+    centred = 3.0 * (x - x.mean()) + noise
+    beside = fitted(centred, scale_free=True)["sin2_over_lambda2"]
+    alone = fitted(centred)["sin2_over_lambda2"]
+    assert beside.coefficient == pytest.approx(3.0, rel=0.02) and beside.r2 > 0.99
+    assert alone.r2 < 0.6
+    # an error the constant accounts for gives the slope nothing
+    level = fitted(0.1 + noise, scale_free=True)
+    assert level["constant"].r2 > 0.99 and level["sin2_over_lambda2"].r2 < 0.01
+    # with a held scale the error keeps its mean, and the fit is alone as it was
+    assert fitted(3.0 * x)["sin2_over_lambda2"].r2 == pytest.approx(1.0)
+    # two coefficients want a fourth region
+    assert set(fitted(centred, n=3, scale_free=True)) == {"constant", "trend"}
+    # separable asks whether the slope is needed beyond the constant
+    assert fitted(0.5 + 3.0 * x + noise, scale_free=True)["trend"].separable
+    assert not level["trend"].separable
+
+
 def test_what_the_mode_fixes_is_read_per_phase():
     from types import SimpleNamespace
 
@@ -448,6 +541,9 @@ def test_asymmetry_at_zero_apertures_is_named(truth):
     action = _asymmetry_action(report)
     assert action is not None
     assert "axial apertures are 0" in action.rationale
+    # the stage a reader adds by hand ties H/L as the action's own does: S/L
+    # freed beside an H/L of 0 landed at 0.045 for a true 0.03
+    assert "tie_axial_ratios='auto'" in action.rationale
 
 
 def test_declared_apertures_borrow_no_nominal_column(truth):

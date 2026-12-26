@@ -221,6 +221,12 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
+### 2026-12-26 (hunt 10, L4) — rule 4 says the cell then holds the displacement (ghostshift runner, branch `feedback-ranking-1226`)
+
+On a simulated corundum mounted 0.15 mm off, the § 10 recipe gave a 230 ppm low (161 esd) at GoF 1.01 with nothing said. Rule 4 now
+says that the cell holds a flat-plate displacement, in the same number of words. The manual does not carry this recipe;
+`guides/cell.md` already refines the displacement and says why. Which offset the presets refine is WP-2369 item 8's and is unchanged.
+
 ### 2026-12-26 (hunt 8) — the worked fit reads the Pawley fit before it holds its profile (ghostshift runner, branch `hunt89-fixes`)
 
 From a cell 0.3 to 1 % off, the Pawley GoF was 6.8 to 31, against 1.0 to 2.5 from the right one, and the recipe held that

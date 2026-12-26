@@ -733,7 +733,9 @@ class TrendTemplate(Base):
     ``sin_2theta``→along-beam and ``cos_2theta``→across-beam capillary
     displacement (McCusker eq 4) on ``debye_scherrer``.  Width:
     ``inv_cos_theta``→size, ``tan_theta``→strain.  Intensity:
-    ``sin2_over_lambda2``→ADP.
+    ``sin2_over_lambda2``→ADP, fitted beside a constant where the fit refined
+    a phase scale, with ``r2`` the share it adds; half its coefficient is
+    about how far the model's Biso is too high, in Å².
     """
 
     name: str

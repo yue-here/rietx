@@ -50,6 +50,11 @@ SUGGEST_ABSORPTION_MAX = 0.95
 #: value as :attr:`CandidateGroup.rho2`.
 SUGGEST_GROUP_R2 = 0.95
 
+#: The candidate the beam optics decide and the pattern does not (WP-2004): an
+#: error in Biso, absorption or surface roughness scores on it as an error of
+#: its own does.  It is ranked, and never the answer.
+KNOWN_FROM_THE_OPTICS = "instrument.polarization"
+
 
 class ParameterCandidate(Base):
     """One held-but-refinable parameter, scored at the current state.
@@ -206,6 +211,11 @@ class SuggestionResult(Base):
     #: which case the groups' ΔBIC is at the raw count.
     n_effective: float | None = None
 
+    def _optics_lead(self) -> bool:
+        """Whether the top group holds :data:`KNOWN_FROM_THE_OPTICS`."""
+        return bool(self.groups) and any(
+            pc.path == KNOWN_FROM_THE_OPTICS for pc in self.groups[0].members)
+
     def best_or_none(self) -> ParameterCandidate | None:
         """The one defensible winner, or ``None``.
 
@@ -219,8 +229,15 @@ class SuggestionResult(Base):
         promoted — the groups are ranked by Δχ², and choosing among them on
         a second statistic is the caller's.  A caller who wants the full
         evidence reads ``groups`` directly.
+
+        ``None`` too where the top group holds ``instrument.polarization``
+        (WP-2004).  The beam optics fix that fraction, and a wrong Biso, an
+        absorption or a surface roughness raises the same gain on it.  Set it
+        from the optics, fix it with ``set_vary``, and the next ranking
+        leaves it out.
         """
         if (not self.groups or not self.groups[0].resolved
+                or self._optics_lead()
                 or self.groups[0].delta_bic is None
                 or self.groups[0].delta_bic <= 0.0):
             return None

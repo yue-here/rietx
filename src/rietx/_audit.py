@@ -14124,7 +14124,8 @@ ROWS: tuple[Row, ...] = (
                   "correlation (the seven programs were not searched for one; GSAS-II's listing "
                   "is of pairs). On eight development standards (four CPD lab powders, SRM 660c, "
                   "GSAS-II FAP, 11-BM NAC and SRM 660a) best_or_none is the same from 0.90 to "
-                  "0.99, so they do not choose the value. At 0.80 three picks become None; with "
+                  "0.99, so they do not choose the value. At 0.80 two picks become None (a third, SRM "
+                  "660c's polarisation fraction, is no pick since WP-2004); with "
                   "no cut brucite's pick becomes an oxygen z that moved 38 esd from its published "
                   "value. Predicted and realised Delta-BIC agree in sign up to 0.998 (WP-2350, "
                   "2026-12-22)"),
