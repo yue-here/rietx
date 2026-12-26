@@ -3670,9 +3670,9 @@ def _origin_shift_candidates(table: ParameterTable) -> list[tuple]:
 
 
 #: How far rounding alone may take a slide's slopes off a slide, in eps of the
-#: shift in Å (:func:`_still_columns`).  Some thirty operations make a slope (the
-#: turn, the cell's frame, the way back to Å), none of them growing with a body,
-#: and their errors mostly cancel: 5.3 was the most in 6 000 bodies turned onto
+#: shift in Å (:func:`_still_columns`).  Some thirty operations carry an atom's
+#: slope from the body's frame to Å (the turn, the cell's frame, the way back),
+#: and their errors mostly cancel: 5.3 was the most in 5999 bodies turned onto
 #: the floating directions of five polar groups, in cells as skewed as β = 140°.
 _SLIDE_EPS = 16.0
 
@@ -3710,10 +3710,12 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
 
     The slopes are compared in Å, to :data:`_SLIDE_EPS`, a rounding floor, so a
     column is taken for a slide only where its departure from one is within the
-    rounding of the column itself.  The floor does not grow with a body, because
-    a distance that carries a Z-matrix's lines along hands each of them the one
-    partial (``fragments._carried_lines``); summed down the chain, their spread
-    did.  A slope that is zero for every atom is
+    rounding of the column itself.  Slopes summed down a Z-matrix come out apart
+    by a spread that grows with the chain, so a distance hands the one partial to
+    every line whose references show that it is carried
+    (``fragments._carried_lines``).  Where they do not show it (two right angles
+    that put a dummy and two atoms on one line), a slide of a body of some twenty
+    atoms can still be missed, and its column is left as computed.  A slope that is zero for every atom is
     no slide: the column is left as it was computed.
     """
     values = table.decode(theta)

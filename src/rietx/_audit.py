@@ -9946,8 +9946,10 @@ ROWS: tuple[Row, ...] = (
                   "only where its atoms' slopes, in A, depart from one by less than 16 eps of the "
                   "shift. Rounding took them at most 5.3 eps off over 5999 synthetic bodies turned "
                   "onto the floating directions of P 21, P 1 1 21, Pc, P3c1 and R3, behind one to "
-                  "three dummies, beta to 140 deg (2026-12-26); it does not grow with a body, since "
-                  "fragments._carried_lines hands every carried line one partial. "
+                  "three dummies, beta to 140 deg (2026-12-26). fragments._carried_lines hands one "
+                  "partial to every line whose references show that it is carried; for a line "
+                  "whose references do not, the spread grows with the chain, and past some 20 "
+                  "atoms a slide can be missed: a missed zero, not a wrong one. "
                   "tests/test_body_columns.py: still at 4 to 100 atoms and when turned onto an "
                   "axis, live at a tilt of 1e-14 rad off one")),
     Row("rietx.optimize.least_squares.STATIONARY_ANGLE_LEVEL", "constant", tier=3, value=0.95,
