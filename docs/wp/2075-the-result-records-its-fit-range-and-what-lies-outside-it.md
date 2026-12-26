@@ -267,6 +267,7 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
     fluorapatite fitted 20-60° of 15-130° it lists 542 where 4 are listed, 86 kB on a result of 248 kB, and nearly
     every row says that all of the line is outside.
   - #1481 item 2 can be answered with that call. The comment is not posted.
+  - *Gates:* in WP-2115's entry of the same day.
   *Next:* task 5 only if ruled.
 
 - **2026-12-26** — looked at for closing and kept open, docs only, by a ghostshift runner on `closing-1226`. The entry

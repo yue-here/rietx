@@ -611,6 +611,8 @@ marked a good point on the GUI's trace.
 name and coordinate on the result, and that is a new stored field. Not taken: a row read back out of the
 diagnostic's text, which has no coordinate.
 
+*Gates:* in WP-2115's entry of the same day.
+
 ### 2026-12-25 — after the close: a failed pattern, the saved table and the second walk
 
 A series run both ways, or holding a file that will not fit, now says so everywhere it is

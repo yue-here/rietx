@@ -106,6 +106,11 @@ families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
   lower groups ΔBIC admits. The ruling of 2026-12-22 was given on `Refinement.summary()`, so it is support
   here and not the ground.
 
+  *Gates* (branch `leftovers-1226`, three changes together; Windows, Python 3.12, `[dev]`, other runners on the
+  machine): the touched files, all rows, with the docs, manual, skill and audit files: 562 passed, 1 skipped, and 840
+  passed, 2 skipped, 24 xfailed. ruff and Vale: 0 errors. `tests.reader_output` prints the same as the base
+  `575ae43a26`. No full suite ran.
+
   *Next:* none.
 
 - **2026-12-25 (items 2 and 4)** — A tie is still charged for every member, and `gradient` now
