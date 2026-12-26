@@ -270,7 +270,7 @@ A position where detection found nothing gets a fresh window, sized as detection
 - an empty list of positions;
 - a position named twice, since two components at one 2θ cannot be told apart;
 - a position outside the picked range: `2θ = 5.0000° is outside the picked range 15.0000–129.9800°`;
-- a window holding too few channels, in a gap or an excluded region, with a message that names the position or the span of a cluster of positions.
+- a window holding fewer channels than its fit has parameters (two widths, then a position and an intensity for each named line), as in a gap or an excluded region, with a message that names the position or the span of a cluster of positions.
 
 ### A position with no peak
 

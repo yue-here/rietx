@@ -22,6 +22,8 @@ WP handover log), because none of the five was visible by reading the code.
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 from hypothesis import given, settings
@@ -1241,8 +1243,29 @@ def test_a_position_in_a_gap_is_refused_rather_than_fitted():
     data = PatternData(two_theta=grid.tolist(),
                        intensity=(np.zeros_like(grid) + 100.0).tolist())
     det = detect_peaks(data, ins)
-    with pytest.raises(ValueError, match="channel.*that is a gap"):
+    with pytest.raises(ValueError, match="only 0 channel.*look for a gap"):
         group_at(det, np.array([40.0]), ins)
+
+
+@pytest.mark.parametrize("positions, n_par", [([25.0], 4), ([24.95, 25.05], 6)])
+def test_a_window_needs_as_many_channels_as_its_fit_has_parameters(positions, n_par):
+    """Two shared widths, and a position and an intensity per component."""
+    ins = _instrument()
+    grid = np.arange(20.0, 30.0, STEP)
+    data = PatternData(two_theta=grid.tolist(),
+                       intensity=(np.zeros_like(grid) + 100.0).tolist())
+    det = detect_peaks(data, ins)
+    whole = group_at(det, np.array(positions), ins)
+    outside = np.r_[grid[:whole.i0], grid[whole.i1:]]
+
+    def holding(n):
+        inside = grid[whole.i0:whole.i1][:n]
+        return dataclasses.replace(det, two_theta=np.sort(np.r_[outside, inside]))
+
+    group = group_at(holding(n_par), np.array(positions), ins)
+    assert group.i1 - group.i0 == n_par
+    with pytest.raises(ValueError, match=f"only {n_par - 1} channel.*the {n_par} parameters"):
+        group_at(holding(n_par - 1), np.array(positions), ins)
 
 
 def test_two_named_positions_share_one_window():
@@ -1389,7 +1412,7 @@ def test_fit_peaks_refuses_a_position_in_a_gap_by_name():
                            np.arange(50.0, 60.0, STEP)])
     data = PatternData(two_theta=grid.tolist(),
                        intensity=(np.zeros_like(grid) + 100.0).tolist())
-    with pytest.raises(ValueError, match="that is a gap"):
+    with pytest.raises(ValueError, match="look for a gap"):
         fit_peaks(data, ins, [40.0])
 
 

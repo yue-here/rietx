@@ -58,13 +58,6 @@ from ..schemas.pattern import PatternData
 
 _LN2_8 = 8.0 * np.log(2.0)
 
-#: A window a caller *asked* for must land on enough channels to fit two
-#: widths and one component; below this the position is on a gap or an
-#: excluded region, not on a peak.  Detection never meets the case — its seeds
-#: are channels that exist — so only :func:`group_at` tests it.
-MIN_GROUP_POINTS = 8
-
-
 @dataclass
 class PeakGroup:
     """One frozen fitting window and the component seeds inside it.
@@ -210,14 +203,18 @@ def group_at(det: Detection, positions: np.ndarray,
     # widths rather than last-ulp ones
     fw = float(np.mean(det.width_scale * predicted_fwhm(pos, instrument)))
     i0, i1 = window_indices(tt, float(pos[0]), float(pos[-1]), fw, instrument)
-    if i1 - i0 < MIN_GROUP_POINTS:
+    # two shared widths, and a position and an intensity per component
+    # (``peakfit._GroupModel.pack``): fewer channels than that fix no fit
+    n_par = 2 + 2 * len(pos)
+    if i1 - i0 < n_par:
         # a cluster is refused as a span: naming only its first position hides
         # which of the caller's positions the window was supposed to cover
         where = (f"2θ = {pos[0]:.4f}°" if len(pos) == 1 else
                  f"2θ = {pos[0]:.4f}–{pos[-1]:.4f}°")
         raise ValueError(
-            f"only {i1 - i0} channel(s) around {where}; that is a "
-            "gap or an excluded region, not a place a peak can be fitted")
+            f"only {i1 - i0} channel(s) around {where}, fewer than the "
+            f"{n_par} parameters of the fit there; look for a gap or an "
+            "excluded region at that angle")
     return PeakGroup(i0=i0, i1=i1, seed_two_theta=pos, seed_fwhm=fw,
                      from_shoulder=np.zeros(len(pos), dtype=bool))
 
@@ -625,6 +622,6 @@ def fdr_screen(peaks: list[ObservedPeak], det: Detection, *,
 
 
 #: re-exported so a caller can see which constant set the grouping
-__all__ = ["Detection", "FdrScreen", "MIN_GROUP_POINTS", "PeakGroup",
+__all__ = ["Detection", "FdrScreen", "PeakGroup",
            "PAWLEY_OVERLAP_FWHM_FRAC", "detect_peaks", "fdr_screen", "group_at",
            "predicted_fwhm", "window_indices"]

@@ -8945,7 +8945,6 @@ ROWS: tuple[Row, ...] = (
         grounds=("A least-squares stop no refiner has a view on: a hundred times looser moves no "
                  "usable line by more than 0.0019 esd. Kept under the solver-constant clause (2026-11-05)"),
         approved="2026-12-26", approved_by="checked"),
-    Row("rietx.indexing.peaks.MIN_GROUP_POINTS", "constant", value=8),
     Row("rietx.indexing.peaks.TRIAL_GAP_STEPS", "constant", tier="invariant", value=3.0,
         evidence=("a misread step adds its own width over a FWHM to a look-elsewhere count of "
                   "hundreds: at 1.5, 3 and 30 the count agrees to 1 % over a 90 deg range of "
@@ -17374,7 +17373,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE",
     "rietx.indexing.fom.MATCH_SIGMA",
     "rietx.indexing.peakfit._SEED_GAUSS_FRACTION",
-    "rietx.indexing.peaks.MIN_GROUP_POINTS",
     "rietx.indexing.priors.CLASSIFY_ATOL_DEG",
     "rietx.indexing.priors.CLASSIFY_RTOL",
     "rietx.indexing.priors.MAX_PRIOR_INDEX",
