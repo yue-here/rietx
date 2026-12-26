@@ -378,7 +378,9 @@ clash table [2018](2018-the-clash-table-measured.md)'s, both split out 2026-10-2
 - `guides/cell.md` had laid 148 ppm to GSAS's peak-position model. It is the zero shift refined where GSAS refines the
   displacement, and with the displacement a is 2 ppm from GSAS's.
 - `RESOLUTION_NOT_POSITIVE` names a way out on a standard, for the Gaussian width only: hold U and V at 0. SRM 660c's GoF
-  goes from 1.80 to 1.83. Settled by Claude, blind-checked; the Gaussian-only limit is the check's.
+  goes from 1.80 to 1.83. Settled by Claude, blind-checked; the Gaussian-only limit is the check's. The generality review then
+  found it too strong, since a constant width is wrong on a neutron or an 11-BM instrument. The advice now gives both of
+  McCusker et al.'s remedies: U and V at 0 where the peaks are mostly Lorentzian, or the instrument's known values.
 - The checks, calibration, equation, hump, holder, path, foreign and first-fit pages: sentences true only of their example.
 
 **Waits on Yue:** `mccusker_structural` frees coordinates and Biso before a declared orientation. On a strong texture the

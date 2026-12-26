@@ -955,6 +955,10 @@ Of the 129, 31 rest on fewer than three families, because the tree holds no thir
 The two knot steps' approval of 2026-10-20 rests on a sentence NAC now refutes, so brief 1 covers them too.
 `PAWLEY_OVERLAP_FWHM_FRAC` was already waiting for a re-approval (WP-2062), and its row now carries the 1.2 esd and its cause.
 
+*A second reading, on the stack `2026-12-26-c4aacd-24`.* The same agent read the corrected rows again and named eleven more places.
+The four node-count rows contradicted themselves on which fits have a closing stage. 34 Pawley rows listed SRM 660c, which has no Pawley fit in the pass.
+The ghost rows now say which of the 18 patterns reach the bar, from the raw run. All are corrected, and it passed them. No value, tier or approval changed.
+
 *Settled by Claude, checked blind by the `decision-check` agent, which agreed on all four and corrected the wording of three.*
 
 - The blank-frame box closes on fields that exist, under Rule 1's third kind. The alternative was a threshold on the peak count.
