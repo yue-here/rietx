@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — a step over mostly overlapped peaks is solved to its minimum (1 653 reflections: 448 s to 87-134 s; 2 719: 3 788 s to 530 s); one fit measured now runs 4× longer because its old stop was false; the damping rule was measured on every family and stays; next: the constrained step
+Milestone: unscheduled · Status: 🔄 2026-12-26 — a step over mostly overlapped peaks is solved to its minimum (1 653 reflections: 448 s to 87-134 s; 2 719: 3 788 s to 530 s, single runs); a fit whose old stop was false can take longer, and its time depends on the start; the damping rule was measured on every family and stays; next: the constrained step
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P3 2026-12-23 — a cost-only item once the dense fallback went; one task left, on the large-cell track the maintainer ruled to proceed
@@ -496,7 +496,11 @@ about the stop: these fits walk a valley that changes χ² by a few units in 3 6
 A Pawley fit whose peaks nearly all overlap took minutes, and it reported convergence before it
 had converged. The solver of each step gave up short of the answer, and the stop then read that
 unfinished step. The step is now finished by a second method wherever the first would give up.
-Most fits of this kind are quicker. One is four times slower, because it no longer stops early.
+Most fits of this kind are quicker. One took longer, because it no longer stops early.
+
+*Added after the 11th session:* every time below is one run from one start. The 11th session moved the start of the
+slow case (COD 2107337, 0.4°) by less than 1e-4 in the cell, and it took 314 to 1 671 CPU s. So its 500 and 2 098 s
+give no ratio. The cheaper step and the end of the false stop do not rest on them.
 
 *The mechanism.* `bccg.projected_cg` walks from face to face of the box. On an ill-conditioned
 block it fails in two ways. At 834 reflections it fixes one variable a face and its budget goes in
@@ -543,7 +547,7 @@ CIFs at FAP's fitted laboratory widths, with a Lorentzian size width added.
 | COD 2107344, 0.15° | 886 | 155 groups | 15.6 | 15.2 | none |
 | COD 2107337, 0 | 1 367 | 851 | 10.9 | 13.3 | none |
 | COD 2107337, 0.15° | 1 367 | 1 262 | 100 | 71 | 0.45 esd; group sums 0.70 |
-| COD 2107337, 0.4° | 1 367 | nearly all | 500 | **2 098** | 0.44 esd; group sums 0.24 |
+| COD 2107337, 0.4° | 1 367 | nearly all | 500 | 2 098, one start (314 to 1 671 from others) | 0.44 esd; group sums 0.24 |
 
 So none of the true cells met this below 1 000 intensities. The one of about 1 400 meets it once a size
 width of 0.15° or more is added to a laboratory instrument.
