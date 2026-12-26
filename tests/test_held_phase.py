@@ -609,7 +609,8 @@ def test_below_the_onset_the_cell_is_where_it_was_put(ramp_series):
     the caller declared, which is the only number a reader can interpret.
     """
     temps, runner, _ = ramp_series
-    for structure, temperature in zip(runner.fitted_structures, temps):
+    for structure, temperature in zip(runner.fitted_structures.values(), temps,
+                                      strict=True):
         if temperature < 430.0:
             assert structure.phases[1].cell.a.value == RAMP_CAF2_A
 
@@ -892,7 +893,7 @@ def test_no_cell_leaves_the_physical_range_in_that_chain():
     runner.fit(_ramp_patterns(temperatures, grid=RAMP_RUN_GRID),
                x=temperatures, labels=[f"{t:.0f}C" for t in temperatures],
                plan=_ramp_agent_plan(), staged=None)
-    for structure in runner.fitted_structures:
+    for structure in runner.fitted_structures.values():
         assert structure.phases[1].cell.a.value == RAMP_CAF2_A
         host = structure.phases[0].cell.a.value
         assert 10.0 < host < 10.5, host
@@ -1364,8 +1365,8 @@ def test_the_hold_reaches_every_pattern_of_a_chain():
                         labels=[f"{t:.0f}C" for t in temperatures],
                         plan=plan, staged=None, constrain=constrain)
 
-    for entry, structure in zip(series.entries, runner.fitted_structures,
-                                strict=True):
+    for entry in series.entries:
+        structure = runner.fitted_structures[entry.index]
         # the value is the one handed in, on every pattern — not a walk that
         # stopped somewhere, and not a number anybody may quote
         assert structure.phases[1].cell.a.value == RAMP_CAF2_A, entry.label

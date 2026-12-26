@@ -2364,9 +2364,9 @@ def test_a_trajectory_follows_its_atom_by_label_when_prepare_removes_one_ahead(p
     o4 = series.trajectory("phases.0.atoms.3.biso")
     assert (o4.phase, o4.atom) == (pbso4.name, "O4")
     assert o4.pattern_paths == ["phases.0.atoms.3.biso", "phases.0.atoms.2.biso"]
-    assert o4.value == [_biso_of(s, "O4") for s in chain.fitted_structures]
+    assert o4.value == [_biso_of(s, "O4") for s in chain.fitted_structures.values()]
     o5 = series.trajectory("phases.0.atoms.4.biso")
-    assert o5.value == [_biso_of(s, "O5") for s in chain.fitted_structures]
+    assert o5.value == [_biso_of(s, "O5") for s in chain.fitted_structures.values()]
     o3 = series.trajectory("phases.0.atoms.2.biso")
     assert o3.atom == "O3" and o3.positions == [0]                     # a gap, not O4
     assert series[1].pattern_paths["phases.0.atoms.4.biso"] == "phases.0.atoms.3.biso"

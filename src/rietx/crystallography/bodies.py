@@ -507,3 +507,144 @@ def place_body_atoms(phase: Phase) -> Phase:
             atom = index[lab]
             atom.x.value, atom.y.value, atom.z.value = (float(v) for v in f)
     return out
+
+
+def body_line(body: RigidBody) -> np.ndarray | None:
+    """The unit direction (body frame) of a linear body's line, else ``None``.
+
+    The template's inertia rank decides it, as it decides the body's rotation
+    DOFs (``params.bodies.rotation_axes``): a linear body has two, and a turn
+    about its line moves no atom.  The direction is the cross product of the
+    two axes that move it, the one ``RigidBodyBlock`` reads its axis from.
+    Arithmetic on the template only; the inertia rank's source is
+    ``fragments.Fragment.body_frame``'s.
+    """
+    from .fragments import Fragment
+
+    pts = np.asarray(body.template, dtype=np.float64)
+    axes = Fragment(species=("X",) * len(pts), xyz=pts).body_frame().rotation_axes
+    if axes.shape[0] != 2:
+        return None
+    u = np.cross(axes[0], axes[1])
+    return u / np.linalg.norm(u)
+
+
+def body_rotations(phase: Phase, body: RigidBody, *,
+                   tol: float | None = None) -> list[tuple[np.ndarray, tuple[int, ...]]]:
+    """The proper rotations of a body's frame that map the body onto itself (WP-1811).
+
+    Each is ``(g, perm)``: a 3 × 3 rotation g of the body frame and the
+    permutation it makes of the body's atoms, g·T_i = T_perm[i] for template
+    point T_i, every pair of one species and within ``tol`` Å (default
+    :data:`~rietx.schemas.structure.RIGID_BODY_INVARIANCE_TOL`, the bound
+    :func:`add_body` checks a site operation against, which a template typed
+    to three decimals meets).  The identity comes first.  Since
+    R·g·T_i = R·T_perm[i], the orientation R·g with the atoms relabelled by
+    ``perm`` is the same arrangement of atoms as R: two fits whose
+    orientations differ by g found one crystal.  The set is the body's proper
+    point group, ±q of the quaternion being one rotation, as the double cover
+    makes it (``crystallography.rotation``).  An improper element is not a
+    turn and has no place here.
+
+    Found by elementary geometry: two template points p₁, p₂ not on one line
+    with the origin fix a rotation once their images q₁, q₂ are chosen (the
+    orthonormal frames they span), so every pair of
+    same-species points at the same distances from the origin and from each
+    other is tried and kept where every other point lands on one.  A template
+    typed beyond ``tol`` (four-decimal fractional coordinates in a cell of
+    about 20 Å miss by up to 3.5e-3 Å) keeps only the elements it still
+    meets, so an element it lacks is reported as a turn and never assumed.
+
+    Only species and place are matched: whether two atoms an element swaps
+    also agree in occupancy and displacement is the caller's to ask
+    (``sequential._swaps_like_atoms``).  Only the listed atoms and turns about
+    the body's own origin are looked at, so a body on a special position, whose other
+    atoms are symmetry images, or one with its origin on an off-centre atom
+    can lack an element its whole molecule has; two equal arrangements then
+    read as a turn apart, never the reverse.
+
+    Restricted to what a refinement keeps equal:
+
+    * **torsions**: g must fix each torsion's two axis atoms and map its moved
+      set onto itself, so g turns about that torsion's own axis and commutes
+      with its twist at every angle;
+    * **a Z-matrix body** (WP-1814): the identity alone, since its internals
+      refine and the template's symmetry at declaration is not the refined
+      template's;
+    * **a linear body** (:func:`body_line`): the turns about its line move no
+      atom and are not listed; the half turn about a perpendicular axis is,
+      where it maps the body onto itself (Br–C≡C–Br, not H–C≡N).
+    """
+    from ..schemas.structure import RIGID_BODY_INVARIANCE_TOL
+
+    tol = RIGID_BODY_INVARIANCE_TOL if tol is None else float(tol)
+    pts = np.asarray(body.template, dtype=np.float64)
+    n = len(pts)
+    identity = (np.eye(3), tuple(range(n)))
+    if body.zmatrix:
+        return [identity]
+    kind = {a.label: a.species for a in phase.atoms}
+    species = [kind.get(lab, lab) for lab in body.atoms]
+    index = {lab: i for i, lab in enumerate(body.atoms)}
+
+    def match(g: np.ndarray) -> tuple[int, ...] | None:
+        moved = pts @ g.T
+        d = np.linalg.norm(moved[:, None, :] - pts[None, :, :], axis=2)
+        perm = []
+        for i in range(n):
+            ok = [j for j in range(n) if species[j] == species[i] and d[i, j] <= tol]
+            if len(ok) != 1:
+                return None
+            perm.append(ok[0])
+        if len(set(perm)) != n:
+            return None
+        for t in body.torsions:
+            a, b = (index[x] for x in t.axis)
+            moves = {index[x] for x in t.moves}
+            if perm[a] != a or perm[b] != b or {perm[m] for m in moves} != moves:
+                return None
+        return tuple(perm)
+
+    line = body_line(body)
+    if line is not None:
+        # a half turn about the axis perpendicular to the line nearest x, y or z
+        e = np.eye(3)[int(np.argmin(np.abs(line)))]
+        axis = np.cross(line, e)
+        axis /= np.linalg.norm(axis)
+        flip = 2.0 * np.outer(axis, axis) - np.eye(3)
+        perm = match(flip)
+        return [identity] if perm is None else [identity, (flip, perm)]
+
+    r = np.linalg.norm(pts, axis=1)
+    order = np.argsort(-r, kind="stable")
+    p1 = int(order[0])
+    cross = np.linalg.norm(np.cross(pts[p1], pts), axis=1)
+    p2 = int(np.argmax(cross))
+
+    def frame(u: np.ndarray, v: np.ndarray) -> np.ndarray:
+        e1 = u / np.linalg.norm(u)
+        e3 = np.cross(u, v)
+        e3 /= np.linalg.norm(e3)
+        return np.column_stack([e1, np.cross(e3, e1), e3])
+
+    f0 = frame(pts[p1], pts[p2])
+    found: list[tuple[np.ndarray, tuple[int, ...]]] = [identity]
+    for q1 in range(n):
+        if species[q1] != species[p1] or abs(r[q1] - r[p1]) > tol:
+            continue
+        for q2 in range(n):
+            if (q2 == q1 or species[q2] != species[p2] or abs(r[q2] - r[p2]) > tol
+                    or abs(np.linalg.norm(pts[q1] - pts[q2])
+                           - np.linalg.norm(pts[p1] - pts[p2])) > 2.0 * tol):
+                continue
+            if np.linalg.norm(np.cross(pts[q1], pts[q2])) <= 0.0:
+                continue
+            if (q1, q2) == (p1, p2):
+                continue            # the identity, already listed
+            # a pair's images fix g, so two pairs never give one element
+            g = frame(pts[q1], pts[q2]) @ f0.T
+            perm = match(g)
+            if perm is None:
+                continue
+            found.append((g, perm))
+    return found

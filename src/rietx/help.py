@@ -8236,6 +8236,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "term, and never because no moment was found."
         ),
     ),
+    "SeriesEntry.bodies": HelpEntry(
+        title="Body orientations",
+        description=(
+            "Each rigid body's orientation on this pattern: its quaternion with the sign "
+            "kept continuous along the chain, the turn in degrees from the chain's first "
+            "accepted pattern to measure it, with its esd, and each torsion's angle in "
+            "degrees (bodies[i].torsions). A pattern whose fit measured no orientation "
+            "has no turn: the body's phase is absent, or no stage refined its rotation. "
+            "The first pattern to measure it reads 0 with no esd; any other turn without "
+            "an esd was refined in an earlier stage and held in the last. "
+            "The turn is unsigned and carries no axis. A body's "
+            "rotation.k and torsion twist rows read 0 on every pattern, because each is "
+            "the step its last stage took and a commit folds it into the orientation; "
+            "this is where the orientation is read. Empty on a structure with no body."
+        ),
+    ),
     "SeriesEntry.diagnostics": HelpEntry(
         title="Pattern findings",
         description=(

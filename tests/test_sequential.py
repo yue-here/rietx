@@ -617,7 +617,7 @@ def test_a_hold_declared_in_constrain_reaches_every_pattern(thermal_patterns):
         assert any(d.code == "HOLD_BLOCKED_PLAN" for d in entry.diagnostics)
     assert series.trajectory("phases.0.cell.a").value == []
 
-    for structure in runner.fitted_structures:
+    for structure in runner.fitted_structures.values():
         assert structure.phases[0].cell.a.value == declared
 
     out = Path(__file__).parent / "output"
@@ -672,7 +672,7 @@ def test_a_hold_keeps_its_value_across_the_cold_rung(thermal_patterns):
     assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
     calibrated = runner.fitted_instruments[0].zero_shift.value
     assert abs(calibrated - TRUE_ZERO) < 1e-4
-    for k, ins in enumerate(runner.fitted_instruments):
+    for k, ins in runner.fitted_instruments.items():
         assert ins.zero_shift.value == calibrated, k
         a = runner.fitted_structures[k].phases[0].cell.a.value
         truth = A0 * (1.0 + RAMP * k)
@@ -707,7 +707,7 @@ def test_a_declared_fixed_value_stays_fixed_on_every_rung(thermal_patterns):
                         declare=Declaration(held=["instrument.zero_shift"]))
 
     assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
-    for k, ins in enumerate(runner.fitted_instruments):
+    for k, ins in runner.fitted_instruments.items():
         assert ins.zero_shift.value == 0.00797, k
         a = runner.fitted_structures[k].phases[0].cell.a.value
         truth = A0 * (1.0 + RAMP * k)
@@ -884,7 +884,7 @@ def test_the_series_preset_holds_the_calibrated_instrument(thermal_patterns):
 
     assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
     assert all(e.status == "converged" for e in series.entries)
-    for k, ins in enumerate(runner.fitted_instruments):
+    for k, ins in runner.fitted_instruments.items():
         assert ins.zero_shift.value == calibrated.zero_shift.value, k
         assert ins.profile.model_dump() == calibrated.profile.model_dump(), k
         a = runner.fitted_structures[k].phases[0].cell.a.value

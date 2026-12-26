@@ -1,0 +1,764 @@
+"""Rigid bodies in a series (WP-1811): the orientation on every pattern.
+
+A body's rotation DOFs are increments a commit zeroes, so before this WP every
+``SeriesEntry`` read 0.0 for them and no orientation reached the result.
+:attr:`SeriesEntry.bodies` now carries each body's quaternion, kept continuous
+along the chain, the turn from the chain's first accepted pattern with its
+esd, and each torsion's angle; ``direction_gaps`` gains an orientation row
+that compares the two chains modulo the body's proper point group and names
+the element it used, relabelling the body's atom rows by it.
+
+The known answers are planted: three-pattern C₆Br ramps (WP-1803's body,
+``tests/test_rigid_body.py``) turned by 0, s and 2s about one axis.  Each
+chain starts near its own first pattern (WP-1811 § Acceptance (a)): the
+forward chain from a model 2° off pattern 0, and at s = 3° pattern 2 is
+within 8° of it.  The negative arms: the canonical stored sign jumps at
+w = 0, a gap taken on raw components reads a turn of 3° as hundreds, and an
+element can only relabel, never hide a real difference.
+"""
+
+from __future__ import annotations
+
+import math
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from rietx.crystallography import rotation
+from rietx.crystallography.bodies import (
+    add_body,
+    body_line,
+    body_rotations,
+    place_body_atoms,
+)
+from rietx.schemas.common import Parameter
+from rietx.schemas.results import RefinedParameter
+from rietx.schemas.sequential import (
+    BodyOrientation,
+    SeriesEntry,
+    SeriesResult,
+    TorsionAngle,
+)
+from rietx.schemas.structure import AnisoU, Atom, BodyTorsion, Cell, Phase, ZLine
+from rietx.sequential import (
+    SequentialRefinement,
+    _body_elements,
+    _built,
+    _increment_refined,
+    _orient_along,
+    _orientation_gaps,
+    _turn_between,
+)
+from rietx.strategy.staged import RefinementPlan, Stage
+from tests.test_rigid_body import (
+    BODY_GLOBS,
+    INS,
+    OUT,
+    Q_TRUE,
+    _angle_deg,
+    _cell,
+    _save_fit_png,
+    _turned,
+    body_structure,
+    c6br,
+    dibromoacetylene,
+    linear_structure,
+    synthesize,
+)
+
+AXIS = (0.3, 0.8, -0.5)            # the ramp axis of WP-1811's rerun
+BODY = "phases.0.rigid_bodies.0"
+ROT = f"{BODY}.rotation"
+PLAN = RefinementPlan(stages=[Stage("body", BODY_GLOBS, max_iter=200)])
+#: the half turn about the C–Br line, C₆Br's one proper element besides E
+C2_X = (0.0, 1.0, 0.0, 0.0)
+
+
+def _ramp(step: float, base_q, n: int = 3, axis=AXIS, start_axis=(1, 0, 0),
+          origin=(0.318, 0.42, 0.27)):
+    truths = [_turned(base_q, k * step, axis) for k in range(n)]
+    patterns = [synthesize(body_structure(q), seed=3 + k) for k, q in enumerate(truths)]
+    start = body_structure(_turned(truths[0], 2.0, start_axis), origin=origin)
+    return truths, patterns, start
+
+
+def _fit(step, base_q, *, direction="both", **kw):
+    truths, patterns, start = _ramp(step, base_q, **kw)
+    seq = SequentialRefinement(start, INS)
+    return truths, seq, seq.fit(patterns, plan=PLAN, direction=direction)
+
+
+def _stored(seq) -> list[np.ndarray]:
+    return [np.asarray(s.phases[0].rigid_bodies[0].orientation)
+            for s in seq.fitted_structures.values()]
+
+
+# ------------------------------------------------------- acceptance (a)
+def test_the_record_reads_the_planted_turns_within_three_esd():
+    """Acceptance (a) on WP-1811's 3° ramp, both chains: each pattern's turn
+    from the chain's first pattern is k·3° within 3 esd, the reference's turn
+    is 0 with no esd, and the record's covariance is the one the
+    ``rotation.k`` rows were read from (its diagonal is their esd²)."""
+    _, seq, result = _fit(3.0, Q_TRUE)
+    for chain in (result, result.backward):
+        assert [e.index for e in chain.entries] == [0, 1, 2]
+        for e in chain.entries:
+            row = e.body()
+            assert row.path == BODY and row.name == "c6br" and row.reference == 0
+            planted = 3.0 * e.index
+            if e.index == 0:
+                assert row.turn == 0.0 and row.turn_esd is None
+                continue
+            assert abs(row.turn - planted) < 3.0 * row.turn_esd, (e.index, row.turn)
+            assert 0.0 < row.turn_esd < 0.1
+            np.testing.assert_allclose(
+                np.sqrt(np.diag(row.covariance)),
+                [e.stderr(f"{ROT}.{k}") for k in range(3)], rtol=1e-12)
+    # the trajectory copies the record
+    traj = result.body_trajectory()
+    assert traj.path == f"{BODY}.turn"
+    assert traj.value == [e.body().turn for e in result.entries]
+    assert traj.stderr == [e.body().turn_esd for e in result.entries]
+    assert result.body_trajectory("c6br").value == traj.value
+    # the obs/calc/diff of each pattern (WP-1811's task list)
+    for k, res in enumerate(seq.results_):
+        _save_fit_png(res, f"bodies_in_a_series_ramp3_p{k}")
+        assert (OUT / f"bodies_in_a_series_ramp3_p{k}.png").stat().st_size > 0
+
+
+def test_the_quaternion_stays_continuous_across_w_zero():
+    """Acceptance (a) across w = 0: a body turned 178.5° about the ramp axis
+    and stepped by 3°.  The stored canonical quaternion flips every
+    component between patterns 0 and 1 (dot −0.9997, WP-1811's rerun); the
+    record's does not.  The negative arms: a step read on the stored
+    components is a vector of length ≈ 2 for a 3° turn, and one read on the
+    rotation vectors' components is ≈ 357°."""
+    _, seq, result = _fit(3.0, _turned((1.0, 0.0, 0.0, 0.0), 178.5, AXIS))
+    stored = _stored(seq)
+    record = [np.asarray(e.body().quaternion) for e in result.entries]
+    assert float(stored[0] @ stored[1]) < -0.999          # the canonical jump
+    assert max(abs(stored[0] - stored[1])) > 1.5
+    for k in range(2):
+        assert float(record[k] @ record[k + 1]) > 0.999
+        # the record and the stored form are one rotation
+        assert _angle_deg(record[k + 1], stored[k + 1]) < 1e-9
+    for e in result.entries[1:]:
+        row = e.body()
+        assert abs(row.turn - 3.0 * e.index) < 3.0 * row.turn_esd
+    # the raw-component readings of the 3° step between patterns 0 and 1
+    step = _angle_deg(stored[1], stored[0])
+    assert abs(step - 3.0) < 0.2
+    w0, w1 = (np.asarray(rotation.vector_from_quaternion(q)) for q in stored[:2])
+    assert math.degrees(float(np.linalg.norm(w1 - w0))) > 350.0
+    assert float(np.linalg.norm(stored[1] - stored[0])) > 1.99
+    # the backward chain's record is continuous too, walked the other way
+    back = [np.asarray(e.body().quaternion) for e in result.backward.entries]
+    assert all(float(back[k] @ back[k + 1]) > 0.999 for k in range(2))
+
+
+def test_a_one_direction_body_ramp_reads_its_turns():
+    """The carry into a body with one free turn direction composes before
+    the stage (WP-1811 ``### Inherited``, 2026-12-13): a ramp about the
+    Cartesian x axis with ``rotation.0`` alone free reads 3° and 6° within
+    3 esd, and the record's covariance has the held directions at zero."""
+    globs = BODY_GLOBS[:3] + [f"{ROT}.0"]
+    _, patterns, start = _ramp(3.0, Q_TRUE, axis=(1, 0, 0))
+    seq = SequentialRefinement(start, INS)
+    result = seq.fit(patterns, plan=RefinementPlan(stages=[
+        Stage("body", globs, max_iter=200)]))
+    for e in result.entries[1:]:
+        row = e.body()
+        cov = np.asarray(row.covariance)
+        assert cov[0, 0] > 0.0 and np.count_nonzero(cov) == 1
+        assert abs(row.turn - 3.0 * e.index) < 3.0 * row.turn_esd
+
+
+def test_the_turn_esd_matches_a_fresh_solve():
+    """The series' turn esd against a fresh solve: pattern 2 fitted alone,
+    started from the chain's pattern-0 answer, reaches the same orientation,
+    and the turn esd built from its own covariance matches the chain's.  The
+    carry, the commit's re-chart and the record reach the number a single fit
+    gives.  Measured on darwin/arm64, 2026-12-22: the orientations 5.9e-5°
+    apart (0.0017 of the turn's esd), the esds 3.6e-6 relative; the bars sit
+    6× and 280× outside, and Linux met them (pearl, the same day)."""
+    from rietx import Refinement
+    from rietx.sequential import _body_orientations, _turn_esd
+
+    _, patterns, start = _ramp(3.0, Q_TRUE)
+    seq = SequentialRefinement(start, INS)
+    result = seq.fit(patterns, plan=PLAN)
+    ref_row, row = result.entries[0].body(), result.entries[2].body()
+    fresh = Refinement(seq.fitted_structures[0], INS, history=False)
+    fit = fresh.fit(patterns[2], plan=PLAN)
+    (own,) = _body_orientations(fresh, fit)
+    assert _angle_deg(own.quaternion, row.quaternion) < 0.01 * row.turn_esd
+    phi = _turn_between(own.quaternion, ref_row.quaternion)
+    esd = math.degrees(_turn_esd(phi, own.covariance, ref_row.covariance))
+    assert esd == pytest.approx(row.turn_esd, rel=1e-3)
+
+
+@pytest.mark.slow
+def test_the_turn_esd_matches_the_scatter_over_noise():
+    """The esd's meaning, measured: 100 Poisson realisations of the 3° ramp.
+    The turns' scatter matches the esd propagated from each fit's
+    covariance before the Bérar-Lelann factor every rietx esd carries
+    (``RefinedParameter.stderr_uncorrected``), within the sampling band of
+    a standard deviation from 100 draws (±0.14 at 95 %); the mean turn sits
+    on the planted one.  Measured at N = 200 on 2026-12-22: 0.976 and 1.024;
+    against the reported esd, 0.737 and 0.771."""
+    from rietx.sequential import _turn_esd
+
+    truths = [_turned(Q_TRUE, 3.0 * k, AXIS) for k in range(3)]
+    turns, raw = [], []
+
+    def inflation(e):
+        p = next(p for p in e.parameters if p.path == f"{ROT}.0")
+        return p.stderr / p.stderr_uncorrected
+
+    for r in range(100):
+        patterns = [synthesize(body_structure(q), seed=1000 + 3 * r + k)
+                    for k, q in enumerate(truths)]
+        start = body_structure(_turned(truths[0], 2.0, (1, 0, 0)),
+                               origin=(0.318, 0.42, 0.27))
+        result = SequentialRefinement(start, INS).fit(patterns, plan=PLAN)
+        e0 = result.entries[0]
+        turns.append([e.body().turn for e in result.entries[1:]])
+        raw.append([math.degrees(_turn_esd(
+            _turn_between(e.body().quaternion, e0.body().quaternion),
+            np.asarray(e.body().covariance) / inflation(e) ** 2,
+            np.asarray(e0.body().covariance) / inflation(e0) ** 2))
+            for e in result.entries[1:]])
+    turns, raw = np.asarray(turns), np.asarray(raw)
+    for k in range(2):
+        ratio = turns[:, k].std(ddof=1) / raw[:, k].mean()
+        assert abs(ratio - 1.0) < 0.2, (k, ratio)
+        sem = turns[:, k].std(ddof=1) / math.sqrt(len(turns))
+        assert abs(turns[:, k].mean() - 3.0 * (k + 1)) < 3.0 * sem
+
+
+# ------------------------------------------------------- acceptance (b)
+def test_two_chains_that_agree_modulo_the_element_read_no_gap():
+    """Acceptance (b): C₆Br spun 180° about its own C–Br line in 15° steps
+    ends in its first arrangement of atoms, relabelled.  The forward chain
+    follows the spin; the backward chain, started cold on the last pattern
+    from the same model, finds the unspun labelling there, so at every
+    pattern the two orientations differ by the half turn about the C–Br
+    line.  The orientation row names that element and reads no gap, and the
+    ring atoms' rows, relabelled by it, read none either.  The negative
+    arms: by the identity the orientations are ≈ 180° apart and atom C1 of
+    one chain is ångströms from atom C1 of the other."""
+    line = (np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+            @ np.array([1.0, 0.0, 0.0]))
+    _, patterns, start = _ramp(15.0, Q_TRUE, n=13, axis=line,
+                                    start_axis=(0, 0, 1))
+    seq = SequentialRefinement(start, INS)
+    result = seq.fit(patterns, plan=PLAN, direction="both")
+    rows = [g for g in result.direction_gaps if g.path == f"{BODY}.orientation"]
+    assert len(rows) == 13
+    for g in rows:
+        np.testing.assert_allclose(g.element, C2_X, atol=1e-12)
+        assert g.gap < 0.01 and abs(g.gap_esd) < 1.0
+    atoms = [g for g in result.direction_gaps if g.backward_path is not None]
+    assert atoms and all(g.element == rows[0].element for g in atoms)
+    assert all(abs(g.gap_esd) < 1.0 for g in atoms if g.gap_esd is not None)
+    # C1 ↔ C5 and C2 ↔ C4 under the half turn (``body_rotations``)
+    assert {g.path.rsplit(".", 1)[0]: g.backward_path.rsplit(".", 1)[0]
+            for g in atoms} == {"phases.0.atoms.1": "phases.0.atoms.5",
+                                "phases.0.atoms.5": "phases.0.atoms.1",
+                                "phases.0.atoms.2": "phases.0.atoms.4",
+                                "phases.0.atoms.4": "phases.0.atoms.2"}
+    # the negative arms, by the identity
+    f, b = result.entries[6].body(), result.backward.entries[6].body()
+    assert math.degrees(float(np.linalg.norm(
+        _turn_between(f.quaternion, b.quaternion)))) > 179.0
+    fa = seq.fitted_structures[6].phases[0].atoms[1]
+    ba = seq.backward_fitted_structures[6].phases[0].atoms[1]
+    assert max(abs(getattr(fa, c).value - getattr(ba, c).value) for c in "xyz") > 0.05
+
+
+# ------------------------------------------------------- acceptance (c)
+def test_a_backward_chain_in_a_false_minimum_keeps_its_gap():
+    """Acceptance (c), from WP-1811's 2026-12-02 rerun: at s = 15° the
+    backward chain starts cold on pattern 2, 32° from its truth, and
+    converges into a false minimum.  The orientation row reports tens of
+    degrees at many esd whatever element it takes, and the atom rows still
+    catch it: the element cannot hide a real difference."""
+    _, seq, result = _fit(15.0, Q_TRUE, origin=(0.31, 0.42, 0.27))
+    back = {e.index: e for e in result.backward.entries}
+    assert back[2].statistics.rwp > 10 * result.entries[2].statistics.rwp
+    rows = {g.index: g for g in result.direction_gaps
+            if g.path == f"{BODY}.orientation"}
+    for k in (1, 2):
+        assert rows[k].gap > 30.0 and rows[k].gap_esd > 5.0
+        atoms = [abs(g.gap_esd) for g in result.direction_gaps
+                 if g.index == k and ".atoms." in g.path and g.gap_esd is not None]
+        assert max(atoms) > 5.0
+    assert rows[0].gap < 0.01
+
+
+#: a planted row is one its pattern measured, to 0.1° about every axis
+COV = (np.eye(3) * math.radians(0.1) ** 2).tolist()
+
+
+def _entry(index, q, cov=COV, torsions=()):
+    return SeriesEntry(index=index, label=f"p{index}", bodies=[BodyOrientation(
+        path=BODY, name="c6br", quaternion=tuple(q), covariance=cov,
+        torsions=[TorsionAngle(name=n, angle=a, stderr=0.5) for n, a in torsions])])
+
+
+def _elements():
+    s = body_structure(Q_TRUE)
+    ph = s.phases[0]
+    body = ph.rigid_bodies[0]
+    return {("phases.0", "c6br"): (body_line(body),
+                   [(g, p, tuple(rotation.canonical_quaternion(
+                       rotation.quaternion_from_matrix(g)))) for g, p in body_rotations(ph, body)],
+                   [f"phases.0.atoms.{j}" for j in range(7)],
+                   [{}] * 7, _built(body, ph.atoms))}
+
+
+@pytest.mark.parametrize("relabel", [False, True])
+def test_a_planted_difference_survives_the_element(relabel):
+    """Acceptance (c) on planted orientations, no fit: the backward body is
+    the forward one turned a further 5° about the body's normal, and, in the
+    second case, relabelled by the half turn about the C–Br line as well.
+    Both read a 5° gap: the element takes the relabelling away and never the
+    real turn.  Turned 90° instead, the gap is 90° whichever element."""
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    for deg, want in ((5.0, 5.0), (90.0, 90.0)):
+        g = np.asarray(rotation.matrix_from_vector(math.radians(deg) * np.array([0, 0, 1.0])))
+        if relabel:
+            g = g @ np.diag([1.0, -1.0, -1.0])
+        qb = rotation.canonical_quaternion(rotation.quaternion_from_matrix(r @ g))
+        fwd = SeriesResult(entries=[_entry(0, Q_TRUE)])
+        bwd = SeriesResult(entries=[_entry(0, qb)])
+        (row,), relabelled = _orientation_gaps(fwd, bwd, _elements())
+        assert row.gap == pytest.approx(want, abs=1e-9)
+        assert row.gap_esd == pytest.approx(want / (0.1 * math.sqrt(2.0)), rel=1e-9)
+        np.testing.assert_allclose(row.element, C2_X if relabel else (1, 0, 0, 0),
+                                   atol=1e-12)
+        assert bool(relabelled) == relabel
+
+
+# ------------------------------------------------------- the record's rules
+def test_the_chain_sets_sign_reference_and_torsion_continuity_in_series_order():
+    """``_orient_along`` on planted rows: the reference is the first
+    accepted pattern in series order (a diverged pattern 0 is not one), the
+    sign follows the previous accepted pattern, and a torsion stored as 179°
+    then −179° reads 179°, 181°."""
+    qa = np.asarray(Q_TRUE)
+    qb = -np.asarray(_turned(Q_TRUE, 3.0, AXIS))
+    entries = [_entry(0, qa, torsions=[("t", 170.0)]),
+               _entry(1, qa, torsions=[("t", 179.0)]),
+               _entry(2, qb, torsions=[("t", -179.0)])]
+    entries[0].status = "diverged"
+    _orient_along(entries, {("phases.0", "c6br"): None}, {})
+    rows = [e.body() for e in entries]
+    assert [r.reference for r in rows] == [1, 1, 1]
+    assert float(np.asarray(rows[2].quaternion) @ qa) > 0.99
+    assert rows[2].turn == pytest.approx(3.0, abs=1e-9)
+    assert rows[1].turn == 0.0 and rows[1].turn_esd is None
+    assert [r.torsions[0].angle for r in rows] == [170.0, 179.0, 181.0]
+
+
+def test_a_torsion_row_is_compared_modulo_a_turn():
+    fwd = SeriesResult(entries=[_entry(0, Q_TRUE, torsions=[("t", 179.0)])])
+    bwd = SeriesResult(entries=[_entry(0, Q_TRUE, torsions=[("t", -179.0)])])
+    rows, _ = _orientation_gaps(fwd, bwd, _elements())
+    (tor,) = [g for g in rows if g.path == f"{BODY}.torsions.0.angle"]
+    assert tor.gap == pytest.approx(-2.0)
+    assert tor.gap_esd == pytest.approx(-2.0 / math.hypot(0.5, 0.5))
+
+
+def test_a_torsion_refined_early_and_held_last_keeps_its_row():
+    """Neither chain has an esd on the angle nor a measured orientation, and
+    their fits did refine the twist: the 175° between them is reported.  With
+    no stage that refined it, both hold the declared angle and there is no
+    row."""
+    fwd, bwd = (SeriesResult(entries=[_entry(0, Q_TRUE, cov=None, torsions=[("t", a)])])
+                for a in (30.0, -145.0))
+    for chain in (fwd, bwd):
+        chain.entries[0].bodies[0].torsions[0].stderr = None
+    twist = {0: {("phases.0", "c6br", "t")}}
+    rows, _ = _orientation_gaps(fwd, bwd, _elements(), None, (twist, twist))
+    assert [(g.path, g.gap, g.gap_esd) for g in rows] == [
+        (f"{BODY}.torsions.0.angle", pytest.approx(175.0), None)]
+    assert _orientation_gaps(fwd, bwd, _elements(), None, (twist, {}))[0] == []
+
+
+@pytest.mark.parametrize("change", ["axis", "ring", "order", "one_chain"])
+def test_a_body_a_hook_rebuilt_keeps_the_symmetry_it_was_fitted_with(change):
+    """A hook that puts another species on the C2 axis or on the whole ring, or
+    lists the atoms in another order, leaves the half turn a symmetry: two
+    chains it relates agree, and the atoms are named by their own labels.
+    Rebuilt in one chain alone, the bodies differ and only the identity
+    compares them."""
+    declared = body_structure(Q_TRUE)
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    models = []
+    for side in (0, 1):
+        s = body_structure(Q_TRUE)
+        body, atoms = s.phases[0].rigid_bodies[0], s.phases[0].atoms
+        if change == "ring":
+            for a in atoms[:6]:
+                a.species = "N"
+        elif change == "order":
+            for listed in (body.atoms, body.template):
+                listed[0], listed[1] = listed[1], listed[0]
+        elif change == "axis" or side == 0:
+            atoms[6].species = "Cl"
+        models.append({0: s})
+    (row,), relabelled = _orientation_gaps(
+        SeriesResult(entries=[_entry(0, Q_TRUE)]),
+        SeriesResult(entries=[_entry(0, _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0]))]),
+        _body_elements(declared), tuple(models))
+    if change == "one_chain":
+        assert row.gap == pytest.approx(180.0, abs=1e-6) and not relabelled
+        return
+    assert row.gap < 1e-6
+    pairs = {(1, 5), (5, 1), (2, 4), (4, 2)}
+    assert {(a, b[0]) for a, b in relabelled[0].items()} == {
+        (f"phases.0.atoms.{j}", f"phases.0.atoms.{k}") for j, k in pairs}
+
+
+def test_the_record_round_trips_through_json():
+    _, _, result = _fit(3.0, Q_TRUE, direction="forward")
+    back = SeriesResult.model_validate_json(result.model_dump_json())
+    assert back.entries[2].body() == result.entries[2].body()
+
+
+def test_a_linear_body_turn_is_the_angle_between_its_lines():
+    """A turn about a linear body's own line moves no atom, so its turn is
+    the angle between the two lines: a 90° spin about the line reads 0°,
+    a 4° tilt reads 4°."""
+    s = linear_structure(Q_TRUE)
+    line = body_line(s.phases[0].rigid_bodies[0])
+    lab = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE))) @ line
+    spun = _turned(Q_TRUE, 90.0, lab)
+    tilted = _turned(spun, 4.0, np.cross(lab, (1.0, 0.0, 0.0)))
+    assert np.linalg.norm(_turn_between(spun, Q_TRUE, line)) < 1e-12
+    assert math.degrees(float(np.linalg.norm(_turn_between(tilted, Q_TRUE, line)))) \
+        == pytest.approx(4.0, abs=1e-9)
+    assert math.degrees(float(np.linalg.norm(_turn_between(spun, Q_TRUE)))) \
+        == pytest.approx(90.0, abs=1e-9)
+
+
+# ------------------------------------------------------- the point group
+def _ring_phase(points, species, labels=None, **kw):
+    seed = Atom(label="seed", species="C", x=Parameter(value=0.0),
+                y=Parameter(value=0.0), z=Parameter(value=0.0))
+    phase = Phase(name="b", space_group="P-1", cell=_cell(), atoms=[seed],
+                  scale=Parameter(value=1e-2))
+    labels = labels or [f"A{i}" for i in range(len(points))]
+    return add_body(phase, "b", labels, species, np.asarray(points), (0.31, 0.42, 0.27),
+                    orientation=Q_TRUE, **kw)
+
+
+def test_body_rotations_finds_each_bodys_proper_point_group():
+    """C₆Br: E and the half turn about C–Br (C₂ᵥ's proper part).  A
+    six-carbon ring: D₆'s 12, also typed to three decimals.  Br–C≡C–Br: E
+    and the half turn across the line; Br–C≡N: E alone.  A torsion off the
+    C₂ axis, or a Z-matrix template, leaves E alone."""
+    ph = body_structure(Q_TRUE).phases[0]
+    got = body_rotations(ph, ph.rigid_bodies[0])
+    assert len(got) == 2 and got[0][1] == tuple(range(7))
+    assert got[1][1] == (0, 5, 4, 3, 2, 1, 6)
+    ring = np.array([[1.39 * math.cos(k * math.pi / 3), 1.39 * math.sin(k * math.pi / 3), 0.0]
+                     for k in range(6)])
+    for pts in (ring, np.round(ring, 3)):
+        ph = _ring_phase(pts, ["C"] * 6)
+        assert len(body_rotations(ph, ph.rigid_bodies[0])) == 12
+    ph = linear_structure(Q_TRUE).phases[0]
+    assert len(body_rotations(ph, ph.rigid_bodies[0])) == 2
+    ph = _ring_phase(dibromoacetylene()[:3], ["Br", "C", "N"])
+    assert len(body_rotations(ph, ph.rigid_bodies[0])) == 1
+    # a torsion turning C2 and C3 about C1–C4, whose axis no element fixes
+    labels = [f"C{i}" for i in range(6)] + ["Br"]
+    ph = _ring_phase(c6br(), ["C"] * 6 + ["Br"], labels=labels, torsions=[
+        BodyTorsion(name="t", axis=("C1", "C4"), moves=["C2", "C3"])])
+    assert len(body_rotations(ph, ph.rigid_bodies[0])) == 1
+    # a torsion about the C₂ axis itself keeps the half turn
+    ph = _ring_phase(c6br(), ["C"] * 6 + ["Br"], labels=labels, torsions=[
+        BodyTorsion(name="t", axis=("C0", "Br"), moves=["C1", "C5"])])
+    assert len(body_rotations(ph, ph.rigid_bodies[0])) == 2
+    body = ph.rigid_bodies[0]
+    zbody = body.model_copy(update={"zmatrix": [ZLine(atom=a) for a in body.atoms]})
+    assert len(body_rotations(ph, zbody)) == 1
+
+
+def test_bodies_are_joined_by_name_never_by_list_place():
+    """A ``prepare`` hook that removes a body ahead of another moves its
+    place in ``Phase.rigid_bodies``; the record joins rows by phase and body
+    name, so each body's turn is its own (both turned 0° here), never one
+    body's against the other's."""
+    qa, qb = np.asarray(Q_TRUE), np.asarray(_turned(Q_TRUE, 90.0, AXIS))
+
+    def row(b, name, q):
+        return BodyOrientation(path=f"phases.0.rigid_bodies.{b}", name=name,
+                               quaternion=tuple(q), covariance=COV)
+    entries = [SeriesEntry(index=0, label="p0", bodies=[row(0, "a", qa), row(1, "b", qb)]),
+               SeriesEntry(index=1, label="p1", bodies=[row(0, "b", qb), row(1, "a", qa)])]
+    _orient_along(entries, {}, {})
+    assert all(r.turn < 1e-9 for r in entries[1].bodies)
+    assert [r.reference for r in entries[1].bodies] == [0, 0]
+
+
+def test_an_end_to_end_flip_of_a_linear_body_reads_a_half_turn():
+    """Exactly antiparallel lines are 180° apart, whichever perpendicular
+    axis the half turn is taken about."""
+    line = np.array([0.0, 0.0, 1.0])
+    flip = (0.0, 1.0, 0.0, 0.0)            # a half turn about x
+    phi = _turn_between(flip, (1.0, 0.0, 0.0, 0.0), line)
+    assert math.degrees(float(np.linalg.norm(phi))) == pytest.approx(180.0, abs=1e-12)
+
+
+# ------------------------------------------- what an element may take away
+def _half_turned(**changed):
+    """C₆Br, one ring atom changed, and the gap of two chains a half turn
+    about the C–Br line apart: ``(gap, element, relabelled)``."""
+    s = body_structure(Q_TRUE)
+    atom = s.phases[0].atoms[1]
+    for name, value in changed.items():
+        setattr(atom, name, value)
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    (row,), relabelled = _orientation_gaps(
+        SeriesResult(entries=[_entry(0, Q_TRUE)]),
+        SeriesResult(entries=[_entry(0, _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0]))]),
+        _body_elements(s))
+    return row.gap, row.element, relabelled
+
+
+@pytest.mark.parametrize("changed", [
+    {"occ": Parameter(value=0.1)}, {"biso": Parameter(value=5.0)},
+    {"aniso": AnisoU.from_values((0.01, 0.02, 0.03, 0.0, 0.0, 0.0))}],
+    ids=["occ", "biso", "aniso"])
+def test_an_element_never_swaps_atoms_that_differ(changed):
+    """Two atoms of one species with another occupancy or displacement are not
+    one atom: the half turn that swaps them makes another crystal, and the two
+    chains are 180° apart, not in agreement."""
+    gap, element, relabelled = _half_turned(**changed)
+    assert gap == pytest.approx(180.0, abs=1e-6)
+    assert element == (1.0, 0.0, 0.0, 0.0) and not relabelled
+    # the control: with nothing changed the half turn is taken away
+    gap, element, relabelled = _half_turned()
+    assert gap < 1e-6 and element != (1.0, 0.0, 0.0, 0.0) and relabelled
+
+
+def test_a_refined_occupancy_is_compared_under_the_element():
+    """Where both chains refined both occupancies, the relabelled atom rows
+    compare them, so the declared values do not stop the element; where one of
+    the pair was refined, no row compares it with the other and they do."""
+    def entry(q, paths):
+        e = _entry(0, q)
+        e.parameters = [RefinedParameter(path=p, value=0.5, stderr=0.01) for p in paths]
+        return SeriesResult(entries=[e])
+    s = body_structure(Q_TRUE)
+    s.phases[0].atoms[1].occ.value = 0.1
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    qb = _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0])
+    both = ["phases.0.atoms.1.occ", "phases.0.atoms.5.occ"]
+    for paths, want in ((both, 0.0), (both[:1], 180.0)):
+        (row,), _ = _orientation_gaps(entry(Q_TRUE, paths), entry(qb, paths),
+                                      _body_elements(s))
+        assert row.gap == pytest.approx(want, abs=1e-6)
+
+
+# ------------------------------------------------- naming a body in a series
+def _named(place, name, turn, phase=0):
+    return BodyOrientation(path=f"phases.{phase}.rigid_bodies.{place}", name=name,
+                           quaternion=(1.0, 0.0, 0.0, 0.0), turn=turn)
+
+
+def test_a_body_name_two_phases_share_is_refused():
+    """The first match gave one phase's turn on one pattern and the other
+    phase's on the next; the refusal lists the paths that tell them apart."""
+    series = SeriesResult(entries=[
+        SeriesEntry(index=0, label="p0", bodies=[_named(0, "SO4", 10.0),
+                                                 _named(0, "SO4", 20.0, phase=1)]),
+        SeriesEntry(index=1, label="p1", bodies=[_named(0, "SO4", 21.0, phase=1)])])
+    with pytest.raises(ValueError, match=r"phases\.0\.rigid_bodies\.0.*phases\.1"):
+        series.body_trajectory("SO4")
+    with pytest.raises(ValueError, match=r"phases\.0\.rigid_bodies\.0.*phases\.1"):
+        series.entries[0].body("SO4")
+    assert series.body_trajectory("phases.0.rigid_bodies.0").value == [10.0]
+    assert series.body_trajectory("phases.1.rigid_bodies.0").value == [20.0, 21.0]
+
+
+def test_a_body_is_followed_when_its_place_moves():
+    """A ``prepare`` hook removes body a, and b takes its place: the name
+    follows b, and the path two bodies held is refused."""
+    series = SeriesResult(entries=[
+        SeriesEntry(index=0, label="p0", bodies=[_named(0, "a", 1.0), _named(1, "b", 2.0)]),
+        SeriesEntry(index=1, label="p1", bodies=[_named(0, "b", 40.0)])])
+    assert series.body_trajectory("a").value == [1.0]
+    b = series.body_trajectory("b")
+    assert b.value == [2.0, 40.0] and b.path == f"{series.body_names()[1]}.turn"
+    assert series.body_trajectory("phases.0.rigid_bodies.1").value == [2.0, 40.0]
+    with pytest.raises(ValueError, match="'a'.*'b'"):
+        series.body_trajectory("phases.0.rigid_bodies.0")
+    with pytest.raises(ValueError, match="2 rigid bodies"):
+        series.body_trajectory()
+
+
+def test_a_turn_path_resolves_to_its_trajectory():
+    """``resolve_trajectory`` and so ``plot_trajectory`` take the path
+    ``body_trajectory`` returns; it had no points.  A turn is measured from
+    its own chain's reference, so it is a derived path, with no backward
+    chain drawn over it."""
+    series = SeriesResult(entries=[
+        SeriesEntry(index=0, label="p0", bodies=[_named(0, "a", 0.0)]),
+        SeriesEntry(index=1, label="p1", bodies=[_named(0, "a", 3.0)])])
+    path = series.body_trajectory().path
+    assert series.resolve_trajectory(path).value == [0.0, 3.0]
+    assert series.is_derived_path(path)
+    assert not series.is_derived_path("phases.0.rigid_bodies.0.rotation.0")
+
+
+@pytest.mark.parametrize("row", ["orientation", "torsions.0.angle"])
+def test_a_body_gap_path_is_refused_as_a_trajectory_with_its_reader(row):
+    """``direction_gaps`` prints these paths, so the refusal names the records
+    that hold the values rather than calling the path no parameter (WP-2422)."""
+    series = SeriesResult(mode="rietveld", entries=[SeriesEntry(index=0, label="p0", bodies=[
+        BodyOrientation(path=BODY, name="c6br", quaternion=(1.0, 0.0, 0.0, 0.0), turn=0.0)])])
+    for read in (series.trajectory, series.resolve_trajectory):
+        with pytest.raises(KeyError, match=r"SeriesEntry\.bodies.*body_trajectory"):
+            read(f"{BODY}.{row}")
+
+
+# ------------------------------------------- an orientation nothing measured
+def _with_a_second_phase(q, *, body_scale=None, **kw):
+    s = body_structure(q, **kw)
+    s.phases.append(Phase(
+        name="cubic", space_group="P m -3 m",
+        cell=Cell(**{k: Parameter(value=v) for k, v in zip(
+            ("a", "b", "c", "alpha", "beta", "gamma"), (4.1,) * 3 + (90.0,) * 3,
+            strict=True)}),
+        atoms=[Atom(label="Cs", species="Cs", x=Parameter(value=0.0),
+                    y=Parameter(value=0.0), z=Parameter(value=0.0))],
+        scale=Parameter(value=3e-3, min=0.0, transform="softplus")))
+    if body_scale is not None:
+        s.phases[0].scale.value = body_scale
+    return s
+
+
+def test_a_pattern_without_the_bodys_phase_measures_no_turn():
+    """The body's phase appears on pattern 1 and never turns; the start model
+    is 5° off.  Pattern 0 holds the start model's orientation, so measuring
+    from it gave the body the start model's 5° as a turn on every later
+    pattern.  The reference is pattern 1, pattern 0 has no turn and no gap
+    row, and the turn after the onset is none within its esd."""
+    patterns = [synthesize(_with_a_second_phase(Q_TRUE, body_scale=scale), seed=10 + k)
+                for k, scale in enumerate((0.0, None, None))]
+    start = _with_a_second_phase(_turned(Q_TRUE, 5.0, (1, 0, 0)), origin=(0.312, 0.42, 0.27))
+    result = SequentialRefinement(start, INS).fit(patterns, plan=PLAN, direction="both")
+    for chain in (result, result.backward):
+        rows = [e.body() for e in chain.entries]
+        assert rows[0].covariance is None and rows[1].covariance is not None
+        assert [r.reference for r in rows] == [1, 1, 1]
+        assert rows[0].turn is None and rows[0].turn_esd is None
+        assert rows[1].turn == 0.0
+        assert rows[2].turn < 3.0 * rows[2].turn_esd
+        assert chain.body_trajectory().positions == [1, 2]
+    assert [g.index for g in result.direction_gaps
+            if g.path == f"{BODY}.orientation"].count(0) == 0
+    assert {g.index for g in result.direction_gaps
+            if g.path == f"{BODY}.orientation"} == {1, 2}
+
+
+@pytest.mark.parametrize("fit", [
+    {"plan": RefinementPlan(stages=[Stage("scale", ["phases.*.scale"])])},
+    {"mode": "pawley", "plan": "pawley_default"}], ids=["scale", "pawley"])
+def test_a_rotation_no_stage_refined_has_no_turn(fit):
+    """Every pattern holds the declared orientation, which is 2° to 8° off the
+    data's.  That is no measurement of a body standing still, so there is no
+    turn, no reference and no orientation gap; it read a turn of 0 before."""
+    _, patterns, start = _ramp(3.0, Q_TRUE)
+    result = SequentialRefinement(start, INS).fit(patterns, direction="both", **fit)
+    for chain in (result, result.backward):
+        for e in chain.entries:
+            row = e.body()
+            assert _angle_deg(row.quaternion, _turned(Q_TRUE, 2.0, (1, 0, 0))) < 1e-9
+            assert (row.reference, row.turn, row.turn_esd) == (None, None, None)
+        assert chain.body_trajectory().value == []
+        # the table's refusal says why, not that a phase is missing
+        with pytest.raises(ValueError, match="rotation was never refined"):
+            chain.to_table(paths=[f"{BODY}.turn"])
+    assert not [g for g in result.direction_gaps if g.path.startswith(BODY)]
+
+
+@pytest.mark.parametrize("absent", [False, True])
+def test_a_rotation_refined_early_and_held_last_keeps_its_turn(absent):
+    """The last stage holds the rotation, so no pattern has a covariance, and
+    the turn an earlier stage refined is still read, without an esd.  With the
+    phase absent on pattern 0 the fit refined no rotation there: pattern 1 is
+    the reference and the body, which never turns, reads none.  Measured from
+    pattern 0 it read the start model's 5°."""
+    plan = RefinementPlan(stages=[
+        Stage("body", BODY_GLOBS, max_iter=200),
+        Stage("last", ["instrument.background.*"], turn_off=[f"{ROT}.*"], max_iter=200)])
+    if absent:
+        patterns = [synthesize(_with_a_second_phase(Q_TRUE, body_scale=scale), seed=10 + k)
+                    for k, scale in enumerate((0.0, None, None))]
+        start = _with_a_second_phase(_turned(Q_TRUE, 5.0, (1, 0, 0)),
+                                     origin=(0.312, 0.42, 0.27))
+        want = [None, 0.0, 0.0]
+    else:
+        _, patterns, start = _ramp(3.0, Q_TRUE)
+        want = [0.0, 3.0, 6.0]
+    result = SequentialRefinement(start, INS).fit(patterns, plan=plan)
+    rows = [e.body() for e in result.entries]
+    assert all(r.covariance is None and r.turn_esd is None for r in rows)
+    assert {r.reference for r in rows} == {1 if absent else 0}
+    for row, turn in zip(rows, want, strict=True):
+        assert row.turn == (None if turn is None else pytest.approx(turn, abs=0.2))
+
+
+def test_a_rotation_tied_to_another_bodys_is_refined_with_it():
+    """A stage frees a tied rotation under the other body's path."""
+    base = "phases.0.rigid_bodies.{}"
+    ref = SimpleNamespace(_ties={
+        f"{base.format(b)}.rotation.0": SimpleNamespace(
+            terms=[(f"{base.format(b - 1)}.rotation.0", 1.0)]) for b in (1, 2)})
+    for freed, want in ((f"{base.format(0)}.rotation.0", True), ("phases.0.scale", False)):
+        result = SimpleNamespace(stages=[SimpleNamespace(freed=[freed])])
+        assert [_increment_refined(ref, result, f"{base.format(b)}.rotation.")
+                for b in (0, 1, 2)] == [want] * 3
+
+
+@pytest.mark.parametrize("change", ["occ", "species", "order"])
+def test_an_element_compares_the_atoms_a_hook_leaves(change):
+    """The declared ring is all carbon at occupancy 1; ``prepare`` sets one
+    ring atom to 0.3, which no fit refines, or makes it a chlorine, or lists
+    the body's atoms in another order beside the 0.3.  The hook also starts the backward
+    chain half a turn about the C–Br line away, in the false minimum with that
+    atom on the wrong side.  Read off the declared values the half turn swapped
+    the two atoms and the chains agreed; they are half a turn apart."""
+    def emptied(s):
+        if change == "species":
+            s.phases[0].atoms[1].species = "Cl"
+            return s
+        s.phases[0].atoms[1].occ.value = 0.3
+        if change == "order":
+            body = s.phases[0].rigid_bodies[0]
+            for listed in (body.atoms, body.template):
+                listed[0], listed[1] = listed[1], listed[0]
+        return s
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    walked: list[int] = []
+
+    def prepare(index, data, structure, instrument):
+        emptied(structure)
+        walked.append(index)
+        if walked[-2:] == [1, 1]:           # the backward chain's first pattern
+            structure.phases[0].rigid_bodies[0].orientation = tuple(
+                float(v) for v in _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0]))
+            structure.phases[0] = place_body_atoms(structure.phases[0])
+    patterns = [synthesize(emptied(body_structure(Q_TRUE)), seed=5 + k) for k in range(2)]
+    result = SequentialRefinement(body_structure(_turned(Q_TRUE, 1.0, (1, 0, 0))), INS).fit(
+        patterns, plan=PLAN, prepare=prepare, direction="both")
+    assert result.backward.entries[1].statistics.rwp > 3 * result.entries[1].statistics.rwp
+    gaps = [g for g in result.direction_gaps if g.path == f"{BODY}.orientation"]
+    assert len(gaps) == 2, walked
+    for g in gaps:
+        assert g.gap > 170.0 and g.element == (1.0, 0.0, 0.0, 0.0), walked

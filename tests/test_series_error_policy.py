@@ -175,6 +175,22 @@ def test_skip_returns_seven_results_and_one_recorded_failure(
     assert len(series.failures_) == 1
 
 
+def test_skip_keys_the_fitted_models_by_series_index(eight_patterns, fail_on_pattern):
+    """WP-1811: ``fitted_structures`` is keyed by ``SeriesEntry.index``, so
+    the pattern that raised has no key and every later pattern keeps its
+    own.  As a list it shifted them down one place, and the model read under
+    index 5 was pattern 6's."""
+    series = _series()
+    result = series.fit(eight_patterns, on_error="skip", plan="mccusker_default")
+    assert sorted(series.fitted_structures) == [e.index for e in result.entries]
+    assert FAIL_INDEX not in series.fitted_structures
+    for e in result.entries:
+        assert (series.fitted_structures[e.index].phases[0].cell.a.value
+                == e.value("phases.0.cell.a"))
+        assert e.index in series.fitted_instruments
+    assert series.backward_fitted_structures is None
+
+
 def test_skip_fits_the_next_pattern_cold(eight_patterns, fail_on_pattern):
     """"skip"'s documented difference from "carry": no warm start survives
     a pattern that never returned."""

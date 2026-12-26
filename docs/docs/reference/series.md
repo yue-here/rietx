@@ -56,7 +56,8 @@ The runner keeps more after a fit:
 | `SequentialRefinement.forward_` | under `direction="both"`, the forward chain's `SeriesResult`, set before the backward chain starts; `None` on a one-direction run |
 | `SequentialRefinement.backward_` | the backward chain's `SeriesResult`, when one ran |
 | `SequentialRefinement.failures_` | the patterns on which every attempt raised, as `SeriesFailure` rows |
-| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, in series order; a pattern that failed has none, so these can be shorter than the patterns |
+| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, a dict keyed by `SeriesEntry.index`: entry `e`'s is `fitted_structures[e.index]`, and a failed pattern has no key |
+| `SequentialRefinement.backward_fitted_structures`, `SequentialRefinement.backward_fitted_instruments` | the same for the backward chain under `direction="both"`, else `None` |
 | `SequentialRefinement.structure`, `SequentialRefinement.instrument` | deep copies of the models you passed, so a fit leaves your originals as they were |
 
 `SequentialRefinement.forward_` lets an `events=` callback judge the forward trajectory when the first event stamped `series_pass="backward"` arrives.
@@ -246,6 +247,7 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.qpa` | the phase quantities, when the fit produced them |
 | `SeriesEntry.phase_agreement` | per-phase `PhaseAgreement` (R<sub>Bragg</sub>, R<sub>F</sub>), empty outside Rietveld mode |
 | `SeriesEntry.magnetic` | one `MomentEvidence` per magnetic site ([Magnetic moment across a transition](#magnetic-moment-across-a-transition)) |
+| `SeriesEntry.bodies` | one `BodyOrientation` per rigid body ([Rigid bodies along a series](#rigid-bodies-along-a-series)) |
 | `SeriesEntry.restraints`, `SeriesEntry.absorption`, `SeriesEntry.microstructure`, `SeriesEntry.air_scatter_chi2_share`, `SeriesEntry.roughness_intensity_decrease`, `SeriesEntry.low_angle_residual` | that pattern's copy of the [result's](result.md) field of the same name, empty or `None` where the result's is |
 | `SeriesEntry.diagnostics` | that pattern's own diagnostics |
 | `SeriesEntry.n_iterations` | residual evaluations over every attempt on this pattern that returned a fit |
@@ -475,6 +477,26 @@ Otherwise `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` says why.
 On a synthetic ramp starved to `max_iter=1`, the moment above the transition came back supported and the onset moved to a confident, wrong bracket, with Rwp fine and no other fence firing.
 ```
 
+## Rigid bodies along a series
+
+A commit folds a rigid body's turn into its orientation, so its `rotation` rows, like a torsion's `twist`, read 0 on every pattern, with an esd.
+Read the orientation from `SeriesEntry.bodies`.
+`SeriesEntry.body` takes a dot-path, a name no other body has, or nothing if there is one body.
+
+| Member | Holds |
+|---|---|
+| `BodyOrientation.quaternion` | the orientation (w, x, y, z), its sign kept continuous with the previous accepted pattern's |
+| `BodyOrientation.reference` | the index of the first accepted pattern to measure the orientation, where the turn is 0 |
+| `BodyOrientation.turn` | the smallest angle from the reference's orientation, in degrees and unsigned; between the lines of a linear body; `None` where the fit measured no orientation (phase absent, rotation never refined, as in Pawley) |
+| `BodyOrientation.turn_esd` | its esd, from both patterns' covariances; `None` on the reference, or if the last stage held the rotation |
+| `BodyOrientation.covariance` | the 3 × 3 covariance (rad²) of a left-applied turn, last stage only |
+| `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
+| `BodyOrientation.path`, `BodyOrientation.name` | which body |
+
+Compare orientations by `turn` or the dot product of two `quaternion` records, never by component: q and −q are one.
+A jump of 180°, 120°, 90° or 60° in a symmetric body may be the same body relabelled.
+`SeriesResult.body_trajectory` is the turn against `x`, and `plot_trajectory` takes its path; `SeriesResult.body_names` lists the bodies.
+
 ## Series diagnostics
 
 A sequential fit is path-dependent by construction, so one bad pattern's error can pass to every successor and still draw a smooth curve.
@@ -572,6 +594,13 @@ No gap is called a verdict, and the summary line names the largest.
 It is the only check that separates a measured trajectory from an ordering artefact.
 On the round-robin series the nine paths past 3 esds were all peak-shape terms, such as `lor_size`, `gauss_strain` and `instrument.profile.x`, and none was a cell parameter or a scale.
 A parameter near zero with an esd near zero can show thousands of esds with no physical size, so read the two values.
+
+A rigid body gets a row where both chains measured its orientation, its path ending `.orientation`.
+Its `gap` is the smallest angle in degrees between the two orientations over the body's proper point group, and `DirectionGap.element` is the element that gave it, a body-frame quaternion, `(1, 0, 0, 0)` for the identity.
+Its `forward` and `backward` are each chain's `turn` from its own reference, so their difference is not the gap.
+Where the element relabels atoms, their rows are compared relabelled, and `DirectionGap.backward_path` names the backward chain's atom.
+Atoms with different occupancies or displacements are never swapped, and equal arrangements can still read a turn apart ([limits](../theory/esds.md#a-rigid-bodys-turn-along-a-series)).
+A torsion's row ends `.torsions.t.angle`, compared modulo 360°.
 
 `SequentialRefinement.backward_` is the same object as `SeriesResult.backward`.
 Its `backward`, `direction_gaps` and `provenance` are `None`, its `steps` are never re-measured cold, and its `diagnostics` hold only the moment diagnostics.

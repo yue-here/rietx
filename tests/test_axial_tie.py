@@ -244,7 +244,7 @@ def test_a_series_ties_every_pattern_and_reads_no_carried_height(data, staged):
     plan = rx.RefinementPlan(stages=[_stage()], closing_window_tol=None)
     series = rx.SequentialRefinement(ref.structure, ref.instrument)
     series.fit([data, other], plan=plan, staged=staged)
-    for instrument, truth in zip(series.fitted_instruments, (0.03, 0.02)):
+    for instrument, truth in zip(series.fitted_instruments.values(), (0.03, 0.02)):
         g = instrument.geometry
         assert g.axial_hl.value == g.axial_sl.value == pytest.approx(truth, abs=2e-3)
 
@@ -260,7 +260,7 @@ def test_a_series_reads_the_tie_a_kept_le_bail_pass_found_standing(data):
         stages=[rx.Stage("axial", ["instrument.background.*", SL], max_iter=20,
                          tie_axial_ratios="auto")],
         closing_window_tol=None, lebail_passes=6))
-    for instrument, truth in zip(series.fitted_instruments, truths):
+    for instrument, truth in zip(series.fitted_instruments.values(), truths):
         g = instrument.geometry
         assert g.axial_hl.value == g.axial_sl.value == pytest.approx(truth, abs=2e-3)
 
@@ -275,7 +275,7 @@ def test_a_height_the_hook_declares_in_a_series_is_held(data):
     series = rx.SequentialRefinement(ref.structure, ref.instrument)
     series.fit([data, data], prepare=prepare, plan=rx.RefinementPlan(
         stages=[_stage()], closing_window_tol=None))
-    first, second = (i.geometry for i in series.fitted_instruments)
+    first, second = (i.geometry for i in series.fitted_instruments.values())
     assert first.axial_hl.value == first.axial_sl.value
     assert second.axial_hl.value == 0.015 != second.axial_sl.value
 

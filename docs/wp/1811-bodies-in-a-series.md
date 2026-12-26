@@ -1,13 +1,14 @@
 # WP-1811 — bodies in a series
 
-Milestone: rigid-bodies · Status: ⬜
+Milestone: rigid-bodies · Status: 🔄 2026-12-22 — every task built on branch `wp1811/bodies-in-a-series`; the record's shape, the turn's covariance and `fitted_structures`' keying are the three calls #1558 left to review
 Depends on: 1805, 1333
 Priority: P3 2026-10-06 — a series with a body is the in-situ case; a single fit is not affected
 
 ## Goal
 
 A series reports each rigid body's orientation on every pattern. The record is a quaternion
-kept continuous along the series, and the turn from the first accepted pattern with an esd.
+kept continuous along the series, and the turn from the first accepted pattern that measured
+it, with an esd.
 Under `direction="both"` the two chains' orientations are compared modulo the body's
 equivalences. The carry itself is built (WP-1805). This is chunk R11 of issue #561, re-cut
 from issue #1558 under the 2026-11-17 ruling, sized M.
@@ -158,18 +159,22 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
 - [x] The carry rule in `sequential.py`: landed with WP-1805 (`_carry_into` →
   `displace_anchored_dofs`), pinned by
   `test_the_series_carry_sets_the_increment_by_log_not_by_subtraction`.
-- [ ] The orientation record on each entry, per body, for both chains. The quaternion's sign
+- [x] The orientation record on each entry, per body, for both chains. The quaternion's sign
   is chosen so that q_k · q_{k−1} ≥ 0 against the previous accepted pattern, rather than
-  the canonical sign. The turn from the first accepted pattern carries an esd propagated from
-  the fit's covariance. Keyed by pattern index, never by list position. A torsion's absolute
+  the canonical sign. The turn from the first accepted pattern that measured the orientation carries an
+  esd propagated from the fit's covariance. Keyed by pattern index, never by list position. A torsion's absolute
   angle is recorded the same way, continuous modulo 360°, as the moment angles are
-  (`angle_paths`, #604).
-- [ ] An orientation row in `direction_gaps`. It takes the smallest geodesic angle over ±q
+  (`angle_paths`, #604).  *(2026-12-22: `SeriesEntry.bodies`, `BodyOrientation`,
+  `TorsionAngle`, `sequential._orient_along`.)*
+- [x] An orientation row in `direction_gaps`. It takes the smallest geodesic angle over ±q
   times the body's point group and records the element it used. The atom rows stay the main
   comparison. On a symmetric body the same element relabels the atoms, so the atom rows need
-  it too.
-- [ ] `fitted_structures`: keyed by pattern index and covering the backward chain, or its
-  docstring corrected.
+  it too.  *(2026-12-22: `sequential._orientation_gaps`, the element from
+  `crystallography.bodies.body_rotations`, `DirectionGap.element` and
+  `.backward_path`.)*
+- [x] `fitted_structures`: keyed by pattern index and covering the backward chain, or its
+  docstring corrected.  *(2026-12-22: a dict keyed by `SeriesEntry.index`, and
+  `backward_fitted_structures` / `backward_fitted_instruments`.)*
 - [x] The carry into a body with one free turn direction (folded from WP-2114,
   `### Inherited`): measure the re-charted esd against a fresh solve on a
   planted carry with `_recharted_and_fresh`. An error under the esd's own
@@ -179,9 +184,10 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   increment into R₀ before the stage, so the esd matches a fresh solve to
   1e-14; `### Inherited` has the run. A one-direction body in acceptance (a)
   pins it.)*
-- [ ] `help.py`: what the record means, and that `rotation.k` is a step.
-- [ ] Tests (the acceptance below) + obs/calc/diff PNGs to `tests/output/`.
-- [ ] Skill: a row in `references/series.md` for the record.
+- [x] `help.py`: what the record means, and that `rotation.k` is a step.
+- [x] Tests (the acceptance below) + obs/calc/diff PNGs to `tests/output/`
+  (`tests/test_bodies_in_a_series.py`).
+- [x] Skill: a row in `references/series.md` for the record.
 
 ## Acceptance
 
@@ -203,6 +209,99 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
 - Issue #561; PR #596; WP-1333; issue #1390 and WP-2114 (the folded carry item).
 
 ## Handover log
+
+- **2026-12-24** — A body now has a turn only on the patterns whose own fit measured
+  its orientation (PR #2486). A phase that appears part-way through a series no longer
+  gives its body the start model's error as a turn, and a series that never refines
+  the rotation reports no turn where it reported 0. A forward/backward check no longer
+  hides a false minimum behind the declared occupancies.
+  - *The reference* is the chain's first accepted pattern that measured the
+    orientation: the first with a rotation covariance, or, where the last stage
+    held the rotation on every pattern, the first with a stage that refined it.
+    With the body's phase absent on pattern 0 and the start model 5° off, a body
+    that never turns read 5.0° on every later pattern, and now reads 0.047(71)°.
+  - *No turn is not 0* (design rule 4). A Pawley, Le Bail or scale-only series
+    read a turn of 0 with no esd. The body stood at its declared orientation and
+    nothing measured it. Such a row now has no turn and no reference, and
+    `direction_gaps` has no orientation row for it.
+  - *The atoms an element swaps* are compared on the values each chain's fitted
+    model holds. With an occupancy of 0.3 set by a `prepare` hook, a backward chain
+    half a turn away at 7 times the Rwp read 4.2° apart on the declared values. A
+    body whose atoms, species or template a hook changed is compared by the
+    symmetry of the body the chains fitted.
+  - *Known limit.* An occupancy or Biso refined in an earlier stage and then held
+    agrees between the chains only to the convergence (5.5e-8 and 2.0e-6 on
+    acceptance (b)'s ramp), so the element is refused and a true agreement reads
+    180°. Freed in the last stage too, the same ramp reads at most 0.004°. The esds page
+    says so. A tolerance there would be a new number, so none was added.
+  - *Known limit.* A stage that frees the rotation with the phase's scale fixed fits
+    an absent phase's body to noise. With the rotation then held, that pattern still
+    has a turn, without an esd, and can be the reference. The esds page says so.
+  - *Left.* The turn takes no element of the point group, so a chain that jumps to
+    an equivalent orientation part-way reads 180° for a small turn. The series page
+    says how to read one.
+  - Next: the maintainer rules the three calls of the 2026-12-22 entry, and whether a
+    turn nothing measured is `None`, at the review of PR #2486; then close.
+
+- **2026-12-22** — A series with a rigid body now says where the body points on
+  every pattern, how far it has turned since the first pattern and how sure that
+  turn is, and the forward/backward check compares orientations the way the
+  molecule's own symmetry says it should: a ring the two chains found with its
+  atoms relabelled reads no gap, and a chain stuck in a false minimum still reads
+  tens of degrees. The turn's esd was checked against the scatter of 200 noisy
+  repeats. Callers that iterated `fitted_structures` as a list must now iterate
+  its values: it is keyed by pattern index.
+  - *Done.* `SeriesEntry.bodies` (`BodyOrientation`: the quaternion, sign
+    continuous against the previous accepted pattern in series order; the
+    reference, the chain's first accepted pattern; the turn |Log(R·R_refᵀ)| in
+    degrees, the angle between the lines for a linear body; its esd
+    √(uᵀΣu + uᵀΣ_ref u); the 3 × 3 rotation covariance, E·Σ_k·Eᵀ of the last
+    stage's re-charted block; `TorsionAngle` rows, continuous across ±180°).
+    `SeriesEntry.body`, `SeriesResult.body_names`, `.body_trajectory`.
+    `direction_gaps` rows `….orientation` (smallest angle over the body's proper
+    point group, `DirectionGap.element`) and `….torsions.t.angle` (modulo 360°);
+    a body atom the element relabels is compared against its image
+    (`DirectionGap.backward_path`). `crystallography.bodies.body_rotations` and
+    `body_line`; the element match reuses `RIGID_BODY_INVARIANCE_TOL`, so no new
+    number. `fitted_structures`/`fitted_instruments` are dicts keyed by
+    `SeriesEntry.index`, and the backward chain's models are published.
+  - *The three questions, as built.* (1) A typed record, the
+    `SeriesEntry.magnetic` shape: rows in `parameters` would reach `steps` and
+    `direction_gaps` with no code, but a difference of quaternion components is
+    not an angle (the w = 0 ramp: 1.999 between stored quaternions, 357° between
+    rotation vectors, for a 3° turn). (2) The last stage's rotation block, which
+    the commit re-charts to the tangent at the committed orientation; its
+    diagonal is the `rotation.k` rows' esd² to 1e-12, and the body atoms' rows
+    are derived from it, rank-deficient and lose the correlations. (3) Keyed by
+    pattern index: a list let `zip(fitted_structures, temperatures)` pair the
+    wrong pattern after a failure, silently (rule 5, a convention found wrong).
+  - *Measured* (`.venv-test` shared venv `[dev]`, darwin/arm64, at `64bfbcade`).
+    (a) 3° ramp: turns 2.9597(327)° and 5.9628(343)°, 1.2 and 1.1 esd from the
+    planted; across w = 0 (base 178.5°) the stored quaternions dot −0.9997, the
+    record +0.9997. Esd: N = 200 noise realisations, scatter over the esd before
+    the Bérar-Lelann factor 0.976 and 1.024 (95 % band ±0.098); over the reported
+    esd 0.737 and 0.771, the factor every rietx esd carries (1.32-1.41 on these
+    fits). A fresh single fit of pattern 2 gives the chain's turn esd to 1e-3.
+    (b) C₆Br spun 180° about its C–Br line in 13 steps: the chains differ by the
+    half turn on every pattern, the row names it and reads ≤ 0.026 esd, and the
+    relabelled atom rows ≤ 0.027 esd. `FLAT_DIRECTION` did not fire, against
+    this file's "expected" line: no point of this passage makes a turn direction
+    flat. (c) s = 15°, origin as declared: backward false minima at Rwp 0.748 and
+    0.773 read 69.0° (8 esd) and 44.1° (14 esd), the atom rows > 5 esd. With the
+    origin 0.008 off (the 2026-12-02 protocol) the backward cold fit of pattern 2
+    now raises `RIGID_BODY_IMAGE_OVERLAP` and is a recorded failure.
+  - *Held data.* Ni(NCS)₂ D1B 3 kbar (nott.7336, public), the ten scans above
+    T_N (60.4-64.8 K), NCS⁻ as a body on the C2/m mirror (one turn direction):
+    turns 0.07-1.25° at esds 0.85-0.95°, all within 1.4 esd of none; the record
+    continuous (neighbour dot ≥ 0.99996); the chains agree to ≤ 0.003 esd.
+  - *Gotchas.* An element is found only where the template meets
+    `RIGID_BODY_INVARIANCE_TOL`; a template typed to four decimals in a large
+    cell can miss it and then reads its relabelling as a gap, never the reverse.
+    A Z-matrix body gets the identity alone. The orientation row's `forward`
+    and `backward` are each chain's turn, so its `gap` is not their difference.
+  - Next: the maintainer rules the three calls at review; then close. A
+    `steps` row for the orientation (the geodesic between neighbours) was not
+    asked for and is not built.
 
 - **2026-12-13** — Issue triage of #1390, the last open item of the report.
   The one-direction carry task closes as a note: the carry composes the

@@ -617,6 +617,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.Statistics.rwp_background_subtracted",
     "rietx.schemas.sequential.SeriesEntry.absorption",
     "rietx.schemas.sequential.SeriesEntry.air_scatter_chi2_share",
+    "rietx.schemas.sequential.SeriesEntry.bodies",
     "rietx.schemas.sequential.SeriesEntry.diagnostics",
     "rietx.schemas.sequential.SeriesEntry.index",
     "rietx.schemas.sequential.SeriesEntry.label",
