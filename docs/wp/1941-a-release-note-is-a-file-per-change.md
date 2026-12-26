@@ -1,9 +1,8 @@
 # WP-1941 — a release note is a file per change
 
-Milestone: unscheduled · Status: 🔄 2026-11-17 — fragments and the join landed (#1645); ROADMAP rule 6 and task 7 are the maintainer's
+Milestone: unscheduled · Status: ✅ 2026-12-26 — a note is a file of its own, joined at the cut (#1645); ROADMAP rule 6 says so
 Track: The repo's own process
 Depends on: —
-Priority: P3 2026-10-06 — a cost paid in contributor round trips; a rebase covers it every time
 
 ## Goal
 
@@ -102,12 +101,12 @@ next release's file starts with headings and no bullets.
       open PRs a single rebase.
 - [x] `docs/RELEASING.md` step 2: join the fragments, then edit the result as
       a reader's document.
-- [ ] ROADMAP rule 6 says a change stages its note as a new fragment file,
+- [x] ROADMAP rule 6 says a change stages its note as a new fragment file,
       and CONTRIBUTING.md gains the same sentence for contributors.
 - [x] A test in `test_docs_consistency.py` that every fragment names a known
       section, and that a joined file has no fragment left unplaced.
-- [ ] Tell the outside contributor on their open PRs once it lands, since
-      every one of them touches the file.
+- [x] Tell the outside contributor on their open PRs once it lands, since
+      every one of them touches the file. (Moot, 2026-12-26: they use note files already.)
 
 ## Acceptance
 
@@ -123,6 +122,10 @@ hand-staged one section for section.
   https://scriv.readthedocs.io.
 
 ## Handover log
+
+- **2026-12-26** — closed, by a ghostshift runner on `closing-1226`. ROADMAP rule 6 now says that a note is a file of its
+  own under `docs/releases/unreleased/`. `CONTRIBUTING.md` § Release notes has said it since #1645. The last task is
+  moot: the outside contributor's pull requests bring note files already (#2646 brought three).
 
 - **2026-11-17, review fix-ups** — The PR review's five findings, applied.
   The round trip now always runs on the released `1.11.0.md`, and on the live
