@@ -905,9 +905,7 @@ def test_the_undefined_macro_refusal_lists_the_macros_this_reader_reads(tmp_path
         assert name in msg, f"{name} is read but the refusal does not offer it"
     assert "Trigonal" in msg          # the one the four-name sentence dropped
     assert "the reference defines" not in msg
-    # The message is templated over the macro name, so the article has to agree
-    # with the name it is given rather than with the one it was written for.
-    assert "an Orthorhombic" in msg and "a Orthorhombic" not in msg
+    assert "Type the a/b/c/al/be/ga lines out" in msg
 
 
 def test_a_lattice_macro_beside_an_explicit_cell_is_not_needed(tmp_path):
@@ -5158,8 +5156,14 @@ def test_a_request_the_reader_cannot_answer_refuses(tmp_path, slot, equation, wh
     msg = str(asked.value)
     assert "said.inp" in msg and slot.split()[0] in msg
     assert f"Its equation '= {equation};: 0' does not resolve: " in msg
-    assert why in msg and msg.endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
+    assert why in msg and _ZERO_IS_NO_VALUE + " Type " in msg
+    # a run writes no value for a name nothing declares
+    assert ("in TOPAS with `: 0`" in msg) == ("nowhere" not in equation)
     plain = _with_equation(slots, equation, "")
+    if slot in ("la", "lo"):
+        model, (d,) = _said(tmp_path, "prm k 1.7", **plain)
+        assert model.wavelength == (1.5 if slot == "la" else None) and why in d.message
+        return
     with pytest.raises(TopasInpError) as bare:
         _said(tmp_path, "prm k 1.7", **plain)
     assert str(bare.value) == msg.replace(_ZERO_IS_NO_VALUE, "").replace(";: 0", ";")
@@ -5171,7 +5175,7 @@ def test_a_request_behind_a_parameter_refuses_where_it_is_used(tmp_path, equatio
     with pytest.raises(TopasInpError, match="cannot read beq from site line") as err:
         _said(tmp_path, prms, b="beq = 2 p;")
     msg = str(err.value)
-    assert why in msg and msg.endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
+    assert why in msg and _ZERO_IS_NO_VALUE + " Type a number where p is declared, or " in msg
     if "nowhere" not in equation:
         assert f"p is declared as 'p = {equation};: 0'" in msg
     # and nowhere else: nothing reads `p`, or TOPAS's own number stands
@@ -5187,17 +5191,47 @@ def test_a_request_behind_a_parameter_refuses_where_it_is_used(tmp_path, equatio
 @pytest.mark.parametrize("through", [False, True])
 def test_a_request_behind_a_parameter_is_never_read_as_absent(
         tmp_path, keyword, cell, through):
-    """At any depth, and with nothing after the equation as with ``: 0``: an
-    absent ``la`` made the other line's wavelength the reference."""
+    """At any depth. With nothing after the equation the structure still reads,
+    and the line is said: no model is built from a wavelength line."""
     prms = "prm k 1.7\nprm p = If(k > 1, 0.9, 0.8);: 0"
     if through:
         prms = prms.replace("prm p", "prm r") + "\nprm p = r;"
     with pytest.raises(TopasInpError, match=f"cannot read {keyword} from line") as err:
         _said(tmp_path, prms, cell=cell)
-    assert str(err.value).endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
-    with pytest.raises(TopasInpError, match=f"cannot read {keyword} from line") as err:
-        _said(tmp_path, prms.replace(": 0", ""), cell=cell)
-    assert "it calls If" in str(err.value) and _ZERO_IS_NO_VALUE not in str(err.value)
+    assert _ZERO_IS_NO_VALUE in str(err.value)
+    model, (d,) = _said(tmp_path, prms.replace(": 0", ""), cell=cell)
+    assert "it calls If" in d.message
+    assert model.wavelength == (1.5 if keyword == "la" else None)
+
+
+#: A doublet's Kα1 and Kα2, the stronger first as a file writes them.
+_DOUBLET = "la 0.66 lo 1.5406 lh 0.5", "la 0.34 lo 1.5444 lh 0.5"
+
+
+@pytest.mark.parametrize("lines, wavelength, where", [
+    (_DOUBLET, 1.5406, None),
+    # the reference line's own `lo`
+    (("la 0.66 lo Foo(3) lh 0.5", _DOUBLET[1]), None, "0.wavelength"),
+    (("la 0.66 lo = 1.5406 lh 0.5", _DOUBLET[1]), None, "0.wavelength"),
+    (("la 0.66 lo = If(k > 1, 1.5, 2); lh 0.5", _DOUBLET[1]), None, "0.wavelength"),
+    # which line is the stronger
+    (("la = If(k > 1, 1, 2); lo 1.5406 lh 0.5", _DOUBLET[1]), None, "0.area"),
+    ((_DOUBLET[0], "la Foo(1) lo 1.5444 lh 0.5"), None, "1.area"),
+    # neither: one line, a weak line's own `lo`, a marked line
+    (("la Foo(1) lo 1.5406 lh 0.5",), 1.5406, "0.area"),
+    ((_DOUBLET[0], "la 0.34 lo Foo(1) lh 0.5"), 1.5406, "1.wavelength"),
+    (("la Foo(1) lo 1.5406 lo_ref lh 0.5", _DOUBLET[1]), 1.5406, "0.area"),
+    ((_DOUBLET[0], "la 0.34 lo Foo(1) lo_ref lh 0.5"), None, "1.wavelength"),
+    # stated nowhere is absent, as before
+    (("la 0.66 lh 0.5", _DOUBLET[1]), 1.5444, None)])
+def test_an_unread_line_never_makes_the_other_line_the_reference(
+        tmp_path, lines, wavelength, where):
+    """The doublet's Kα1 unread, the reference was its Kα2, 1.5444."""
+    model, said = _said(tmp_path, "prm k 1.7\nlam\n" + "\n".join(lines))
+    assert model.wavelength == wavelength
+    assert [d.where for d in said] == ([[f"emission_lines.{where}"]] if where else [])
+    assert all(("`wavelength` is None" in d.message) == (wavelength is None) for d in said)
+    assert to_structure(model).phases[0].cell.a.value == 3.9
 
 
 @pytest.mark.parametrize("prm, equation", [
@@ -5274,16 +5308,35 @@ def test_a_skipped_block_keeps_the_edge_it_states(tmp_path, prm, edge):
         to_structure(model)
 
 
-@pytest.mark.parametrize("macro", ["Cubic(= If(k > 1, 4, 5);)",
-                                   "Tetragonal(4.1, @ = If(k > 1, 4, 5);: 0)"])
-def test_a_skipped_block_keeps_the_cell_its_macro_states(tmp_path, macro):
+@pytest.mark.parametrize("card, cell, typed", [
+    ("Cubic(= If(k > 1, 4, 5);)", dict.fromkeys("abc"), "`Cubic(<number>)`"),
+    ("Tetragonal(4.1, @ = If(k > 1, 4, 5);: 0)", dict.fromkeys("abc"),
+     "`Tetragonal(<number>, <number>)`"),
+    ("Cubic(4.15)", dict(a=4.15, b=4.15, c=4.15, al=90, be=90, ga=90), None),
+    ("Cubic(Foo(3))", dict.fromkeys("abc"), "`Foo(3)` is a macro call"),
+    ("Orthorhombic(4, 5, 6)", dict.fromkeys(("a", "b", "c", "al", "be", "ga")),
+     "Type the a/b/c"),
+    ("a Foo(3)", {"a": None}, "Type `a <number>`"),
+    ("a = 4.15", {"a": None}, "Type `a = 4.15;`"),
+    ("a 4.15\n  c Foo(3)", {"a": 4.15, "c": None}, "Type `c <number>`")])
+@pytest.mark.parametrize("site", ["", "\n  site A x 0 y 0 z 0 occ Ni 1\n"])
+def test_a_skipped_block_keeps_its_cell_in_any_form(tmp_path, card, cell, typed, site):
+    """The block was left out in silence, so weight fractions were over the
+    phases left. The refusal says what else in the block has to change."""
     text = ("prm k 1.7\n" + _EQ_PHASE.format(cell="a 3.9", a="", b="", ox="0", occ="1")
-            + f'str\n  phase_name "Q"\n  {macro}\n')
+            + f'str\n  phase_name "Q"\n  {card}{site}\n')
     model = read_topas_inp(_inp(tmp_path, "skipped.inp", text))
     (block,) = model.skipped_blocks
-    assert block.cell == dict.fromkeys("abc")
-    with pytest.raises(TopasInpError, match="carrying a cell"):
+    assert block.cell == cell
+    with pytest.raises(TopasInpError, match="carrying a cell") as err:
         to_structure(model)
+    msg = str(err.value)
+    assert typed in msg if typed else "In a skipped block" not in msg
+    if typed:
+        line = text.splitlines().index(card.split("\n")[-1] if "\n" in card
+                                       else f"  {card}") + 1
+        assert f"In a skipped block, line {line}, this reader cannot read" in msg
+        assert ("The sites of a skipped block" in msg) == bool(site)
 
 
 @pytest.mark.parametrize("written, value", [("0.62000", 0.62), ("0.00000", 0.0)])
@@ -5395,34 +5448,148 @@ def test_an_equation_with_no_end_does_not_swallow_the_file(tmp_path):
 
 
 @pytest.mark.parametrize("cards, where, words", [
-    (dict(cell="a 3.9\n  scale Foo(3)"), "scale", "scale Foo(3)` states scale"),
-    (dict(cell="a 3.9\n  scale = 0.5"), "scale", "with no `;`"),
-    (dict(occ="Half(1)"), "sites.2.occ", "was read as 1.0"),
-    (dict(occ="@ Half(1)"), "sites.2.occ", "was read as 1.0"),
-    (dict(occ="k"), "sites.2.occ", "was read as 1.0"),
-    (dict(cell="a 3.9\n lam ymin_on_ymax 0.001 la 1 lo Foo(3) lh 0.5"), None,
-     "states lo and no number"),
     (dict(cell="a 3.9 min = If(k > 1, 3, 2); max 4"), "cell.a.min",
      "states a min for a"),
     (dict(cell="a 3.9 min = Max(3.8, Val - 0.1);: 3.80000 max 4"), "cell.a.min",
      "states a min for a"),
-    (dict(occ="q 0.5"), "sites.2.occ", "was read as 1.0")])
-def test_a_value_in_no_form_the_reader_knows_is_said(tmp_path, cards, where, words):
-    model, said = _said(tmp_path, "prm k 1.7\nprm q 0.7", **cards)
-    (d,) = said
+    (dict(occ="q 0.5"), "sites.2.occ", "can be read two ways"),
+    (dict(occ="!n"), "sites.2.occ", "a name and no number"),
+    (dict(occ="n"), "sites.2.occ", "a name and no number")])
+def test_a_value_the_reader_goes_on_without_is_said(tmp_path, cards, where, words):
+    """A limit is a search window. The occupancies may be stated or not: ``q`` is
+    a parameter and a keyword, and ``n`` is a name with no number."""
+    model, (d,) = _said(tmp_path, "prm k 1.7\nprm q 0.7", **cards)
     assert words in d.message
-    assert d.where == ([f"phases.{model.phases[0].name}.{where}"] if where else [])
+    assert d.where == [f"phases.{model.phases[0].name}.{where}"]
+    assert model.phases[0].sites[2].occupancy == 1.0
 
 
-def test_two_phases_with_the_same_unread_scale_are_both_named(tmp_path):
-    text = "".join(_EQ_PHASE.format(cell="a 3.9\n  scale Foo(3)", a="", b="", ox="0",
-                                    occ="1").replace('phase_name "', f'phase_name "{n}')
-                   for n in "AB")
-    said = []
-    model = read_topas_inp(_inp(tmp_path, "s.inp", text), diagnostics=said)
-    (d,) = [d for d in said if d.code == "TOPAS_VALUE_UNSETTLED"]
-    assert len(model.phases) == 2
-    assert d.where == [f"phases.{p.name}.scale" for p in model.phases]
+#: ``slot -> (its cards with the value left open, the keyword to type)``.
+_STATED_SLOTS = {
+    "occ": (dict(occ="{}"), "occ {species}"), "x": (dict(ox="{}"), "x"),
+    "beq": (dict(b="beq {}"), "beq"), "u11": (dict(a="u11 {} u22 0.01 u33 0.01"), "u11"),
+    "mlz": (dict(a="beq 0.45 mlx 0 mly 0 mlz {}"), "mlz"),
+    "scale": (dict(cell="a 3.9\n  scale {}"), "scale"),
+    "a": (dict(cell="a {}"), "a"), "be": (dict(cell="a 3.9 be {}"), "be")}
+
+
+@pytest.mark.parametrize("written, why, typed", [
+    ("Half(1)", "`Half(1)` is a macro call", "<number>"),
+    ("@ Half(Two(1))", "`Half(Two(1))` is a macro call", "@ <number>"),
+    ("n1 Half(1)", "`Half(1)` is a macro call", "n1 <number>"),
+    ("Bare", "`Bare` is a macro,", "<number>"),
+    ("k", "`k` is a parameter the file declares", "= k;"),
+    ("w", "`w` is a parameter the file declares", "= w;"),
+    ("= 0.5", "has no `;`", "= 0.5;"), ("@ n = 0.5", "has no `;`", "@ n = 0.5;"),
+    ("n = 0.5", "has no `;`", "n = 0.5;"),
+    ("= 0.5 k", "has no `;`", None), ("= k - 1", "has no `;`", None),
+    ("= ;", "equation is empty", "<number>"),
+    ("If(k > 1, 2, 3)", "no `=` before it", "<number>"),
+    ("= If(k > 1, 2, 3);", "it calls If", "<number>")])
+@pytest.mark.parametrize("slot", _STATED_SLOTS)
+def test_a_stated_value_in_a_form_the_reader_cannot_read_refuses(
+        tmp_path, slot, written, why, typed):
+    """Yue, 2026-12-26: "Use your best judgment based on anticipating what
+    callers would need." An occupancy read as 1.0 and a scale as 1e-4 here. The
+    message says what stopped it and what to type, and guesses no value."""
+    cards, keyword = _STATED_SLOTS[slot]
+    prms = "macro Bare { 0.5 }\nprm k 1.7\nprm w = If(k > 1, 2, 3);\n"
+    with pytest.raises(TopasInpError) as err:
+        _said(tmp_path, prms, **{key: v.format(written) for key, v in cards.items()})
+    msg = str(err.value)
+    species = re.search(r"species '([^']+)'", msg)
+    keyword = keyword.format(species=species and species[1])
+    lines = (tmp_path / "said.inp").read_text(encoding="utf-8").splitlines()
+    line = int(re.search(r"said\.inp:(\d+): ", msg)[1])
+    assert f"{keyword} {written}" in lines[line - 1] and why in msg
+    assert (f"Type `{keyword} {typed}`" if typed else "Type the `;`") in msg
+
+
+@pytest.mark.parametrize("macro, cards, states", [
+    ("macro M(v) { beq v }", dict(b="M(0.4)"), "beq"),
+    ("macro I(v) { beq v }\nmacro M(v) { I(v) }", dict(b="M(0.4)"), "beq"),
+    ("macro M(u) { ADPs { u u u 0 0 0 } }", dict(b="M(0.01)"), "ADPs"),
+    ("macro M { u11 0.01 u22 0.01 u33 0.01 }", dict(b="M"), "ADPs"),
+    ("macro M(v) { occ Co v }", dict(occ="0.5 M(0.5)"), "occ"),
+    ("macro M(v) { scale v }", dict(cell="a 3.9\n  M(0.02)"), "scale"),
+    ("macro M(v) { b v }", dict(cell="a 3.9\n  M(4.2)"), "b"),
+    ("macro M(l, v) { site l x v y 0 z 0 occ Ni 1 beq 1 }",
+     dict(cell="a 3.9\n  M(N9, 0.5)"), "site")])
+def test_a_card_stated_in_a_macro_of_the_files_refuses(tmp_path, macro, cards, states):
+    """The value took its default, and an atom went missing, with no word."""
+    with pytest.raises(TopasInpError, match=f"which states `{states}`") as err:
+        _said(tmp_path, macro, **cards)
+    assert "Type the macro's body in place of the call" in str(err.value)
+
+
+@pytest.mark.parametrize("macro", [
+    "macro M(a, scale) { prm b1 a prm q1 scale }",      # the names of arguments
+    "macro M(v, w) { local b v min_r w }", "macro M(v, w) { prm !q = v + w; }"])
+def test_a_macro_that_states_no_card_of_the_model_is_let_be(tmp_path, macro):
+    model, said = _said(tmp_path, macro, cell="a 3.9\n  M(1, 2)", b="M(3, 4)")
+    assert model.phases[0].cell == {"a": 3.9} and model.phases[0].scale is None
+
+
+def test_a_cell_macro_takes_an_equation_with_parentheses(tmp_path):
+    model, said = _said(tmp_path, "", cell="Tetragonal(= Sqrt(16);, @ 5.1)")
+    assert [model.phases[0].cell[k] for k in "abc"] == [4.0, 4.0, 5.1] and said == []
+
+
+def test_a_number_after_a_flag_and_a_keyword_is_the_keywords(tmp_path):
+    """The one 0.4 was read as the occupancy and the B."""
+    with pytest.raises(TopasInpError, match="No number stands between `@` and `beq`"):
+        _said(tmp_path, "", occ="@ beq 0.4")
+
+
+def test_every_unread_value_is_in_one_error(tmp_path):
+    """A caller mends the file once: every value, in the order of the file, each
+    with its line, and the block `to_structure` would refuse next."""
+    text = ("prm k 1.7\n" + _EQ_PHASE.format(
+        cell="a 3.9 b Foo(3) c = Get(b);\n  scale = 0.5", a="beq Foo(1)", b="",
+        ox="= If(k > 1, 0, 1);", occ="Half(1)")
+        + 'str\n  phase_name "Q"\n  a Foo(4)\n')
+    with pytest.raises(TopasInpError) as err:
+        read_topas_inp(_inp(tmp_path, "many.inp", text))
+    head, *items = str(err.value).split("\n")
+    assert "cannot read 5 values" in head
+    lines = text.splitlines()
+    found = [re.match(r"\d\. line (\d+): .*?: cannot read (\S+) ", i) for i in items[:5]]
+    assert [m[2] for m in found] == ["b", "scale", "beq", "x", "occ"]    # and no `c`
+    assert [("b Foo", "scale =", "beq Foo", "x = If", "Half")[i] in lines[int(m[1]) - 1]
+            for i, m in enumerate(found)] == [True] * 5
+    assert "to_structure would then refuse" in items[5] and "Foo(4)" in items[6]
+    assert "in TOPAS with `: 0`" in items[7] and len(items) == 8
+
+
+def test_a_long_refusal_lists_the_lines_of_the_rest(tmp_path):
+    """A public tutorial places its 74 sites through macros of its own. A value
+    of another kind is still named in full."""
+    site = "  site A{} x 0 y 0 z 0 occ Ni Foo({})\n"
+    text = ('str\n  phase_name "P"\n  space_group "P 1"\n  a 3.9\n'
+            + "".join(site.format(i, i) for i in range(30))
+            + "  site B x 0 y 0 z 0 occ Ni 1 beq Foo(1)\n")
+    with pytest.raises(TopasInpError) as err:
+        read_topas_inp(_inp(tmp_path, "long.inp", text))
+    msg = str(err.value)
+    assert "cannot read 31 values" in msg and "\n20. line 24: " in msg
+    assert "\n31. line 35: P: cannot read beq" in msg
+    assert msg.endswith("\nand 10 more of the same kinds, on lines "
+                        + ", ".join(map(str, range(25, 35))) + ".")
+
+
+@pytest.mark.parametrize("before, numbered", [
+    ("prm q =\n 1 +\n 2;\n", True),       # joined into one line by the reader
+    ("prm q =\n 1 +\n 2;\n" + 'str\n  phase_name "B"\n  space_group "P 1"\n'
+     "  a 4\n  scale Foo(3)\n", False)])
+def test_a_refusal_never_names_the_wrong_line(tmp_path, before, numbered):
+    """Lines the reader joins shift the count, so a line is then known by its
+    text, and one the file holds twice has no number."""
+    text = before + 'str\n  phase_name "P"\n  space_group "P 1"\n  a 3.9\n  scale Foo(3)\n'
+    with pytest.raises(TopasInpError) as err:
+        read_topas_inp(_inp(tmp_path, "s.inp", text))
+    msg = str(err.value)
+    assert (f"s.inp:{len(text.splitlines())}: " in msg) == numbered
+    assert re.search(r"\bline \d", msg) is None
 
 
 def test_a_card_after_an_unquoted_name_is_still_read(tmp_path):
