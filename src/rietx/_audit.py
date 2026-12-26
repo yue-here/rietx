@@ -1831,6 +1831,26 @@ ROWS: tuple[Row, ...] = (
                   "program refines from this file until the named setting is set "
                   "there, since its pattern differs from rietx's"),
         scope=('all',)),
+    Row("IMPORT_CORRECTION_NOT_CARRIED", "code", tier=1, ambiguity=1,
+        evidence=("a record of what a build left out (io/projects/import_loss."
+                  "corrections_left_out): each project reader and structure_from_cif "
+                  "pass it a term the file states away from its off state and the "
+                  "built structure lacks (a March-Dollase ratio, an extinction, an "
+                  "absorption, a roughness, attached hydrogens with no coordinates). "
+                  "The value is the file's own, and no number of ours is compared"),
+        grounds=("Leaving the term out changes the calculated intensities, by the term's "
+                 "own definition in the format's documentation or the CIF dictionary."),
+        response='warning',
+        responds=('declare the term before refining Biso, the scale or a fraction, which '
+                  'take up its intensities')),
+    Row("IMPORT_SETTING_NOT_CARRIED", "code", tier=1, ambiguity=1,
+        evidence=("a record of what a build left out (io/projects/import_loss."
+                  "settings_left_out): the instrument, range, scale and refine flags a "
+                  "file states and a Structure has no field for, with the file's values, "
+                  "and any record or key no row of the reader's table sorts"),
+        grounds="The schema has no field for them on a structure.",
+        response='info',
+        responds='set the instrument, the range and the stages from the values named'),
     Row("EXPORT_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write left out, at either strict "
                   "(io/projects/export_loss.not_written and _left_out): "
@@ -15432,6 +15452,14 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: each names the measurement or rerun that would add the missing "
                   "evidence for the reason given (counts at the disputed positions, range, a "
                   "finished screen, the cell and wavelength); picks no class")),
+    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1,
+        ambiguity=3, value=1,
+        evidence=("read the site: it names declaring each term the message lists, and picks "
+                  "no value; the file's own is in the message")),
+    Row("IMPORT_SETTING_NOT_CARRIED.suggestion", "suggestion", tier=1,
+        ambiguity=3, value=1,
+        evidence=("read the site: it names the three things the caller sets and picks no "
+                  "value")),
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read export_loss.not_written: it passes on its caller's words, and "
                   "each caller has its own row (rietx.io.projects.*.from_structure and, "

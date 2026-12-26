@@ -3154,6 +3154,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "GUI's export does."
         ),
     ),
+    "IMPORT_CORRECTION_NOT_CARRIED": HelpEntry(
+        title="A term of the file's intensities is not in the structure",
+        description=(
+            "The other program's fit used a term that changes the peak intensities, "
+            "such as a preferred orientation, an extinction or an absorption. The "
+            "reader does not carry it, so the structure has none. The message gives "
+            "each term with its value. rietx computes other intensities from the "
+            "same atoms until you declare it. A CIF that counts hydrogens without "
+            "their positions is named here too."
+        ),
+    ),
+    "IMPORT_SETTING_NOT_CARRIED": HelpEntry(
+        title="The file states more than the structure holds",
+        description=(
+            "The file also states settings that this structure does not hold: the "
+            "wavelength, the peak widths, the zero shift, the fitted range or which "
+            "parameters were free. The message gives each with its value. Use it to "
+            "set up the instrument and the stages of your own refinement. A record "
+            "or key that the reader does not know is named here."
+        ),
+    ),
     "EXPORT_FIELD_NOT_WRITTEN": HelpEntry(
         title="Part of the model is not in the other program's file",
         description=(
