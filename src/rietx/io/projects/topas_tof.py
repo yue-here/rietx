@@ -438,7 +438,9 @@ def _refined_in(expr: str | None, reads: dict) -> list[str]:
     """The names ``expr`` reads that the file declares refined (``@``)."""
     if not expr:
         return []
-    return [n for n in dict.fromkeys(_topas._EQUATION_NAME.findall(expr))
+    # `2k` is a product, and its `k` a name only once the product is written out
+    names = _topas._EQUATION_NAME.findall(explicit_products(expr))
+    return [n for n in dict.fromkeys(names)
             if (r := reads.get(n)) is not None and r.vary]
 
 

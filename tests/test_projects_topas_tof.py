@@ -164,6 +164,16 @@ def test_a_number_needs_no_digit_after_its_point(tmp_path):
     assert TT._keyword_values("pv_lor @ 25.e-2 pv_fwhm n 3.", "pv_fwhm") == ["3."]
 
 
+@pytest.mark.parametrize("expr, refined", [
+    ("2k", ["k"]), ("1.e-3k", ["k"]), ("1e-3 k", ["k"]), ("2.k + e", ["k", "e"]),
+    ("1.e-3", []), ("5e-3", []), ("k D_spacing^2", ["k"])])
+def test_a_refined_name_is_found_beside_a_number_and_never_in_one(expr, refined):
+    from rietx.io.projects.topas import _Read
+
+    reads = {n: _Read(1.0, True, n) for n in ("e", "k")}
+    assert TT._refined_in(expr, reads) == refined
+
+
 # ----------------------------------------------------- what is refused, why
 
 @pytest.mark.parametrize("change, construct", [
