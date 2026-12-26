@@ -174,7 +174,7 @@ A path the model ties to another, or one it locks, is refused ([Refusals](#refus
 So is a formula's variable, which is not a target.
 
 A plan frees an equation's coefficients only where one of its stages reaches the target.
-`mccusker_default` reaches the scales, the background, the zero shift, the cell and the peak widths.
+`mccusker_default` reaches the scales, the background, the zero shift or specimen displacement, the cell and the peak widths.
 `mccusker_structural` adds the coordinates and B.
 An equation on any other kind needs a `PlanSpec` stage naming its target.
 Otherwise its coefficients stay at their starting values, and the result has no row for them.

@@ -9,6 +9,7 @@ Each stage frees the parameters it names and keeps every parameter earlier stage
 ## Add a stage at the end
 
 `mccusker_default` frees the scale, background, zero shift, lattice parameters and peak widths, and never the atoms.
+On a flat plate in reflection it frees the specimen displacement in place of the zero shift.
 This fit appends a stage that frees every atom's Biso, on the GSAS-II tutorial fluorapatite pattern that ships with rietx:
 
 ```{literalinclude} ../../../examples/guides/plan.py

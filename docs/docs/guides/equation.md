@@ -114,7 +114,7 @@ The row of `vars.a1` has `vary` False, so check that before changing the formula
 [Formula equations](../reference/parametric.md#formula-equations) says which stage frees a variable.
 
 A plan also frees an equation's coefficients only where one of its stages reaches the target.
-`mccusker_default` reaches the scales, the background, the zero shift, the cell and the peak widths.
+`mccusker_default` reaches the scales, the background, the zero shift or specimen displacement, the cell and the peak widths.
 This adds a line on La's B to the cell line and fits under that plan:
 
 ```{literalinclude} ../../../examples/guides/equation.py
