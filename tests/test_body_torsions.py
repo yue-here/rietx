@@ -439,6 +439,27 @@ def test_a_collapsed_phase_restore_puts_the_torsion_anchor_back():
     assert max(abs(restored[p] - first[p]) for p in table.derived_paths()) < 1e-12
 
 
+def test_put_back_steps_over_every_commit_since_the_fit_began():
+    """``put_back`` is the restore across stages: two commits turned and
+    twisted the body, and every atom is back where the fit started."""
+    table = ParameterTable(_structure(10.0), INS)
+    turn = "phases.0.rigid_bodies.0.rotation.0"
+    table.set_vary(["phases.*.rigid_bodies.*.torsions.*.twist",
+                    "phases.*.rigid_bodies.*.rotation.*"], True)
+    start = table.fit_start()
+    for step in (6.0, 5.0):
+        theta = _twisted_theta(table, step)
+        theta[table.free_paths.index(turn)] = 0.05
+        table.commit(theta)
+    block = table.derived[0]
+    assert block.phi0[0] == 21.0
+    assert set(table.put_back(start, [TWIST, turn])) >= {TWIST, turn}
+    assert block.phi0[0] == 10.0
+    restored = table.decode(table.x0())
+    assert max(abs(restored[p] - start[0][p]) for p in table.derived_paths()) < 1e-12
+    assert table.put_back(start, [TWIST, turn]) == []
+
+
 def test_a_twist_has_the_interval_its_covariance_gives():
     """The increment restarts at zero at every commit, so each probe of a
     profile interval writes the step from the last one (WP-2418).  Written as

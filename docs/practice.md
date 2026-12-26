@@ -713,7 +713,8 @@ Anything else a series mode decides by itself:
   not lifted; the collapsed first rung gets no evaluation budget unless the caller passes
   `first_rung_factor` (none by default since WP-2003's C3, 2026-11-02); a magnetic
   moment the pattern does not support is floored before it seeds the next
-  (`SEQUENTIAL_MOMENT_HOLD`); the wavelength-calibration diagnostic measures from the series
+  (`SEQUENTIAL_MOMENT_HOLD`); a phase the pattern cannot see hands on the cell, widths and atoms
+  it had when last seen, or the declared ones, with its fitted scale; the wavelength-calibration diagnostic measures from the series
   root's declared λ, not the carried one; a cancelled
   series returns what completed (`SEQUENTIAL_CANCELLED`); every per-pattern code is
   counted over the series (`SeriesResult.code_counts`, no threshold since WP-2003) (checked (source)).
@@ -733,7 +734,13 @@ Anything else a series mode decides by itself:
   parameters to a `.SEQ` file (inferred).
 
 None of the seven restarts a pattern by itself, compares a chain with its reverse, or tests
-the step between neighbours. The rietx behaviours with a program default behind them are:
+the step between neighbours. How each treats a phase that is absent for part of a series was
+looked for on 2026-12-26 (WP-2003), in GSAS-II's source and by a short web search for TOPAS and
+FullProf, and no special treatment was found. GSAS-II's `Copy2Next` copies every varied
+parameter whatever the phase's fraction (`GSASIIstrMain.py:980-1162`, checked (source)). With it off, each
+histogram starts from its own stored cell, so a cell walked in one pattern reaches no other. In TOPAS
+the remedy is the user's: the Durham tutorial on a ZrMo2O8 series limits the cells "to sensible
+ranges" (inferred). FullProf's cyclic mode hands on its whole output (inferred). The rietx behaviours with a program default behind them are:
 
 - the warm start from the previous pattern: EasyDiffraction (checked (source)) and FullProf's cyclic
   mode (inferred). GSAS-II dissents (each histogram starts from its own values unless

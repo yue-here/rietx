@@ -287,10 +287,11 @@ The entries say so three ways:
 
 - `SeriesEntry.parameters` does not list them, because a held parameter was not free, has no esd and did not move.
 - `SeriesEntry.diagnostics` carries `PHASE_UNCONSTRAINED`, naming the phase and the stages that held it.
-- The fitted model keeps the value you supplied. Read it as your own input.
+- The fitted model keeps the value the pattern started from: yours until some pattern sees the phase, then the one from the last pattern that saw it. Read it as an input.
 
 Above that point nothing is held, including in the pattern where the phase first appears.
 If the phase appears while a stage is still solving, that stage lifts the hold and solves again rather than deferring to the next pattern.
+The phase is looked for at the cell it had when last seen, so a phase that returns with a cell about 1 % away from that can be missed for some patterns. Fit that stretch again as its own series, from a cell near the expected one.
 
 `SeriesResult.trajectory` reads the entries' parameter lists, so a held pattern contributes no point.
 `Trajectory.x` begins at the onset, and its length is the number of patterns that measured the parameter.
@@ -510,7 +511,7 @@ One `BOUND_HIT` is a pattern that hit a bound, while a `BOUND_HIT` in most patte
 `SeriesCodeCount.code` and `SeriesCodeCount.path` name the pair, and `path` is `None` for a code that named no parameter.
 A code that names a position in its own pattern, a 2θ span or a line of the file, also has `path` `None`: the positions usually differ from file to file, so they stay on each entry's diagnostic. `rietx.sequential.PLACED_IN_ITS_PATTERN` lists those codes.
 `SeriesCodeCount.count` is the patterns it fired on, `SeriesCodeCount.n_patterns` the patterns in the series, and `SeriesCodeCount.level` the worst level among them.
-The summary prints three in its trajectory block, the worst level first and the largest count within a level, and the entries still carry every occurrence.
+The summary prints three codes in its trajectory block, the worst level first and the largest count within a level, each with its first path and the number of its other paths, and the entries still carry every occurrence.
 No count is called persistent, and no diagnostic fires on one.
 A code about how a pattern was measured, listed in `rietx.sequential.NOT_A_SERIES_FINDING`, is never counted.
 

@@ -31,6 +31,7 @@ from rietx import Refinement
 from rietx.model.forward import PHASE_SUPPORT_SIGMA, compile_model
 from rietx.params.vector import ParameterTable
 from rietx.refine import _unsupported_phase_paths
+from rietx.schemas.pattern import PatternData
 from rietx.schemas.plan import PlanSpec, StageSpec
 from rietx.schemas.structure import Structure
 from tests.test_absent_phase import _absent_phase_inputs
@@ -1811,3 +1812,160 @@ def test_a_joint_fit_holds_the_blank_patterns_own_zero_shift(blank_frames):
     rows = {p.path: p for p in result.parameters}
     assert rows["pattern.0.instrument.zero_shift"].stderr is not None
     assert rows["phases.0.cell.a"].stderr is not None
+
+
+# ----------------------------------------------------------------------
+# where an unseen phase's values go back to
+
+
+#: the cell of a phase whose 111 line lies 0.3 % in d from the absent one's 110
+NEIGHBOUR_A = 6.39
+
+
+def _walked_inputs():
+    """LaB₆, the absent phase at 5.2 Å, and a face-centred phase.
+
+    The third phase is in the specimen, and its scale is free from the second
+    stage on.  So the first stage has lines to explain and only the absent
+    phase to explain them with, and walks its cell onto one of them.  Its
+    other lines fit nothing, so the later answer has no use for it.
+    """
+    structure, ins = _absent_phase_inputs()
+    host, absent = structure.phases
+    host.cell = type(host.cell).cubic(TRUE_A)
+    neighbour = absent.model_copy(deep=True)
+    neighbour.name, neighbour.space_group = "neighbour", "F m -3 m"
+    neighbour.atoms = neighbour.atoms[:1]
+    neighbour.cell = type(neighbour.cell).cubic(NEIGHBOUR_A)
+    neighbour.scale.value = 0.3 * host.scale.value
+    ins.background.coefficients[0].value = 100.0
+    two_theta = np.arange(4.0, 25.0, 0.01)
+    y = np.asarray(Refinement(Structure(phases=[host, neighbour]), ins,
+                              history=False).predict(two_theta))
+    counts = np.random.default_rng(1).poisson(y).astype(float)
+    pattern = PatternData(two_theta=two_theta.tolist(), intensity=counts.tolist(),
+                          sigma=np.sqrt(np.maximum(counts, 1.0)).tolist())
+    absent.scale.value = 0.03 * host.scale.value
+    neighbour.scale.value = 1e-3 * host.scale.value
+    structure.phases.append(neighbour)
+    return structure, ins, pattern
+
+
+_FIRST = StageSpec(name="first", turn_on=[
+    "phases.0.scale", "phases.1.scale", "instrument.background.*", "phases.1.cell.*"])
+_SECOND = StageSpec(name="second", turn_on=["phases.2.scale"])
+_THIRD = StageSpec(name="third", turn_on=["phases.2.cell.*"])
+
+
+@pytest.mark.parametrize("stages", [[_FIRST, _SECOND], [_FIRST, _SECOND, _THIRD]],
+                         ids=["unseen at the last stage", "unseen between stages"])
+def test_an_unseen_phase_goes_back_to_where_the_fit_began(stages, monkeypatch):
+    """The first stage walks the absent phase, and a later answer no longer
+    sees it.  Its cell is then the one the caller handed in, not the walked
+    one, and the fit is the one solved from there."""
+    structure, ins, pattern = _walked_inputs()
+    plan = PlanSpec(stages=stages)
+
+    def fit():
+        ref = Refinement(structure, ins, history=False)
+        return ref, ref.fit(pattern, plan=plan)
+
+    ref, result = fit()
+    assert "phases.1.cell.a" in result.stages[0].freed
+    assert "phases.1.cell.a" in result.stages[-1].held
+    # the second stage finds it gone, and the third holds it where the fit began
+    assert [s.collapsed for s in result.stages] == [
+        [], *[["phases.1.cell.a"]] * (len(stages) - 1)]
+    assert len(result.stages) == len(stages)
+    phase = ref.fitted_structure.phases[1]
+    assert (phase.cell.a.value, phase.cell.b.value, phase.cell.c.value) == (5.2,) * 3
+    assert "phases.1.cell.a" not in {p.path for p in result.parameters}
+
+    # without the rule the walked cell is what the fit hands back
+    monkeypatch.setattr(ParameterTable, "put_back", lambda self, start, paths: [])
+    walked, _ = fit()
+    assert abs(walked.fitted_structure.phases[1].cell.a.value - 5.2) > 0.001
+
+
+def test_the_joint_path_puts_an_unseen_phase_back_too():
+    """The joint twin, at the last stage and between stages."""
+    import rietx as rx
+
+    structure, ins, pattern = _walked_inputs()
+    for stages in ([_FIRST, _SECOND], [_FIRST, _SECOND, _THIRD]):
+        ref = rx.JointRefinement(structure, [ins, ins.model_copy(deep=True)])
+        result = ref.fit([pattern, pattern], plan=PlanSpec(stages=stages))
+        assert "phases.1.cell.a" in result.stages[0].freed
+        assert "phases.1.cell.a" in result.stages[-1].held
+        assert ["phases.1.cell.a" in s.collapsed for s in result.stages] == [
+            False, *[True] * (len(stages) - 1)]
+        assert len(result.stages) == len(stages)
+        assert [t.phases[1].cell.a.value for t in ref.mtable.structures] == [5.2, 5.2]
+
+
+def test_put_back_writes_nothing_where_nothing_moved():
+    structure, ins = _absent_phase_inputs()
+    table = ParameterTable(structure, ins)
+    start = table.fit_start()
+    assert table.put_back(start, ["phases.1.cell.a"]) == []
+    entry = next(e for e in table.entries if e.path == "phases.1.cell.a")
+    entry.value = 5.3
+    table.refresh_ties()
+    assert table.put_back(start, ["phases.1.cell.a"]) == ["phases.1.cell.a"]
+    values = table.decode(table.x0())
+    assert values == start[0]
+
+
+def test_a_series_hands_on_an_unseen_phase_as_it_was_handed_in():
+    """The rule across the pattern boundary.  A phase that falls out of sight
+    in the last solve ends free, so the carry source takes back what the
+    pattern was handed.  Its scale is a measurement, and is carried."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.sequential import _unseen_as_handed_in
+
+    handed_in, _ = _absent_phase_inputs()
+    fitted = handed_in.model_copy(deep=True)
+    for phase in fitted.phases:
+        phase.cell = type(phase.cell).cubic(phase.cell.a.value + 0.05)
+        phase.lor_size.value = 12.0
+        phase.scale.value *= 2
+
+    assert _unseen_as_handed_in(fitted, handed_in, []) is fitted
+    fired = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED", message="",
+                       where=["phases.1.scale", "instrument.zero_shift"])
+    carried = _unseen_as_handed_in(fitted, handed_in, [fired])
+    assert carried.phases[0] == fitted.phases[0]
+    phase, began = carried.phases[1], handed_in.phases[1]
+    assert phase.cell == began.cell and phase.lor_size == began.lor_size
+    assert phase.scale.value == fitted.phases[1].scale.value
+    # the pattern's own model keeps what it reached
+    assert fitted.phases[1].lor_size.value == 12.0
+
+    # a site the fit merged has another numbering, so that phase is left alone
+    fitted.phases[1].atoms.pop()
+    assert _unseen_as_handed_in(fitted, handed_in, [fired]) is fitted
+
+
+def test_a_series_looks_for_a_phase_where_it_was_last_known():
+    """The first pattern walks the absent phase's cell and then loses it.  The
+    second pattern, which holds the phase, is started from the declared cell."""
+    import rietx as rx
+
+    structure, ins, without = _walked_inputs()
+    host, absent, _ = structure.phases
+    absent = absent.model_copy(deep=True)
+    absent.scale.value = 0.3 * host.scale.value
+    two_theta = np.asarray(without.two_theta)
+    y = np.asarray(Refinement(Structure(phases=[host, absent]), ins,
+                              history=False).predict(two_theta))
+    counts = np.random.default_rng(2).poisson(y).astype(float)
+    present = PatternData(two_theta=two_theta.tolist(), intensity=counts.tolist(),
+                          sigma=np.sqrt(np.maximum(counts, 1.0)).tolist())
+
+    series = rx.SequentialRefinement(structure, ins)
+    result = series.fit([without, present], plan=PlanSpec(stages=[_FIRST, _SECOND]))
+    first, second = series.fitted_structures
+    assert first.phases[1].cell.a.value == 5.2
+    row = {p.path: p for p in result.entries[1].parameters}["phases.1.cell.a"]
+    assert row.value == second.phases[1].cell.a.value
+    assert abs(row.value - 5.2) < 4 * row.stderr
