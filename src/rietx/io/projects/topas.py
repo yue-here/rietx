@@ -222,10 +222,12 @@ _EMISSION_MACRO = re.compile(r"(?:Cu|Co|Cr|Fe|Mo|Ag)Ka\d?")
 #: unread: ``Radius`` and ``LP_Factor`` (instrument fields), ``STR`` (a phase),
 #: the ``A1``-``A3`` coordinate macros (:data:`_AXIS_MACROS`), and the
 #: time-of-flight macros :data:`_TOF_CONSTRUCT` names, whose dataset
-#: ``to_structure`` refuses by name (#193). The cell, emission and data-file
+#: ``to_structure`` refuses by name (#193). ``Multiplicities_Sum`` stands in the
+#: March-Dollase equation :mod:`.topas_texture` reads, and one it does not read
+#: is named through its ``scale_pks``. The cell, emission and data-file
 #: macros are added at the scan from their own tables (:func:`_unread_calls`).
 _READ_MACROS = frozenset({
-    "Radius", "LP_Factor", "STR", "A1", "A2", "A3", "TOF_LAM",
+    "Radius", "LP_Factor", "Multiplicities_Sum", "STR", "A1", "A2", "A3", "TOF_LAM",
     "TOF_x_axis_calibration", "TOF_Exponential", "TOF_PV", "TOF_CS_L",
     "TOF_CS_G"})
 
@@ -616,6 +618,9 @@ class TopasModel:
     #: ``dataset -> (start_X, finish_X)`` (:func:`_fitted_ranges`), the range
     #: :func:`to_instrument` judges a width in.
     _ranges: dict = field(default_factory=dict, repr=False, compare=False)
+    #: What :func:`~.topas_left_out.scan` found, for :func:`to_structure` to
+    #: name, or ``None`` on a model built by hand.
+    _found: object = field(default=None, repr=False, compare=False)
 
 
 def strip_comments(text: str) -> str:
@@ -2922,7 +2927,9 @@ _UNDEFINED_CELL_MACROS = ("Orthorhombic", "Monoclinic", "Triclinic")
 #: ``TOF_XYE`` and ``TOF_GSAS`` are the two macros here, and they open a dataset
 #: (:data:`_DATASET_OPENERS` says why) — so a phase above one ends at it rather
 #: than running on through the next bank's dataset-level cards.
-_BLOCK_OPENERS = ("str", "hkl_Is", "xo_Is", "d_Is", "xdd_scr", "xdd_sum",
+#: ``dummy_str`` is a sibling of ``str`` in the § 5.1 tree (WP-1911): its cell
+#: and sites are its own and not the phase's above it.
+_BLOCK_OPENERS = ("str", "dummy_str", "hkl_Is", "xo_Is", "d_Is", "xdd_scr", "xdd_sum",
                   "xdd", "fit_obj", "STR", *_TOF_DATA_MACROS)
 
 #: ``xdd`` must follow ``xdd_scr``/``xdd_sum`` in the alternation above, and the
@@ -3317,7 +3324,7 @@ def _fitted_ranges(unquoted: str, symbols: dict[str, float], openers: list
 
 
 #: The block openers that start a **phase**, whose name ``phase=`` takes.
-_PHASE_OPENERS = ("str", "STR", "hkl_Is", "xo_Is", "d_Is")
+_PHASE_OPENERS = ("str", "STR", "dummy_str", "hkl_Is", "xo_Is", "d_Is")
 
 
 def _phase_datasets(active: str, openers: list) -> dict[str, tuple]:
@@ -3939,9 +3946,11 @@ def read_topas_inp(path: str | Path, *,
     if model.time_of_flight and set(model.time_of_flight) >= (
             set(range(model.n_datasets)) or {None}):
         model.geometry = None
-    if m := re.search(rf"bkg((?:{_BKG_SLOT})+)", active):
-        refined, flags = False, []
-        for slot in re.finditer(_BKG_SLOT, m.group(1)):
+    # the list may carry a name, which is its refine flag (`_flag`): `bkg bk 9 1`
+    if m := re.search(rf"\bbkg(?:\s+(?P<held>!?)\s*(?P<name>{_NAME}))?"
+                      rf"(?P<slots>(?:{_BKG_SLOT})+)", active):
+        refined, flags = m["name"] is not None and not m["held"], []
+        for slot in re.finditer(_BKG_SLOT, m["slots"]):
             refined = (slot["flag"] == "@") if slot["flag"] else refined
             flags.append(refined)
         model.background_terms = len(flags)
@@ -3971,15 +3980,8 @@ def read_topas_inp(path: str | Path, *,
     #: message that names the wrong one sends a reader looking for a line that
     #: is not in the file.
     cell_couplings: list[tuple[str, str, str, str, str]] = []
-    #: ``keyword -> the phases that stated it``, for every phase-scope construct
-    #: with a stance that produces an outcome (:data:`_COVERED`). Collected per
-    #: phase rather than per file so a report can say *which* phase carries the
-    #: rigid body — on a four-phase QPA file, "the file states a rigid body" is
-    #: a sentence a caller cannot act on.
-    covered: dict[str, set[str]] = {}
     #: ``(start, end, phase name)`` of each `str` chunk that became a phase, so
-    #: a macro invocation found by the file-wide scan below says which phase
-    #: stated it.
+    #: a construct found by the file-wide scan below says which phase stated it.
     phase_spans: list[tuple[int, int, str]] = []
     from .topas_texture import R_KEY, read_march
 
@@ -4054,11 +4056,6 @@ def read_topas_inp(path: str | Path, *,
                            dataset=dataset, mag_space_group=mag_space_group)
         if norm_sg != raw_sg:
             origin_translations.append((phase.name, raw_sg, norm_sg))
-        # What this phase states that the import does not carry. Scanned on THE
-        # masked chunk for the same reason every other token scan is: a `rotate`
-        # inside `Out_X_Ycalc("rotate.xy")` is a path, and `prm hat 0.1` names a
-        # parameter rather than invoking a convolution. The stances are
-        # `coverage`'s; the scan is this module's, because the mask is.
         march = None if dataset in model.time_of_flight else read_march(
             _unquoted(chunk), symbols)
         march_spans = []
@@ -4072,9 +4069,6 @@ def read_topas_inp(path: str | Path, *,
                 phase.vary[R_KEY] = True
             march_read += [(opener.end() + a, opener.end() + b)
                            for a, b in march_spans]
-        for m in _COVERED.finditer(mchunk):
-            if not any(a <= m.start() < b for a, b in march_spans):
-                covered.setdefault(m.group(), set()).add(phase.name)
         phase_spans.append((opener.end(), end, phase.name))
         # The cell keys are read token-wise (WP-1118): the grammar is unified per
         # keyword but the scan was still per line, and TOPAS is whitespace-
@@ -4432,19 +4426,16 @@ def read_topas_inp(path: str | Path, *,
         parsed_site_tokens += len(site_texts)
         model.phases.append(phase)
 
-    # The macro arm (#649): a library macro states a construct the way a
-    # keyword does, and is written inside a phase or at dataset level alike, so
-    # it is scanned over the whole active text and attributed to the phase
-    # whose chunk holds it, or to none. A `for` body stating only macros is not
-    # a reason to expand the loop (`_bears_on_the_model`): left where it is
-    # written it is still met here, unattributed, and reported rather than
-    # refused for a target TOPAS would not have found.
-    for m in _MACRO_CALL.finditer(_unquoted(active)):
-        if any(a <= m.start() < b for a, b in march_read):
-            continue
-        owner = next((name for start, end, name in phase_spans
-                      if start <= m.start() < end), "")
-        covered.setdefault(m.group(1), set()).add(owner)
+    # What the file states that the import does not carry, inside a phase and
+    # outside one, as a keyword or as a macro (#649, WP-1911). A `for` body
+    # stating only macros is not a reason to expand the loop
+    # (`_bears_on_the_model`): left where it is written it is still met here.
+    from .topas_left_out import scan
+
+    found = model._found = scan(
+        active, masked, conditionals.text, openers, symbols=symbols,
+        time_of_flight=model.time_of_flight, phase_spans=phase_spans,
+        march_read=march_read)
     # The TCHZ profile's slots, read for `to_instrument` and judged there
     # (WP-1455): a structure import never fails on a profile it does not use.
     model.tchz = _tchz_calls(_unquoted(active), active, symbols, openers)
@@ -4459,7 +4450,10 @@ def read_topas_inp(path: str | Path, *,
     from .topas_ties import lift_magnetic_parts
 
     model.coverage = lift_magnetic_parts(
-        _coverage.classify(covered, _unread_calls(_unquoted(active), stripped)),
+        _coverage.classify(found.by_keyword(),
+                           _unread_calls(_unquoted(active), stripped),
+                           own_macros=tuple(sorted(found.own_macros)),
+                           unread_words=tuple(sorted(found.words))),
         model.phases)
 
     # A file-level count of `site` tokens, computed over THE masked text and so
@@ -4475,7 +4469,8 @@ def read_topas_inp(path: str | Path, *,
     # the tokens landed in phases (`parsed_site_tokens`), not `len(ph.sites)`.
     declared = len(re.findall(r"\bsite\b", masked))
     parsed = parsed_site_tokens
-    skipped = sum(sb.n_sites for sb in model.skipped_blocks)
+    skipped = (sum(sb.n_sites for sb in model.skipped_blocks)
+               + sum(b.n_sites for b in found.unbuilt if b.keyword == "dummy_str"))
     if declared != parsed + skipped:
         raise TopasInpError(
             f"{path}: counted {declared} `site` tokens in the file but read "
@@ -5519,12 +5514,32 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 suggestion="If the name is the file's own and means something "
                            "else, set the phase term back on the built "
                            "Structure."))
+    from .topas_left_out import left_out
+
+    left_out(model, building, {ph.dataset for ph in phases_in}, diagnostics,
+             ties=None if constraints is not None or diagnostics is None else
+             _unread_ties(model, phases_in, structure))
     if constraints is not None:
         found = derive_ties(model, phases_in, structure)
         constraints.ties.extend(found.ties)
         constraints.free.update(found.free)
         constraints.skipped.extend(found.skipped)
     return structure
+
+
+def _unread_ties(model, phases_in, structure) -> int:
+    """How many constraints a build with no ``constraints=`` leaves out.
+
+    A name the file states at two values is refused where a caller asks for the
+    ties, and is one constraint here: the structure itself still builds.
+    """
+    from .topas_ties import derive_ties
+
+    try:
+        found = derive_ties(model, phases_in, structure)
+    except TopasInpError:
+        return 1
+    return len(found.ties) + len(found.skipped)
 
 
 def _march_block(axis: tuple[int, int, int], r: float):

@@ -673,6 +673,38 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-26** (ghostshift runner, branch `import-loss-1226`) — each project reader and the CIF
+  reader now name what the built structure lacks.
+  **What it means:** someone who opens a GSAS, GSAS-II, FullProf, TOPAS or Jana refinement is
+  told that its intensities used a preferred orientation, an extinction or an absorption that the
+  structure does not have. Before, the term stayed on the parsed model, and rietx computed other
+  intensities from the same atoms without a word.
+  - *The check.* `tests/test_import_loss.py` and its FullProf and TOPAS twins sort every record,
+    key and parsed field into carried, named, refused or silent with a written reason. Each field's
+    row is measured: the test plants another value and looks for a change in the built objects or
+    the notes. A key nobody sorted, in a file of the repository or in a user's, is named.
+  - *Counts of parsed fields* (carried, named, refused, silent): GSAS 14, 16, 7, 56; GSAS-II 20,
+    21, 4, 43; Jana 11, 9, 10, 17; FullProf 16, 13, 8, 30; TOPAS 29, 2, 11, 41.
+  - *Two codes*, from `io/projects/import_loss.py`. `IMPORT_CORRECTION_NOT_CARRIED` (warning) is a
+    term of the file's intensities. `IMPORT_SETTING_NOT_CARRIED` (info) is an unusual setting or an
+    unknown record.
+  - *Settled by Claude, checked by a blind decision-check and the generality review:* the info
+    names only what is unusual in a file. The first version also listed the wavelength, widths,
+    range, scale and refine flags, and so fired on nearly every file. The ruling of 2026-10-23 says
+    a diagnostic fires only where it tells one fit from another. Those values stay on the model.
+  - *Settled the same way:* a March-Dollase ratio in a `.EXP` or a `.gpx` is named and not carried,
+    because no output of either program here measures whether rietx's r is that ratio or its
+    inverse. One GSAS-II run would settle it. A rigid body in a `.gpx` goes under the constraints'
+    code, since its atoms are read. A CIF's preferred orientation and extinction are an info, since
+    they belong to the authors' specimen. Its counted hydrogens without coordinates are a warning.
+  - *Left to the maintainer:* whether a modulated `.gpx` phase, a `.pcr` with `In`/`Fin` on an atom
+    and one with `Irf = -1` should be refused. Each builds today, now with a warning.
+  - *TOPAS also changes what it builds, once.* The sites of a `dummy_str` after a `str` joined the
+    phase above it. The Technical Reference makes the two siblings (§ 5.1), so the reader now stops
+    the phase there. A build without `constraints=` counts the ties it leaves out.
+  - *Not established:* what FullProf's `2nd-muR` and its `Ilo` values past 3 do, and what a
+    `dummy_str` adds to TOPAS's calculated pattern. The table of TOPAS file-level keywords comes from
+    an older manual, so a newer keyword may show as unknown.
 - **2026-12-26** (ghostshift runner, branch `topas-po-1226`) — A TOPAS file now carries a phase's
   preferred orientation and texture, so TOPAS can compute the intensities rietx does. Before this, a
   plain `write_topas_inp` left both out, and only a caller who passed `diagnostics=[]` was told.

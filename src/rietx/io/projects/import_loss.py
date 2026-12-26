@@ -103,19 +103,3 @@ def listed(names: Iterable[str], most: int = 8) -> str:
     if len(names) <= most:
         return ", ".join(names)
     return f"{', '.join(names[:most])} and {len(names) - most} more"
-
-
-def site_flags(cell: bool, atoms: Iterable, **letters: str) -> str:
-    """The refine flags on one phase as a phrase, or ``""`` for none.
-
-    ``letters`` maps a word to the attribute of an atom that holds its flag.
-    The flags are named and never applied: what a plan does with a flag that
-    came from a file is WP-2341's.
-    """
-    atoms = list(atoms)
-    free = ["the cell"] if cell else []
-    for words, attribute in letters.items():
-        sites = [a.label for a in atoms if getattr(a, attribute)]
-        if sites:
-            free.append(f"the {words} of {listed(sites)}")
-    return f"refine flags on {'; '.join(free)}" if free else ""
