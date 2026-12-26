@@ -756,7 +756,7 @@ _LABEL_OTHER: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bd\s*(?:\*|\^\{?\*)", re.I), "a reciprocal spacing squared, 1/d²"),
     (re.compile(r"\bq\b|\bq[\s_\-]*\(|\bq_?(?:nm|a|å)|\bmomentum\s*transfer|"
                 r"\bscattering\s*vector", re.I), "a scattering vector q"),
-    (re.compile(r"\bd\b[\s_\-]*\(|\bd[\s_\-]*spacing\b|\bd\b\s*$|"
+    (re.compile(r"\bd\b[\s_\-]*[(\[/]|\bd[\s_\-]*spacing\b|\bd\b\s*$|"
                 r"\bd_(?:nm|a|å|m)(?![a-z])", re.I), "a d-spacing"),
     (re.compile(r"\bradial|\bradius\b|\bpixel|\bchannel\b|\br_m{1,2}(?![a-z])|"
                 r"\br\s*[\[(]\s*[mc]?m\s*[\])]", re.I), "a detector coordinate"),

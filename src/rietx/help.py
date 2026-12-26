@@ -4927,8 +4927,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_ROWS_DROPPED": HelpEntry(
         title="Some rows were not read as data",
         description=(
-            "Points of the file are not in the pattern, for one of four reasons, and the "
-            "message says which. Every reader drops a point whose 2θ, count or error "
+            "The pattern holds fewer points than the file has rows or declares, for one of four "
+            "reasons, and the message says which. Every reader drops a point whose 2θ, count or error "
             "estimate is NaN or infinite, and names the first three runs of dropped "
             "points by their 2θ. "
             "On a time-of-flight pattern, flight time takes the place of 2θ. "

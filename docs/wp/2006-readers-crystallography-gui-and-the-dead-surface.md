@@ -376,7 +376,10 @@ Branch `hunt5-fixes-1225` on stack 20, no PR. Each item has a test that failed b
 *Settled by Claude*, checked blind: refuse a stated non-2θ axis (the rule in `src/rietx/io/CLAUDE.md`), read a
 file whose count alone is short, and the two rules above for the count and the charge.
 *Waits on Yue:* the refusals of files that main reads today, and whether missing points get a code of their own.
-*Not done:* converting Q to 2θ with a wavelength, which no reader offers.
+The audit reviewer holds that the approval of 2026-11-22 on that code does not cover the missing points.
+*Not done:* converting Q to 2θ with a wavelength, which no reader offers. A constant-step CIF whose range is not a
+whole number of steps runs to the stated maximum without a note, by up to half a step at the end. COD 1550439 moves
+by 0.0019°. A note needs a code of its own.
 
 ### 2026-12-24 (while batching, ghostshift runner) — a space-group warning is a warning for every purpose
 

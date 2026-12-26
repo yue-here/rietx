@@ -576,8 +576,7 @@ def retired_spelling(path: str) -> str | None:
 def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]:
     """The ``turn_on`` entries that name nothing in ``known`` and can be wrong.
 
-    Three kinds, each the caller's mistake and never a healthy plan's miss
-    (WP-1414): a literal no entry has (:func:`is_literal_path`), a pattern
+    Three kinds, none of which a shipped plan writes (WP-1414): a literal no entry has (:func:`is_literal_path`), a pattern
     under a retired spelling (:func:`retired_spelling`) that matches nothing,
     and a pattern that picks phases or atoms the model lacks
     (:func:`~rietx._atom_paths.picked`, WP-2140): ``phases.0.atoms.O5.dof.*``
@@ -596,8 +595,7 @@ def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]
     def unknown(g: str) -> bool:
         if is_literal_path(g):
             return g not in known
-        if any(not any(fnmatch.fnmatchcase(p, part) for p in known)
-               for part in _atom_paths.picked(g)):
+        if _atom_paths.missing(g, known):
             return True
         return (retired_spelling(g) is not None
                 and not any(fnmatch.fnmatchcase(p, g) for p in known))

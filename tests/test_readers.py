@@ -372,6 +372,7 @@ def test_a_pyfai_text_file_in_degrees_reads_and_an_unknown_unit_says_so(tmp_path
 @pytest.mark.parametrize("heading, what", [
     ("# Q (1/A)  I", "scattering vector"), ("Q[nm-1],I(q)", "scattering vector"),
     ("# d-spacing (A) I", "d-spacing"), ("# 2theta (rad)", "radians"),
+    ("# Q (1/A)", "scattering vector"), ("# d [Å]", "d-spacing"), ("# d / Å, I", "d-spacing"),
     ("# Q\tI\n# 1/A\tcounts", "scattering vector"),
     ("# theta I", None), ("# Position\tCounts", None),
 ])
@@ -392,6 +393,7 @@ def test_a_column_heading_states_the_axis(tmp_path, heading, what):
 @pytest.mark.parametrize("header", [
     "# 2theta I", "# 2Theta (deg), Intensity (counts)", "# x y", "# Angle Intensity",
     "# Raw counts", "# Q range 1 to 5 A-1, I think", "# Sample (batch 3)",
+    "# D", "# Q", "# D (batch 3)", "# chi",
     "# d = 1.54 I = 100", "/*\n# PWDR a.xye Bank 1\n*/",
     "# Q was not used\n# 2theta  I  esd",
 ])
@@ -4832,7 +4834,8 @@ def test_a_constant_step_pdcif_reads_its_range(tmp_path, suffix, family, item):
 @pytest.mark.parametrize("lo,hi,inc,n,points", [
     ("5", "50.0026", "0.009", 5000, 5000),        # COD 1567181: a rounded step
     ("2.81000", "99.99191", "0.01", 9719, None),  # COD 1550439
-    ("2", "35", ".005", 6601, 6601)])             # COD 2242872
+    ("2", "35", ".005", 6601, 6601),              # COD 2242872
+    ("10", "12.0098", "0.02", 101, None)])        # 100.49 steps, half a step at most
 def test_a_constant_step_range_as_deposited(tmp_path, lo, hi, inc, n, points):
     """The range three deposits state beside their count, on a synthetic profile."""
     p = tmp_path / "run.cif"
@@ -4851,6 +4854,10 @@ def test_a_constant_step_range_that_does_not_fit_its_points_is_refused(
     p = tmp_path / "run.cif"
     p.write_text(_constant_step(n, inc=inc, points=points), encoding="utf-8")
     with pytest.raises(ValueError, match=r"run\.cif.*2θ from 10 to 12°"):
+        rx.read_pattern(p)
+    # 100.51 steps: past the half step that the deposited ranges above stay under
+    p.write_text(_constant_step(101, "10", "12.0102", "0.02"), encoding="utf-8")
+    with pytest.raises(ValueError, match="holds 101"):
         rx.read_pattern(p)
 
 

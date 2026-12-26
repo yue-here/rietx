@@ -134,6 +134,11 @@ def picked(glob: str) -> list[str]:
     return [f"{glob[:m.end()]}.*" for m in _PICK.finditer(glob) if m[1].strip("*?")]
 
 
+def missing(glob: str, known: Iterable[str]) -> bool:
+    """Whether ``glob`` picks a phase or an atom that no path in ``known`` has."""
+    return any(not any(fnmatchcase(p, part) for p in known) for part in picked(glob))
+
+
 def locate(path: str, phases: Sequence) -> tuple[int, int] | None:
     """The (phase, place) of the atom ``path`` names in ``phases``, or
     ``None`` where it names none of theirs."""

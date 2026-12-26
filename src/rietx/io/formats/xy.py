@@ -183,6 +183,9 @@ _HEADING_RE = re.compile(
     r"\"?" + _HEADING_LABEL + r"\"?(?P<gap>[\s,;]+)\"?" + _INTENSITY_LABEL, re.I)
 #: The axis alone, which is a heading only with its unit and right above the data.
 _LONE_LABEL_RE = re.compile(_HEADING_LABEL, re.I)
+#: The units that make it one.  ``D (batch 3)`` and a bare ``Q`` name samples.
+_LONE_UNIT_RE = re.compile(
+    r"(?<![a-z])(?:a|å|angstroms?|nm|mm|deg(?:rees?)?|rad(?:ians?)?)(?![a-z])|°", re.I)
 
 #: Labels of a heading that name no quantity, so they state nothing to check.
 _NO_QUANTITY = re.compile(r"(?:x|x[-_]?axis|angle|deg(?:rees?)?)\b", re.I)
@@ -420,6 +423,8 @@ def _column_heading(header: list[str]) -> tuple[bool, str, str | None] | None:
         lone = m is None and back == 0
         if lone:
             m = _LONE_LABEL_RE.fullmatch(line)
+            if m is not None and not _LONE_UNIT_RE.search(m["unit"] or ""):
+                m = None
         if m is None:
             continue
         label = m["label"].strip()

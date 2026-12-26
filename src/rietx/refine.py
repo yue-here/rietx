@@ -14515,10 +14515,11 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
                      + (f" {hint[:1].upper()}{hint[1:]}" if hint else "")),
             where=[path],
             suggestion=("Correct the path (ref.parameters() lists every path this "
-                        "model has), or write "
-                        + ("a glob if the stage should reach a component that only "
-                           "some models declare." if is_literal_path(path) else
-                           "phases.* for the phase if only some models have the atom.")),
+                        "model has), or "
+                        + ("leave it out for a model without that phase or atom."
+                           if _atom_paths.missing(path, known) else
+                           "write a glob if the stage should reach a component that only "
+                           "some models declare.")),
         ))
     return out
 

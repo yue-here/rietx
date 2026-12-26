@@ -1468,19 +1468,26 @@ ROWS: tuple[Row, ...] = (
                   '(cif.py:131-160): fires exactly when an atom-type symbol in a sign-first '
                   "charge ('O-2', 'Ni+3') or a site label in the type column ('O1') was "
                   'respelled to the canonical element-then-charge form, and only where the '
-                  'respelling resolves in the form-factor table; element and charge are kept; '
-                  'A file with no type symbol has the species read off the label by the core '
-                  "dictionary's component 0 (cif._label_species: 'Fe3+17' is Fe3+, 'C1A' is C). "
+                  'respelling resolves in the form-factor table; element and charge are kept. '
+                  'Second site: a file with no type symbol has the species read off the label, '
+                  "because the core dictionary gives the atom type to the label's component 0 "
+                  "(cif._label_species: 'Fe3+17' is Fe3+, 'C1A' is C; the element has to be in "
+                  "the table, the charge need not). An organic label can start with another "
+                  "element's symbol (HO1, a hydroxyl H, reads as Ho), so the message quotes the "
+                  "label and what was read from it. "
                   "'T1' (a zeolite T site) and unresolvable symbols pass through to fail by name "
                   '(tests/test_robustness_external.py, tests/test_cif_sites_coincide.py; fires '
                   'on tests/data/cod_9007744.cif). Practice: GSAS-II 5.8.4 respells every type '
                   'symbol to its own sign-first form (GSASIIElem.py:253-265 FixValence, '
                   'imports/G2phase_CIF.py:579) and takes the element from the label when the '
                   'type is missing (G2phase_CIF.py:555-561), both silently.'),
-        grounds=('Arithmetic: the respelling changes no element and no charge, only their order '
-                 'in the string, and GSAS-II respells type symbols by default.'),
+        grounds=('A type symbol: arithmetic, since the respelling changes no element and no '
+                 'charge, only their order in the string, and GSAS-II respells it by default. A '
+                 "label: the core dictionary's rule for a file without type symbols, and "
+                 'GSAS-II takes the element from the label too.'),
         response='info',
-        responds='note which type symbols were respelled and to what; nothing to do'),
+        responds=('note which type symbols were respelled and to what; check an element that '
+                  'was read off a label')),
     Row("COMPARISON_UNCONVERGED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("read the comparison's delta_bic and t-ratios as not quotable, run the "
@@ -3646,8 +3653,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning; four raise sites, four acts, one code. (4), added after the "
                   "approval below: io.formats.base.report_missing_points, where a GSAS "
                   "bank, a .uxd _STEPCOUNT, a .chi line 4 or a pdCIF point count declares "
-                  "more points than the file holds. It drops nothing and reports the "
-                  "difference as value. It compares two numbers of the file, with no "
+                  "more points than the file holds. It reports the "
+                  "difference as value. Of the file it drops at most a last .chi row cut "
+                  "inside a number, which it counts as missing. It compares two numbers of the file, with no "
                   "threshold, and a cut copy and a scan stopped early look alike, so the "
                   "file is read and not refused: gsas2_llb3t2_prsrmno_10K.gda is a real "
                   "file declaring 2415 and holding 2395 "
@@ -3676,7 +3684,8 @@ ROWS: tuple[Row, ...] = (
                   "what_its_reader_hands_back). Two to three laboratories, not counted by "
                   "instrument. Fails when a header row has the data's own column count, "
                   "or when a short row is a measured point"),
-        grounds=("Sites 2 and 3 fail the unanimity gate: a caller whose '10.2 n/a' is a "
+        grounds=("Site 4 is arithmetic and is not covered by the approval; an own code for "
+                 "it is asked of Yue (WP-2006's log, 2026-12-26). Sites 2 and 3 fail the unanimity gate: a caller whose '10.2 n/a' is a "
                  "lost measured point may prefer GSAS-II's refusal, and one whose data "
                  "mixes 2 and 3 columns would lose rows. Whether a dropped line was a "
                  "point is a fact outside the file, so the reader drops it, names each "
@@ -3687,7 +3696,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-22", response="warning",
         responds=("before quoting a cell, scale or fraction, check each named line or "
                   "2theta run; where a dropped row was a measured point, correct the file "
-                  "and read it again")),
+                  "and read it again; where points are missing, compare the file with its "
+                  "original")),
     Row("PATTERN_SCAN_REVERSED", "code", tier=1, ambiguity=1,
         evidence=('info; fires exactly when the points are stored strictly high to low (every '
                   'step <= 0 with at least one < 0) and they were reversed (base.py:505-520). '
@@ -4992,7 +5002,8 @@ ROWS: tuple[Row, ...] = (
                   "undeclared opt-in, anything else); a pattern counts as "
                   "a path where it picks phases or atoms (a segment other than * after "
                   "phases. or atoms., _atom_paths.picked) and the model has none it picks "
-                  "(WP-2140)")),
+                  "(WP-2140); a plan written for many models that names H* is told so on each "
+                  "model without H, and Rule 4 has a pattern that matches nothing warn")),
     Row("STAGE_SLOW_DESCENT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the stages whose StageResult.termination is "
                   "'slow_descent', the LM driver's stop under SLOW_DESCENT_ESD (WP-1334); "
@@ -9898,7 +9909,9 @@ ROWS: tuple[Row, ...] = (
                   "no reversal is listed, by positions to 1e-6 (WP-1815)")),
     Row("rietx.model.geometry._COINCIDENT_D2", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: any value between roundoff and the shortest real interatomic "
-                  "d^2 (>0.1 A^2) gives the same lists")),
+                  "d^2 (>0.1 A^2) gives the same lists; the neighbour search and _coincide read it, "
+                  "which lists no angle between two atoms on one position (two species split by "
+                  "more than 0.001 A still list one)")),
     Row("rietx.model.microstructure.BOUND_QUANTILE", "constant", tier=2,
         value=1.6448536269514715,
         evidence=("the one-sided normal quantile at PARAMETER_INTERVAL_LEVEL (0.95, its own "
@@ -16124,7 +16137,8 @@ ROWS: tuple[Row, ...] = (
                   "the table that says why none is")),
     Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
         evidence=("arithmetic: names the current spelling, the declaration or the table "
-                  "that lists every path, says when a wildcard would do, or points at the bank's own parameters, which the "
+                  "that lists every path, says when a wildcard would do (not for an atom or a phase, "
+                  "which a pattern picks by name), or points at the bank's own parameters, which the "
                   "message lists")),
     Row("STAGE_SLOW_DESCENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the findings that name a shallow direction, "
