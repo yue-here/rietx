@@ -304,6 +304,24 @@ def test_a_magnetic_scale_off_by_less_than_half_a_percent_is_read_and_warns(
     assert structure.phases[0].atoms[0].moment is not None
 
 
+def test_magnetic_occ_ratios_off_by_less_than_half_a_percent_warn(tmp_path):
+    """The rule's other half: two magnetic sites whose own Occ ratios differ."""
+    def two(occ: str) -> str:
+        second = (_moment_atom(xyz="0.31000 0.07000 0.19000", biso="0.50000",
+                               codes=(111.0, 121.0, 131.0)).replace("Fe     MFE3", "O      MFE3", 1)
+                  .replace(" 1.00000 ", f" {occ} ", 1))
+        return _phase(name="FeO_mag", nat=2, jbt=1, isy=-1, sg="P -1",
+                      symmetry=_P21C_PRIMED, atoms=_moment_atom() + "\n" + second,
+                      cell=_MONO, cell_codes=_NO_CODES, nvk=1) + "\n" + _K0
+
+    _, _, diagnostics = _build(tmp_path, _nuclear(), two("0.99800"))
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert "Occ ratios differ by up to 0.2 %" in row.message
+    assert row.value == pytest.approx(0.002, rel=1e-3)
+    _, _, diagnostics = _build(tmp_path, _nuclear(), two("1.00000"))
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
+
+
 @pytest.mark.parametrize("scale", ["5.0000", "5.0", "5."])
 def test_a_magnetic_scale_inside_its_printing_warns_of_nothing(tmp_path, scale):
     _, _, diagnostics = _build(tmp_path, _nuclear(), _magnetic(scale=scale))

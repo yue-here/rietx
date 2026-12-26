@@ -176,14 +176,13 @@ the cell, so Dong (1999) gives its **magnitude** from the peak list alone;
 `ShiftScreen.allowance_deg` is what a window must span. Four rules (stories in
 the appendix): **the magnitude is knowable with no reference and the
 cause is not** (`constant` and `cos_theta` concentrate identically — the screen
-reports each one's pair count; one within 0.6 of the first blocks adoption); **detection is
+counts the pairs of each); **detection is
 concentration against a seeded structureless null** (the published false-pair
 rule admits a zero-shift pattern at chance); **a window
 wider than the shift manufactures a confident wrong singleton**, so headroom
 scales the amplitude's *standard error*, never the pair scatter; and **an
-allowance is not a correction** — it finds lines, only `shift_template` moves the cell,
-and its `None` still adopts a measured law where the choice cannot matter (one law left, or
-rivals within the median σ: `_adopt_measured_shift`; Mike, #1059).
+allowance is not a correction** — it finds lines, only `shift_template` moves the cell
+(`None` adopts a law only where the choice cannot matter).
 
 **The reversed questions are not asked in the search window** (C3): a common
 shift is estimated from the forward matches (`fom.common_shift`) and never
@@ -322,7 +321,7 @@ roughly the shift.
   (`svd.py`'s docstring). It needs neither references nor pairs — and still may not
   correct a cell, being the
   `constant` template *by construction*: **a shift measured without an attribution
-  sizes windows, and only a declared or adopted template moves a cell.**
+  sizes windows, and only a template moves a cell.**
 - **A search is driven by the *strongest* N lines, and "enumerate liberally" is a rule this
   package cannot have** (WP-1039, `engines.search_line_order`). *Which* twenty beats *how
   many* (by intensity over a `SEARCH_POOL_MULTIPLE` low-Q pool), and under a *declared*

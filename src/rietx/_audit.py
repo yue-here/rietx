@@ -1640,9 +1640,11 @@ ROWS: tuple[Row, ...] = (
                   "printed conditions do not name; the screen scored the full set, so nothing "
                   "moves")),
     Row("EXTINCTION_FORBIDDEN_INTENSITY", "code",
-        evidence=("on the known cells of SRM 660c and fluorite the absent count moves by at most one "
-                  "between 1.5 and 6 sigma; whether one 3 sigma line may refute a class is open. Mike "
-                  "keeps it (#1059, 2026-12-26); the row waits for a date")),
+        evidence=("read at ABSENT_SIGMA. On the known cells, at the shipped half-width window, 1.5, 3 and "
+                  "6 sigma count 8, 8 and 8 of 35 lines absent on zincite and 18, 19 and 26 of 39 on "
+                  "Cr2WO6; on SRM 660c and fluorite the count moves by at most one (2026-12-26). Whether "
+                  "one 3 sigma line may refute a class is open. Mike keeps it (#1059, 2026-12-26); the "
+                  "row waits for a date")),
     Row("EXTINCTION_GROUPS_NOT_SEPARABLE", "code", tier=1, ambiguity=3,
         evidence=("physics: fires exactly when the leading class admits more than one space "
                   "group; lists them all and picks none")),
@@ -1675,9 +1677,11 @@ ROWS: tuple[Row, ...] = (
                   "scored against does not model the allowed lines; refine the cell or the "
                   "profile and screen again before quoting a symbol")),
     Row("EXTINCTION_SYMBOL_AMBIGUOUS", "code",
-        evidence=("on the known cells of SRM 660c and fluorite the absent count moves by at most one "
-                  "between 1.5 and 6 sigma; whether one 3 sigma line may refute a class is open. Mike "
-                  "keeps it (#1059, 2026-12-26); the row waits for a date")),
+        evidence=("read at ABSENT_SIGMA. On the known cells, at the shipped half-width window, 1.5, 3 and "
+                  "6 sigma count 8, 8 and 8 of 35 lines absent on zincite and 18, 19 and 26 of 39 on "
+                  "Cr2WO6; on SRM 660c and fluorite the count moves by at most one (2026-12-26). Whether "
+                  "one 3 sigma line may refute a class is open. Mike keeps it (#1059, 2026-12-26); the "
+                  "row waits for a date")),
     Row("EXTRA_PEAK_ON_REFLECTION", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires exactly when a declared peak's centre lies within "
                   "report.layer0.LAYER0_MATCH_TOL_DEG of a predicted position, the tolerance "
@@ -1971,7 +1975,8 @@ ROWS: tuple[Row, ...] = (
                   "since 2026-12-26 (Mike on #1059) also where a magnetic phase's own ratios, or "
                   "its Scale x f^2 against the nuclear phase's, differ so "
                   "(tests/test_projects_fullprof_magnetic.py::"
-                  "test_a_magnetic_scale_off_by_less_than_half_a_percent_is_read_and_warns); "
+                  "test_a_magnetic_scale_off_by_less_than_half_a_percent_is_read_and_warns and "
+                  "::test_magnetic_occ_ratios_off_by_less_than_half_a_percent_warn); "
                   'the phase is built full, as main built it in silence '
                   '(tests/test_projects_fullprof.py::'
                   'test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns and '
@@ -4208,24 +4213,24 @@ ROWS: tuple[Row, ...] = (
                   "list (#1059, 2026-12-26); the message stays until the field has its name")),
     Row("PEAK_KALPHA2_ALIAS", "code",
         evidence=("states what was done to named lines, by PEAK_ALIAS_TOL_FWHM_FRAC. Fires on 7 of eleven "
-                  "measured patterns, picker sweep of 2026-12-26 (docs/wp/2007-batch/README.md). Mike "
-                  "keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "measured patterns (#1059's comment of 26 December). Mike keeps it (#1059, 2026-12-26); "
+                  "the row waits for a date")),
     Row("PEAK_KALPHA2_RESIDUAL", "code",
         evidence=("states what was found on named lines (eleven measured patterns, picker sweep of "
                   "2026-12-26 (docs/wp/2007-batch/README.md)). Mike keeps it (#1059, 2026-12-26); the row "
                   "waits for a date")),
     Row("PEAK_LIST_TOO_SHORT", "code", tier=2, ambiguity=1,
-        evidence=("de Wolff (1968), J. Appl. Cryst. 1, 108, defines M20 on the first twenty "
-                  "lines, and DICVOL and TREOR search twenty by default (docs/practice.md, "
-                  "The search domain an indexing program starts from). Fires exactly under "
-                  "twenty usable lines, states the count and moves nothing, the search "
-                  "included. The picker raises it on the list and assess_peak_list on the "
-                  "quality report, where it adds the absent figures and the systems the count "
-                  "supports; that second one was INDEX_PANEL_REDUCED until #1059, 2026-12-26")),
+        evidence=("de Wolff (1968), J. Appl. Cryst. 1, 108, defines M20 on the first twenty lines, and "
+                  "DICVOL and TREOR search twenty by default (docs/practice.md, The search domain an "
+                  "indexing program starts from). The message moves nothing. Two things happen in the "
+                  "same state and have their own rows: the search keeps to the systems with "
+                  "MIN_LINES_PER_DOF lines per parameter, and the caveat fom_panel_reduced caps the "
+                  "grade. The picker raises it on every list under twenty usable lines; assess_peak_list "
+                  "raises it where the list can still be searched, with the absent figures and the "
+                  "systems the count supports (INDEX_PANEL_REDUCED until #1059, 2026-12-26)")),
     Row("PEAK_NOT_SEPARABLE", "code",
-        evidence=("states what was found on named lines. Fires on 8 of eleven measured patterns, picker "
-                  "sweep of 2026-12-26 (docs/wp/2007-batch/README.md). Mike keeps it (#1059, 2026-12-26); "
-                  "the row waits for a date")),
+        evidence=("states what was found on named lines. Fires on 8 of eleven measured patterns (#1059's "
+                  "comment of 26 December). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("PEAK_NO_INTENSITY", "code", tier=1, ambiguity=1,
         response="info",
         responds=("read the listed components as excluded from usable() and kept in peaks "
@@ -4313,13 +4318,12 @@ ROWS: tuple[Row, ...] = (
                   "2026-12-26 (docs/wp/2007-batch/README.md)). Mike keeps it (#1059, 2026-12-26); the row "
                   "waits for a date")),
     Row("PEAK_UNRESOLVED_SPLIT", "code",
-        evidence=("states what was found on named lines. Fires on 6 of eleven measured patterns, picker "
-                  "sweep of 2026-12-26 (docs/wp/2007-batch/README.md). Mike keeps it (#1059, 2026-12-26); "
-                  "the row waits for a date")),
+        evidence=("states what was found on named lines. Fires on 6 of eleven measured patterns (#1059's "
+                  "comment of 26 December). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("PEAK_WIDTH_CAPPED", "code",
         evidence=("names the lines whose width stopped at PEAK_WIDTH_BOUND_FACTORS. Fires on 4 of eleven "
-                  "measured patterns, picker sweep of 2026-12-26 (docs/wp/2007-batch/README.md). Mike "
-                  "keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "measured patterns (#1059's comment of 26 December). Mike keeps it (#1059, 2026-12-26); "
+                  "the row waits for a date")),
     Row("PEAK_WIDTH_LAW_MISMATCH", "code",
         evidence=("fires at WIDTH_MISMATCH_RATIO, whose row holds the measurement. Mike keeps it (#1059, "
                   "2026-12-26); the row waits for a date")),
@@ -8480,9 +8484,10 @@ ROWS: tuple[Row, ...] = (
                   "nearest position the site can reach"),
         grounds=("The two sides are the arithmetic's and the file's digits, ten decades apart.")),
     Row("rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK", "constant", value=1.5,
-        evidence=("1.2 and 3 give the known cell no partner on eleven patterns (the search sweep of "
-                  "2026-12-26 (docs/wp/2007-batch/README.md)), which does not test a real ambiguity. Mike "
-                  "keeps it (#1059, 2026-12-26); the row waits for a date")),
+        evidence=("1.2 and 3 give the known cell no partner on the lists of SRM 660c, fluorite and "
+                  "zincite (the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)), nor on the "
+                  "known cells of eleven patterns (#1059's comment of 26 December), which does not test a "
+                  "real ambiguity. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR", "constant", tier="invariant", value=1.5,
         evidence=("how far past the range tie-breaking reflections are listed; at 1, 1.5 and "
                   "2 the partners, their transformations and so the grade are the same "
@@ -8772,12 +8777,12 @@ ROWS: tuple[Row, ...] = (
                   "5 % keeps 5 of its host's 6 lines, the least margin of the four."),
 ),
     Row("rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM", "constant", value=1.0,
-        evidence=("times the median width. Acts on 11-BM lists only, where it gives 0.005 to 0.008 deg; "
-                  "half and twice moved no search (the search sweep of 2026-12-26 "
-                  "(docs/wp/2007-batch/README.md)). The median in place of the lower quartile keeps the "
-                  "rank of 11-BM NAC and of seven simulated synchrotron lists (measured by Mike's "
-                  "session, #1059, 2026-12-26). Mike keeps it (#1059, 2026-12-26); the row waits for a "
-                  "date")),
+        evidence=("times the median width. On the lower quartile, which the median replaced on "
+                  "2026-12-26, it acted on 11-BM lists only (0.005 to 0.008 deg), and half and twice "
+                  "moved no search (#1059's comment of 26 December); neither was repeated on the median. "
+                  "The median keeps the rank of 11-BM NAC and of seven simulated synchrotron lists "
+                  "(measured by Mike's session, #1059, 2026-12-26). Mike keeps it (#1059, 2026-12-26); "
+                  "the row waits for a date")),
     Row("rietx.indexing.engines._INDEX_MARGIN", "constant", tier=1, value=1e-06,
         evidence=("A numerical margin fifty times the derived rounding; a looser bound costs "
                   "rows, never correctness, and the row-completeness test "
@@ -9148,8 +9153,10 @@ ROWS: tuple[Row, ...] = (
                   "a date")),
     Row("rietx.indexing.reduce.BRAVAIS_OBLIQUITIES", "constant", value=(0.5, 1.0, 2.0, 3.0),
         evidence=("INDEX_BRAVAIS_AMBIGUOUS fires on 8 of 18 bundled structures, on 4 at half and 9 at "
-                  "twice; the reported system never moves (2026-12-26). Mike keeps it (#1059, "
-                  "2026-12-26); the row waits for a date")),
+                  "twice; the reported system never moves (2026-12-26). The other opinion, spglib's, is "
+                  "asked at one cell esd, a multiple written in bravais_screen: on 3 000 nearly symmetric "
+                  "cells one esd gives the answer of the old 1, 3 and 10 sweep every time and 3 alone "
+                  "changes the system on 629. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.reduce.CELL_EQUALITY_CHI2", "constant", value=16.8119,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite (the "
                   "search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); of 18 search caps and "
@@ -9325,9 +9332,9 @@ ROWS: tuple[Row, ...] = (
                   "Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.trial_error.DOMINANT_ZONE_MAX_DOF", "constant", value=2,
         evidence=("not reached by the lists of the search sweep of 2026-12-26 "
-                  "(docs/wp/2007-batch/README.md). engine_stats names the systems the probe searched, so "
-                  "a system past this number shows as unprobed. Mike keeps it (#1059, 2026-12-26); the "
-                  "row waits for a date")),
+                  "(docs/wp/2007-batch/README.md). engine_stats names the systems the probe searched to "
+                  "the end; one without a key was past this number, cut by the clock, or skipped after a "
+                  "hit. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER", "constant", value=(3, 5, 9),
         evidence=("not reached by the lists of the search sweep of 2026-12-26 "
                   "(docs/wp/2007-batch/README.md). engine_stats gives the largest index searched to the "
@@ -9364,15 +9371,16 @@ ROWS: tuple[Row, ...] = (
                   "50, which splits every base set of the test's list, and at 1e7 the cells "
                   "are the same (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.workflow.ABSENT_SIGMA", "constant", value=3.0,
-        evidence=("1.5 to 6 move the absent count of the known cell by at most one on SRM 660c and "
-                  "fluorite, by 7 to 8 of 35 on zincite and 17 to 27 of 39 on Cr2WO6 (2026-12-26). Mike "
-                  "keeps it (#1059, 2026-12-26); the row waits for a date")),
+        evidence=("On the known cells, at the shipped half-width window, 1.5, 3 and 6 sigma count 8, 8 "
+                  "and 8 of 35 lines absent on zincite and 18, 19 and 26 of 39 on Cr2WO6; on SRM 660c and "
+                  "fluorite the count moves by at most one (2026-12-26). Mike keeps it (#1059, "
+                  "2026-12-26); the row waits for a date")),
     Row("rietx.indexing.workflow.ABSENT_WINDOW_FWHM", "constant", value=0.5,
         evidence=("unaudited: ours, with no source. Two uses. (1) absent_mask, which "
                   "extinction's class test shares: a predicted line is absent when "
                   "nothing stands within half a width of it. On SRM 660c and fluorite the "
-                  "absent count moves by at most one between 1/4 and 1 FWHM; on zincite it is "
-                  "7 to 8 of 35, on Cr2WO6 17 to 27 of 39 (2026-12-26). (2) "
+                  "absent count moves by at most one between 1/4 and 1 FWHM; at 3 sigma it is "
+                  "8 of 35 on zincite and 22, 19 and 20 of 39 on Cr2WO6 (2026-12-26). (2) "
                   "_unmatched_observed: an observed peak within half the fitted width of the "
                   "nearest predicted line is on it, where that is under 0.08 deg (settled by "
                   "Claude on Mike's behalf, #1059, 2026-12-25). Counted on that comment's eight rows of "
@@ -9384,14 +9392,18 @@ ROWS: tuple[Row, ...] = (
                   "2026-12-26). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.workflow.VALIDATION_SLACK_NO_RANGE_DEG", "constant", tier=3, value=6.0,
         evidence=("the window slack validation_plan takes when a direct caller gives no upper angle; "
-                  "every path in the package gives one (grep 2026-12-26: validate_by_pawley, and "
-                  "determine_extinction_symbol). It is the 1 % metric error of a pattern ending "
-                  "at 158 deg, so it is wide enough for any shorter one, and too wide costs channels "
-                  "in a window. Named apart from the bounds it was the upper end of, as "
-                  "#1059's answer of 2026-12-26 asks"),
-        grounds=("a caller who gives the angle gets the derived slack, and the number "
-                 "decides nothing for anyone else. No competent refiner refuses a capture window "
-                 "for being wider than the error it must hold."),
+                  "every path in the package gives one (validate_by_pawley and "
+                  "determine_extinction_symbol), so no reported number reads it. It rests on arithmetic "
+                  "and on no pattern: it is the 1 % metric error (VALIDATION_METRIC_REL) of a pattern "
+                  "ending at 158 deg, so it holds that error for any shorter one. Its cost is the one "
+                  "validation_window_slack_deg states: on a short synchrotron range, 0.24 deg at 24 deg, "
+                  "it is 25 times too wide, and a window that wide can move the fitted background under "
+                  "weak lines. Named apart from the bounds it was the upper end of, as #1059's answer of "
+                  "2026-12-26 asks"),
+        grounds=("The angle is an argument, and a caller who gives it gets the derived slack. Without it "
+                 "the package cannot know the range, and a window too narrow loses the line it tests "
+                 "while one too wide costs channels and some background, so the wide end is taken. The "
+                 "stage's window_slack_deg records it."),
         approved="2026-12-26", approved_by="checked"),
     Row("rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM", "constant", tier=3, value=1.5405,
         evidence=("the wavelength at which PawleyValidation.unmatched_observed matches within the "
@@ -9684,7 +9696,8 @@ ROWS: tuple[Row, ...] = (
                   "than 0.5 % is read with a warning, and one off by 0.5 % or more is refused. "
                   "0.5 % is the band the reader has always read; the error the gate exists to "
                   "catch, a wrong origin, is a factor of two, and 1/48 typed as 0.0208 is off by "
-                  "0.16 %. No file on disk lies between 0.002 % and 0.5 % "
+                  "0.16 %. It is also where a magnetic phase's match is refused, by its Occ ratios or its "
+                  "Scale x f^2 (Mike on #1059, 2026-12-26). No file on disk lies between 0.002 % and 0.5 % "
                   "(docs/wp/2006-batch/tiers.md), so no real file tests the number; "
                   "synthetic ones test both sides (tests/test_projects_fullprof.py::"
                   "test_an_occ_off_by_half_a_percent_or_more_is_refused)"),
@@ -13915,8 +13928,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.indexing.PEAK_ALIAS_TOL_FWHM_FRAC", "constant", value=0.3,
         evidence=("half and twice move no true line on eleven measured patterns, picker sweep of "
                   "2026-12-26 (docs/wp/2007-batch/README.md); at half, unusable K-alpha2 copies return on "
-                  "two patterns, and switched off 5 to 34 of them return on six laboratory ones. Mike "
-                  "keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "two patterns. Switched off, 5 to 34 of them return on six laboratory ones (#1059's "
+                  "comment of 26 December). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG", "constant", tier=2, value=0.02,
         evidence=("for positions without a pattern. Times MATCH_SIGMA it is a window of 0.06 "
                   "deg 2theta, ITO15's TOLG; DICVOL06's EPS is 0.03 deg by default "
@@ -13963,8 +13976,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.indexing.PEAK_NO_INTENSITY_SIGMA", "constant", value=1.0,
         evidence=("changes against the shipped pick on eleven measured patterns, picker sweep of "
                   "2026-12-26 (docs/wp/2007-batch/README.md), as true lines and lines on nothing: half 0, "
-                  "0, twice -1, -1; switched off, one line returns on 11-BM NAC and one on SRM 1976a "
-                  "(nine patterns tried). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "0, twice -1, -1. Switched off, one line returns on 11-BM NAC and one on SRM 1976a "
+                  "(nine patterns, #1059's comment of 26 December). Mike keeps it (#1059, 2026-12-26); "
+                  "the row waits for a date")),
     Row("rietx.schemas.indexing.PEAK_POSITION_BOUND_FWHM", "constant", value=0.5,
         evidence=("changes against the shipped pick on eleven measured patterns, picker sweep of "
                   "2026-12-26 (docs/wp/2007-batch/README.md), as true lines and lines on nothing: half "
@@ -13996,11 +14010,11 @@ ROWS: tuple[Row, ...] = (
                   "on eleven patterns with known cells (docs/wp/2007-batch/README.md): at 2.5 it loses 12 true "
                   "lines and 7 on nothing, with 28 more capped, and at 10 it gains no true line and 3 on "
                   "nothing")),
-    Row("rietx.schemas.indexing.PEAK_WIDTH_FLOOR_FACTOR", "constant", tier="invariant", value=0.0001,
-        evidence=("numerical floor: keeps a component's FWHM above zero, where the profile "
-                  "(1/G) f(x/G) has no value. At 1e-5 and at 1e-3 of the seed width the same "
-                  "lines are picked on corundum, CaF2, zincite, SRM 660c and 11-BM NAC, and no "
-                  "position moves by more than 0.002 of its own sigma (measured 2026-12-26)")),
+    Row("rietx.schemas.indexing.PEAK_WIDTH_FLOOR_FACTOR", "constant", tier=1, value=0.0001,
+        evidence=("arithmetic, a numerical floor: keeps a component's FWHM above zero, where the profile "
+                  "(1/G) f(x/G) has no value. At 1e-5 and at 1e-3 of the seed width the same lines are "
+                  "picked on corundum, CaF2, zincite, SRM 660c and 11-BM NAC, and no position moves by "
+                  "more than 0.002 of its own sigma (measured 2026-12-26)")),
     Row("rietx.schemas.indexing.PEAK_WIDTH_CENSUS_N", "constant", value=12,
         evidence=("changes against the shipped pick on eleven measured patterns, picker sweep of "
                   "2026-12-26 (docs/wp/2007-batch/README.md), as true lines and lines on nothing: half "
@@ -16797,7 +16811,7 @@ ROWS: tuple[Row, ...] = (
         evidence=('names what each of the two causes asks for, a vacant site its occ and a '
                   "rounded Occ nothing; ranks neither. A magnetic phase's says to refine the "
                   "moments, since the built phase has one scale where the file states two "
-                  "(arithmetic: a moment goes as the square root of the scale it is read under)")),
+                  "(arithmetic: at one intensity a moment goes as the inverse square root of the scale)")),
     Row("FULLPROF_OVERALL_B_NOT_ADDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
                   "and ranks neither; where the two phases' Bov differ no one B is the "

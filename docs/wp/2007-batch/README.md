@@ -211,9 +211,9 @@ S/L = H/L the instrument does not declare.
 With 0.2° lines and an axial 0.03 at Ag Kα the right cell counts 22 against 18. On the two-phase `example_DRX_33` at
 0.1665 Å no tolerance tells the cells apart. One whole width in place of the half loses the 0.5 % error on LaB₆ (0 against 0).
 
-The same half width decides whether a predicted line is absent (`ABSENT_WINDOW_FWHM`). Between ¼ and 1 width the absent
-count of the known cell moves by at most one on SRM 660c and fluorite. It is 7 to 8 of 35 on zincite and 17 to 27 of 39 on
-Cr₂WO₆.
+The same half width decides whether a predicted line is absent (`ABSENT_WINDOW_FWHM`). At 3 σ, between ¼ and 1 width, the
+absent count of the known cell moves by at most one on SRM 660c and fluorite. It is 8 of 35 on zincite at each, and 22, 19
+and 20 of 39 on Cr₂WO₆. At the half width, 1.5, 3 and 6 σ give 18, 19 and 26 there.
 
 ### Lattice symmetries near 90° (2026-12-26)
 
