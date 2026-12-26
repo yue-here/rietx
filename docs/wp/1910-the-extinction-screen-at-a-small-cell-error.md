@@ -341,8 +341,11 @@ and is not proposed here. No code is ported.
       `tests/test_extinction_symbol.py` must keep their classes.
 - [x] High counts: the class fits end in a closing stage, so a neighbour's
       tail past the 2 % cut no longer refutes the true class.
-- [ ] Mike's approval of that default at 1.4 to 4 times the time, and his call
-      on a strong line in a window a tail fills and on 3σ over many positions.
+- [x] The answers on that default at 1.4 to 4 times the time, on a strong line in
+      a window a tail fills, and on 3σ over many positions. Answered by Mike's
+      session on 2026-12-25; the handover log of 2026-12-26 has them.
+- [ ] A refutation limit that allows for how many positions are asked. Mike's
+      session builds it.
 - [ ] Mike's decision on point 2 (indexing calls are his since the
       2026-12-15 ruling in `docs/rulings.md`; re-routed by the 2026-12-20
       issue triage): a new caveat or screen diagnostic for a centring twin in
