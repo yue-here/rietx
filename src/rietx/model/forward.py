@@ -2306,6 +2306,14 @@ class CompiledModel:
         same kind of factor, a frozen fact of the flat reflection geometry that
         multiplies every Bragg intensity and depends on θ alone.
         """
+        a = self._specimen_absorption(tt_bragg)
+        if self.automatic_slit:
+            return a * automatic_slit_intensity(tt_bragg)
+        return a
+
+    def _specimen_absorption(self, tt_bragg: np.ndarray) -> np.ndarray | float:
+        """A(θ) alone, without the slit's factor: what the result's absorption
+        record reads."""
         if self.geometry_kind == "debye_scherrer":
             return cylinder_absorption(tt_bragg, self.mu_r) if self.mu_r else 1.0
         if self.geometry_kind == "flat_plate_transmission":
@@ -2315,11 +2323,9 @@ class CompiledModel:
             # transparent plate) rather than no correction.  Choosing this
             # geometry is the opt-in.
             return flat_plate_transmission_absorption(tt_bragg, self.mu_t or 0.0)
-        a = (1.0 if self.mu_t is None
-             else flat_plate_reflection_absorption(tt_bragg, self.mu_t))
-        if self.automatic_slit:
-            return a * automatic_slit_intensity(tt_bragg)
-        return a
+        if self.mu_t is None:
+            return 1.0
+        return flat_plate_reflection_absorption(tt_bragg, self.mu_t)
 
     def _strain_key(self, ip: int, values: dict[str, float]) -> tuple:
         """The Stephens coefficients of phase ip, or ``()`` when it has none."""

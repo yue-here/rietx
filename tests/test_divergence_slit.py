@@ -291,3 +291,22 @@ def test_a_fit_repeats_the_reader_s_note_only_while_the_slit_is_undeclared(slit_
         fit = rx.Refinement(s.model_copy(deep=True), ins, history=False)
         res = fit.fit(pattern, plan=PLAN)
         assert (code in [d.code for d in res.diagnostics]) is said
+
+
+def test_the_absorption_record_leaves_the_slit_out():
+    """``RefinementResult.absorption`` gives the ΔB of the thin specimen alone."""
+    tt = np.arange(18.0, 60.0, 0.01)
+    records = []
+    for slit in ("fixed", "automatic"):
+        s = rx.Structure(phases=[make_lab6().phases[0].model_copy(deep=True)])
+        s.phases[0].scale.value = 1e-3
+        ins = rx.Instrument.bragg_brentano(radiation="CuKa1", mu_t=0.4)
+        ins.geometry.divergence_slit = slit
+        ins.background = rx.BackgroundChebyshev(coefficients=[Parameter(value=0.0)])
+        y = rx.Refinement(s, ins, history=False).predict(tt) + 1.0
+        data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+        res = rx.Refinement(s, ins, history=False).fit(data, plan=RefinementPlan(
+            stages=[Stage("scale", ["phases.*.scale"])]))
+        records.append(res.absorption.equivalent_delta_biso)
+    assert records[0] < -1.0
+    assert records[1] == pytest.approx(records[0], rel=1e-6)
