@@ -6336,8 +6336,9 @@ def from_structure(structure: Structure, *,
     (:func:`_width_lines`), after the cell and before the sites, which TOPAS
     convolves into whatever peak type the input carries; a phase at every
     identity writes none, so its file is what it always was. The
-    magnetic-only widths, extinction and a spherical-harmonics texture have no
-    ``str``-level statement here, so a phase carrying a non-default value
+    magnetic-only widths, extinction and a spherical-harmonics texture are
+    stated only with ``instrument=``, since the last two depend on the radiation
+    or the specimen's geometry. Without it a phase carrying a non-default value
     there is written without it, and TOPAS computes narrower magnetic lines
     or untextured, unextinguished intensities than rietx does. A peak equation
     is not translated either. A March-Dollase preferred orientation is written
@@ -6346,7 +6347,7 @@ def from_structure(structure: Structure, *,
     ``TOPAS_FIELD_NOT_WRITTEN``, and with them a phase whose intensities rietx
     does not take from its atoms, the restraints, the rigid bodies
     (whose atoms are written where the body puts them) and any stored refine
-    flag the file cannot state, such as a texture coefficient's (WP-1911).
+    flag the file cannot state, such as an extinction's (WP-1911).
     :func:`to_structure` reads back the preferred orientation; the reader
     reports the widths under ``coverage``.
 
@@ -6425,9 +6426,8 @@ def from_structure(structure: Structure, *,
     refused by name. The sample widths are stated once: folded into
     ``pv_fwhm``/``pv_lor`` with ``instrument=``, as :func:`_width_lines`'
     ``str``-level lines without it (a free width written over its name). A
-    whole input names only a spherical-harmonics texture under
-    ``TOPAS_FIELD_NOT_WRITTEN``, the one phase term it neither writes nor
-    refuses.  The refusals include a peak equation and an absorption correction:
+    whole input also states a spherical-harmonics texture, as rietx's own series
+    (:func:`~.topas_texture.texture_items`).  The refusals include a peak equation and an absorption correction:
     one you state, one rietx works out from a capillary radius or a thickness,
     and the sec(theta) factor of a transmission plate, which that geometry
     cannot switch off (WP-1911).
@@ -6723,17 +6723,17 @@ _TERM_WORDS = {
 }
 
 
-def _not_written_diagnostics(structure: Structure, *,
-                             whole: bool = False) -> list[Diagnostic]:
+def _not_written_diagnostics(structure: Structure, instrument=None
+                             ) -> list[Diagnostic]:
     """``TOPAS_FIELD_NOT_WRITTEN``: each phase term away from its identity that
     the written ``str`` does not state, so TOPAS computes the phase without it.
 
     The magnetic-only widths (they apply to magnetic reflections alone, which
     a structure-only ``str`` cannot single out), extinction and a
-    spherical-harmonics texture coefficient away from zero. ``whole``: the file is a whole input
-    (``instrument=``), which writes the extinction as ``scale_pks`` and a
-    magnetic-only width as a ``mag_only`` magnetic part, so only the texture is
-    left to name. One diagnostic
+    spherical-harmonics texture coefficient away from zero. With ``instrument``
+    the file writes the extinction and the texture as ``scale_pks`` and a
+    magnetic-only width as a ``mag_only`` magnetic part, so only the texture of
+    an instrument with no stated geometry is left to name. One diagnostic
     per file; ``where`` names each term by its parameter-table path
     (``…texture.c4_1``, not the block).
     """
@@ -6745,6 +6745,9 @@ def _not_written_diagnostics(structure: Structure, *,
         record,
     )
 
+    from .topas_texture import texture_stated
+
+    whole = instrument is not None
     out: list[Diagnostic] = []
     intensities_not_written(out, structure, code="TOPAS_FIELD_NOT_WRITTEN",
                             file=".inp", program="TOPAS")
@@ -6757,7 +6760,7 @@ def _not_written_diagnostics(structure: Structure, *,
             term = getattr(phase, name)  # extinction is opt-in: None
             if term is not None and term.value != 0.0:
                 here.append((name, what))
-        if phase.texture is not None:
+        if phase.texture is not None and not texture_stated(instrument):
             here += [(f"texture.{name}", "the spherical-harmonics texture")
                      for name, c in phase.texture.coefficients.items()
                      if c.value != 0.0]
@@ -6798,7 +6801,7 @@ def _refined_diagnostics(structure: Structure, instrument,
     out = written_neutral_diagnostics(
         structure, level="info", code="TOPAS_SPECIES_WRITTEN_NEUTRAL",
         program="TOPAS")
-    out += _not_written_diagnostics(structure, whole=instrument is not None)
+    out += _not_written_diagnostics(structure, instrument)
     if instrument is not None and pattern is None:
         out += _no_pattern_diagnostics(instrument)
     return out

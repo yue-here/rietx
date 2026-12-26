@@ -412,25 +412,21 @@ def test_a_free_width_at_zero_is_still_written(tmp_path):
 
 
 def test_what_each_path_does_not_state_is_named(tmp_path):
-    """``TOPAS_FIELD_NOT_WRITTEN``: a whole input writes the extinction, so it
-    names the texture alone; a ``free=``-only file names both."""
-    from rietx.schemas.structure import PreferredOrientation
-
+    """``TOPAS_FIELD_NOT_WRITTEN``: a whole input writes the extinction and the
+    texture, so it names neither; a ``free=``-only file names both."""
     ref, pattern = case_nacl_neutron()
     s = ref.fitted_structure.model_copy(deep=True)
-    s.phases[0].preferred_orientation = PreferredOrientation(
-        axis=(0, 0, 1), r=rx.Parameter(value=0.8, min=0.1, max=3.0))
+    s.phases[0].texture = rx.SphericalHarmonicTexture(
+        order=4, coefficients={"c4_1": rx.Parameter(value=0.3)})
     assert s.phases[0].extinction.value != 0.0
     whole, free = [], []
     rx.write_topas_inp(s, tmp_path / "w.inp", free=ref, diagnostics=whole,
                        instrument=ref.fitted_instrument, pattern=pattern)
     rx.write_topas_inp(s, tmp_path / "f.inp", free=ref, diagnostics=free)
-    [named] = [d for d in whole if d.code == "TOPAS_FIELD_NOT_WRITTEN"]
-    assert named.where == ["phases.0.preferred_orientation.r"]
-    assert "texture" in named.message and "extinction" not in named.message
+    assert not [d for d in whole if d.code == "TOPAS_FIELD_NOT_WRITTEN"]
     [named] = [d for d in free if d.code == "TOPAS_FIELD_NOT_WRITTEN"]
     assert sorted(named.where) == ["phases.0.extinction",
-                                   "phases.0.preferred_orientation.r"]
+                                   "phases.0.texture.c4_1"]
 
 
 def test_a_site_near_a_special_position_is_written_on_it(tmp_path):

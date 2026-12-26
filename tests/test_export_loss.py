@@ -1046,18 +1046,17 @@ def test_fullprof_names_an_emission_lines_flag_only_where_line_8_has_it():
 
 
 def test_topas_names_a_term_tied_to_a_flag_it_cannot_write(tmp_path):
-    """Both phases' March r refine as one in rietx, and TOPAS holds both."""
-    po = rx.PreferredOrientation(axis=(0, 0, 1))
-    st = _cubic("Mn", preferred_orientation=po)
+    """Both phases' extinctions refine as one in rietx, and a file without
+    ``instrument=`` states neither."""
+    st = _cubic("Mn", extinction=_p(5.0, min=0.0))
     st.phases.append(st.phases[0].model_copy(deep=True, update={"name": "two"}))
     ref = rx.Refinement(st, _xray(1.54))
-    ref.set_vary("phases.*.preferred_orientation.r", True)
-    ref.tie_equal("phases.*.preferred_orientation.r")
+    ref.set_vary("phases.*.extinction", True)
+    ref.tie_equal("phases.*.extinction")
     d = []
-    write_topas_inp(ref.structure, tmp_path / "a.inp", free=ref,
-                    instrument=ref.instrument, pattern=_pattern(), diagnostics=d)
-    assert _flag_note(d) == [["phases.0.preferred_orientation.r",
-                              "phases.1.preferred_orientation.r"]]
+    write_topas_inp(ref.structure, tmp_path / "a.inp", free=ref, diagnostics=d)
+    (note,) = [n for n in d if n.where]
+    assert note.where == ["phases.0.extinction", "phases.1.extinction"]
 
 
 def test_topas_names_the_held_background_terms_it_refines(tmp_path):
@@ -1118,8 +1117,8 @@ def test_a_topas_input_written_from_the_stored_flags_frees_what_they_free(
 
 
 def test_a_topas_input_names_a_flag_it_cannot_write(tmp_path):
-    """TOPAS could refine a March r and a wavelength; this writer states
-    neither as a parameter."""
+    """TOPAS could refine a wavelength; this writer states it as a number. A
+    free March r at 1 is written, since the fit moves it."""
     st, inst = _cubic("Mn", preferred_orientation=rx.PreferredOrientation(
         axis=(0, 0, 1))), _xray(1.54)
     st.phases[0].preferred_orientation.r.vary = True
@@ -1129,8 +1128,9 @@ def test_a_topas_input_names_a_flag_it_cannot_write(tmp_path):
                     diagnostics=d)
     (note,) = [n for n in d if "refine flag" in n.message]
     assert note.code == "TOPAS_FIELD_NOT_WRITTEN"
-    assert sorted(note.where) == ["instrument.source.lines.0.wavelength",
-                                  "phases.0.preferred_orientation.r"]
+    assert note.where == ["instrument.source.lines.0.wavelength"]
+    assert "prm p0_preferred_orientation_r 1.0 min 1e-06\n" in (
+        tmp_path / "a.inp").read_text(encoding="utf-8")
 
 
 def test_a_bare_p1_list_names_the_flags_it_holds(tmp_path):

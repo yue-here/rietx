@@ -1,4 +1,5 @@
-"""March-Dollase preferred orientation in a TOPAS ``.inp``, written and read.
+"""Preferred orientation in a TOPAS ``.inp``: March-Dollase, written and read, and
+a spherical-harmonics texture, written.
 
 rietx multiplies a reflection's intensity by the March factor
 (r²·cos²α + sin²α/r)^(−3/2) averaged over the equivalent planes, where α is the
@@ -30,6 +31,13 @@ March (1932)" with the March parameter as ``v`` (p. 217). It takes one
 direction per phase, which is what :class:`~rietx.PreferredOrientation` holds.
 ``PO_Two_Directions``, a second direction and every other ``scale_pks`` stay in
 ``model.coverage``. No macro body was read.
+
+A spherical-harmonics texture is written the same way (:func:`texture_items`),
+as rietx's own series over ``H``, ``K``, ``L`` and ``D_spacing``, which § 11.5
+(p. 138, Table 11.1) lists for ``scale_pks`` and for this use. TOPAS's
+``spherical_harmonics_hkl`` is not used: the manual states neither its
+normalisation nor its frame. The reader does not take the series back, and
+``model.coverage`` names its ``scale_pks``.
 """
 
 from __future__ import annotations
@@ -37,7 +45,7 @@ from __future__ import annotations
 import math
 import re
 
-from .topas_refined import Expr, RefinedSet
+from .topas_refined import Affine, Expr, RefinedSet, number
 
 #: The path of the March parameter under its phase, and the key it is read by.
 R_KEY = "preferred_orientation.r"
@@ -79,8 +87,6 @@ def _angle_line(ip: int, phase, part: str) -> str:
 def march_lines(ip: int, phase) -> list[str]:
     """The structure-only writer's lines: r under its own name, held. None at
     r = 1, where the factor is 1 for every reflection."""
-    from .topas_refined import number
-
     po = phase.preferred_orientation
     if po is None or po.r.value == 1.0:
         return []
@@ -103,6 +109,120 @@ def march_items(ip: int, phase, refined: RefinedSet, part: str) -> list:
     return [_angle_line(ip, phase, part), "  scale_pks = ",
             Expr(march_equation("{0}", _angle_name(ip, part)),
                  [refined.affine(path, po.r.value)]), ";\n"]
+
+
+def texture_stated(instrument) -> bool:
+    """Whether a file written with ``instrument`` states a phase's texture: the
+    series needs ψ, the angle between the scattering vector and the specimen's
+    axis, which the geometry gives."""
+    from ...model.preferred_orientation import TEXTURE_SAMPLE_PSI_DEG
+
+    return instrument is not None and instrument.geometry.kind in TEXTURE_SAMPLE_PSI_DEG
+
+
+def texture_items(ip: int, phase, refined: RefinedSet, instrument) -> list:
+    """A spherical-harmonics texture as a ``scale_pks`` equation.
+
+    P_h = 1 + Σ_t w_t·C_t·K_t(h) (Von Dreele 1997, *J. Appl. Cryst.* 30, 517,
+    eq. 3; :mod:`rietx.model.preferred_orientation`). Each K_t is a polynomial
+    of degree l in the unit vector along the reflection, and that vector is
+    ``D_spacing`` times a linear function of ``H``, ``K``, ``L``, so
+    w_t·K_t is written as ``D_spacing^l`` times a polynomial in the indices
+    with numbers for coefficients. It is the same for every equivalent plane,
+    so no sum over them is needed. The numbers hold at the written cell: a cell
+    refined in TOPAS by one part in 10⁴ moves K_t by about l parts in 10⁴.
+    Nothing is written where every coefficient is held at zero.
+    """
+    from ...crystallography.spherical_harmonics import texture_basis
+    from ...model.preferred_orientation import (
+        TEXTURE_SAMPLE_PSI_DEG,
+        texture_term_weights,
+    )
+
+    block = phase.texture
+    if block is None or not texture_stated(instrument):
+        return []
+    cell = phase.cell.lengths_angles()
+    basis = texture_basis(phase.space_group, block.order, cell)
+    weights = texture_term_weights([t.degree for t in basis.terms],
+                                   TEXTURE_SAMPLE_PSI_DEG[instrument.geometry.kind])
+    parts: list[Affine] = []
+    terms = []
+    for term, coef, weight in zip(basis.terms, basis.coefficients, weights, strict=True):
+        path = f"phases.{ip}.texture.{term.name}"
+        stored = block.coefficients.get(term.name)
+        aff = refined.affine(path, 0.0 if stored is None else stored.value)
+        if not aff.terms and aff.const == 0.0:
+            continue
+        poly = _harmonic_polynomial(term.degree, coef * weight, basis.rule, cell)
+        terms.append(f"{{{len(parts)}}}*D_spacing^{term.degree}*({poly})")
+        parts.append(aff)
+    if not terms:
+        return []
+    return ["  scale_pks = ", Expr("1 + " + " + ".join(terms), parts), ";\n"]
+
+
+def _harmonic_polynomial(degree: int, coef, rule, cell) -> str:
+    """Σ coef·Y_ln of the unit vector along (H K L), over ``D_spacing^degree``,
+    as a polynomial in the indices.
+
+    ``spherical_harmonics.real_harmonics``' own recurrence, run on polynomials
+    (exponents of H, K, L → coefficient) in place of numbers, with the 1 of a
+    unit vector's length written as x² + y² + z² so every term has one degree.
+    """
+    import numpy as np
+
+    from ...crystallography.adp import cartesian_basis
+    from ...crystallography.spherical_harmonics import frame_matrix
+
+    def mul(p, q):
+        out: dict = {}
+        for a, u in p.items():
+            for b, v in q.items():
+                key = (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+                out[key] = out.get(key, 0.0) + u * v
+        return out
+
+    def add(p, q, k=1.0):
+        out = dict(p)
+        for key, v in q.items():
+            out[key] = out.get(key, 0.0) + k * v
+        return out
+
+    def times(p, k):
+        return {key: k * v for key, v in p.items()}
+
+    # rows: x, y, z of the texture frame over H, K, L (g = M⁻ᵀh)
+    recip = np.linalg.inv(np.asarray(cartesian_basis(*cell), dtype=np.float64)).T
+    rows = frame_matrix(rule, cell) @ recip
+    axes = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+    x, y, z = ({a: float(v) for a, v in zip(axes, row)} for row in rows)
+    one = add(add(mul(x, x), mul(y, y)), mul(z, z))
+    total: dict = {}
+    re_, im_ = {(0, 0, 0): 1.0}, {}
+    q_nn = 1.0 / math.sqrt(2.0)
+    for n in range(degree + 1):
+        if n > 0:
+            q_nn *= math.sqrt((2 * n + 1) / (2 * n))
+            re_, im_ = (add(mul(re_, x), mul(im_, y), -1.0),
+                        add(mul(im_, x), mul(re_, y)))
+        before: dict = {}
+        last = {(0, 0, 0): q_nn}
+        for j in range(n + 1, degree + 1):
+            a = math.sqrt((4 * j * j - 1) / (j * j - n * n))
+            b = math.sqrt(((j - 1) ** 2 - n * n) / (4 * (j - 1) ** 2 - 1))
+            before, last = last, times(add(mul(z, last), mul(one, before), -b), a)
+        if n == 0:
+            total = times(last, float(coef[degree]) / math.sqrt(2.0 * math.pi))
+        else:
+            norm = math.sqrt(math.pi)
+            total = add(total, mul(last, re_), float(coef[degree + n]) / norm)
+            total = add(total, mul(last, im_), float(coef[degree - n]) / norm)
+    floor = 1e-13 * max(map(abs, total.values()))    # the symmetry's zeros
+    return " + ".join(
+        "*".join([f"({number(v)})"] + [name if power == 1 else f"{name}^{power}"
+                                        for name, power in zip("HKL", key) if power])
+        for key, v in sorted(total.items(), reverse=True) if abs(v) > floor)
 
 
 # ----------------------------------------------------------------- reading
