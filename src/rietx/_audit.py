@@ -13632,7 +13632,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.indexing.PEAK_SATELLITE_MAX_RATIO", "constant", value=0.25),
     Row("rietx.schemas.indexing.PEAK_SATELLITE_NEAR_FWHM", "constant", value=1.5),
     Row("rietx.schemas.indexing.PEAK_SHOULDER_MIN_SIGMA", "constant", value=5.0),
-    Row("rietx.schemas.indexing.PEAK_WIDTH_BOUND_FACTORS", "constant", value=(0.0001, 5.0)),
+    Row("rietx.schemas.indexing.PEAK_WIDTH_BOUND_FACTORS", "constant", value=(0.0001, 5.0),
+        evidence=("the lower bound is PEAK_WIDTH_FLOOR_FACTOR, on its own row. The upper one was swept "
+                  "on eleven patterns with known cells (docs/wp/2007-batch/README.md): at 2.5 it loses 12 true "
+                  "lines and 7 on nothing, with 28 more capped, and at 10 it gains no true line and 3 on "
+                  "nothing")),
+    Row("rietx.schemas.indexing.PEAK_WIDTH_FLOOR_FACTOR", "constant", tier="invariant", value=0.0001,
+        evidence=("numerical floor: keeps a component's FWHM above zero, where the profile "
+                  "(1/G) f(x/G) has no value. At 1e-5 and at 1e-3 of the seed width the same "
+                  "lines are picked on corundum, CaF2, zincite, SRM 660c and 11-BM NAC, and no "
+                  "position moves by more than 0.002 of its own sigma (measured 2026-12-26)")),
     Row("rietx.schemas.indexing.PEAK_WIDTH_CENSUS_N", "constant", value=12),
     Row("rietx.schemas.indexing.PEAK_WINDOW_FWHM_MULT", "constant", value=4.0),
     Row("rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD", "constant", value=3.0),

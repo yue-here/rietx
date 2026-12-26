@@ -197,15 +197,18 @@ PEAK_WIDTH_CENSUS_N = 12
 #: 4-23x stronger line, and freeing the bound moved seven of the eight further
 #: from any lattice line (WP-2055).
 PEAK_POSITION_BOUND_FWHM = 0.5
-#: Bounds on each fitted **component** FWHM (Γ_G, Γ_L separately), as multiples
-#: of the group's seed combined Γ.  The lower one is a *positivity floor*, not a
+#: Lower bound on each fitted **component** FWHM (Γ_G, Γ_L separately), as a
+#: multiple of the group's seed combined Γ.  It is a *positivity floor*, not a
 #: physical constraint, and it is tiny on purpose: a genuinely Lorentzian line
 #: has Γ_G → 0 and a genuinely Gaussian one has Γ_L → 0, so a floor at a
 #: fraction like 0.2 would forbid both limits.  All it has to do is keep Γ
 #: strictly positive, since the profile is (1/Γ)·f(x/Γ) — which is the only thing
 #: a softplus reparameterisation was ever buying here, and native trust-region
 #: bounds keep the analytic Jacobian in physical units with no chain factor.
-PEAK_WIDTH_BOUND_FACTORS = (1e-4, 5.0)
+PEAK_WIDTH_FLOOR_FACTOR = 1e-4
+#: Both bounds on the same widths, in the same unit.  A component on the upper
+#: one is flagged ``width_capped`` and left out of ``usable()``.
+PEAK_WIDTH_BOUND_FACTORS = (PEAK_WIDTH_FLOOR_FACTOR, 5.0)
 #: Half-width of a group's fitting window, in seed FWHM beyond the outermost
 #: seed.  Far narrower than the refinement's area-criterion windows
 #: (``forward.WINDOW_AREA_TOL``; up to tens of FWHM at high η), and for
