@@ -171,11 +171,11 @@ Which of them are systematically absent narrows the space group, and a powder pa
 ```text
 P 63 - - ΔBIC    -17.3  kept      3 space groups
 P - - -  ΔBIC     +0.0  kept     16 space groups
-P - c -  ΔBIC  +3576.6  refuted   5 space groups
-P - - c  ΔBIC  +4970.6  refuted   5 space groups
-P - c c  ΔBIC  +6903.7  refuted   2 space groups
-P 31 - - ΔBIC +10632.6  refuted  10 space groups
-P 61 - - ΔBIC +10632.6  refuted   4 space groups
+P - c -  ΔBIC  +3540.6  refuted   5 space groups
+P - - c  ΔBIC  +4958.3  refuted   5 space groups
+P - c c  ΔBIC  +6878.4  refuted   2 space groups
+P 31 - - ΔBIC +10609.8  refuted  10 space groups
+P 61 - - ΔBIC +10609.8  refuted   4 space groups
 best_or_none: None
 P 63 - - holds P 63, P 63/m, P 63 2 2
 ```
@@ -185,7 +185,7 @@ Five classes are refuted, each by intensity at positions it forbids.
 `P 63 - -` leads, with one condition, 00l present only for even l.
 It leads `P - - -`, the class with no absences, by 17.3, short of the 19.3 the screen calls decisive, so `best_or_none()` returns `None` and [`EXTINCTION_SYMBOL_AMBIGUOUS`](../reference/diagnostics-indexing.md#extinction_symbol_ambiguous) names the positions where the two classes differ.
 They are (0 0 5) at 68° and (0 0 7) at 103°.
-Counting longer at those two positions would settle it.
+A line seen at either would refute `P 63 - -`, and an empty position adds no more however long you count.
 
 No counting time separates the three members of `P 63 - -`, since they predict the same reflections at the same positions.
 Choose among them with chemistry, or carry all three into a structure solution.
