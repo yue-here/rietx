@@ -143,34 +143,6 @@ STRAIN_WIDTH_SIGMA = 3.0
 #: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.)*
 LEBAIL_GAP_TOL = 1e-3
 
-#: Background evidence (WP-1055) — the comment thresholds of
-#: :class:`BackgroundEvidence`.  They decide where a time-of-flight bank's
-#: *summary* starts talking (since WP-2004 a scan's says nothing of them, and
-#: no action reads them); the section publishes every
-#: number either way, because a threshold here is context and not a
-#: publish/withhold switch.  The two failure modes are measurably orthogonal
-#: (LaB₆ fixtures, `tests/test_background_auto.py`, 2026-08-12): a 1°-knot
-#: unpenalized spline absorbs R² 0.46 at off-region d 2.03, a hump fitted with
-#: a 2-term Chebyshev leaves off-region χ²_red 12.6 at d 0.19 and absorbs
-#: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00.
-#:
-#: The flexible direction has no threshold since WP-2005: the absorption is a
-#: number on the section.
-#:
-#: The stiff/wavy direction needs **both** of the other two, and the pairing
-#: is the point.  ``OFF_REGION_CHI2_RED_HIGH`` says there is misfit between
-#: the peaks at all — the same number and the same question as
-#: :data:`MIN_REGION_CHI2_RED` one region-type over — but it is a σ-scaled
-#: quantity, so a file with pessimistic esds would sit under it and one with
-#: optimistic esds over it for no physical reason.  ``OFF_REGION_DW_LOW``
-#: is scale-free (a ratio of sums of the same residuals), so it cannot be
-#: moved by mis-scaled esds, and requiring it too is what stops the magnitude
-#: gate from reading a weighting error as a background error.  Measured
-#: d: 0.18-0.44 across three under-flexible backgrounds against 1.99-2.04 on
-#: every converged control.
-OFF_REGION_CHI2_RED_HIGH = 1.5
-OFF_REGION_DW_LOW = 1.0
-
 #: a fit worse than this is "immature": Layer 1 abstains from parameter-level
 #: statements entirely
 MATURITY_MAX_RWP = 0.35

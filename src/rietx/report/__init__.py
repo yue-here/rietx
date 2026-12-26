@@ -36,7 +36,6 @@ from .layer0 import (
     build_layer0,
     lebail_gap,
     residual_peak_indices,
-    too_stiff,
 )
 from .layer1 import (
     analyse_trends,
@@ -188,7 +187,6 @@ __all__ = [
     "structured_residual",
     "suggest_actions",
     "texture_actions",
-    "too_stiff",
     "weighted_residual",
 ]
 

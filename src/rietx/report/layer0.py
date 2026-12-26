@@ -33,8 +33,6 @@ from .background import assess_background
 from .satellites import _peak_widths
 from .schemas import (
     LEBAIL_GAP_TOL,
-    OFF_REGION_CHI2_RED_HIGH,
-    OFF_REGION_DW_LOW,
     BackgroundEvidence,
     FitReport,
     FlankEvidence,
@@ -342,42 +340,32 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
         settled=settled)
 
 
-def too_stiff(bg: BackgroundEvidence) -> bool:
-    """Systematic misfit between the peak regions — magnitude **and** shape.
-
-    Both halves are required and the schema comment says why: the magnitude is
-    σ-scaled and the Durbin-Watson d is not, so a pattern whose esds are
-    merely mis-scaled cannot fire this on its own.
-
-    Read by a time-of-flight bank's summary line alone (WP-2004).
-    """
-    return (bg.off_region_chi2_reduced >= OFF_REGION_CHI2_RED_HIGH
-            and bg.off_region_durbin_watson is not None
-            and bg.off_region_durbin_watson < OFF_REGION_DW_LOW)
-
-
 def background_clause(bg: BackgroundEvidence) -> str | None:
-    """A time-of-flight bank's background line, or None for nothing to say.
+    """A time-of-flight bank's background line, or None where every channel lies
+    in a region.
 
     A scan's summary has no background line.  Its misfit between the regions
     (WP-2004) and the background's absorption of a structural parameter
     (WP-2005) were verdicts on thresholds set on one LaB6 fixture each, and
     both are numbers on :class:`~rietx.report.schemas.BackgroundEvidence`.
 
-    A bank (#1978) keeps its line for the misfit.  A strong line's exponential
-    or Lorentzian tail runs past its region (:data:`TOF_REGION_REACH_FWHM`), so
-    the line names the tails beside the background.
+    A bank (#1978) keeps its line and, since 2026-12-26 (#1059), says the two
+    numbers on every fit: the bars that decided when it spoke were set on LaB6
+    scans.  A strong line's exponential or Lorentzian tail runs past its region
+    (:data:`TOF_REGION_REACH_FWHM`), so the line names the tails beside the
+    background.
     """
-    if not too_stiff(bg):
+    if not bg.off_region_points:
         return None
-    return (f"Outside the regions the residual is systematic "
-            f"(χ²_red={bg.off_region_chi2_reduced:.1f} over "
-            f"{bg.off_region_points} channels, Durbin-Watson "
-            f"d={bg.off_region_durbin_watson:.2f} where 2 is uncorrelated).\n"
+    d = ("" if bg.off_region_durbin_watson is None else
+         f", Durbin-Watson d={bg.off_region_durbin_watson:.2f} where 2 is "
+         "uncorrelated")
+    return (f"Outside the regions χ²_red={bg.off_region_chi2_reduced:.1f} over "
+            f"{bg.off_region_points} channels{d}.\n"
             f"On a bank a region reaches {TOF_REGION_REACH_FWHM:.0f} line "
             f"widths past a line, or {TOF_REGION_GAP_CHANNELS / 2:.0f} channels "
-            f"where that is further, so this can be the tails of strong lines, "
-            f"a misfit background, or both.")
+            f"where that is further, so a misfit there can be the tails of "
+            f"strong lines, the background, or both.")
 
 
 #: How near a predicted position an observed peak must be to count as *on* it,
