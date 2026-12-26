@@ -173,6 +173,8 @@ It is empty on the NAC Rietveld fit.
 `FitReport.summary` is the report in prose, one sentence a line.
 Layer 0 opens it, and Layer 1 adds its lines.
 The distance on the residual-peak line is `ResidualPeak.reflection_offset_fwhm` of the largest one: a misfitted reflection leaves a peak within a width or two, and a phase the model lacks usually leaves one many widths away.
+A tube line the source does not declare, such as Kβ or tungsten Lα, leaves one there too: `rietx.diagnose` tests for both when it is given the wavelength.
+So does a reflection the model's space group forbids.
 On the NAC Rietveld fit it reads:
 
 ```text
