@@ -343,12 +343,13 @@ gh run list --workflow nightly.yml --branch main --limit 1
   whose pass 2 comes back worse at once (`WORSE_START`, 5.1-25°): 4 s, and it is fast now.
 
   *Measured* (WSL2 Ubuntu on a Ryzen 3900X, `[dev,jax,smiles]`, one BLAS thread, other
-  suites running). The old test on the old code, alone in its process, reached 6.5 GB and
-  was still running after 40 min, when this was written. At about 550 whole-pattern
+  suites running). The old test on the old code, alone in its process, reached 11.0 GB and
+  was stopped after 49 min without an end. At about 550 whole-pattern
   windows a partition's peak was 3.8 GB on the old code and 1.7 GB on the new. The test's
   first fit on the new code ended in 13 min at 904 reflections, with a peak of 3.2 GB. The
   same fit from a start moved by 1e-14 took another path and stopped growing at 512. The
-  loss of a 16 GB machine was not itself reproduced.
+  loss of a 16 GB machine was not itself reproduced. 11.0 GB beside another worker's
+  1.7-2.7 GB comes close to it.
   A monoclinic lab pattern, 2 709 reflections, Cu Kα doublet, Lorentzian width 0.15°,
   5-120°: peak 3268 → 1386 MB and 29.0 → 4.1 s for 30 cycles, the curves equal to
   1.3e-13 σ. At 5-70° (800 reflections, 291 cycles to the stop) 741 → 381 MB.
@@ -381,7 +382,7 @@ gh run list --workflow nightly.yml --branch main --limit 1
   darwin/arm64 and wait for a Mac. The full suite was not run here: the nightly on this
   branch runs it.
 
-  *Next*: read that nightly's `full` job.
+  *Next*: read the `full` job of run 51907807719. It runs on this entry's parent commit.
 
 - **2026-12-05** — The post-close commits are logged (close-only bundle, PR #2039). On
   2026-12-01 PR #1816's branch merged main a third time (`953924d74`) and re-pinned the alarm
