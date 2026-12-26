@@ -2652,7 +2652,9 @@ class ParameterTable:
         bounded per component by ``RIGID_BODY_ROTATION_BOUND``; it has as many
         DOFs as E has columns (``params.bodies``): the template's inertia rank
         at a general origin, and on a special position the axial directions
-        the origin's site symmetry fixes (WP-1807: 0, 1 or 3).  It is never in
+        the origin's site symmetry fixes (WP-1807: 0, 1 or 3), less the axis
+        of a body that is linear once its images are counted (#2602).  It is
+        never in
         ``_anchored_dofs`` (:attr:`_bodies` says why).  The block
         is declared after collection, through :meth:`add_derived`.
 
@@ -2664,25 +2666,34 @@ class ParameterTable:
         body that straddles a symmetry element.
         """
         from ..schemas.structure import RIGID_BODY_ROTATION_BOUND
-        from .bodies import RigidBodyBlock, site_reach
+        from .bodies import RigidBodyBlock, whole_body_points
         from .derived import cartesian_frame
 
         bbase = f"{base}.rigid_bodies.{b}"
         xyz = np.array(body.origin.values(), dtype=np.float64)
         origin = site_orbit(sg, xyz)
         index = {a.label: j for j, a in enumerate(phase.atoms)}
-        on_site = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        sites = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        # the members on a special position, which a free Z-matrix internal
+        # may not move (``refuse_free_internals``, WP-1814)
+        on_site = frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
         self._refuse_body_image_overlap(sg, phase, body, index)
         # W, the axial directions the origin's site fixes, carried into the
         # Cartesian frame at the stored cell: cell-independent in every
         # setting the check above lets through, so fixed for the table's life
         axial = axial_basis(list(origin.stabilizer))
-        site_axes, reach = None, 0.0
+        m = np.asarray(cartesian_frame(phase.cell.lengths_angles()), dtype=np.float64)
+        site_axes = site_points = None
         if len(axial) < 3:
-            m = np.asarray(cartesian_frame(phase.cell.lengths_angles()), dtype=np.float64)
             w = (m @ axial.T.astype(np.float64)).reshape(3, len(axial))
             site_axes = w / np.linalg.norm(w, axis=0) if len(axial) else w
-            reach = site_reach(m)
+        if len(origin.stabilizer_ops) > 1:
+            snap = origin.position - xyz
+            centre = xyz + snap - np.round(snap)
+            at = np.array([[getattr(phase.atoms[index[lab]], c).value for c in "xyz"]
+                           for lab in body.atoms], dtype=np.float64)
+            site_points = whole_body_points(m, at - centre, origin.stabilizer,
+                                            [sites[lab].stabilizer for lab in body.atoms])
         member = {label: i for i, label in enumerate(body.atoms)}
         zmap = None
         if body.zmatrix:
@@ -2702,7 +2713,7 @@ class ParameterTable:
                            [member[m] for m in t.moves]) for t in body.torsions],
                 angles=[t.angle for t in body.torsions],
                 names=[t.name for t in body.torsions], site_axes=site_axes,
-                site_reach=reach, labels=list(body.atoms), zmatrix=zmap)
+                site_points=site_points, zmatrix=zmap)
         except ValueError as exc:
             code, sep, rest = str(exc).partition(": ")
             if sep and code.startswith("RIGID_BODY_"):
@@ -2757,7 +2768,7 @@ class ParameterTable:
             self._zmatrix_standins[bbase] = zmatrix_image_standins(phase, body)
         self._bodies.append((bbase, body.name, block))
 
-    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> frozenset[str]:
+    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> dict:
         """``RIGID_BODY_NOT_INVARIANT``: the invariance rule (WP-1807, D4a, D7, D8).
 
         Every member atom's site symmetry G_i must lie inside its origin's
@@ -2773,6 +2784,8 @@ class ParameterTable:
         the same way.  In rhombohedral axes the 3-fold and 2-fold directions
         turn with α, so a body held to them inside a stage would leave its
         own site as the cell refines.
+
+        Returns each member atom's ``SiteOrbit``, by label.
         """
         from ..crystallography.symmetry import SITE_TOL, _group_arrays, group_key
 
@@ -2840,9 +2853,7 @@ class ParameterTable:
                 "rhombohedral axes, where the site's symmetry directions turn "
                 "with the refined α and the body would leave its site inside a "
                 "stage — state the phase in hexagonal axes (:H)")
-        # the members on a special position, which a free Z-matrix internal
-        # may not move either (``refuse_free_internals``, WP-1814)
-        return frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
+        return sites
 
     def _refuse_body_image_overlap(self, sg, phase, body, index) -> None:
         """``RIGID_BODY_IMAGE_OVERLAP``: a body that straddles a symmetry element.
@@ -6081,6 +6092,19 @@ class ParameterTable:
                 f"directions it was given. {remedy}")
         self._refuse_shared_turns("JointRefinement" if joint else "Refinement")
 
+    def _is_straight_arm(self, bbase, block, values, k: int) -> bool:
+        """Whether Z-matrix line ``k`` ≥ 2 lies on one line with its two references,
+        on a body whose listed atoms lie on one line."""
+        from ..crystallography.fragments import zmatrix_points
+        from .bodies import rotation_axes
+
+        if rotation_axes(block.template).shape[1] != 2:
+            return False
+        refs = block.zmatrix.refs
+        at = zmatrix_points(refs, block.zmatrix._values(
+            [values[q] for q in self._zmatrix_paths[bbase]]))
+        return rotation_axes(at[[k, refs[k][0], refs[k][1]]]).shape[1] == 2
+
     def _refuse_shared_turns(self, who: str) -> None:
         """``RIGID_BODY_SHARED_TURN``: bodies share a turn no commit can carry (WP-2114).
 
@@ -6172,6 +6196,10 @@ class ParameterTable:
         * ``RIGID_BODY_LINEAR_BEND``: an angle or a dihedral of a linear body
           (inertia rank 2).  Bent, it lies in the half-plane the Z-matrix's
           frame fixes, and the body has no third turn to choose that plane.
+          On a special position the same holds of a line on one straight line
+          with its references, where the listed atoms lie on one line too: the
+          images may take the whole body off a line (Ni–C≡N of Ni(CN)₄ on a
+          4-fold), but no turn of it chooses the plane of that bend.
         * ``RIGID_BODY_INERT_DIHEDRAL``: a dihedral on a line whose angle is
           exactly 0° or 180°, where it moves nothing.
         * ``RIGID_BODY_TORSION_REACH``: a dihedral beside a free
@@ -6259,6 +6287,13 @@ class ParameterTable:
                         "bend puts it in the half-plane the Z-matrix's frame fixes, "
                         "and a linear body has no third turn to choose that plane; "
                         f"free only its lengths, and {fix}")
+                if name != "r" and self._is_straight_arm(bbase, block, values, k):
+                    raise ValueError(
+                        f"RIGID_BODY_LINEAR_BEND: {who}, and the line is straight: its "
+                        "atom and its references lie on one line, as the body's listed "
+                        "atoms do. A bend puts it in the half-plane the Z-matrix's "
+                        "frame fixes, and no turn the site allows chooses that plane; "
+                        f"{fix}")
                 angle = values.get(f"{bbase}.zmatrix.{k}.angle")
                 if name == "dihedral" and angle in (0.0, 180.0):
                     raise ValueError(
