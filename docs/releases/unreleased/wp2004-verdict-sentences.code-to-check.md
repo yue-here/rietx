@@ -8,3 +8,4 @@
     `report.lebail_gap.ratio` and the intensity coefficients on `report.attribution` hold both readings.
   - `report.abstained_kind` is `"immature"` or `"unreadable"`. What read `"resolution_limited"` reads `"unreadable"`, and `gate_failures` on each region says why.
     The suggestion `collect_better_data` is gone with it.
+  - The functions behind the last two are gone from `rietx.report`: `contents_signature`, `abstention_flavour` and `resolution_limited_action`.

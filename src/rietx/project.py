@@ -55,7 +55,7 @@ from .runs import _replace
 from .schemas.common import Diagnostic, Mode, check_mode, complaint
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
-from .schemas.migrate import AtomNumbering, migrate_document_text, schema_key
+from .schemas.migrate import AtomNumbering, migrate_document_text, newer_writer, schema_key
 from .schemas.pattern import WINDOW_KEYWORDS, PatternData, require_two_theta
 from .schemas.plan import PlanSpec
 from .schemas.project import PROJECT_FORMAT_VERSION, DataRef, ProjectDoc, check_interval
@@ -312,7 +312,8 @@ class Project:
         try:
             doc = ProjectDoc.model_validate_json(doc_text)
         except ValidationError as exc:
-            raise ValueError(f"{doc_path}: {complaint(exc)}") from exc
+            raise ValueError(f"{doc_path}: {complaint(exc)}" + newer_writer(
+                doc_text, "format_version", PROJECT_FORMAT_VERSION)) from exc
 
         major = doc.format_version.split(".")[0]
         if major != PROJECT_FORMAT_VERSION.split(".")[0]:

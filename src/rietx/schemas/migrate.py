@@ -356,6 +356,18 @@ def schema_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
 
 
+def newer_writer(text: str, field: str, ours: str) -> str:
+    """What to add to the refusal of ``text`` where a newer rietx wrote it, else
+    ``""``.  ``field`` names the version it carries and ``ours`` is this build's.
+    """
+    found = re.findall(rf'"{field}"\s*:\s*"(\d+(?:\.\d+)*)"', text)
+    newest = max(found, key=schema_key, default=ours)
+    if schema_key(newest) <= schema_key(ours):
+        return ""
+    return (f". A newer rietx wrote it (format {newest}, and this one reads up to "
+            f"{ours}): upgrade rietx to open it")
+
+
 def newest_declared_since() -> tuple[int, ...]:
     """The latest ``_declared_since`` of any class, read off the classes: a
     document written at or after it holds nothing to repair, so it is not

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -209,6 +210,33 @@ def test_a_user_tie_survives_the_round_trip_without_a_save(tmp_path, pattern_fil
     assert rows[bisos[0]].vary and not rows[bisos[1]].vary
     # and it is still the user's to release after the round trip
     assert reopened.refinement.untie(bisos[1]) == [bisos[1]]
+
+
+def test_a_file_a_newer_rietx_wrote_says_to_upgrade(tmp_path, pattern_file):
+    """The refusal named a field nobody typed, or a malformed record.  A file at
+    this build's own version keeps the plain refusal."""
+    root = _create(tmp_path / "s.rex", pattern_file).path
+
+    def refusal(name: str, field: str, newer: bool) -> str:
+        path = root / name
+        kept = path.read_text(encoding="utf-8")
+        *lines, last = kept.splitlines() if name.endswith("jsonl") else [kept]
+        doc = json.loads(last)
+        doc["a_later_field"] = 1
+        text = json.dumps(doc)
+        if newer:
+            text = re.sub(rf'("{field}": ")[^"]+', r"\g<1>1.999", text)
+        path.write_text("\n".join([*lines, text]) + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="a_later_field") as caught:
+            rx.Project.open(root)
+        path.write_text(kept, encoding="utf-8")
+        return str(caught.value)
+
+    for name, field in ((PROJECT_JSON, "format_version"), ("history.jsonl", "schema_version")):
+        assert "format 1.999" in (said := refusal(name, field, newer=True)), said
+        assert said.endswith("upgrade rietx to open it")
+        assert "newer rietx" not in refusal(name, field, newer=False)
+    rx.Project.open(root)
 
 
 def test_open_accepts_the_document_path(tmp_path, pattern_file):
