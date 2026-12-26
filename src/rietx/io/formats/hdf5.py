@@ -151,9 +151,11 @@ from .base import (
     integral,
     is_count_per_us,
     pattern_data,
+    report_varying_time,
     require_scan,
     sigma_by_arithmetic,
     sigma_from_density,
+    varies,
 )
 
 #: The HDF5 superblock signature, at offset 0 of every file this reader takes.
@@ -1056,17 +1058,19 @@ def _wavelength(f: Any, reel: _Reel, index: int, *, n_scans: int,
 
 
 def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
-                n_points: int, h5py: Any) -> tuple[float | None, str]:
+                n_points: int, h5py: Any,
+                ) -> tuple[float | np.ndarray | None, str]:
     """The counting time in seconds the file states for scan ``index``, or
     ``None`` with the reason in words.
 
     The time is a ``count_time`` field of an NXmonitor or NXdetector in the
     block's NXentry (NeXus base classes: "elapsed actual counting time"),
-    read only where its ``@units`` names a time.  It is a scalar, or one value
-    per scan of the reel.  Several such fields must state the same time; a
-    per-point time (a step scan whose dwell varied) is not read.  The time is
-    then *measured* against the block, never trusted: it is used only where
-    every rate times it is a whole number (:func:`base.sigma_by_arithmetic`).
+    read only where its ``@units`` names a time.  It is a scalar, one value
+    per scan of the reel, or one per point (a step scan whose dwell varied),
+    whose array is returned.  Several such fields must state the same time.
+    The time is then *measured* against the block, never trusted: it is used
+    only where every rate times it is a whole number
+    (:func:`base.sigma_by_arithmetic`).
     """
     entry = _entry_of(f, reel.block)
     if entry is None:
@@ -1076,6 +1080,7 @@ def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
         return None, ("the file states no counting time (an NXmonitor or "
                       "NXdetector count_time)")
     times: dict[str, float] = {}
+    per_point: dict[str, np.ndarray] = {}
     for name, ds in stated:
         unit = _TIME_UNITS.get(_norm(_attr(ds, "units") or ""))
         if unit is None:
@@ -1086,10 +1091,26 @@ def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
             value = values[0]
         elif values.size == n_scans and n_scans != n_points:
             value = values[index]
+        elif values.size == n_points and n_scans != n_points:
+            if not np.all(np.isfinite(values) & (values > 0)):
+                return None, (f"its counting time {name} is not a positive "
+                              "number at every point")
+            if np.ptp(values):
+                per_point[name] = values * unit
+                continue
+            value = values[0]
         else:
             return None, (f"its counting time {name} holds {values.size} "
-                          f"values, neither one nor one per scan ({n_scans})")
+                          f"values, neither one nor one per scan ({n_scans}) "
+                          f"nor one per point ({n_points})")
         times[name] = float(value) * unit
+    if per_point:
+        first = next(iter(per_point.values()))
+        if times or not all(np.allclose(v, first) for v in per_point.values()):
+            return None, ("its counting times disagree ("
+                          f"{', '.join([*per_point, *times])}), and which one "
+                          "the block was divided by is not stated")
+        return first, ""
     distinct = sorted(set(times.values()))
     if not all(np.isfinite(distinct)) or distinct[0] <= 0:
         return None, ("its counting time is not a positive number ("
@@ -1278,12 +1299,15 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                 sigma = sigma_by_arithmetic(y, count_time, units or "", path=p,
                                             diagnostics=diagnostics,
                                             no_time=why)
+                if sigma is None and varies(count_time) and integral(y):
+                    report_varying_time(y, count_time, path=p, field="count_time",
+                                        diagnostics=diagnostics)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)
             wavelength = _wavelength(f, reel, index, n_scans=n_scans,
                                      h5py=h5py)
             probe = _probe(f, reel, h5py)
-            counts = (reel.errors is None and not density
+            counts = (reel.errors is None and not density and sigma is None
                       and contradicted is None and integral(y))
         if kind == "tof" and basis is None:
             _no_basis_diagnostic(p, reel, units, diagnostics, flag=flag,

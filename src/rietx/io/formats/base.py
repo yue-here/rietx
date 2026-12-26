@@ -254,6 +254,12 @@ METADATA_KEYS: dict[str, str] = {
     "goniometer_radius_mm": "the goniometer radius the file records, in mm — one "
                             "of the four bragg_brentano numbers that need not be "
                             "typed when the file already knows it",
+    "divergence_slit": "`fixed` or `automatic`, the kind of divergence slit the "
+                       "file states. An automatic slit opens with angle to keep "
+                       "the irradiated length constant, so its intensities are "
+                       "a fixed slit's times sin θ. Absent means undeclared",
+    "irradiated_length_mm": "the specimen length an automatic divergence slit "
+                            "was set to keep illuminated, in mm",
     "beam_optics": "the optic elements a file lists in its beam paths "
                    "(xRayMirror, monochromator, filter), comma-joined and "
                    "named only. Recorded, never used, and **absent means "
@@ -878,6 +884,15 @@ _COUNT_PER_US_RE = re.compile(
     rf"|[\s·.*]*(?:\(\s*{_US}\s*\)|{_US})\s*\^?\s*-\s*1)")
 
 
+#: A unit that is a count over **seconds** and nothing else (``cps``,
+#: ``counts/s``, ``counts per second``, ``counts s^-1``): what a pattern
+#: divided by its counting time states.
+_S = r"s(?:ec(?:onds?|s)?)?"
+_COUNT_PER_S_RE = re.compile(
+    rf"cps|c(?:oun)?ts?\s*(?:(?:per|/)\s*(?:\(\s*{_S}\s*\)|{_S})"
+    rf"|[\s·.*]*(?:\(\s*{_S}\s*\)|{_S})\s*\^?\s*-\s*1)")
+
+
 def _unit_text(unit: str) -> str:
     """``unit`` lower-cased with its spellings folded to one: Unicode's
     compatibility forms (the micro sign, ``㎲``, superscripts) to plain
@@ -915,6 +930,12 @@ def is_count_per_us(unit: str) -> bool:
     whose y·W is a count: ``counts/us/uAh`` divides by a charge too and
     ``1/us`` names no count, so neither is."""
     return _COUNT_PER_US_RE.fullmatch(_unit_text(unit)) is not None
+
+
+def is_count_per_s(unit: str) -> bool:
+    """Whether ``unit`` is a count over seconds and nothing else: the file
+    says its intensities were divided by a counting time."""
+    return _COUNT_PER_S_RE.fullmatch(_unit_text(unit)) is not None
 
 
 #: The header line of an APS 11-BM file, ``# Temp (K) =              6.778``.
@@ -1027,16 +1048,107 @@ def sigma_from_scaled(intensity: Any, scale: Any) -> np.ndarray:
     return np.where(np.isfinite(s), out, np.nan)
 
 
-def sigma_from_cps(intensity: Any, count_time_s: float) -> np.ndarray:
+def sigma_from_cps(intensity: Any, count_time_s: float | np.ndarray) -> np.ndarray:
     """σ for a rate, derived from the counts it was a rate *of*.
 
     The rate is the counted quantity scaled by ``1/t``, so this is
     :func:`sigma_from_scaled` at that scale and the general function holds the
-    floor convention for both.
+    floor convention for both.  ``count_time_s`` is one time, or one per point.
     """
-    if not count_time_s > 0:
+    t = np.asarray(count_time_s, dtype=np.float64)
+    if not np.all(t > 0):
         raise ValueError(f"a counting time must be positive, got {count_time_s}")
-    return sigma_from_scaled(intensity, 1.0 / count_time_s)
+    return sigma_from_scaled(intensity, 1.0 / t)
+
+
+def per_second(intensity: Any, sigma: Any, count_time_s: Any, x: np.ndarray, *,
+               path: str | Path, field: str,
+               diagnostics: list[Diagnostic] | None,
+               ) -> tuple[np.ndarray, np.ndarray]:
+    """Counts collected over a time that changes along the scan, as one rate.
+
+    ``c`` counts in ``t`` seconds are the rate c/t with σ = √c/t, so the points
+    fall on one scale and each keeps its own weight.  It is what TOPAS does with
+    variable-count-time data (the Durham TOPAS tutorial minimises
+    (Y/t − Y_c)²·t²/Y).  ``sigma`` is the σ of
+    ``intensity`` where the reader has scaled it already, else ``None`` for raw
+    counts.  Only for a format that says its counts are raw: see
+    :func:`report_varying_time` for one that does not.
+    """
+    y = np.asarray(intensity, dtype=np.float64)
+    t = np.asarray(count_time_s, dtype=np.float64)
+    s = (np.sqrt(np.maximum(y, POISSON_FLOOR_COUNTS)) if sigma is None
+         else np.asarray(sigma, dtype=np.float64))
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="PATTERN_COUNT_TIME_APPLIED",
+            message=(f"{Path(path).name} counted for {t.min():.6g} to "
+                     f"{t.max():.6g} s a point ({field}), over 2θ = "
+                     f"{np.min(x):.4g}–{np.max(x):.4g}°. Each intensity and "
+                     "its σ were divided by the point's own time, so the "
+                     "pattern is in counts per second."),
+            where=["intensity", "sigma"],
+            suggestion=None))
+    return y / t, s / t
+
+
+def divergence_slit(kind: str | None, *, path: str | Path, field: str,
+                    length_mm: float | None = None, note: str = "",
+                    diagnostics: list[Diagnostic] | None = None) -> dict[str, Any]:
+    """The metadata of the divergence slit a file states, reported where it is
+    ``"automatic"``: an intensity measured through one is a fixed slit's times
+    sin θ (*International Tables* C, §2.3.1; WP-2424), which nothing in the
+    numbers shows.  The reader changes no value, since a scan converted to a
+    fixed slit in the vendor's program can still state the slit it was measured
+    with.  ``note`` is a sentence for what else the format states."""
+    if kind == "automatic" and diagnostics is not None:
+        length = ("" if length_mm is None else
+                  f", set to illuminate {length_mm:g} mm of the specimen")
+        diagnostics.append(Diagnostic(
+            level="warning", code="PATTERN_AUTOMATIC_DIVERGENCE_SLIT",
+            message=(f"{Path(path).name} states an automatic divergence slit "
+                     f"({field}){length}. Such a scan's intensities are a fixed "
+                     f"slit's times sin θ. They were read as they are.{note}"),
+            where=["intensity"],
+            suggestion=("Unless a program has converted this file to a fixed "
+                        "slit, set instrument.geometry.divergence_slit = "
+                        "'automatic' on a bragg_brentano instrument before a "
+                        "Rietveld fit. Uncorrected, Biso and phase fractions "
+                        "come out wrong.")))
+    return dict(divergence_slit=kind, irradiated_length_mm=length_mm)
+
+
+def varies(count_time_s: Any) -> bool:
+    """Whether a counting time, one or one per point, changes along the scan."""
+    return count_time_s is not None and bool(np.ptp(np.asarray(count_time_s)) > 0)
+
+
+def report_varying_time(intensity: Any, count_time_s: np.ndarray, *,
+                        path: str | Path, field: str,
+                        diagnostics: list[Diagnostic] | None) -> None:
+    """Say that the counting time changes and the format does not say whether
+    its intensities were divided by it.  Nothing is changed: a rate divided
+    again is as wrong as counts left alone.
+
+    Silent where the times differ by less than the counting does: no point then
+    moves by its own σ, √y, when it is put on the scan's median time.  A time
+    recorded by a clock differs by milliseconds on every scan."""
+    if diagnostics is None:
+        return
+    t = np.asarray(count_time_s, dtype=np.float64)
+    y = np.asarray(intensity, dtype=np.float64)
+    if not np.any(np.abs(t / np.median(t) - 1.0) * np.sqrt(np.maximum(y, 0.0)) >= 1.0):
+        return
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_INTENSITY_SCALED",
+        message=(f"{Path(path).name} counted for {t.min():.6g} to {t.max():.6g} s "
+                 f"a point ({field}), and the format does not say whether its "
+                 "intensities were divided by that time. They were read as "
+                 "they are."),
+        where=["intensity", "sigma"],
+        suggestion=("If the intensities are raw counts, divide each and its σ, "
+                    "√counts, by the point's counting time before the fit. "
+                    "Else export the scan in counts per second with esds.")))
 
 
 def channel_widths(tof: Any, every: Any = None) -> np.ndarray:
@@ -1192,7 +1304,16 @@ def out_of_columns(text: str, width: int) -> ColumnOverrun | None:
     return None
 
 
-def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
+def _rate_of_counts(y: np.ndarray, t: np.ndarray) -> bool:
+    """Whether ``y`` is a count over the counting time ``t``: every y·t is a
+    whole number, and every positive y stands for at least one count.  The
+    second half is what a short time needs, since y·t of a small count is
+    near zero, and so near a whole number, whatever y is."""
+    n = y * t
+    return integral(n) and bool(np.all(n[y > 0] > 1.0 - INTEGRAL_TOL))
+
+
+def sigma_by_arithmetic(intensity: Any, count_time_s: float | np.ndarray | None,
                         declared: str, *, path: str | Path,
                         diagnostics: list[Diagnostic] | None = None,
                         no_time: str = ("no counting time could be derived "
@@ -1203,45 +1324,62 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
     The two Rigaku formats declare the unit in a **free-text** header field, and
     real files get it wrong: one `.ras` declares ``counts`` and stores 84.3047,
     which no scale in 1/1000…200 makes integral, and two of the three real
-    ``.rasx`` files do the same.  So the declaration is recorded as metadata and
-    never decides σ.  What decides is arithmetic, in the order the evidence
-    settles it:
+    ``.rasx`` files do the same.  So a declaration of ``counts`` is metadata and
+    never decides σ.  What decides is arithmetic, and the counting time is asked
+    **before** the whole-number test:
 
-    * all-integer intensities **are** counts, whose σ is the Poisson fallback the
-      package already applies — so ``None`` here is the *correct* answer and not
-      a missing one;
-    * an all-integer ``y·t`` says the stored quantity is that count divided by
-      the counting time, and its σ is derived;
+    * where every ``y·t`` is a whole number, and either some ``y`` is not or
+      t < 1 s, the stored quantity is that count divided by the counting time
+      and its σ is √(y·t)/t.  At t = 0.2 s a rate is 5 times a count, so the
+      rate is a whole number too; a scan of counts that are all multiples of 5
+      does not occur;
+    * otherwise all-integer intensities **are** counts, whose σ is the Poisson
+      fallback the package already applies — so ``None`` here is the *correct*
+      answer and not a missing one;
     * anything else is undecided, and says so (``PATTERN_INTENSITY_SCALED``) —
       the fallback is then being applied to a quantity that may already be a
-      rate, in which case the weights are wrong by √t.
+      rate, in which case the weights are wrong by √t.  Whole numbers the file
+      states as counts per second (:func:`is_count_per_s`), with no counting
+      time under a second that makes them counts, are of this kind.  Over 2 s
+      a rate holds halves, so whole ones were rounded or are the counts.
 
     Contrast the ``.uxd`` and ``.xrdml`` side of this: those declare the unit
     *structurally* — in the token that opens the data block, in an attribute on
     the data element — where it cannot disagree with itself, and are trusted.
 
-    ``no_time`` is the message's reason where ``count_time_s`` is ``None``,
-    in the format's own terms (a Rigaku header states a scan speed, a NeXus
-    file a ``count_time``).
+    ``count_time_s`` is one time, or one per point.  ``no_time`` is the
+    message's reason where it is ``None``, in the format's own terms (a Rigaku
+    header states a scan speed, a NeXus file a ``count_time``).
 
     A NaN or infinite count is left out of the vote (:func:`integral`).  A
     finite count on a row :func:`ascending` drops for its 2θ still votes: it is
     evidence about its column's unit whatever its position (WP-2079).
     """
     y = np.asarray(intensity, dtype=np.float64)
-    if integral(y):
+    t = None if count_time_s is None else np.asarray(count_time_s, dtype=np.float64)
+    whole, rate = integral(y), is_count_per_s(declared)
+    if t is not None and np.all(t > 0) and _rate_of_counts(y, t):
+        if np.allclose(t, 1.0, rtol=1e-9, atol=0.0):     # a derived time, 0.01/0.6·60
+            return None
+        if not whole or np.any(t < 1.0):
+            return sigma_from_cps(y, t)
+    if whole and not rate:
         return None
-    if count_time_s is not None and count_time_s > 0 and integral(y * count_time_s):
-        return sigma_from_cps(y, count_time_s)
     if diagnostics is not None:
-        derived = (no_time if count_time_s is None else
-                   f"a counting time of {count_time_s:.6g} s per point does not "
-                   "make them whole numbers either")
+        time = (None if t is None else f"{float(t.flat[0]):.6g} s"
+                if np.all(t == t.flat[0]) else
+                f"{float(t.min()):.6g} to {float(t.max()):.6g} s")
+        derived = (no_time if time is None else
+                   f"a counting time of {time} per point does not make them "
+                   "whole numbers either" if not whole else
+                   f"counts over {time} per point do not give a whole number "
+                   "at every point")
         diagnostics.append(Diagnostic(
             level="warning", code="PATTERN_INTENSITY_SCALED",
             message=(f"{Path(path).name} declares its intensity unit as "
-                     f"{declared or 'nothing'}, but the stored values are not "
-                     f"whole numbers and {derived}. No σ was supplied."),
+                     f"{declared or 'nothing'}, but the stored values are "
+                     f"{'' if whole else 'not '}whole numbers and {derived}. "
+                     "No σ was supplied."),
             where=["sigma"],
             suggestion=("Export the scan in counts, or supply the esds.")))
     return None

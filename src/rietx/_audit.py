@@ -3485,6 +3485,29 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-27", response="info",
         responds=("read the child's cell as the parent's carried through the transform; seed the "
                   "strain off zero with set_values and free it to test for a shear")),
+    Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT", "code", tier=1, ambiguity=3,
+        evidence=('warning; fires when the file states a slit that keeps the irradiated length '
+                  "constant: .xrdml "
+                  'automaticDivergenceSlitType, .brml a primary-side VarSlitInfoData in Mode '
+                  'FixedSampleIllumination, .uxd _VARDIVERGENCE V<mm>, .udf DivergenceSlit '
+                  'Automatic (inferred from the documented word Fixed), pdCIF _pd_instr_cons_illum_flag yes. No number is weighed. ITC C '
+                  '2.3.1 calls it a theta-compensating slit and says the intensities must be '
+                  'corrected; TOPAS, MAUD, BGMN and WinMProf correct the calculated peaks and '
+                  'HighScore converts the data, each when its user says so, and no term was found '
+                  'in GSAS-II (docs/practice.md § An automatic divergence slit). The reader '
+                  'applies none, since whether a scan the vendor program converted still states '
+                  'the slit it was measured with is not known (WP-2424). Schema 2.1 of .xrdml '
+                  'documents <counts> as not yet corrected, which settles that element alone. '
+                  'Silent once Geometry.divergence_slit is automatic '
+                  '(refine._reader_note_settled). Read on five public scans (WP-2424) and in '
+                  'tests/test_divergence_slit.py'),
+        grounds=("The file's own statement of the slit, quoted; the sin(theta) it implies is "
+                 'geometry (alpha R / sin(theta) = constant).'),
+        response='warning',
+        responds=('hold back Biso and phase fractions until it is known whether the file was '
+                  'converted to a fixed slit since; if it was not, set Geometry.divergence_slit '
+                  'to automatic and fit again'),
+        scope=('qpa', 'structure')),
     Row("PATTERN_COLUMNS_IGNORED", "code", tier=1, ambiguity=3,
         evidence=("warning; fires exactly when the xy reader's rows hold more than three "
                   "numbers and the read succeeds (xy.py:624-650). It reports which columns "
@@ -3498,6 +3521,27 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("hold back every esd and the scale until column 3 is checked to be the "
                   "esd of column 2; if it is not, re-export two or three columns")),
+    Row("PATTERN_COUNT_TIME_APPLIED", "code", tier=1, ambiguity=1,
+        evidence=('info; fires when a format that defines its counts as raw states a counting '
+                  'time that differs between points, and records that y and sigma were divided '
+                  'by it (base.py per_second). Two senders. .xrdml: every version of the '
+                  "vendor's schema (XRDMeasurement 1.0, 1.3, 1.5, 1.6, 2.0, 2.1, read "
+                  '2026-12-26) documents a data point as the counts "collected during the '
+                  'counting time", stored per point in countingTimes where it differs, and 2.x '
+                  'adds "Counts as received by the detector". pdCIF: _pd_meas.counts_total is '
+                  'raw counts by definition and _pd_meas.step_count_time is the item "where the '
+                  'count time varies for different points". TOPAS converts the same data the '
+                  "same way: Yobs/t with weight t^2/Yobs (Durham TOPAS tutorial, boehmite, "
+                  'variable count time). A format that does not say (.brml MeasuredTime, NeXus '
+                  'count_time beside whole counts) is reported by PATTERN_INTENSITY_SCALED and '
+                  'its values are kept. No real file with a varying time is held: '
+                  'tests/test_counting_time.py is synthetic'),
+        grounds=("Counts c over a time t estimate the rate c/t with sigma sqrt(c)/t: arithmetic on "
+                 "what the format says it stores. Points taken for different times share no "
+                 'scale until each is divided by its own.'),
+        response='info',
+        responds=('read the intensities as counts per second; nothing to do'),
+        scope=('all',)),
     Row("PATTERN_DEAD_CHANNELS", "code"),
     Row("PATTERN_DUPLICATE_POINTS", "code", tier=1, ambiguity=1,
         evidence=('info; fires exactly when a 2theta (or flight-time) value repeats with an '
@@ -3576,11 +3620,17 @@ ROWS: tuple[Row, ...] = (
                   "carried from the raw counts where the intensities were scaled or had a "
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
-        evidence=('warning; eight send sites in seven modules, one meaning: the stored values do '
+        evidence=('warning; nine send sites, one meaning: the stored values do '
                   'not give the raw counts by a scale the reader can establish. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py sigma_by_arithmetic (neither y nor y*t whole numbers, or no counting time, '
-                  'the Rigaku, Bruker RAW and NeXus path), brml.py (unit not counts), '
+                  'or whole numbers the file states as counts per second with no time under 1 s that makes them '
+                  'counts: the Rigaku, .udf, Bruker RAW, NeXus and pdCIF path), base.py '
+                  'report_varying_time (a .brml MeasuredTime, a NeXus count_time or a pdCIF '
+                  '_pd_meas_step_count_time that differs between points, where nothing says '
+                  'whether it was divided out: the values are kept, and it is silent while no point '
+                  'is off by its own sigma, |t/median(t) - 1| sqrt(y) < 1, the resolution of the '
+                  'count itself), brml.py (unit not counts), '
                   'uxd.py (cps with no usable _STEPTIME), xrdml.py (cps with no '
                   'counting time, or an unrecognised unit), formats/gsas.py (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
@@ -3589,7 +3639,7 @@ ROWS: tuple[Row, ...] = (
                   'holds a negative value: y*W is then not the count, for an unnamed or extra divisor '
                   'or a subtraction, and the Poisson fallback on y is wrong by sqrt(W), which '
                   'varies along a logarithmic bank, besides that divisor or subtraction, #2328). '
-                  "The eighth, fullprof_ins0.py, reports a WinPLOTR header "
+                  "The ninth, fullprof_ins0.py, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
                   "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
@@ -3610,7 +3660,7 @@ ROWS: tuple[Row, ...] = (
                  "unknown."),
         response="warning",
         responds=("re-export in counts or supply esds before quoting an esd, intensity, scale or "
-                  "fraction"),
+                  "fraction; for times that differ, find out whether they were divided out"),
         scope=('all',)),
     Row("PATTERN_MAY_BE_PEAK_LIST", "code", tier=1, ambiguity=3,
         evidence=("warning; fires when the ASCII reader opened a file named .pks or .udi, a "
@@ -8825,7 +8875,9 @@ ROWS: tuple[Row, ...] = (
                   "withheld (PATTERN_INTENSITY_SCALED), as the second test holds"),
         grounds=("The failing side withholds sigma and says so. A scale off by a whole-number "
                  "factor leaves whole numbers and passes at any tolerance, so no value of this one "
-                 "could catch it.")),
+                 "could catch it. The same rule reads whole numbers as a rate below 1 s, where a "
+                 "rate over 1/n s is n times a count and a scan of counts that are all multiples "
+                 "of n does not occur.")),
     Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier=1, value=3,
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
                   "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
@@ -15816,6 +15868,10 @@ ROWS: tuple[Row, ...] = (
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
         approved="2026-10-27"),
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
+    Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names the condition the file cannot settle (converted since or not) before the "
+                  "remedy, which is to set Geometry.divergence_slit, the factor sin(theta) of ITC C "
+                  "2.3.1 on the calculated peaks; takes no action itself")),
     Row("PATTERN_COLUMNS_IGNORED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("one site (xy.py:648-649): if column 3 is not the esd of column 2, export "
                   "two or three columns. Conditional on the writer's fact, prescribes no "
@@ -15838,11 +15894,12 @@ ROWS: tuple[Row, ...] = (
                   "hdf5.py site adds the file fix (correct the wrong statement, or state "
                   "@units) and, for a 'density' with no esds, sigma = sqrt(max(y*W, 1))/W if "
                   "nothing else was divided out")),
-    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=8,
-        evidence=('eight sites, all the same advice: export the scan in counts, or supply the esds '
-                  '(base.py sigma_by_arithmetic, brml.py:332, gsas.py:1162, uxd.py:219, xrdml.py:311, 324; '
-                  'fullprof_ins0.py:251 reads the original file; hdf5.py '
-                  '_withhold_density_sigma adds that nothing be subtracted). Each '
+    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=9,
+        evidence=('nine sites. Seven share one advice, to export the scan in counts or supply the '
+                  'esds (base.py sigma_by_arithmetic, brml.py, gsas.py, uxd.py, xrdml.py twice, and '
+                  'hdf5.py _withhold_density_sigma, which adds that nothing be subtracted). '
+                  'fullprof_ins0.py says to read the original file. base.py report_varying_time '
+                  'says to divide raw counts by the point time, or to export a rate with esds. Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

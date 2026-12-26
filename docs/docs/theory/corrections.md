@@ -327,6 +327,46 @@ constant-wavelength counterpart:
 * The Rouse domain has two ends. $\mu R \le 1$ can hold at the short-$\lambda$
   end of a bank and fail at the long one; the result reports the pair.
 
+## An automatic divergence slit
+
+A beam of divergence $\alpha$ from a source at distance $R$ covers a length
+$L = \alpha R/\sin\theta$ of a flat specimen
+({cite}`cheary2004` equation 8a). A fixed slit holds $\alpha$. The power on the
+specimen is then constant, and case (1a) below has no θ-dependence. An automatic
+slit (also called variable, programmable or θ-compensating, {cite}`itc-c`
+§2.3.1) opens with angle to hold $L$, so $\alpha = L\sin\theta/R$ and the
+intensity follows it:
+
+```{math}
+:label: corr-auto-slit
+
+I_{\text{automatic}}(\theta) \;\propto\; I_{\text{fixed}}(\theta)\,\sin\theta.
+```
+
+{source}`rietx.model.divergence_slit.automatic_slit_intensity`
+
+`Geometry.divergence_slit = "automatic"` multiplies every calculated Bragg
+intensity by $\sin\theta$. `"fixed"`, the default, multiplies nothing. The slit
+is stated and never refined. The constant $L/R$ is the same for every phase, so it
+joins the scale. The background is refined as it is and takes no factor. A Le Bail
+or Pawley fit has free intensities and takes none.
+
+Three things stay outside the factor.
+
+* The flat-specimen error of a constant length is
+  $\varepsilon_M = (L^2/4R^2)\sin 2\theta$ ({cite}`cheary2004` equation 9 with
+  $\alpha = L\sin\theta/R$). Its mean shift has the angular form of
+  `sample_transparency` and is absorbed there. Its asymmetry is not modelled.
+* A slit can open only so far. $L = 20$ mm at $R = 240$ mm needs $\alpha = 4.1°$ at
+  $2\theta = 120°$. Past its stop the slit is a fixed one, and the scan should be
+  cut there.
+* At low angle the beam stays on the specimen by construction, provided the
+  specimen is longer than $L$.
+
+Dividing the data by $\sin\theta$ instead is what a conversion to a fixed slit
+does. It gives the same weighted residual only if σ is divided too, which
+$\sqrt{y}$ of the converted intensities is not.
+
 ## Flat-plate absorption
 
 The three flat-specimen cases of {cite}`itc-c` Table 6.3.3.1 follow from the

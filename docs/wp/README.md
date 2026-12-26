@@ -84,6 +84,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
 | [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 2026-12-25 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
+| [2424](2424-an-automatic-divergence-slit.md) | An automatic divergence slit is a fact the fit can be told | 2026-12-26 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 
 ## Next, by priority
 
@@ -669,6 +670,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 🔄 2026-12-25 | P2 | — |
 | [2331](2331-the-instprm-width-terms-measured-against-gsas-ii.md) | The GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II | ✅ 2026-12-09 | — | — ([2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) soft) |
 | [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | ✅ 2026-12-24 | — | — ([2148](2148-a-held-standard-cell-pins-the-wavelength.md) soft) |
+| [2424](2424-an-automatic-divergence-slit.md) | An automatic divergence slit is a fact the fit can be told | 🔄 2026-12-26 | P2 | [0508](0508-flat-plate-absorption.md) |
 
 ### <a id="unscheduled-what-fires-and-what-stays-silent"></a>What fires, and what stays silent
 

@@ -458,6 +458,7 @@ A flat plate, `kind="bragg_brentano"` or `kind="flat_plate_transmission"`:
 | `Geometry.sample_transparency` | `Parameter` | 0.0, at or above 0 | penetration into the specimen, as sin 2θ, {eq}`pos-transparency` |
 | `Geometry.mu_t` | `float` or `None` | `None` | µt of the specimen, {eq}`corr-fp2` and {eq}`corr-fp3a` |
 | `Geometry.thickness_mm` | `float` or `None` | `None` | the specimen thickness in mm, used to estimate µt |
+| `Geometry.divergence_slit` | `"fixed"` or `"automatic"` | `"fixed"` | an automatic slit's intensities are multiplied by sin θ, {eq}`corr-auto-slit`; `bragg_brentano` only |
 | `Geometry.surface_roughness` | `RoughnessSuortti`, `RoughnessPitschke` or `None` | `None` | low-angle intensity loss, {eq}`corr-suortti` or {eq}`corr-pitschke`; `bragg_brentano` and X-rays only |
 
 A transmission plate has no displacement or transparency model: only `Instrument.zero_shift` moves its peaks.
@@ -468,6 +469,16 @@ On 11-BM NAC over 2-24° 2θ with the zero shift and both capillary offsets free
 The unbounded fit lets the offsets slide to +4.86 and +2.12 mm, puts the cell 5111 ppm away with an esd of 2544 ppm, and both fits reported the same two `FLAT_DIRECTION` findings.
 The bound acted as a prior that the mount is aligned, which held on 11-BM, and left the esd as wide.
 That prior is a fact about your instrument, so state a bound yourself where you know the mount.
+
+### Divergence slit
+
+An automatic divergence slit keeps the irradiated length constant, and its intensities are a fixed slit's times sin θ.
+State it with `Geometry.divergence_slit = "automatic"` and fit the data as measured.
+rietx never sets the field from a file.
+A scan that another program converted to a fixed slit can still name the slit it was measured with, and then the correction would be applied twice.
+So the reader reports the slit ([`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`](diagnostics-files.md#pattern_automatic_divergence_slit)) and the field is yours to set.
+A saved instrument profile keeps the field, so use one profile per slit setting.
+[An automatic divergence slit](../theory/corrections.md#an-automatic-divergence-slit) gives the equation and what it leaves out.
 
 ### Absorption
 

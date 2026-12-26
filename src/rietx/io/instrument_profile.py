@@ -119,6 +119,11 @@ def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
     pre-bias that sample's ADPs, which is precisely the bias these corrections
     exist to remove (WP-0501, WP-0508).
 
+    ``geometry.divergence_slit`` is kept, with the radius and the polarisation:
+    it is optics, not specimen.  So a profile holds for scans measured with the
+    slit it names, and one that names an automatic slit biases Biso on a
+    fixed-slit scan (WP-2424).
+
     ``extra_components`` are stripped on the same grounds and it is the clearer
     case of the two: a diffuse hump belongs to this specimen, this can and this
     cryostat, so carrying one into the next sample would put a free peak at an
@@ -2204,6 +2209,8 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
                      and geometry.capillary_radius_mm is not None))
     if absorbing:
         record("instrument.geometry", "Absorption correction")
+    if geometry.divergence_slit == "automatic":
+        record("instrument.geometry.divergence_slit", "Automatic divergence slit")
     for name in ("sample_displacement", "sample_transparency"):
         p = getattr(geometry, name)
         if p.value != 0.0 or p.vary:

@@ -1054,6 +1054,9 @@ def _write_refinement_metadata(block, result: RefinementResult,
         ("_diffrn_radiation_probe", "neutron"
          if instrument.source.kind in NEUTRON_SOURCE_KINDS else "x-ray"),
     ]
+    if instrument.geometry.divergence_slit == "automatic":
+        # the intensities stay as measured; "fixed" is a default, so not stated
+        pairs.append(("_pd_instr_cons_illum_flag", "yes"))
     absorption = result.absorption
     if absorption is not None and absorption.skipped is None:
         kind, source = _ABSORPTION[absorption.method]

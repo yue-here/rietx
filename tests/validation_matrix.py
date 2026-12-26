@@ -3717,6 +3717,10 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         "test_flat_plate.py::test_reflection_matches_the_defining_integral",
         "test_flat_plate.py::test_transmission_matches_the_defining_integral",
     ),
+    "automatic_divergence_slit": (
+        "test_divergence_slit.py::test_the_factor_is_the_beam_an_automatic_slit_lets_through",
+        "test_divergence_slit.py::test_the_declared_slit_recovers_biso_and_the_fractions",
+    ),
     "surface_roughness": (
         "test_surface_roughness.py::test_suortti_matches_an_independent_transcription_of_the_published_form",
         "test_surface_roughness.py::test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted",

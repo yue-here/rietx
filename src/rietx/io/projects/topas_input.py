@@ -778,7 +778,12 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     source = instrument.source
     if source.kind not in ("neutron_cw", "xray_cw"):
         raise ValueError(f"a {source.kind!r} source has no TOPAS statement here")
-    from .export_loss import absorption_in_use, lost, plate_factor_alone
+    from .export_loss import (
+        absorption_in_use,
+        automatic_slit_in_use,
+        lost,
+        plate_factor_alone,
+    )
     geom = instrument.geometry
     bb = geom.kind == "bragg_brentano"
     from ...help import _setting_words
@@ -828,6 +833,11 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
              f"{way} strict=False with diagnostics=[] to write "
              f"the file without it",
              where=path, message=message, setting="Absorption correction")
+    if (slit := automatic_slit_in_use(geom)) is not None:
+        lost(f"{slit[1]}. TOPAS's own macro for it is "
+             f"Variable_Divergence_Intensity, to be added by hand to a file "
+             f"written with strict=False and diagnostics=[]",
+             where=slit[0], message=slit[2], setting="Automatic divergence slit")
     if getattr(source, "harmonics", None):
         lost("a λ/n harmonic has no TOPAS statement in this writer",
              where="instrument.source.harmonics",
@@ -930,6 +940,7 @@ def no_pattern_terms(instrument) -> list[tuple[str, str, str, bool]]:
     from .export_loss import (
         PEAK_EQUATION,
         absorption_in_use,
+        automatic_slit_in_use,
         peak_equations,
         plate_factor_alone,
     )
@@ -957,6 +968,9 @@ def no_pattern_terms(instrument) -> list[tuple[str, str, str, bool]]:
         out.append((absorbing[0], "1/cos(theta) intensity factor of a flat plate in "
                     "transmission" if plate_factor_alone(geom) else
                     "Absorption correction", "Absorption correction", False))
+    if (slit := automatic_slit_in_use(geom)) is not None:
+        out.append((slit[0], "Automatic divergence slit",
+                    "Automatic divergence slit", False))
     if geom.surface_roughness is not None:
         out.append(("instrument.geometry.surface_roughness", "Surface roughness",
                     "Surface roughness", False))

@@ -591,17 +591,17 @@ A file with no header line raises `ValueError` saying it is not a history log.
 A file that holds more than one tree loads its last tree.
 Releases before 1.11 could write such a file, by appending a second run to a reused path.
 The last tree is the most recent run, and a node committed on it is appended at the end of the file, inside that tree.
-Each earlier tree is skipped and reported as a [`HISTORY_EARLIER_TREE_SKIPPED`](diagnostics-files.md#history_earlier_tree_skipped) warning naming its lines and its node count.
+Each earlier tree is skipped and reported as a [`HISTORY_EARLIER_TREE_SKIPPED`](diagnostics-history.md#history_earlier_tree_skipped) warning naming its lines and its node count.
 Pass `diagnostics=[]` to collect it.
 Nothing is deleted from the file, so an earlier tree is read by copying its lines into a file of their own and loading that.
 A line that does not parse raises `ValueError` naming the file and the line number.
 The exception is a last line with no line break, which a crash in the middle of a write leaves.
-It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-files.md#history_last_line_skipped) warning.
+It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-history.md#history_last_line_skipped) warning.
 The next write moves it to `history.jsonl.torn` beside the log.
 
 A log can also hold one step number on two lines.
 Two programs could write one log at the same time before 1.15, and each numbered its next step by its own count.
-The later line of each number is loaded, and the steps left out are reported in one [`HISTORY_CLASHING_STEP_SKIPPED`](diagnostics-files.md#history_clashing_step_skipped) warning with their lines.
+The later line of each number is loaded, and the steps left out are reported in one [`HISTORY_CLASHING_STEP_SKIPPED`](diagnostics-history.md#history_clashing_step_skipped) warning with their lines.
 The file does not record which program wrote a line, so the loaded steps can come from both, and a step's parent, tag or note can be the other program's.
 The steps left out stay in the file.
 To read them, delete the lines the warning's suggestion names from a copy, and load the copy, which can mix the two programs' steps in the same way.
@@ -625,7 +625,7 @@ The second reads an atom's name.
 Up to release 1.14 a parameter's name held the atom's place in the list, `phases.0.atoms.3.biso`, and it now holds the atom's label, `phases.0.atoms.O4.biso`.
 Each node's fixed rows, ties and restraints are read against that node's own atoms, and each step's globs against the atoms of the node it started from.
 The log keeps what it held, and every value and fit is unchanged.
-A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-files.md#history_atom_references_kept) names it.
+A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-history.md#history_atom_references_kept) names it.
 A stored stage pattern that reached no atom by its place and would reach one by its label (`O*` for the atom) is left out, and the same diagnostic names it.
 
 The third restores declared ranges.

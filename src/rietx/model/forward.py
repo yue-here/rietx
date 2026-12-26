@@ -162,6 +162,7 @@ from .corrections import (
     surface_roughness_suortti,
     transparency_shift_deg,
 )
+from .divergence_slit import automatic_slit_intensity
 from .extinction import sabine_extinction, sabine_extinction_and_dx
 from .origin import CompiledOrigin, origin_residual
 from .peak_equations import (
@@ -1794,6 +1795,9 @@ class CompiledModel:
     # sec θ footprint only) and an illegal reflection one, so the two cases
     # cannot share the "0 means off" convention the rest of the model uses.
     mu_t: float | None
+    # an automatic divergence slit multiplies every Bragg intensity by sin θ
+    # (model/divergence_slit.py); frozen, as the geometry kind is
+    automatic_slit: bool
     mode: Mode
     phases: list[CompiledPhase]
     fixed_background: np.ndarray | None  # sampled on tt, or None
@@ -2291,6 +2295,10 @@ class CompiledModel:
         backends do not even trace.  "Off" differs by geometry and that is
         deliberate: no capillary µR, or a flat specimen with no declared
         thickness (the thick limit, which has no θ-dependence to correct).
+
+        An automatic divergence slit's sin θ rides on this seam too: it is the
+        same kind of factor, a frozen fact of the flat reflection geometry that
+        multiplies every Bragg intensity and depends on θ alone.
         """
         if self.geometry_kind == "debye_scherrer":
             return cylinder_absorption(tt_bragg, self.mu_r) if self.mu_r else 1.0
@@ -2301,9 +2309,11 @@ class CompiledModel:
             # transparent plate) rather than no correction.  Choosing this
             # geometry is the opt-in.
             return flat_plate_transmission_absorption(tt_bragg, self.mu_t or 0.0)
-        if self.mu_t is None:
-            return 1.0
-        return flat_plate_reflection_absorption(tt_bragg, self.mu_t)
+        a = (1.0 if self.mu_t is None
+             else flat_plate_reflection_absorption(tt_bragg, self.mu_t))
+        if self.automatic_slit:
+            return a * automatic_slit_intensity(tt_bragg)
+        return a
 
     def _strain_key(self, ip: int, values: dict[str, float]) -> tuple:
         """The Stephens coefficients of phase ip, or ``()`` when it has none."""
@@ -7617,6 +7627,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         mu_r=float(geom.mu_r or 0.0),
         # None and 0.0 are *different* here — see the field comment
         mu_t=None if geom.mu_t is None else float(geom.mu_t),
+        automatic_slit=geom.divergence_slit == "automatic",
         mode=mode, phases=phases,
         fixed_background=fixed,
         bkg_paths=bkg_paths, bkg_design=design, bkg_penalty=penalty,

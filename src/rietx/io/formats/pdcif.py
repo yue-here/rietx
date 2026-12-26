@@ -31,10 +31,17 @@ from ...schemas.pattern import PatternData
 from .base import (
     PatternFormat,
     ascending,
+    divergence_slit,
     excluded_runs,
     head,
+    integral,
+    is_count_per_s,
     pattern_data,
+    per_second,
     report_missing_points,
+    report_varying_time,
+    sigma_by_arithmetic,
+    varies,
 )
 
 #: pdCIF tag alternatives, in preference order.  A refinement CIF this build
@@ -61,6 +68,11 @@ _OTHER_POSITIONS = {
 _PDCIF_Y = ("_pd_proc_intensity_total", "_pd_meas_intensity_total",
             "_pd_meas_counts_total", "_pd_proc_intensity_net")
 _PDCIF_NET = "_pd_proc_intensity_net"
+#: The measured column whose unit the block may state, and may be a rate.
+_PDCIF_MEAS = "_pd_meas_intensity_total"
+#: The measured column the dictionary defines as raw counts, which may stand
+#: beside a counting time of its own for each point.
+_PDCIF_COUNTS = "_pd_meas_counts_total"
 _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
 #: A net column whose every point stands at least this many σ above zero is
 #: reported as carrying a background.  The pdCIF dictionary defines the item as
@@ -142,7 +154,13 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     negative weight, a missing one (``?`` or ``.``), or no positive weight at
     all, ``sigma`` is left unset and the Poisson fallback applies downstream;
     ``PATTERN_WEIGHT_UNUSABLE`` (info) says so when a weight column was there
-    and could not be used.
+    and could not be used.  ``_pd_meas_intensity_total`` is the item for a
+    column that is not counts, so with no σ it is asked whether it is a rate:
+    ``_pd_meas_units_of_intensity`` and ``_pd_meas_step_count_time`` go to
+    :func:`base.sigma_by_arithmetic`.  ``_pd_meas_counts_total`` is raw counts
+    by definition, and the dictionary has a counting time that varies stand
+    beside it as ``_pd_meas_step_count_time``: with no σ, each point is then
+    divided by its own (:func:`base.per_second`).
 
     A weight of **0** is the dictionary's mark of "a data point not used for
     refinement" (``_pd_proc.ls_weight``), so it excludes that point and only
@@ -243,6 +261,28 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                              f"The Poisson σ = √max(y, 1) is used instead."),
                     value=float(n_neg + n_null), where=["_pd_proc_ls_weight"]))
 
+    if y_tag == _PDCIF_COUNTS and varies(time := _count_times(chosen, len(y))):
+        if sigma is None:
+            y, sigma = per_second(y, sigma, time, tt, path=p,
+                                  field="_pd_meas_step_count_time",
+                                  diagnostics=diagnostics)
+        else:
+            # the column that gave σ describes another profile in the block, so
+            # neither is divided by a time only the counts are known to need
+            report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
+                                diagnostics=diagnostics)
+    if sigma is None and y_tag == _PDCIF_MEAS:
+        unit = _single(chosen, "_pd_meas_units_of_intensity")
+        unit = "" if unit is None else gemmi.cif.as_string(unit)
+        time = _count_times(chosen, len(y))
+        if time is not None or is_count_per_s(unit):
+            sigma = sigma_by_arithmetic(
+                y, time, unit, path=p, diagnostics=diagnostics,
+                no_time="the block states no _pd_meas_step_count_time")
+            if sigma is None and varies(time) and integral(y):
+                report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
+                                    diagnostics=diagnostics)
+
     # σ = +∞ is the zero-weight marker above, so the finite-row check keeps it
     tt, y, sigma = ascending(tt, y, sigma, path=p, fmt=PDCIF,
                              keep_infinite_sigma=True, diagnostics=diagnostics)
@@ -267,7 +307,17 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                                          None if sigma is None else sigma[used],
                                          len(chosen.find_loop(_PDCIF_BKG_CALC)) > 0,
                                          esd_like))
-    data = pattern_data(p, tt, y, sigma,
+    # 'yes' is the dictionary's word for a slit that is "theta-compensated to
+    # yield a constant illumination length"
+    flag, length = (chosen.find_value(tag) for tag in (
+        "_pd_instr_cons_illum_flag", "_pd_instr_cons_illum_len"))
+    constant = flag is not None and gemmi.cif.as_string(flag).lower() in {"yes", "y"}
+    length_mm = gemmi.cif.as_number(length) if constant and length else np.nan
+    slit = divergence_slit(
+        "automatic" if constant else None, path=p, field="_pd_instr_cons_illum_flag",
+        length_mm=float(length_mm) if np.isfinite(length_mm) else None,
+        diagnostics=diagnostics)
+    data = pattern_data(p, tt, y, sigma, **slit,
                         source_file=p.name, format="pdcif", block=chosen.name,
                         intensity_item=y_tag if net else None)
     if excluded:
@@ -392,6 +442,20 @@ def _single(b, tag: str) -> str | None:
     """The one value a block states for ``tag``, or ``None`` for a CIF null."""
     value = b.find_value(tag)
     return None if value in (None, "?", ".") else value
+
+
+def _count_times(b, n: int) -> np.ndarray | None:
+    """``_pd_meas_step_count_time`` in seconds, one value or one per point, or
+    ``None`` where the block states none that is positive on every point."""
+    import gemmi
+
+    times = _first_loop(b, ("_pd_meas_step_count_time",))
+    if times is None:
+        value = _single(b, "_pd_meas_step_count_time")
+        times = None if value is None else np.array([gemmi.cif.as_number(value)])
+    if times is None or len(times) not in (1, n) or not np.all(times > 0):
+        return None
+    return times
 
 
 def _stated_count(b, family: str) -> int | None:

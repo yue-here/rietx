@@ -138,16 +138,16 @@ makes**; the first that applies wins:
 2. **A structural unit**, trusted, whole or not: `.uxd`'s block token and
    `.xrdml`'s attribute (counts: none; cps: √(yt)/t); NeXus TOF counts/µs alone,
    no y < 0, even beside a `count_time` (√max(yW, 1)/W). Another density → 5.
-3. **Poisson where every y is whole**: free text, measured by
-   `base.sigma_by_arithmetic`, not trusted.
-4. **A rate times its stated `count_time`**: √(y·t)/t, every y·t whole,
-   measured the same way. Real Rigaku files get this unit wrong (v1.0 record).
+3. **A rate**, every y·t whole at the stated time: √(y·t)/t. Free text (often
+   wrong, v1.0 record) is measured by `base.sigma_by_arithmetic`; before 4, as
+   1/t is whole at 0.2 s.
+4. **Poisson where every y is whole** and none states a rate (whole at 2 s → 5).
 5. **Neither settles it**: σ **withheld** (`PATTERN_INTENSITY_SCALED`), never faked.
 
-Deriving the counting time is part of this: `.uxd` gives `_STEPTIME` in seconds
-directly, `.ras` gives a speed whose **unit** must be read (`deg/min`, so a step
-÷ speed in minutes — assuming seconds would make every σ wrong by √60), and a
-header that states no unit leaves the time *unknown* rather than defaulted.
+**A time that varies along the scan** divides out (`base.per_second`) where the
+format defines its counts as raw (`.xrdml`, pdCIF `counts_total`); elsewhere
+`report_varying_time`. A `.ras` speed's **unit** must be read (`deg/min`), and a
+header that states none leaves the time *unknown* rather than defaulted.
 
 The counting time is not the only scale, so a format that scales twice
 **composes rather than branching**: the Poisson quantity is the raw count `c`,

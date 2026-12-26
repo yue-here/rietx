@@ -218,6 +218,7 @@ A term with no TOPAS statement here is refused by name rather than dropped:
 - a background other than the Chebyshev and P-spline ones;
 - a polarisation K outside 1/2 to 1, which has no `LP_Factor` angle;
 - a capillary offset;
+- an automatic divergence slit, for which TOPAS has the macro `Variable_Divergence_Intensity`;
 - an absorption correction, or surface roughness. The correction is on where you state `mu_r` or `mu_t`, and where rietx works one out from `capillary_radius_mm` or `thickness_mm`. Set `mu_r` to 0 to turn it off for a capillary. For a flat plate in reflection, set `mu_t` and `thickness_mm` to `None`. A flat plate in transmission keeps a sec θ factor that nothing turns off, so writing one always needs `strict=False` ([Terms a TOPAS file omits](#sec-topas-omits));
 - a [peak equation](#sec-peak-equations), on a phase or on the instrument;
 - a λ/n harmonic, and a declared extra component;

@@ -60,6 +60,7 @@ from .base import (
     ScanInfo,
     ascending,
     check_axis,
+    divergence_slit,
     head,
     pattern_data,
     report_missing_points,
@@ -72,6 +73,9 @@ from .base import (
 _MAGIC = "_FILEVERSION"
 
 _KEY_LINE = re.compile(r"^_(\w+)\s*=\s*(.*)$")
+#: ``_+KEY='…'``, a long value carried on (Bruker's XCH converter writes a long
+#: ``_SAMPLE`` this way).
+_MORE_LINE = re.compile(r"^_\+(\w+)\s*=\s*(.*)$")
 
 #: A block marker: an optional ``2THETA`` prefix and a unit suffix, nothing else.
 #: Written as one pattern rather than a set of four names because the two halves
@@ -98,6 +102,10 @@ _OTHER_DRIVES: dict[str, str] = {
     "y": "a specimen translation in y, used to position the sample",
     "z": "a specimen height scan, used to set the sample surface",
 }
+
+
+#: The two keys a range's divergence slit goes by.
+_SLIT_KEYS = {"DIVERGENCE": "VARDIVERGENCE", "VARDIVERGENCE": "DIVERGENCE"}
 
 
 def _ranges(path: Path) -> list[tuple[str, dict[str, str], np.ndarray]]:
@@ -145,7 +153,14 @@ def _ranges(path: Path) -> list[tuple[str, dict[str, str], np.ndarray]]:
             marker, opened, rows = found.group(0), dict(header), []
             continue
         if (key := _KEY_LINE.match(line)) is not None:
-            header[key.group(1).upper()] = key.group(2).strip().strip("'\"")
+            name = key.group(1).upper()
+            header[name] = key.group(2).strip().strip("'\"")
+            if (other := _SLIT_KEYS.get(name)) is not None:
+                header.pop(other, None)          # a range states one or the other
+            continue
+        if (more := _MORE_LINE.match(line)) is not None:
+            key = more.group(1).upper()
+            header[key] = header.get(key, "") + more.group(2).strip().strip("'\"")
             continue
         if line.startswith("_"):
             raise ValueError(
@@ -244,6 +259,22 @@ def _axis(header: dict[str, str], *, path: Path,
                       diagnostics=diagnostics)
 
 
+#: ``_VARDIVERGENCE='V6'``: a slit kept open on 6 mm of the specimen.  A file
+#: whose converter knew no slit writes ``Unkn`` there.
+_VARIABLE_SLIT = re.compile(r"[Vv]\s*(\d+(?:\.\d*)?)")
+
+
+def _divergence_slit(header: dict[str, str], *, path: Path,
+                     diagnostics: list[Diagnostic] | None) -> dict[str, object]:
+    """``_VARDIVERGENCE`` or ``_DIVERGENCE``, whichever the range states."""
+    hit = _VARIABLE_SLIT.fullmatch(header.get("VARDIVERGENCE", "").strip())
+    if hit is not None:
+        return divergence_slit("automatic", path=path, field="_VARDIVERGENCE",
+                               length_mm=float(hit.group(1)), diagnostics=diagnostics)
+    fixed = (_float(header, "DIVERGENCE") or 0) > 0
+    return divergence_slit("fixed" if fixed else None, path=path, field="")
+
+
 def read_uxd(path: str | Path, *, scan: int | None = None,
              diagnostics: list[Diagnostic] | None = None) -> PatternData:
     p = Path(path)
@@ -273,7 +304,8 @@ def read_uxd(path: str | Path, *, scan: int | None = None,
         wavelength_alpha2=_float(header, "WL2"),
         intensity_unit=_MARKER.match(marker).group("unit").lower(),
         count_time_s=count_time,
-        goniometer_radius_mm=_float(header, "GONIOMETER_RADIUS"))
+        goniometer_radius_mm=_float(header, "GONIOMETER_RADIUS"),
+        **_divergence_slit(header, path=p, diagnostics=diagnostics))
 
 
 def list_uxd_scans(path: str | Path) -> list[ScanInfo]:

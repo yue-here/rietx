@@ -6348,7 +6348,7 @@ def _instrument_terms(instrument: Instrument | None, *,
     (``write_zero_shift``); ``.prm``'s writer is the precedent for refusing it.
     Returns the LINE-3, LINE-8 and LINE-14 values to write.
     """
-    from .export_loss import absorption_in_use, setting_changed
+    from .export_loss import absorption_in_use, automatic_slit_in_use, setting_changed
 
     terms = dict(sycos=0.0, sysin=0.0, ilo=0, cthm=1.0, rpolarz=0.0, zero=0.0)
     if instrument is None:
@@ -6412,6 +6412,8 @@ def _instrument_terms(instrument: Instrument | None, *,
              f"compute", "instrument.geometry",
              "Absorption correction. The file states muR = 0, "
              "with no absorption correction.", "Absorption correction")
+    if (slit := automatic_slit_in_use(geometry)) is not None:
+        lost(slit[1], slit[0], slit[2], "Automatic divergence slit")
     source = instrument.source
     if source.kind == "xray_cw" and source.polarization.value != 0.5:
         k = float(source.polarization.value)

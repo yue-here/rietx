@@ -3195,7 +3195,8 @@ def test_both_schema_versions_are_claimed_because_nothing_matches_the_namespace(
 
 def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
                 counts=(10, 20, 30, 40), element="counts", unit="counts",
-                attenuation=None, count_time="1.0", root="xrdMeasurements",
+                attenuation=None, count_time="1.0", count_times=None,
+                incident="", root="xrdMeasurements",
                 namespace="http://www.xrdml.com/XRDMeasurement/2.1") -> Path:
     """A minimal but schema-shaped ``.xrdml`` — for the cases no fixture holds."""
     attn = ("" if attenuation is None else
@@ -3203,6 +3204,9 @@ def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
             "</beamAttenuationFactors>")
     time = "" if count_time is None else (
         f'<commonCountingTime unit="seconds">{count_time}</commonCountingTime>')
+    if count_times is not None:
+        time = (f'<countingTimes unit="seconds">{" ".join(map(str, count_times))}'
+                "</countingTimes>")
     path.write_text(
         f'<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<{root} xmlns="{namespace}">'
@@ -3212,7 +3216,7 @@ def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
         f'<kAlpha2 unit="Angstrom">1.5444260</kAlpha2></usedWavelength>'
         f'<incidentBeamPath><radius unit="mm">240.00</radius>'
         f'<xRayTube><anodeMaterial>Cu</anodeMaterial></xRayTube>'
-        f'</incidentBeamPath>'
+        f'{incident}</incidentBeamPath>'
         f'<scan scanAxis="{scan_axis}" status="Completed"><dataPoints>'
         f'<positions axis="2Theta" unit="deg">'
         f'<startPosition>{start}</startPosition>'
@@ -3588,7 +3592,7 @@ def write_brml(path: Path, scans, *, manifest=None, unit="Counts") -> Path:
             '<TubeMaterial>Cu</TubeMaterial><WaveLength Unit="Å" Value="1.5406" />'
             f'<DataRoutes><DataRoute RouteFlag="{scan.get("flag", "Measured")}">'
             f'<ScanInformation ScanName="{scan.get("scan_name", "TwoThetaOmegaScan")}" />'
-            f'{rows}<DataViews>'
+            f'{rows}{scan.get("optics", "")}<DataViews>'
             '<RawDataView xsi:type="FixedRawDataView" Start="0" Length="1" '
             'LogicName="MeasuredTime" Unit="s" />'
             '<RawDataView xsi:type="FixedRawDataView" Start="1" Length="1" '
@@ -4056,7 +4060,7 @@ def test_a_flagged_drive_counts_as_the_scanned_one_only_at_the_start_angle_itsel
     from tests.writers_xrd import write_raw4
 
     p = write_raw4(tmp_path / "near.raw", [dict(
-        start=10.0, step=0.01, intensity=[500.0] * 50,
+        start=10.0, step=0.01, intensity=[500.0] * 50, step_time_ms=1000.0,
         drives=(("2Theta", 10.0, 0), ("Theta", 10.00005, 2)))])
 
     diagnostics = []
@@ -4073,7 +4077,7 @@ def test_the_scan_type_answers_when_no_drive_record_is_flagged(tmp_path):
     from tests.writers_xrd import write_raw4
 
     p = write_raw4(tmp_path / "unflagged.raw", [dict(
-        start=10.0, step=0.01, intensity=[500.0] * 50,
+        start=10.0, step=0.01, intensity=[500.0] * 50, step_time_ms=1000.0,
         drives=(("2Theta", 10.0, 0), ("Theta", 5.0, 0)))])
 
     diagnostics = []
@@ -4092,6 +4096,7 @@ def test_the_scan_type_answers_when_no_drive_record_is_flagged(tmp_path):
     # only an *unfamiliar* one is assumed, which is this reader's ignorance
     unknown = write_raw4(tmp_path / "unflagged_odd.raw", [dict(
         start=10.0, step=0.01, intensity=[500.0] * 50, scan_type="Bespoke Sweep",
+        step_time_ms=1000.0,
         drives=(("2Theta", 10.0, 0),))])
     diagnostics = []
     rx.read_pattern(unknown, diagnostics=diagnostics)
@@ -4105,7 +4110,7 @@ def test_the_flagged_record_must_also_sit_at_the_ranges_start_angle(tmp_path):
     from tests.writers_xrd import write_raw4
 
     p = write_raw4(tmp_path / "parked.raw", [dict(
-        start=10.0, step=0.01, intensity=[500.0] * 50,
+        start=10.0, step=0.01, intensity=[500.0] * 50, step_time_ms=1000.0,
         drives=(("2Theta", 10.0, 0), ("Phi", 271.0, 2)))])
 
     diagnostics = []

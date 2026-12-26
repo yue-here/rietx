@@ -17015,6 +17015,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
       reader's note on the pattern, and every bank that compiles has passed
       :func:`~rietx.schemas.pattern.require_intensity_basis`, so a fit that
       ran would otherwise report itself refused.
+    - ``PATTERN_AUTOMATIC_DIVERGENCE_SLIT``: the model carries the slit
+      (``Geometry.divergence_slit = "automatic"``).
 
     Handing such a note on would repeat advice already taken, for the reason
     :data:`_FIT_OWNED_READER_CODES` gives about dead channels.
@@ -17040,6 +17042,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
         return slope is not None and slope <= 0.0
     if note.code == "PATTERN_INTENSITY_BASIS_UNKNOWN":
         return getattr(model, "intensity_basis", None) is not None
+    if note.code == "PATTERN_AUTOMATIC_DIVERGENCE_SLIT":
+        return model.automatic_slit
     return False
 
 

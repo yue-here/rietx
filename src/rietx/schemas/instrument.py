@@ -1324,6 +1324,12 @@ class Geometry(_InheritsDeclaredDefaults):
     #: thick (reflection) — the pre-WP-0508 assumption.  Never a ``Parameter``;
     #: see the class docstring.
     mu_t: float | None = None
+    #: ``"automatic"`` where the divergence slit opened with angle to keep the
+    #: irradiated length constant, so every Bragg intensity is a fixed slit's
+    #: times sin θ (:mod:`rietx.model.divergence_slit`).  ``"fixed"`` multiplies
+    #: nothing.  A fact about the measurement, stated and never refined.  Leave
+    #: it ``"fixed"`` for data a program has since converted to a fixed slit.
+    divergence_slit: Literal["fixed", "automatic"] = "fixed"
     #: flat-specimen thickness, mm (estimator input only).  For a reflection
     #: mount this is the depth of the powder layer, not the holder.
     thickness_mm: float | None = None
@@ -1361,6 +1367,11 @@ class Geometry(_InheritsDeclaredDefaults):
             raise ValueError(
                 f"surface_roughness is a flat-specimen (bragg_brentano) "
                 f"correction; this geometry is {self.kind!r}")
+        if self.divergence_slit != "fixed" and self.kind != "bragg_brentano":
+            raise ValueError(
+                f"divergence_slit = {self.divergence_slit!r} is the irradiated "
+                f"length of a flat specimen in reflection (bragg_brentano); this "
+                f"geometry is {self.kind!r}")
         return self
 
     @model_validator(mode="after")

@@ -1,0 +1,2 @@
+- **A reader says when a scan was measured with an automatic divergence slit** (WP-2424).
+  Such a slit opens with angle, so the intensities are a fixed slit's times sin θ, and a Rietveld fit gave a low or negative Biso without a word. `PATTERN_AUTOMATIC_DIVERGENCE_SLIT` now reports the slit an `.xrdml`, `.brml`, `.uxd`, `.udf` or pdCIF file states. `PatternData.metadata` holds `divergence_slit` and `irradiated_length_mm`. No intensity is changed.

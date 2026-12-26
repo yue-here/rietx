@@ -4803,6 +4803,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`phases.*.parent_cell.strain.*` in a stage's `turn_on`."
         ),
     ),
+    "PATTERN_AUTOMATIC_DIVERGENCE_SLIT": HelpEntry(
+        title="The scan used an automatic divergence slit",
+        description=(
+            "An automatic (variable) divergence slit opens with angle, so the beam "
+            "covers the same length of specimen at every angle. The intensities are "
+            "then those of a fixed slit times sin θ, weak at low angle. A structure "
+            "model assumes a fixed slit. Fitted uncorrected, the scan gives Biso too "
+            "low, often negative, and wrong phase fractions. Le Bail and Pawley fits "
+            "are not affected in their cell. The reader changed no value, because a "
+            "file converted to a fixed slit can still name the slit it was measured "
+            "with. `Geometry.divergence_slit` tells a fit of the slit."
+        ),
+    ),
     "PATTERN_COLUMNS_IGNORED": HelpEntry(
         title="Columns past the third were not read",
         description=(
@@ -4814,6 +4827,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "pattern, every point is weighted wrongly and no esd from the fit can be "
             "quoted. Check the third column, and re-export two columns (x, y) or three "
             "(x, y, σ) if it is not the esd."
+        ),
+    ),
+    "PATTERN_COUNT_TIME_APPLIED": HelpEntry(
+        title="Counts were divided by each point's own counting time",
+        description=(
+            "The scan counted for longer at some angles than at others, as a pre-set "
+            "counts scan does. The file stores raw counts beside the time each took, "
+            "so the counts of two regions are on different scales. The reader "
+            "divided every point and its esd by that point's time. The pattern is now "
+            "in counts per second, and the longer counted points keep their smaller "
+            "relative esds."
         ),
     ),
     "PATTERN_DEAD_CHANNELS": HelpEntry(
@@ -4885,10 +4909,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The intensity scale could not be established",
         description=(
             "The file does not settle how its intensities relate to raw counts. They may "
-            "be a rate already divided by a counting time, or, on a flight-time pattern, "
+            "be a rate already divided by a counting time, or counts each taken for a "
+            "different time, or, on a flight-time pattern, "
             "a density divided by a charge or a monitor besides the channel width, or "
-            "left with negative values by a subtraction. The file gives no usable esds, "
-            "so the weights fall back to Poisson statistics. Those suit counts and are "
+            "left with negative values by a subtraction. Without usable esds in the file "
+            "the weights fall back to Poisson statistics. Those suit counts and are "
             "wrong by the square root of whatever divided them: a counting time is one "
             "factor for the whole pattern, a channel width can vary along it. The reader "
             "cannot tell which case this is, so re-export in counts or supply the esds "
