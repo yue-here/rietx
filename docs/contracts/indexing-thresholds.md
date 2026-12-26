@@ -293,3 +293,8 @@ peak to a line within min(0.08°, max(0.08°·λ/1.5405 Å, FWHM/2)), FWHM the n
 line's fitted width.  It was 0.08° at every wavelength.  Cu Kα and longer are
 unchanged.  At a shorter wavelength the count and its positions can only grow, and
 no caveat, grade or rank reads them.
+
+Also 1.15 (WP-1923, 2026-12-26): a triclinic candidate's ``cell``, ``cell_esd`` and
+``af`` are those of the Niggli-reduced cell, and ``change_of_basis`` records the
+step from ``engine_cell``.  They were the engine's own axes.  No threshold, volume,
+grade or rank reads the setting.

@@ -16526,10 +16526,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: agreement needs two engines, and the default set is the one "
                   "that has them")),
     Row("INDEX_SUPERCELL_REFUTED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
-        evidence=("arithmetic: the smaller cell predicts every line the larger one was seen "
-                  "to have; asks for a look at the named positions where chemistry expects a "
-                  "superstructure, and picks neither. Until WP-2007 it opened by reading the "
-                  "smaller cell as the lattice")),
+        evidence=("arithmetic: the count leaves out the lines an extinction could remove, so "
+                  "it compares n_indexed; asks for a look at the named positions where "
+                  "chemistry expects a superstructure, and picks neither. It said the smaller "
+                  "cell explains the same lines, which the check never asks")),
     Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: splits the missing systems by whether the list can determine a "
                   "cell there, and names a search or more lines for each kind (WP-2149)")),

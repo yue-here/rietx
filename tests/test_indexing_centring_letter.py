@@ -157,7 +157,7 @@ def test_letters_that_name_the_same_lattices_are_searched_once():
     assert spec.centrings_for("orthorhombic") == ("A", "P", "C", "B")
     assert spec.search_centrings("orthorhombic") == ("C", "P")
     assert spec.search_centrings("monoclinic") == ("C",)
-    # a triclinic cell is reported as found, so its letters stay its own
+    # only a primitive triclinic cell is re-set, so its letters stay its own
     from rietx.indexing.reduce import conventional_centring
     assert conventional_centring("triclinic", "A") == "A"
     default = SearchSpec()
