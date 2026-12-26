@@ -1,9 +1,8 @@
 # WP-2012 — The two axial-divergence ratios are interchangeable, and a fit reports one branch
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — both lab presets tie S/L = H/L where no slit height is declared, and hold a declared one (#1910); the stage option is `tie_axial_ratios`, named by the maintainer. A recipe's tie is WP-2117 (issue #1426)
+Milestone: unscheduled · Status: ✅ 2026-12-26 — both lab presets tie S/L = H/L where no slit height is declared, and hold a declared one (#1910, PR #2571); a recipe's tie is WP-2117
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-12-23 — built and named; until the merge both presets bias S/L about √2 high where no slit height is declared
 
 ## Goal
 
@@ -48,76 +47,6 @@ refines S_L and D_L separately. TOPAS's full axial model takes the slit and Soll
 not these ratios. Finger, Cox and Jephcoat (1994, *J. Appl. Cryst.* **27**, 892) define both.
 Read the paper for whether the symmetry is the model's or this implementation's before
 choosing a fix.
-
-### Inherited
-
-- **2026-12-15, from the issue triage (issue #2229).** A pair freed from *equal declared*
-  values cannot leave the S/L = H/L line, since the swap symmetry makes the two columns
-  identical there. The stage ends `converged` on the line with `FLAT_DIRECTION` ("the data
-  does not separate them") and `HIGH_CORRELATION` at ρ = ±1, even where the data's pair is
-  off the line. WP-1955's lift (#1372) avoids the trap only for rows on their floor, so an
-  even split of a GSAS-II `SH/L` (this WP's recipe task) or a hand-written start still meets
-  it. *Checked against the tree at `619a3033d`.* `GuardFinding.flat_direction`
-  (`strategy/staged.py`) still carries that text, and the lift writes only floored rows.
-  *Reproduced* (darwin/arm64, worktree venv `[dev]`, seed 0 of
-  `test_lab_instrument._noisy_rutile_pair`, truth (0.05, 0.01), one stage freeing the pair,
-  `max_iter=60`): started at (0.03, 0.03) it ends at 0.03322 = 0.03322, Rwp 0.1125, with
-  both codes and `seeded == {}`; started at (0.035, 0.025) it ends at (0.04997, 0.00995),
-  Rwp 0.0438, with neither. The issue's other evidence, not re-run here: on true equal
-  ratios the end state is the same, so only the sign of χ²(±d) − χ²(0) at fixed S/L + H/L
-  tells a saddle from the data's answer (d = 1e-2 separated the arms on all four seeds);
-  and near the line the linearised esds understate d, whose column vanishes at d = 0 as at
-  WP-1955's zero aperture. On SRM 1976a and fluorapatite both ratios freed from unequal
-  starts ended on the line (#1910), so a diagnostic must stay quiet there. The issue offers
-  three designs (report only, kind 3; step off and record, kind 1; split equal declared
-  starts) and leaves d and the wording open. The tie this WP builds for the presets, and
-  WP-2117's for a recipe, remove d on the routes they cover; a model freeing both ratios
-  keeps the trap, so the `FLAT_DIRECTION` text for this pair is this WP's to fix either
-  way.
-
-- **2026-12-09, from WP-2358.** Two facts for the tie's build. (1) `lab_calibrate`'s
-  docstring (`strategy/staged.py`, "close to GSAS-II's single SH/L") misstates GSAS-II:
-  `pypowder.for:146` passes SH/L/2 as both S/L and H/L, so GSAS-II's one parameter is the
-  tie. (2) WP-2358's `instrument_calibrate` takes the tie where no slit height is declared
-  (an analyser beamline declares none) and waits on this WP's plan channel. Measured on
-  11-BM, the tie against H/L at 0 moves a refined λ by +11.7 ppm on SRM 640c and +2.9 ppm
-  on SRM 660a (WP-2358's 2026-12-09 entry).
-
-- **2026-11-30, from the issue triage (issue #1910).** Both lab presets hold H/L at its
-  stored value, and a pattern that declares no slit height leaves it at the constructor's 0.
-  The 2026-11-01 ruling's own text left that case open: "Its fit-quality cost on a real
-  instrument is not measured." #1910 measures it and asks for S/L = H/L tied when no height
-  is declared, with the hold kept for a declared one. *Checked against the tree at
-  `541f9d87e`.* The premise holds: `staged.py`'s two `lines_axial` stages free `axial_sl`
-  alone, `Geometry.axial_hl` defaults to 0, and `report/layer2.py`'s
-  `refine_axial_asymmetry` names S/L alone. At h = 0 the FCJ weight is the uniform limit over
-  [0, s] (`fcj.py` docstring, WP-1953), while the tie gives the triangle s = h over [0, 2s].
-  Matching their second moments, s²/3 = 2t²/3, puts the held S/L at √2 times the tied t.
-  *Reproduced* (darwin/arm64, worktree venv `[dev]`, compiled tier): SRM 660c `_meas` under
-  `lab_bragg_brentano`, `examples/srm660c_lab.py`'s model, Chebyshev from `auto_background`,
-  S/L started at 0.02:
-
-  | arm | χ²_red | S/L | zero (°) | displacement (mm) | a (Å) | x (°) |
-  |---|---|---|---|---|---|---|
-  | H/L held at 0 | 4.534 | 0.04419(62) | −0.0277(70) | −0.135(13) | 4.15663(7) | 0.0304(24) |
-  | S/L = H/L tied | 3.723 | 0.03166(38) | −0.0193(57) | −0.115(11) | 4.15669(6) | 0.0242(19) |
-
-  The held S/L is 1.40 times the tied one. The zero moves 1.2 esd, the displacement 1.4,
-  the cell 14 ppm (0.9 esd) and x 2.6 esd between the arms. Only the hold adds
-  `LOW_ANGLE_UNMODELLED`. The issue's other two kits (SRM 1976a, fluorapatite) were not
-  re-run here. Practice, read from GSAS-II 5.8.4's source: `GSASIIpwd.py:749` computes the
-  FCJ function "for S/L = H/L" from one `SH/L` = S/L + H/L. The change amends the 2026-11-01
-  ruling's undeclared case and changes both presets' default, so the call is the
-  maintainer's; it went to them in the triage batch. The tie needs a channel a plan can
-  carry. `RefinementPlan` has no tie field today, and WP-2117 (#1426) needs the same channel
-  for a recipe; its Non-goals exclude the presets, so the preset half lives here.
-
-  **Decided 2026-11-30 (maintainer):** both lab presets tie S/L = H/L when no slit height
-  is declared, and hold H/L only when one is. "Not declared" is H/L at 0: a receiving slit
-  of zero height passes no signal, so 0 is only ever the default. This amends the
-  2026-11-01 ruling's undeclared case and leaves its declared arm as it was. The reporter's
-  offered pre-registered run (tie, hold at 0 and both free on the three public kits, with
-  synthetic controls where S/L and H/L are known and unequal) is the verification.
 
 ## Tasks
 
@@ -232,6 +161,11 @@ choosing a fix.
 ```
 
 ## Handover log
+
+- **2026-12-26** — closed, by a ghostshift runner on `closing-1226`. PR #2571 merged 2026-12-24 (`999c7f35e1`), and
+  every task is ticked. Of the inherited notes, `lab_calibrate`'s docstring and the `FLAT_DIRECTION` text for this
+  pair were corrected in #2571, and WP-2358 has the tie it waited for. Issue #2229 stays open for its other designs:
+  a pair freed from equal values stops on the S/L = H/L line, and the text now says to refit from unequal ones.
 
 - **2026-12-23 (ghostshift runner, the #1910 ruling built, PR #2571)** — A lab calibration whose
   receiving-slit height nobody declared now refines axial divergence as one number, as GSAS-II

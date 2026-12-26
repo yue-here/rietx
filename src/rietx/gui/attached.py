@@ -501,7 +501,8 @@ class AttachedGui:
     url: str
     #: The project's folder.  Read it through :meth:`copy_project`; the window writes it.
     path: Path
-    #: The step the person's working state stands at.
+    #: The step the person's working state stands at, or the one a watching
+    #: window shows: what :meth:`result` answers for.
     head: str
     #: The history, one dict per step as ``GET /api/history`` serves it.
     nodes: list[dict]
@@ -528,6 +529,8 @@ class AttachedGui:
     view: "View | None"
     #: What every call carries, kept out of the repr.
     _key: str | None = field(default=None, repr=False)
+    #: The project's own head, where a watching window shows another step.
+    _newest: str | None = field(default=None, repr=False)
 
     def _call(self, method: str, path: str, body: dict | None = None, *,
               timeout: float = _TIMEOUT) -> dict:
@@ -540,10 +543,15 @@ class AttachedGui:
 
         doc = ask("/api/project")
         tree = ask("/api/history")
+        # a watching window's history has the other program's head, and its
+        # project the step it draws (WP-2402)
+        watch = doc.get("watch") or {}
+        shown = tree["head"] if watch.get("following", True) else doc["head"]
         # one look: what waits to be read, and what is on the person's screen
         look = ask("/api/agent/wait_for_reply?look=1")
         return cls(url=url, path=Path(ask("/api/version")["project"]),
-                   head=tree["head"], nodes=tree["nodes"],
+                   head=shown, nodes=tree["nodes"],
+                   _newest=None if shown == tree["head"] else tree["head"],
                    running=ask("/api/run/state")["state"],
                    proposal_mode=ask("/api/agent")["mode"],
                    project_settings={k: doc["doc"][k] for k in SETTINGS},
@@ -579,6 +587,9 @@ class AttachedGui:
                  "Call attach() again for the state now.",
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
+        if self._newest is not None:
+            lines.append(f"  the window watches another program's project; "
+                         f"the newest step is {self._newest}")
         lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.project_settings.items()))
         if self.view is not None:
             lines.append(f"  on the person's screen: {self.view}")
@@ -609,7 +620,7 @@ class AttachedGui:
 
     def _on_head_line(self, node_id: str) -> bool:
         parents = {n["id"]: n["parents"] for n in self.nodes}
-        line, todo = set(), [self.head]
+        line, todo = set(), [self._newest or self.head]
         while todo:
             at = todo.pop()
             if at not in line:
@@ -676,7 +687,10 @@ class AttachedGui:
         log = dest / HISTORY_FILE
         raw = log.read_bytes()
         log.write_bytes(raw[:raw.rfind(b"\n") + 1])
-        return Project.open(dest)
+        project = Project.open(dest)
+        if self._newest is not None:
+            project.refinement.checkout(self.head)
+        return project
 
     def propose(self, project: "Project | str | Path", why: str, *, title: str,
                 project_settings: Sequence[str] = (), node: str = "head") -> Proposal:

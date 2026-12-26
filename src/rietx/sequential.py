@@ -207,13 +207,13 @@ from .crystallography.twins import (
     _fixed_by_symmetry,
     atom_moves,
     carry_restraints,
+    constraints_followed_message,
     merge_site_twins,
     numbering_moves,
     renumber_path,
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
-    restraints_renamed_message,
 )
 from .crystallography.wyckoff import adp_basis, coordinate_basis, stabilizer_rotations
 from .history.events import EventStream, _attach_progress, as_event_stream
@@ -2687,7 +2687,7 @@ class SequentialRefinement:
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             try:
-                structure, dropped, renamed = carry_restraints(self.structure, structure)
+                structure, dropped, followed = carry_restraints(self.structure, structure)
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:
@@ -2698,8 +2698,8 @@ class SequentialRefinement:
             if dropped:
                 warnings.warn("after prepare: " + restraints_dropped_message(dropped),
                               UserWarning, stacklevel=2)
-            if renamed:
-                warnings.warn("after prepare: " + restraints_renamed_message(renamed),
+            if followed:
+                warnings.warn("after prepare: " + constraints_followed_message(followed),
                               UserWarning, stacklevel=2)
         with _refined_state():
             ref = Refinement(structure, instrument, backend=self._backend,

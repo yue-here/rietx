@@ -167,6 +167,7 @@ A `Harmonic` declared on a neutron source is derived from the fundamental and fo
 
 f′ and f″ are constants of the element and the wavelength, looked up once when a stage compiles, and never refined.
 An override key is a bare element symbol, because f′ and f″ are core-level effects.
+An override for an element that no atom of the model is changes nothing, and the fit warns, naming it.
 Near an absorption edge the table is wrong in principle, since f″ there depends on the compound.
 A wavelength inside an absorption-edge interval of the table raises, and an override lifts that refusal for its element.
 Each emission line takes f′ and f″ at its own wavelength.

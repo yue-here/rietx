@@ -60,10 +60,10 @@ be a guess of the third kind (DESIGN-RULES Rule 1) if two agents could set the s
   Practice: in Claude Code's VS Code extension a queued message keeps the selection it had when
   sent ([guide](https://code.claude.com/docs/en/vs-code-guide.md), read 2026-12-23). A selection
   on a note would obey the × and the Settings box, as the note's range does.
-- **From WP-2401 (2026-12-23), read in the code and not run.** In a `rietx gui --watch` window
-  showing an older step, `WatchSession.history` answers the agent's newest step as the head while
-  `result()` answers for the step shown. So `print(attach())` can name another step than the one
-  on screen.
+- *(done 2026-12-26)* `print(attach())` on a `rietx gui --watch` window showing an older step
+  named the other program's newest step beside the shown step's fit. Reproduced, then fixed:
+  `head` is the step shown, the printout names the newest one on its own line, and
+  `copy_project()` starts at the step shown.
 
 ## Non-goals
 
@@ -95,3 +95,8 @@ npm --prefix gui test
   WP-2390. WP-2398 marks the person's steps. That WP is claimed by another shift, so nothing was
   written into it, and the remainder is filed here. The stored record is the maintainer's call
   and was not settled. Next: the survey, then the brief.
+- **2026-12-26** (`closing-1226`, a ghostshift runner). The second inherited item only. The WP's
+  own tasks are untouched and wait on the maintainer's stored-record call.
+  `tests/test_gui_watching.py::test_a_script_is_told_the_step_a_watching_window_shows` failed on
+  `n0005` for `n0001` before the fix. The window's own `GET /api/history` still answers the other
+  program's head, which the page needs.

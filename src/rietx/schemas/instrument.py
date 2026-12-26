@@ -896,17 +896,25 @@ class Dispersion(Base):
     table: Literal["cromer_liberman"] = "cromer_liberman"
     overrides: dict[str, tuple[float, float]] = Field(default_factory=dict)
 
-    @model_validator(mode="after")
-    def _known_elements(self) -> "Dispersion":
+    @field_validator("overrides")
+    @classmethod
+    def _known_elements(cls, pairs: dict) -> dict:
+        """The pairs keyed as an atom's element is looked up: ``"zn"`` is Zn."""
         from ..crystallography.dispersion import normalize_element
 
-        for key in self.overrides:
-            if normalize_element(key) != key.strip().capitalize():
+        out: dict[str, tuple[float, float]] = {}
+        for key, pair in pairs.items():
+            sym = normalize_element(key)
+            if sym != key.strip().capitalize():
                 raise ValueError(
                     f"dispersion override key {key!r} must be a bare element "
                     "symbol: f' and f'' are core-level effects and are "
                     "tabulated per element, not per ion")
-        return self
+            if sym in out:
+                raise ValueError(f"dispersion overrides give {sym} twice; "
+                                 "one pair serves every line")
+            out[sym] = pair
+        return out
 
 
 class Source(_InheritsDeclaredDefaults):

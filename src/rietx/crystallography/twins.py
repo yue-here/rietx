@@ -530,8 +530,9 @@ class CarriedRestraints(NamedTuple):
     structure: Structure
     #: each restraint dropped because ``structure`` lacks an atom it named
     dropped: list[str]
-    #: each restraint that followed an atom the edit renamed
-    renamed: list[str]
+    #: each restraint that followed an atom the edit renamed or a phase it
+    #: renumbered, with what it is on now
+    followed: list[str]
 
 
 def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
@@ -542,7 +543,7 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     renumbers one.  Two edits still touch a restraint ``old`` held and ``new``
     holds unchanged.  An atom **renamed** where it stands
     (:func:`matched_labels`) takes its restraints with it, and each is named in
-    ``renamed``.  A restraint on an atom ``new`` **lacks** is dropped, and named
+    ``followed``.  A restraint on an atom ``new`` **lacks** is dropped, and named
     in ``dropped``.  Where the edit also brought an atom ``old`` lacks, the
     labels cannot say whether the missing one was removed or renamed, so it
     raises ``ValueError``.  Any other restraint is the caller's own and is left
@@ -550,7 +551,8 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
 
     A :class:`~rietx.schemas.structure.ValueRestraint` holds a dot-path, which
     numbers its phase, so it is read onto ``new`` as a tie is (#1264), and
-    follows a renamed atom.  Which structure its path names is decided by its
+    follows a renamed atom; one whose path changed is named in ``followed``
+    too, and so is a structure-level row.  Which structure its path names is decided by its
     place in the list.  One **equal to the restraint the old partner phase held
     at the same place** was carried over, so its path is ``old``'s and is
     read onto ``new``.  One appended after the old list's length was written
@@ -587,8 +589,11 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
         for k, r in enumerate(after.restraints):
             if isinstance(r, ValueRestraint):
                 prior = before.restraints[k] if k < len(before.restraints) else None
+                was = r.path
                 r = _carried_value(r, k, prior, old, after.name, atoms, atom_exists,
                                    dropped)
+                if r is not None and r.path != was:
+                    followed.append(f"the value restraint on {was} is now on {r.path}")
                 if r is not None:
                     restraints.append(r)
                 continue
@@ -634,7 +639,8 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
             # whole structure once (``Structure._check_atom_references``)
             phases[pn] = after.model_copy(update=update)
             changed = True
-    linear, moved_linear = _carry_structure_restraints(old, new, atoms, atom_exists, dropped)
+    linear, moved_linear = _carry_structure_restraints(old, new, atoms, atom_exists,
+                                                       dropped, followed)
     if changed or moved_linear:
         new = new.model_copy(update={"phases": phases, "restraints": linear})
     return CarriedRestraints(new, dropped, followed)
@@ -695,7 +701,8 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exi
 
 
 def _carry_structure_restraints(old: Structure, new: Structure, atoms, atom_exists,
-                             dropped: list[str]) -> tuple[list, bool]:
+                             dropped: list[str],
+                             followed: list[str]) -> tuple[list, bool]:
     """``new.restraints`` with each row carried from ``old`` read into the new numbering.
 
     The structure-level rows (``LinearRestraint``, WP-1942;
@@ -708,7 +715,8 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, atom_exis
     in the edit that renumbered what it names, and could mean either, so it
     raises ``ValueError``.  A carried row naming a phase or atom ``new``
     lacks, including a trailing phase :func:`atom_moves` gives no key, is
-    dropped and named in ``dropped``.  Returns (the rows, whether any changed).
+    dropped and named in ``dropped``, and one whose paths changed is named in
+    ``followed``.  Returns (the rows, whether any changed).
     """
     n_new = len(new.phases)
 
@@ -737,6 +745,11 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, atom_exis
             else:
                 out.append(carried)
                 moved = moved or carried is not r
+                was, now = (list(dict.fromkeys(x._pulled_paths())) for x in (r, carried))
+                if now != was:
+                    followed.append(f"the {r._kind} restraint {k}"
+                                    + (f" ({r.label})" if r.label else "")
+                                    + f" on {', '.join(was)} is now on {', '.join(now)}")
         elif prior is None or carried == r:
             out.append(r)
         else:
@@ -757,11 +770,15 @@ def restraints_dropped_message(dropped: Sequence[str]) -> str:
             f"were dropped: {'; '.join(dropped)}.")
 
 
-def restraints_renamed_message(renamed: Sequence[str]) -> str:
-    """The warning for each restraint :func:`carry_restraints` moved to a new label."""
-    return (f"{len(renamed)} restraint(s) followed an atom this change renamed: "
-            f"{'; '.join(renamed)}. If the atom was replaced and not renamed, "
-            f"remove the restraint.")
+def constraints_followed_message(followed: Sequence[str]) -> str:
+    """The warning for each restraint and tie an edit read onto a new path or label.
+
+    One sentence for both, since the caller declared both (WP-2140).  A refine
+    setting is not here: it is the parameter's own and moves with it (WP-2341).
+    """
+    return (f"{len(followed)} constraint(s) followed what they name through this "
+            f"change, which renamed or renumbered it: {'; '.join(followed)}. If an "
+            f"atom was replaced and not renamed, remove its constraint.")
 
 
 def _restraint_images(r) -> list[tuple[str, int]]:

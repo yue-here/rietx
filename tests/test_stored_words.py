@@ -548,3 +548,28 @@ def test_a_page_that_cannot_be_written_says_so(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as stop:
         cli.main(["html", "r.json", "nodir/x.html"])
     assert stop.value.code == 2 and "cannot write nodir/x.html" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["gui", "watch", "compare"])
+def test_a_port_that_cannot_be_served_is_said_in_one_line(command, tmp_path, monkeypatch,
+                                                          capsys):
+    """A traceback and exit 1 until then.  The GUI takes another port when its
+    own is busy, so only the range is asked of it."""
+    from rietx import _http
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RIETX_STATE_DIR", str(tmp_path / "state"))
+    with pytest.raises(SystemExit) as stop:
+        cli.main([command, "--port", "99999"])
+    assert stop.value.code == 2 and "99999 is not a port" in capsys.readouterr().err
+    if command == "gui":
+        return
+
+    def taken(self):
+        raise OSError(98, "Address already in use")
+
+    monkeypatch.setattr(_http.http.server.ThreadingHTTPServer, "server_bind", taken)
+    assert cli.main([command, "--port", "8000"]) == 2
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1
+    assert f"rietx {command}: cannot listen on port 8000: Address already in use" in err

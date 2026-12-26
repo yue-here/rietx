@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — atom paths, stored files, manual and GUI name atoms by label, and the renumbering code that made dead is gone; next are the version steps of saved plans and series, which wait on Yue, and the renumbering record for phases
+Milestone: unscheduled · Status: 🔄 2026-12-26 — atom paths, stored files, manual and GUI name atoms by label, and the renumbering code that made dead is gone; an edit that moves a tie or a restraint to a new path says so; next are the version steps of saved plans and series, which wait on Yue
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -457,9 +457,10 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       changelog, and the change staged in the release record and notes on the day it lands.
       (2026-12-25: history, project 1.8, `.rxt` 2 and GUI recovery 2. Saved plans and saved
       series wait on Yue, § Design.)
-- [ ] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
+- [x] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
       (2026-12-25: a phase keeps its index. An edit that removes phase 0 carries a tie on phase 1
       to `phases.0` without a word. A renamed atom's tie follows it in silence too.)
+      (2026-12-26: one warning from `Refinement.edit`, `twins.constraints_followed_message`.)
 - [x] **Construction checks every atom a restraint names**, and a saved history holding a bad
       reference opens with a warning (Context). (2026-12-02, #1956: all seven kinds, the
       `ValueRestraint` path at `Structure`; `HISTORY_ATOM_REFERENCES_KEPT` on load.)
@@ -491,6 +492,18 @@ npm --prefix gui test
 - `docs/DESIGN.md` § Rules, rules 1 and 4.
 
 ## Handover log
+
+- **2026-12-26** — an edit says which constraints changed path, by a ghostshift runner on `closing-1226`. No PR.
+  *Done:* deleting phase 0 moved a tie, a `ValueRestraint` and a structure-level restraint on phase 1 to
+  `phases.0`, correctly and in silence. `Refinement.edit` now gives one `UserWarning` that lists each with its
+  old and new path. It covers a renamed atom's tie too, and a tie on a list entry whose number changed. A series'
+  `prepare` hook says the same for its restraints. Tests: `tests/test_restraint_renumbering.py`.
+  *Settled by Claude*, checked blind (decision-check picked the same on both). (1) A `UserWarning`, where the
+  2026-11-09 text said a `Diagnostic`. The same verb already warns this way for a dropped tie, a dropped
+  restraint and a restraint on a renamed atom, and the GUI shows those sentences. A new code would need a name
+  from Yue and says nothing more. (2) A fix is not listed. Since WP-2341 it is the parameter's own setting and
+  needs no renumbering, and a model can hold dozens.
+  *Open:* the version steps of saved plans and saved series, which wait on Yue.
 
 - **2026-12-26** — a plan pattern that picks no atom says so, by a ghostshift runner on `hunt5-fixes-1225`. No PR.
   *Done:* `atoms.[0-3].biso` freed four atoms by place and nothing by label, and the fit ended in silence.

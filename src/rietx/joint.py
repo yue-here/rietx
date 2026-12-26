@@ -245,6 +245,7 @@ from .refine import (
     _unmeasured_phases,
     _utcnow,
     _vars_driven_cell_escapes,
+    _warn_unused_overrides,
     _wavelength_calibration_diagnostics,
     _width_census_diagnostics,
     _width_twin_flats,
@@ -2997,6 +2998,7 @@ class JointRefinement:
         if mode == "rietveld":
             for h, (s, t) in enumerate(zip(self.mtable.structures,
                                            self.mtable.tables, strict=True)):
+                _warn_unused_overrides(s, self.mtable.instruments[h], h)
                 if _names_entries(s):
                     _refuse_unreadable_rows(s, t, phase_modes(s, mode), h)
         # an "auto" closing window is settled from the joint table's rows, as

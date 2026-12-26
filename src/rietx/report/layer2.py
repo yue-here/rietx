@@ -1154,7 +1154,7 @@ def _veto_by_rows(actions: list[SuggestedAction], plan, table, *,
         fixed: list[str] = []
         left = False
         for glob in action.parameter_paths:
-            for path in fnmatch.filter(entries, glob):
+            for path in (p for p in entries if fnmatch.fnmatchcase(p, glob)):
                 e = entries[path]
                 if refined(path):
                     done.append(glob)

@@ -77,8 +77,7 @@ so a session loads only what it needs:
    (tests/test_docs_consistency.py).
 6. **A milestone is named and a release is numbered** (WP-1540). An open or
    queued milestone carries a lowercase name (`magnetic`), so one that runs
-   late holds back nothing but itself; v1.0.2 and v1.6 were both held that
-   way. **Milestone opens**: write `milestones/<name>.md` with its Scope and
+   late holds back nothing but itself. **Milestone opens**: write `milestones/<name>.md` with its Scope and
    Acceptance rows *at the open* — the v1.3 record says plainly that rows
    written at ship are the weaker evidence — plus a `###` section and a table
    row here. **Milestone completes**: measure its acceptance in its record and
@@ -87,7 +86,8 @@ so a session loads only what it needs:
    numbered over the last
    release (a minor when anything was added), and closed by `RELEASING.md`'s
    steps 9-11, which finish its record and open the next. **A break or a user-facing addition is staged on the
-   day it lands**, in the release record and the staged notes.
+   day it lands**: in the release record, and as a file in
+   [releases/unreleased/](releases/unreleased/README.md).
    The notes are written from the **tag range**, not from the milestone, and
    v1.4's pass found two changes shipping with no record entry behind them
    (v1.4 record § Appendix).

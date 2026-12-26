@@ -15,6 +15,7 @@ in-place swap or ``del``, which these tests use.
 
 from __future__ import annotations
 
+import re
 import warnings
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from rietx.schemas.structure import (
     AngleRestraint,
     AntiBumpRestraint,
     BondRestraint,
+    LinearRestraint,
     PlanarityRestraint,
     TetherRestraint,
     TorsionRestraint,
@@ -219,7 +221,7 @@ def test_a_restraint_follows_an_atom_renamed_in_place(pbso4, kind):
     ref = _refinement(pbso4, _restraint(kind, KINDS[kind]))
     candidate = ref.structure.model_copy(deep=True)
     candidate.phases[0].atoms[4].label = "O5a"
-    with pytest.warns(UserWarning, match="followed an atom this change renamed.*O5a"):
+    with pytest.warns(UserWarning, match="followed what they name.*O5a"):
         ref.edit(structure=candidate)
     phase = ref.structure.phases[0]
     assert _named(phase, phase.restraints[0]) == [
@@ -447,3 +449,69 @@ def test_the_tie_refusal_names_where_each_tie_comes_from(tmp_path):
     assert "ref.untie" in user and "crystal system" not in user
     symmetry = refusal("cell.b", "  cell.b  4.1606  = 2·phases.0.cell.a")
     assert "crystal system" in symmetry and "ref.untie" not in symmetry
+
+
+def _two_phases(pbso4, *rows) -> rx.Refinement:
+    first, second = pbso4.model_copy(deep=True), pbso4.model_copy(deep=True)
+    first.name, second.name = "first", "second"
+    second.restraints = [ValueRestraint(path="phases.1.cell.a", target=8.48, sigma=0.01)]
+    return rx.Refinement(Structure(phases=[first, second], restraints=list(rows)), INSTRUMENT)
+
+
+def test_removing_a_phase_says_which_ties_and_restraints_changed_path(pbso4):
+    """Every ``phases.1.`` path reads ``phases.0.`` once the phase ahead goes.  The
+    constraints land on the right phase, and one warning says where each went (WP-2140)."""
+    row = LinearRestraint(terms=[("phases.1.atoms.O4.biso", 1.0),
+                                 ("phases.1.atoms.O5.biso", -1.0)], target=0.0, sigma=0.1)
+    ref = _two_phases(pbso4, row)
+    ref.tie("phases.1.atoms.O3.biso", "phases.1.atoms.O4.biso")
+    ref.set_vary("phases.1.cell.b", False)
+    candidate = ref.structure.model_copy(deep=True)
+    del candidate.phases[0]
+    with pytest.warns(UserWarning) as said:
+        ref.edit(structure=candidate)
+    assert len(said) == 1
+    text = str(said[0].message)
+    assert text.startswith("3 constraint(s) followed what they name")
+    assert "the value restraint on phases.1.cell.a is now on phases.0.cell.a" in text
+    assert ("on phases.1.atoms.O4.biso, phases.1.atoms.O5.biso is now on "
+            "phases.0.atoms.O4.biso, phases.0.atoms.O5.biso") in text
+    assert ("the tie phases.1.atoms.O3.biso = 1\N{MIDDLE DOT}phases.1.atoms.O4.biso is now "
+            "phases.0.atoms.O3.biso = 1\N{MIDDLE DOT}phases.0.atoms.O4.biso") in text
+    assert said[0].filename == __file__
+    # a fix is the parameter's own setting: it moved, and is not listed
+    assert ref.structure.phases[0].cell.b.vary is False and "cell.b" not in text
+
+
+def test_two_phases_that_trade_places_each_name_their_own_tie(pbso4):
+    """Each tie takes the path the other had, and the warning keeps the two apart."""
+    ref = _two_phases(pbso4)
+    ref.tie("phases.0.atoms.O3.biso", "phases.0.atoms.O4.biso")
+    ref.tie("phases.1.atoms.O3.biso", "phases.1.atoms.O5.biso")
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases.reverse()
+    with pytest.warns(UserWarning) as said:
+        ref.edit(structure=candidate)
+    text = str(said[0].message)
+    for old, new, on in (("0", "1", "O4"), ("1", "0", "O5")):
+        assert re.search(rf"the tie phases\.{old}\.atoms\.O3\.biso = 1.phases\.{old}\.atoms\.{on}\.biso "
+                         rf"is now phases\.{new}\.atoms\.O3\.biso = 1.phases\.{new}\.atoms\.{on}\.biso",
+                         text)
+
+
+def test_an_edit_that_moves_no_constraint_s_path_says_nothing(pbso4):
+    """The phase behind goes, or an atom no constraint names is renamed."""
+    ref = _two_phases(pbso4)
+    ref.tie("phases.0.atoms.O3.biso", "phases.0.atoms.O4.biso")
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[0].label = "Pb9"
+    _edit_quietly(ref, candidate)
+
+
+def test_a_tie_on_a_renamed_atom_is_named(pbso4):
+    ref = _refinement(pbso4)
+    ref.tie("phases.0.atoms.O3.biso", "phases.0.atoms.O5.biso")
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[4].label = "O5a"
+    with pytest.warns(UserWarning, match=r"is now phases\.0\.atoms\.O3\.biso = 1.*O5a\.biso"):
+        ref.edit(structure=candidate)

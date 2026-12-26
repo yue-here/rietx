@@ -431,3 +431,97 @@ def test_gui_and_direct_runs_produce_identical_spec_notes(tmp_path):
     direct_notes = json.loads(answer.model_dump_json())["provenance"]["notes"]
 
     assert gui_notes == direct_notes
+
+
+# ----------------------------------------------------------------------
+# `rietx index` refuses in one line, before it searches
+# ----------------------------------------------------------------------
+@pytest.fixture
+def no_search(monkeypatch, tmp_path):
+    """A readable pattern, and a search that must not start."""
+    import rietx.indexing
+
+    def started(*a, **k):
+        raise AssertionError("the search started")
+
+    monkeypatch.setattr(rietx.indexing, "index_pattern", started)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "ok.xy").write_text("10 5\n11 6\n12 5\n", encoding="utf-8")
+    (tmp_path / "text.xy").write_text("junk\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("argv,said", [
+    (["nofile.xy", "--wavelength", "1.54"], "cannot read nofile.xy"),
+    (["text.xy", "--wavelength", "1.54"], "no numeric data found"),
+    (["ok.xy", "--wavelength", "0"], "--wavelength 0.0: value 0.0 lies outside"),
+    (["ok.xy", "--wavelength", "nan"], "--wavelength nan: "),
+    (["ok.xy", "--wavelength", "1.54", "--geometry", "bragg_brentano"], "needs --radius"),
+    (["ok.xy", "--wavelength", "1.54", "--geometry", "bragg_brentano",
+      "--radius", "-3"], "--radius -3.0"),
+    (["ok.xy", "--wavelength", "1.54", "--total-budget", "-5"], "--total-budget -5.0"),
+    (["ok.xy", "--wavelength", "1.54", "--budget", "-5"], "--budget -5.0"),
+    (["ok.xy", "--wavelength", "1.54", "--max-d", "-5"], "--max-d -5.0"),
+    (["ok.xy", "--wavelength", "1.54", "--shift-allowance", "-1"],
+     "--shift-allowance -1.0"),
+    (["ok.xy", "--wavelength", "1.54", "--json", "nodir/x.json"],
+     "cannot write nodir/x.json"),
+    (["ok.xy", "--wavelength", "1.54", "--json", "."], "cannot write .: it is a folder"),
+])
+def test_the_cli_refuses_in_one_line_before_it_searches(argv, said, no_search, capsys):
+    from rietx.cli import main
+
+    with pytest.raises(SystemExit) as stop:
+        main(["index", *argv])
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert said in err and "\n" not in err.rsplit("rietx index: error: ", 1)[1].strip()
+
+
+def test_a_json_that_fails_after_the_search_keeps_the_printed_list(no_search, monkeypatch,
+                                                                   capsys):
+    import rietx.indexing
+    from rietx.cli import main
+
+    class Found:
+        candidates = [1]
+
+        def __str__(self):
+            return "the list"
+
+        def model_dump_json(self, indent):
+            raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(rietx.indexing, "index_pattern", lambda **k: Found())
+    with pytest.raises(SystemExit) as stop:
+        main(["index", "ok.xy", "--wavelength", "1.54", "--json", "x.json"])
+    said = capsys.readouterr()
+    assert stop.value.code == 2 and "the list" in said.out
+    assert "cannot write x.json: Permission denied" in said.err
+
+
+@pytest.mark.parametrize("flags,first", [
+    ([], "worst case: 130 s   (the 'quick' preset stops the run at 120 s"),
+    (["--preset", "quick"], "worst case: 130 s   (the 'quick' preset"),
+    (["--preset", "full"], "worst case: 1518 s   (search 630 + probe 360"),
+    (["--total-budget", "0"], "worst case: 1518 s"),
+    (["--total-budget", "60"], "worst case: 70 s   (--total-budget stops the run at 60 s"),
+    # the per-system limits end this one before the preset's ceiling does
+    (["--systems", "triclinic", "--engines", "svd", "--no-validate"],
+     "worst case: 30 s   (search 30 + probe 0"),
+])
+def test_the_ceiling_printed_is_the_runs_own(flags, first, no_search, capsys):
+    from rietx.cli import main
+
+    assert main(["index", "ok.xy", "--wavelength", "1.54", "--ceiling", *flags]) == 0
+    assert capsys.readouterr().out.startswith(first)
+
+
+@pytest.mark.parametrize("field", ["budget_seconds", "total_budget_seconds"])
+@pytest.mark.parametrize("value", [-5.0, float("nan")])
+def test_a_time_budget_that_is_no_time_is_refused(field, value):
+    """``Budget`` read a negative as no limit, so the search ran unbounded."""
+    from rietx.indexing import SearchSpec
+
+    with pytest.raises(ValueError, match=f"{field}=.* is not a time"):
+        SearchSpec(**{field: value})
+    assert getattr(SearchSpec(**{field: 0.0}), field) == 0.0      # no limit, as before
