@@ -1036,7 +1036,9 @@ PAWLEY_OVERLAP_LAMBDA = 0.0
 #: intensity ran to 1.45e8 against a median of 81; at 1 it stays within a few
 #: hundred times the median.  Split from ``PAWLEY_OVERLAP_LAMBDA`` in WP-2062:
 #: the ridge moves the cell by at most 0.036 esd on seven synthetic crystal
-#: families and the real standards (10th session).
+#: families and the real standards (10th session).  In cpd-1a, corundum at
+#: 1.15 wt % has two lines just past the data, and half or twice the weight
+#: moves its c axis by 0.4 of the reported esd (WP-2017, 2026-12-26).
 #: *(Chosen: WP-2062, 2026-12-04 — WP-1459's unit weight kept, split from the
 #: overlap weight.)*
 PAWLEY_OFF_DATA_LAMBDA = 1.0

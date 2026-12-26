@@ -212,7 +212,7 @@ which Yue decided on 2026-11-29.
   pattern. Both change what a reader receives, so they take a `tests.reader_output` diff.
   *Fixed 2026-12-24*, the first in the printed line and not in the field; the handover log says why.
 
-- **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
+- *(Closed 2026-12-26 with nothing built, WP-2017 § Tasks.)* **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
   reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
   0.1 % point). Fourteen blank frames with structure read under Q (d 0.34-1.49), strong phases

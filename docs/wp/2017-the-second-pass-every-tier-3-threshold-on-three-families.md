@@ -1,6 +1,6 @@
 # WP-2017 — The second pass: every surviving tier-3 threshold measured on three families
 
-Milestone: generality · Status: 🔄 2026-12-20 — the list and group A landed (PR #1428); group A's hard starts and H in #1494; group G measured in #1577, unreached on real trace phases; group C measured in #1577, four of its seven constants unreachable from a fit; groups D, E and F measured in #1577, D's layouts agreeing to the noise floor, E's angle half over its threshold at ftol 1e-3, F's knot step not inert on a real hump; group D re-measured in #2415 on three joint families, one answer, its switch now answer-invariant; group I measured in #1577, no old position bound binding on three flat plates; group J measured in #1577, Pawley's line ratio agreeing with Rietveld's and Le Bail's not; group L measured in #1577, no magnetic-solve count changing a conclusion; group M measured in #1577, both starts invariant only behind the closing stage; group N measured in #1577, two hand rows holding and tested, two not; group Q measured in #1577, #1569's held-SNIP bias repeated on its synthetic and in direction on SRM 1976a and FAP; group O measured in #1577, the interval's five constants inside their domain but for the growth's overshoot and the fraction grid's three past the bar on its one graded case; group P measured in #1577, the stale-window warning silent on three runaways whose stale stages were intermediate, the other three window rows holding where their evidence said; group R measured in #1577, the width twin hold binding a specimen width on its floor on four multi-phase families and no real Y reaching the floor it lost; group S read in #1577, one of its three citations checked and supporting, and read again in #2435, whose sphere constant 0.892 this PR takes; B's column cut measured in #1577, the path moving two of three Pawley families past the bar; K's harness and thinned family in #1577; questions to the maintainer; 1 group open
+Milestone: generality · Status: 🔄 2026-12-26 — the list and group A landed (PR #1428); group A's hard starts and H in #1494; group G measured in #1577, unreached on real trace phases; group C measured in #1577, four of its seven constants unreachable from a fit; groups D, E and F measured in #1577, D's layouts agreeing to the noise floor, E's angle half over its threshold at ftol 1e-3, F's knot step not inert on a real hump; group D re-measured in #2415 on three joint families, one answer, its switch now answer-invariant; group I measured in #1577, no old position bound binding on three flat plates; group J measured in #1577, Pawley's line ratio agreeing with Rietveld's and Le Bail's not; group L measured in #1577, no magnetic-solve count changing a conclusion; group M measured in #1577, both starts invariant only behind the closing stage; group N measured in #1577, two hand rows holding and tested, two not; group Q measured in #1577, #1569's held-SNIP bias repeated on its synthetic and in direction on SRM 1976a and FAP; group O measured in #1577, the interval's five constants inside their domain but for the growth's overshoot and the fraction grid's three past the bar on its one graded case; group P measured in #1577, the stale-window warning silent on three runaways whose stale stages were intermediate, the other three window rows holding where their evidence said; group R measured in #1577, the width twin hold binding a specimen width on its floor on four multi-phase families and no real Y reaching the floor it lost; group S read in #1577, one of its three citations checked and supporting, and read again in #2435, whose sphere constant 0.892 this PR takes; B's column cut measured in #1577, the path moving two of three Pawley families past the bar; K's harness and thinned family in #1577; every row of ours sorted and the owed ones measured on the default fit (2026-12-26); two briefs with the maintainer and 103 rows with Mike open
 Track: The audits
 Depends on: 2002
 Priority: P2 2026-10-23 — 2002 closed with the width twin hold; the evidence every tier-3 approval in the single-fit audit was granted on the promise of, now with 2002's two owed domain tests
@@ -854,11 +854,11 @@ and have no free factor to measure, so this file's old list named them without c
       either side, grouped by the fits they share, written to a table in this file.
 - [x] Per group, the three families and the reference each is measured against, chosen
       before running (a family chosen after seeing its answer is not evidence).
-- [ ] Run each group; per row, the answer either side of the threshold and the reference
+- [x] Run each group; per row, the answer either side of the threshold and the reference
       distance, with obs/calc/diff PNGs to `tests/output/` for each refit used.
-- [ ] Each row's evidence line updated; a row a test now bounds moves to tier 1 or
+- [x] Each row's evidence line updated; a row a test now bounds moves to tier 1 or
       `invariant` with the test named; a row that fails goes to a batch for the maintainer.
-- [ ] Tell a blank frame with structure from a phase whose peaks missed (from WP-2086,
+- [x] Tell a blank frame with structure from a phase whose peaks missed (from WP-2086,
       PR #1406). *Moved 2026-12-09 to WP-2003's `### Inherited`, after WP-2081 closed without it.* WP-2086 holds the instrument on a frame where every phase reads unseen
       only when the residual is noise: Durbin-Watson d ≥ Q, Hill & Flack's (1987) 0.1 %
       point. Q is 1.91 at 4200 channels and 1.96 at 21 001. Fourteen blank frames with
@@ -880,7 +880,19 @@ and have no free factor to measure, so this file's old list named them without c
       one fixture set: no real blank frame has yet been seen to pass the check, and the one
       real frame here is from 11-BM. The threshold and anything the reader sees are the
       maintainer's calls.
-- [ ] The batch, in the register of `~/.claude/CLAUDE.md`, if any row failed.
+      *Closed 2026-12-26 with nothing built (settled by Claude under Rule 1's third kind, checked
+      blind).* A verdict is not rietx's to give: a real blank can carry holder or ice lines. The
+      caller has two numbers. Durbin-Watson d overlaps between the kinds. The count of positive
+      `FitReport.residual_peaks` read 1 on nine blank frames, one of them real, and 13 to 59 on
+      fourteen missed phases (`docs/wp/2017-batch/pass_20261226_blank_summary.md`). It is a number
+      to read and no test. `PHASE_UNCONSTRAINED` already sends the reader to look for peaks that
+      no phase explains. Still open to a reader: a zero shift refined on such a frame carries an
+      esd as a measurement does.
+- [ ] The batch, in the register of `~/.claude/CLAUDE.md`, if any row failed. *Two briefs wait for
+      the maintainer (2026-12-26 entry): the knot spacing, and three pieces no fit needs. One
+      row, `ARPLS_DW_FLOOR`, waits with the second.*
+- [ ] The 103 rows of indexing, magnetic, time-of-flight and distortion-mode work, which are
+      Mike's to judge (`docs/wp/2017-batch/pass_20261226_rows.md` § Mike's).
 
 ## Acceptance
 
@@ -900,6 +912,61 @@ No row this WP lists still names the second pass as owed.
 - PR #1050's second read of the batch (Mike Gaultois, 2026-10-20).
 
 ## Handover log
+
+### 2026-12-26 — every tier-3 row sorted, and the owed ones measured on today's code (ghostshift runner)
+
+The table has 332 tier-3 rows. 229 are ours and 103 are Mike's.
+Of ours, one has no value beside the shipped one tried on real data.
+No value, tier or approval changed. Branch `wp2017-1226`, no PR.
+
+| Pile | Rows |
+|---|---|
+| Measured, and still true | 129 |
+| Measured on code that has changed, and measured again now | 36 |
+| Never measured | 32, of which 31 now are |
+| Off by default, so no pass is owed | 32 |
+| Mike's | 103 |
+
+The sorting is by hand, with a reason per group, in `docs/wp/2017-batch/pass_20261226_rows.md`.
+Of the 129, 31 rest on fewer than three families, because the tree holds no third.
+
+- **What was run.** Each number was halved and doubled in the source, with one process per value.
+  A default fit has had no closing stage since WP-2222, and the November groups measured behind one.
+  The families are SRM 660c, FAP, cpd-1a and 11-BM NAC, all development data, plus 11-BM patterns in Kapton for the background.
+  The summaries are `pass_20261226*_summary.md`. Evidence lines carry the numbers and say Claude measured them.
+- **One number fails: the knot trigger.** `auto_background` takes 8° knots where the pattern scores at or under 0.05 for a hump, and 3° elsewhere.
+  Four 11-BM patterns have a measured empty capillary. 3° lands nearer it on all four, and the trigger picks 8° on three of them.
+  The largest move of a row that is no background coefficient is 0.8, 0.3, 1.2 and 0.7 plain esd at 3°, against 4.5, 1.4, 5.1 and 2.1 at 8°.
+  Removing the trigger changes a default the maintainer ruled on (2026-11-16), so it is a brief.
+- **Numbers past the bar of 0.1 plain esd that stay.**
+  - The windows' area and least width move a default fit by up to 2.8. The ruling of 2026-11-19 (WP-2222) accepts that error.
+  - `PAWLEY_OFF_DATA_LAMBDA` moves the c axis of corundum, 1.15 wt % of cpd-1a, by 1.2 and 1.4. Its evidence, its grounds and the comment in `forward.py` now say so, and WP-2228 has the case.
+  - `BISO_SEED` moves SRM 660c and FAP by up to 0.17 and 0.12, and cpd-1a's fluorite strain width by 8.1. Weight fractions move by at most 0.05 wt %.
+  - `AXIAL_SIZING_FLOOR` passes it at both values, by 0.2 and 0.27. `NODES_PER_FWHM`, `SKIP_EXTENT_FWHM_RATIO`, `WINDOW_MOVE_FWHM` and `PAWLEY_OVERLAP_FWHM_FRAC` pass it at one value each, always the coarser, by 0.31 to 1.2.
+    The last is the windows again: at 1.0 the final stage is solved a second time on fresh ones (`pass_20261226_checks_summary.md`).
+  - The background's other numbers move Si, FAP or NAC by 0.29 to 1.6 where they move a score over a trigger. `_KNOT_STEP_HUMPY_DEG` moves Si 2.6 at 6°. `PSPLINE_LAMBDA_SMOOTH` moves Si's size by up to 0.59. Weight fractions move by at most 0.05 wt %.
+  - `CHEBYSHEV_MAX_ORDER` and `DW_STOP` act only on `kind="chebyshev"`. The cap is reached on four of five patterns and moves up to 3.0. No measurement picks another cap: Si's size is nearest its blank value at 8, one family.
+- **From nine starts far from the answer** no value of a solver number changes which starts reach it. Four do and five do not.
+- **The report's gates move no fitted number.** They trade silence against length. `MIN_REGION_CHI2_RED` at 3 reads slightly better than at 1.5, which development data cannot decide. At half and twice `MATURITY_MAX_RWP` the planted cause is about a quarter of the entries, as it is now.
+- **The Kβ screen holds on real lines.** On FAP a made-up wavelength reaches its bar of 5. The row had said none does.
+- **A blank frame against a missed phase: closed with nothing built** (§ Tasks).
+
+*The `generality-review` agent read the table.* It found the copied numbers right, and eleven sentences too strong or one-sided. It found six rows whose older text the new numbers contradict. All are corrected in the text, with no approval touched.
+The two knot steps' approval of 2026-10-20 rests on a sentence NAC now refutes, so brief 1 covers them too.
+`PAWLEY_OVERLAP_FWHM_FRAC` was already waiting for a re-approval (WP-2062), and its row now carries the 1.2 esd and its cause.
+
+*Settled by Claude, checked blind by the `decision-check` agent, which agreed on all four and corrected the wording of three.*
+
+- The blank-frame box closes on fields that exist, under Rule 1's third kind. The alternative was a threshold on the peak count.
+- `PAWLEY_OFF_DATA_LAMBDA` stays at 1. No ridge lets such an intensity run to 1e8. Dropping the reflections leaves their tails unmodelled.
+- `BISO_SEED` stays at 0.5. Another start leaves another trace, and a tighter ending is what WP-2222 ruled out.
+- Solver rows that no fit used stay at tier 3 and say so, under the ruling of 2026-11-05.
+
+**Next.**
+
+1. The maintainer's two answers. Brief 1: always 3° knots. Brief 2: remove `optimize.bccg.solve`, `PatternDiagnostics.baseline_lambda` with `ARPLS_DW_FLOOR`, and the λ/10 overshoot rule.
+2. Mike's 103 rows.
+3. `CELL_SAFETY_PAD_A` still waits for an approval, as before.
 
 ### 2026-12-25 (3rd session) — a fraction profile is measured to its end, and the give-up window stays at 100 (ghostshift runner)
 

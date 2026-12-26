@@ -194,6 +194,8 @@ GHOST_N_PARENTS = 8
 #: pattern would remove that dependence and costs ~1.4 % of the peak fit it
 #: rides on; it is written up in WP-1447 rather than built, the fixed bar
 #: having measured at zero false findings here, on the maintainer's call.
+#: On FAP, outside those 16 and the richest (184 lines), a made-up
+#: wavelength reaches 5; its real Kβ reaches 1 (WP-2017, 2026-12-26).
 #: *(Chosen: WP-1447, 2026-09-22 — a fixed bar over a control run per
 #: pattern)*
 #: WP-1447's machinery, :func:`ghost_control`, now draws that control and its
@@ -206,7 +208,8 @@ GHOST_MIN_PARENTS = 5
 #:
 #: Measured at 1.3, 1.5, 2.0 and 3.0 against the control
 #: :data:`GHOST_MIN_PARENTS` describes: the control's maximum is **4 at every
-#: one of them**, so widening costs no specificity at all, while an injected
+#: one of them** on those 16 patterns, so widening costs nothing there (on FAP
+#: it reaches 5 at 2.0 and 1 at 1.0, WP-2017), while an injected
 #: leak at r = 0.10 scores 5 at 1.3 and 1.5 against 6 at 2.0 and 3.0.  The
 #: tolerance buys detection for nothing.  2.0 is the widest at which "a common
 #: ratio" still means something, which is where it stops being a measurement
