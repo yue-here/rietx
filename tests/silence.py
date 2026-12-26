@@ -1652,6 +1652,40 @@ def _geometry_unstated_silent() -> list:
                                  "flat_plate_transmission")
 
 
+def _fixed_incidence_notes(scan_axis: str) -> list:
+    """An .xrdml scan of 2θ alone, or of θ and 2θ together (WP-2425)."""
+    import rietx as rx
+    from tests.test_readers import write_xrdml
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        rx.read_pattern(write_xrdml(pathlib.Path(tmp) / "s.xrdml", scan_axis=scan_axis),
+                        diagnostics=found)
+    return found
+
+
+def _file_wavelength(stated: str) -> list:
+    """A Cu Kα fit of a file that states ``stated`` Å (WP-2425)."""
+    from tests.test_stated_facts import fitted
+
+    return fitted("CuKa", metadata={"wavelength": stated}).diagnostics
+
+
+def _polarization_fires() -> list:
+    """A tube's Kα1 line alone at the preset's unpolarised K (WP-2425)."""
+    from tests.test_stated_facts import fitted
+
+    return fitted("CuKa1").diagnostics
+
+
+def _polarization_silent() -> list:
+    """The same beam with the crystal's K typed, and an unmonochromated doublet."""
+    from tests.test_stated_facts import fitted
+
+    return (fitted("CuKa1", polarization=0.559).diagnostics
+            + fitted("CuKa").diagnostics)
+
+
 def _not_counts_xy(y: list[float]) -> list:
     """Twelve points of an ``.xy`` with no σ column whose intensities are ``y``, read."""
     from rietx.io.readers import read_pattern
@@ -3412,6 +3446,8 @@ SILENCE: dict[str, Pair] = {
         "tests/test_projects_fullprof.py::test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes"),
     "FULLPROF_TIE_DROPPED": Pair(_pcr_shared_biso, _pcr_built,
         "tests/test_projects_fullprof.py::test_a_recoverable_cross_atom_tie_reports_rather_than_refusing"),
+    "POLARIZATION_DEFAULT_CONTRADICTED": Pair(
+        _polarization_fires, _polarization_silent, "tests/test_stated_facts.py"),
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
@@ -3578,6 +3614,12 @@ SILENCE: dict[str, Pair] = {
         _wavelength_held, _wavelength_held_silent, "tests/test_instrument_calibrate.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
+    "WAVELENGTH_DIFFERS_FROM_FILE": Pair(
+        lambda: _file_wavelength("1.78901"), lambda: _file_wavelength("1.5406"),
+        "tests/test_stated_facts.py"),
+    "PATTERN_FIXED_INCIDENCE": Pair(
+        lambda: _fixed_incidence_notes("2Theta"), lambda: _fixed_incidence_notes("Gonio"),
+        "tests/test_stated_facts.py"),
     "PATTERN_AUTOMATIC_DIVERGENCE_SLIT": Pair(
         _automatic_slit_fires, _automatic_slit_silent,
         "tests/test_divergence_slit.py"),

@@ -102,6 +102,7 @@ from .base import (
     ScanInfo,
     ascending,
     check_axis,
+    fixed_incidence,
     head,
     pattern_data,
     require_scan,
@@ -759,6 +760,9 @@ def read_bruker_raw(path: str | Path, *, scan: int | None = None,
         wavelength_alpha2=alpha2,
         goniometer_radius_mm=parsed.goniometer_radius_mm,
         count_time_s=found.count_time_s,
+        **fixed_incidence(found.label.strip().lower() == "detector scan", path=p,
+                          field=f"scan type {found.label.strip()}",
+                          diagnostics=diagnostics),
         # v3 only: v4 range headers carry no such field.  It was parsed and
         # dropped until WP-1110, so an agent on a 68-pattern in-situ reel read
         # ``_Range.temperature_k`` off this module's private ``_parse`` to

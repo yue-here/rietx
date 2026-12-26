@@ -66,6 +66,7 @@ from .base import (
     ScanInfo,
     ascending,
     check_axis,
+    fixed_incidence,
     head,
     pattern_data,
     require_scan,
@@ -282,6 +283,8 @@ def read_ras(path: str | Path, *, scan: int | None = None,
         wavelength=stated_number(header.get("HW_XG_WAVE_LENGTH_ALPHA1")),
         wavelength_alpha2=_float(header, "HW_XG_WAVE_LENGTH_ALPHA2"),
         intensity_unit=header.get("MEAS_SCAN_UNIT_Y") or None,
+        **fixed_incidence((axis or "").lower() == "twotheta", path=p,
+                          field=f"*MEAS_SCAN_AXIS_X {axis}", diagnostics=diagnostics),
         count_time_s=count_time)
 
 

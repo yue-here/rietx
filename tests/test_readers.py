@@ -3196,7 +3196,8 @@ def test_both_schema_versions_are_claimed_because_nothing_matches_the_namespace(
 def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
                 counts=(10, 20, 30, 40), element="counts", unit="counts",
                 attenuation=None, count_time="1.0", count_times=None,
-                incident="", root="xrdMeasurements",
+                incident="", diffracted="", sample_mode=None, omega=None,
+                non_ambient="", root="xrdMeasurements",
                 namespace="http://www.xrdml.com/XRDMeasurement/2.1") -> Path:
     """A minimal but schema-shaped ``.xrdml`` — for the cases no fixture holds."""
     attn = ("" if attenuation is None else
@@ -3204,6 +3205,10 @@ def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
             "</beamAttenuationFactors>")
     time = "" if count_time is None else (
         f'<commonCountingTime unit="seconds">{count_time}</commonCountingTime>')
+    mode = "" if sample_mode is None else f' sampleMode="{sample_mode}"'
+    after = f"<diffractedBeamPath>{diffracted}</diffractedBeamPath>" if diffracted else ""
+    fixed = ("" if omega is None else '<positions axis="Omega" unit="deg">'
+             f"<commonPosition>{omega}</commonPosition></positions>")
     if count_times is not None:
         time = (f'<countingTimes unit="seconds">{" ".join(map(str, count_times))}'
                 "</countingTimes>")
@@ -3211,19 +3216,19 @@ def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
         f'<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<{root} xmlns="{namespace}">'
         f'<sample><id>S1</id><name></name></sample>'
-        f'<xrdMeasurement measurementType="Scan">'
+        f'<xrdMeasurement measurementType="Scan"{mode}>'
         f'<usedWavelength><kAlpha1 unit="Angstrom">1.5405980</kAlpha1>'
         f'<kAlpha2 unit="Angstrom">1.5444260</kAlpha2></usedWavelength>'
         f'<incidentBeamPath><radius unit="mm">240.00</radius>'
         f'<xRayTube><anodeMaterial>Cu</anodeMaterial></xRayTube>'
-        f'{incident}</incidentBeamPath>'
+        f'{incident}</incidentBeamPath>{after}'
         f'<scan scanAxis="{scan_axis}" status="Completed"><dataPoints>'
         f'<positions axis="2Theta" unit="deg">'
         f'<startPosition>{start}</startPosition>'
-        f'<endPosition>{end}</endPosition></positions>'
+        f'<endPosition>{end}</endPosition></positions>{fixed}'
         f'{time}{attn}'
         f'<{element} unit="{unit}">{" ".join(map(str, counts))}</{element}>'
-        f'</dataPoints></scan></xrdMeasurement></{root}>',
+        f'</dataPoints>{non_ambient}</scan></xrdMeasurement></{root}>',
         encoding="utf-8")
     return path
 
@@ -3370,7 +3375,7 @@ def write_rasx(path: Path, scans, *, manifest_only=(), omit_conditions=False,
                 f'<HWConfigurations><XrayGenerator><TargetName>Cu</TargetName>'
                 f'<WavelengthKalpha1>1.540593</WavelengthKalpha1>'
                 f'</XrayGenerator></HWConfigurations><ScanInformation>'
-                f'<AxisName>{scan.get("axis", "TwoTheta")}</AxisName>'
+                f'<AxisName>{scan.get("axis", "TwoThetaTheta")}</AxisName>'
                 f'<Step>{scan.get("step", 0.02)}</Step>'
                 f'<Speed>{scan.get("speed", 1.0)}</Speed>'
                 f'<SpeedUnit>deg/min</SpeedUnit>'
@@ -3418,7 +3423,9 @@ def test_the_declared_unit_is_refuted_by_arithmetic_in_this_container_too():
     truth = rx.read_pattern(DATA / "rigaku_zno_counts.rasx", diagnostics=honest)
 
     assert liar.metadata["intensity_unit"] == truth.metadata["intensity_unit"]
-    assert [d.code for d in lying] == ["PATTERN_INTENSITY_SCALED"]
+    # and the liar is a scan of 2θ alone, ω fixed at 10° (WP-2425)
+    assert [d.code for d in lying] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_FIXED_INCIDENCE"]
     assert liar.sigma is None       # withheld, and said so
     assert honest == [] and truth.sigma is None   # withheld, and correct
     assert all(float(v).is_integer() for v in truth.intensity)

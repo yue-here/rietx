@@ -75,6 +75,7 @@ from .base import (
     check_axis,
     decode,
     divergence_slit,
+    fixed_incidence,
     head,
     pattern_data,
     report_varying_time,
@@ -478,6 +479,9 @@ def read_brml(path: str | Path, *, scan: int | None = None,
         anode=_text(raw_data, "TubeMaterial"),
         wavelength=_value(raw_data, "WaveLength"),
         **_divergence_slit(raw_data, path=p, diagnostics=diagnostics),
+        **fixed_incidence(not {a.lower() for a in columns.stepped} & {"theta", "omega"},
+                          path=p, field="its data hold no stepped Theta",
+                          diagnostics=diagnostics),
         intensity_unit=columns.unit or None,
         count_time_s=(float(count_time[0])
                       if count_time is not None and count_time.size

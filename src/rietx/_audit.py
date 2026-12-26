@@ -2086,6 +2086,31 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19", response="warning",
         responds=("state instrument.geometry.kind and refit before quoting a cell, since a "
                   "position aberration the stated geometry has was left unmodelled")),
+    Row("POLARIZATION_DEFAULT_CONTRADICTED", "code", tier=1, ambiguity=3,
+        evidence=("warning; a Rietveld fit held K at a value the package supplies and a stated "
+                  "fact contradicts it (refine._polarization_diagnostics, WP-2425): K = 0.99 at "
+                  "a tube's Kα wavelength, or K = 0.5 with a monochromator declared "
+                  "(Source.kbeta), listed by the file, or implied by a Kα1 line alone. No fit "
+                  "metric is read. Synthetic corundum, rutile and NaCl at Cu, true Al Biso "
+                  "0.30 Å²: a lab Kα1 capillary at the preset's 0.99 reads 1.25(3) over "
+                  "20-120° and 1.97(2) over 15-80° at GoF 1.06; a graphite monochromator left "
+                  "out reads 0.13(1); a Ge (111) beam at 0.5 reads 0.12(1). On NIST SRM 660c, "
+                  "whose header states graphite at 26.6°, La B is 0.49(10) with K set and "
+                  "0.26 without over 20-100°. Silent on a refined K, on any other typed K, on "
+                  "Le Bail and Pawley, on a declared filter or mirror, and at Mo and Ag with K = 0.5 "
+                  "and no stated angle, where graphite (002) and Ge (111) move K by 0.012 at "
+                  "most. The K named is a mosaic crystal's; a perfect Ge (111) gives 0.529 at Cu, "
+                  "and help.py gives both. A synchrotron tuned to a tube's line is warned too, "
+                  "since a typed 0.99 and a supplied one read alike, and the message says it "
+                  "needs no change (tests/test_stated_facts.py; the fits are in WP-2425)"),
+        grounds=("The polarisation factor and the crystal's K are physics (International "
+                 "Tables C § 6.2; Azaroff 1955). Which instrument made the beam is outside "
+                 "the pattern, so the package names the contradiction and sets nothing: "
+                 "TOPAS (LP_Factor), FullProf (Cthm, Rpolarz) and GSAS-II (Polariz.) each "
+                 "take K from the user."),
+        response="warning",
+        responds=("set K from the beam's own optics and refit before quoting a Biso or an "
+                  "occupancy")),
     Row("GSAS2_CIF_DEUTERIUM_AS_D", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas2.py:2131: fires when deuterium sites are written as D '
                   "(2H respelled). D is the symbol GSAS-II's importer reads as deuterium, and "
@@ -3517,6 +3542,39 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-27", response="info",
         responds=("read the child's cell as the parent's carried through the transform; seed the "
                   "strain off zero with set_values and free it to test for a shear")),
+    Row("WAVELENGTH_DIFFERS_FROM_FILE", "code", tier=1, ambiguity=3,
+        evidence=("warning; the wavelength the pattern file states, or its anode's Kα1 where it "
+                  "states none, is further from every source line than WAVELENGTH_FILE_RTOL and "
+                  "than half a unit of its last printed digit, and one of the two is a tube's "
+                  "line. A mismatch under 1 % and two tuned beams are silent (refine._wavelength_file_diagnostics, "
+                  "WP-2425). A synthetic Co Kα pattern under the Cu preset stops at Rwp 0.80 "
+                  "with nothing naming the wavelength. Bragg's law fixes d/λ alone, so a wrong "
+                  "wavelength with a cell to match fits as well"),
+        grounds=("Two statements of one fact disagree. Which is stale, the header or the "
+                 "instrument, is outside the pattern, so the fit keeps the caller's and names "
+                 "both (Rule 1, kind 3)."),
+        response="warning",
+        responds=("check which beam measured the pattern, and refit with its wavelength before "
+                  "quoting a cell")),
+    Row("PATTERN_FIXED_INCIDENCE", "code", tier=1, ambiguity=3,
+        evidence=("warning; the file states a scan of 2θ alone: .xrdml scanAxis 2Theta (the "
+                  "schema: omega and other axes remain in a fixed position), .ras and .rasx "
+                  "TwoTheta, .uxd _DRIVE 2THETA, .raw detector scan, .brml data with no stepped "
+                  "Theta (io.formats.base.fixed_incidence, WP-2425). No number is weighed. "
+                  "Whether the specimen was a plate or a capillary the scan does not say, so "
+                  "the message is conditional, nothing is corrected, and a fit with a "
+                  "debye_scherrer instrument drops the note (refine._reader_note_settled). "
+                  "Synthetic corundum and rutile on a thick plate, true Al 0.30 and O 0.35 Å²: "
+                  "fixed at 1°, 3° and 10° Al reads 0.25, 0.19 and -0.15 at GoF 1.05, 1.06 and "
+                  "1.31. It fires on one of the repository's readable powder scans, "
+                  "rigaku_powder.rasx (omega fixed at 10°), and on the mesh .xrdml"),
+        grounds=("The factor 2 sin β/(sin α + sin β) is the absorption path integral of "
+                 "International Tables C § 6.3.3 with unequal angles, and every flat-plate "
+                 "model here is the symmetric case. The specimen's shape is outside the file, "
+                 "so the reader names the scan and stops (Rule 1, kind 3)."),
+        response="warning",
+        responds=("declare debye_scherrer for a capillary; for a plate, quote no Biso or phase "
+                  "fraction from the scan and measure a θ-2θ one")),
     Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT", "code", tier=1, ambiguity=3,
         evidence=('warning; fires when the file states a slit that keeps the irradiated length '
                   "constant: .xrdml "
@@ -11861,6 +11919,24 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: rounding of a fractional coordinate, 4500 ulp of 1; a merge "
                   "writes the special position's own value, and separates from it only the "
                   "last bits of a rotation's sum (WP-1990)")),
+    Row("rietx.refine.WAVELENGTH_FILE_RTOL", "constant", tier=1, value=0.01,
+        evidence=("decides whether a tube's line and the other stated wavelength are one beam. "
+                  "The closest two anodes held, Co and Fe, are 8 % apart, so any value up to that "
+                  "splits the anodes alike, and two tuned beams are never compared. A beam tuned "
+                  "within 1 % of a tube's line passes in silence, a known miss "
+                  "(tests/test_stated_facts.py::test_the_files_wavelength_is_compared)")),
+    Row("rietx.refine.POLARIZATION_SHIFT_MIN", "constant", tier=1, value=0.03,
+        evidence=("decides only whether the two example crystals are worth naming; an angle the "
+                  "file states is reported whatever it gives. Bragg's law puts K behind graphite "
+                  "(002) or Ge (111) at 0.507 to 0.512 for Ag and Mo Kα and at 0.555 to 0.637 for "
+                  "Cu, Co, Fe and Cr Kα, so any value from 0.013 to 0.055 splits the six anodes "
+                  "alike "
+                  "(tests/test_stated_facts.py::test_the_two_polarisation_numbers_sit_in_their_gaps)")),
+    Row("rietx.refine._CRYSTAL_D", "constant", tier=1,
+        value={"graphite (002)": 3.354, "Ge (111)": 3.2665900880479835},
+        evidence=("lattice spacings, Å: half graphite's c = 6.708, and germanium's a = 5.6579 "
+                  "over the square root of 3. Each names one example in a suggestion, and 0.1 % "
+                  "in d moves that K by less than 0.0002")),
     Row("rietx.refine._SUPPLIED_POLARIZATION", "constant", tier=1, value=(0.5, 0.99),
         evidence=("arithmetic: the two polarisation values the package's presets and the "
                   "Source default supply (0.5, the unpolarised beam; "
@@ -12962,6 +13038,18 @@ ROWS: tuple[Row, ...] = (
         grounds=("The goniometer radius is a fact about the caller's instrument, outside the "
                  "pattern; kept as the preset's default (B9, ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.schemas.instrument.GRAPHITE_002_D", "constant", tier=1, value=3.354,
+        evidence=("the (002) spacing of graphite, Å, half its c = 6.708. A crystal an .xrdml "
+                  "names as graphite (00l) is set at the Bragg angle this gives, 26.55° at "
+                  "Cu Kα1 for (002), against the 26.6° NIST SRM 660c's header states")),
+    Row("rietx.schemas.instrument.TUBE_LINE_RTOL", "constant", tier=1, value=1e-4,
+        evidence=("decides whether a typed wavelength is a tube's Kα1 or doublet mean. It spans "
+                  "the values in print (Bearden 1967 is 26 ppm from the Deslattes 2003 table "
+                  "used here; four decimals are within 70 ppm: 1.5406, 1.5418, 0.7093, 0.7107), "
+                  "and a calibrated synchrotron wavelength such as 1.5401 Å is 320 ppm away. A "
+                  "typed 1.54 is 385 ppm away and is missed, and a beam tuned inside the band "
+                  "reads as the tube's, which the message allows for "
+                  "(tests/test_stated_facts.py::test_the_two_polarisation_numbers_sit_in_their_gaps)")),
     Row("rietx.schemas.instrument.DEBYE_SCHERRER_POLARIZATION", "constant", tier=3, value=0.99,
         evidence=("APS 11-BM instrument-parameter files (docstring, GSAS POLA convention), one "
                   "facility; a wrong K moved a refined Biso by 12 sigma (WP-1311 item 2); "
@@ -15607,6 +15695,11 @@ ROWS: tuple[Row, ...] = (
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
                   'signed group), to_instrument names tie with both for two background heights, and to_joint names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
+    Row("POLARIZATION_DEFAULT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the field, the formula K = 1/(1 + cos^2 2θm) of "
+                  "International Tables C § 6.2 and its value at the fit's own wavelength, at "
+                  "the angle the file states or for graphite (002) or Ge (111) as an example; "
+                  "conditional on the beam the caller has, and takes no action")),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "
                   "presets that state it, and ranks none of them; which geometry the instrument "
@@ -15944,6 +16037,13 @@ ROWS: tuple[Row, ...] = (
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
         approved="2026-10-27"),
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
+    Row("WAVELENGTH_DIFFERS_FROM_FILE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("one site (refine._wavelength_file_diagnostics): asks which beam measured the "
+                  "pattern and says a header can be stale; takes no action")),
+    Row("PATTERN_FIXED_INCIDENCE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("one site (io.formats.base.fixed_incidence): names both specimens the scan "
+                  "can have had, the instrument for one and the other scan for the other; "
+                  "takes no action")),
     Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names the condition the file cannot settle (converted since or not) before the "
                   "remedy, which is to set Geometry.divergence_slit, the factor sin(theta) of ITC C "

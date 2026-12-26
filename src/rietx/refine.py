@@ -226,12 +226,17 @@ from .schemas.history import (
     window_of,
 )
 from .schemas.instrument import (
+    _KA_DOUBLETS,
     BRAGG_BRENTANO_RADIUS_MM,
     CAPILLARY_OFFSETS,
     DEBYE_SCHERRER_POLARIZATION,
+    GRAPHITE_002_D,
     KA2_RATIO,
     NEUTRON_SOURCE_KINDS,
     Instrument,
+    crystal_two_theta,
+    mosaic_crystal_polarization,
+    tube_line,
 )
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
 from .schemas.migrate import schema_key
@@ -14914,6 +14919,153 @@ def _instrument_at_defaults(model: CompiledModel,
     return out
 
 
+#: d of the two crystals a laboratory beam most often meets, Å: graphite (002),
+#: usual after the specimen, and Ge (111), usual before it.  They only turn the
+#: formula in ``POLARIZATION_DEFAULT_CONTRADICTED`` into an example at the fit's λ.
+_CRYSTAL_D = {"graphite (002)": GRAPHITE_002_D, "Ge (111)": 5.6579 / math.sqrt(3.0)}
+#: A crystal that moves K by less than this from 0.5 is not reported.  Graphite
+#: (002) and Ge (111) move it by at most 0.012 at Ag and Mo Kα and by at least
+#: 0.055 at Cu, Co, Fe and Cr Kα.
+POLARIZATION_SHIFT_MIN = 0.03
+
+
+def _polarization_diagnostics(model: CompiledModel,
+                              table: ParameterTable) -> list[Diagnostic]:
+    """Say so where the supplied polarisation K contradicts a stated fact (WP-2425).
+
+    K is a fact about the beam that no fit measures well, so the package
+    supplies one: 0.99, a synchrotron's, or 0.5, an unpolarised beam.  Held
+    there against what the caller or the file says, it moves every Biso and
+    leaves Rwp nearly alone.  A corundum pattern from a lab capillary at Cu Kα1
+    gives Al 1.97(2) Å² for a true 0.30 over 15-80° at GoF 1.06, and a graphite
+    monochromator left out gives 0.13(1) (WP-2425).
+
+    Four statements contradict it.  A tube's Kα wavelength contradicts 0.99.
+    A monochromator the source declares or the file lists contradicts 0.5, and
+    so does a Kα1 line alone, which a crystal before the specimen selects.  A
+    source that declares a filter or a mirror (``Source.kbeta``) has said that
+    no crystal stands there, and is left alone.  So is a refined K, a K typed
+    to any other value, and a Le Bail or Pawley fit, whose intensities are free.
+    """
+    path = "instrument.polarization"
+    if (model.mode != "rietveld" or model.source_kind != "xray_cw"
+            or path in table.moving_paths):
+        return []
+    held = next(e.value for e in table.entries if e.path == path)
+    if held not in _SUPPLIED_POLARIZATION:
+        return []
+    lam = model.line_wavelengths[0]
+    line = tube_line(lam)
+    formula = "K = 1/(1 + cos²2θm) for a mosaic crystal set at 2θm"
+    after = "monochromator" in model.file_states.get("diffracted_beam_optics", "")
+    listed = after or "monochromator" in model.file_states.get("beam_optics", "")
+    alone = (len(model.line_wavelengths) == 1 and line is not None
+             and line.endswith("Kα1"))
+    crystal = "graphite (002)" if after or not alone else "Ge (111)"
+    stated = model.file_states.get("monochromator_two_theta_deg")
+    if stated is not None:
+        behind = mosaic_crystal_polarization(float(stated))
+        number = (f"{behind:.3f}, which is {formula}, at the "
+                  f"{float(stated):.4g}° the file gives")
+    else:
+        behind = mosaic_crystal_polarization(crystal_two_theta(_CRYSTAL_D[crystal], lam))
+        number = f"{formula} ({_crystal_example(crystal, lam)})"
+    if held == DEBYE_SCHERRER_POLARIZATION:
+        if line is None:
+            return []
+        fact = (f"at K = {held:g}, a synchrotron's, and the wavelength "
+                f"{lam:.6g} Å is {line}. A tube's own beam has K = 0.5")
+        remedy = (f"If a tube made the beam, set {_K_FIELD} to {number}, or to 0.5 "
+                  "where no crystal stands in it. A synchrotron beam needs no "
+                  "change.")
+    else:
+        if model.source_kbeta == "monochromator":
+            fact = "the source declares a monochromator"
+        elif model.source_kbeta is not None:
+            return []
+        elif listed:
+            fact = ("the file states a monochromator"
+                    + (" after the specimen" if after else ""))
+        elif alone:
+            fact = (f"the source is {line} alone, which a crystal before the "
+                    "specimen selects")
+        else:
+            return []
+        # an angle the file states is a number to type; the two crystals
+        # above are examples, worth naming only where they move K
+        if stated is None and behind - held < POLARIZATION_SHIFT_MIN:
+            return []
+        fact = f"at K = 0.5, an unpolarised beam, and {fact}. A crystal polarises the beam"
+        remedy = f"Set {_K_FIELD} to {number}."
+        if alone and not listed and model.source_kbeta is None:
+            remedy += (" If no crystal stands in the beam, declare what does, "
+                       "source.kbeta = 'filter' or 'mirror'.")
+    return [Diagnostic(
+        level="warning", code="POLARIZATION_DEFAULT_CONTRADICTED", where=[path],
+        value=float(held),
+        message=(f"The fit held the polarisation {fact}. A wrong K moves every "
+                 "Biso and hardly moves Rwp."),
+        suggestion=(f"{remedy} The formula is International Tables C, § 6.2."))]
+
+
+#: How far a tube's line and the other wavelength may differ, relative, before
+#: the fit says they are not one beam.  The closest two anodes are 8 % apart.
+WAVELENGTH_FILE_RTOL = 0.01
+
+
+def _wavelength_file_diagnostics(model: CompiledModel) -> list[Diagnostic]:
+    """Say so where the file names one X-ray beam and the fit used another (WP-2425).
+
+    A tube's line is a constant of its anode, so the comparison is made where
+    the file names one, by its number or its anode, or the instrument is one.
+    Two tuned beams are left alone, since a calibration moves the one away from
+    the header.  The file's number decides over its anode, every line of the
+    source is compared, and a number reaches half a unit of its last printed
+    digit: a header's ``0.7`` does not contradict 0.7093.
+    """
+    if model.source_kind != "xray_cw":
+        return []
+    stated = (model.file_states.get("wavelength") or "").strip()
+    anode = (model.file_states.get("anode") or "").strip()
+    doublet = _KA_DOUBLETS.get(f"{anode.capitalize()}Ka")
+    used = model.line_wavelengths[0]
+    try:
+        lam = float(stated)
+    except ValueError:
+        lam = 0.0
+    if np.isfinite(lam) and lam > 0.0:
+        if doublet is None and tube_line(lam) is None and tube_line(used) is None:
+            return []
+        reach = 0.0 if "e" in stated.lower() else 0.5 * 10.0 ** -len(stated.partition(".")[2])
+        said = f"The file states {stated} Å"
+    elif doublet is not None:
+        lam, reach = doublet[0], 0.0
+        said = f"The file names a {anode} anode, whose Kα1 is {lam:.6g} Å"
+    else:
+        return []
+    if min(abs(line - lam) for line in model.line_wavelengths) <= max(
+            WAVELENGTH_FILE_RTOL * lam, reach):
+        return []
+    return [Diagnostic(
+        level="warning", code="WAVELENGTH_DIFFERS_FROM_FILE",
+        where=["instrument.source.lines.0.wavelength"], value=float(used),
+        message=(f"{said}, and the fit used {used:.6g} Å. Every cell length is "
+                 "in proportion to the wavelength, so one of the two is wrong."),
+        suggestion=("Check which beam measured this pattern, and build the "
+                    "instrument with its wavelength or anode. A header can also "
+                    "keep a wavelength nobody updated; the fit used yours."))]
+
+
+#: Where a caller types K.
+_K_FIELD = "instrument.source.polarization.value"
+
+
+def _crystal_example(crystal: str, wavelength: float) -> str:
+    """K behind ``crystal`` at this wavelength, as a clause of a suggestion."""
+    angle = crystal_two_theta(_CRYSTAL_D[crystal], wavelength)
+    return f"{crystal} at {angle:.1f}° gives {mosaic_crystal_polarization(angle):.3f}"
+
+
 def _absorption_diagnostics(record) -> list[Diagnostic]:
     """Surface the ways a specimen absorption correction can mislead."""
     out: list[Diagnostic] = []
@@ -15546,6 +15698,9 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     diagnostics = diagnostics + _capillary_offset_diagnostics(model, table)
     # WP-2015: no geometry stated, so none of its corrections was available
     diagnostics = diagnostics + _geometry_unstated_diagnostics(model)
+    # WP-2425: a supplied polarisation the caller or the file contradicts
+    diagnostics = diagnostics + _polarization_diagnostics(model, table)
+    diagnostics = diagnostics + _wavelength_file_diagnostics(model)
 
     # Surface-roughness regime fences (WP-0502): whether the fitted range can
     # see the correction at all, and whether it left its derivation's domain.
@@ -17019,6 +17174,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
       ran would otherwise report itself refused.
     - ``PATTERN_AUTOMATIC_DIVERGENCE_SLIT``: the model carries the slit
       (``Geometry.divergence_slit = "automatic"``).
+    - ``PATTERN_FIXED_INCIDENCE``: the instrument is a capillary, whose
+      intensities do not read the incident angle.
 
     Handing such a note on would repeat advice already taken, for the reason
     :data:`_FIT_OWNED_READER_CODES` gives about dead channels.
@@ -17046,6 +17203,8 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
         return getattr(model, "intensity_basis", None) is not None
     if note.code == "PATTERN_AUTOMATIC_DIVERGENCE_SLIT":
         return model.automatic_slit
+    if note.code == "PATTERN_FIXED_INCIDENCE":
+        return model.geometry_kind == "debye_scherrer"
     return False
 
 

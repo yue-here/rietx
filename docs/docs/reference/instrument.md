@@ -55,6 +55,9 @@ assert lab.source.kbeta == "monochromator"
 26.6° is graphite (002) at Cu Kα.
 The same crystal sits near 12.1° at Mo Kα, where K is 0.511, so compute the angle for the anode in use.
 Without a monochromator, K is 0.5.
+A crystal before the specimen polarises the beam by the same formula, and no preset sets K for it: 0.559 for Ge (111) at Cu Kα1, 27.3°.
+Type it in `source.polarization.value`.
+A Rietveld fit that held K at 0.5 or 0.99 against the wavelength, `Source.kbeta` or the optics its pattern file lists warns with [`POLARIZATION_DEFAULT_CONTRADICTED`](diagnostics-refinement.md#polarization_default_contradicted) and gives the number to type.
 
 The anode names are `AgKa`, `CoKa`, `CrKa`, `CuKa`, `FeKa` and `MoKa`, and each has a Kα1-only form such as `CuKa1`, for a beam monochromated before the sample.
 `Capabilities.anodes` lists them for the version you run.
@@ -479,6 +482,13 @@ A scan that another program converted to a fixed slit can still name the slit it
 So the reader reports the slit ([`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`](diagnostics-files.md#pattern_automatic_divergence_slit)) and the field is yours to set.
 A saved instrument profile keeps the field, so use one profile per slit setting.
 [An automatic divergence slit](../theory/corrections.md#an-automatic-divergence-slit) gives the equation and what it leaves out.
+
+A fixed slit's beam grows longer than the specimen below 2θ₀ = 2·asin(R·δ/L), with δ the slit's opening in radians, R the goniometer radius and L the specimen's length along the beam.
+A 1° slit at R = 240 mm overfills a 20 mm specimen below 24°.
+Lines below 2θ₀ are measured too weak, by sin θ/sin θ₀, and rietx has no term for it.
+Start the fitted range above 2θ₀, or measure with a narrower slit.
+In a simulated mixture of 5.71 wt% gypsum, whose strongest line lies at 11.6°, leaving the overfilled range in gave 4.57(9) wt%.
+Correct the counts for the detector's dead time before reading the file: losing 10 % of the strongest line lowered Biso by 0.1 Å² in a simulated corundum.
 
 ### Absorption
 

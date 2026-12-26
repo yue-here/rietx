@@ -78,6 +78,7 @@ from typing import Any
 import numpy as np
 
 from ...schemas.common import Diagnostic
+from ...schemas.instrument import GRAPHITE_002_D, crystal_two_theta
 from ...schemas.pattern import PatternData
 from .base import (
     PatternFormat,
@@ -85,6 +86,7 @@ from .base import (
     ascending,
     check_axis,
     divergence_slit,
+    fixed_incidence,
     head,
     pattern_data,
     per_second,
@@ -173,6 +175,50 @@ def _optics(measurement: ET.Element, *,
         if beam is not None:
             found += [name for name in _OPTICS if _kids(beam, name)]
     return ",".join(dict.fromkeys(found)) or None
+
+
+def _temperature(scan: ET.Element, *, path: Path) -> float | None:
+    """The specimen temperature over the scan, K: ``nonAmbientPoints``' mean.
+
+    The schema logs a stable period by its first and last point, so the mean is
+    over ``measurementTimes`` where the scan has a duration.  Humidity shares
+    the element under another ``type``.
+    """
+    log = next((e for e in _kids(scan, "nonAmbientPoints")
+                if e.get("type") == "Temperature" and e.get("unit") == "K"), None)
+    if log is None:
+        return None
+    values = _numbers(_kid(log, "nonAmbientValues"), path=path, what="nonAmbientValues")
+    times = _numbers(_kid(log, "measurementTimes"), path=path, what="measurementTimes")
+    if values is None or not np.all(np.isfinite(values)) or np.any(values <= 0.0):
+        return None
+    if (times is not None and times.size == values.size and values.size > 1
+            and np.all(np.diff(times) >= 0.0) and times[-1] > times[0]):
+        held = np.diff(times)
+        mean = float(np.sum(held * (values[1:] + values[:-1])) / (2.0 * np.sum(held)))
+    else:
+        mean = float(np.mean(values))
+    return round(mean, 3)
+
+
+def _graphite_two_theta(measurement: ET.Element) -> float | None:
+    """2θ of a graphite (00l) crystal after the specimen, or ``None``.
+
+    ``monochromatorType`` states a crystal and its hkl and no angle, so the
+    angle is Bragg's law at the file's own Kα1.  Any other crystal is left
+    unsaid: graphite is the one whose spacing this package holds.
+    """
+    if _kid(measurement, "incidentBeamPath", "monochromator") is not None:
+        return None                      # two crystals have no single K
+    crystal = _kid(measurement, "diffractedBeamPath", "monochromator")
+    lam = _number(_kid(measurement, "usedWavelength", "kAlpha1"))
+    if crystal is None or not lam or (
+            (_text(_kid(crystal, "crystal")) or "").lower() != "graphite"):
+        return None
+    h, k, l = (_number(_kid(crystal, "hkl", i)) for i in "hkl")  # noqa: E741
+    if h != 0 or k != 0 or not l:
+        return None
+    return round(crystal_two_theta(2.0 * GRAPHITE_002_D / abs(l), lam), 2)
 
 
 def _divergence_slit(measurement: ET.Element, points: ET.Element, *, path: Path,
@@ -314,6 +360,11 @@ def _positions(points: ET.Element, axis: str, n: int, *,
     return _number(_kid(element, "commonPosition"))
 
 
+def _at_one(positions: np.ndarray | float | None) -> float | None:
+    """An axis's position where it is one number, else ``None``."""
+    return positions if isinstance(positions, float) else None
+
+
 def _count_time(points: ET.Element, n: int, *, path: Path) -> np.ndarray | float | None:
     """Seconds per step — one number, or one per point for a pre-set-counts scan."""
     if (common := _number(_kid(points, "commonCountingTime"))) is not None:
@@ -447,6 +498,14 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
 
     meta: dict[str, Any] = dict(
         **_divergence_slit(measurement, points, path=path, diagnostics=diagnostics),
+        # "omega and other axes remain in a fixed position" (scanAxisType)
+        **fixed_incidence((axis or "").lower() == "2theta"
+                          and measurement.get("sampleMode") != "Capillary", path=path,
+                          field=f"scanAxis {axis}",
+                          angle_deg=_at_one(_positions(points, "Omega", n, path=path)),
+                          diagnostics=diagnostics),
+        sample_mode=(measurement.get("sampleMode") or "").lower() or None,
+        temperature_k=_temperature(scan, path=path),
         scan_axis=axis,
         anode=_text(_kid(measurement, "incidentBeamPath", "xRayTube",
                          "anodeMaterial")),
@@ -461,6 +520,7 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
                                           "radius")),
         beam_optics=_optics(measurement),
         diffracted_beam_optics=_optics(measurement, paths=("diffractedBeamPath",)),
+        monochromator_two_theta_deg=_graphite_two_theta(measurement),
     )
     return two_theta, y, sigma, meta
 
@@ -503,6 +563,7 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
 
     ranges: list[tuple[str, np.ndarray]] = []
     fixed: list[dict[str, float]] = []
+    temperatures: list[float | None] = []
     for _measurement, element in pairs:
         points = _kid(element, "dataPoints")
         if points is None:
@@ -521,6 +582,7 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
         ranges.append(((element.get("scanAxis") or "2θ"),
                        stepped if stepped is not None else np.array([0.0])))
         fixed.append(here)
+        temperatures.append(_temperature(element, path=p))
 
     varying = sorted({axis for axis in set().union(*fixed) if
                       len({f.get(axis) for f in fixed}) > 1}) if fixed else []
@@ -529,7 +591,8 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
         at = "".join(f", {a} {fixed[i][a]:.4g}°" for a in varying if a in fixed[i])
         out.append(ScanInfo(index=i, label=f"{axis} {x.min():.4g}–{x.max():.4g}°{at}",
                             n_points=int(x.size),
-                            two_theta_range=(float(x.min()), float(x.max()))))
+                            two_theta_range=(float(x.min()), float(x.max())),
+                            temperature_k=temperatures[i]))
     return out
 
 

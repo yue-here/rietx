@@ -216,6 +216,16 @@ A Bruker `.raw` has slit fields whose meaning no public document gives, and no R
 A program that converts a scan to a fixed slit can leave the statement in the file.
 Where nothing has converted it, set [`Geometry.divergence_slit`](instrument.md#divergence-slit) to `"automatic"` for a Rietveld fit.
 
+### A scan of 2θ alone
+
+A capillary is measured with the detector moving and nothing else.
+A flat plate measured that way, as in a grazing-incidence scan, keeps the incident beam at one angle α.
+A thick plate's intensities are then the symmetric scan's times 2 sin β/(sin α + sin β), with β = 2θ − α.
+rietx models the symmetric scan alone, so Biso comes out low, by 0.05 Å² at α = 1° and 0.45 Å² at 10° in a simulated corundum.
+A reader that finds the statement in the file reports it with [`PATTERN_FIXED_INCIDENCE`](diagnostics-files.md#pattern_fixed_incidence) and changes no value.
+`incident_angle_deg` holds α where the file gives it.
+A fit with a `debye_scherrer` instrument drops the note.
+
 The package never subtracts an estimated background from the intensities.
 Hold a measured background additively with `BackgroundFixedPlusChebyshev`, or refine it under a smoothness penalty with `BackgroundPSpline` ([Background models](background.md)).
 
@@ -323,7 +333,10 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `temperature_k` | the specimen temperature in kelvin that the file states: a Bruker `.raw` version 3 range header, the `TEMP` line of a FullProf `XYDATA` file, `T` in an `Ins = 8` file, an HDF5 file's temperature, or the `# Temp (K) =` line of an APS 11-BM `.fxye` or `.xye` file. It is the series coordinate of an in-situ run. A value of zero or below is dropped |
 | `goniometer_radius_mm` | the goniometer radius the file records, in mm |
 | `beam_optics` | the optic elements the file lists in its beam paths, named only |
+| `sample_mode` | `reflection`, `transmission` or `capillary`, how an `.xrdml` says the specimen was mounted; the GUI's import wizard reads it |
+| `incident_angle_deg` | the angle between the beam and the specimen surface, where the scan moved 2θ alone |
 | `diffracted_beam_optics` | the part of `beam_optics` after the sample, which sets `Source.kbeta` in the GUI's import wizard |
+| `monochromator_two_theta_deg` | the 2θ in degrees of a monochromator after the sample: the file's own, or for the graphite reflection an `.xrdml` names, its Bragg angle at the file's Kα1 |
 | `total_flight_path_m` | a time-of-flight bank's total flight path in metres, from the comment line Mantid writes before the bank; recorded and never used |
 | `two_theta_bank_deg` | that bank's scattering angle in degrees, from the same line; recorded and never used |
 | `difc_geometric` | the DIFC that line states, computed from the flight path and angle; recorded and never used as the calibration, which an instrument file's `ICONS` DIFC is |
@@ -333,10 +346,11 @@ from rietx.io.formats.base import METADATA_KEYS
 
 assert list(METADATA_KEYS) == [
     "source_file", "format", "block", "title", "sample", "x_label",
-    "scan_axis", "declared_axis", "scan", "scan_count", "probe", "anode",
-    "wavelength", "wavelength_alpha2", "intensity_item", "intensity_unit",
+    "scan_axis", "declared_axis", "scan", "scan_count", "probe",
+    "sample_mode", "incident_angle_deg", "anode", "wavelength",
+    "wavelength_alpha2", "intensity_item", "intensity_unit",
     "count_time_s", "temperature_k", "goniometer_radius_mm",
     "divergence_slit", "irradiated_length_mm", "beam_optics",
-    "diffracted_beam_optics", "total_flight_path_m", "two_theta_bank_deg",
-    "difc_geometric"]
+    "diffracted_beam_optics", "monochromator_two_theta_deg",
+    "total_flight_path_m", "two_theta_bank_deg", "difc_geometric"]
 ```

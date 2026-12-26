@@ -27,7 +27,9 @@ ring statistics; {cite}`itc-c` §6.2, {cite}`klug1974`). $K$ is the fraction of
 the beam polarised perpendicular to the diffraction plane ($\sigma$-polarised).
 $K = 0.5$ reproduces the unpolarised $(1 + \cos^2 2\theta)/2$, and a synchrotron
 beam diffracting in the vertical plane has $K \approx 0.99$. A diffracted-beam
-monochromator sets $K = 1/(1 + \cos^2 2\theta_m)$ {cite}`itc-c,azaroff1955`. The
+monochromator sets $K = 1/(1 + \cos^2 2\theta_m)$ {cite}`itc-c,azaroff1955`, and so
+does one before the specimen. That is a mosaic crystal; a perfect one gives
+$1/(1 + |\cos 2\theta_m|)$. The
 familiar 26.6° there is a Cu number and not a property of the graphite
 crystal.
 
