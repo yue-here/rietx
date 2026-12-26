@@ -4844,30 +4844,40 @@ ROWS: tuple[Row, ...] = (
                  "and GSAS-II prints a warning on a variable it freezes at a limit "
                  "(docs/practice.md § When one twin reaches its limit, and a re-run)."),
         approved="2026-11-20"),
-    Row("WAVELENGTH_NOT_FREED", "code", tier=1, ambiguity=1,
-        evidence=("info; a record of an act the package took (WP-2148, issue #1550). Fires "
-                  "when a stage's turn_on reached a wavelength, no cell pinned the scale on the set "
-                  "the stage left (beside a free cell, or once a stage has moved the cells, only a "
-                  "whole cell fixed by the caller, vary=False, does; refine.settle_wavelength_fence, over "
-                  "ParameterTable.wavelength_pin), and no stage of the fit freed it. An "
-                  "undecided cell is no standard there, nor is one a stage of the fit moved: "
-                  "measured on Si + CeO2, an undecided Si cell 1000 ppm wrong gave lambda "
-                  "+995 ppm at GoF 1.009 while it counted. A wavelength that came into the stage free is "
-                  "refused by name instead, and so is every unpinned one in a joint fit, which "
-                  "never raises this code. The path rides on StageResult.blocked_by_hold. "
-                  "Measured on a synthetic Si + CeO2 pattern with lambda planted 500 ppm high: "
-                  "a stage freeing both cells and lambda leaves lambda at its start and "
-                  "refines CeO2 a 500 ppm low, and before this code nothing said lambda had "
-                  "been asked for"),
-        grounds=("Physics: d = lambda/(2 sin theta) fixes only the ratio of lambda to the cell, "
-                 "so lambda beside cells that all move is an exactly flat direction (Bragg's "
-                 "law). Asking for the whole cell is stricter than that: one held length of an "
-                 "otherwise free cell would break the direction too, and is declined all the "
-                 "same, since a certified standard is held whole (WP-2148). That only a "
-                 "cell the caller fixed pins the scale is the maintainer's rule on PR #1575."),
-        response="info",
-        responds=("read the cells as measured against the wavelength the fit started from, and "
-                  "hold a standard's cell before rerunning if it was meant to refine")),
+    Row("WAVELENGTH_NOT_FREED", "code", tier=3, ambiguity=1,
+        evidence=("warning; voices an act the package took (WP-2148, issue #1550): a stage's "
+                  "turn_on reached a wavelength and the fence kept it fixed, and no later stage "
+                  "refined it. Beside a free cell, or once a stage has moved the cells, the fence "
+                  "(refine.settle_wavelength_fence, over ParameterTable.wavelength_pin) lets it "
+                  "refine only where a whole cell was fixed by the caller (vary=False) and every "
+                  "other cell in the pattern is free or was fixed by the caller too "
+                  "(ParameterTable.cell_blocks); the message names each cell that is neither, says "
+                  "whether nobody fixed it or an earlier stage refined it, and gives the call. A "
+                  "phase whose scale is fixed at 0, or that the last stage's answer could not see, "
+                  "blocks nothing. With no cell free and none moved by a stage the wavelength "
+                  "refines against every cell and this never fires. A wavelength that came into "
+                  "the stage free is refused by name instead, one the caller set to refine raises "
+                  "before the fit, and a joint fit refuses rather than raising this code. The path "
+                  "rides on StageResult.blocked_by_hold. Measured on synthetic patterns with a "
+                  "planted wavelength: an undecided Si cell 1000 ppm wrong gave lambda +995 ppm at "
+                  "GoF 1.009 while it counted as a standard; beside a true fixed Si cell and a free "
+                  "CeO2 one, an undecided Ni cell 1000 ppm wrong gave +920 ppm at an esd of 20, and "
+                  "a CeO2 cell refined first and then fixed gave -281 ppm at an esd of 3; two "
+                  "patterns with CeO2 undecided and 500 ppm wrong gave both wavelengths 480 ppm "
+                  "wrong at esds of 4 to 5"),
+        grounds=("d = lambda/(2 sin theta) fixes only the ratio of lambda to the cell, so lambda "
+                 "beside cells that all move is a flat direction (Bragg's law). Declining a lambda "
+                 "the data could move is the package's own act. Ruled by the maintainer on PR #1575, "
+                 "2026-12-23: beside a free cell only a cell the caller fixed pins lambda. The "
+                 "settlement of 2026-12-26, under Yue's delegation, adds three parts: a standard "
+                 "pins it only where every other cell in the pattern is free or fixed by the "
+                 "caller too; a partly fixed cell counts as not fixed; and so does a cell an "
+                 "earlier stage refined."),
+        response="warning",
+        responds=("read the wavelength as not calibrated and every cell as measured against the "
+                  "value it kept; to calibrate it, free or fix each cell the message names and "
+                  "rerun"),
+        approved="2026-12-26"),
     Row("XRDML_ATTENUATOR_APPLIED", "code", tier=1, ambiguity=1,
         evidence=('info; fires when a PANalytical beamAttenuationFactors array is not 1 over '
                   'some finite points; the factor is multiplied into y and sigma is '
@@ -5174,8 +5184,8 @@ ROWS: tuple[Row, ...] = (
                   "floating-origin coordinate hold (WP-1912, single and joint); and the lambda-cell "
                   "fence (WP-2148, refine.settle_wavelength_fence, single fits only: a joint fit "
                   "refuses). The fence's act, unlike its record, decides what refines: a declined "
-                  "lambda keeps its value and the cells are measured against it, which Bragg's law "
-                  "forces where every cell length moves (WAVELENGTH_NOT_FREED's row). Three runners "
+                  "lambda keeps its value and the cells are measured against it "
+                  "(WAVELENGTH_NOT_FREED's row). Three runners "
                   "build the StageResult: Refinement._run_plan, Refinement.run_stage and the joint "
                   "_run_plan")),
     Row("rietx.schemas.results.StageResult.kept_by_setting", "action", tier="caller", ambiguity=1,
@@ -15482,8 +15492,10 @@ ROWS: tuple[Row, ...] = (
                   "already known")),
     Row("WAVELENGTH_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3,
         value=1,
-        evidence=("physics: names the hold the fence accepts in one pattern, a standard's cell "
-                  "(Bragg's law). Whether the caller meant to calibrate the wavelength lies "
+        evidence=("physics: names what the fence asks for in one pattern: a standard's cell fixed "
+                  "(Bragg's law); beside one, every other cell free in the wavelength's stage or "
+                  "fixed at a known value; or, where the fixed cell's phase has its scale at 0, "
+                  "that scale refined. Whether the caller meant to calibrate the wavelength lies "
                   "outside the data, so the advice is conditional on it")),
     Row("INSTRUMENT_WIDTH_HELD.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
         evidence=("practice: every program that separates instrument from specimen "
