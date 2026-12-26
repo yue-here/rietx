@@ -223,9 +223,10 @@ def test_a_pattern_over_an_atom_a_joint_fit_lacks_is_unknown():
     for own in ([], ["phases.0.atoms.*.biso"]):
         table = rx.JointRefinement(ref.structure, [ref.instrument, ref.instrument],
                                    declare=rx.Declaration(per_pattern=own)).mtable
-        lost = ["phases.0.atoms.O9.b*", "pattern.1.phases.0.atoms.O9.b*"]
+        lost = ["phases.0.atoms.O9.b*", "pattern.1.phases.0.atoms.O9.b*", "phases.*.atoms.O9.b*",
+                "pattern.*.phases.0.atoms.[0-3].b*"]
         assert table.unknown_paths([*lost, "phases.0.atoms.O5.b*", "pattern.1.phases.0.atoms.O5.b*",
-                                    "phases.*.atoms.O9.b*"]) == lost
+                                    "phases.*.atoms.O*.b*"]) == lost
 
 
 def test_a_counted_atom_in_a_suggested_step_is_refused():
@@ -278,6 +279,32 @@ def test_a_plan_over_an_atom_that_was_renamed_says_so():
     (said,) = [d for d in ref.fit(data, plan=plan).diagnostics if d.code == "STAGE_PATH_UNKNOWN"]
     assert said.where == ["phases.0.atoms.O5.dof.*"]
     assert "phases.0.atoms.O5b.dof" in said.message
+
+
+def test_a_plan_pattern_that_picks_no_atom_says_so():
+    """``atoms.[0-3]`` freed the first four atoms while a path counted them.  It then
+    matched nothing, and the fit ended without a word (hunt 5 of 2026-12-25)."""
+    ref, data = _refinement()
+    lost = ["phases.0.atoms.[0-3].biso", "phases.*.atoms.Zr*.dof.*", "phases.1.cell.*"]
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("s", [
+        "phases.*.scale", "phases.*.atoms.O*.biso", "phases.?.cell.*", *lost], max_iter=3)]))
+    said = [d for d in result.diagnostics if d.code == "STAGE_PATH_UNKNOWN"]
+    assert [d.where for d in said] == [[g] for g in lost]
+    assert "named by its label" in said[0].message and "Did you mean" not in said[1].message
+
+
+def test_a_component_the_model_lacks_is_still_a_silent_miss():
+    """Every glob the shipped plans write, and a named atom without the family asked for."""
+    from rietx.params.vector import ParameterTable
+    from rietx.strategy.staged import PLAN_PRESETS
+
+    ref, _ = _refinement()
+    table = ParameterTable(ref.structure, ref.instrument)
+    globs = [g for build in PLAN_PRESETS.values() for s in build().stages
+             for g in (*s.turn_on, *s.turn_off) if "*" in g]
+    assert len(globs) > 50
+    assert table.unknown_paths([*globs, "phases.*.microstrain.dof.*", "phases.0.texture.*",
+                                "phases.0.atoms.O4.adp.*", "*.atoms.*.moment.*"]) == []
 
 
 def test_two_labels_apart_by_case_alone_are_two_atoms():

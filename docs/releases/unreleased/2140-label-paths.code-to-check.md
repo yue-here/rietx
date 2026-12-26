@@ -10,7 +10,7 @@
   3. A pattern that mixes digits and wildcards (`atoms.1*`, `atoms.[0-3]`) matches labels now. Write one name for each atom.
 
   A name that still counts is refused before any work, and the message gives the name to write.
-  A pattern as in 3 is not refused, and in a plan it may refine nothing without a word.
+  A pattern as in 3 is not refused. Where it matches no atom, the fit reports it as `STAGE_PATH_UNKNOWN`.
   Every output that names a parameter spells it the new way: `Refinement.parameters()`,
   `RefinementResult.parameters`, a diagnostic's `where`, the report and the exported tables.
   A `ParametricEquation` over a pattern of atoms names each member the same way (`B_F4_biso`, once `B_3_biso`).

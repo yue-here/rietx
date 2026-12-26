@@ -579,11 +579,13 @@ def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]
     Three kinds, each the caller's mistake and never a healthy plan's miss
     (WP-1414): a literal no entry has (:func:`is_literal_path`), a pattern
     under a retired spelling (:func:`retired_spelling`) that matches nothing,
-    and a pattern over one named atom that the phase it numbers lacks
-    (``phases.0.atoms.O5.dof.*``), which a plan holds after the atom was
-    renamed or removed (WP-2140).
+    and a pattern that picks phases or atoms the model lacks
+    (:func:`~rietx._atom_paths.picked`, WP-2140): ``phases.0.atoms.O5.dof.*``
+    after O5 was renamed, or ``phases.0.atoms.[0-3].biso``, which counted
+    atoms until schema 0.64.
     Any other pattern matching nothing stays out, because that is how the
-    shipped plans reach a component a model may not declare.  A retired
+    shipped plans reach a component a model may not declare, and none of them
+    picks a phase or an atom.  A retired
     pattern that does match something (a ``vars.background_peaks`` the
     caller declared) is answered and stays out too.  Order kept, repeats
     dropped.  The one statement of the rule, for :class:`ParameterTable` and
@@ -594,8 +596,9 @@ def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]
     def unknown(g: str) -> bool:
         if is_literal_path(g):
             return g not in known
-        if (atom := _atom_paths.head(g)) is not None:
-            return not any(p.startswith(atom + ".") for p in known)
+        if any(not any(fnmatch.fnmatchcase(p, part) for p in known)
+               for part in _atom_paths.picked(g)):
+            return True
         return (retired_spelling(g) is not None
                 and not any(fnmatch.fnmatchcase(p, g) for p in known))
 
@@ -5519,7 +5522,7 @@ class ParameterTable:
         a pattern that legitimately matched nothing, for a row declined as
         locked, tied or held, and for a path that does not exist.  Only the
         last is the caller's mistake, and only a literal, a retired spelling
-        or a named atom can be seen to make it (:func:`unknown_paths_among`), so this reports
+        or a picked phase or atom can be seen to make it (:func:`unknown_paths_among`), so this reports
         exactly those: a declined row *was* found, and
         ``ParameterRow.held_because`` says why.
 

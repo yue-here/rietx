@@ -117,6 +117,23 @@ def head(glob: str) -> str | None:
     return None if m is None else m[1]
 
 
+#: a phase's or an atom's segment in a glob, with everything before it
+_PICK = re.compile(r"(?:^|\.)(?:phases|atoms)\.([^.]+)(?=\.)")
+
+
+def picked(glob: str) -> list[str]:
+    """The parts of ``glob`` that pick phases or atoms, each as a pattern.
+
+    ``phases.*.atoms.Fe*.biso`` picks atoms, ``phases.*.atoms.Fe*.*``, and
+    ``phases.1.cell.*`` picks a phase, ``phases.1.*``.  A segment of nothing but
+    ``*`` and ``?`` takes whatever is there and picks nothing.  A part that
+    matches no path names a phase or an atom the model lacks.  A joint fit's scope
+    (``pattern.0.``) in front is left off, since a shared row has no scoped name.
+    """
+    glob = re.sub(r"^pattern\.[^.]+\.", "", glob)
+    return [f"{glob[:m.end()]}.*" for m in _PICK.finditer(glob) if m[1].strip("*?")]
+
+
 def locate(path: str, phases: Sequence) -> tuple[int, int] | None:
     """The (phase, place) of the atom ``path`` names in ``phases``, or
     ``None`` where it names none of theirs."""

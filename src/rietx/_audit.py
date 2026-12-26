@@ -4990,8 +4990,9 @@ ROWS: tuple[Row, ...] = (
                   "hold, so the stage did not refine or fix it; fires exactly then, at four sites "
                   "(a retired spelling, a name a time-of-flight bank carries under another, an "
                   "undeclared opt-in, anything else); a pattern counts as "
-                  "a path where it writes out one phase's number and one atom, and that phase "
-                  "has no such atom (WP-2140)")),
+                  "a path where it picks phases or atoms (a segment other than * after "
+                  "phases. or atoms., _atom_paths.picked) and the model has none it picks "
+                  "(WP-2140)")),
     Row("STAGE_SLOW_DESCENT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the stages whose StageResult.termination is "
                   "'slow_descent', the LM driver's stop under SLOW_DESCENT_ESD (WP-1334); "

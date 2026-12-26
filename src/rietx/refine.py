@@ -14422,9 +14422,10 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     :mod:`rietx.schemas.migrate`'s to know
     (:func:`~rietx.params.vector.retired_spelling`), and such a path is named
     here with its current spelling in place of the nearest-path guess, which
-    for that literal was ``instrument.background.c0``.  So can one over a single
-    atom its phase lacks (``phases.0.atoms.O5.dof.*``): a rename leaves it in a
-    saved plan, and the atom stopped refining without a word (WP-2140).
+    for that literal was ``instrument.background.c0``.  So can one that
+    picks a phase or an atom the model lacks (``phases.0.atoms.O5.dof.*``): a
+    rename leaves it in a saved plan, and the atom stopped refining without a
+    word (WP-2140).
 
     ``warning``, where :func:`_hold_diagnostics` is ``info``: that one
     reports the run doing what the caller declared, and this one the caller
@@ -14502,7 +14503,10 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
                             "declare it."),
             ))
             continue
-        hint = did_you_mean(path, known, n=1)
+        if is_literal_path(path) or _atom_paths.head(path) is not None:
+            hint = did_you_mean(path, known, n=1)
+        else:  # the path nearest to a pattern is not the pattern that was meant
+            hint = "An atom is named by its label." if "atoms." in path else ""
         out.append(Diagnostic(
             level="warning", code="STAGE_PATH_UNKNOWN",
             message=(f"{which[:1].upper()}{which[1:]} asked for {path}, which "

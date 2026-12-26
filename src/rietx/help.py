@@ -6136,9 +6136,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "opt-in correction the model does not declare, and a constant-wavelength "
             "zero or width asked of a time-of-flight bank. Nothing "
             "was freed, yet the fit converged. A wildcard pattern that matches nothing "
-            "stays silent, because some models lack a component. One that writes out the "
-            "phase's number and an atom that phase lacks is reported, as a plan holds "
-            "after that atom was renamed. Correct the name, "
+            "stays silent, because some models lack a component. One that picks a phase or "
+            "an atom the model lacks is reported, such as `phases.0.atoms.O5.dof.*` after "
+            "O5 was renamed. Correct the name, "
             "declare the correction, or use a wildcard if the stage should reach a "
             "component that only some models declare."
         ),
