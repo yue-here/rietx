@@ -118,10 +118,11 @@ VALIDATION_METRIC_REL = 0.01
 #: other, recorded on every :class:`~rietx.schemas.indexing.PawleyValidation`
 #: it writes.  Pawley since WP-2011; :func:`validate_by_pawley` says why.
 VALIDATION_MODE = "pawley"
-#: Bounds on the derived slack: the floor keeps a short-range synchrotron
-#: validation from collapsing to tail-only windows (a candidate also carries
-#: zero-shift wrongness), the cap keeps tan θ from exploding near 180°.
-VALIDATION_SLACK_BOUNDS_DEG = (0.3, 6.0)
+#: The slack (°2θ) :func:`validation_plan` takes when its caller gives no upper
+#: angle to derive one from.  It is the derived slack of a pattern ending at
+#: 158° 2θ, so it captures a 1 % wrong metric on any shorter one.  No path in the
+#: package leaves the angle out.
+VALIDATION_SLACK_NO_RANGE_DEG = 6.0
 
 
 def validation_window_slack_deg(two_theta_max: float) -> float:
@@ -129,7 +130,7 @@ def validation_window_slack_deg(two_theta_max: float) -> float:
 
     Δ2θ = 2·tan θ·|Δd|/d is where a ±``VALIDATION_METRIC_REL`` metric error
     puts a line at the pattern's top angle — a lab pattern to 140° needs
-    ≈ 3.2°, a synchrotron pattern to 24° only the floor — so the slack is
+    ≈ 3.2°, a synchrotron pattern to 24° 0.24° — so the slack is
     derived from the range rather than fixed: a constant wide enough for the
     lab case makes a synchrotron validation absurdly wide (and measurably
     flips marginal weak lines of a *correct* cell to "absent" by moving the
@@ -138,11 +139,14 @@ def validation_window_slack_deg(two_theta_max: float) -> float:
     to serve this case — WP-1112 split the window's tail-coverage and
     capture-range jobs apart, and ``Stage.window_slack_deg`` is the capture
     half's declaration.
+
+    It has no floor and no cap since 2026-12-26 (#1059): five fits hold without
+    the 0.3° and 6° it was clipped to (Mike's session).
     """
-    lo, hi = VALIDATION_SLACK_BOUNDS_DEG
-    slack = np.degrees(2.0 * np.tan(np.radians(two_theta_max / 2.0))
-                       * VALIDATION_METRIC_REL)
-    return float(np.clip(slack, lo, hi))
+    return float(np.degrees(2.0 * np.tan(np.radians(two_theta_max / 2.0))
+                            * VALIDATION_METRIC_REL))
+
+
 #: Half-width of the integration window, in predicted FWHM.  Half a FWHM rather
 #: than a whole one: the question is whether there is intensity *at the position*,
 #: and a wider window on a dense supercell would collect a neighbour's tail and
@@ -403,9 +407,9 @@ def validation_plan(candidate: CellCandidate, instrument: Instrument,
     from ..strategy.staged import RefinementPlan, Stage
 
     # capture slack derived from the fitted range (see the function); a
-    # caller without a range gets the conservative cap
+    # caller without a range gets a wide one
     slack = (validation_window_slack_deg(two_theta_max)
-             if two_theta_max is not None else VALIDATION_SLACK_BOUNDS_DEG[1])
+             if two_theta_max is not None else VALIDATION_SLACK_NO_RANGE_DEG)
     stages = [
         Stage("bkg", ["instrument.background.*"], window_slack_deg=slack),
         Stage("shift", [_shift_path(candidate, instrument)],

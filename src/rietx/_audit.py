@@ -9127,7 +9127,17 @@ ROWS: tuple[Row, ...] = (
                   "patterns, beside one whole width and nothing else: a whole width loses a 0.5 % "
                   "wrong LaB6 cell at 0.1665 A (0 against 0), where the half counts 0 against 21")),
     Row("rietx.indexing.workflow.VALIDATION_METRIC_REL", "constant", value=0.01),
-    Row("rietx.indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG", "constant", value=(0.3, 6.0)),
+    Row("rietx.indexing.workflow.VALIDATION_SLACK_NO_RANGE_DEG", "constant", tier=3, value=6.0,
+        evidence=("the window slack validation_plan takes when a direct caller gives no upper angle; "
+                  "every path in the package gives one (grep 2026-12-26: validate_by_pawley, and "
+                  "determine_extinction_symbol). It is the 1 % metric error of a pattern ending "
+                  "at 158 deg, so it is wide enough for any shorter one, and too wide costs channels "
+                  "in a window. Named apart from the bounds it was the upper end of, as "
+                  "#1059's answer of 2026-12-26 asks"),
+        grounds=("a caller who gives the angle gets the derived slack, and the number "
+                 "decides nothing for anyone else. No competent refiner refuses a capture window "
+                 "for being wider than the error it must hold."),
+        approved="2026-12-26", approved_by="checked"),
     Row("rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM", "constant", tier=3, value=1.5405,
         evidence=("the wavelength at which PawleyValidation.unmatched_observed matches within the "
                   "whole of LAYER0_MATCH_TOL_DEG; below it the tolerance is that times "
@@ -17401,7 +17411,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.workflow.ABSENT_SIGMA",
     "rietx.indexing.workflow.ABSENT_WINDOW_FWHM",
     "rietx.indexing.workflow.VALIDATION_METRIC_REL",
-    "rietx.indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG",
     "rietx.indexing.workflow.index_pattern:check_top",
     "rietx.indexing.workflow.index_pattern:preset",
     "rietx.indexing.workflow.index_pattern:shift_from_pairs",

@@ -207,7 +207,7 @@ class Stage:
     #: is ~0.1°); a fit that *tests a hypothesis it must not walk toward* —
     #: the indexing Pawley validation, whose candidate may be metrically
     #: wrong by design — declares the capture range its verdict needs
-    #: (``indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG``).  ``None`` = the
+    #: (``indexing.workflow.validation_window_slack_deg``).  ``None`` = the
     #: default; frozen at stage compile like every other discrete choice.
     window_slack_deg: float | None = None
     #: path globs this stage **fixes** after it frees ``turn_on`` (WP-2208,

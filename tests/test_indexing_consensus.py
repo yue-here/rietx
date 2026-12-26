@@ -1822,3 +1822,16 @@ def test_the_fallback_panel_is_scored_at_the_resolution_like_the_search_panel(
     engines._panel_for(cand, peaks, 3.0)
     assert len(calls) == 2 and all(w is not None for w in calls)
     assert np.array_equal(calls[0], calls[1])
+
+
+@pytest.mark.parametrize("two_theta_max, slack", [(24.0, 0.2436), (140.0, 3.148),
+                                                  (160.0, 6.499)])
+def test_the_capture_window_follows_the_range_unclipped(two_theta_max, slack):
+    """2·tan θ × 1 % at the top angle, with no floor and no cap (#1059): a
+    synchrotron range gets under the old 0.3° and a far one over the old 6°."""
+    from rietx.indexing.workflow import validation_plan, validation_window_slack_deg
+
+    assert validation_window_slack_deg(two_theta_max) == pytest.approx(slack, abs=1e-3)
+    plan = validation_plan(_candidate(TRUE_A), _instrument(), two_theta_max)
+    assert {s.window_slack_deg for s in plan.stages} == {
+        validation_window_slack_deg(two_theta_max)}
