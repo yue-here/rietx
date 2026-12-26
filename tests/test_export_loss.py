@@ -953,6 +953,7 @@ _INSTRUMENT_EDITS = {
     "geometry.mu_r": (_capillary(_set("geometry.mu_r", 0.5)), _capillary()),
     "geometry.capillary_radius_mm": (
         _capillary(_set("geometry.capillary_radius_mm", 0.3)), _capillary()),
+    "geometry.divergence_slit": (_set("geometry.divergence_slit", "automatic"), None),
     "geometry.mu_t": (_set("geometry.mu_t", 0.4), None),
     "geometry.thickness_mm": (_set("geometry.thickness_mm", 0.1), None),
     "geometry.packing_fraction": (_set("geometry.packing_fraction", 0.5), None),
@@ -979,8 +980,8 @@ _ABSORBING = "it says how thick a declared specimen is, and that specimen is ref
 _WIDTHS = tuple(f"profile.{k}" for k in "uvwxy")
 _LEFT_OUT = ("geometry.surface_roughness", "geometry.capillary_offset_along_beam",
              "geometry.capillary_offset_across_beam", "geometry.mu_r",
-             "geometry.capillary_radius_mm", "geometry.mu_t",
-             "geometry.thickness_mm", "extra_components", "peak_equations")
+             "geometry.capillary_radius_mm", "geometry.divergence_slit",
+             "geometry.mu_t", "geometry.thickness_mm", "extra_components", "peak_equations")
 _SHAPE = ("profile.shape", "profile.box_a", "profile.box_b")
 _SHIFTS = ("geometry.sample_displacement", "geometry.sample_transparency")
 _AXIAL = ("geometry.axial_sl", "geometry.axial_hl")
@@ -1456,6 +1457,8 @@ def _edit(change):
      "instrument.geometry.sample_transparency"),
     (lambda: _edit(lambda i: setattr(i.geometry.axial_sl, "value", 0.02)),
      "instrument.geometry.axial_sl"),
+    (lambda: _edit(lambda i: setattr(i.geometry, "divergence_slit", "automatic")),
+     "instrument.geometry.divergence_slit"),
     (lambda: _edit(lambda i: setattr(i.geometry, "mu_t", 0.4)),
      "instrument.geometry.mu_t"),
     (lambda: _edit(lambda i: setattr(i.geometry, "thickness_mm", 0.1)),
