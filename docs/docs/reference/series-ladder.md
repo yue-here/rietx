@@ -12,22 +12,28 @@ Best is an accepted attempt over a rejected one, then one that fits better than 
 `SeriesEntry.rungs_tried` names the attempts, and `SeriesEntry.n_iterations` sums those that returned a fit.
 The middle attempt matters most, because throwing a warm start away roughly triples the work.
 
-What triggers the ladder is a warm attempt that raised, was rejected, stopped at its iteration limit, or fits no better than the background alone.
+What triggers the ladder is a warm attempt that raised, was rejected, fits no better than the background alone, or began beside the pattern's peaks and explains less than it leaves.
 Rejected means it diverged or carries an `error` diagnostic.
-The last is Hamilton's {cite}`hamilton1965` test of the attempt against the background refitted with no phase, at the 0.05 level and at the effective number of observations the esds use (`Statistics.esd_inflation`).
+The third is Hamilton's {cite}`hamilton1965` test of the attempt against the background refitted with no phase, at the 0.05 level and at the effective number of observations the esds use (`Statistics.esd_inflation`).
 `Statistics.rwp` and `Statistics.rwp_without_phases` on the entry are its two numbers.
-An attempt that stopped at its iteration limit has the status `max_iter`.
-It is tried again but not rejected, because a slow fit can stop there at a good answer.
-So if the best attempt still reads `max_iter`, the entry keeps it and the next pattern starts from it.
+The last trigger is for a cell that jumped.
+The peaks of the model then start beside the measured ones, widen, and catch a sliver of them, and the fit converges and beats the background.
+Two facts together set it off.
+The first is that the phases remove less than half of the misfit the background alone leaves above the counting noise, read off the same two numbers and `Statistics.rexp`.
+The second is that the previous pattern's model, with only its scales and the background fitted to this pattern, explains nothing by the same Hamilton test.
+A short fit asks the second, and only where the first holds.
+A right fit of few counts, or beside a large phase the model lacks, starts on its peaks and is not tried again.
+Where every attempt on such a pattern leaves more than it explains, the best is kept and starts the next pattern.
+A `max_iter` attempt is not rejected.
 Each trigger is a property of this pattern's own fit, readable once it finishes, that a different start could fix.
-An Rwp comparison is not a default trigger.
+A comparison with the Rwp of the other patterns is not a default trigger.
 `reseed_factor` sets one if you want it: a warm attempt above that multiple of the median Rwp of the accepted patterns climbs the ladder.
 The 1.25 fence that was the default before 1.11 escalated 116 patterns across eight measured series and moved no value by more than 7.2e-4 of its esd.
 On a series where an unmodelled phase appears part-way, it refitted every later pattern for 4.1 times the evaluations.
 A guard finding such as `HIGH_CORRELATION` is neither, since it fires on converged patterns and no attempt changes the model or data behind it.
 
 A GoF step is not a trigger.
-A collapsed warm fit can converge, beat the background and still stop in a wrong minimum.
+A collapsed warm fit can converge, explain most of the pattern and still stop in a wrong minimum.
 On a two-phase synthetic chain, run with the closing stage on (`closing_window_tol`) and a 1e-9 stop, it kept the minor phase's c axis 0.34 Å off, at a GoF of 2.05 where the pattern it started from reached 1.02, while the staged plan from the same start found the truth.
 The ladder does not retry such a pattern, because two refiners would act differently on the same ratio, and GoF is Rwp over its expected value, which is no evidence for an automatic action.
 `SeriesEntry.warm_gof_over_seed` records the ratio on every warm pattern: the first warm attempt's GoF over the GoF of the pattern its warm start came from.

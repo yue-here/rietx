@@ -6000,8 +6000,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "refitted from the initial model. Its starting values did not come from its "
             "neighbour, so it is no evidence that the trajectory is continuous at this "
             "point. Check whether the specimen or the model changed there. The warm start "
-            "fails when the fit diverges, raises, stops at its iteration limit, carries "
-            "an error-level finding or fits no better than the background alone. If the same "
+            "fails when the fit diverges, raises, carries an error-level finding, fits "
+            "no better than the background alone, or began beside the pattern's peaks "
+            "and explains less than it leaves. If the same "
             "pattern also carries a finding the chain did not recover from, read that "
             "first."
         ),
@@ -8385,10 +8386,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "the last rung of the ladder means the pattern is quarantined: it seeds no "
             "successor and joins no median, and `SEQUENTIAL_UNRECOVERED` says so. A "
             "`converged` or `max_iter` attempt carrying an error-level finding is "
-            "quarantined the same way. A warm attempt that ends `max_iter` is tried "
-            "again, and `max_iter` here means the best attempt still stopped at its "
-            "iteration limit, or that `reseed=False` or the first pattern allowed no other. "
-            "It starts the next pattern all the same."
+            "quarantined the same way."
         ),
     ),
     "SeriesEntry.statistics": HelpEntry(
@@ -8511,7 +8509,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Pattern evaluations",
         description=(
             "The residual evaluations spent on this pattern over every attempt, each "
-            "rung of the escalation ladder included. It is what a warm start actually "
+            "rung of the escalation ladder included, with the short fit that asks what "
+            "the warm start explained, where one ran. It is what a warm start actually "
             "buys, measured rather than assumed."
         ),
     ),

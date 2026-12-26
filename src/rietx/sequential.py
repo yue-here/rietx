@@ -118,14 +118,16 @@ neighbour with garbage and dragged the median that then decided every later
 trigger, so one failure could quietly raise the bar for the rest of the series.
 
 **What triggers the ladder is deliberately narrow: a warm rung that was
-rejected, raised, stopped at its iteration limit, or fitted no better than the
-background alone** (:func:`_reseed_needed`, and the raise at its own site in
-:meth:`SequentialRefinement._chain`).  Each is a fact about that pattern's own
-fit that another start could change.  ``"max_iter"`` triggers the ladder and
-nothing else: the attempt with the lowest cost is kept and carried whatever
-its status, because the plan's own budget can stop a closing stage at a good
-answer (awaits the maintainer's ruling, series.md rule 6).  **Rwp is not a default
-trigger** (WP-2003, batch C1):
+rejected, raised, fitted no better than the background alone, or began beside
+the pattern's peaks and still leaves more than it explains**
+(:func:`_reseed_needed`, :meth:`SequentialRefinement._started_beside`, and the
+raise at its own site in :meth:`SequentialRefinement._chain`).  Each is a fact
+about that pattern's own fit that another start could change; ``"max_iter"`` is
+not one, the plan's own budget being able to stop a closing stage at a good
+answer.  The last is a trigger and no verdict: the attempt with the lowest cost
+is kept and carried (built ahead of the maintainer's answer, series.md rule 6).
+**An Rwp against the other patterns' is not a default trigger**
+(WP-2003, batch C1):
 ``reseed_factor`` is the caller's own fence, ``None`` by default, and
 :attr:`~rietx.schemas.sequential.SeriesEntry.rwp_over_median` records each
 pattern's Rwp over the median of those accepted before it with no threshold.
@@ -592,10 +594,9 @@ def _first_rung_budget(accepted_first: list[int],
     "Worked" is convergence, not survival, and both halves of that earn their
     keep.  A rung that *escalated* says nothing about what a working one costs,
     and letting it in would raise the bound by exactly the failure the bound
-    exists to cut short.  A rung can be *kept* with its warm stage at the plan's
-    own cap, under a converged closing stage, and letting it in at full budget
-    would raise the bound to twice that cap and switch the whole thing off from
-    there on.
+    exists to cut short.  A rung that was *kept* at the plan's own cap reports
+    ``"max_iter"``, and letting it in at full budget would raise the bound to
+    twice that cap and switch the whole thing off from there on.
 
     **The cold fit is not evidence here, and WP-1127 measured that rather than
     assuming it.**  "A warm refit that costs more than the cold fit it started
@@ -1784,9 +1785,10 @@ class SequentialRefinement:
             forward ones.
         reseed:
             Escalate the ladder when a warm-started fit is rejected (diverged,
-            or carrying an ``error``-level code), raises, stops at its
-            iteration limit, fits no better than the background alone, or
-            passes the caller's ``reseed_factor``, and keep the best attempt.
+            or carrying an ``error``-level code), raises, fits no better than
+            the background alone, passes the caller's ``reseed_factor``, or
+            explains less of the pattern than it leaves after a warm start that
+            explained nothing of it, and keep the best attempt.
             Switching it off leaves each pattern with its first rung, uncut
             (no ``first_rung_factor`` budget applies) — but
             **not** without the quarantine: a rejected fit still seeds nothing
@@ -2471,15 +2473,18 @@ class SequentialRefinement:
             iterations = 0
             bound_hit = False
             cancelled = False
+            #: whether the warm start explained nothing of this pattern, asked
+            #: once and only of a pattern whose fit leaves most of it
+            beside: bool | None = None
 
             for rung, rung_plan, rung_warm in attempts:
                 # the trigger is asked about the *best* attempt, not the last
                 # one: a rung that came back worse has not made the pattern
                 # worse.  A bounded first rung that spent its bound escalates
                 # whatever the trigger says: a stage of it ended "max_iter",
-                # which the closing stage can hide behind "converged", so
-                # without this the ladder could *accept* a fit that was cut
-                # short (WP-1127, WP-2003 C3).
+                # which _rejected leaves out and the closing stage can hide
+                # behind "converged", so without this the ladder could
+                # *accept* a fit that was cut short (WP-1127, WP-2003 C3).
                 forced = bound_hit and len(tried) == 1
                 if tried:
                     if best is None:
@@ -2490,7 +2495,23 @@ class SequentialRefinement:
                             break
                     elif not forced and not (reseed and _reseed_needed(
                             best, accepted_rwp, reseed_factor)):
-                        break
+                        if not (reseed and _leaves_most(best)):
+                            break
+                        if beside is None:
+                            try:
+                                beside, spent = self._started_beside(
+                                    data, names[k], previous, previous_hkl, mode,
+                                    two_theta_limits, position, previous_tag,
+                                    prepare, constrain, k, cancel=cancel,
+                                    previous_vars=previous_vars,
+                                    previous_axial_tied=previous_axial_tied,
+                                    previous_split=previous_split)
+                            except RefinementCancelled:
+                                cancelled = True
+                                break
+                            iterations += spent
+                        if not beside:
+                            break
                 unbounded_plan = rung_plan
                 if not tried and budget is not None:
                     rung_plan = _bounded_plan(rung_plan, budget)
@@ -2696,10 +2717,10 @@ class SequentialRefinement:
                 # The sample the first-rung bound is derived from, taken where
                 # the quarantine is: a pattern the chain steps over is not
                 # evidence about what a working rung costs either (WP-1127).
-                # "Worked" is convergence, not survival — a first rung at the
-                # *plan's* own cap let in at full budget would raise the bound
-                # to twice the cap and switch the whole thing off from then
-                # on.  Read off every stage, as
+                # "Worked" is convergence, not survival — a first rung kept at
+                # the *plan's* own cap reports "max_iter", and letting it in at
+                # full budget would raise the bound to twice the cap and switch
+                # the whole thing off from then on.  Read off every stage, as
                 # the truncation is (_cut_by_bound): a warm stage at its cap
                 # under a converged closing stage reads "converged" (WP-2003 C3).
                 # The sample is the rung's dearest stage, the quantity the cap
@@ -2735,6 +2756,34 @@ class SequentialRefinement:
                 [trees[k] for k in keys], [models[k] for k in keys],
                 [failures[k] for k in sorted(failures)], stopped_at)
 
+    def _started_beside(self, data: PatternData, label: str, *args,
+                        **kw) -> tuple[bool, int]:
+        """Whether the warm start explained nothing of ``data``, and the
+        evaluations it took to ask.
+
+        The previous pattern's model with only its phase scales and the
+        background solved, judged by the test the finished fit gets
+        (:func:`~rietx.report.layer2._beats_background`).  Its peaks then lie
+        beside the measured ones, as after a cell jump, and least squares from
+        there reaches the answer by chance.  Beside a phase the model lacks, or
+        over a few counts, the start does explain its share, so a right fit that
+        leaves most of its pattern is not tried again.  The arguments are
+        :meth:`_fit_one`'s, less the plan; no history is written.
+        """
+        from .report.layer2 import _beats_background
+
+        previous, hkl, mode, *rest = args
+        plan = RefinementPlan(stages=[Stage(
+            "start", ["phases.*.scale", "instrument.background.*"])],
+            closing_window_tol=None)
+        try:
+            _ref, result = self._fit_one(data, label, previous, hkl, plan, mode,
+                                         *rest, history=False, **kw)
+        except _PatternRaised:
+            return False, 0          # nothing was measured
+        return (not _beats_background(result),
+                sum(s.n_iterations for s in result.stages))
+
     def _fit_one(self, data: PatternData, label: str,
                  previous: tuple[Structure, Instrument] | None,
                  previous_hkl: list[ReflectionState],
@@ -2747,7 +2796,8 @@ class SequentialRefinement:
                  hold_source: tuple[Structure, Instrument] | None = None,
                  hold_vars: dict[str, float] | None = None,
                  previous_axial_tied: bool = False,
-                 previous_split: Mapping[str, tuple] | None = None):
+                 previous_split: Mapping[str, tuple] | None = None,
+                 history: bool = True):
         """One pattern: warm the models from ``previous``, then run ``plan``.
 
         ``previous_axial_tied`` says the fit ``previous`` came from ended with
@@ -2755,6 +2805,9 @@ class SequentialRefinement:
         that fit's S/L and declares no slit height.
 
         ``previous_split`` is that fit's site counts (:func:`_counts_carried`).
+
+        ``history=False`` keeps no tree and writes no log, for a fit the chain
+        reads one fact from.
 
         ``hold_source`` and ``hold_vars`` are where a cold fit's held paths
         read their values (:func:`_keep_held_values`); ``None`` leaves each
@@ -2798,7 +2851,8 @@ class SequentialRefinement:
         with _refined_state():
             ref = Refinement(structure, instrument, backend=self._backend,
                              solver=self._solver,
-                             history=self._history_spec(label + history_suffix))
+                             history=(self._history_spec(label + history_suffix)
+                                      if history else False))
         if previous is not None and previous_split:
             ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure)
             ref._sites_began = _counts_began(ref, self.structure)
@@ -3267,8 +3321,8 @@ def _prefer(result: RefinementResult, truncated: bool,
 
     So a truncated attempt loses to any untruncated one outright, and
     :func:`_better` decides only between two attempts in the same state.  A
-    first rung that hit the *plan's* own budget is untouched by this: the
-    ladder climbs past it, and it is still kept if nothing beats it.
+    first rung that hit the *plan's* own budget is untouched by this and is
+    still kept if nothing beats it, which is what the ladder has always done.
 
     A rejected attempt is asked about first (WP-2003, C2 q2, ruled by the
     maintainer 2026-11-03): a truncated fit with a finite answer beats a
@@ -3324,6 +3378,37 @@ def _gof_over_seed(result: RefinementResult | None,
     return gof / float(seed_gof)
 
 
+def _leaves_most(result: RefinementResult) -> bool:
+    """Whether ``result``'s phases explain less of the pattern than they leave.
+
+    What there is to explain is the misfit the background alone leaves above
+    the counting noise, χ²_bg − N.  The phases removed χ²_bg − χ²_fit of it and
+    leave χ²_fit − N, and this is ``True`` where the first is the smaller.  The
+    χ² are read off ``Statistics.rwp`` and ``Statistics.rwp_without_phases``,
+    one pattern and one σ, and N off ``Statistics.rexp`` (Toby 2006, Powder
+    Diffraction 21, 67).
+
+    A fit that converged with its peaks beside the measured ones takes a sliver
+    of them with a broad profile and beats the background, so
+    :func:`~rietx.schemas.sequential._passed_over` lets it stand.  A right fit
+    beside a larger phase the model lacks reads ``True`` as well.  So this says
+    only which fits are worth a second look, and
+    :meth:`SequentialRefinement._started_beside` tells the two apart.  ``False``
+    where no background-only number was recorded.  Built ahead of the
+    maintainer's answer (series.md rule 6): that rule bars a retry of a converged
+    fit on a goodness-of-fit comparison, and this is one.
+    """
+    stats = result.statistics
+    alone = None if stats is None else stats.rwp_without_phases
+    if alone is None:
+        return False
+    # all three are χ² over the one denominator Σ(y/σ)²
+    noise = (stats.rexp ** 2 * stats.n_points
+             / max(stats.n_points - stats.n_free_parameters, 1))
+    fit = stats.rwp ** 2
+    return alone ** 2 - fit < fit - noise
+
+
 def _reseed_needed(result: RefinementResult, accepted_rwp: list[float],
                    factor: float | None) -> bool:
     """Whether the ladder climbs past ``result``, the best attempt so far.
@@ -3331,18 +3416,17 @@ def _reseed_needed(result: RefinementResult, accepted_rwp: list[float],
     One the chain would not carry on, always
     (:func:`~rietx.schemas.sequential._passed_over`: diverged, carrying an
     ``error``-level diagnostic, WP-2003 C2 q5, or no better than the
-    background alone, WP-2005) — the one test asked of the kept attempt too.
-    One that stopped at its iteration limit also climbs, and that is a trigger
-    for the ladder alone: the kept attempt is carried on although it may still
-    read ``"max_iter"``.  A slow model stops there at a usable answer, and on a
-    16-pattern ramp capped at one iteration a chain that refused to start from
-    one got 5 patterns right where this one got 16.  So the test is here and
-    not in ``_passed_over``, which the single-fit re-fit asks too.  Past that
+    background alone, WP-2005) — the one test asked of the kept attempt too,
+    so an attempt the ladder would climb past is never one the chain then
+    carries.  Past that
     only the caller's own Rwp fence, when ``factor`` is given (WP-2003, C1).
     A rung that raised escalates at its own site in
-    :meth:`SequentialRefinement._chain`, having no result to test.
+    :meth:`SequentialRefinement._chain`, having no result to test, and so does
+    one that began beside the pattern's peaks and leaves most of it
+    (:func:`_leaves_most`), which takes a short fit to know and which the chain
+    does carry on.
     """
-    if _passed_over(result) or result.status == "max_iter":
+    if _passed_over(result):
         return True
     if factor is None:
         return False

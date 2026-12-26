@@ -432,36 +432,50 @@ summary).
 
 ## Handover log
 
-### 2026-12-26 — a pattern stopped at its iteration limit is tried again, built ahead of the answer (ghostshift runner, branch `ahead-series-retry`)
+### 2026-12-26 — a pattern whose fit missed the peaks is tried again, built ahead of the answer (ghostshift runner, branch `ahead-series-retry-2`)
 
-**Awaits Yue.** The question is whether a series tries a pattern again when its fit ends `max_iter`. The ruling of 2026-11-03 (C1)
-left that trigger out. This branch builds the yes, so a no reverts its commits.
+**Awaits Yue.** The question is whether a series tries a pattern again when its fit converged beside the peaks. The ruling of
+2026-11-16 (WP-2080, series.md rule 6) says that a converged fit is not retried on a goodness-of-fit comparison. This branch builds
+the yes, so a no reverts its commits. It replaces the first round's answer on `ahead-series-retry`, a retry at `max_iter`.
 
-*Built.* `_reseed_needed` climbs on `status == "max_iter"`. The lowest-cost attempt is kept and starts the next pattern, whatever its
-status, so `_passed_over` and the single re-fit that shares it are unchanged. The joint fit has no ladder. `reseed=False` switches it off.
+*Built.* `_leaves_most`: χ²_bg − χ²_fit < χ²_fit − N, so the phases explain under half of what the background alone leaves above the
+noise. Where that holds, `SequentialRefinement._started_beside` solves the scales and the background of the previous pattern's model
+on this pattern, and asks the approved Hamilton test (WP-2005) of it. Both true: the ladder climbs. The lowest-cost attempt is kept
+and starts the next pattern. No history is written for the short fit, and its evaluations are charged to the entry.
+`max_iter` alone is still no trigger, as C1 ruled.
 
-*Measured* (Windows, synthetic, all development data). "1.14's rule" also retries at Rwp > 0.8, emulated on this tree except in the
-100-draw columns, which ran the PyPI wheel. The last column is this branch plus a retry at Rwp > 0.8, not built.
+*Measured* (Windows, all development data; the two synthetic sets and scripts are the first round's). Every column includes the rule
+on `main`. "0.8" also retries at `max_iter` or Rwp > 0.8. "Half" also retries at `max_iter` or under half. "Start" retries at
+`max_iter` or wherever the start explained nothing, whatever the fit.
 
-| | without | this branch | 1.14's rule | this branch + 0.8 |
-|---|---|---|---|---|
-| 135 Rietveld series, right of 820 frames | 737 | 752 | 778 | 782 |
-| evaluations | 51 742 | 52 821 | 53 646 | 54 232 |
-| 24 Pawley series, right cell of 156 | 140 | 140 | 142 | not run |
-| 24 Le Bail series, right cell of 156 | 139 | 139 | 139 | not run |
-| 2 % cell jump found, of 100 draws | 47 | 64 | 96 | 98 |
-| 2.25 % | 42 | 54 | 77 | 80 |
-| 2.5 % | 24 | 28 | 36 | 39 |
+| | `main` | `max_iter` | 0.8 | half | start | this branch |
+|---|---|---|---|---|---|---|
+| 135 Rietveld series, right of 820 frames | 737 | 752 | 782 | 783 | 783 | 783 |
+| evaluations | 51 742 | 52 821 | 54 232 | 54 304 | 84 591, the start solved again at each attempt | 54 368 |
+| 2 % cell jump found, of 100 draws | 47 | 64 | 98 | 98 | 98 | 98 |
+| 2.25 % | 42 | 54 | 80 | — | — | 80 |
+| 2.5 % | 24 | 28 | 39 | — | — | 39 |
+| 72 series of three denser patterns, right of 360 | 315 | — | 315 | 320 | 320 | 320 |
+| 24 Pawley series, right cell of 156 | 140 | 140 | 142 | — | — | 142 |
+| 24 Le Bail series, right cell of 156 | 139 | 139 | 139 | — | — | 139 |
+| right frames tried again, 504 of 5 to 200 counts | 0 | — | 67 | 30 | — | 0 |
+| the same, 48 beside a missing phase of 50 % or more | 0 | — | 32 | 48 | 0 | 0 |
 
-- In four Pawley series one frame stopped at the limit with the right cell at Rwp 0.70. The retry takes it to 0.04. No Le Bail
-  frame stopped at the limit.
-- **WP-2005's background test cost more than its own set showed.** A collapsed fit with broad peaks reads Rwp 0.90 to 0.97 against
-  0.96 for the background alone. In 86 of the 187 failures without the retry the fit had converged and passed the test, so it was kept.
-  This trigger cannot see those.
-- Tutorial 05's 800 K pattern: 1.14.0 ends at Rwp 0.041, `main` at 0.910, this branch at 0.041.
+- 1.14.0 found 96, 77 and 36 of the three jumps.
+- "Half" at a third or two thirds changed the course of at most 3 of the 135 series. The wrong first fits that converged explained
+  under 0.4 there, the right ones over 0.6.
+- The start alone flagged 81 of 406 right first fits, and every pattern pays its solve.
+- Two smooth ramps of 100 frames and 318 frames of six real specimens: no retry under any rule. The lowest share in a real series is
+  0.675 (CuCr2O4). An amorphous stretch: 17 of 72 frames tried again against 5 on `main`, for 9 % more evaluations.
+- In the structure-free modes the rule tries 4 Pawley and 18 Le Bail frames again whose cell was right, as the 0.8 bar does.
+- A 2 % jump over 10 or 50 times the background stays lost in 40 of 40 series: every attempt ends with no phase.
+- Tutorial 05's 800 K pattern is right again without `reseed_factor`.
 
-*Next*: Yue's answer. The brief also offers this branch plus the retry at Rwp > 0.8, which gained 45 frames of the 820 and lost none.
-If it is taken, tutorial 05's three counts of 100 become 98, 80 and 39 again; measure them on the built code.
+*Blind check* (`decision-check`, a tree without the picks). A retry that only adds an attempt still rests on an Rwp comparison in the
+rule's sense: the rule governs the trigger, and WP-2080's option B made that argument and was refused. It picked this rule without
+the `max_iter` clause if the clause bought nothing. It bought nothing in any set above.
+
+*Next*: Yue's answer. On a yes, record it under rule 6 and date the two audit rows; on a no, revert the branch's commits.
 
 ### 2026-12-26 (hunt 9) — the series guides name the plan and the pattern to calibrate on (ghostshift runner, branch `hunt89-fixes`)
 

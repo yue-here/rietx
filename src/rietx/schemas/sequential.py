@@ -93,10 +93,8 @@ def _rejected(fit) -> bool:
     reason: an error-level code written later counts the day it lands.  It is
     not ``not usable``: ``"max_iter"`` is left out, since an attempt the
     *plan's* own budget stopped can be the closing stage's last iterations at
-    a good answer (C2 question 3).  The ladder tries such a pattern again
-    (``sequential._reseed_needed``) and the chain carries the attempt it keeps.
-    A first rung a caller's WP-1127 bound cut short escalates at its own site
-    in ``SequentialRefinement._chain``.
+    a good answer (C2 question 3), and a first rung a caller's WP-1127 bound
+    cut short escalates at its own site in ``SequentialRefinement._chain``.
     """
     return (fit.status == "diverged"
             or any(d.level == "error" for d in fit.diagnostics))
@@ -230,7 +228,8 @@ class SeriesEntry(Base):
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 
     #: Total residual evaluations over **every attempt** on this pattern,
-    #: every rung of the escalation ladder included.  The headline warm-start
+    #: every rung of the escalation ladder included, and the short fit that asks
+    #: what the warm start explained, where it ran.  The headline warm-start
     #: number: it is what a warm start actually buys, and it is measured rather
     #: than assumed (see WP-0505's acceptance).
     n_iterations: int = 0
@@ -264,7 +263,7 @@ class SeriesEntry(Base):
     #: pattern that fitted first time, up to three when the ladder ran to the
     #: end.  It is what makes the escalation auditable — ``rung`` alone cannot
     #: say whether the winning attempt was the only one, and the cost in
-    #: ``n_iterations`` is the sum over exactly these less the ones in
+    #: ``n_iterations`` is the sum over these less the ones in
     #: :attr:`rungs_raised`, which report no count to charge.
     rungs_tried: list[str] = Field(default_factory=list)
     #: The rungs of :attr:`rungs_tried` whose fit **raised** rather than
