@@ -2840,7 +2840,6 @@ ROWS: tuple[Row, ...] = (
                   "search. A run cut short before its first fit reads validated and is "
                   "INDEX_BUDGET_EXHAUSTED's to report. Until WP-2007 the text said no pattern "
                   "was supplied, whichever it was")),
-    Row("INDEX_PANEL_REDUCED", "code"),
     Row("INDEX_PREDICTED_BUT_ABSENT", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when a candidate's line screen counts a non-zero number of "
                   "predicted lines that no extinction could remove inside the first twenty "
@@ -4169,7 +4168,9 @@ ROWS: tuple[Row, ...] = (
                   "lines, and DICVOL and TREOR search twenty by default (docs/practice.md, "
                   "The search domain an indexing program starts from). Fires exactly under "
                   "twenty usable lines, states the count and moves nothing, the search "
-                  "included")),
+                  "included. The picker raises it on the list and assess_peak_list on the "
+                  "quality report, where it adds the absent figures and the systems the count "
+                  "supports; that second one was INDEX_PANEL_REDUCED until #1059, 2026-12-26")),
     Row("PEAK_NOT_SEPARABLE", "code"),
     Row("PEAK_NO_INTENSITY", "code", tier=1, ambiguity=1,
         response="info",
@@ -16516,9 +16517,6 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the two arguments whose absence skipped the validation "
                   "fit")),
-    Row("INDEX_PANEL_REDUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the field holding the reason for each absent figure, and "
-                  "the one input that restores it")),
     Row("INDEX_PREDICTED_BUT_ABSENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: a cell that predicts every reflection of another has all of "
                   "its fit's freedom, so its converged Rwp is no worse and cannot separate "
@@ -16869,9 +16867,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: a line at a stronger line's K-alpha-2 position is told from it "
                   "only without the second emission line; names that measurement")),
     Row("PEAK_KALPHA2_RESIDUAL.suggestion", "suggestion", value=1),
-    Row("PEAK_LIST_TOO_SHORT.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("PEAK_LIST_TOO_SHORT.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: a count is raised by more range or more counts; until WP-2007 "
-                  "it also named PEAK_MIN_HEIGHT_SIGMA, which no argument reaches")),
+                  "it also named PEAK_MIN_HEIGHT_SIGMA, which no argument reaches. On the "
+                  "quality report it names the field holding the reason for each absent "
+                  "figure, and the one input that restores it")),
     Row("PEAK_NOT_SEPARABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: two overlapped components share one intensity and position, so "
                   "removing one moves the other; keeps both and names the instrument fact to "
@@ -17298,7 +17298,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "INDEX_BRAVAIS_AMBIGUOUS",
     "INDEX_GEOMETRIC_AMBIGUITY",
     "INDEX_INLIER_RETRY",
-    "INDEX_PANEL_REDUCED",
     "INDEX_SHIFT_ALLOWANCE",
     "INDEX_SHIFT_DETECTED",
     "INDEX_SHIFT_FROM_PAIRS",
@@ -17475,7 +17474,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "INDEX_INLIER_RETRY",
     "INDEX_MULTIPLE_SOLUTIONS",
     "INDEX_NOT_VALIDATED",
-    "INDEX_PANEL_REDUCED",
     "INDEX_PREDICTED_BUT_ABSENT",
     "INDEX_PRIOR_USED",
     "INDEX_SEARCH_INCOMPLETE",

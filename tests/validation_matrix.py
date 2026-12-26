@@ -2451,7 +2451,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "[fom_panel_reduced] so the grade holds at medium and "
                  "best_or_none() still refuses -- the capping caveat is what "
                  "keeps a 17-line high unreachable",
-        diagnostics=("INDEX_PANEL_REDUCED",
+        diagnostics=("PEAK_LIST_TOO_SHORT",
                      "!INDEX_DATA_INSUFFICIENT"),
         features=("indexing",),
     ),

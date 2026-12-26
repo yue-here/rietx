@@ -1452,7 +1452,7 @@ def test_a_short_clean_list_is_searched_ranked_and_capped():
     assert result.systems_searched == ["cubic"]
     codes = {d.code for d in result.diagnostics}
     assert "INDEX_DATA_INSUFFICIENT" not in codes
-    assert "INDEX_PANEL_REDUCED" in codes
+    assert "PEAK_LIST_TOO_SHORT" in codes
     # the narrowing is said by the run-level message, and its suggestion asks
     # for no search the list cannot support (WP-2149): monoclinic is named
     # with the lines it needs, never as a system to search

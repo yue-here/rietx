@@ -176,7 +176,6 @@
   "diagnostics:INDEX_INLIER_RETRY",
   "diagnostics:INDEX_MULTIPLE_SOLUTIONS",
   "diagnostics:INDEX_NOT_VALIDATED",
-  "diagnostics:INDEX_PANEL_REDUCED",
   "diagnostics:INDEX_PREDICTED_BUT_ABSENT",
   "diagnostics:INDEX_PRIOR_USED",
   "diagnostics:INDEX_SEARCH_INCOMPLETE",

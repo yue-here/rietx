@@ -710,7 +710,7 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
                       f"at least {MIN_LINES_PER_DOF:g} usable lines per "
                       "metric degree of freedom, enough to determine a cell.")
         out.append(Diagnostic(
-            level="warning", code="INDEX_PANEL_REDUCED",
+            level="warning", code="PEAK_LIST_TOO_SHORT",
             message=(f"The list has {report.n_usable} usable lines, below the "
                      f"{PEAK_MIN_USABLE_LINES} that the classical figures of "
                      f"merit are defined on, so the ranking panel omits: "

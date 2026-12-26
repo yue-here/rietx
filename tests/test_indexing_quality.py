@@ -235,7 +235,7 @@ def test_short_list_is_searchable_but_not_scorable():
         assert str(PEAK_MIN_USABLE_LINES) in reason
     codes = {x.code for x in report.diagnostics}
     assert "INDEX_DATA_INSUFFICIENT" not in codes
-    d = next(x for x in report.diagnostics if x.code == "INDEX_PANEL_REDUCED")
+    d = next(x for x in report.diagnostics if x.code == "PEAK_LIST_TOO_SHORT")
     assert d.level == "warning"
     assert "cubic" in d.message
 
@@ -252,7 +252,7 @@ def test_a_list_below_every_systems_support_abstains():
     assert d.level == "error"
     # the scoring bar is also unmet, but abstention already says more, so the
     # reduced-panel warning stays out of the way
-    assert not any(x.code == "INDEX_PANEL_REDUCED" for x in report.diagnostics)
+    assert not any(x.code == "PEAK_LIST_TOO_SHORT" for x in report.diagnostics)
 
 
 def test_four_lines_support_a_cubic_search_and_nothing_else():
@@ -262,7 +262,7 @@ def test_four_lines_support_a_cubic_search_and_nothing_else():
     assert report.supports_indexing and report.abstained_reason is None
     assert report.systems_supported == ["cubic"]
     assert all_lines_must_fit(report)
-    d = next(x for x in report.diagnostics if x.code == "INDEX_PANEL_REDUCED")
+    d = next(x for x in report.diagnostics if x.code == "PEAK_LIST_TOO_SHORT")
     assert "4 lines can determine a cubic cell only" in d.message
     assert "every one of them" in d.message
 
@@ -300,7 +300,7 @@ def _asked_to_search(suggestion: str) -> set[str]:
 
 
 def test_the_reduced_panel_states_the_list_never_a_search():
-    """``INDEX_PANEL_REDUCED`` is built inside ``assess_peak_list``, before any
+    """``PEAK_LIST_TOO_SHORT`` is built inside ``assess_peak_list``, before any
     search exists, and a caller may run it with none.  So it says which systems
     the list can determine a cell in, and never what a search ran over: the
     message once read "The search runs over cubic, hexagonal, …" beside a
@@ -308,7 +308,7 @@ def test_the_reduced_panel_states_the_list_never_a_search():
     from rietx.indexing.engines import SYSTEM_ORDER
 
     report = assess_peak_list(_peak_list(FIFTEEN))
-    d = next(x for x in report.diagnostics if x.code == "INDEX_PANEL_REDUCED")
+    d = next(x for x in report.diagnostics if x.code == "PEAK_LIST_TOO_SHORT")
     assert "search" not in d.message.lower()
     supported = [s for s in SYSTEM_ORDER if s not in SHORT_SYSTEMS]
     assert report.systems_supported == sorted(supported)

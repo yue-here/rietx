@@ -464,7 +464,7 @@ Whether a list can be searched and whether its candidates can be scored are sepa
 Below 20 usable lines the classical figures are not computed: de Wolff's M₂₀ is defined on twenty lines {eq}`idx-m20`, and $F_N$ is scored at twenty as this package's own choice, since Smith and Snyder define it for any N and recommend thirty {eq}`idx-fn`.
 The search still runs, over the requested systems the list supports, and ranks on the reduced panel.
 Where none of the requested systems is supported, it runs over the request as given; a four-line list is the exception, and searches nothing unless cubic was requested.
-`DataQualityReport.fom_undefined` names each missing figure with its reason, [`INDEX_PANEL_REDUCED`](diagnostics-indexing.md#index_panel_reduced) says so, and the candidates' confidence is capped below `high` ([The confidence gate](indexing.md#the-confidence-gate)).
+`DataQualityReport.fom_undefined` names each missing figure with its reason, [`PEAK_LIST_TOO_SHORT`](diagnostics-indexing.md#peak_list_too_short) says so on the result too, and the candidates' confidence is capped below `high` ([The confidence gate](indexing.md#the-confidence-gate)).
 
 `DataQualityReport.volume_envelope` is Smith's (1977) estimate of the cell volume from the d-spacing of the N-th line {eq}`idx-volume`, with N the smaller of `envelope_n` and the usable count.
 It is per system because the estimate differs by up to 96× across them: a cubic F lattice shows far fewer distinct lines than a primitive triclinic one of the same volume.
