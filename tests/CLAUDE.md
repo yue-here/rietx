@@ -263,8 +263,8 @@ list, or a docs-only PR skips it until the nightly. Branch protection requires
 **A draft PR runs ruff alone**, the matrix waiting for `gh pr ready` (`ci.yml`'s
 header). Nightly (`nightly.yml`): the full suite `[dev,jax]` on Linux, the fast
 suite on 3.12, 3.13 and Windows (all four gate a release, `docs/RELEASING.md`
-step 4), macOS fast plus the goldens step, and `[torch]`. The full suite also
-follows merges to `main` (`slow-due.yml`, WP-2413). **Read spend from
+step 4), macOS fast plus the goldens, `[torch]`, and the browser files (alone with
+`-f scope=browser`). The full suite also follows merges (`slow-due.yml`). **Read spend from
 `gh run list`, never a comment or this file**: a written total rots (WP-1060).
 
 Two consequences for local work:

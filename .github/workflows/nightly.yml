@@ -30,6 +30,9 @@ run-name: nightly${{ inputs.scope && inputs.scope != 'all' && format(' ({0})', i
 #   The fast suite only: the slow acceptance is already covered on Linux.
 # * `frozen` freezes one fit with the PyInstaller hook rietx ships, on
 #   Linux and Windows, the only run of that hook anywhere (WP-2384).
+# * `browser` drives the GUI, the live viewer, the comparison page and the
+#   charts in a real browser, the only CI run of `tests/*_browser.py`
+#   (WP-2378).  It reports and does not block: see its comment.
 # * `torch` is an independent opinion in the Jacobian-agreement matrix
 #   (WP-0408), not a supported runtime.
 #
@@ -37,7 +40,8 @@ run-name: nightly${{ inputs.scope && inputs.scope != 'all' && format(' ({0})', i
 # which slow-due.yml starts on main after a merge.  `branch` is `full` and
 # `windows`, which a session that changed the package starts on its own branch at
 # the handover.  Those two jobs found every change-caused red from 2026-11-01 to
-# 12-21, and the runners are shared with every pull request's CI.
+# 12-21, and the runners are shared with every pull request's CI.  `browser` is
+# the browser tests alone, for a branch that changed a page.
 
 on:
   schedule:
@@ -50,9 +54,9 @@ on:
         type: boolean
         default: false
       scope:
-        description: "all: every job; slow: the slow suite; branch: the slow suite and Windows"
+        description: "all: every job; slow: the slow suite; branch: the slow suite and Windows; browser: the browser tests"
         type: choice
-        options: [all, slow, branch]
+        options: [all, slow, branch, browser]
         default: all
 
 env:
@@ -68,6 +72,7 @@ env:
 jobs:
   full:
     name: full suite (Linux, incl. slow acceptance)
+    if: ${{ inputs.scope != 'browser' }}
     runs-on: ubuntu-latest
     # raised from 90 after measured drift 44:21 -> 77:52 (WP-1060), and from
     # 120 after the drift past it was investigated rather than silently
@@ -144,7 +149,7 @@ jobs:
 
   windows:
     name: fast suite (Windows)
-    if: ${{ inputs.scope != 'slow' }}
+    if: ${{ inputs.scope != 'slow' && inputs.scope != 'browser' }}
     runs-on: windows-latest
     # raised from 45 (WP-2036): the same suite ran 17-25 min and 40-45 min on
     # runners a few hours apart, 2.2x slower at every point of the timeline
@@ -280,6 +285,59 @@ jobs:
           path: tests/output/
           if-no-files-found: warn
           retention-days: 7
+
+  browser:
+    # Red here does not turn the run red.  These tests ran on two people's
+    # machines until 2026-12-26 and never on a shared runner, so the first weeks
+    # say which rows read the machine's load.  Remove `continue-on-error` once
+    # the job has been green for two weeks of nights
+    # *(Chosen: WP-2378, 2026-12-26 — two weeks covers slow and fast runners)*.
+    name: browser tests (Linux)
+    if: ${{ !inputs.scope || inputs.scope == 'all' || inputs.scope == 'browser' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 90
+    env:
+      # pinned, since a release brings its own browser build and moves pictures
+      PLAYWRIGHT: playwright==1.66.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
+      - name: Build the GUI
+        # a branch never carries its own dist (WP-1313), and the tests drive it
+        run: |
+          npm --prefix gui ci
+          npm --prefix gui run build
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - run: uv venv --python 3.13
+      - run: uv pip install -e ".[dev]" "$PLAYWRIGHT"
+      - run: .venv/bin/python -m playwright install --with-deps chromium firefox
+      - name: The full Chromium is there
+        # Every browser file skips where no browser opens, so a broken install
+        # would read as a green run.  The full browser and not playwright's own
+        # choice: every page of the headless shell keeps the focus
+        run: |
+          .venv/bin/python - <<'PY'
+          from playwright.sync_api import sync_playwright
+
+          from tests.test_watch_browser import _chromium
+
+          path = _chromium()
+          assert path, "no full Chromium in playwright's cache"
+          with sync_playwright() as p:
+              print(path, p.chromium.launch(executable_path=path).version)
+          PY
+      - name: Record the environment
+        run: .venv/bin/python -m tests.record_environment
+      - name: Browser tests
+        run: .venv/bin/python -m pytest tests/*_browser.py -n auto --dist loadgroup --durations=25 -rfEs
 
   torch:
     # EXPERIMENTAL backend: an independent opinion in the Jacobian-agreement

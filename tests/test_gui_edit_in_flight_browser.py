@@ -8,7 +8,7 @@ between a run's request and the server's answer, which moved the run's start.
 The request is held here, so each edit is sure to fall inside that interval. Every
 click is a mouse click and every key a keyboard press
 (gui-checks-use-real-clicks). Driven through playwright, so the module skips where
-it or a chromium is missing. That includes CI.
+it or a chromium is missing.
 """
 
 from __future__ import annotations

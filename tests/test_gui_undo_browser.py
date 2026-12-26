@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -256,10 +257,13 @@ def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
         page.close()
 
 
-def test_make_current_offers_the_fits_html_report(browser, edited):  # noqa: F811
+def test_make_current_offers_the_fits_html_report(browser, edited, monkeypatch):  # noqa: F811
     """At a fitted step moved to, ``Export`` offers it; at a step no fit gave,
     the entry is refused and says why (WP-1990)."""
     url, client, fit, edit = edited
+    # the dialog writes beside the project, and the server writes only under the
+    # home folder or its own (WP-1205). A temporary folder is in neither but on Windows
+    monkeypatch.chdir(Path(client.get("/api/project")[1]["path"]).parent)
     page = _open(browser, url)
 
     def entry_at(node: str):

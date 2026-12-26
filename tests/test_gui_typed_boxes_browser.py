@@ -6,7 +6,7 @@ taken as it is left. Enter in the value popover used to close it before the box'
 here are a person's: mouse clicks, and keys one at a time.
 
 Driven through playwright, so the module skips where it or a chromium is missing.
-That includes CI, where `gui/src/next/popoverBoxes.test.ts` holds the popover.
+There `gui/src/next/popoverBoxes.test.ts` still holds the popover.
 """
 
 from __future__ import annotations

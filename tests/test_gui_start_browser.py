@@ -6,7 +6,7 @@ of the window. These check what a person sees: the examples without scrolling,
 the rest of the list on request, and two projects of one name told apart.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations

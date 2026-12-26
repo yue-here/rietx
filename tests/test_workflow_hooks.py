@@ -2594,3 +2594,7 @@ def test_the_slow_suite_job_and_scopes_are_the_workflow_s() -> None:
     due = (flows / "slow-due.yml").read_text(encoding="utf-8")
     used = re.findall(r"-f scope=(\w+)", due + handover)
     assert set(used) == {"slow", "branch"} and set(used) < set(options)
+    # a run of the browser tests alone is titled by `run-name`, and it must not
+    # count as the slow suite's run of the last six hours
+    assert "format(' ({0})', inputs.scope)" in nightly and "browser" in options
+    assert '.displayTitle != "nightly (browser)"' in due

@@ -22,7 +22,7 @@ The record of the walk is written to ``tests/output/gui-inventory/``, one JSON
 file per section, for the swap's PR.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations

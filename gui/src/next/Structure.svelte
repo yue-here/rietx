@@ -872,9 +872,32 @@
     min-height: 0;
   }
 
-  /* "No atoms" is read in full, so the heading gives way to it */
+  /* "No atoms" is read in full, so the heading gives way to it, down to the
+     floor every graph's title has: the line's floor is the two together */
   .gtitle.bare {
     display: flex;
+    min-width: 15em;
+  }
+
+  /* narrower than the title's floor beside the controls, the title takes the
+     first line, with ⋯ at its end as on the Pattern graph */
+  .structgraph {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 36em) {
+    .gctl {
+      display: contents;
+    }
+
+    .gctl > :global(:not(.ib)) {
+      order: 1;
+      color: var(--muted);
+    }
+
+    .gtitle {
+      flex-basis: calc(100% - 4em);
+    }
   }
 
   .gtitle.bare > b {

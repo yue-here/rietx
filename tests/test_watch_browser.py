@@ -4,8 +4,8 @@ A python test cannot see layout (WP-1402 and WP-1405 each found a page defect
 no substring assertion could have), and ``node --check`` sees only syntax.
 This file drives the page in chromium through playwright, which is not a
 dependency (``docs/docs/make_screenshots.py`` says why), so every test here
-skips where the package or a cached chromium is missing. That includes CI:
-the guard is this machine's, and the handover names the skip.
+skips where the package or a cached chromium is missing,
+and a handover names the skip. The nightly's ``browser`` job runs every such file.
 
 What it pins is the WP's two rules. Nothing on the page is rebuilt on a poll,
 and no dimension follows the stage being drawn: over two polls that rewrite

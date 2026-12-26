@@ -1241,10 +1241,13 @@
     box-shadow: 0 6px 18px color-mix(in srgb, var(--fg) 16%, transparent);
   }
 
+  /* in the narrowest window the facts and buttons take a second line, so the
+     name keeps its floor */
   .stg1 {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 0 8px;
     min-height: 28px;
   }
 
@@ -1279,8 +1282,8 @@
   }
 
   .sn {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: 9em;
     height: 28px;
     box-sizing: border-box;
     margin-left: -7px;
@@ -1308,6 +1311,10 @@
   .title {
     flex: 1 1 auto;
     font-weight: 600;
+  }
+
+  .stg1 > .facts {
+    margin-left: auto;
   }
 
   .facts {
@@ -1490,7 +1497,15 @@
   }
 
   /* `button.op`, an option row, is drawn in `next.css` (WP-2246) */
+  /* a parameter's path is one long word: it breaks before the row outgrows
+     the list */
+  .op > :first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .op .w {
+    flex: none;
     margin-left: auto;
     color: var(--muted);
     white-space: nowrap;

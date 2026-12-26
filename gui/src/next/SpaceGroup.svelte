@@ -318,7 +318,7 @@
   /* two equal boxes, as wide together as the field and its button above */
   .filters {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
     gap: 8px;
     margin-top: 8px;
   }

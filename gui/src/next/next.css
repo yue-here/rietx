@@ -495,19 +495,25 @@ input[type="checkbox"]:disabled {
    controls on the right. One drawing for the Pattern, Peaks and Background
    graphs, so the line is the same height and the title in the same place on
    each tab. */
-/* the title gives way first, with an ellipsis (B1, 2026-11-09) */
+/* the title gives way first, with an ellipsis (B1, 2026-11-09). Where it is at
+   its floor and the controls still do not fit, they take a line of their own:
+   they ran off the graph's right edge at 1100 px (WP-2378) */
 .ghead {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: var(--bar-h);
-  padding: 2px 16px;
+  padding: 3px 16px;
 }
 
+/* a line high with no words in it, so words that arrive move no plot where the
+   controls stand under it */
 .gtitle {
   flex: 1 1 0;
   min-width: 9em;
+  min-height: 1lh;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -535,10 +541,12 @@ input[type="checkbox"]:disabled {
 }
 
 .gctl {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   color: var(--muted);
 }
 
