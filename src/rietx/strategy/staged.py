@@ -2158,6 +2158,10 @@ class GuardReport:
     measured_top_correlations: list = field(default_factory=list)
     measured_soft_modes: list = field(default_factory=list)
     measured_exchangeability: list = field(default_factory=list)
+    #: the whole matrix ``measured_top_correlations`` is cut from, packed as
+    #: a :class:`~rietx.schemas.results.CorrelationMatrix` (WP-1990); ``None``
+    #: where no correlation was formed
+    measured_correlation: object = None
 
     def findings(self) -> list[GuardFinding]:
         """Every finding, in the order the diagnostics are emitted in
@@ -3417,16 +3421,20 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
     or on a block that holds one, is left out, by the rule
     :func:`~rietx.optimize.statistics.block_projection_r2` has for a ``nan``
     column.  The worst pairs, the soft modes and the exchange scan rank or
-    span every column, so any absent column leaves all three empty.
+    span every column, so any absent column leaves all three empty, and the
+    whole matrix they are cut from ``None``.
     """
     import numpy as np
 
     from ..optimize.identifiability import exchangeability_scan, soft_modes, top_correlations
     from ..optimize.statistics import (
         background_absorption,
+        blank_unmeasured_pairs,
         extra_peak_absorption,
+        resolved_correlation,
         roughness_absorption,
     )
+    from ..schemas.results import CorrelationMatrix
 
     free = table.free_paths
     if len(free) < 2:
@@ -3441,7 +3449,6 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
             # It is not shown to a user; the unresolved mask is the developer's
             # signal, asserted by a nightly test (ruled 2026-11-01)
             from ..optimize.least_squares import covariance_jacobian
-            from ..optimize.statistics import resolved_correlation
 
             try:
                 corr, _ = resolved_correlation(
@@ -3450,9 +3457,15 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
                 # ``soft_modes``' rule below: the stage already said so
                 if getattr(outcome, "covariance_error", None) is None:
                     raise
+        # a column that moved nothing is undetermined too, not independent
+        corr = blank_unmeasured_pairs(
+            corr, getattr(outcome, "stderr_internal", None))
         # measured once (WP-1056): the same matrix the guards threshold
         if not gone:
             report.measured_top_correlations = top_correlations(corr, free)
+            if corr.shape == (len(free), len(free)):
+                # and the whole of it, which top_correlations cuts to five (WP-1990)
+                report.measured_correlation = CorrelationMatrix.from_square(free, corr)
 
     if outcome.jac is not None:
         jac = outcome.jac

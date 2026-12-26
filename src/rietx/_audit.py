@@ -10580,8 +10580,12 @@ ROWS: tuple[Row, ...] = (
                   "displacement, 1.3-1.4e-10) is kept. Against: FD_STEP's row records FD columns "
                   "up to 2.5e-4 from a Richardson oracle, so the 1 x FD_STEP premise is measured "
                   "on width columns only (5e-7 against jax on lab brucite); brucite's seventh "
-                  "stage put the triple at 2.3x the cut under one nudge; the cut grows with n, "
-                  "and no fit with n >= 100 is measured; an exact Jacobian makes it loose. "
+                  "stage put the triple at 2.3x the cut under one nudge; the cut grows with n in a "
+                  "single fit, and none with n >= 100 is measured; in a joint fit n is the "
+                  "shared columns plus the largest single pattern's own, since two patterns' "
+                  "own columns never share a row, so the cut does not grow with the patterns "
+                  "(statistics.error_columns, WP-1990: brucite's closing Jacobian repeated as "
+                  "1 to 50 patterns); an exact Jacobian makes it loose. "
                   "Firing side one family: the four round-robin standards (qarr, lab CuKa, "
                   "development data), with the exact identity 1/cos^2 = 1 + tan^2 as the truth"),
         grounds=("WP-2050's measured margins: at the closing stage of brucite, corundum, "
@@ -15534,8 +15538,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names result.diagnostics, the stored list that keeps every "
-                  "row the printed view left out (schemas/results.py _cap_one_code; "
-                  "tests/test_high_correlation_dedup.py)")),
+                  "row the printed view left out, and result.identifiability.correlation, "
+                  "the full matrix, None where the data leave a pair undetermined (schemas/results.py _cap_one_code; "
+                  "tests/test_high_correlation_dedup.py, tests/test_correlation_matrix.py)")),
 )
 
 #: The names allowed at ``unaudited``, sorted.  Written once at the open

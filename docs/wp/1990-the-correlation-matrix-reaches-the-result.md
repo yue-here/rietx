@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens, findings and files are the fit's (PR #2615), but for what only the solver knew; PR #1475 builds the other tasks
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens, findings and files are the fit's (PR #2615), but for what only the solver knew; PR #1475 builds the other tasks; no printed block and a joint fit carrying its matrix are the maintainer's rulings of 2026-11-17
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -38,6 +38,22 @@ What the tree holds, checked at `138d55dc`:
   sentence changes.
 - A joint multi-histogram fit runs no parameter-space screens yet
   (`multi.py`), so the field stays `None` there and means "not measured".
+- **Superseded in part, 2026-11-08 (checked at `63d7c120`):** since
+  WP-2050 the `HIGH_CORRELATION` guard no longer reads
+  `LSQOutcome.correlation` verbatim in a single fit. `check_guards`
+  (`strategy/staged.py`) projects out every direction the Jacobian cannot
+  resolve (`statistics.resolved_correlation`), so a pair with one
+  unresolved member is `nan` and the resolved pairs can differ from the
+  solver's. The field carries **that** matrix, the one the guard and
+  `top_correlations` read, which is this WP's own reason for choosing ρ; it
+  equals `LSQOutcome.correlation` wherever nothing is unresolved, and an
+  undetermined pair is `None` rather than a number. Line numbers above have
+  drifted (`LSQOutcome.correlation` at 216, `Identifiability` at 353, the
+  suggestion in `_cap_one_code`), the facts not.
+- The tier of each rule this WP adds: none. The field carries a statistic
+  (ρ, arithmetic, tier 1) the fit already computes, and the export is a
+  call the caller makes; no flag, threshold or automatic action is added or
+  moved.
 
 Why ρ and not the covariance or JᵀWJ, per the issue: ρ is unitless, χ²_red
 and the Bérar–Lelann factor cancel in it, and it is the matrix the
@@ -78,27 +94,58 @@ disagree.
 
 ## Tasks
 
-- [ ] Decide storage: on the final answer only, or on every history node.
+- [x] Decide storage: on the final answer only, or on every history node.
   Measure first: the packed lower triangle of P = 300 is ~45k floats, and a
   history node is ~10 kB today (root CLAUDE.md § Conventions).
+  **Decided 2026-11-08: the final answer only** (`RefinementResult`, never a
+  `HistoryNode`). Measured on the five-stage LaB6 fit of
+  `tests/test_high_correlation_dedup.py` (P = 15 at the answer, 4750
+  points; `.venv` `[dev]`, macOS arm64): a node is 5.7-8.5 kB of JSON
+  (median 7.8 kB), the result 481 kB. The packed triangle, diagonal
+  included, is 2.3 kB at P = 15, 9.3 kB at P = 30, 102 kB at P = 100 and
+  922 kB at P = 300 (45 150 floats). On a node that is +30 % at P = 15,
+  ×2 at P = 30 and ×120 at P = 300, on every stage of every plan; on the
+  result it is 0.5 % at P = 15 and comparable to the curves the result
+  already carries at P = 300. A node stores state, not curves, and the
+  matrix is evidence about one answer, which is what the result is.
 - [x] Rebuild the covariance of a node from one Jacobian at its restored values, with no step taken
   and nothing stored, and lift the export refusal of WP-2406 for the files it makes true. Check
   that the rebuilt esds match the ones the fit recorded, with held parameters, parameters at a
   bound and tied ones included. The windows a stage started from differ from a replay's, so measure
   the gap first. The HTML report is refused for another reason: a node does not say which channels
   its Rwp counted. Done 2026-12-23 (§ Handover log).
-- [ ] `Identifiability.correlation` (paths in table order, packed lower
+- [x] `Identifiability.correlation` (paths in table order, packed lower
   triangle), `None` where not measured; `SCHEMA_VERSION` bump under WP-1117.
-- [ ] An export: a labelled table and a CSV writer beside the existing
-  exports.
-- [ ] The text FitReport's printed block, if the maintainer wants it on by
-  default: rows with at least one off-diagonal |ρ| over the guard only.
-- [ ] Correct the `HIGH_CORRELATION_OMITTED` suggestion to name the new
+  Landed as a `CorrelationMatrix` (`paths`, `lower`; `matrix()`, `rho()`,
+  `from_square()`), filled from `GuardReport.measured_correlation`; the
+  schema version was unreleased, so it is an "Also in" entry, not a new
+  number (under 0.64 in `docs/contracts/schema.md`; 1.14.0 shipped 0.63
+  without the field).
+- [x] An export: a labelled table and a CSV writer beside the existing
+  exports. `rietx.io.exporters.correlation_table_csv` /
+  `write_correlation_table` and `Refinement.write_correlation_table`; not
+  re-exported at the top level, which would have grown the skill's `api.md`.
+- [x] ~~The text FitReport's printed block, if the maintainer wants it on by
+  default: rows with at least one off-diagonal |ρ| over the guard only.~~
+  No block (Yue, 2026-11-17): it would restate the `HIGH_CORRELATION`
+  findings beside it. Nothing to build.
+- [x] Correct the `HIGH_CORRELATION_OMITTED` suggestion to name the new
   field, with a test that the named attribute exists.
-- [ ] Tests (round-trip, the field equal to `LSQOutcome.correlation`, `None`
-  on a joint fit)
-- [ ] Skill: the reference row for `HIGH_CORRELATION_OMITTED` names the
+  The suggestion (shared with `FLAT_DIRECTION_OMITTED`) now names
+  `result.identifiability.correlation` and `.top_correlations`; the test
+  resolves every `result.…` name it quotes through the declared fields, and
+  failed on the old text. Its clause saying a joint fit carries neither went
+  with the 2026-11-17 ruling (`9d32fe7e0`).
+- [x] Tests (round-trip, the field equal to `LSQOutcome.correlation`, the
+  joint fit's matrix)
+  `tests/test_correlation_matrix.py` (11), plus the joint matrix and each
+  view's block asserted on the fit `tests/test_joint_report.py` already runs,
+  and the resolved joint matrix on brucite in `tests/test_suite_alarms.py`
+  (slow).
+- [x] Skill: the reference row for `HIGH_CORRELATION_OMITTED` names the
   field, or "none" if the package's own suggestion now carries it
+  The row names the field and its `None`, since the suggestion prints only
+  past ten pairs.
 
 ## Acceptance
 
@@ -115,6 +162,74 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-25** (our own search for wrong results, PR #1475) — a step reopened
+  from the history leaves the same pairs blank as its fit did.
+
+  *Done.* (1) `StepCovariance.stderr` is now `stderr_internal`, the name
+  `measure_screens` reads. Under the old name nothing was blanked, so after
+  `checkout()` and `report()` a parameter the data never see had ρ = 0.0 where
+  the fit had `None`. (2) `Refinement.write_correlation_table` forms the step's
+  answer again after a `checkout()`, as the other writers do. (3) The texts say
+  that only `rietx.replay` has no matrix, and the manual names two more cases
+  where a ρ stands beside a missing esd.
+
+  *Open.* Whether a ρ should be `None` wherever its parameter's esd is
+  withheld: a cell put back, and a Stephens coefficient on the strain cone's
+  face.
+
+- **2026-12-24** (review round 4 of PR #1475) — a joint fit of many patterns
+  keeps the correlations its data determine: the test for "the data cannot
+  resolve this" no longer gets looser with every pattern added.
+
+  *Done.* (1) `statistics.error_columns` gives the *n* of
+  `resolved_correlation`'s cut: the shared columns plus the largest single
+  pattern's own, from the joint table's column maps in both layouts. Two
+  patterns' own columns never share a row (each pattern's data, penalty and
+  restraint rows are written on its own map, and a shared restraint is held
+  once, on shared columns), so that count bounds the error; the maintainer
+  proposed it. A single fit is unchanged. (2) A joint fit's soft modes read
+  every row, as a single fit's do. (3) `JointRefinement.report`'s docstring no
+  longer says the report carries the matrix.
+
+  *Measured* (macOS arm64). Brucite's closing Jacobian repeated as the blocks
+  of a joint one, the three Biso shared: at 40 patterns (763 free) the old
+  count blanked 89 082 of the 206 403 pairs outside the flat width triple, the
+  new one none, and the triple of every pattern stays blank. This is a constructed Jacobian; no
+  40-pattern fit was run. Restrained rutile, softest joint mode: 6.0e-13
+  before, 3.43e-5 after, the single fit's value.
+
+  *Open.* The Pawley matrix, as below: its own pull request, with the
+  `HIGH_CORRELATION` rows before and after on brucite and the pairs inside one
+  discarded direction blanked.
+
+- **2026-12-23** (our own review before the merge, PR #1475) — a joint fit
+  with a soft restraint now reports the correlations the restraint settles,
+  and a parameter the data never see is left blank instead of reading as
+  independent of everything.
+
+  *Done.* (1) `run_multi_least_squares` hands its outcome the data rows only,
+  so the joint matrix was resolved without the penalty and restraint rows its
+  covariance holds; `LSQOutcome.jac_all_rows` keeps them and
+  `covariance_jacobian` reads them (round 1's follow-up, which now has a
+  case since WP-1995 brought soft restraints to joint fits). (2)
+  `statistics.blank_unmeasured_pairs`: a zero column's ρ of 0 is `nan`, single
+  and joint. (3) A refused export no longer empties an earlier file. (4)
+  `for_pattern` cuts its block from the packed triangle and no longer copies
+  the whole matrix for each view. (5) `GET /api/result` leaves the matrix to
+  `/api/result/whole`. (6) The detail moved from `reference/result.md`, which
+  is at its page cap on `main`, to `reference/exports.md`.
+
+  *Measured.* Rutile twice at weight ½, size and strain restrained, W free:
+  the single fit has no `None`; the joint one had 40, and has none now.
+
+  *Open.* A Pawley fit's matrix is the solver's own (`n_aux`): on brucite,
+  Gaussian strain against `lor_size` reads −0.54, 0.27, −0.08 and −0.69 as
+  the start cell moves by 1e-13. The docstring and the manual say so;
+  resolving it on the full Jacobian, intensities included, would also change
+  what `HIGH_CORRELATION` fires on in a Pawley fit. Two parameters of one
+  discarded direction keep the pseudo-inverse's ρ (−0.06, 0.85 and −0.58 on
+  fluorite's size, strain and W).
 
 - **2026-12-24, a history step's files** — on branch `history-step-export`, from `history-step-codes`
   (ghostshift runner, unattended; *2026-12-24:* merged in PR #2615). It takes the entry below's **Next**.
@@ -383,6 +498,108 @@ disagree.
     export refuses in words where they did not come back.
   - **Next:** #1475's tasks. Once it merges, `Identifiability.correlation` can be filled at a step
     from the same matrix.
+
+- **2026-11-23** (fix of the 2026-11-23 pre-review, PR #1475) — the
+  maintainer's two answers of 2026-11-17 are both in: no printed block
+  (task 4 struck), and the joint fit carries its matrix (`9d32fe7e0`,
+  2026-11-18). The pre-review found that second answer built short twice,
+  and this entry records the fix.
+
+  *Done.* (1) `RefinementResult.for_pattern` copied the joint matrix whole
+  onto each view, under joint paths, so `rho` on the view's own
+  `phases.0.scale` raised "was not a free parameter". The view now carries
+  the joint matrix's block over the rows its `parameters` keep, unscoped
+  (WP-1341's rule, as the background screen already did); a pair with
+  another pattern's own row stays on the joint result. (2) The joint
+  matrix was the solver's raw one, while `CorrelationMatrix` promises the
+  WP-2050-resolved one. `joint._resolved_joint_correlation` runs
+  `resolved_correlation` under `check_guards`' guards, and both the field
+  and `_top_diagnostics`' `HIGH_CORRELATION` loop read it, so they still
+  agree. `resolved_correlation` returned a `BlockJacobian` unprojected; it
+  now forms the same unit-column Gram block by block. Also: the exporter's
+  refusal no longer lists a joint fit; release-note fragments
+  `1475.new.md` and `1475.numbers-that-move.md`.
+
+  *Measured.* Brucite fitted jointly as two copies of its pattern (P = 35):
+  `resolved_correlation` names `gauss_size`, `gauss_strain` and both
+  patterns' W unresolved, and the old head stored all 124 of their pairs
+  with the other 31 columns as numbers (±0.0106 against the cell). None of
+  the 42 joint `HIGH_CORRELATION` rows was on such a pair there, so that
+  fit's findings do not move; the change is to what can fire.
+
+  *Gotcha.* This touches what `HIGH_CORRELATION` fires on, for joint fits
+  only, which § Non-goals sets aside for WP-1460's duplication question.
+  It is WP-2050's existing rule reaching the joint path, so that the field
+  and the guard cannot disagree; PR #1272's `_joint_identifiability` reads
+  `outcome.correlation` for `top_correlations` and would need the resolved
+  matrix too.
+
+- **2026-11-09** — six of the seven tasks landed (PR #1475); the printed
+  block waits on the maintainer. A finished fit now carries every pair's
+  correlation, not only the five worst, so a reader can see the whole
+  picture of which refined parameters moved together, and can save it as a
+  labelled table in one call. The hint that appeared when too many
+  correlated pairs were listed used to point at a matrix that did not
+  exist; it now names the real field, and a test fails if it ever names
+  one that is not declared. Nothing about what is flagged, or any number
+  the fit reports, changed.
+
+  *Done.* Storage decided by measurement (task 1's entry: the result only,
+  never a history node). `CorrelationMatrix` (`schemas/results.py`: `paths`,
+  `lower`, `matrix()`, `rho()`, `from_square()`) on
+  `Identifiability.correlation`, filled from
+  `GuardReport.measured_correlation`, which `check_guards` stores from the
+  same resolved matrix it thresholds; packed from the upper half the guard
+  reads, so a quoted pair is the entry bit for bit (the lower half differed
+  in the last digit on LaB6). `SCHEMA_VERSION` stays 0.61 (unreleased) with
+  an "Also in 0.61" entry. Export: `rietx.io.exporters.correlation_table_csv`
+  / `write_correlation_table` (a result or the matrix; refuses a result
+  with none) and `Refinement.write_correlation_table`, documented in the
+  manual's result and exports pages; not re-exported at the top level,
+  which would have grown the skill's `api.md`. Suggestion and help text;
+  skill rows (−58 B).
+
+  *Measured.* See task 1 (node 5.7-8.5 kB, result 481 kB, triangle 2.3 kB at
+  P = 15 to 922 kB at P = 300). Fast selection (`-m "not slow"`, `-n 2`,
+  `.venv` `[dev]`, macOS arm64, on the Mac because pearl did not answer
+  a wake; main had not moved, so branch = merged tree): 14351 passed,
+  415 skipped, 32 xfailed, 16:01 with another shift's suite queued
+  beside it. passed+skipped includes the 11 added tests; no local
+  baseline was run (CI's job). The added tests cost 0.12 s in the
+  junit total (the shared fit sits in a module fixture). Full selection
+  not run: no measured number can move (a field added, nothing
+  computed differently). `tests.reader_output` exit 0.
+
+  *Gotchas.* `import rietx.refine` binds the `refine` function, not the
+  module (`importlib.import_module("rietx.refine")` in the test's spy). A
+  joint fit **does** threshold its own correlation matrix
+  (`joint._top_diagnostics`, since WP-2028), unprojected, so it can emit
+  `HIGH_CORRELATION_OMITTED`; the field is `None` there as this WP rules,
+  and the suggestion says so ("a joint multi-pattern fit carries neither
+  yet").
+
+  *Review.* `/code-review` could not be pointed at this worktree from the
+  runner's session, so an Opus subagent reviewed `origin/main...HEAD`: no
+  correctness finding; one low prose gap (`FLAT_DIRECTION_OMITTED`'s help
+  lacked the joint-fit clause), fixed. It measured the WP-2050 margin on
+  the LaB6 fixture (smallest unit-normal eigenvalue 5.8e-3 against a cut
+  of 1.2e-11), so the exact-equality test has no unresolved pair to meet
+  on another platform. *Generality*: not dispatched — `_audit.py` is
+  untouched and nothing adds a heuristic (no inline literal, fallback or
+  action).
+
+  *Questions for the maintainer.* (1) The printed block in the text
+  FitReport (task 4): on by default, rows with an off-diagonal |ρ| over the
+  guard only, or not at all? Nothing was built. (2) Should a joint fit carry
+  its matrix too? It already forms and thresholds one; carrying it is
+  `CorrelationMatrix.from_square(free, outcome.correlation)` in
+  `joint.py`, and would let the suggestion drop its joint-fit clause. The
+  WP ruled `None`, so it stays `None` until you say otherwise. (3) The GUI
+  Correlations view (non-goal; #992's second half) is yours to file as a WP
+  when this lands; no issue was opened for it, since #992 already asks.
+
+  Next: the maintainer's answers to (1) and (2); with (1) "no" and (2) "no",
+  the WP closes as is.
 
 - **2026-10-16** — created, from the 2026-10-16 issue triage (issue #992).
   Checked against the tree at `138d55dc`: `Identifiability` has no matrix

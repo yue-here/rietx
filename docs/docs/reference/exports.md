@@ -1,6 +1,6 @@
 # Exports and derived tables
 
-This page gives the three export writers, the calculated pattern and tick positions a result carries, the reflection list behind them, the items a refinement CIF holds, and the value(esd) notation every writer uses.
+This page gives the four export writers, the calculated pattern and tick positions a result carries, the reflection list behind them, the items a refinement CIF holds, and the value(esd) notation every writer uses.
 
 [How to export the refined structure as a CIF and the reflection list as a table](../guides/export.md) gives the procedure and reads both files back.
 [Files written for other programs](foreign-writers.md) gives the TOPAS, FullProf, GSAS and GSAS-II files.
@@ -13,14 +13,52 @@ This page gives the three export writers, the calculated pattern and tick positi
 | `write_refinement_cif` | the refined structure, the fit and the pattern, as a CIF |
 | `write_reflection_table` | one row per emission line and reflection: hkl, d, 2θ or a bank's flight time, \|F\|² and intensity |
 | `write_qpa_table` | the quantitative phase analysis |
+| `rietx.io.exporters.write_correlation_table` | the parameter correlation matrix, one row and one column per free parameter |
 
-`Refinement.write_cif`, `Refinement.write_reflection_table` and `Refinement.write_qpa_table` write the same files from the last fit.
+`Refinement.write_cif`, `Refinement.write_reflection_table`, `Refinement.write_qpa_table` and `Refinement.write_correlation_table` write the same files from the last fit.
 `Refinement.write_cif` also writes the reflection loop, which only a fit's compiled model can build.
 `write_refinement_cif` takes the result, the structure and the instrument, so take `structure` from `Refinement.fitted_structure`, which holds the refined values and their esds.
 A table's suffix `.tsv` or `.tab` makes it tab-separated.
 
 `rietx.viz.html.write_html` writes the interactive page, and `RefinementResult.plot` writes the static figure.
 Both work on a base install.
+
+## The correlation matrix
+
+`Identifiability.correlation` holds the correlation ρ of every pair of free parameters at the answer, as a `CorrelationMatrix`.
+`Identifiability.top_correlations` is cut from it ([Identifiability](result.md#identifiability)).
+The [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it too, and keeps the worst ρ of any stage, so its value can be above the matrix's.
+It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, or a result from `rietx.replay`.
+
+| Name | Is |
+|---|---|
+| `CorrelationMatrix.paths` | the free parameters' dot-paths, in table order |
+| `CorrelationMatrix.lower` | the lower triangle with the diagonal, packed row by row, starting ρ(0,0), ρ(1,0), ρ(1,1) |
+| `CorrelationMatrix.matrix` | returns the P × P array |
+| `CorrelationMatrix.rho` | returns one pair's ρ from its two dot-paths, and raises `KeyError` for a path the matrix does not hold |
+| `CorrelationMatrix.from_square` | packs a P × P array over a list of dot-paths |
+
+A pair the data does not determine is `None` in `lower` and from `rho`, NaN in the array and an empty cell in the table, never a zero.
+One of its parameters lies on a direction the data does not resolve, or moves no channel, and the other does not.
+The diagonal is 1.
+
+Four cases keep a number that is not a measurement.
+Two parameters of the same unresolved direction keep the solver's ρ, which is near ±1, or any value where their esds are `None`.
+A Pawley fit's matrix is the solver's own, so a ρ against an unresolved direction is set by rounding there.
+A cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`) has no esd, and its ρ is that of the value where the solve stopped, not of the one returned. One put back and held for a second solve has no row.
+A Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`) keeps a ρ that rests on the same floor.
+
+The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.
+Its size grows with the square of the parameter count: over 1000 parameters it takes a few tenths of a second to build and adds about 10 MB to the result's JSON (random numbers, macOS arm64), which a joint fit of some hundred patterns reaches.
+
+A joint fit carries the matrix of the joint solve, with each pattern's own rows spelled `pattern.<h>.`, as in `pattern.1.instrument.zero_shift`, and the shared rows as a single fit spells them.
+`RefinementResult.for_pattern` gives its view the block over that pattern's own rows and the shared ones, spelled as the view's `parameters` are.
+A pair with another pattern's own row is on the joint result's matrix, and so is any pair a diagnostic's `where` spells with `pattern.<h>.`.
+
+`rietx.io.exporters.write_correlation_table` takes a result or its matrix, and refuses a result that carries none.
+It writes a labelled square: the first row is `path` followed by each dot-path, and each later row is a dot-path followed by its ρ against every one.
+Both halves and the diagonal are written, so a spreadsheet reads it as it stands.
+`rietx.io.exporters.correlation_table_csv` returns the same text.
 
 ## The calculated pattern
 

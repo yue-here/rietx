@@ -981,6 +981,65 @@ def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
     assert joint.for_pattern(1).restraints == joint.patterns[1].restraints
 
 
+@pytest.mark.parametrize("layout", ["dense", "blocked"])
+def test_a_joint_correlation_matrix_reads_the_rows_a_restraint_adds(layout, monkeypatch):
+    """Gaussian size, Gaussian strain and W are one flat direction of any
+    pattern (1/cos²θ = 1 + tan²θ), which restraints on the first two settle.
+    A single fit's covariance holds the restraint rows, so each of its pairs is
+    a number.  The joint fit resolved its matrix on the data rows alone and
+    blanked every pair of the triple that its own covariance determined
+    (WP-1990, #1475).  One pattern twice at weight ½ is the single fit, so the
+    shared rows' correlations are the single fit's too, and so is the softest
+    mode, which read as flat on the data rows alone."""
+    from rietx.optimize import blocked, statistics
+
+    counts = []
+    count = statistics.error_columns
+
+    def counted(live, col_maps=None):
+        counts.append(count(live, col_maps))
+        return counts[-1]
+
+    monkeypatch.setattr(statistics, "error_columns", counted)
+    pattern = synthesize_rutile()
+    size, strain = "phases.0.gauss_size", "phases.0.gauss_strain"
+    plan = RefinementPlan(stages=[Stage("widths", [
+        "phases.*.scale", "instrument.background.*", "phases.*.gauss_size",
+        "phases.*.gauss_strain", "instrument.profile.w"])])
+
+    def start(n):
+        s, instruments = _joint_rutile([
+            ValueRestraint(path=p, target=0.05, sigma=0.005)
+            for p in (size, strain)], n=n)
+        s.phases[0].gauss_size.value = s.phases[0].gauss_strain.value = 0.05
+        s.phases[0].atoms[1].x.vary = None  # left to the plan, which keeps it fixed
+        return s, instruments
+
+    s, (ins,) = start(1)
+    single = Refinement(s, ins, history=False).fit(pattern, plan=plan, telemetry=False)
+    was = blocked.set_layout(layout)
+    try:
+        s, instruments = start(2)
+        joint = JointRefinement(s, instruments).fit(
+            [pattern, pattern], plan=plan, weights=[0.5, 0.5], telemetry=False)
+    finally:
+        blocked.set_layout(was)
+    one, both = (r.identifiability.correlation for r in (single, joint))
+    assert None not in one.lower
+    assert None not in both.lower
+    # measured 2026-12-23, macOS arm64: 1.3e-8 apart (dense), 2.6e-8 (blocked)
+    assert both.rho(size, strain) == pytest.approx(one.rho(size, strain), abs=1e-6)
+    # the resolution cut counts the shared columns and one pattern's own, not
+    # both patterns', whichever layout the solve took (#1475, round 4)
+    assert len(both.paths) > len(one.paths)
+    assert counts[-1] == len(one.paths)
+    # 3.4e-5 in both, 4e-6 (dense) and 6e-6 (blocked) of itself apart, against
+    # 6e-13 on the data rows (2026-12-24, macOS arm64; within 1e-3 on Linux too)
+    soft, joint_soft = (r.identifiability.soft_modes[0].eigenvalue for r in (single, joint))
+    assert soft > 1e-6
+    assert joint_soft == pytest.approx(soft, rel=1e-3)
+
+
 def test_a_joint_stage_weights_its_restraints_by_its_cw():
     """``Stage.restraint_weight_scale`` acts in a joint stage as in a single
     one: one pattern fitted twice at weight ½ under a one-stage plan carrying

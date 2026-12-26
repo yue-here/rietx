@@ -5101,9 +5101,12 @@ class GuiSession:
         from ..report.schemas import MATURITY_MAX_RWP
 
         res = self._need_result()
+        # nor the correlation matrix, P² numbers no view reads (WP-1990);
+        # ``/api/result/whole`` has it
         payload = res.model_dump(mode="json", exclude={
-            "two_theta", "y_obs", "y_calc", "y_background", "y_background_esd",
-            "sigma"})
+            **dict.fromkeys(("two_theta", "y_obs", "y_calc", "y_background",
+                             "y_background_esd", "sigma"), True),
+            "identifiability": {"correlation"}})
         _view_fields(res.diagnostics, payload["diagnostics"])
         # how the fit ran (WP-2227), only while this result is that fit's: a
         # stage run or a checkout since has replaced it

@@ -3376,6 +3376,11 @@ def test_result_carries_no_curves_and_the_curves_route_serves_them(fitted):
     assert status == 200
     result = payload["result"]
     assert "two_theta" not in result and "y_obs" not in result
+    # nor the P² correlation matrix, which no view reads (WP-1990); the whole
+    # document has it
+    assert "correlation" not in result["identifiability"]
+    whole = client.get("/api/result/whole")[1]
+    assert whole["identifiability"]["correlation"]["paths"]
     assert result["statistics"]["rwp"] < 0.2
     n_points = result["curves"]["n_points"]
     assert n_points == len(project.data.two_theta)

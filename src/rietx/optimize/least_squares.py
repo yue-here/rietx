@@ -390,6 +390,12 @@ class LSQOutcome:
     #: ``None`` on the single-pattern path, which has one layout and no
     #: choice to report.
     jacobian_layout: str | None = None
+    #: a joint fit's :attr:`jac` with the background-penalty and restraint rows
+    #: kept, which its covariance holds and :attr:`jac` drops; the correlation
+    #: cut reads it through :func:`covariance_jacobian`, and the soft modes as
+    #: it is.  ``None`` on the single-pattern path, whose
+    #: :attr:`jac` has every row.
+    jac_all_rows: np.ndarray | BlockJacobian | None = None
     #: why the solve stopped on a non-finite model, or ``None`` when it did
     #: not (WP-2048).  Written by both solver entry points, at the two places
     #: a driver would otherwise raise: a residual that is not finite at the
@@ -571,11 +577,17 @@ def stationary_columns(outcome: LSQOutcome, free_paths: list[str]) -> list[int]:
 
 
 def covariance_jacobian(outcome: LSQOutcome, free_paths: list[str]):
-    """``outcome.jac`` as its covariance saw it: :func:`stationary_columns`
-    zeroed.  ``None`` where the outcome has no Jacobian."""
-    if outcome.jac is None:
+    """The table columns as the covariance saw them: every row, a joint fit's
+    penalty and restraint rows included (:attr:`LSQOutcome.jac_all_rows`), with
+    :func:`stationary_columns` zeroed.  ``None`` where the outcome has no
+    Jacobian.  A history step's stand-in outcome
+    (:class:`~.step_covariance.StepCovariance`) has no such field: its
+    Jacobian is all of its rows."""
+    all_rows = getattr(outcome, "jac_all_rows", None)
+    jac = outcome.jac if all_rows is None else all_rows
+    if jac is None:
         return None
-    return _without_columns(outcome.jac, stationary_columns(outcome, free_paths))
+    return _without_columns(jac, stationary_columns(outcome, free_paths))
 
 
 def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
@@ -622,11 +634,11 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
         # a Pawley block rides after the table columns and never moves
         return np.concatenate([s, np.ones(n - len(s))]) if n > len(s) else s[:n]
 
-    jac = outcome.jac
-    if isinstance(jac, BlockJacobian):
-        jac = jac.scaled_columns(padded(jac.shape[1]))
-    elif jac is not None:
-        jac = np.asarray(jac) * padded(np.shape(jac)[1])
+    def signed(jac):
+        if isinstance(jac, BlockJacobian):
+            return jac.scaled_columns(padded(jac.shape[1]))
+        return None if jac is None else np.asarray(jac) * padded(np.shape(jac)[1])
+
     corr = outcome.correlation
     if corr is not None:
         p = padded(np.shape(corr)[0])
@@ -639,7 +651,9 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
         # a basis row is a column's loading, and takes its sign as a
         # Jacobian column does; an esd takes none
         subspace = subspace.signed(padded(len(subspace.stderr)))
-    return replace(outcome, theta=np.asarray(theta, dtype=np.float64), jac=jac,
+    return replace(outcome, theta=np.asarray(theta, dtype=np.float64),
+                   jac=signed(outcome.jac),
+                   jac_all_rows=signed(outcome.jac_all_rows),
                    correlation=corr, residual_cosine=cosine,
                    moment_angle_tests=tests, discarded_subspace=subspace,
                    bounds=box)
@@ -718,11 +732,13 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
     # with nothing off the diagonal; #801)
     off = np.abs(t - np.diag(np.sign(np.diag(t))))
     touched = np.flatnonzero(off.sum(axis=0) + off.sum(axis=1) > 0.0)
+    def moved(j):
+        if isinstance(j, BlockJacobian):
+            return j.matmul_chart(padded(j.shape[1]))
+        return None if j is None else np.asarray(j) @ padded(np.shape(j)[1])
+
     jac_old = outcome.jac
-    if isinstance(jac_old, BlockJacobian):
-        jac = jac_old.matmul_chart(padded(jac_old.shape[1]))
-    else:
-        jac = None if jac_old is None else np.asarray(jac_old) @ padded(np.shape(jac_old)[1])
+    jac = moved(jac_old)
     stderr, corr = outcome.stderr_internal, outcome.correlation
     if stderr is not None:
         se = np.asarray(stderr, dtype=np.float64)
@@ -768,6 +784,7 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
                 cos = np.where(norm_new > 0.0, g / norm_new, 0.0)
         cosine = cos
     return replace(outcome, theta=np.asarray(theta, dtype=np.float64), jac=jac,
+                   jac_all_rows=moved(outcome.jac_all_rows),
                    stderr_internal=stderr, correlation=corr, residual_cosine=cosine)
 
 
@@ -5913,6 +5930,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                       esd_inflation=esd_inflation,
                       moment_angle_tests=moment_angle_tests,
                       jacobian_layout=layout,
+                      jac_all_rows=jac_table,
                       # the single fit's count (WP-1938 D8): without it a
                       # joint fit's held steps never reached CONSTRAINT_ACTIVE
                       n_constraint_truncations=(res.n_truncated if solver == "lm"

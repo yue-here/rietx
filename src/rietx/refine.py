@@ -4362,7 +4362,7 @@ class Refinement:
             return
         self._model = model
         self._answer_covariance = (None if measured is None else (
-            result, table, measured.theta, measured.stderr,
+            result, table, measured.theta, measured.stderr_internal,
             measured.correlation, measured.subspace))
         self._answer = self._freeze_answer() | {
             "from_node": True,
@@ -11183,6 +11183,14 @@ class Refinement:
             raise RuntimeError("no QPA on this result (Rietveld fits only)")
         write_qpa_table(self.result_.qpa, path, **kw)
 
+    def write_correlation_table(self, path: str | Path, **kw) -> None:
+        """Write the last fit's full parameter correlation matrix to CSV/TSV
+        (WP-1990; see :func:`rietx.io.exporters.write_correlation_table`)."""
+        from .io.exporters import write_correlation_table
+
+        self._need_file_answer()
+        write_correlation_table(self.result_, path, **kw)
+
     def _phase_index(self, phase: str | int, verb: str) -> int:
         names = [ph.name for ph in self.structure.phases]
         if isinstance(phase, int) and not isinstance(phase, bool):
@@ -14204,7 +14212,8 @@ def _identifiability(guard) -> Identifiability | None:
         roughness_absorption=dict(guard.measured_roughness_absorption),
         top_correlations=list(guard.measured_top_correlations),
         soft_modes=list(guard.measured_soft_modes),
-        exchangeability=list(guard.measured_exchangeability))
+        exchangeability=list(guard.measured_exchangeability),
+        correlation=guard.measured_correlation)
     return found if any(value for _, value in found) else None
 
 
@@ -17959,7 +17968,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     result = _build_result(
         model, table, theta, mode=state.mode,
         **({} if measured is None else
-           {"stderr_internal": measured.stderr, "correlation": measured.correlation,
+           {"stderr_internal": measured.stderr_internal,
+            "correlation": measured.correlation,
             "discarded": measured.subspace, "esd_inflation": measured.esd_inflation,
             "background_esd": measured.background_esd}),
         status=node.metrics.status or "converged",

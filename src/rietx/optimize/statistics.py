@@ -76,8 +76,10 @@ COLUMN_SAFE_EXPONENT = 400
 #: Jacobian column, relative to the column and in units of
 #: :data:`~rietx.optimize.least_squares.FD_STEP`.  It is the one free factor of
 #: that function's cut, n·(this × FD_STEP)² on the unit-diagonal normal matrix
-#: (WP-2050; the cut ruled 2026-11-01).  1 is what was measured on the width
-#: columns, 5e-7 against jax on lab brucite.
+#: (WP-2050; the cut ruled 2026-11-01), n the columns whose errors can add up
+#: (:func:`error_columns`: all of a single fit's, and in a joint fit the shared
+#: ones plus the largest single pattern's own).  1 is what was measured on the
+#: width columns, 5e-7 against jax on lab brucite.
 FD_COLUMN_ERROR = 1.0
 
 
@@ -468,7 +470,49 @@ def estimable(grad: np.ndarray, cov: np.ndarray, lost: np.ndarray) -> np.ndarray
     return lost_var < kept_var
 
 
-def resolved_correlation(corr: np.ndarray, jac: np.ndarray
+def error_columns(live: np.ndarray, col_maps=None) -> int:
+    """How many Jacobian columns' errors can add up in one direction: the *n*
+    of :func:`resolved_correlation`'s cut.
+
+    ``live`` is a boolean mask over the columns.  Without ``col_maps`` every
+    live column counts, a single fit's case.  A joint fit gives each pattern's
+    columns (``MultiParameterTable.col_map``, one index array per pattern).
+    A column in two maps or more is shared, one in a single map is that
+    pattern's own, and the count is the shared ones plus the largest single
+    pattern's own.
+
+    **Why that bounds the error** (WP-1990).  With unit columns let the error
+    matrix be E = [E_s | E_1 | … | E_H], each column at most ε long.  A
+    pattern's data, penalty and restraint rows are written against its own map
+    alone, and a restraint the patterns share is held once, on shared columns.
+    So two patterns' own columns never share a row, the E_h·E_hᵀ sit on
+    disjoint rows, and ‖E‖² = ‖E·Eᵀ‖ ≤ ‖E_s‖² + max_h ‖E_h‖² ≤ (n_s +
+    max_h n_h)·ε², however many patterns there are.  Counting every column
+    instead would let the cut grow with the patterns until it passed a
+    direction the data determine.  This is the Jacobian as the solve builds it.
+    A rigid body's rotation shared in part is re-charted after the solve
+    (``least_squares.rechart_outcome``), which mixes the shared columns into
+    each pattern's own; the count stays the solve's.
+
+    Raises ``ValueError`` where a live column is in no map, or a map names a
+    column that is not there: the maps are then another table's.
+    """
+    live = np.asarray(live, dtype=bool)
+    if col_maps is None:
+        return int(live.sum())
+    maps = [np.asarray(cm, dtype=np.int64) for cm in col_maps]
+    held = np.bincount(np.concatenate([np.zeros(0, dtype=np.int64), *maps]),
+                       minlength=len(live))
+    if len(held) != len(live) or np.any(live & (held == 0)):
+        raise ValueError(
+            f"the column maps do not cover the Jacobian's {len(live)} columns; pass "
+            "the col_map of every pattern of the table the Jacobian was built on")
+    own = live & (held == 1)
+    return int((live & (held > 1)).sum()) + max(
+        (int(own[cm].sum()) for cm in maps), default=0)
+
+
+def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
                          ) -> tuple[np.ndarray, np.ndarray]:
     """The correlation matrix with every direction the Jacobian cannot resolve
     projected out, and the columns those directions dominate (WP-2050).
@@ -480,6 +524,11 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     unresolved columns keeps ``corr``'s value, which is ±1 to rounding.
     ``unresolved`` is a boolean mask over the columns of ``jac``.
 
+    A joint fit's dense ``jac`` needs ``col_maps``, each pattern's columns
+    (:func:`error_columns`): the stacked matrix does not say which columns are
+    one pattern's own, and without them the cut grows with the patterns.  A
+    :class:`~.blocked.BlockJacobian` carries its own maps, and those are read.
+
     **The cut is the Jacobian's own accuracy, not a tolerance.**  The forward
     differences of the peak chain carry a relative error of order
     :data:`~rietx.optimize.least_squares.FD_STEP` per column (5e-7 measured
@@ -488,7 +537,9 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     of *n* columns has a spectral norm of at most ``√n·FD_STEP`` (it is bounded
     by the Frobenius norm), and by Weyl's inequality a singular value moves by
     no more.  So an eigenvalue of the unit-diagonal normal matrix at or below
-    ``n·FD_STEP²`` is a direction the data has not been shown to move (the
+    ``n·FD_STEP²`` is a direction the data has not been shown to move (*n* is
+    :func:`error_columns`', which in a joint fit counts one pattern's own
+    columns and not every pattern's; the
     per-column error is :data:`FD_COLUMN_ERROR` × ``FD_STEP``, a tier-3 row
     approved 2026-11-01).  The covariance still inverts it, and rounding then sets it: on brucite's
     Gaussian-size, Gaussian-strain and W triple it sat between 2.7e-15 and
@@ -511,14 +562,20 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     test with this cut: the subspace adds at least ``Σ_gone v_i²/cut`` to
     column *i*'s equilibrated variance, and the column is unresolved when that
     is at least the variance the resolved directions give it.  A dead column
-    and a joint fit's :class:`~.blocked.BlockJacobian` are left as they are.
+    is left as it is.  A joint fit's :class:`~.blocked.BlockJacobian` is
+    asked the same question of the same Gram, formed block by block, so a
+    joint fit's correlation matrix is resolved whichever layout its solve
+    took (WP-1990).
 
     **Limits, measured or by construction.**  The error premise holds for the
     width columns it was measured on; ``FD_STEP``'s audit row records other
     columns up to 2.5e-4 from a Richardson oracle, and a direction set by such
     an error sits above this cut and is left alone, as it was before.  The cut
     grows with *n*: at 60 free columns it is 6e-11, 12× under brucite's
-    zero-shift/displacement direction.  On brucite's seventh stage the triple
+    zero-shift/displacement direction.  It does not grow with the patterns of
+    a joint fit: brucite's closing Jacobian repeated as 1 to 50 patterns, the
+    three Biso shared, keeps the cut at 2.2e-11 against that direction's
+    7.1e-10.  On brucite's seventh stage the triple
     reached 2.3× the cut under one nudge, so that stage reads it as resolved.
     Two unresolved directions leave a ρ between members of different ones set
     by two rounding eigenvalues.
@@ -535,14 +592,24 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     n = corr.shape[0]
     unresolved = np.zeros(n, dtype=bool)
     if _is_blocked(jac):
-        return corr, unresolved
-    jac = to_host_fp64(jac)
-    if jac.ndim != 2 or jac.shape[1] != n:
-        return corr, unresolved
-    s = column_rescale(jac)
-    if s is not None:
-        jac = jac * s
-    JTJ = jac.T @ jac
+        if jac.n_cols != n:
+            return corr, unresolved
+        # the same unit-column Gram, summed block by block, so a joint fit
+        # kept in blocks never assembles its dense twin (WP-1990)
+        col_maps = jac.col_maps
+        s = column_rescale(jac)
+        JTJ = np.zeros((n, n))
+        for b, cm in zip(jac.blocks, jac.col_maps, strict=True):
+            bs = b if s is None else b * s[cm]
+            JTJ[np.ix_(cm, cm)] += bs.T @ bs
+    else:
+        jac = to_host_fp64(jac)
+        if jac.ndim != 2 or jac.shape[1] != n:
+            return corr, unresolved
+        s = column_rescale(jac)
+        if s is not None:
+            jac = jac * s
+        JTJ = jac.T @ jac
     JTJ = 0.5 * (JTJ + JTJ.T)
     d = np.sqrt(np.diag(JTJ))
     live = np.flatnonzero(d > 0.0)
@@ -550,7 +617,7 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
         return corr, unresolved
     sub = JTJ[np.ix_(live, live)] / np.outer(d[live], d[live])
     lam, vec = lapack.eigh(sub)
-    cut = len(live) * (FD_COLUMN_ERROR * FD_STEP) ** 2
+    cut = error_columns(d > 0.0, col_maps) * (FD_COLUMN_ERROR * FD_STEP) ** 2
     gone = np.abs(lam) <= cut
     if not gone.any():
         return corr, unresolved
@@ -568,6 +635,32 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     rho[np.ix_(res, un)] = np.nan
     rho[res, res] = 1.0
     return rho, unresolved
+
+
+def blank_unmeasured_pairs(corr: np.ndarray, stderr) -> np.ndarray:
+    """``corr`` with ``nan`` for every pair holding a column that moved nothing.
+
+    The covariance gives a zero column an infinite variance, so its ρ against
+    every other column is exactly 0 (``_without_columns``) and reads as
+    "measured, and independent".  Such a column is the one whose esd is not
+    finite and whose off-diagonal row is all zero.  A column a discarded
+    direction touches has no finite esd either (WP-2219), but keeps the ρ that
+    names its partners.  The diagonal stays.
+    """
+    corr = np.asarray(corr, dtype=float)
+    if stderr is None or np.shape(stderr) != corr.shape[:1]:
+        return corr
+    off = corr != 0.0
+    np.fill_diagonal(off, False)
+    dead = np.flatnonzero(~np.isfinite(np.asarray(stderr, dtype=float))
+                          & ~off.any(axis=1))
+    if not len(dead):
+        return corr
+    out = corr.copy()
+    out[dead, :] = np.nan
+    out[:, dead] = np.nan
+    out[dead, dead] = corr[dead, dead]
+    return out
 
 
 def normal_covariance(jac: np.ndarray, resid: np.ndarray, n_free: int, *,
