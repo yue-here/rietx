@@ -131,7 +131,7 @@ from ..schemas.pattern import (
     require_intensity_basis,
 )
 from ..schemas.structure import Structure
-from .absorption import cylinder_absorption
+from .absorption import CYLINDER_MU_R_MAX, cylinder_absorption
 from .extinction import sabine_extinction
 from .forward import (
     CompiledPhase,
@@ -425,6 +425,11 @@ class CompiledTOFModel:
     #: same specimen can be inside the Rouse domain at one end of a bank and
     #: outside it at the other.
     mu_r_range: tuple[float, float] | None = None
+
+    #: The latest whole µs a fitted range may end at with µR inside the Rouse
+    #: domain.  ``None`` with the correction off, where the range is inside
+    #: already, and where ending there leaves too few channels to fit.
+    mu_r_domain_end: float | None = None
 
     #: Which σ rule weighted the fitted channels, counted over this compile's
     #: own window (``PatternData.sigma_rule``, WP-1952), as on
@@ -1176,6 +1181,12 @@ class CompiledTOFModel:
 # ----------------------------------------------------------------------
 # compilation
 # ----------------------------------------------------------------------
+def _list_margin(tof_max: float) -> float:
+    """How far (µs) past each end of a fitted range ending at ``tof_max`` the
+    reflection list runs, so a peak whose tail reaches the data is modelled."""
+    return max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
+
+
 def compile_tof_model(structure: Structure, instrument: Instrument,
                       pattern: PatternData, *, mode: Mode = "rietveld",
                       tof_limits: tuple[float, float] | None = None,
@@ -1445,7 +1456,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                 f"channels run from {float(x_all.min()):g} to "
                 f"{float(x_all.max()):g} µs. Pass tof_limits in µs "
                 f"inside that range")
-    _require(len(tof) >= 10, f"fewer than 10 points remain in the fit range{why}")
+    fewest = 10                                 # channels, as compile_model asks
+    _require(len(tof) >= fewest, f"fewer than {fewest} points remain in the fit range{why}")
     tof_min, tof_max = float(tof[0]), float(tof[-1])
 
     # W(T), and only where the *pattern* says one is owed.  Measured on the
@@ -1491,7 +1503,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     # calibration.  Widened by the window slack so a reflection just outside the
     # ends still gets a (possibly empty) window rather than being absent from
     # the list: a peak whose tail reaches into the data must be modelled.
-    edge = max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
+    edge = _list_margin(tof_max)
     d_hi = float(src.d_from_tof(tof_max + edge))
     d_lo = float(src.d_from_tof(max(tof_min - edge, 1e-6)))
     _require(d_hi > d_lo > 0.0,
@@ -1516,12 +1528,17 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
-        # in the bank's words: the λ and 2θ passed below are stand-ins (#2173)
+        # in the bank's words: the λ and 2θ passed below are stand-ins (#2173).
+        # The time is the range's start, the number crop takes; d_lo is that
+        # less the margin above
         _refuse_large_grid(
-            cell, d_lo, f"flight times {tof_min:.5g}-{tof_max:.5g} µs",
+            cell, d_lo,
+            f"t={tof_min:.6g} µs on this bank, less {min(edge, tof_min):.4g} µs "
+            f"for a peak that starts before the range",
             "the bank's DIFC, DIFA or TZERO",
             "Fit a range that starts at a longer flight time (PatternData.crop "
-            "or excluded_regions), which makes d_min larger, or use a smaller cell.")
+            "or excluded_regions, both in µs here), which makes d_min larger, "
+            "or use a smaller cell.")
         # The phase's own operation list when it carries one, through the one
         # place the choice is made (``resolve_group``): a child cell whose
         # bracketed label no symbol generates has its absences and
@@ -1723,12 +1740,24 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     # one exactly, which overstates the span by the window slack — a few parts
     # in a thousand, and in the safe direction for a domain warning.
     if absorption_terms is None:
-        mu_r_range = None
+        mu_r_range = mu_r_domain_end = None
     else:
         a_mu, b_mu = absorption_terms
         s_bank = math.sin(theta_bank)
         mu_r_range = (a_mu * 2.0 * d_lo * s_bank + b_mu,
                       a_mu * 2.0 * d_hi * s_bank + b_mu)
+        mu_r_domain_end = None
+        if mu_r_range[0] < CYLINDER_MU_R_MAX < mu_r_range[1]:
+            reach = float(src.tof_from_d(
+                (CYLINDER_MU_R_MAX - b_mu) / (a_mu * 2.0 * s_bank)))
+            # the end whose own list stops at ``reach``: each pass shrinks the
+            # error by the margin's slope, under 0.01
+            end = reach
+            for _ in range(8):
+                end = reach - _list_margin(end)
+            end = float(math.floor(end))
+            if np.count_nonzero(tof <= end) >= fewest:
+                mu_r_domain_end = end
     return CompiledTOFModel(
         intensity_basis=pattern.intensity_basis, channel_width=channel_width,
         tof=tof, y_obs=y_obs, sigma=sigma, tof_min=tof_min, tof_max=tof_max,
@@ -1741,6 +1770,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         profile_kind=profile_kind,
         spectrum_itype=spectrum_itype, spectrum_paths=spectrum_paths,
         absorption_terms=absorption_terms, mu_r_range=mu_r_range,
+        mu_r_domain_end=mu_r_domain_end,
         sigma_rule=sigma_rule,
         reader_notes=tuple(pattern.diagnostics),
         sigma_measured=pattern.sigma is not None,

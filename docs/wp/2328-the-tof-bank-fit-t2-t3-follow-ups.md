@@ -367,6 +367,33 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-26** — The refusal of a reflection list too large to hold now gives a time-of-flight user the
+  number to change: the flight time their range starts at, beside d_min. Mike asked for it on #2173
+  (answer of 2026-12-26), since `PatternData.crop` and `excluded_regions` take µs there. A structure
+  search has no bank and keeps d_min alone. Branch `tof-refusal-1226`, a ghostshift runner.
+  *The words.* `d_min=0.184 Å (t=2000 µs on this bank, less 160 µs for a peak that starts before the
+  range)`. The compile lists reflections a little before the range, here to 1840 µs, and d_min is there.
+  The time printed is the range's start, because that is what `crop` takes: a longer pattern cropped at
+  1840 µs is refused at a smaller d_min, and one cropped at 2000 µs at the same one. Tested with DIFA,
+  DIFB and the zero set. A joint fit already said which pattern, and the time is that bank's.
+  *The same fault elsewhere.* One: the warning that a capillary's µR is past the range of its published
+  correction told a bank's user to shorten the range, with no time. It now names the time, tested the
+  same way. It made that offer to a specimen past the limit at both ends, where no shorter range helps,
+  and no longer does, nor where the shorter range would keep under the 10 channels a fit needs.
+  *Left as they are.* The refusals of a negative width or rate (`compile_tof_model`), of a negative sig2
+  (`io/instrument_tof.py`) and of a TOPAS law that departs from rietx's (`io/projects/topas_tof.py`) print
+  a d, but the fix is a coefficient or an equation, both written in d. `d_limits` on a bank whose flight
+  time does not rise with d has no time to give. The refusals of a window outside the pattern, and of a
+  calibration that gives no increasing d, already give both units. "Widen the fitted range" for a phase with
+  no line in it prints no position. The structure search and the Fourier map take no bank. In reverse,
+  no scan's message prints a d and asks for degrees without giving them.
+  *Open with Mike:* whether the message should also give the earliest start that would fit.
+  *Generality review:* the warning's suggestion row holds at tier 1. The 10-channel condition and the
+  row's wording are its findings.
+  *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): the files that name the flight-time model, slow rows
+  included, and the tree-wide checks: 1575 passed, 9 skipped. CI's lints pass, and the standard fit's printout
+  equals the base's.
+
 - **2026-12-25, second entry** — Two more calls serve a time-of-flight bank, and a bank's report now
   gives each line a region wide enough to hold it (branch `tof-small-1225`, a ghostshift runner).
   *The calls.* `Refinement.background(data)` and `qpa(data)` ask what `evaluate` asks and take the

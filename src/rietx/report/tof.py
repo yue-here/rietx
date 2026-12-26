@@ -64,6 +64,13 @@ def _tof_absorption_diagnostics(model) -> list[Diagnostic]:
                     "geometry.capillary_radius_mm and packing_fraction against "
                     "the specimen if it matters at this size"))]
     if hi > CYLINDER_MU_R_MAX:
+        # the range's end in µs, the number crop takes (#2173)
+        end = model.mu_r_domain_end
+        shorten = "" if end is None else (
+            f". Ending the fitted range at {end:.0f} µs "
+            "(PatternData.crop or excluded_regions) also brings the "
+            "correction back inside its domain, at the cost of the "
+            "reflections past it")
         out.append(Diagnostic(
             level="warning", code="ABSORPTION_MU_R_OUT_OF_RANGE", where=where,
             message=(f"µR reaches {hi:.2f} at the long-wavelength end of this "
@@ -73,10 +80,8 @@ def _tof_absorption_diagnostics(model) -> list[Diagnostic]:
                      f"can be true at one end and false at the other — µ "
                      f"follows the 1/v law, and here it is {lo:.2f} at the "
                      f"short-wavelength end"),
-            suggestion=("dilute the specimen or use a narrower capillary; "
-                        "shortening the fitted window at the long-flight-time "
-                        "end also brings the correction back inside its "
-                        "domain, at the cost of the reflections there")))
+            suggestion=("dilute the specimen or use a narrower capillary"
+                        + shorten)))
     return out
 
 

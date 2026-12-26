@@ -16527,8 +16527,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the ways to lower muR at each of two sites, and picks "
                   "none: constant-wavelength, dilute, a narrower capillary or a shorter "
                   "wavelength, with the call that prices each (refine.py); flight-time bank, "
-                  "dilute, a narrower capillary or a window shortened at the long-flight-time "
-                  "end (report/tof.py), a bank having no wavelength to shorten")),
+                  "dilute, a narrower capillary or a range ended where muR, over the reflections it "
+                  "lists, meets the limit, in us by the bank's calibration and offered only where "
+                  "that leaves enough channels to fit (report/tof.py), a bank having no wavelength to shorten")),
     Row("ADP_NOT_POSITIVE_DEFINITE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: names three ways back to a defined tensor; picks none"),
     Row("ATOM_LABELS_RENAMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
