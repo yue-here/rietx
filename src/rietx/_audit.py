@@ -3472,6 +3472,25 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-27", response="info",
         responds=("read the child's cell as the parent's carried through the transform; seed the "
                   "strain off zero with set_values and free it to test for a shear")),
+    Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT", "code", tier=1, ambiguity=3,
+        evidence=('warning; fires when the file states a slit that keeps the irradiated length '
+                  "constant, in the format's own word for one: .xrdml "
+                  'automaticDivergenceSlitType, .brml a primary-side VarSlitInfoData in Mode '
+                  'FixedSampleIllumination, .uxd _VARDIVERGENCE V<mm>, .udf DivergenceSlit '
+                  'Automatic, pdCIF _pd_instr_cons_illum_flag yes. No number is weighed. ITC C '
+                  '2.3.1 calls it a theta-compensating slit and says the intensities must be '
+                  'corrected; TOPAS (Variable_Divergence), HighScore (Convert Divergence Slit), '
+                  'BGMN (HSlitW as a function of zweiTheta) and WinMProf each have the '
+                  'correction. The reader applies none: a scan the vendor program converted '
+                  'can still state the slit it was measured with, so the file cannot say which '
+                  'it is. Read on five public scans: three .xrdml, one .brml, one '
+                  '.uxd (WP-2424); a fixed slit on eight others stays silent'),
+        grounds=("The file's own statement of the slit, quoted; the sin(theta) it implies is "
+                 'geometry (alpha R / sin(theta) = constant).'),
+        response='warning',
+        responds=('hold back Biso and phase fractions until it is known whether the file was '
+                  'converted to a fixed slit since; if it was not, correct it before the fit'),
+        scope=('qpa', 'structure')),
     Row("PATTERN_COLUMNS_IGNORED", "code", tier=1, ambiguity=3,
         evidence=("warning; fires exactly when the xy reader's rows hold more than three "
                   "numbers and the read succeeds (xy.py:624-650). It reports which columns "
@@ -15799,6 +15818,10 @@ ROWS: tuple[Row, ...] = (
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
         approved="2026-10-27"),
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
+    Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names the condition the file cannot settle (converted since or not) before the "
+                  "remedy, which is ITC C 2.3.1's: divide by the sin(theta) the slit put in, sigma "
+                  "with it; takes no action itself")),
     Row("PATTERN_COLUMNS_IGNORED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("one site (xy.py:648-649): if column 3 is not the esd of column 2, export "
                   "two or three columns. Conditional on the writer's fact, prescribes no "

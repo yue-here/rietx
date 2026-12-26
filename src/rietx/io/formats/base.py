@@ -254,6 +254,12 @@ METADATA_KEYS: dict[str, str] = {
     "goniometer_radius_mm": "the goniometer radius the file records, in mm — one "
                             "of the four bragg_brentano numbers that need not be "
                             "typed when the file already knows it",
+    "divergence_slit": "`fixed` or `automatic`, the kind of divergence slit the "
+                       "file states. An automatic slit opens with angle to keep "
+                       "the irradiated length constant, so its intensities are "
+                       "a fixed slit's times sin θ. Absent means undeclared",
+    "irradiated_length_mm": "the specimen length an automatic divergence slit "
+                            "was set to keep illuminated, in mm",
     "beam_optics": "the optic elements a file lists in its beam paths "
                    "(xRayMirror, monochromator, filter), comma-joined and "
                    "named only. Recorded, never used, and **absent means "
@@ -1084,6 +1090,31 @@ def per_second(intensity: Any, sigma: Any, count_time_s: Any, x: np.ndarray, *,
             where=["intensity", "sigma"],
             suggestion=None))
     return y / t, s / t
+
+
+def divergence_slit(kind: str | None, *, path: str | Path, field: str,
+                    length_mm: float | None = None, note: str = "",
+                    diagnostics: list[Diagnostic] | None = None) -> dict[str, Any]:
+    """The metadata of the divergence slit a file states, reported where it is
+    ``"automatic"``: an intensity measured through one is a fixed slit's times
+    sin θ (*International Tables* C, §2.3.1; WP-2424), which nothing in the
+    numbers shows.  The reader changes no value, since a scan converted to a
+    fixed slit in the vendor's program can still state the slit it was measured
+    with.  ``note`` is a sentence for what else the format states."""
+    if kind == "automatic" and diagnostics is not None:
+        length = ("" if length_mm is None else
+                  f", set to illuminate {length_mm:g} mm of the specimen")
+        diagnostics.append(Diagnostic(
+            level="warning", code="PATTERN_AUTOMATIC_DIVERGENCE_SLIT",
+            message=(f"{Path(path).name} states an automatic divergence slit "
+                     f"({field}){length}. Such a scan's intensities are a fixed "
+                     f"slit's times sin θ. They were read as they are.{note}"),
+            where=["intensity"],
+            suggestion=("Unless a program has converted this file to a fixed "
+                        "slit, divide each intensity and its σ (√counts where "
+                        "the pattern has none) by sin θ before a Rietveld fit. "
+                        "Uncorrected, Biso and phase fractions come out wrong.")))
+    return dict(divergence_slit=kind, irradiated_length_mm=length_mm)
 
 
 def varies(count_time_s: Any) -> bool:

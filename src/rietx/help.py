@@ -4798,6 +4798,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`phases.*.parent_cell.strain.*` in a stage's `turn_on`."
         ),
     ),
+    "PATTERN_AUTOMATIC_DIVERGENCE_SLIT": HelpEntry(
+        title="The scan used an automatic divergence slit",
+        description=(
+            "An automatic (variable) divergence slit opens with angle, so the beam "
+            "covers the same length of specimen at every angle. The intensities are "
+            "then those of a fixed slit times sin θ, weak at low angle. A structure "
+            "model assumes a fixed slit. Fitted uncorrected, the scan gives Biso too "
+            "low, often negative, and wrong phase fractions. Le Bail and Pawley fits "
+            "are not affected in their cell. The reader changed no value, because a "
+            "file converted to a fixed slit can still name the slit it was measured "
+            "with."
+        ),
+    ),
     "PATTERN_COLUMNS_IGNORED": HelpEntry(
         title="Columns past the third were not read",
         description=(

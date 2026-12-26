@@ -194,6 +194,26 @@ The `.xrdml` and `.brml` answers were measured on files where the factor varies,
 No obtainable `.ras` or `.rasx` file has a varying attenuator, so those two readers report it and leave the choice to you.
 Whichever way it goes, σ goes through the same factor.
 
+### An automatic divergence slit
+
+An automatic divergence slit opens with angle to keep the same length of specimen in the beam.
+Its intensities are a fixed slit's times sin θ, and a structure model assumes a fixed slit.
+A Rietveld fit of the uncorrected scan gives Biso too low and wrong phase fractions.
+A reader reports the slit where the file states one, with [`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`](diagnostics-files.md#pattern_automatic_divergence_slit), and changes no value.
+`PatternData.metadata` then holds `divergence_slit` and, where stated, `irradiated_length_mm`.
+
+| format | what states an automatic slit |
+|---|---|
+| `xrdml` | `<divergenceSlit>` of the type `automaticDivergenceSlitType` |
+| `brml` | a primary-side motorised slit in the mode `FixedSampleIllumination` |
+| `uxd` | `_VARDIVERGENCE='V6'`, a slit held on 6 mm of the specimen |
+| `udf` | `DivergenceSlit,Automatic`, inferred from the `DivergenceSlit,Fixed` of real files |
+| `pdcif` | `_pd_instr_cons_illum_flag yes` |
+
+The other formats are silent on the point as rietx reads them.
+A Bruker `.raw` has slit fields whose meaning no public document gives, and no Rigaku file measured with an automatic slit has been found.
+A program that converts a scan to a fixed slit can leave the statement in the file, so check that before you correct it.
+
 The package never subtracts an estimated background from the intensities.
 Hold a measured background additively with `BackgroundFixedPlusChebyshev`, or refine it under a smoothness penalty with `BackgroundPSpline` ([Background models](background.md)).
 

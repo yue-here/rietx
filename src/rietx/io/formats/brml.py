@@ -62,6 +62,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -73,11 +74,13 @@ from .base import (
     ascending,
     check_axis,
     decode,
+    divergence_slit,
     head,
     pattern_data,
     report_varying_time,
     require_scan,
     sigma_from_scaled,
+    stated_number,
     varies,
 )
 from .rasx import MAX_MEMBER_BYTES, MEMBER_READ_ERRORS, ZIP_MAGIC
@@ -394,6 +397,30 @@ def _value(root: ET.Element, name: str) -> str | None:
     return None
 
 
+def _divergence_slit(raw_data: ET.Element, *, path: Path,
+                     diagnostics: list[Diagnostic] | None) -> dict[str, Any]:
+    """An automatic divergence slit: a ``VarSlitInfoData`` on the primary side
+    whose ``Mode`` is ``FixedSampleIllumination``.
+
+    The same optic in ``Mode="Slitwidth"`` holds one opening, and a D8 has a
+    second one behind the specimen, so both the mode and the side are asked.
+    A fixed slit is stated in too many ways to name, and stays undeclared."""
+    for optic in raw_data.iter():
+        if (_kind(optic) != "VarSlitInfoData"
+                or optic.get("Mode") != "FixedSampleIllumination"):
+            continue
+        places = " ".join(f"{e.get('ObjectPath')} {e.get('ClassPath')}"
+                          for e in optic if _local(e.tag) == "BeringInfo")
+        if "primary" not in places.lower():
+            continue
+        length = _value(optic, "FixedSampleIllumination")
+        return divergence_slit(
+            "automatic", path=path, field="Mode FixedSampleIllumination",
+            length_mm=None if (n := stated_number(length)) is None else float(n),
+            diagnostics=diagnostics)
+    return {}
+
+
 def _scan_name(route: ET.Element) -> str:
     for element in route.iter():
         if _local(element.tag) == "ScanInformation":
@@ -450,6 +477,7 @@ def read_brml(path: str | Path, *, scan: int | None = None,
         sample=_text(raw_data, "SampleName"),
         anode=_text(raw_data, "TubeMaterial"),
         wavelength=_value(raw_data, "WaveLength"),
+        **_divergence_slit(raw_data, path=p, diagnostics=diagnostics),
         intensity_unit=columns.unit or None,
         count_time_s=(float(count_time[0])
                       if count_time is not None and count_time.size

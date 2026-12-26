@@ -12,6 +12,7 @@ parser below is this package's own::
         usedWavelength/kAlpha1 kAlpha2
         incidentBeamPath/radius           the goniometer radius, in mm
         incidentBeamPath/xRayTube/anodeMaterial
+        incidentBeamPath/divergenceSlit           its xsi:type, fixed or automatic
         incidentBeamPath/xRayMirror monochromator filter   optics, named only
         scan  @scanAxis @mode @status     one per scan — a file holds several
           dataPoints
@@ -83,6 +84,7 @@ from .base import (
     ScanInfo,
     ascending,
     check_axis,
+    divergence_slit,
     head,
     pattern_data,
     per_second,
@@ -95,6 +97,8 @@ from .base import (
 #: The root element's local name — the format's own required root, and what
 #: makes the sniff evidence rather than suffix.
 _ROOT = "xrdMeasurements"
+
+_XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
 
 #: The first element in a document, ignoring the XML declaration, a DOCTYPE and
 #: processing instructions.  Comments are stripped before this runs, because a
@@ -169,6 +173,30 @@ def _optics(measurement: ET.Element, *,
         if beam is not None:
             found += [name for name in _OPTICS if _kids(beam, name)]
     return ",".join(dict.fromkeys(found)) or None
+
+
+def _divergence_slit(measurement: ET.Element, points: ET.Element, *, path: Path,
+                     diagnostics: list[Diagnostic] | None) -> dict[str, Any]:
+    """The slit ``incidentBeamPath/divergenceSlit`` states by its ``xsi:type``.
+
+    A mount may list a second, fixed slit beside the automatic one, so any
+    automatic one decides.  Schema 2.1 can also carry the factors that would
+    convert the scan (``divergenceCorrections``), which ``<counts>`` is
+    documented as *not yet* corrected for."""
+    beam = _kid(measurement, "incidentBeamPath")
+    slits = [] if beam is None else _kids(beam, "divergenceSlit")
+    kinds = [(s.get(_XSI_TYPE) or "").rpartition(":")[2] for s in slits]
+    auto = next((s for s, k in zip(slits, kinds, strict=True)
+                 if k == "automaticDivergenceSlitType"), None)
+    if auto is not None:
+        given = _kid(points, "divergenceCorrections") is not None
+        return divergence_slit(
+            "automatic", path=path, field="automaticDivergenceSlitType",
+            length_mm=_number(_kid(auto, "irradiatedLength")),
+            note=(" Its <divergenceCorrections> were not applied." if given else ""),
+            diagnostics=diagnostics)
+    fixed = bool(kinds) and all(k == "fixedDivergenceSlitType" for k in kinds)
+    return divergence_slit("fixed" if fixed else None, path=path, field="")
 
 
 def _text(element: ET.Element | None) -> str | None:
@@ -418,6 +446,7 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
         unit = _CPS
 
     meta: dict[str, Any] = dict(
+        **_divergence_slit(measurement, points, path=path, diagnostics=diagnostics),
         scan_axis=axis,
         anode=_text(_kid(measurement, "incidentBeamPath", "xRayTube",
                          "anodeMaterial")),

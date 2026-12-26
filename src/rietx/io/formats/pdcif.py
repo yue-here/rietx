@@ -31,6 +31,7 @@ from ...schemas.pattern import PatternData
 from .base import (
     PatternFormat,
     ascending,
+    divergence_slit,
     excluded_runs,
     head,
     is_count_per_s,
@@ -296,7 +297,17 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                                          None if sigma is None else sigma[used],
                                          len(chosen.find_loop(_PDCIF_BKG_CALC)) > 0,
                                          esd_like))
-    data = pattern_data(p, tt, y, sigma,
+    # 'yes' is the dictionary's word for a slit that is "theta-compensated to
+    # yield a constant illumination length"
+    flag, length = (chosen.find_value(tag) for tag in (
+        "_pd_instr_cons_illum_flag", "_pd_instr_cons_illum_len"))
+    constant = flag is not None and gemmi.cif.as_string(flag).lower() in {"yes", "y"}
+    length_mm = gemmi.cif.as_number(length) if constant and length else np.nan
+    slit = divergence_slit(
+        "automatic" if constant else None, path=p, field="_pd_instr_cons_illum_flag",
+        length_mm=float(length_mm) if np.isfinite(length_mm) else None,
+        diagnostics=diagnostics)
+    data = pattern_data(p, tt, y, sigma, **slit,
                         source_file=p.name, format="pdcif", block=chosen.name,
                         intensity_item=y_tag if net else None)
     if excluded:

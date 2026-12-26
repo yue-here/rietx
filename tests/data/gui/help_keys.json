@@ -230,6 +230,7 @@
   "diagnostics:PARAMETRIC_OUT_OF_RANGE",
   "diagnostics:PARAMETRIC_TARGET_UNSEEN",
   "diagnostics:PARENT_STRAIN_HELD",
+  "diagnostics:PATTERN_AUTOMATIC_DIVERGENCE_SLIT",
   "diagnostics:PATTERN_COLUMNS_IGNORED",
   "diagnostics:PATTERN_COUNT_TIME_APPLIED",
   "diagnostics:PATTERN_DEAD_CHANNELS",

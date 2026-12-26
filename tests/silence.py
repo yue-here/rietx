@@ -807,6 +807,28 @@ def _columns_ignored_silent() -> list:
     return _wide_read(3)
 
 
+def _slit_read(key: str) -> list:
+    """A ``.uxd`` range whose divergence slit is stated as ``key``."""
+    import rietx as rx
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        p = pathlib.Path(tmp) / "slit.uxd"
+        p.write_text(f"_FILEVERSION=2\n_DRIVE='COUPLED'\n{key}\n_STEPTIME=1.0\n"
+                     "_STEPSIZE=0.02\n_START=10.0\n_COUNTS\n 47 37 49 43\n",
+                     encoding="utf-8")
+        rx.read_pattern(p, diagnostics=found)
+    return found
+
+
+def _automatic_slit_fires() -> list:
+    return _slit_read("_VARDIVERGENCE='V6'")
+
+
+def _automatic_slit_silent() -> list:
+    return _slit_read("_DIVERGENCE=0.5")
+
+
 # ------------------------------------------------------------ the series and joint fit
 
 
@@ -3539,6 +3561,9 @@ SILENCE: dict[str, Pair] = {
         _wavelength_held, _wavelength_held_silent, "tests/test_instrument_calibrate.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
+    "PATTERN_AUTOMATIC_DIVERGENCE_SLIT": Pair(
+        _automatic_slit_fires, _automatic_slit_silent,
+        "tests/test_divergence_slit.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(
         _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
     "PATTERN_MAY_BE_PEAK_LIST": Pair(
