@@ -11,6 +11,7 @@ ruling. It follows WP-2006's and WP-2005's part 1 (`../2006-batch/`, `../2005-ba
 | `collate_inventory.py` | Derives the rest from the tree and refuses an item with no judgement, a judgement for an item the tree no longer has, a tier or role outside its vocabulary, and a text cut short (WP-2006's rule). `--skeleton` prints what a judgement reads. |
 | `guard_sweep.py` | Changes one engine constant at a time and searches synthetic lists of known cells. Its counts are in § The guard sweep. |
 | `pick_sweep.py` | Halves and doubles each of the peak picker's numbers on eleven measured patterns of known structure. Its counts are in § The picker sweep. |
+| `position_error.py` | Compares σ on a picked position with known positions, on Poisson replicates and on the eleven patterns. Its numbers are in § The error on a picked position. |
 | `clashes.md` | Task 4: grading × gating × the `best_or_none` gates, eleven clashes (K1-K11), each with `file:line`, two measured on the Mac. |
 
 Run it with `.venv/bin/python docs/wp/2007-batch/collate_inventory.py`.
@@ -127,14 +128,88 @@ monoclinic or triclinic cell.
 
 Two more measurements bear on open rows.
 
-- **The picked positions' σ is too small.** The distance from a true line, divided by its σ, has a median of
-  0.9 to 7.6 over the eleven patterns. It would be 0.67 for a calibrated σ. So `MATCH_SIGMA` = 3 does not
-  carry its Gaussian meaning on a picked list; the shift allowance added to σ makes the matches.
+- **A picked position is further from its line than its σ says.** The distance divided by σ has a median of
+  0.9 to 7.6 over the eleven patterns. It would be 0.67 if counting noise were the only error. So `MATCH_SIGMA` = 3
+  does not carry its Gaussian meaning on a picked list; the shift allowance added to σ makes the matches. The cause
+  is in § The error on a picked position.
 - **The Bravais warning on 18 bundled structures.** `INDEX_BRAVAIS_AMBIGUOUS` fires on 8 of them, 4 with the
   obliquities halved and 9 with them doubled. The multiples in `BRAVAIS_SYMPREC_SIGMAS` moved none at half or
   twice. No change moved the reported system.
 
 These are the patterns the picker's `settles` lines in `judgements.json` wait for. The tiers stay Mike's.
+
+### The error on a picked position (2026-12-26)
+
+σ on a picked position is the least-squares error of its fit, times √χ² of the fit window where χ² is above 1. That
+arithmetic is right. The distances above are larger because the line shape and the 2θ zero carry errors that no counting
+statistic sees.
+
+*Known positions.* `position_error.py mc` picks Poisson patterns with a peak of 100 to 100 000 counts, 80 to 160 lines a
+row. The table gives the median distance over σ, where 0.67 is calibrated.
+
+| Pattern | Median distance over σ | Mean shift, in widths |
+|---|---|---|
+| single lines, a Cu Kα doublet, three points a width | 0.50 to 0.69 | under 0.003 |
+| pairs 1.5 or 3 widths apart | 0.39 to 0.73 | under 0.003, bar 0.015 for a 10 to 3 pair at 100 counts |
+| a steep slope, a curved background | 0.36 to 0.64 | under 0.004, bar 0.019 on the slope at 100 counts (4 of 80 lines found) |
+| an axial tail the instrument declares | 0.54 to 0.71 | under 0.003 |
+| an equal pair 1 width apart | 0.63 to 0.68, and 14 at 100 counts, where one line is found midway | under 0.003 |
+| the same axial tail, not declared (S/L = H/L = 0.03) | 4 at 100 counts, 17, 34 and 42 | −0.09 to −0.11 |
+| a low-angle side 15 % wider than the high | 1.5, 6.6, 13 and 2.2 | −0.01 to −0.04 |
+
+χ² does not catch the undeclared tail. It is 1.1 at 100 counts and 1.4 at 10 000.
+
+*Measured patterns.* The reference is the refined line. "Smooth shift" is a + b cosθ + c sin2θ fitted to the distances:
+the zero, the displacement, the transparency, and the part of an axial tail that moves with angle. "Axial fitted" picks
+and refines with both apertures refined. Three terms fitted to 12 lines take up some scatter, so Cr₂WO₆'s
+later columns flatter it.
+
+| Pattern | Lines | σ, in widths | As shipped | Smooth shift removed | Axial fitted | Both |
+|---|---|---|---|---|---|---|
+| fluorapatite | 51 | 0.017 | 1.0 | 0.6 | 0.9 | 0.6 |
+| LaMnO₃, BT-1 | 52 | 0.033 | 1.0 | 0.9 | 1.0 | 0.9 |
+| corundum | 42 | 0.017 | 1.3 | 1.0 | 1.1 | 1.1 |
+| Cr₂WO₆, HB-2A | 12 | 0.007 | 2.1 | 1.0 | 2.0 | 1.1 |
+| SRM 660c | 24 | 0.007 | 2.6 | 1.4 | 1.6 | 1.0 |
+| brucite (Rwp 0.47) | 25 | 0.014 | 4.0 | 4.5 | 8.2 | 3.4 |
+| fluorite | 16 | 0.009 | 4.0 | 1.1 | 1.4 | 0.8 |
+| SRM 1976a, X'Pert | 34 | 0.016 | 5.3 | 1.3 | 3.2 | 1.1 |
+| NAC, 11-BM | 59 | 0.004 | 5.5 | 4.3 | 4.4 | 4.2 |
+| LaB₆, 11-BM | 86 | 0.002 | 6.1 | 3.3 | 3.6 | 3.0 |
+| zincite | 27 | 0.008 | 7.6 | 1.3 | 1.7 | 1.3 |
+
+- One smooth shift is nearly the whole excess on the laboratory patterns. The search already allows for it, with a shift
+  of 0.05° added to σ or read from the pairs.
+- The axial tail makes most of that shift. On zincite the picker's instrument has none and the refinement wants 0.032.
+- What is left is 0.01 to 0.04 of a line's width, brucite apart. σ is smaller than that at 11-BM, so 3 to 4 σ remain
+  there at about 10⁻⁴°.
+- Overlap, Kα₂ and the picker's own bias are small. Picking the calculated pattern with the fitted instrument returns the
+  lines to 0.3 σ. With noise added the median is 0.2 to 0.8.
+
+*A floor under σ.* Adding 0.02 or 0.05 of a line's width in quadrature, before the search, left the known cell's rank and
+grade alone on SRM 660c, zincite, fluorite, Cr₂WO₆ (all rank 1) and fluorapatite. On the X'Pert's corundum 0.02 changed
+nothing and 0.05 took the known cell from rank 5 to rank 1. One pattern does not choose a number. The options are Mike's.
+
+### Lattice symmetries near 90° (2026-12-26)
+
+`UNCANCELLABLE_METRIC_RTOL` is sin 3°, compared with a metric element that a two-fold at obliquity δ moves by up to
+2 sinδ/(1 − sinδ). A monoclinic cell with β = 91.4° counts as orthorhombic here and one with 91.6° does not. A Le Page
+search at 3° counts it up to 92.9°. Over 12 596 two-folds of distorted lattices, the check admits 73.5 % of those within 3°.
+
+The number decides how many absent lines of a doubled cell count against it. For 120 doubled cells of random monoclinic
+truths at each β, with noise-free positions, the table gives the cells with one absent line or more that no symmetry could
+explain, and the median count of such lines.
+
+| β | As shipped | Le Page obliquity up to 3° | Exact symmetry only |
+|---|---|---|---|
+| 90.5° | 115, 6 | 115, 6 | 120, 9.5 |
+| 91.2° | 119, 6 | 117, 5 | 120, 10 |
+| 91.8° | 120, 9 | 116, 5 | 120, 10 |
+| 92.5° | 120, 10 | 116, 6 | 120, 10 |
+| 93.5° | 120, 10 | 120, 9 | 120, 10 |
+
+So the wider reading sees 4 of 120 doubled cells fewer between 91.6° and 93°, and about half the lines. The value stands
+and the choice is Mike's.
 
 ## The counts, at `4d5bea8b5` (2026-12-19)
 

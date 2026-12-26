@@ -789,7 +789,7 @@
    "proposed": 3,
    "evidence": "rietx's own 3σ on a σ measured to be calibrated (pull mean +0.03, std 0.97; −0.08, 0.98 on a doublet), the same shape as the absent-phase hold's 3σ, which generality.md § The rule puts on trial under the mechanical ground. The families behind WP-1018's pulls are not named in the comment.",
    "question": "Is a 3σ window on a calibrated σ tier 1 (Gaussian arithmetic, once the calibration is tested) or tier 3 (a chosen coverage), and which families did WP-1018's pull ensemble use (fom.py:45)?",
-   "settles": "A test that sigma is calibrated on real lists. On a calibrated sigma, 3 is Gaussian arithmetic."
+   "settles": "Mike's choice of a floor under sigma, or none. Sigma is calibrated for counting noise; the line shape and the zero add 0.01 to 0.04 of a width (README, The error on a picked position)."
   },
   "rietx.indexing.fom.LINE_COINCIDENCE_RTOL": {
    "role": "numerical floor",
@@ -931,11 +931,18 @@
   },
   "rietx.indexing.workflow.ABSENT_WINDOW_FWHM": {
    "role": "tolerance",
-   "decides": "The half-width, in predicted FWHM, of the window integrated to decide whether a predicted reflection is present (workflow.py:149).",
+   "decides": "The half-width, in predicted FWHM, of the window integrated to decide whether a predicted reflection is present, and the least distance at which an observed peak counts as unmatched (workflow.py).",
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "rietx's own, argued (a wider window on a dense supercell collects a neighbour's tail and reports a phantom as present) and not measured.",
    "settles": "A measurement of the present and absent counts between half and twice the window, on three families."
+  },
+  "rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM": {
+   "role": "unit",
+   "decides": "The wavelength at which the count of unmatched peaks uses 0.08 deg; a shorter one scales the window down.",
+   "measured_on": "SRM 660c, CeO2 and LaB6 measured, NAC simulated at Ag and Mo K-alpha",
+   "proposed": 3,
+   "evidence": "Every tabulated Cu K-alpha1 is at or above 1.5405 A, so Cu keeps 0.08 deg. Settled by Claude on Mike's behalf on #1059, 2026-12-25."
   },
   "rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX": {
    "role": "cap",

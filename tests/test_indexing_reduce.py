@@ -988,9 +988,9 @@ def test_the_point_group_search_recovers_every_holohedry(cell, system,
 
 
 def test_a_pseudo_symmetric_metric_counts_the_symmetry_it_nearly_has():
-    """The default tolerance is the Bravais screen's loosest, on purpose.
+    """The default tolerance is loose on purpose: a two-fold counts up to about 1.5°.
 
-    A tetragonal cell with c/a = 1.002 could carry a cubic space group's
+    That is half the Bravais screen's loosest obliquity (WP-2007). A tetragonal cell with c/a = 1.002 could carry a cubic space group's
     extinctions on reflections that are general for tetragonal, so they are set
     aside too.  Tightened, the same metric has only its own group.
     """
