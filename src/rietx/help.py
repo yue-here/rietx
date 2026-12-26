@@ -4845,10 +4845,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "WAVELENGTH_DIFFERS_FROM_FILE": HelpEntry(
         title="The pattern file states another wavelength than the fit used",
         description=(
-            "One of the two is a laboratory tube's line, and the pattern file's wavelength "
-            "or anode is more than 1 % from every line of the instrument. Peak positions fix d/λ alone, so every "
-            "cell length is wrong in proportion if the instrument is the wrong one. The "
-            "closest two anodes are 8 % apart. Two synchrotron wavelengths are not "
+            "The pattern file states the Kα line, or the anode, of one laboratory tube, and "
+            "the instrument has another tube's. Peak positions fix d/λ alone, so every cell "
+            "length is wrong in proportion if the instrument is the wrong one. The closest "
+            "two anodes are 8 % apart. A synchrotron wavelength on either side is not "
             "compared, since a calibration moves one from the header's. The fit used the "
             "instrument's."
         ),
@@ -4857,7 +4857,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The scan moved 2θ alone, so the beam met the specimen at one angle",
         description=(
             "The file states a scan of 2θ alone. A capillary is measured that way, and "
-            "a debye_scherrer instrument settles the note. On a flat plate the incident "
+            "a `debye_scherrer` instrument settles the note. On a flat plate the incident "
             "beam stayed at one angle α. A thick plate's intensities are then the "
             "symmetric scan's times 2 sin β/(sin α + sin β), with β = 2θ − α, and its "
             "displacement shift has another form. rietx models the symmetric scan alone. "

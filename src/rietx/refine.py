@@ -14943,9 +14943,11 @@ def _polarization_diagnostics(model: CompiledModel,
     Four statements contradict it.  A tube's Kα wavelength contradicts 0.99.
     A monochromator the source declares or the file lists contradicts 0.5, and
     so does a Kα1 line alone, which a crystal before the specimen selects.  A
-    source that declares a filter or a mirror (``Source.kbeta``) has said that
-    no crystal stands there, and is left alone.  So is a refined K, a K typed
-    to any other value, and a Le Bail or Pawley fit, whose intensities are free.
+    wavelength that is no tube's meets a crystal of its own, so 0.5 there is
+    named only where the file states the angle.  A source that declares a filter
+    or a mirror (``Source.kbeta``) has said that no crystal stands there, and is
+    left alone.  So is a refined K, a K typed to any other value, and a Le Bail
+    or Pawley fit, whose intensities are free.
     """
     path = "instrument.polarization"
     if (model.mode != "rietveld" or model.source_kind != "xray_cw"
@@ -14992,8 +14994,8 @@ def _polarization_diagnostics(model: CompiledModel,
         else:
             return []
         # an angle the file states is a number to type; the two crystals
-        # above are examples, worth naming only where they move K
-        if stated is None and behind - held < POLARIZATION_SHIFT_MIN:
+        # above are examples, for a tube's line and only where they move K
+        if stated is None and (line is None or behind - held < POLARIZATION_SHIFT_MIN):
             return []
         fact = f"at K = 0.5, an unpolarised beam, and {fact}. A crystal polarises the beam"
         remedy = f"Set {_K_FIELD} to {number}."
@@ -15008,44 +15010,51 @@ def _polarization_diagnostics(model: CompiledModel,
         suggestion=(f"{remedy} The formula is International Tables C, § 6.2."))]
 
 
-#: How far a tube's line and the other wavelength may differ, relative, before
-#: the fit says they are not one beam.  The closest two anodes are 8 % apart.
+#: How near a wavelength must be to an anode's Kα line, relative, to be read as
+#: that anode's.  One anode's two lines are at most 0.8 % apart and the closest
+#: two anodes 8 %.
 WAVELENGTH_FILE_RTOL = 0.01
 
 
-def _wavelength_file_diagnostics(model: CompiledModel) -> list[Diagnostic]:
-    """Say so where the file names one X-ray beam and the fit used another (WP-2425).
+def _anodes_near(wavelengths, reach: float = 0.0) -> set[str]:
+    """The tube anodes with a Kα line at one of ``wavelengths``."""
+    return {name for name, lines in _KA_DOUBLETS.items() for line in lines
+            if any(abs(lam - line) <= max(WAVELENGTH_FILE_RTOL * line, reach)
+                   for lam in wavelengths)}
 
-    A tube's line is a constant of its anode, so the comparison is made where
-    the file names one, by its number or its anode, or the instrument is one.
-    Two tuned beams are left alone, since a calibration moves the one away from
-    the header.  The file's number decides over its anode, every line of the
-    source is compared, and a number reaches half a unit of its last printed
-    digit: a header's ``0.7`` does not contradict 0.7093.
+
+def _wavelength_file_diagnostics(model: CompiledModel) -> list[Diagnostic]:
+    """Say so where the file names one tube and the fit used another's line (WP-2425).
+
+    A tube's line is a constant of its anode, so two anodes are two beams.  A
+    tuned beam's wavelength is any number, and a calibration moves it away from
+    the header, so a pattern or an instrument at no tube's line is left alone.
+    The file's number decides over its anode, every line of the source is
+    asked, and a number reaches half a unit of its last printed digit: a
+    header's ``0.7`` is molybdenum's 0.7093.
     """
     if model.source_kind != "xray_cw":
         return []
     stated = (model.file_states.get("wavelength") or "").strip()
     anode = (model.file_states.get("anode") or "").strip()
-    doublet = _KA_DOUBLETS.get(f"{anode.capitalize()}Ka")
-    used = model.line_wavelengths[0]
+    named = f"{anode.capitalize()}Ka"
     try:
         lam = float(stated)
     except ValueError:
         lam = 0.0
     if np.isfinite(lam) and lam > 0.0:
-        if doublet is None and tube_line(lam) is None and tube_line(used) is None:
-            return []
         reach = 0.0 if "e" in stated.lower() else 0.5 * 10.0 ** -len(stated.partition(".")[2])
+        of_file = _anodes_near([lam], reach)
         said = f"The file states {stated} Å"
-    elif doublet is not None:
-        lam, reach = doublet[0], 0.0
-        said = f"The file names a {anode} anode, whose Kα1 is {lam:.6g} Å"
+    elif named in _KA_DOUBLETS:
+        of_file = {named}
+        said = f"The file names a {anode} anode, whose Kα1 is {_KA_DOUBLETS[named][0]:.6g} Å"
     else:
         return []
-    if min(abs(line - lam) for line in model.line_wavelengths) <= max(
-            WAVELENGTH_FILE_RTOL * lam, reach):
+    of_fit = _anodes_near(model.line_wavelengths)
+    if not of_file or not of_fit or of_file & of_fit:
         return []
+    used = model.line_wavelengths[0]
     return [Diagnostic(
         level="warning", code="WAVELENGTH_DIFFERS_FROM_FILE",
         where=["instrument.source.lines.0.wavelength"], value=float(used),

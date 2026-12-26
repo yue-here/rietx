@@ -235,8 +235,9 @@ METADATA_KEYS: dict[str, str] = {
                           "the file states it",
     "anode": "the X-ray target element the file names",
     "wavelength": "the primary wavelength in Å, as the file states it, "
-                  "digits included (a text file's own token) — recorded, "
-                  "never used: the anode presets are the authority",
+                  "digits included (a text file's own token). It sets "
+                  "nothing, since the anode presets are the authority; a fit "
+                  "compares the tube it names with the instrument's",
     "wavelength_alpha2": "the Kα2 wavelength in Å, as the file states it — "
                          "**zero included**, because a file recording a zero is "
                          "saying the doublet was not used, and a format that "

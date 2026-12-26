@@ -246,8 +246,9 @@ A format that states no axis at all, `.udf` and an `.xy` file with no unit comme
 A flight-time axis is taken only from a statement of the unit, never from the size of the numbers.
 A range of 1000 to 10000 µs passes every check a 10-100° scan passes.
 
-The file's own wavelength goes into `PatternData.metadata` and is never used.
+The file's own wavelength goes into `PatternData.metadata` and sets nothing.
 The instrument sets the wavelength.
+A fit warns where the two name different X-ray tubes ([`WAVELENGTH_DIFFERS_FROM_FILE`](diagnostics-refinement.md#wavelength_differs_from_file)).
 
 ## Time-of-flight patterns
 
@@ -325,7 +326,7 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `scan_count` | how many scans the file holds |
 | `probe` | the radiation the file states, `xray` or `neutron`; the GUI's import wizard pre-fills no X-ray instrument for a neutron pattern |
 | `anode` | the X-ray target element the file names |
-| `wavelength` | the primary wavelength in Å the file states, such as a NeXus file's `NXmonochromator` `wavelength` in Å; recorded and never used |
+| `wavelength` | the primary wavelength in Å the file states, such as a NeXus file's `NXmonochromator` `wavelength` in Å; it sets nothing |
 | `wavelength_alpha2` | the Kα2 wavelength in Å the file states; a stated zero says no doublet was used |
 | `intensity_item` | the pdCIF intensity item read, where its definition says more than a count (`_pd_proc_intensity_net`, defined as background-subtracted); a label, not a measurement |
 | `intensity_unit` | the intensity unit the file declares, a claim the reader checks before trusting |

@@ -2097,9 +2097,9 @@ ROWS: tuple[Row, ...] = (
                   "out reads 0.13(1); a Ge (111) beam at 0.5 reads 0.12(1). On NIST SRM 660c, "
                   "whose header states graphite at 26.6°, La B is 0.49(10) with K set and "
                   "0.26 without over 20-100°. Silent on a refined K, on any other typed K, on "
-                  "Le Bail and Pawley, on a declared filter or mirror, and at Mo and Ag with K = 0.5 "
-                  "and no stated angle, where graphite (002) and Ge (111) move K by 0.012 at "
-                  "most. The K named is a mosaic crystal's; a perfect Ge (111) gives 0.529 at Cu, "
+                  "Le Bail and Pawley, and on a declared filter or mirror. With K = 0.5 and no "
+                  "stated angle it is also silent at a wavelength that is no tube's, and at Mo "
+                  "and Ag, where graphite (002) and Ge (111) move K by 0.012 at most. The K named is a mosaic crystal's; a perfect Ge (111) gives 0.529 at Cu, "
                   "and help.py gives both. A synchrotron tuned to a tube's line is warned too, "
                   "since a typed 0.99 and a supplied one read alike, and the message says it "
                   "needs no change (tests/test_stated_facts.py; the fits are in WP-2425)"),
@@ -3543,11 +3543,11 @@ ROWS: tuple[Row, ...] = (
         responds=("read the child's cell as the parent's carried through the transform; seed the "
                   "strain off zero with set_values and free it to test for a shear")),
     Row("WAVELENGTH_DIFFERS_FROM_FILE", "code", tier=1, ambiguity=3,
-        evidence=("warning; the wavelength the pattern file states, or its anode's Kα1 where it "
-                  "states none, is further from every source line than WAVELENGTH_FILE_RTOL and "
-                  "than half a unit of its last printed digit, and one of the two is a tube's "
-                  "line. A mismatch under 1 % and two tuned beams are silent (refine._wavelength_file_diagnostics, "
-                  "WP-2425). A synthetic Co Kα pattern under the Cu preset stops at Rwp 0.80 "
+        evidence=("warning; the wavelength the pattern file states, or its anode where it states "
+                  "none, is one tube's Kα and the instrument's lines are another tube's "
+                  "(refine._wavelength_file_diagnostics, WP-2425). Silent where either is at no "
+                  "tube's line, a tuned beam or a Kβ, so a synchrotron pattern fitted under a tube "
+                  "preset is not named. A synthetic Co Kα pattern under the Cu preset stops at Rwp 0.80 "
                   "with nothing naming the wavelength. Bragg's law fixes d/λ alone, so a wrong "
                   "wavelength with a cell to match fits as well"),
         grounds=("Two statements of one fact disagree. Which is stale, the header or the "
@@ -11920,17 +11920,19 @@ ROWS: tuple[Row, ...] = (
                   "writes the special position's own value, and separates from it only the "
                   "last bits of a rotation's sum (WP-1990)")),
     Row("rietx.refine.WAVELENGTH_FILE_RTOL", "constant", tier=1, value=0.01,
-        evidence=("decides whether a tube's line and the other stated wavelength are one beam. "
-                  "The closest two anodes held, Co and Fe, are 8 % apart, so any value up to that "
-                  "splits the anodes alike, and two tuned beams are never compared. A beam tuned "
-                  "within 1 % of a tube's line passes in silence, a known miss "
-                  "(tests/test_stated_facts.py::test_the_files_wavelength_is_compared)")),
+        evidence=("decides which tube's anode a wavelength is read as; two anodes are compared "
+                  "by name. The lines of one anode are at most 0.8 % apart (Ag) and the closest "
+                  "two anodes, Co and Fe, 8 %, so any value between gives each tube its own "
+                  "anode. A beam tuned near a tube's line is read as that tube's, and is named "
+                  "only against another anode, which it differs from by 7 % or more "
+                  "(tests/test_stated_facts.py::test_a_beam_at_no_tubes_line_is_not_compared)")),
     Row("rietx.refine.POLARIZATION_SHIFT_MIN", "constant", tier=1, value=0.03,
-        evidence=("decides only whether the two example crystals are worth naming; an angle the "
-                  "file states is reported whatever it gives. Bragg's law puts K behind graphite "
+        evidence=("decides whether the warning is given at a tube's line where no angle is "
+                  "stated, judged on two example crystals; an angle the file states is reported "
+                  "whatever it gives. Bragg's law puts K behind graphite "
                   "(002) or Ge (111) at 0.507 to 0.512 for Ag and Mo Kα and at 0.555 to 0.637 for "
                   "Cu, Co, Fe and Cr Kα, so any value from 0.013 to 0.055 splits the six anodes "
-                  "alike "
+                  "alike. A third crystal is missed: Ge (220) at Mo moves K by 0.032 "
                   "(tests/test_stated_facts.py::test_the_two_polarisation_numbers_sit_in_their_gaps)")),
     Row("rietx.refine._CRYSTAL_D", "constant", tier=1,
         value={"graphite (002)": 3.354, "Ge (111)": 3.2665900880479835},

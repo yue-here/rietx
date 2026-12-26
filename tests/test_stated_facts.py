@@ -145,6 +145,11 @@ def test_a_declared_monochromator_and_a_line_alone_are_named():
     assert not _said(fitted("CuKa1", kbeta="filter"))     # Kα2 stripped by software
     assert not _said(fitted("CuKa"))
     assert not _said(fitted("MoKa1"))        # K is 0.512 there
+    # no tube's line: which crystal tuned the beam is not known, unless stated
+    listed = {"beam_optics": "monochromator"}
+    assert not _said(fitted(1.2, polarization=0.5, metadata=listed))
+    assert _said(fitted(1.2, polarization=0.5,
+                        metadata=listed | {"monochromator_two_theta_deg": "20"}))
 
 
 def test_a_k_nothing_rests_on_or_a_refined_one_is_not_named():
@@ -241,13 +246,20 @@ def test_a_capillary_settles_the_fixed_incidence_note(tmp_path):
 
 
 # ---------------------------------------------------------------- the file's own facts
-def test_two_tuned_beams_are_not_compared():
+def test_a_beam_at_no_tubes_line_is_not_compared():
     code = "WAVELENGTH_DIFFERS_FROM_FILE"
-    for used, stated, count in ((0.4139, "0.4128", 0), (0.4139, "0.4590", 0),
-                                (0.4139, "1.5406", 1), (1.5401, "1.5406", 0)):
+    for used, stated, count in (
+            (0.4139, "0.4128", 0), (0.4139, "0.4590", 0),
+            (0.4139, "1.5406", 0), (1.5401, "1.5406", 0),
+            (1.392, "1.5406", 0),        # Cu Kβ under a Kα1 header
+            (1.54, "1.7890", 1)):
         found = fitted(used, metadata={"wavelength": stated}).diagnostics
         assert [d.code for d in found].count(code) == count, (used, stated)
-    # the gap the 1 % sits in: Co against Fe, the closest two anodes
+    # a tuned beam beside a named anode: the number decides
+    found = fitted(0.4139, metadata={"wavelength": "0.4128", "anode": "Cu"}).diagnostics
+    assert code not in [d.code for d in found]
+    # the gap the 1 % sits in: one anode's two lines, and Co against Fe
+    assert max(a2 / a1 - 1 for a1, a2 in _KA_DOUBLETS.values()) < 0.008
     assert abs(_KA_DOUBLETS["FeKa"][0] / _KA_DOUBLETS["CoKa"][1] - 1) > 0.07
 
 
@@ -256,6 +268,7 @@ def test_two_tuned_beams_are_not_compared():
     ({"anode": "Co"}, "names a Co anode"),
     ({"anode": "Co", "wavelength": "1.5406"}, None),    # the number decides
     ({"wavelength": "1.54"}, None), ({"wavelength": "1.5444"}, None),
+    ({"wavelength": "1.500"}, None),                    # no tube's line
     ({"wavelength": "1.5"}, None),                      # its last digit reaches 1.54
     ({"wavelength": "0"}, None), ({"anode": "W"}, None), ({}, None)])
 def test_the_files_wavelength_is_compared(metadata, said):

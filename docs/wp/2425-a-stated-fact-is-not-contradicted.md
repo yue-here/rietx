@@ -58,8 +58,13 @@ maintainer's.
   The checker leaned the same way and named a changed default as the alternative.
 - **An example crystal is named only where it moves K by 0.03**, so Mo and Ag are silent. An angle
   the file states is always reported.
-- **The wavelength comparison needs a tube's line on one side.** `generality-review` failed a 1 %
-  cut on two tuned beams, since any value there is a choice.
+- **The wavelength comparison needs a tube's line on both sides.** `generality-review` failed a 1 %
+  cut on two tuned beams, and on the second pass a tuned beam against a tube's, since any value
+  there is a choice. The two anodes are now compared by name. Cost: a synchrotron pattern under a
+  tube preset is not named. Alternative: keep that case with the maintainer's approval of the 1 %.
+- **A monochromator at K = 0.5 is named only at a tube's line**, unless the file states its angle.
+  The second pass found that a beam tuned to 1.2 Å was told graphite's K. Alternative: name it
+  without a number.
 - **A pdCIF tag is taken from another block only where the file holds one pattern.** The checker
   changed this call: with two patterns the other block's crystal may belong to the second.
 - **Two crystals in the beam give no angle**, and a file that says `Capillary` draws no
