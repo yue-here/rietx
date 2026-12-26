@@ -145,11 +145,9 @@ def test_a_declared_monochromator_and_a_line_alone_are_named():
     assert not _said(fitted("CuKa1", kbeta="filter"))     # Kα2 stripped by software
     assert not _said(fitted("CuKa"))
     assert not _said(fitted("MoKa1"))        # K is 0.512 there
-    # no tube's line: which crystal tuned the beam is not known, unless stated
-    listed = {"beam_optics": "monochromator"}
-    assert not _said(fitted(1.2, polarization=0.5, metadata=listed))
-    assert _said(fitted(1.2, polarization=0.5,
-                        metadata=listed | {"monochromator_two_theta_deg": "20"}))
+    # no tube's line: the beam is polarised before it meets the crystal
+    assert not _said(fitted(1.2, polarization=0.5, metadata={
+        "beam_optics": "monochromator", "monochromator_two_theta_deg": "20"}))
 
 
 def test_a_k_nothing_rests_on_or_a_refined_one_is_not_named():

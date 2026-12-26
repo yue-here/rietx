@@ -2097,9 +2097,10 @@ ROWS: tuple[Row, ...] = (
                   "out reads 0.13(1); a Ge (111) beam at 0.5 reads 0.12(1). On NIST SRM 660c, "
                   "whose header states graphite at 26.6°, La B is 0.49(10) with K set and "
                   "0.26 without over 20-100°. Silent on a refined K, on any other typed K, on "
-                  "Le Bail and Pawley, and on a declared filter or mirror. With K = 0.5 and no "
-                  "stated angle it is also silent at a wavelength that is no tube's, and at Mo "
-                  "and Ag, where graphite (002) and Ge (111) move K by 0.012 at most. The K named is a mosaic crystal's; a perfect Ge (111) gives 0.529 at Cu, "
+                  "Le Bail and Pawley, on a declared filter or mirror, and at a wavelength that is "
+                  "no tube's, whose beam is already polarised. With K = 0.5 and no stated angle "
+                  "it is also silent at Mo and Ag, where graphite (002) and Ge (111) move K by "
+                  "0.012 at most. The K named is a mosaic crystal's; a perfect Ge (111) gives 0.529 at Cu, "
                   "and help.py gives both. A synchrotron tuned to a tube's line is warned too, "
                   "since a typed 0.99 and a supplied one read alike, and the message says it "
                   "needs no change (tests/test_stated_facts.py; the fits are in WP-2425)"),
@@ -11922,9 +11923,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.WAVELENGTH_FILE_RTOL", "constant", tier=1, value=0.01,
         evidence=("decides which tube's anode a wavelength is read as; two anodes are compared "
                   "by name. The lines of one anode are at most 0.8 % apart (Ag) and the closest "
-                  "two anodes, Co and Fe, 8 %, so any value between gives each tube its own "
+                  "two anodes, Co and Fe, 7.4 %, so any value between gives each tube its own "
                   "anode. A beam tuned near a tube's line is read as that tube's, and is named "
-                  "only against another anode, which it differs from by 7 % or more "
+                  "only against another anode, at least 5 % from it "
                   "(tests/test_stated_facts.py::test_a_beam_at_no_tubes_line_is_not_compared)")),
     Row("rietx.refine.POLARIZATION_SHIFT_MIN", "constant", tier=1, value=0.03,
         evidence=("decides whether the warning is given at a tube's line where no angle is "

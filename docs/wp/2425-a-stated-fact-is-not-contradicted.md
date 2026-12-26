@@ -62,9 +62,9 @@ maintainer's.
   cut on two tuned beams, and on the second pass a tuned beam against a tube's, since any value
   there is a choice. The two anodes are now compared by name. Cost: a synchrotron pattern under a
   tube preset is not named. Alternative: keep that case with the maintainer's approval of the 1 %.
-- **A monochromator at K = 0.5 is named only at a tube's line**, unless the file states its angle.
-  The second pass found that a beam tuned to 1.2 Å was told graphite's K. Alternative: name it
-  without a number.
+- **A monochromator at K = 0.5 is named only at a tube's line.** The second pass found that a beam
+  tuned to 1.2 Å was told graphite's K, by a formula for an unpolarised source. Alternative: name
+  it without a number.
 - **A pdCIF tag is taken from another block only where the file holds one pattern.** The checker
   changed this call: with two patterns the other block's crystal may belong to the second.
 - **Two crystals in the beam give no angle**, and a file that says `Capillary` draws no

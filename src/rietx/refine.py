@@ -14942,9 +14942,9 @@ def _polarization_diagnostics(model: CompiledModel,
 
     Four statements contradict it.  A tube's Kα wavelength contradicts 0.99.
     A monochromator the source declares or the file lists contradicts 0.5, and
-    so does a Kα1 line alone, which a crystal before the specimen selects.  A
-    wavelength that is no tube's meets a crystal of its own, so 0.5 there is
-    named only where the file states the angle.  A source that declares a filter
+    so does a Kα1 line alone, which a crystal before the specimen selects.  The
+    crystal's formula starts from an unpolarised beam, so a wavelength that is
+    no tube's is left alone.  A source that declares a filter
     or a mirror (``Source.kbeta``) has said that no crystal stands there, and is
     left alone.  So is a refined K, a K typed to any other value, and a Le Bail
     or Pawley fit, whose intensities are free.
@@ -14958,11 +14958,12 @@ def _polarization_diagnostics(model: CompiledModel,
         return []
     lam = model.line_wavelengths[0]
     line = tube_line(lam)
+    if line is None:
+        return []
     formula = "K = 1/(1 + cos²2θm) for a mosaic crystal set at 2θm"
     after = "monochromator" in model.file_states.get("diffracted_beam_optics", "")
     listed = after or "monochromator" in model.file_states.get("beam_optics", "")
-    alone = (len(model.line_wavelengths) == 1 and line is not None
-             and line.endswith("Kα1"))
+    alone = len(model.line_wavelengths) == 1 and line.endswith("Kα1")
     crystal = "graphite (002)" if after or not alone else "Ge (111)"
     stated = model.file_states.get("monochromator_two_theta_deg")
     if stated is not None:
@@ -14973,8 +14974,6 @@ def _polarization_diagnostics(model: CompiledModel,
         behind = mosaic_crystal_polarization(crystal_two_theta(_CRYSTAL_D[crystal], lam))
         number = f"{formula} ({_crystal_example(crystal, lam)})"
     if held == DEBYE_SCHERRER_POLARIZATION:
-        if line is None:
-            return []
         fact = (f"at K = {held:g}, a synchrotron's, and the wavelength "
                 f"{lam:.6g} Å is {line}. A tube's own beam has K = 0.5")
         remedy = (f"If a tube made the beam, set {_K_FIELD} to {number}, or to 0.5 "
@@ -14994,8 +14993,8 @@ def _polarization_diagnostics(model: CompiledModel,
         else:
             return []
         # an angle the file states is a number to type; the two crystals
-        # above are examples, for a tube's line and only where they move K
-        if stated is None and (line is None or behind - held < POLARIZATION_SHIFT_MIN):
+        # above are examples, worth naming only where they move K
+        if stated is None and behind - held < POLARIZATION_SHIFT_MIN:
             return []
         fact = f"at K = 0.5, an unpolarised beam, and {fact}. A crystal polarises the beam"
         remedy = f"Set {_K_FIELD} to {number}."
