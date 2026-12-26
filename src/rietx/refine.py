@@ -4840,6 +4840,9 @@ class Refinement:
             new for p in self._free_paths if (new := renumber(p))))
         self._held = [new for p in self._held if (new := renumber(p))]
         ties: dict[str, TieSpec] = {}
+        # apart from what an earlier pass named, since a tie can take the path
+        # another one leaves
+        named, moved = dict(followed or {}), {}
         for target, spec in self._ties.items():
             new_target = renumber(target)
             terms = [(renumber(p), c) for p, c in spec.terms]
@@ -4847,10 +4850,13 @@ class Refinement:
                 dropped.append(f"the tie {target} = {spec.describe()}")
                 continue
             ties[new_target] = spec.model_copy(update={"terms": terms})
-            if followed is not None and (new_target, terms) != (target, list(spec.terms)):
-                followed[new_target] = followed.pop(
+            if (new_target, terms) != (target, list(spec.terms)):
+                moved[new_target] = named.pop(
                     target, f"the tie {target} = {spec.describe()}")
         self._ties = ties
+        if followed is not None:
+            followed.clear()
+            followed.update(named | moved)
         if dropped:
             warnings.warn(
                 f"{len(dropped)} constraint(s) named {what} this model no longer "

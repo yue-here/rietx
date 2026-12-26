@@ -15,6 +15,7 @@ in-place swap or ``del``, which these tests use.
 
 from __future__ import annotations
 
+import re
 import warnings
 from pathlib import Path
 
@@ -480,6 +481,22 @@ def test_removing_a_phase_says_which_ties_and_restraints_changed_path(pbso4):
     assert said[0].filename == __file__
     # a fix is the parameter's own setting: it moved, and is not listed
     assert ref.structure.phases[0].cell.b.vary is False and "cell.b" not in text
+
+
+def test_two_phases_that_trade_places_each_name_their_own_tie(pbso4):
+    """Each tie takes the path the other had, and the warning keeps the two apart."""
+    ref = _two_phases(pbso4)
+    ref.tie("phases.0.atoms.O3.biso", "phases.0.atoms.O4.biso")
+    ref.tie("phases.1.atoms.O3.biso", "phases.1.atoms.O5.biso")
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases.reverse()
+    with pytest.warns(UserWarning) as said:
+        ref.edit(structure=candidate)
+    text = str(said[0].message)
+    for old, new, on in (("0", "1", "O4"), ("1", "0", "O5")):
+        assert re.search(rf"the tie phases\.{old}\.atoms\.O3\.biso = 1.phases\.{old}\.atoms\.{on}\.biso "
+                         rf"is now phases\.{new}\.atoms\.O3\.biso = 1.phases\.{new}\.atoms\.{on}\.biso",
+                         text)
 
 
 def test_an_edit_that_moves_no_constraint_s_path_says_nothing(pbso4):
