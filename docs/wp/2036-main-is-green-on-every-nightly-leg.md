@@ -318,6 +318,71 @@ gh run list --workflow nightly.yml --branch main --limit 1
 
 ## Handover log
 
+- **2026-12-26** — The nightly's Linux job lost its machine three times at 47 % of the
+  progress bar. One test took the memory, and the package change it exposed is fixed.
+  The status stays ✅ (ghostshift runner, branch `suite-memory-1226` on stack 22).
+
+  *Cause.* The job has two workers and 16 GB. In all three runs the bar stopped at the
+  same collected case, whatever the stack. One worker was in
+  `test_the_state_the_loop_keeps_is_the_state_a_hand_loop_would_continue_from`, the Le Bail
+  alternation from a +2 % cell at 5.1-50°. The other was in the `F m -3 m` magnetic row,
+  which peaks at 358 MB. #2648 (stack 18) extracts a Le Bail result's intensities again at
+  its answer. Since then this start no longer stops at pass 2. Its widths run away until
+  every window is the whole pattern (44 895 points), and its cells grow by about a tenth a
+  stage, so the reflection list grows. Where it stops is decided by the last bits: the
+  three lost runs were on AVX-512 machines, and the two that passed since stack 18 were
+  not. On this AVX2 machine the list went from 124 to 904 reflections in 4 passes. That
+  the AVX-512 path went further is inferred, since no machine here has it.
+
+  *Fix.* A Le Bail partition with a stop built flat lists of every window point, then a
+  matrix from them, 92 bytes a point beside the model. It now writes the matrix straight
+  off the forward model's planes, and its plain cycles are two products with it, 32 bytes
+  a point (`CompiledModel._settle_partition`, `_partition_system`). A fixed count of cycles
+  keeps its lists and its order of additions. WP-2316 had listed this form and declined it
+  for the time it saved, on narrow windows. The test asks its question from the start
+  whose pass 2 comes back worse at once (`WORSE_START`, 5.1-25°): 4 s, and it is fast now.
+
+  *Measured* (WSL2 Ubuntu on a Ryzen 3900X, `[dev,jax,smiles]`, one BLAS thread, other
+  suites running). The old test on the old code, alone in its process, reached 6.5 GB and
+  was still running after 40 min, when this was written. At about 550 whole-pattern
+  windows a partition's peak was 3.8 GB on the old code and 1.7 GB on the new. The test's
+  first fit on the new code ended in 13 min at 904 reflections, with a peak of 3.2 GB. The
+  same fit from a start moved by 1e-14 took another path and stopped growing at 512. The
+  loss of a 16 GB machine was not itself reproduced.
+  A monoclinic lab pattern, 2 709 reflections, Cu Kα doublet, Lorentzian width 0.15°,
+  5-120°: peak 3268 → 1386 MB and 29.0 → 4.1 s for 30 cycles, the curves equal to
+  1.3e-13 σ. At 5-70° (800 reflections, 291 cycles to the stop) 741 → 381 MB.
+
+  *What a long session keeps.* In CI's order at `-n 2`, stopped at
+  12 %, the two workers' RSS rose to 1.5 and 1.7 GB by 8 % and then stayed level, with
+  peaks of 1.8 and 2.7 GB. Most of it is freed memory glibc has not returned:
+  `malloc_trim` after each of six files took 0.5-1.0 GB back to 0.25-0.57 GB, and a
+  garbage collection freed nothing. A user's session does not grow: 40 Le Bail fits on
+  one `Refinement` read 179 → 184 MB, and 60 fits in the GUI server, each with its result,
+  report and curves fetched, 224 → 232 MB. A series grows by about 2 MB a pattern on 11-BM
+  data (60 patterns, 301 → 439 MB). `SequentialRefinement.results_` holds 0.8 MB of it, by
+  design. What holds the rest was not traced.
+
+  *Settled by Claude* (Rule 5, *Arithmetic accuracy*: a change that only regroups arithmetic is
+  verified at fixed parameters). The settled cycle changes its summation order, and the
+  bit-pinned fixed count does not. Alternative: fewer nightly workers, which hides a cost
+  a user of a broad pattern pays.
+
+  *Not changed.* (1) The alternation has no limit on how far a cell walks over its passes:
+  each stage's 15 % fence starts where the last stage ended. `CELL_RUNAWAY` reports it.
+  (2) At a fixed count of cycles (`lebail_tol = 0`) the loop's pass 2 starts from pass 1's
+  intensities and a second `fit` does not (13.927 % against 13.935 % at one cycle). At the
+  default tolerance the two agree.
+
+  *Gates* (Windows, `[dev]`). The 83 test files that reach a Le Bail fit, fast rows: 4553
+  passed, 306 skipped, 1 xfailed. The slow rows of the partition, alternation, Pawley,
+  window and compiled-kernel files: 42 passed, 9 xfailed. Docs, portability, audit table
+  and manual API: 128 passed, 1 skipped. CI's lints pass. The bit-pinned goldens skip off
+  darwin/arm64 and wait for a Mac. The full suite was not run here: the nightly on this
+  branch runs it.
+
+  *Next*: read that nightly's `full` job.
+
 - **2026-12-05** — The post-close commits are logged (close-only bundle, PR #2039). On
   2026-12-01 PR #1816's branch merged main a third time (`953924d74`) and re-pinned the alarm
   table on the merged tree (`1f87ae9bd`), and the PR merged the same day (`38f192b97`). The
