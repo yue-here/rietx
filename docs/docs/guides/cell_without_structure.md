@@ -19,7 +19,7 @@ The pattern is NIST's own scan of SRM 660c, a LaB₆ powder with a certified lat
 
 <!-- output of examples/guides/cell_without_structure.py -->
 ```text
-a 4.1568464(99) Å  displacement -0.07625(79) mm  Rwp 0.0799
+a 4.1568460(99) Å  displacement -0.07622(79) mm  Rwp 0.0799
 ```
 
 A Pawley fit refines each reflection's intensity, so the lattice parameters answer to the peak positions alone {cite}`pawley1981`.
@@ -50,9 +50,9 @@ Over an ordinary range both look much like a change of cell.
 
 <!-- output of examples/guides/cell_without_structure.py -->
 ```text
-displacement  a 4.1568464(99)    +5 ppm,  +2.1 esd  Rwp 0.0799
+displacement  a 4.1568460(99)    +5 ppm,  +2.0 esd  Rwp 0.0799
 zero          a 4.157207(16)    +92 ppm, +24.1 esd  Rwp 0.0867
-both          a 4.156683(43)    -34 ppm,  -3.4 esd  Rwp 0.0790
+both          a 4.156683(43)    -35 ppm,  -3.4 esd  Rwp 0.0790
 ```
 
 Use the displacement on a flat plate in reflection.
@@ -67,7 +67,7 @@ Use the zero shift on a capillary or a transmission plate at a synchrotron, wher
 
 Do not refine both on a sample alone.
 They vary with angle in much the same way, so a can drift with the pair.
-Rwp does not choose either: here it is lowest for the pair, which is 34 ppm out.
+Rwp does not choose either: here it is lowest for the pair, which is 35 ppm out.
 On a pattern with no certified answer, compare them.
 This is the fluorapatite of the GSAS-II tutorial:
 
@@ -81,7 +81,7 @@ This is the fluorapatite of the GSAS-II tutorial:
 ```text
 displacement  a 9.373329(59) c 6.887083(56) Rwp 0.0769
 zero          a 9.372404(69) c 6.886397(62) Rwp 0.0766
-both          a 9.36874(70)  c 6.88368(52)  Rwp 0.0760
+both          a 9.36873(70)  c 6.88368(52)  Rwp 0.0760
 {'FLAT_DIRECTION'}
 ```
 
@@ -106,8 +106,8 @@ This mixture of ZnO and SRM 660c LaB₆ is calculated, with a zero shift of 0.02
 <!-- output of examples/guides/cell_without_structure.py -->
 ```text
 LaB6 cell free   displacement ZnO a 3.249850(24)   -46 ppm,  -6.2 esd
-LaB6 cell free   zero         ZnO a 3.250524(30)  +161 ppm, +17.2 esd
-LaB6 cell free   both         ZnO a 3.25016(26)    +51 ppm,  +0.6 esd
+LaB6 cell free   zero         ZnO a 3.250524(30)  +161 ppm, +17.3 esd
+LaB6 cell free   both         ZnO a 3.25017(26)    +51 ppm,  +0.6 esd
 LaB6 cell fixed  displacement ZnO a 3.250008(16)    +2 ppm,  +0.5 esd
 LaB6 cell fixed  zero         ZnO a 3.250116(21)   +36 ppm,  +5.4 esd
 LaB6 cell fixed  both         ZnO a 3.250014(16)    +4 ppm,  +0.9 esd
@@ -149,7 +149,7 @@ This is the round robin's magnetite, on a flat plate:
 
 <!-- output of examples/guides/cell_without_structure.py -->
 ```text
-displacement, 15-150°    a 8.39184(47)
+displacement, 15-150°    a 8.39185(47)
 zero shift               a 8.39205(59)
 from 30° up              a 8.39354(38)
 no axial divergence      a 8.39043(32)
