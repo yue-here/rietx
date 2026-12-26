@@ -397,7 +397,7 @@ def window_of(state: RefinementState) -> tuple[float, float] | None:
     return state.tof_limits if state.tof_limits is not None else state.two_theta_limits
 
 
-class StepSettings(Base):
+class RecordedModeAndPlan(Base):
     """The project settings a step was made under that no other field holds.
 
     The regions and the range are fields of the state, since a fit reads them.
@@ -436,7 +436,7 @@ class RefinementState(Base):
     # The mode and the plan of the project the step was made in (WP-2140), which
     # going back to the step puts back.
     # ``None`` outside a project, and on a step from before the field.
-    settings: StepSettings | None = None
+    settings: RecordedModeAndPlan | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
     # User constraints (WP-1070), path → the affine dependence declared for it.
     # Carried for the same reason as ``free_paths``: a tie is not a property of

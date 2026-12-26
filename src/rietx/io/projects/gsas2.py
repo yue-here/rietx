@@ -549,7 +549,7 @@ class Gsas2Phase:
     #: the order of the file's ``General['SH Texture']``.  Above 0 GSAS-II
     #: applies that texture in every histogram and reads no ``Pref.Ori.`` entry
     #: (``GSASIIstrMath.GetIntensityCorr``)
-    phase_texture_order: int = 0
+    harmonic_texture_order: int = 0
 
     @property
     def magnetic(self) -> bool:
@@ -1034,7 +1034,7 @@ def _phase(name: str, data: dict) -> Gsas2Phase:
         magnetic_partner=(str(data["magPhases"])
                           if data.get("magPhases") else None),
         isotope={str(k): str(v) for k, v in isotope.items()},
-        phase_texture_order=_texture_order(general.get("SH Texture")))
+        harmonic_texture_order=_texture_order(general.get("SH Texture")))
 
 
 def _texture_order(entry: Any) -> int:
@@ -2029,7 +2029,7 @@ def _gsas2_texture(model: Gsas2Model, chosen: Gsas2Phase, sg,
     fitted = [(hist, hap.texture) for (owner, hist), hap in model.hap.items()
               if owner == chosen.name and hap.used and not hap.lebail]
     entries = [(hist, t) for hist, t in fitted if t is not None and t.order >= 2]
-    if not entries or chosen.phase_texture_order:
+    if not entries or chosen.harmonic_texture_order:
         return None, []
     texture = entries[0][1]
     hists = ", ".join(repr(h) for h, _ in entries)
@@ -2186,7 +2186,7 @@ def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
         corrections, "phases.0.preferred_orientation",
         lambda v: f"a March-Dollase ratio of {v[0]:g} along "
                   f"({' '.join(str(h) for h in v[1])})",
-    ) if not chosen.phase_texture_order else None
+    ) if not chosen.harmonic_texture_order else None
     extinction = agreed(
         [(hist, hap.extinction.value if hap.extinction is not None else 0.0)
          for hist, hap in fitted],

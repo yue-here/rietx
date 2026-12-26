@@ -27,7 +27,7 @@ from rietx.io.projects.fullprof import (
     Value,
     read_fullprof_pcr,
     to_instrument,
-    to_joint,
+    to_joint_refinement,
     to_structure,
 )
 from rietx.io.projects.import_loss import CODE_INTENSITY, CODE_SETTING
@@ -419,7 +419,7 @@ def test_a_joint_file_names_each_pattern_apart(tmp_path):
             text = text.replace(old, old[:-6] + "0.5000")
         return text
     notes = []
-    to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=absorbing)),
+    to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path, edit=absorbing)),
              [rx.Instrument.constant_wavelength_neutron(1.91),
               rx.Instrument.bragg_brentano()], diagnostics=notes)
     said = [d for d in notes if d.code == CODE_INTENSITY]
@@ -451,7 +451,7 @@ def models(texts, tmp_path_factory):
 
 
 def _joint_build(model, notes):
-    built = to_joint(model, [rx.Instrument.constant_wavelength_neutron(1.91),
+    built = to_joint_refinement(model, [rx.Instrument.constant_wavelength_neutron(1.91),
                              rx.Instrument.bragg_brentano()], diagnostics=notes)
     return [_dumped(s) for s in built.structure], built.weights
 

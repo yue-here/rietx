@@ -479,7 +479,7 @@ An automatic divergence slit keeps the irradiated length constant, and its inten
 State it with `Geometry.divergence_slit = "automatic"` and fit the data as measured.
 rietx never sets the field from a file.
 A scan that another program converted to a fixed slit can still name the slit it was measured with, and then the correction would be applied twice.
-So the reader reports the slit ([`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`](diagnostics-files.md#pattern_automatic_divergence_slit)) and the field is yours to set.
+So the reader reports the slit ([`PATTERN_MEASURED_WITH_AUTOMATIC_SLIT`](diagnostics-files.md#pattern_measured_with_automatic_slit)) and the field is yours to set.
 A saved instrument profile keeps the field, so use one profile per slit setting.
 [An automatic divergence slit](../theory/corrections.md#an-automatic-divergence-slit) gives the equation and what it leaves out.
 

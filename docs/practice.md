@@ -991,7 +991,7 @@ WP-2058 read of GSAS-II on 2026-10-26. No new source was opened.
 | FullProf | `JCONTR(n) = 0` on the phase's LINE 19-2: the phase contributes nothing to pattern n, and has no profile block for it (checked (manual, p. 89)) |
 | GSAS-II | each phase lists the histograms it is linked to (`GSASIIstrMath.py`, checked (source)) |
 | TOPAS | the `str` is written only inside the `xdd` blocks it belongs to (recalled) |
-| rietx | every pattern has every phase. The reader of a `.pcr` gives a phase that is absent from a pattern a scale of 0 there, held (`io.projects.fullprof.to_joint`, checked (source)) |
+| rietx | every pattern has every phase. The reader of a `.pcr` gives a phase that is absent from a pattern a scale of 0 there, held (`io.projects.fullprof.to_joint_refinement`, checked (source)) |
 
 The calculated pattern is the same either way.
 

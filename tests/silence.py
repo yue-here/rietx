@@ -2213,6 +2213,13 @@ def _rows_dropped_silent() -> list:
     return _read_text_pattern("header_row.xy", text)
 
 
+def _fewer_points(declared: int) -> list:
+    """Three rows of a ``.chi`` whose fourth line declares ``declared`` points."""
+    return _read_text_pattern("cut.chi", (
+        f"i.tif\n2-Theta\nIntensity\n {declared}\n"
+        " 1.00e+01 1.00e+02\n 1.01e+01 1.10e+02\n 1.02e+01 1.20e+02\n"))
+
+
 def _recipe_background(drop: tuple[str, ...], refine: bool) -> list:
     """The LaB6 recipe with ``drop`` taken out of its background block."""
     import json
@@ -3451,7 +3458,7 @@ SILENCE: dict[str, Pair] = {
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
-    "FULLPROF_INSTRUMENT_DIFFERS": Pair(
+    "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED": Pair(
         functools.partial(_pcr_instrument, "0.03000"),
         functools.partial(_pcr_instrument, "0.00000"),
         "tests/test_projects_fullprof_instrument.py::test_what_the_instrument_computes_differently_is_reported"),
@@ -3538,7 +3545,7 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_recipe_doc, "example_LaB6", no_k=True),
         functools.partial(_recipe_doc, "example_LaB6"),
         "tests/test_recipe.py::test_an_absent_polarization_is_reported"),
-    "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": Pair(
+    "RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD": Pair(
         functools.partial(_restraint_dropped, "lebail", "phases.0.cell.a"),
         functools.partial(_restraint_dropped, "rietveld", "phases.0.cell.a"),
         "tests/test_restraints_not_applied.py"),
@@ -3617,10 +3624,10 @@ SILENCE: dict[str, Pair] = {
     "WAVELENGTH_DIFFERS_FROM_FILE": Pair(
         lambda: _file_wavelength("1.78901"), lambda: _file_wavelength("1.5406"),
         "tests/test_stated_facts.py"),
-    "PATTERN_FIXED_INCIDENCE": Pair(
+    "PATTERN_SCAN_AT_FIXED_INCIDENCE": Pair(
         lambda: _fixed_incidence_notes("2Theta"), lambda: _fixed_incidence_notes("Gonio"),
         "tests/test_stated_facts.py"),
-    "PATTERN_AUTOMATIC_DIVERGENCE_SLIT": Pair(
+    "PATTERN_MEASURED_WITH_AUTOMATIC_SLIT": Pair(
         _automatic_slit_fires, _automatic_slit_silent,
         "tests/test_divergence_slit.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(
@@ -3715,6 +3722,9 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_exp_flags, narrow=True),
         functools.partial(_exp_flags, narrow=False),
         "tests/test_projects_gsas.py::test_a_flag_that_is_narrower_than_the_model_merges_and_says_so"),
+    "PATTERN_FEWER_POINTS_THAN_DECLARED": Pair(
+        functools.partial(_fewer_points, 4), functools.partial(_fewer_points, 3),
+        "tests/test_readers.py::test_a_file_holding_fewer_points_than_it_declares_says_so"),
     "PATTERN_ROWS_DROPPED": Pair(
         _rows_dropped_fires, _rows_dropped_silent,
         "tests/test_readers_robust.py::test_a_numeric_header_row_is_dropped_and_reported_by_line"),

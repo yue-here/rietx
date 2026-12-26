@@ -186,7 +186,7 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.free_declared` | read from an old log and ignored |
 | `RefinementState.two_theta_limits`, `RefinementState.tof_limits` | the fitted range, in degrees 2θ for a scan or in µs for a time-of-flight bank; both `None` for the whole pattern |
 | `RefinementState.excluded_regions` | the regions left out, as `(low, high)` pairs. An empty list says nothing was excluded. `None` is a node that does not record them, from rietx 1.14 or earlier |
-| `RefinementState.settings` | in a project, the mode and the plan the node was made under, as a `StepSettings`. `None` outside a project, and on a node from rietx 1.14 or earlier |
+| `RefinementState.settings` | in a project, the mode and the plan the node was made under, as a `RecordedModeAndPlan`. `None` outside a project, and on a node from rietx 1.14 or earlier |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |
 | `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |
@@ -194,8 +194,8 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 
 | Field | Holds |
 |---|---|
-| `StepSettings.mode` | the project's mode, which at an edit can differ from `RefinementState.mode`, the last fit's |
-| `StepSettings.plan` | the project's stored plan, or `None` where none was chosen |
+| `RecordedModeAndPlan.mode` | the project's mode, which at an edit can differ from `RefinementState.mode`, the last fit's |
+| `RecordedModeAndPlan.plan` | the project's stored plan, or `None` where none was chosen |
 
 The models do not hold the last seven fields of the state, so the node carries them.
 A refine setting survives in the models, but the free set a plan's globs produced does not.

@@ -611,7 +611,7 @@ def report_missing_points(path: str | Path, field: str, declared: int, held: int
         return
     last = f"2θ = {end:.6g}°" if axis == "two_theta" else f"{end:.6g} µs"
     diagnostics.append(Diagnostic(
-        level="warning", code="PATTERN_ROWS_DROPPED",
+        level="warning", code="PATTERN_FEWER_POINTS_THAN_DECLARED",
         message=(f"{Path(path).name}: {field} declares {declared} points and the "
                  f"file holds {held}, so {declared - held} are missing. The "
                  f"pattern ends at {last}."),
@@ -1092,7 +1092,7 @@ def per_second(intensity: Any, sigma: Any, count_time_s: Any, x: np.ndarray, *,
          else np.asarray(sigma, dtype=np.float64))
     if diagnostics is not None:
         diagnostics.append(Diagnostic(
-            level="info", code="PATTERN_COUNT_TIME_APPLIED",
+            level="info", code="PATTERN_COUNTS_DIVIDED_BY_TIME",
             message=(f"{Path(path).name} counted for {t.min():.6g} to "
                      f"{t.max():.6g} s a point ({field}), over 2θ = "
                      f"{np.min(x):.4g}–{np.max(x):.4g}°. Each intensity and "
@@ -1116,7 +1116,7 @@ def divergence_slit(kind: str | None, *, path: str | Path, field: str,
         length = ("" if length_mm is None else
                   f", set to illuminate {length_mm:g} mm of the specimen")
         diagnostics.append(Diagnostic(
-            level="warning", code="PATTERN_AUTOMATIC_DIVERGENCE_SLIT",
+            level="warning", code="PATTERN_MEASURED_WITH_AUTOMATIC_SLIT",
             message=(f"{Path(path).name} states an automatic divergence slit "
                      f"({field}){length}. Such a scan's intensities are a fixed "
                      f"slit's times sin θ. They were read as they are.{note}"),
@@ -1146,7 +1146,7 @@ def fixed_incidence(alone: bool, *, path: str | Path, field: str,
     if diagnostics is not None:
         at = "one angle" if angle_deg is None else f"{angle_deg:.4g}°"
         diagnostics.append(Diagnostic(
-            level="warning", code="PATTERN_FIXED_INCIDENCE",
+            level="warning", code="PATTERN_SCAN_AT_FIXED_INCIDENCE",
             message=(f"{Path(path).name} scanned 2θ alone ({field}), so the "
                      f"incident beam stayed at {at}. On a flat plate the "
                      "intensities are then not those of the symmetric θ–2θ scan "

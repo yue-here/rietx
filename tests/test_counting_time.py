@@ -152,7 +152,7 @@ def test_an_xrdml_counting_time_per_point_is_divided_out(element, namespace, tmp
     pat = rx.read_pattern(p, diagnostics=found)
     assert pat.intensity == pytest.approx(list(COUNTS / TIMES))
     assert pat.sigma == pytest.approx(list(np.sqrt(COUNTS) / TIMES))
-    assert [(d.code, d.level) for d in found] == [("PATTERN_COUNT_TIME_APPLIED", "info")]
+    assert [(d.code, d.level) for d in found] == [("PATTERN_COUNTS_DIVIDED_BY_TIME", "info")]
     assert "1 to 6 s a point" in found[0].message
     assert pat.metadata["intensity_unit"] == "cps"
 
@@ -166,7 +166,7 @@ def test_an_attenuation_and_a_counting_time_per_point_compose(tmp_path):
     assert pat.intensity == pytest.approx(list(COUNTS * factor / TIMES))
     assert pat.sigma == pytest.approx(list(np.sqrt(COUNTS) * factor / TIMES))
     assert {d.code for d in found} == {"XRDML_ATTENUATOR_APPLIED",
-                                       "PATTERN_COUNT_TIME_APPLIED"}
+                                       "PATTERN_COUNTS_DIVIDED_BY_TIME"}
 
 
 def test_equal_times_listed_per_point_change_nothing(tmp_path):
@@ -187,7 +187,7 @@ def test_pdcif_counts_are_divided_by_the_time_beside_them(tmp_path):
         "_pd_meas_step_count_time": list(TIMES)}), diagnostics=found)
     assert pat.intensity == pytest.approx(list(COUNTS / TIMES))
     assert pat.sigma == pytest.approx(list(np.sqrt(COUNTS) / TIMES))
-    assert [d.code for d in found] == ["PATTERN_COUNT_TIME_APPLIED"]
+    assert [d.code for d in found] == ["PATTERN_COUNTS_DIVIDED_BY_TIME"]
 
 
 def test_a_brml_time_that_changes_is_reported_and_the_values_kept(tmp_path):
@@ -311,13 +311,13 @@ def test_a_monitor_that_only_counts_its_own_noise_is_not_said(column, tmp_path):
 def test_a_monitor_that_follows_the_counting_time_is_taken_out_with_it(tmp_path):
     pat, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
                       counts_monitor=1e6 * TIMES)
-    assert [d.code for d in found] == ["PATTERN_COUNT_TIME_APPLIED"]
+    assert [d.code for d in found] == ["PATTERN_COUNTS_DIVIDED_BY_TIME"]
     assert pat.intensity == pytest.approx(list(COUNTS / TIMES))
     # a beam that decayed besides is divided out too, per second
     decay = np.linspace(1.0, 0.5, N)
     pat, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
                       counts_monitor=1e6 * TIMES * decay)
-    assert [d.code for d in found] == ["PATTERN_COUNT_TIME_APPLIED",
+    assert [d.code for d in found] == ["PATTERN_COUNTS_DIVIDED_BY_TIME",
                                        "PATTERN_COUNTS_DIVIDED_BY_MONITOR"]
     assert "counted 500000 to 1e+06 a second" in found[1].message
     k = np.median(decay) / decay / TIMES

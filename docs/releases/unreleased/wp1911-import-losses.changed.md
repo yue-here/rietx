@@ -6,7 +6,7 @@
   FullProf `.pcr` it is `muR`, a Lorentz-polarisation factor of another geometry (`Ilo`), the
   low-angle factor of `Sent0`, a subset of operators applied to one atom (`In`, `Fin`), the
   satellites of a propagation vector and `Irf = -1`.
-  `IMPORT_SETTING_NOT_CARRIED` (info) names an excluded region, an anisotropic broadening, a phase
+  `IMPORT_FIELD_NOT_CARRIED` (info) names an excluded region, an anisotropic broadening, a phase
   the fit did not use, and any record or key the reader does not know. `structure_from_cif` warns
   of hydrogens the file counts without positions, and names a preferred orientation and an
   extinction coefficient. A rigid body in a `.gpx` is named with the constraints.

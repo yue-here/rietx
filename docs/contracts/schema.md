@@ -1483,7 +1483,7 @@ history step was made under.  ``[]`` is nothing excluded and ``None`` a step tha
 not record them, which is every step written before the field.  An older build refuses
 a history holding the key.
 
-Also in 0.64 (WP-2140): ``RefinementState.settings`` is new, a ``StepSettings`` with the
+Also in 0.64 (WP-2140): ``RefinementState.settings`` is new, a ``RecordedModeAndPlan`` with the
 mode and the stored plan of the project a step was made in.  It is ``None`` outside a
 project and on every step written before the field.  An older build refuses a history
 holding the key.

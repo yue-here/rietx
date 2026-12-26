@@ -39,7 +39,7 @@ from ...schemas.common import Diagnostic
 #: The file's intensities used this term and the built structure has none.
 CODE_INTENSITY = "IMPORT_CORRECTION_NOT_CARRIED"
 #: The file departs from the usual here and the built structure has no place for it.
-CODE_SETTING = "IMPORT_SETTING_NOT_CARRIED"
+CODE_SETTING = "IMPORT_FIELD_NOT_CARRIED"
 
 #: ``(what the file states, the dot-path it would sit on, the histogram,
 #: pattern or phase it belongs to)``.  An empty string is "no path" and "the
@@ -89,7 +89,7 @@ def settings_left_out(diagnostics: list[Diagnostic] | None, named: str,
     said, where = _said(items)
     if diagnostics is not None and said:
         diagnostics.append(Diagnostic(
-            level="info", code="IMPORT_SETTING_NOT_CARRIED",
+            level="info", code="IMPORT_FIELD_NOT_CARRIED",
             message=(f"{named}: the file also states {said}. "
                      f"The structure built here holds none of this. {held}"),
             suggestion="Read each one in the file or on the reader's model, and "

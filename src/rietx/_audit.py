@@ -1751,7 +1751,7 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing, unless a later stage frees the parameter: the widened bound "
                   "is then its box; for a width negative outside the file's range, keep "
                   "the fit out of the angles named")),
-    Row("FULLPROF_INSTRUMENT_DIFFERS", "code", tier=1, ambiguity=1,
+    Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read could not carry: "
                   "io.projects.fullprof.to_instrument, for the three terms it does not carry "
                   "exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
@@ -1770,8 +1770,8 @@ ROWS: tuple[Row, ...] = (
                   "specimen's value, for the axial terms refine them against the data, and "
                   "for the background check that the instrument's own form suits the pattern"),
         scope=("all",)),
-    Row("FULLPROF_PHASE_NOT_IN_PATTERN", "code", tier=1, ambiguity=1,
-        evidence=("info; a record of what a build did: io.projects.fullprof.to_joint, one "
+    Row("FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN", "code", tier=1, ambiguity=1,
+        evidence=("info; a record of what a build did: io.projects.fullprof.to_joint_refinement, one "
                   "per phase and pattern with JCONTR = 0 (FullProf manual p. 89: the phase "
                   "does not contribute to that pattern), whose copy of the phase gets a "
                   "scale of 0, held, with its own March r and per-pattern cell. A joint fit has one phase list, so a scale of 0 is "
@@ -1783,7 +1783,7 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("nothing, or free the named scale to ask whether the pattern shows the "
                   "phase after all")),
-    Row("FULLPROF_OVERALL_B_ADDED", "code", tier=1, ambiguity=1,
+    Row("FULLPROF_OVERALL_B_ADDED_TO_ATOMS", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a read did: fullprof.to_structure, one per built "
                   "phase without moments whose Bov is not 0, whose value it added to every "
                   "biso. The FullProf manual (July 2001, p. 58) puts exp(-Bov |h|/2) on F^2; "
@@ -1840,14 +1840,14 @@ ROWS: tuple[Row, ...] = (
                   "roughness). hydrogens_left_out names hydrogens a CIF counts "
                   "and gives no coordinates. The value is the file's own, and no number "
                   "of ours is compared. A CIF's orientation and extinction are "
-                  "IMPORT_SETTING_NOT_CARRIED's: a CIF is read for its structure, often "
+                  "IMPORT_FIELD_NOT_CARRIED's: a CIF is read for its structure, often "
                   "for another specimen, where a project file is the refinement itself"),
         grounds=("Leaving the term out changes the calculated intensities, by the term's "
                  "own definition in the format's documentation or the CIF dictionary."),
         response='warning',
         responds=('hold back Biso, the scale and a fraction until the term is declared, or '
                   'say it is missing')),
-    Row("IMPORT_SETTING_NOT_CARRIED", "code", tier=1, ambiguity=1,
+    Row("IMPORT_FIELD_NOT_CARRIED", "code", tier=1, ambiguity=1,
         evidence=("a record of what a build left out (io/projects/import_loss."
                   "settings_left_out): where the file departs from the usual refinement "
                   "and a Structure has no field for it (an excluded region, an "
@@ -2049,7 +2049,7 @@ ROWS: tuple[Row, ...] = (
         scope=("all",)),
     Row("FULLPROF_TIE_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('read the six sites, four in fullprof.to_structure, one in to_instrument (background '
-                  'points sharing a codeword) and one in to_joint (a codeword '
+                  'points sharing a codeword) and one in to_joint_refinement (a codeword '
                   'tying a scale, a March r or a cell parameter the patterns state apart, each of '
                   'which the joint call refines per pattern), and a refined Bov, one parameter moving every B of a phase: a codeword tie the '
                   'Structure cannot hold is not carried. Arm 1 (dropped_ties) fires only under '
@@ -2061,7 +2061,7 @@ ROWS: tuple[Row, ...] = (
                   'dropped '
                   '(tests/test_projects_fullprof.py::test_an_ambiguous_cross_atom_tie_still_refuses)'),
         grounds=('The Structure has no tie field, so a loss is forced by the model and each arm '
-                 'names the restoring call. to_joint keeps the joint call\'s per-pattern default, '
+                 'names the restoring call. to_joint_refinement keeps the joint call\'s per-pattern default, '
                  'since a shared path needs one starting value in every pattern, and names '
                  'Declaration.shared.'),
         response="warning",
@@ -3565,7 +3565,7 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("check which beam measured the pattern, and refit with its wavelength before "
                   "quoting a cell")),
-    Row("PATTERN_FIXED_INCIDENCE", "code", tier=1, ambiguity=3,
+    Row("PATTERN_SCAN_AT_FIXED_INCIDENCE", "code", tier=1, ambiguity=3,
         evidence=("warning; the file states a scan of 2θ alone: .xrdml scanAxis 2Theta (the "
                   "schema: omega and other axes remain in a fixed position), .ras and .rasx "
                   "TwoTheta, .uxd _DRIVE 2THETA, .raw detector scan, .brml data with no stepped "
@@ -3584,7 +3584,7 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("declare debye_scherrer for a capillary; for a plate, quote no Biso or phase "
                   "fraction from the scan and measure a θ-2θ one")),
-    Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT", "code", tier=1, ambiguity=3,
+    Row("PATTERN_MEASURED_WITH_AUTOMATIC_SLIT", "code", tier=1, ambiguity=3,
         evidence=('warning; fires when the file states a slit that keeps the irradiated length '
                   "constant: .xrdml "
                   'automaticDivergenceSlitType, .brml a primary-side VarSlitInfoData in Mode '
@@ -3620,7 +3620,7 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("hold back every esd and the scale until column 3 is checked to be the "
                   "esd of column 2; if it is not, re-export two or three columns")),
-    Row("PATTERN_COUNT_TIME_APPLIED", "code", tier=1, ambiguity=1,
+    Row("PATTERN_COUNTS_DIVIDED_BY_TIME", "code", tier=1, ambiguity=1,
         evidence=('info; fires when a format that defines its counts as raw states a counting '
                   'time that differs between points, and records that y and sigma were divided '
                   'by it (base.py per_second). Two senders. .xrdml: every version of the '
@@ -3844,17 +3844,7 @@ ROWS: tuple[Row, ...] = (
                   "background is settled: tell whether a background was left in or the "
                   "range holds no empty baseline, then refine one or hold it at zero")),
     Row("PATTERN_ROWS_DROPPED", "code", tier=3, ambiguity=3,
-        evidence=("warning; four raise sites, four acts, one code. (4), added after the "
-                  "approval below: io.formats.base.report_missing_points, where a GSAS "
-                  "bank, a .uxd _STEPCOUNT, a .chi line 4 or a pdCIF point count declares "
-                  "more points than the file holds. It reports the "
-                  "difference as value. Of the file it drops at most a last .chi row cut "
-                  "inside a number, which it counts as missing. It compares two numbers of the file, with no "
-                  "threshold, and a cut copy and a scan stopped early look alike, so the "
-                  "file is read and not refused: gsas2_llb3t2_prsrmno_10K.gda is a real "
-                  "file declaring 2415 and holding 2395 "
-                  "(tests/test_readers.py::test_a_file_holding_fewer_points_than_it_"
-                  "declares_says_so). (1) "
+        evidence=("warning; three raise sites, three acts, one code. (1) "
                   "io.formats.base.finite_rows (reported by _rows_dropped): a row with a "
                   "NaN or infinite 2theta, count or sigma is dropped and its 2theta runs "
                   "named. This site is arithmetic, Rule 1's first kind: a NaN carries no "
@@ -3878,8 +3868,7 @@ ROWS: tuple[Row, ...] = (
                   "what_its_reader_hands_back). Two to three laboratories, not counted by "
                   "instrument. Fails when a header row has the data's own column count, "
                   "or when a short row is a measured point"),
-        grounds=("Site 4 is arithmetic and is not covered by the approval; an own code for "
-                 "it is asked of Yue (WP-2006's log, 2026-12-26). Sites 2 and 3 fail the unanimity gate: a caller whose '10.2 n/a' is a "
+        grounds=("Sites 2 and 3 fail the unanimity gate: a caller whose '10.2 n/a' is a "
                  "lost measured point may prefer GSAS-II's refusal, and one whose data "
                  "mixes 2 and 3 columns would lose rows. Whether a dropped line was a "
                  "point is a fact outside the file, so the reader drops it, names each "
@@ -3890,8 +3879,24 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-22", response="warning",
         responds=("before quoting a cell, scale or fraction, check each named line or "
                   "2theta run; where a dropped row was a measured point, correct the file "
-                  "and read it again; where points are missing, compare the file with its "
-                  "original")),
+                  "and read it again")),
+    Row("PATTERN_FEWER_POINTS_THAN_DECLARED", "code", tier=1, ambiguity=3,
+        evidence=("warning; fires where a GSAS bank, a .uxd _STEPCOUNT, a .chi line 4 or a pdCIF "
+                  "point count declares more points than the file holds, and each point has its "
+                  "2theta without the count (io.formats.base.report_missing_points). value is the "
+                  "difference. It compares two numbers of the file, with no threshold. The file "
+                  "is read and not refused; at most a last .chi row cut inside a number is left "
+                  "out, and it counts as missing. gsas2_llb3t2_prsrmno_10K.gda is a real file "
+                  "declaring 2415 and holding 2395 (tests/test_readers.py::"
+                  "test_a_file_holding_fewer_points_than_it_declares_says_so). Split from "
+                  "PATTERN_ROWS_DROPPED on 2026-12-26: there rietx leaves rows out, here the "
+                  "file never held them"),
+        grounds=("Arithmetic on the file's own two numbers. A cut copy and a scan stopped early "
+                 "look alike, and which it was is outside the file, so the reader says how many "
+                 "are missing and stops (Rule 1, kind 3)."),
+        response="warning",
+        responds=("compare the file with its original before quoting the last intensities; if the "
+                  "scan was stopped early, the pattern is whole")),
     Row("PATTERN_SCAN_REVERSED", "code", tier=1, ambiguity=1,
         evidence=('info; fires exactly when the points are stored strictly high to low (every '
                   'step <= 0 with at least one < 0) and they were reversed (base.py:505-520). '
@@ -4685,18 +4690,18 @@ ROWS: tuple[Row, ...] = (
                   "composition; a warning that names each occupancy with its declared and "
                   "current value, moves no value and gates nothing (WP-1942)"),
         scope=("qpa",)),
-    Row("RESTRAINTS_NOT_APPLIED", "code", tier=1, ambiguity=1, response="info",
+    Row("RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD", "code", tier=1, ambiguity=1, response="info",
         responds=("nothing for this fit: no row left out names a parameter it moved; a "
                   "Rietveld fit of the same structure applies them"),
         evidence=("arithmetic: compile_model builds a restraint row only for a phase fitted "
                   "from its structure, and Structure.restraints only in a Rietveld fit, so the "
                   "rows counted were never in the residual; no threshold, moves no value and "
                   "gates nothing (WP-2005)")),
-    Row("RESTRAINT_ON_REFINED_PATH_NOT_APPLIED", "code", tier=1, ambiguity=1,
+    Row("RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("before quoting the cell or width the row names as restrained, refit with the "
                   "intensities calculated from the structure, or hold it at the value you know"),
-        evidence=("arithmetic: RESTRAINTS_NOT_APPLIED's fact, where a value, linear or "
+        evidence=("arithmetic: RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD's fact, where a value, linear or "
                   "expression row left out names a path the run could move "
                   "(ParameterTable.moving_paths over its stages), so the declared row would "
                   "have moved the answer; a bond or an angle names atoms, which these modes "
@@ -6447,7 +6452,7 @@ ROWS: tuple[Row, ...] = (
                  "from, and none a trajectory should step to. The act is WP-1051's for a rejected "
                  "fit. That it also covers a frame no better than its background alone is Yue's "
                  "approval of 2026-12-24, \"Option 1 for the series\": retried, then starts no other "
-                 "frame. The count N/f2 and the field's name are Claude's picks (WP-2005)."),
+                 "frame. The count N/f2 is Claude's pick (WP-2005); Yue passed the field's name on 2026-12-26."),
         approved="2026-12-24"),
     Row("rietx.schemas.sequential.SeriesEntry.floored", "action", tier=3, ambiguity=1,
         evidence=("WP-1329, WP-1301's hold along the series (sequential.py "
@@ -16259,7 +16264,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("read both sites: a project file's names declaring the terms rietx models "
                   "from the file's value, and refining one only where the data support it. "
                   "A CIF's names adding the counted hydrogens as atoms. Neither picks a value")),
-    Row("IMPORT_SETTING_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+    Row("IMPORT_FIELD_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read the site: it names reading each value and picks none")),
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read export_loss.not_written: it passes on its caller's words, and "
@@ -16299,7 +16304,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
                   "and ranks neither; where the two phases' Bov differ no one B is the "
                   "file's, and it names the refinement alone")),
-    Row("FULLPROF_INSTRUMENT_DIFFERS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: for a polynomial or Chebyshev background names the "
                   "BackgroundChebyshev of as many terms as the file uses (its last with a "
                   "value or a codeword), which spans the same curves on any interval; for points it names the point to add or remove. None for a form "
@@ -16307,7 +16312,7 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
         evidence=('read the six sites: four in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
-                  'signed group), to_instrument names tie with both for two background heights, and to_joint names Declaration.shared; the DOF-path rule is tested '
+                  'signed group), to_instrument names tie with both for two background heights, and to_joint_refinement names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
     Row("POLARIZATION_DEFAULT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the field, the formula K = 1/(1 + cos^2 2θm) of "
@@ -16654,11 +16659,11 @@ ROWS: tuple[Row, ...] = (
     Row("WAVELENGTH_DIFFERS_FROM_FILE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("one site (refine._wavelength_file_diagnostics): asks which beam measured the "
                   "pattern and says a header can be stale; takes no action")),
-    Row("PATTERN_FIXED_INCIDENCE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+    Row("PATTERN_SCAN_AT_FIXED_INCIDENCE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("one site (io.formats.base.fixed_incidence): names both specimens the scan "
                   "can have had, the instrument for one and the other scan for the other; "
                   "takes no action")),
-    Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+    Row("PATTERN_MEASURED_WITH_AUTOMATIC_SLIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names the condition the file cannot settle (converted since or not) before the "
                   "remedy, which is to set Geometry.divergence_slit, the factor sin(theta) of ITC C "
                   "2.3.1 on the calculated peaks; takes no action itself")),
@@ -16699,13 +16704,15 @@ ROWS: tuple[Row, ...] = (
                   "_pd_proc_intensity_bkg_calc where the file states one, an empty stretch "
                   "of baseline otherwise) and names each reading's fix; it prescribes "
                   "neither branch, so no dissenter is left; takes no action itself")),
-    Row("PATTERN_ROWS_DROPPED.suggestion", "suggestion", tier=1, ambiguity=3, value=4,
-        evidence=('four sites. base.report_missing_points says to compare the file with its '
-                  'original, and that a scan stopped early is whole. The other three (base.py, '
-                  'xy.py twice) tell the reader '
+    Row("PATTERN_ROWS_DROPPED.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
+        evidence=('three sites (base.py, xy.py twice) tell the reader '
                   'to check or correct the source file if a dropped row was a measured point. It '
                   'prescribes no branch and takes no action; whether the row was measured is the '
                   "writer's fact")),
+    Row("PATTERN_FEWER_POINTS_THAN_DECLARED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("says to compare the file with its original, that a cut inside a number makes "
+                  "the last intensity wrong too, and that a scan stopped early is whole. It names "
+                  "both readings, prescribes neither and takes no action")),
     Row("PATTERN_SIGMA_NONPOSITIVE.suggestion", "suggestion", value=2, tier=2, ambiguity=3,
         evidence=("names the reader option that weights a zero count at one count, "
                   "√max(y, 1), the fallback rietx and TOPAS (1/Max(Yobs, 1), Technical "
@@ -16897,7 +16904,7 @@ ROWS: tuple[Row, ...] = (
                   "from; read in the paper 2026-11-21 (WP-2005)")),
     Row("LINEAR_RESTRAINT_STALE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the two remedies (rebuild the row from the refined occupancies, or hold them) and picks neither"),
-    Row("RESTRAINT_ON_REFINED_PATH_NOT_APPLIED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the two ways to hold the value (a fit from the structure, "
                   "which builds the row, or a hold) and picks neither")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=1,

@@ -1,4 +1,4 @@
-"""``RESTRAINTS_NOT_APPLIED`` and its warning: a Le Bail or Pawley fit names the restraints it
+"""``RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD`` and its warning: a Le Bail or Pawley fit names the restraints it
 left out, once, and warns where one names a parameter the fit moved (WP-2005)."""
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ from tests.test_fitreport_layers import _truth
 
 pytestmark = pytest.mark.xdist_group("restraints-not-applied")
 
-CODES = {"info": "RESTRAINTS_NOT_APPLIED",
-         "warning": "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED"}
+CODES = {"info": "RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD",
+         "warning": "RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD"}
 CELL = "phases.0.cell.a"
 BOND = BondRestraint(atom_i="La", atom_j="B", target=3.05, sigma=0.01)
 EDGE = ValueRestraint(path=CELL, target=4.157, sigma=0.001)

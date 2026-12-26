@@ -413,7 +413,7 @@ FullProf's widths are the instrument's and the sample's together, and the file d
 A crystallite size refined from there is the size of what the phase adds to the file's width, so do not quote it.
 To measure a size, [calibrate the instrument on a standard](../guides/calibrate.md).
 
-[`FULLPROF_INSTRUMENT_DIFFERS`](diagnostics-projects.md#fullprof_instrument_differs) names a term the instrument computes differently from the file.
+[`FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`](diagnostics-projects.md#fullprof_instrument_term_not_reproduced) names a term the instrument computes differently from the file.
 FullProf computes the axial asymmetry of `S_L` and `D_L` its own way, and only below its `AsyLim` angle.
 On FullProf's fluorapatite example (`S_L` 0.03, `D_L` 0.02) the two calculations differ by 3.6 % of the largest peak, and by more at wider slits.
 Where the file's absorption `muR` and the `mu_r` of the instrument you pass differ, the difference is reported and yours is kept.

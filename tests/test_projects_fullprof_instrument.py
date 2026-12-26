@@ -1,4 +1,4 @@
-"""``fullprof.to_instrument`` and ``fullprof.to_joint`` (WP-2058).
+"""``fullprof.to_instrument`` and ``fullprof.to_joint_refinement`` (WP-2058).
 
 What a ``.pcr`` states about widths is checked against the FullProf manual's
 own two equations (July 2001, eqs 3.24 and 3.25), written out here from the
@@ -19,7 +19,7 @@ from rietx.io.projects.fullprof import (
     FullProfPcrError,
     read_fullprof_pcr,
     to_instrument,
-    to_joint,
+    to_joint_refinement,
     to_structure,
 )
 from rietx.model.profiles.caglioti import gaussian_fwhm, lorentzian_fwhm
@@ -141,11 +141,11 @@ def test_the_background_points_are_the_manual_background(tmp_path):
 @pytest.mark.parametrize("rows, code, where, match", [
     # the file fits 10 to 155.45°
     ("11.0000 200.00 11.00\n70.0000 205.00 21.00\n156.0000 210.00 31.00\n",
-     "FULLPROF_INSTRUMENT_DIFFERS", ["instrument.background"], "11 to 156°"),
+     "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", ["instrument.background"], "11 to 156°"),
     ("10.0000 200.00 11.00\n70.0000 205.00 21.00\n153.0000 210.00 31.00\n",
-     "FULLPROF_INSTRUMENT_DIFFERS", ["instrument.background"], "10 to 153°"),
+     "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", ["instrument.background"], "10 to 153°"),
     ("10.0000 200.00 0.00\n10.0000 205.00 0.00\n156.0000 210.00 0.00\n",
-     "FULLPROF_INSTRUMENT_DIFFERS", ["instrument.background"], "stand at 2θ = 10°"),
+     "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", ["instrument.background"], "stand at 2θ = 10°"),
     ("10.0000 200.00 11.00\n70.0000 205.00 0.00\n156.0000 210.00 11.00\n",
      "FULLPROF_TIE_DROPPED", ["instrument.background.h0", "instrument.background.h2"],
      "10, 156°"),
@@ -159,7 +159,7 @@ def test_what_is_lost_of_the_background_points_is_reported(
     ((level, got, at, message),) = [
         (d.level, d.code, d.where, d.message) for d in found]
     assert (level, got, at) == ("warning", code, where) and match in message
-    kept = code == "FULLPROF_INSTRUMENT_DIFFERS"
+    kept = code == "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED"
     assert (out.background == passed.background) is kept
 
 
@@ -194,7 +194,7 @@ def test_an_analytic_background_is_named_and_the_callers_kept(
     assert out.background == passed.background
     (d,) = found
     assert (d.level, d.code, d.where) == (
-        "warning", "FULLPROF_INSTRUMENT_DIFFERS", ["instrument.background"])
+        "warning", "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", ["instrument.background"])
     assert f"Nba = {nba}" in d.message and match in d.message
     assert (terms in d.suggestion) if terms else d.suggestion is None
 
@@ -265,7 +265,7 @@ def test_what_the_instrument_computes_differently_is_reported(tmp_path):
     to_instrument(model, rx.Instrument.bragg_brentano(), dataset=1,
                   diagnostics=found)
     assert [(d.level, d.code, d.where) for d in found] == [
-        ("warning", "FULLPROF_INSTRUMENT_DIFFERS", [f"instrument.{p}"])
+        ("warning", "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", [f"instrument.{p}"])
         for p in ("background", "geometry.axial_sl", "geometry.mu_r")]
     assert "AsyLim = 60°" in found[1].message
     assert found[2].value == 0.3
@@ -444,7 +444,7 @@ def _grids():
 
 
 def test_each_pattern_of_the_joint_predicts_what_its_twin_does(tmp_path):
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path)), [_neutron(), _xray()])
+    joint = to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path)), [_neutron(), _xray()])
     assert joint.weights is None and joint.declare == rx.Declaration()
     assert [[p.name for p in s.phases] for s in joint.structure] == [
         ["PbSO4", "Cu"]] * 2
@@ -475,10 +475,10 @@ def test_a_phase_a_pattern_leaves_out_stays_out_of_the_fit(tmp_path):
     """``JCONTR = 0``: a held zero scale no plan frees, reported once by the
     reader and never by the fit's own unseen-phase codes."""
     found = []
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=_points())),
+    joint = to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path, edit=_points())),
                      [_neutron(), _xray()], diagnostics=found)
     assert joint.instruments[0].background.kind == "manual"
-    (row,) = [d for d in found if d.code == "FULLPROF_PHASE_NOT_IN_PATTERN"]
+    (row,) = [d for d in found if d.code == "FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN"]
     assert (row.level, row.where, row.value) == (
         "info", ["pattern.0.phases.1.scale"], 0.0)
     assert "'Cu'" in row.message and "pattern 1" in row.message
@@ -504,7 +504,7 @@ def test_a_cell_the_patterns_state_apart_is_refined_apart(tmp_path):
         return f"{head}161.00 91.00 101.00{tail}"
 
     found = []
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=edit)),
+    joint = to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path, edit=edit)),
                      [_neutron(), _xray()], diagnostics=found)
     assert joint.declare == rx.Declaration(per_pattern=["phases.0.cell.a"])
     assert "FULLPROF_TIE_DROPPED" not in {d.code for d in found}
@@ -514,7 +514,7 @@ def test_a_cell_the_patterns_state_apart_is_refined_apart(tmp_path):
         head, tail = text.rsplit("8.48000", 1)
         return f"{head}8.49000{tail}"
 
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=other_value)),
+    joint = to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path, edit=other_value)),
                      [_neutron(), _xray()], diagnostics=found)
     (tie,) = [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
     assert tie.where == ["phases.0.cell.a"]
@@ -529,7 +529,7 @@ def test_a_symmetry_tied_cell_splits_whole(tmp_path):
         lines = f"{head}161.00 0.00 0.00{tail}".splitlines(keepends=True)
         return "".join(ln for ln in lines if "R_Bragg" not in ln)
 
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=edit, jcontr_cu="1 1")),
+    joint = to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path, edit=edit, jcontr_cu="1 1")),
                      [_neutron(), _xray()])
     assert joint.declare.per_pattern == [f"phases.1.cell.{k}" for k in "abc"]
     ref = rx.JointRefinement(joint.structure, joint.instruments, declare=joint.declare)
@@ -542,7 +542,7 @@ def test_a_scale_tied_across_patterns_is_reported(tmp_path):
         return text.replace("\n131.00 ", "\n61.00 ")
 
     found = []
-    to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=edit)),
+    to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path, edit=edit)),
              [_neutron(), _xray()], diagnostics=found)
     assert [d.where for d in found if d.code == "FULLPROF_TIE_DROPPED"] == [
         ["phases.0.scale"]]
@@ -553,7 +553,7 @@ def test_a_scale_tied_across_patterns_is_reported(tmp_path):
     ("W_PAT 0.25 0.75", [0.5, 1.5]), ("W_PAT 1.0 3.0", [0.5, 1.5])])
 def test_the_pattern_weights_keep_their_ratio(tmp_path, w_pat, weights):
     """FullProf normalises W_PAT to sum to 1, so only the ratio is stated."""
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, w_pat=w_pat)),
+    joint = to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path, w_pat=w_pat)),
                      [_neutron(), _xray()])
     assert joint.weights == (None if weights is None else pytest.approx(weights))
 
@@ -568,7 +568,7 @@ def _lithium_7(text):
 
 def test_an_isotope_named_in_the_neutron_pattern_is_the_joint_atom(tmp_path):
 
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=_lithium_7)),
+    joint = to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path, edit=_lithium_7)),
                      [_neutron(), _xray()])
     assert [s.phases[0].atoms[0].species for s in joint.structure] == ["7Li"] * 2
     rx.JointRefinement(joint.structure, joint.instruments)
@@ -582,7 +582,7 @@ def test_an_isotope_a_second_neutron_pattern_leaves_bare_is_refused(
     assert [view.job for view in model.patterns] == [1, 1]
     assert model.patterns[1].phases[0].atoms[0].species != "7Li"
     with pytest.raises(FullProfPcrError, match="Repeat the LINE 12 entry in pattern 2"):
-        to_joint(model, [_neutron(), _neutron()])
+        to_joint_refinement(model, [_neutron(), _neutron()])
 
 
 def test_one_phase_name_or_one_per_pattern_chooses_the_shapes(tmp_path):
@@ -590,9 +590,9 @@ def test_one_phase_name_or_one_per_pattern_chooses_the_shapes(tmp_path):
         tmp_path, shapes={(2, "Cu"): _width(SHAPES[2], u=0.03)}))
     both = [_neutron(), _xray()]
     with pytest.raises(FullProfPcrError, match=r"pattern 2: .*Pass phase="):
-        to_joint(model, both)
-    named = to_joint(model, both, phase="PbSO4")
-    apart = to_joint(model, both, phase=[None, "Cu"])
+        to_joint_refinement(model, both)
+    named = to_joint_refinement(model, both, phase="PbSO4")
+    apart = to_joint_refinement(model, both, phase=[None, "Cu"])
     assert named.instruments[1].profile.u.value == pytest.approx(0.022)
     assert apart.instruments[1].profile.u.value == pytest.approx(0.032)
 
@@ -610,11 +610,11 @@ def test_a_wrong_call_is_refused_before_any_build(tmp_path, monkeypatch):
     monkeypatch.setattr(fullprof, "to_structure", built)
     both = [_neutron(), _xray()]
     for call, match in (
-            (lambda: to_joint(single, both), "one pattern.*to_instrument"),
-            (lambda: to_joint(model, _neutron()), "instruments= takes a list.*2 here"),
-            (lambda: to_joint(model, both[:1]), "not 1"),
-            (lambda: to_joint(model, both, phase=["Cu"]), "phase= takes a list"),
-            (lambda: to_joint(warm, both), "Bov = 0.52 in pattern 1 and 0 in pattern 2")):
+            (lambda: to_joint_refinement(single, both), "one pattern.*to_instrument"),
+            (lambda: to_joint_refinement(model, _neutron()), "instruments= takes a list.*2 here"),
+            (lambda: to_joint_refinement(model, both[:1]), "not 1"),
+            (lambda: to_joint_refinement(model, both, phase=["Cu"]), "phase= takes a list"),
+            (lambda: to_joint_refinement(warm, both), "Bov = 0.52 in pattern 1 and 0 in pattern 2")):
         with pytest.raises(FullProfPcrError, match=match):
             call()
 

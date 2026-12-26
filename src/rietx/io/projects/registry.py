@@ -367,7 +367,7 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "the run's own chi2 and per-phase R_Bragg",
                      "a constant-wavelength multi-pattern (NPATT) file's "
                      "patterns, each built alone with dataset=N, or together "
-                     "by fullprof.to_joint",
+                     "by fullprof.to_joint_refinement",
                      "the wavelengths, zero and Npr = 7 widths, read by "
                      "fullprof.to_instrument",
                      "the data file it points at"),

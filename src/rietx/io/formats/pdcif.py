@@ -151,7 +151,7 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     number has to agree with the range and its step, or with the point count
     the block states, and the file is refused where it does not: a point too
     few would move every other one.  With a 2θ column, a file holding fewer
-    points than it states reads, with ``PATTERN_ROWS_DROPPED``.
+    points than it states reads, with ``PATTERN_FEWER_POINTS_THAN_DECLARED``.
 
     σ handling: an explicit ``…_su``/``…_esd`` column wins; then an su in
     parentheses on every intensity (``1234(35)``, the form the DDLm

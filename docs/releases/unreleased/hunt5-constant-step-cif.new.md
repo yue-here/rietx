@@ -3,4 +3,4 @@
   2θ column. The number of intensities has to fit the range or the file is refused, giving both.
   A powder CIF with no 2θ is refused by what it has instead: times of flight, d-spacings or Q.
 - **A powder CIF with a 2θ column and fewer points than it states says so** with
-  `PATTERN_ROWS_DROPPED`.
+  `PATTERN_FEWER_POINTS_THAN_DECLARED`.

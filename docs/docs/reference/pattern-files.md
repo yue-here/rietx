@@ -102,7 +102,7 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 - `rasx` and `ras` read an attenuator column and never apply it. [`RAS_ATTENUATOR_PRESENT`](diagnostics-files.md#ras_attenuator_present) names the 2θ range it covers where the factor changes along the scan. One factor over the whole scan is read without a word, since it scales every point alike; the scales of two scans taken with different factors then do not compare.
 - `brml` locates every column from the file's own data views. A detector frame (a recorded view longer than one point) is refused.
 - `zip_collection` reads a plain `.zip` whose members are patterns, without extracting it. A member is a pattern when another reader claims it, and `scan=k` reads the k-th pattern in sorted member-name order. Directory entries, files whose name starts with a dot (lock files among them), a zip inside the zip, a member no reader claims and a member only a refusal claims are skipped and not counted. The member is read by the reader that claims it, which decides its σ and axis, and the other reader options are passed to that reader. `list_scans` labels each pattern with its member name, and `PatternData.metadata["source_file"]` is that name. A member that only the ASCII catch-all or a `.cif` suffix claims is a pattern only when it holds a row of two numbers or a `_pd_meas`, `_pd_proc` or `_pd_calc` tag, so a log, a parameter file or a structure CIF is skipped and not counted.
-- `xrdml` applies the beam attenuation factor and reports [`XRDML_ATTENUATOR_APPLIED`](diagnostics-files.md#xrdml_attenuator_applied). It divides counts by a counting time that differs from point to point, as in a pre-set counts scan, and reports [`PATTERN_COUNT_TIME_APPLIED`](diagnostics-files.md#pattern_count_time_applied).
+- `xrdml` applies the beam attenuation factor and reports [`XRDML_ATTENUATOR_APPLIED`](diagnostics-files.md#xrdml_attenuator_applied). It divides counts by a counting time that differs from point to point, as in a pre-set counts scan, and reports [`PATTERN_COUNTS_DIVIDED_BY_TIME`](diagnostics-files.md#pattern_counts_divided_by_time).
 - `udf` states no scanned axis, so 2θ is assumed without a diagnostic. Its 2θ values are rebuilt from the stated range and step, and a point count that disagrees with them is refused.
 - `gsas` reads `STD`, `ESD` and `FXYE` records and refuses `ALT` and `FXY` by name. A file whose only bank record is behind a `#` is read from that record, with [`GSAS_BANK_COMMENTED`](diagnostics-files.md#gsas_bank_commented). An `ESD` record and a `TIME_MAP` step table are read by column, eight characters to a field. A value that fills its field and touches its neighbour reads as its own number. In those two, a value written across a field boundary is refused, naming the file, the record and the characters, because read by column and read by whitespace it gives different numbers. `fullprof_ins8` refuses the same shape. An `STD` record is read by column too, as a counter number of two characters and a value of six, and a value too wide for its six is not refused. Its first digits read as the counter number, so `1234567` in one field reads as 234567. A digit above 1 landing in a counter number is reported by [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled).
 - `pdcif` claims every `.cif`, and a file under any other suffix whose text opens with a `data_` block and has one loop of a 2θ item and an intensity item within its first 64 kB, or an intensity loop and a constant-step range. IUCr journals deposit Rietveld profiles as pdCIF under `.rtv`.
@@ -150,7 +150,7 @@ A deviation that makes the measurement ambiguous is refused.
 | a step that changes along the scan | reads it unchanged; in a `.pks` or `.udi` file, reports [`PATTERN_MAY_BE_PEAK_LIST`](diagnostics-files.md#pattern_may_be_peak_list) |
 | an axis at or below 0° | reads it, [`PATTERN_X_AXIS_IMPLAUSIBLE`](diagnostics-files.md#pattern_x_axis_implausible) |
 | an axis past 180° | refuses, naming the file, the reader and the range |
-| fewer points than its header declares (GSAS, `.uxd`, `.chi`, pdCIF) | reads the points that are there, [`PATTERN_ROWS_DROPPED`](diagnostics-files.md#pattern_rows_dropped) |
+| fewer points than its header declares (GSAS, `.uxd`, `.chi`, pdCIF) | reads the points that are there, [`PATTERN_FEWER_POINTS_THAN_DECLARED`](diagnostics-files.md#pattern_fewer_points_than_declared) |
 | the same, where the count also fixes every 2θ (`.udf`, `.rd`, FullProf, a fixed-step pdCIF) | refuses, giving both counts |
 | the same σ on every point | keeps it, [`PATTERN_SIGMA_CONSTANT`](diagnostics-files.md#pattern_sigma_constant) |
 | a σ of zero or below on some points | keeps the values and leaves the points out of the fit, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
@@ -177,7 +177,7 @@ So a reader decides which of the two a file holds:
 - Where neither settles it, σ is withheld and the reader reports [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled).
 
 A counting time that differs from point to point puts the counts of two regions on different scales.
-The `.xrdml` schema and the pdCIF item `_pd_meas_counts_total` define their numbers as raw counts, so the reader divides each point and its σ by its own time, as TOPAS does, and reports [`PATTERN_COUNT_TIME_APPLIED`](diagnostics-files.md#pattern_count_time_applied).
+The `.xrdml` schema and the pdCIF item `_pd_meas_counts_total` define their numbers as raw counts, so the reader divides each point and its σ by its own time, as TOPAS does, and reports [`PATTERN_COUNTS_DIVIDED_BY_TIME`](diagnostics-files.md#pattern_counts_divided_by_time).
 No public document says whether a `.brml` or an HDF5 file has done so already.
 Those two readers keep the values and report the times, unless the times differ by so little that no point is off by its own √counts.
 The pdCIF reader does the same for `_pd_meas_intensity_total`, and for counts beside a column that gives σ.
@@ -207,7 +207,7 @@ Whichever way it goes, σ goes through the same factor.
 An automatic divergence slit opens with angle to keep the same length of specimen in the beam.
 Its intensities are a fixed slit's times sin θ, and a structure model assumes a fixed slit.
 A Rietveld fit of the uncorrected scan gives Biso too low and wrong phase fractions.
-A reader reports the slit where the file states one, with [`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`](diagnostics-files.md#pattern_automatic_divergence_slit), and changes no value.
+A reader reports the slit where the file states one, with [`PATTERN_MEASURED_WITH_AUTOMATIC_SLIT`](diagnostics-files.md#pattern_measured_with_automatic_slit), and changes no value.
 `PatternData.metadata` then holds `divergence_slit` and, where stated, `irradiated_length_mm`.
 
 | format | what states an automatic slit |
@@ -229,7 +229,7 @@ A capillary is measured with the detector moving and nothing else.
 A flat plate measured that way, as in a grazing-incidence scan, keeps the incident beam at one angle α.
 A thick plate's intensities are then the symmetric scan's times 2 sin β/(sin α + sin β), with β = 2θ − α.
 rietx models the symmetric scan alone, so Biso comes out low, by 0.05 Å² at α = 1° and 0.45 Å² at 10° in a simulated corundum.
-A reader that finds the statement in the file reports it with [`PATTERN_FIXED_INCIDENCE`](diagnostics-files.md#pattern_fixed_incidence) and changes no value.
+A reader that finds the statement in the file reports it with [`PATTERN_SCAN_AT_FIXED_INCIDENCE`](diagnostics-files.md#pattern_scan_at_fixed_incidence) and changes no value.
 `incident_angle_deg` holds α where the file gives it.
 A fit with a `debye_scherrer` instrument drops the note.
 

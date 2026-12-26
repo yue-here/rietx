@@ -393,7 +393,7 @@ A Stephens coefficient is multiplied because GSAS-II writes an integer in front 
 The integer is 1 for S<sub>400</sub>, 2 for S<sub>310</sub>, 3 for S<sub>220</sub> and 4 for S<sub>211</sub>, and the same for their permutations.
 To enter rietx's numbers in GSAS-II, divide by it.
 
-A term that is not carried is named with its reason in [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) or [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried):
+A term that is not carried is named with its reason in [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) or [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried):
 
 - histograms that state different values, including one that states none;
 - a time-of-flight histogram. rietx fits no March-Dollase factor or Stephens strain there, and the extinction was not measured there. GSAS-II's strain coefficients also mean twice the spread in d on a time-of-flight bank;
@@ -402,7 +402,7 @@ A term that is not carried is named with its reason in [`IMPORT_CORRECTION_NOT_C
 - a negative extinction or ratio.
 
 A phase-wide `SH Texture` of order above 0 replaces every `Pref.Ori.` entry in GSAS-II, so none is built or named under one.
-`Gsas2Phase.phase_texture_order` holds that order.
+`Gsas2Phase.harmonic_texture_order` holds that order.
 
 An absorption or a surface roughness belongs to an instrument, and `to_structure` builds none.
 The warning gives the number and its place.

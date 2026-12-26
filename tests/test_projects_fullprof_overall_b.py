@@ -16,7 +16,7 @@ from rietx.io.projects.fullprof import (
     FullProfPcrError,
     limit_readings,
     read_fullprof_pcr,
-    to_joint,
+    to_joint_refinement,
     to_structure,
 )
 from tests.fullprof_npr7 import joint_file
@@ -25,7 +25,7 @@ from tests.test_projects_fullprof_flags import _RANGE, _file, _limit, _sites
 from tests.test_projects_fullprof_magnetic import _combined, _magnetic, _nuclear
 
 BOV = 0.52
-ADDED, NOT_ADDED = "FULLPROF_OVERALL_B_ADDED", "FULLPROF_OVERALL_B_NOT_ADDED"
+ADDED, NOT_ADDED = "FULLPROF_OVERALL_B_ADDED_TO_ATOMS", "FULLPROF_OVERALL_B_NOT_ADDED"
 
 
 def _with_bov(block: str, bov: float = BOV, code: float = 0.0) -> str:
@@ -204,9 +204,9 @@ def _joint_bov(first: str, second: str):
 def test_a_joint_refinement_adds_the_overall_b_its_patterns_share(tmp_path):
     instruments = [rx.Instrument.constant_wavelength_neutron(wavelength=1.91),
                    rx.Instrument.bragg_brentano(radiation="CuKa")]
-    plain = to_joint(read_fullprof_pcr(joint_file(tmp_path)), instruments)
+    plain = to_joint_refinement(read_fullprof_pcr(joint_file(tmp_path)), instruments)
     found: list = []
-    warm = to_joint(read_fullprof_pcr(joint_file(
+    warm = to_joint_refinement(read_fullprof_pcr(joint_file(
         tmp_path, name="warm.pcr", edit=_joint_bov("0.52000", "0.52000"))),
         instruments, diagnostics=found)
     for a, b in zip(plain.structure, warm.structure, strict=True):
@@ -217,4 +217,4 @@ def test_a_joint_refinement_adds_the_overall_b_its_patterns_share(tmp_path):
         tmp_path, name="apart.pcr", edit=_joint_bov("0.52000", "0.10000")))
     with pytest.raises(FullProfPcrError, match=(
             r"'PbSO4' has Bov = 0\.52 in pattern 1 and 0\.1 in pattern 2.*dataset=N")):
-        to_joint(apart, instruments)
+        to_joint_refinement(apart, instruments)

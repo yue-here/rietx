@@ -460,7 +460,7 @@ def test_a_file_holding_fewer_points_than_it_declares_says_so(tmp_path, kind):
         if held == 1003:
             assert notes == []
         else:
-            assert [(d.code, d.value) for d in notes] == [("PATTERN_ROWS_DROPPED", 503.0)]
+            assert [(d.code, d.value) for d in notes] == [("PATTERN_FEWER_POINTS_THAN_DECLARED", 503.0)]
             assert "declares 1003 points" in notes[0].message
 
 
@@ -481,7 +481,7 @@ def test_a_chi_cut_short_keeps_its_axis_and_its_sigma(tmp_path):
         notes: list = []
         data = rx.read_pattern(p, diagnostics=notes)
         assert len(data.intensity) == 50 and data.sigma[-1] == 10.0
-        assert [d.code for d in notes] == ["PATTERN_ROWS_DROPPED"]
+        assert [d.code for d in notes] == ["PATTERN_FEWER_POINTS_THAN_DECLARED"]
 
 
 # ---------------------------------------------------------------------- dif
@@ -3425,7 +3425,7 @@ def test_the_declared_unit_is_refuted_by_arithmetic_in_this_container_too():
     assert liar.metadata["intensity_unit"] == truth.metadata["intensity_unit"]
     # and the liar is a scan of 2θ alone, ω fixed at 10° (WP-2425)
     assert [d.code for d in lying] == ["PATTERN_INTENSITY_SCALED",
-                                       "PATTERN_FIXED_INCIDENCE"]
+                                       "PATTERN_SCAN_AT_FIXED_INCIDENCE"]
     assert liar.sigma is None       # withheld, and said so
     assert honest == [] and truth.sigma is None   # withheld, and correct
     assert all(float(v).is_integer() for v in truth.intensity)
@@ -4897,7 +4897,7 @@ def test_a_pdcif_cut_short_says_how_many_points_are_missing(tmp_path):
                  encoding="utf-8")
     found: list = []
     assert rx.read_pattern(p, diagnostics=found).two_theta == _TT
-    assert [(d.code, d.value) for d in found] == [("PATTERN_ROWS_DROPPED", 3.0)]
+    assert [(d.code, d.value) for d in found] == [("PATTERN_FEWER_POINTS_THAN_DECLARED", 3.0)]
     # a count of the measurement says nothing about a processed column
     p.write_text(_deposit().replace("loop_", "_pd_meas_number_of_points 9\nloop_"),
                  encoding="utf-8")

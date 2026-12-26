@@ -1,5 +1,5 @@
 - **A FullProf `.pcr`'s background points reach the instrument** (WP-2382).
-  `rietx.io.projects.fullprof.to_instrument` and `to_joint` read them as a manual background with
+  `rietx.io.projects.fullprof.to_instrument` and `to_joint_refinement` read them as a manual background with
   straight lines between the points. A plan refines the heights. Until now the points were dropped
   and nothing said so. A background the file gives as a polynomial, a cosine series or a Chebyshev
   series is not read, and a warning says that the instrument you passed kept its own. The same
