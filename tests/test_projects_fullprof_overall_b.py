@@ -22,10 +22,16 @@ from rietx.io.projects.fullprof import (
 from tests.fullprof_npr7 import joint_file
 from tests.test_projects_fullprof import _SHARED_BISO_SITES, _pcr, _phase
 from tests.test_projects_fullprof_flags import _RANGE, _file, _limit, _sites
-from tests.test_projects_fullprof_magnetic import _combined, _magnetic, _nuclear
+from tests.test_projects_fullprof_magnetic import (
+    _combined,
+    _combined_sites,
+    _magnetic,
+    _moment_atom,
+    _nuclear,
+)
 
 BOV = 0.52
-ADDED, NOT_ADDED = "FULLPROF_OVERALL_B_ADDED", "FULLPROF_OVERALL_B_NOT_ADDED"
+ADDED = "FULLPROF_OVERALL_B_ADDED"
 
 
 def _with_bov(block: str, bov: float = BOV, code: float = 0.0) -> str:
@@ -104,23 +110,46 @@ def test_the_sum_is_the_factor_the_manual_puts_on_f_squared(tmp_path, kind):
         np.testing.assert_allclose(b / a, math.exp(-2 * BOV * s * s), rtol=1e-12)
 
 
-def test_a_phase_with_moments_keeps_its_b_and_says_so(tmp_path):
-    """Whether Bov joins the atoms of a magnetic phase is an open question."""
-    plain, _ = _build(tmp_path, _nuclear(), _magnetic())
-    warm, found = _build(tmp_path, _with_bov(_nuclear()), _with_bov(_magnetic(), 0.5))
-    assert warm.model_dump(mode="json") == plain.model_dump(mode="json")
+@pytest.mark.parametrize("phases", [
+    lambda bov: (_with_bov(_nuclear(), bov), _with_bov(_magnetic(), bov)),
+    lambda bov: (_with_bov(_combined(), bov),)], ids=["pair", "combined"])
+def test_a_phase_with_moments_takes_its_overall_b(tmp_path, phases):
+    """Answered by Mike's session on #1075, 2026-12-25."""
+    plain, _ = _build(tmp_path, *phases(0.0))
+    warm, found = _build(tmp_path, *phases(BOV))
+    assert warm.phases[0].magnetic_symmetry is not None
+    assert _b(warm) == pytest.approx([b + BOV for b in _b(plain)], abs=1e-12)
     (row,) = [d for d in found if "OVERALL_B" in d.code]
-    assert (row.code, row.level, row.value) == (NOT_ADDED, "warning", None)
-    assert "0.52" in row.message and "magnetic phase 2 states 0.5 Å²" in row.message
-    assert "No one B per atom gives both" in row.suggestion
-    _, found = _build(tmp_path, _with_bov(_nuclear()), _with_bov(_magnetic()))
-    (row,) = [d for d in found if "OVERALL_B" in d.code]
-    assert row.value == BOV and "magnetic phase" not in row.message
-    assert "Add Bov to each biso" in row.suggestion
-    # one phase holding both parts states one Bov
-    _, found = _build(tmp_path, _with_bov(_combined()))
-    (row,) = [d for d in found if "OVERALL_B" in d.code]
-    assert row.code == NOT_ADDED and "magnetic phase" not in row.message
+    assert (row.code, row.level, row.value) == (ADDED, "info", BOV)
+
+
+@pytest.mark.parametrize("nuclear, magnetic, biso, said", [
+    (0.0, 0.0, "0.42000", r"B = 0\.42 \(Biso 0\.42 \+ Bov 0\).*B = 0\.4 \(Biso 0\.4 \+ Bov 0\)"),
+    (BOV, 0.50, "0.40000", r"B = 0\.9 \(Biso 0\.4 \+ Bov 0\.5\).*B = 0\.92 \(Biso 0\.4 \+ Bov 0\.52\)"),
+    (0.0, BOV, "0.40000", r"Bov 0\.52\).*Bov 0\)"),
+], ids=["biso", "bov", "one-bov"])
+def test_two_values_of_b_on_one_site_are_refused(tmp_path, nuclear, magnetic, biso, said):
+    """The manual constrains the two phases' B equal, and B is Biso + Bov."""
+    phases = (_with_bov(_nuclear(), nuclear),
+              _with_bov(_magnetic(atom=_moment_atom(biso=biso)), magnetic))
+    with pytest.raises(FullProfPcrError, match=said) as err:
+        _build(tmp_path, *phases)
+    assert "nuclear_only=True" in str(err.value)
+    _build(tmp_path, *phases, nuclear_only=True)
+
+
+def test_two_overall_b_with_equal_sums_are_one_b(tmp_path):
+    warm, _ = _build(tmp_path, _with_bov(_nuclear(), BOV),
+                     _with_bov(_magnetic(atom=_moment_atom(biso="0.42000")), 0.50))
+    assert _b(warm)[0] == pytest.approx(0.92, abs=1e-12)
+
+
+def test_a_refined_overall_b_of_a_phase_with_moments_drops_its_tie(tmp_path):
+    structure, found = _build(tmp_path, _with_bov(_nuclear(), BOV, 121.0),
+                              _with_bov(_magnetic(), BOV, 121.0))
+    (row,) = [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
+    assert "Bov" in row.message
+    assert row.where == [f"phases.0.atoms.{a.label}.biso" for a in structure.phases[0].atoms]
 
 
 @pytest.mark.parametrize("phases", [
@@ -154,6 +183,22 @@ def test_a_limit_on_a_biso_moves_with_a_held_overall_b(tmp_path):
     assert row.code == "FULLPROF_LIMITS_NOT_APPLIED" and "Bov" in row.message
     assert [r.applied for m in (held, free, zero)
             for r in limit_readings(m)] == [True, False, False]
+
+
+def test_a_limit_on_a_biso_of_a_phase_with_moments_moves_too(tmp_path):
+    o_codes = "0.00     0.00     0.00     0.00      0.00"
+    sites = _combined_sites().removesuffix(o_codes) + o_codes.replace(
+        "0.00      0.00", "111.00     0.00")
+    held, free = (read_fullprof_pcr(_file(
+        tmp_path, name, nre=1, trailing=_limit(11, 0.1, 0.9) + _RANGE,
+        phase=_with_bov(_combined(atoms=sites), BOV, code)))
+        for name, code in (("held.pcr", 0.0), ("free.pcr", 121.0)))
+    o = to_structure(held).phases[0].atoms[1].biso
+    assert (o.value, o.min, o.max) == pytest.approx((0.5 + BOV, 0.1 + BOV, 0.9 + BOV))
+    found: list = []
+    o = to_structure(free, diagnostics=found).phases[0].atoms[1].biso
+    assert math.isinf(o.min) and math.isinf(o.max)
+    assert "Bov" in next(d for d in found if d.code == "FULLPROF_LIMITS_NOT_APPLIED").message
 
 
 def test_a_scaled_biso_tie_is_told_the_offset_that_keeps_its_values(tmp_path):

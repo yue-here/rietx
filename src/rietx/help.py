@@ -3114,17 +3114,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "file puts on a Biso moves by the same amount."
         ),
     ),
-    "FULLPROF_OVERALL_B_NOT_ADDED": HelpEntry(
-        title="A FullProf overall B is missing from each atom's B",
-        description=(
-            "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
-            "Biso, and FullProf adds the two. This phase carries magnetic moments, and "
-            "for such a phase the reader keeps each atom's Biso alone. Every B then "
-            "starts away from the file's, and held there it biases the scale and the "
-            "moments. Add the value in the message to each B, or refine them. Where "
-            "the magnetic phase states another value, no one B gives both, so refine."
-        ),
-    ),
     "FULLPROF_PHASE_NOT_IN_PATTERN": HelpEntry(
         title="A phase is held out of one pattern, as the FullProf file states",
         description=(

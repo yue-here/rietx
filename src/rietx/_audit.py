@@ -1790,29 +1790,20 @@ ROWS: tuple[Row, ...] = (
                   "phase after all")),
     Row("FULLPROF_OVERALL_B_ADDED", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a read did: fullprof.to_structure, one per built "
-                  "phase without moments whose Bov is not 0, whose value it added to every "
+                  "phase whose Bov is not 0, whose value it added to every "
                   "biso. The FullProf manual (July 2001, p. 58) puts exp(-Bov |h|/2) on F^2; "
                   "Bov is in A^2, so |h| stands for |h|^2 = 4 s^2 and the factor on F is "
                   "exp(-Bov s^2), each atom's B raised by Bov. The printed page lacks the "
                   "square, and no FullProf run has checked it (2026-12-25). "
-                  "tests/test_projects_fullprof_overall_b.py holds each peak to that factor"),
+                  "tests/test_projects_fullprof_overall_b.py holds each peak to that factor. A "
+                  "phase with moments takes its nuclear Bov, answered by Mike's session on "
+                  "#1075 on 2026-12-25: the reader refuses a magnetic site whose Biso + Bov "
+                  "differs from its nuclear site's"),
         grounds=("Settled 2026-12-25 (WP-2058), checked blind. No dissenter to the sum: it "
                  "is the file's own model, stated in the one B an atom has here. A refined "
                  "Bov also ties every B, which FULLPROF_TIE_DROPPED reports."),
         response="info",
         responds="nothing: each biso is the file's own total"),
-    Row("FULLPROF_OVERALL_B_NOT_ADDED", "code", tier=1, ambiguity=1,
-        evidence=("warning; a record of what a read left out: fullprof.to_structure, one per "
-                  "phase built with moments (a Jbt 1 phase merged onto it, or Jbt 10) where "
-                  "it or its magnetic phase states a non-zero Bov. The biso values are the "
-                  "file's Biso, as before the code existed. No value where the two "
-                  "phases' Bov differ. Whether Bov joins the biso here is open, and the "
-                  "magnetic area's (WP-2058). Acts on nothing "
-                  "(tests/test_projects_fullprof_overall_b.py::"
-                  "test_a_phase_with_moments_keeps_its_b_and_says_so)"),
-        response="warning",
-        responds=("add Bov to each biso, or refine them, before comparing B, a scale or a "
-                  "moment with the file's")),
     Row("FULLPROF_BACKGROUND_STRAIGHTENED", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing, or switch the manual background to straight lines before "
@@ -16394,10 +16385,6 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_OCCUPANCY_UNEQUAL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('names what each of the two causes asks for, a vacant site its occ and a '
                   'rounded Occ nothing; ranks neither')),
-    Row("FULLPROF_OVERALL_B_NOT_ADDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
-                  "and ranks neither; where the two phases' Bov differ no one B is the "
-                  "file's, and it names the refinement alone")),
     Row("FULLPROF_INSTRUMENT_DIFFERS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: for a polynomial or Chebyshev background names the "
                   "BackgroundChebyshev of as many terms as the file uses (its last with a "

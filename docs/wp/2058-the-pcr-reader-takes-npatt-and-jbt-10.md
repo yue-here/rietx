@@ -159,6 +159,14 @@ outside the new scope still refuses by name.
 
 ## Handover log
 
+- **2026-12-26** (ghostshift runner, branch `mike-repairs-1226`, no PR of its own) — A phase read with moments now takes its overall B too. This was answered by Mike's session on 2026-12-25, on [#1075](https://github.com/yue-here/rietx/issues/1075), from the reader's own rule and the manual.
+
+  *Built.* The nuclear phase's `Bov` joins every atom's B, with `FULLPROF_OVERALL_B_ADDED`, for a `Jbt 0` + `Jbt ±1` pair and for one `Jbt ±10` phase. A magnetic site is compared with its nuclear site on `Biso` + `Bov`, and the refusal gives both numbers of each phase. So 0.52 against 0.50 is refused, and equal sums read. `nuclear_only=True` still reads such a file. `FULLPROF_OVERALL_B_NOT_ADDED` had no case left and is gone; no release had it. The dropped-tie warning for a refined `Bov` and the shift of a `Biso` limit now cover a phase with moments. The older refusal of two `Biso` that differ had no test, and has one.
+
+  *Not covered.* Where only the magnetic phase refines its `Bov`, nothing says so: the warning reads the nuclear phase's codeword. The two public files with a `Bov` are not on this machine, so they were not read again.
+
+  Next: one FullProf run of a file with a non-zero `Bov`. If a file turns up whose two `Bov` differ on purpose, Mike's session asked to be told.
+
 - **2026-12-25** (ghostshift runner, branch `silent-reads-1225`, no PR of its own) — A FullProf phase's overall B (`Bov`) is now added to every atom's B. `to_structure` dropped it without a word, so each B came back too low by it. The two public files that state one (0.52 Å²) carry moments, so they keep their values and now warn. No public file yet exercises the sum.
 
   *Evidence.* The July 2001 manual, p. 58, puts `exp{-Bov|h|/2}` on F². The page prints |h| without a square. `Bov` is in Å² (p. 110), so |h| stands for |h|² = 4s², and the factor is each atom's B raised by `Bov`. **Not run against FullProf**, which is not on this machine. The test holds each peak of a built phase to that factor, and shows the same identity for an anisotropic tensor. No build path meets a tensor, because the reader refuses a β block.
@@ -175,7 +183,7 @@ outside the new scope still refuses by name.
 
   *The other project readers.* Jana refuses a non-zero overall temperature by name. TOPAS's `adps_scale` and `scale_pks` are reported. GSAS-II 5.8.4's source has no overall B or U on a phase. The GSAS `.EXP` files in the tests hold no such record; its manual was not re-read.
 
-  **For Mike:** a phase built with moments keeps the file's `Biso` alone, as before, and now warns `FULLPROF_OVERALL_B_NOT_ADDED`. Whether `Bov` joins it there is open.
+  **For Mike** (answered, entry above): a phase built with moments keeps the file's `Biso` alone, as before, and now warns `FULLPROF_OVERALL_B_NOT_ADDED`. Whether `Bov` joins it there is open.
 
   Next: Mike's answer, and one FullProf run of a file with a non-zero `Bov`.
 

@@ -3165,21 +3165,6 @@ def _pcr_instrument(s_l: str) -> list:
     return found
 
 
-def _pcr_magnetic_bov(bov: float) -> list:
-    """What building a nuclear and a magnetic phase stating this ``Bov`` says."""
-    from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
-    from tests.test_projects_fullprof import _pcr
-    from tests.test_projects_fullprof_magnetic import _magnetic, _nuclear
-    from tests.test_projects_fullprof_overall_b import _with_bov
-
-    found: list = []
-    with tempfile.TemporaryDirectory() as tmp:
-        path = _pcr(pathlib.Path(tmp), "b.pcr", _with_bov(_nuclear(), bov),
-                    _with_bov(_magnetic(), bov))
-        to_structure(read_fullprof_pcr(path), diagnostics=found)
-    return found
-
-
 def _pcr_shared_biso() -> list:
     from tests.test_projects_fullprof import _SHARED_BISO_SITES
 
@@ -3455,9 +3440,6 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_pcr_instrument, "0.03000"),
         functools.partial(_pcr_instrument, "0.00000"),
         "tests/test_projects_fullprof_instrument.py::test_what_the_instrument_computes_differently_is_reported"),
-    "FULLPROF_OVERALL_B_NOT_ADDED": Pair(
-        functools.partial(_pcr_magnetic_bov, 0.52), functools.partial(_pcr_magnetic_bov, 0.0),
-        "tests/test_projects_fullprof_overall_b.py::test_a_phase_with_moments_keeps_its_b_and_says_so"),
     "FULLPROF_OCCUPANCY_UNEQUAL": Pair(
         _occ_unequal_fires, _occ_unequal_silent, "tests/test_projects_fullprof.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(

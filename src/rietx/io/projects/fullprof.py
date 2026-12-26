@@ -3717,7 +3717,7 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
       crystallographic counterpart", so it is read as the moments of a
       nuclear phase *of this file*: the one ``Jbt = 0`` phase in **the same
       cell**, every magnetic atom on one of its sites (same position, same
-      Biso), and the two phases' ``Scale × f²`` equal, f being the Occ factor
+      B, which is Biso plus the phase's overall ``Bov``), and the two phases' ``Scale × f²`` equal, f being the Occ factor
       :func:`occupancy_factor` measures — the intensity of each is
       Scale·f²·|orbit sum|², so that product is what must agree for the merged
       model to predict the file's magnetic intensity. A nuclear phase in the
@@ -3869,11 +3869,16 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
             return (f"{label} at {tuple(xyz)} sits on {len(hits)} sites of "
                     f"{partner.name!r}, where its moment needs exactly one")
         site = partner.atoms[hits[0]]
-        if abs(site.values["biso"].value - v["biso"].value) > _MAGNETIC_MATCH_ATOL:
-            return (f"{label} has Biso {v['biso'].value} and its site "
-                    f"{site.label!r} {site.values['biso'].value}; the manual "
-                    f"requires them constrained equal, and one Biso is all the "
-                    f"built site has")
+        # FullProf adds each phase's overall B to its own atoms, so the B of a
+        # site is Biso + Bov on both sides (WP-2058, Mike's session on #1075)
+        b_m, bov_m = v["biso"].value, _stated(phase, "bov")
+        b_n, bov_n = site.values["biso"].value, _stated(partner, "bov")
+        if abs((b_n + bov_n) - (b_m + bov_m)) > _MAGNETIC_MATCH_ATOL:
+            return (f"{label} has B = {b_m + bov_m:g} (Biso {b_m:g} + Bov "
+                    f"{bov_m:g}) and its site {site.label!r} in "
+                    f"{partner.name!r} has B = {b_n + bov_n:g} (Biso {b_n:g} + "
+                    f"Bov {bov_n:g}); the manual requires them constrained "
+                    f"equal, and one B is all the built site has")
         m_mag = _orbit_size(ops, xyz)
         m_nuc = len(expand_positions(nuclear_sg, np.array(xyz)))
         if m_mag != m_nuc:
@@ -4636,8 +4641,7 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
       is on the Structure), or a magnetic phase's own column;
     * the value's multiplier is not +1, where the manual's mapping does not hold;
     * it is on a ``Biso`` whose phase refines ``Bov`` beside it: the built
-      ``biso`` holds the sum, and no fixed interval on that is the limit. A
-      phase built with moments holds no sum, which only ``built`` can say;
+      ``biso`` holds the sum, and no fixed interval on that is the limit;
     * ``IBOUND = 1``, a periodic boundary, which a box bound is not, and which
       no one has measured in FullProf's least squares;
     * the file's own value lies outside the interval, so the file was not
@@ -4685,8 +4689,7 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
                       f"and a bound there would refuse the value")
         if (reason is None and entry[-1] == "biso"
                 and (bov := nuclear[si].profile.get("bov")) is not None
-                and bov.code is not None
-                and (built is None or built[si].magnetic_symmetry is None)):
+                and bov.code is not None):
             reason = ("the file refines the phase's overall B (Bov) beside it, "
                       "and the built biso holds their sum")
         if reason is None and entry[0] == "cell":
@@ -5067,9 +5070,9 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     s = sinθ/λ, so its overall B adds to every atom's own (manual,
     Rodríguez-Carvajal 2001, p. 58; the page prints |h| without the square that
     a Bov in Å² needs). A non-zero ``Bov`` is therefore added to each ``biso``,
-    and ``FULLPROF_OVERALL_B_ADDED`` names the phase and the value. A phase
-    built with moments keeps the file's ``Biso`` alone, and
-    ``FULLPROF_OVERALL_B_NOT_ADDED`` warns of what is missing.
+    and ``FULLPROF_OVERALL_B_ADDED`` names the phase and the value. A magnetic
+    phase states its own, and the file is refused where a moment's site comes
+    out with two values of ``Biso`` + ``Bov`` (:func:`magnetic_reading`).
 
     ``FULLPROF_OCCUPANCY_UNEQUAL`` warns that a phase was built fully occupied
     although its ``Occ`` column differs between sites by more than its printed
@@ -5352,9 +5355,9 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         for group in cell_dropped:
             dropped_cell_ties.append((f"phases.{structure_index}.cell", group))
 
-        # A phase built with moments keeps the file's Biso alone: whether Bov
-        # joins it there is the magnetic path's question, open since WP-2058.
-        if structure_index not in merged and (bov := _stated(ph, "bov")):
+        # A merged magnetic phase's own Bov is not read here: its sites were
+        # held to the same Biso + Bov as this phase's (`magnetic_reading`).
+        if bov := _stated(ph, "bov"):
             overall_b[structure_index] = bov
 
         def _p(value: Value, what: str, *, add: float = 0.0, **kw):
@@ -5598,7 +5601,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                              f"to every atom, so each biso here is the file's "
                              f"Biso plus {bov:g} Å².")))
             # One refined Bov moves every atom's B together, from 0 as well.
-            if (i not in merged and len(ph.atoms) > 1
+            if (len(ph.atoms) > 1
                     and (word := ph.profile.get("bov")) is not None
                     and word.code is not None):
                 diagnostics.append(Diagnostic(
@@ -5610,29 +5613,6 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     suggestion="To move them as one, tie each biso to the first "
                                "with Refinement.tie(path, source, offset=path's "
                                "value - source's value)."))
-            magnetic_ph = merged.get(i, (None, None))[0]
-            if magnetic_ph is None:
-                continue
-            nuclear_b, magnetic_b = _stated(ph, "bov"), _stated(magnetic_ph, "bov")
-            if nuclear_b or magnetic_b:
-                differ = nuclear_b != magnetic_b
-                diagnostics.append(Diagnostic(
-                    level="warning", code="FULLPROF_OVERALL_B_NOT_ADDED",
-                    where=where, value=None if differ else nuclear_b,
-                    message=(f"Phase {ph.index} ({ph.name!r}) of {named} states "
-                             f"an overall B, Bov = {nuclear_b:g} Å²"
-                             + (f", and its magnetic phase {magnetic_ph.index} "
-                                f"states {magnetic_b:g} Å². FullProf adds each "
-                                f"to its own phase's atoms, and the built phase "
-                                f"has one B per atom" if differ else
-                                ". FullProf adds it to every atom")
-                             + ". It was not added here: this reader has not "
-                               "settled how Bov joins a phase read with "
-                               "moments, so each biso is the file's Biso alone."),
-                    suggestion=("No one B per atom gives both. Refine each biso "
-                                if differ else
-                                "Add Bov to each biso, or refine them, ")
-                    + "before comparing B, a scale or a moment with the file's."))
         for path, ph, check in unequal_occupancy:
             built_atoms = phases[int(path.rpartition(".")[2])].atoms
             stated = ", ".join(
