@@ -27,6 +27,7 @@ from __future__ import annotations
 import math
 import numbers
 from collections.abc import Iterable
+from fnmatch import fnmatchcase
 from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -648,7 +649,9 @@ class PlanSpec(Base):
         matched by equality, ``closing_window_tol`` too: a preset stores
         ``"auto"`` there, which the fit's table completes when it runs (#1854),
         so a recorded run, which carries the number the closing stage ran at,
-        is a plan of its own.
+        is a plan of its own.  A ``None`` there still matches a preset with no
+        stage for a magnetic width: ``"auto"`` settles to ``None`` for it in
+        every fit, so the two are one plan, and 1.14.0 stored every preset so.
 
         ``mode`` and ``geometry`` are the project's: a name stored through
         ``resolve_plan`` under a declared geometry carries that geometry's
@@ -666,7 +669,7 @@ class PlanSpec(Base):
                 # a stored bare expansion (made before the name swapped) must
                 # not wear it: a fresh pick of the name would run something else
                 continue
-            if PlanSpec.from_plan(build()) == self:
+            if self._runs_as(PlanSpec.from_plan(build())):
                 return name
         if geometry is None:
             return None
@@ -675,6 +678,17 @@ class PlanSpec(Base):
                 plan = resolve_plan(name, mode or "rietveld", geometry)
             except ValueError:
                 continue
-            if PlanSpec.from_plan(plan) == self:
+            if self._runs_as(PlanSpec.from_plan(plan)):
                 return name
         return None
+
+    def _runs_as(self, preset: PlanSpec) -> bool:
+        """Equal, or equal once ``preset``'s ``"auto"`` closing window is the
+        ``None`` it settles to in every fit."""
+        if self.closing_window_tol is None and preset.closing_window_tol == "auto":
+            freed = [f"phases.0.{name}" for name in MAGNETIC_WIDTH_NAMES
+                     for stage in preset.stages for glob in stage.turn_on
+                     if fnmatchcase(f"phases.0.{name}", glob)]
+            if default_closing_window_tol(freed) is None:
+                preset = preset.model_copy(update={"closing_window_tol": None})
+        return preset == self

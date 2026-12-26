@@ -28,9 +28,9 @@ from typing import IO, Any
 import numpy as np
 
 from .._writer import ProjectInUseError, project_root_of
-from ..schemas.common import STORED_DOCUMENT, complaint
+from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, complaint
 from ..schemas.history import HistoryRecord
-from ..schemas.migrate import counts_atoms, migrate_document_text
+from ..schemas.migrate import counts_atoms, migrate_document_text, newer_writer
 
 try:  # pragma: no cover - platform dependent
     # by name: JupyterLite's Pyodide kernel puts an empty `fcntl` module in
@@ -267,7 +267,9 @@ def read_numbered_records(path: str | Path, *, end: LogEnd | None = None,
             record = HistoryRecord.model_validate_json(line, context=STORED_DOCUMENT)
         except ValueError as exc:
             raise ValueError(
-                f"{path}:{lineno}: malformed history record: {complaint(exc)}") from exc
+                f"{path}:{lineno}: malformed history record: {complaint(exc)}"
+                + newer_writer(data.decode("utf-8", "replace"), "schema_version",
+                               SCHEMA_VERSION)) from exc
         yield lineno, record
 
 

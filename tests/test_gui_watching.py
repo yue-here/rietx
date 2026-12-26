@@ -703,7 +703,7 @@ def test_the_command_line(tmp_path, root, capsys, monkeypatch):
     assert server.main(["--watch", "--scratch", str(root)]) == 2
     assert "--scratch" in capsys.readouterr().out
     served = []
-    monkeypatch.setattr(server._Server, "serve_forever", lambda self: served.append(self))
+    monkeypatch.setattr(server.LocalServer, "serve_forever", lambda self: served.append(self))
     before = _bytes(root)
     assert server.main(["--watch", str(root), "--no-open", "--port", "0",
                         "--machine", "--state-dir", str(tmp_path / "state")]) == 0

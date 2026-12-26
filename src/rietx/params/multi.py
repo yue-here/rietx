@@ -890,6 +890,10 @@ class MultiParameterTable:
         #: what each glob target expanded to, in declaration order (WP-1965);
         #: empty when no target is a glob
         self.glob_expansions: list[GlobExpansion] = []
+        # before a glob is expanded: a place matches nothing, and the message
+        # there could not give the path to write
+        _atom_paths.refuse_numbered([e.target for e in declared if e.target is not None],
+                                    starts[0].phases)
         if any(is_glob(e.target) for e in declared):
             # the names as given are checked before the expansion renames them
             _refuse_clashing_declarations(declared, len(instruments), coordinates)

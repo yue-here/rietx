@@ -323,3 +323,21 @@ def test_two_labels_apart_by_case_alone_are_two_atoms():
              or (isinstance(node, ast.ImportFrom) and node.module == "fnmatch"
                  and any(a.name != "fnmatchcase" for a in node.names))]
     assert folds == [], "use fnmatch.fnmatchcase"
+
+
+@pytest.mark.parametrize(("rest", "equation"), [
+    ("biso", {"basis": "polynomial", "terms": [[], ["T"]]}),
+    ("b*", {"basis": "polynomial", "terms": [[], ["T"]]}),
+    ("biso", {"basis": "expression", "expression": "slope * T"})])
+def test_an_equation_targeting_an_atom_by_its_place_is_given_its_label(rest, equation):
+    """A 1.14.0 script wrote ``target="phases.0.atoms.0.biso"``, as the TOPAS page showed."""
+    phase = to_structure(read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")).phases[0]
+    instruments = [rx.Instrument.constant_wavelength_neutron(1.5) for _ in range(3)]
+    with pytest.raises(ValueError, match=rf"phases\.0\.atoms\.0\.{re.escape(rest)}' is now "
+                                         rf"'phases\.0\.atoms\.Pb1\.{re.escape(rest)}'"):
+        rx.JointRefinement(
+            rx.Structure(phases=[phase]), instruments,
+            coordinates=rx.CoordinateTable(columns={"T": [100.0, 200.0, 300.0]}),
+            variables={"slope": rx.Parameter(value=0.01)} if "expression" in equation else {},
+            declare=rx.Declaration(parametric=[rx.ParametricEquation(
+                name="b", target=f"phases.0.atoms.0.{rest}", **equation)]))

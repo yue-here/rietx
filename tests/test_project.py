@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -209,6 +210,33 @@ def test_a_user_tie_survives_the_round_trip_without_a_save(tmp_path, pattern_fil
     assert rows[bisos[0]].vary and not rows[bisos[1]].vary
     # and it is still the user's to release after the round trip
     assert reopened.refinement.untie(bisos[1]) == [bisos[1]]
+
+
+def test_a_file_a_newer_rietx_wrote_says_to_upgrade(tmp_path, pattern_file):
+    """The refusal named a field nobody typed, or a malformed record.  A file at
+    this build's own version keeps the plain refusal."""
+    root = _create(tmp_path / "s.rex", pattern_file).path
+
+    def refusal(name: str, field: str, newer: bool) -> str:
+        path = root / name
+        kept = path.read_text(encoding="utf-8")
+        *lines, last = kept.splitlines() if name.endswith("jsonl") else [kept]
+        doc = json.loads(last)
+        doc["a_later_field"] = 1
+        text = json.dumps(doc)
+        if newer:
+            text = re.sub(rf'("{field}": ")[^"]+', r"\g<1>1.999", text)
+        path.write_text("\n".join([*lines, text]) + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="a_later_field") as caught:
+            rx.Project.open(root)
+        path.write_text(kept, encoding="utf-8")
+        return str(caught.value)
+
+    for name, field in ((PROJECT_JSON, "format_version"), ("history.jsonl", "schema_version")):
+        assert "format 1.999" in (said := refusal(name, field, newer=True)), said
+        assert said.endswith("upgrade rietx to open it")
+        assert "newer rietx" not in refusal(name, field, newer=False)
+    rx.Project.open(root)
 
 
 def test_open_accepts_the_document_path(tmp_path, pattern_file):
@@ -1132,6 +1160,32 @@ def test_a_project_one_1_13_wrote_keeps_the_null_it_stored(tmp_path, pattern_fil
     doc["plan"]["closing_window_tol"] = "auto"
     doc_path.write_text(json.dumps(doc), encoding="utf-8")
     assert rx.Project.open(project.path).doc.plan.closing_window_tol == "auto"
+
+
+@pytest.mark.parametrize("name", ["mccusker_default", "mccusker_structural", "sample_refine",
+                                  "magnetic_width"])
+def test_a_preset_1_14_0_stored_keeps_its_name(tmp_path, pattern_file, name):
+    """1.14.0 stored ``null`` where a preset now stores ``"auto"``.  The two run
+    alike under every preset with no stage for a magnetic width, so the project
+    is still shown under the preset's name, and its plan still follows a change
+    of fit mode.  Under ``magnetic_width`` they differ, so there it is a plan of
+    its own."""
+    from rietx.gui.method import follow_plan
+    from rietx.schemas.plan import PlanSpec
+    from rietx.strategy.staged import resolve_plan
+
+    project = _create(tmp_path / "p.rex", pattern_file, plan=name)
+    kind = project.refinement.instrument.geometry.kind
+    spec = project.doc.plan.model_copy(update={"closing_window_tol": None})
+    if name == "magnetic_width":
+        assert spec.preset_name("rietveld", kind) is None
+        return
+    assert spec.preset_name("rietveld", kind) == name
+    edited = spec.model_copy(update={"correlation_guard": 0.5})
+    assert edited.preset_name("rietveld", kind) is None
+    project.doc.plan = spec
+    assert follow_plan(project.doc, "rietveld", "pawley", geometry_was=kind, geometry=kind)
+    assert project.doc.plan == PlanSpec.from_plan(resolve_plan("mccusker_default", "pawley", kind))
 
 
 def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):

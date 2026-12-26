@@ -6861,7 +6861,10 @@ def _plan_as_python(plan: PlanSpec | None, method: tuple) -> str:
     """An expression that gives ``plan``: a preset by its name, any other whole."""
     if plan is None:
         return "None"
-    if name := plan.preset_name(*method):
+    name = plan.preset_name(*method)
+    # a name also covers a preset stored with no closing stage, which the
+    # preset's own expansion does not say
+    if name and PlanSpec.from_plan(resolve_plan(name, *method)) == plan:
         return ("rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan("
                 f"{name!r}, {method[0]!r}, {method[1]!r}))")
     return ("rx.PlanSpec.model_validate_json("

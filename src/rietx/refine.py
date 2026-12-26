@@ -108,7 +108,6 @@ from .model.forward import (
     Mode,
     apertures_to_lift,
     axial_lift_start,
-    axial_partner,
     axial_tie_fits,
     compile_model,
     no_held_row,
@@ -7473,8 +7472,7 @@ class Refinement:
         # (WP-1955): S/L first, so H/L reads its partner's lifted value and
         # the pair never sits on the S/L = H/L line
         for p in apertures_to_lift(cand_paths):
-            start = axial_lift_start(
-                p, table.decode(table.x0())[axial_partner(p)])
+            start = axial_lift_start(p, table)
             seeded.update(dict.fromkeys(table.seed_floored([p], start), start))
         if seeded:
             jac2, _ = probe()
@@ -8445,8 +8443,7 @@ class Refinement:
         seeded: dict[str, float] = {}
         for path in lift:
             # the partner's live value, so S/L's lift is already in it
-            start = axial_lift_start(
-                path, table.decode(table.x0())[axial_partner(path)])
+            start = axial_lift_start(path, table)
             seeded.update(dict.fromkeys(table.seed_floored([path], start), start))
         if stage.seed:
             # start a freed row sitting on its floor where the plan says:

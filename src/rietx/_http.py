@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import http.server
 import socket
+import sys
 import time
 
 #: Seconds without a byte before the wait ends, and seconds the wait may last
@@ -61,6 +62,15 @@ class LocalServer(http.server.ThreadingHTTPServer):
     """
 
     request_queue_size = 128
+    # http.server sets allow_reuse_address (SO_REUSEADDR), which on POSIX
+    # means "rebind a TIME_WAIT port" — but on Windows it means "bind over a
+    # port another process is actively LISTENING on".  With it set there, a
+    # busy port binds without an OSError, so no caller is told,
+    # and two servers silently share one port (found by the busy-port test on
+    # the first Windows CI run, WP-1003; ``watch`` and
+    # ``compare`` still did it on 1.14.0).  Windows has no TIME_WAIT rebind
+    # problem here, so the flag buys nothing there either.
+    allow_reuse_address = sys.platform != "win32"
 
     def server_bind(self) -> None:
         asked, refused = self.server_address, []

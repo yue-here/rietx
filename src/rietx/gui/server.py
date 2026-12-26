@@ -30,7 +30,6 @@ import math
 import select
 import shutil
 import socket
-import sys
 import tempfile
 import threading
 import time
@@ -846,17 +845,6 @@ def _handler(session: GuiSession, holder: dict):
 # ----------------------------------------------------------------------
 # serving
 # ----------------------------------------------------------------------
-class _Server(LocalServer):
-    # http.server sets allow_reuse_address (SO_REUSEADDR), which on POSIX
-    # means "rebind a TIME_WAIT port" — but on Windows it means "bind over a
-    # port another process is actively LISTENING on".  With it set there, a
-    # busy port binds without an OSError, the fallback below never engages,
-    # and two servers silently share :8731 (found by the busy-port test on
-    # the first Windows CI run, WP-1003).  Windows has no TIME_WAIT rebind
-    # problem for this server, so the flag buys nothing there either.
-    allow_reuse_address = sys.platform != "win32"
-
-
 def build_server(session: GuiSession, *, port: int = DEFAULT_PORT):
     """A bound ``ThreadingHTTPServer``, falling back to an ephemeral port.
 
@@ -871,9 +859,9 @@ def build_server(session: GuiSession, *, port: int = DEFAULT_PORT):
     holder: dict = {}
     handler = _handler(session, holder)
     try:
-        httpd = _Server(("127.0.0.1", port), handler)
+        httpd = LocalServer(("127.0.0.1", port), handler)
     except OSError:
-        httpd = _Server(("127.0.0.1", 0), handler)
+        httpd = LocalServer(("127.0.0.1", 0), handler)
     httpd.daemon_threads = True
     port = httpd.server_address[1]
     httpd.url = f"http://127.0.0.1:{port}/"
