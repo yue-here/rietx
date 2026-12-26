@@ -18,7 +18,7 @@ const patchProject = vi.fn(async (patch: any) => ({
 const cancel = vi.fn(async () => ({ state: "cancelling", run: {} }));
 const report = vi.fn(async (): Promise<any> => ({ report: {
   summary: "One region holds most of the misfit.", rwp: 0.1, gof: 1.5, attribution: [],
-  suggested_actions: [], regions: [], unmatched: [] }, apply: [] }));
+  suggested_actions: [], regions: [], residual_peaks: [] }, apply: [] }));
 const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
   applied: { kind, expected_delta_chi2: 16.19, stage: { name: "zero" } },
   api_call: 'ref.run_stage(Stage("zero"))', undo: "n0001", chi2_before: 90,
@@ -393,7 +393,7 @@ describe("the Report tab (WP-2247)", () => {
   it("keeps the applied toast and its Undo when the panel closes and opens again", async () => {
     fit = FIT;
     report.mockImplementationOnce(async () => ({ report: {
-      summary: "The peaks lean one way.", rwp: 0.1, gof: 1.5, attribution: [], regions: [], unmatched: [],
+      summary: "The peaks lean one way.", rwp: 0.1, gof: 1.5, attribution: [], regions: [], residual_peaks: [],
       suggested_actions: [{ kind: "refine_zero_shift", confidence: 0.8, rationale: "lean",
         parameter_paths: ["instrument.zero"], alternatives: [], expected_delta_chi2: 16.19,
         two_theta_range: null }] },

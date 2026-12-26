@@ -187,8 +187,8 @@ set it (weight $\lambda_g$ = {{ PAWLEY_OVERLAP_LAMBDA }}, WP-2062). Any
 restraint toward equal $F^2$ pulls the cell toward the equal split. On a
 pseudo-symmetric cell it also reports a monoclinic $\beta$ the data cannot
 determine as determined. Where the data cannot split a group, the covariance
-discards that direction, the members' esds are absent, and the group comes
-back flagged `PAWLEY_OVERLAP_UNRESOLVED`. A weight $\lambda_g > 0$, passed to
+discards that direction and the members' esds are absent. The sum's esd is on
+the result, in `RefinementResult.overlap_groups`. A weight $\lambda_g > 0$, passed to
 the builder below, adds one soft row per member $k$ of a group $g$,
 
 ```{math}

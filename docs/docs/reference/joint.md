@@ -81,7 +81,8 @@ Every stage leaves out what a single Pawley fit leaves out: each atom parameter,
 The test reads what each column moves in every pattern, so a coefficient that drives only `biso` is left out too.
 `JointRefinement.parameters()` marks those rows `mode_fixed` after a Pawley fit, or when called with `mode="pawley"`.
 The intensities count as free parameters in each pattern's statistics and in the pooled ones.
-`PAWLEY_OVERLAP_UNRESOLVED` and `PAWLEY_OFF_DATA_RIDGED` go on the pattern they are about, in its `PatternResult.diagnostics`.
+`PAWLEY_OFF_DATA_RIDGED` goes on the pattern it is about, in its `PatternResult.diagnostics`.
+Each pattern's overlapping reflections are its own too, in `PatternResult.overlap_groups`.
 A Pawley result keeps the last stage's compile, as a single Pawley fit does.
 
 Each pattern's intensities are its own columns of the solve, so a large Pawley library takes the blocked layout ([Large libraries](parametric.md#large-libraries)).
@@ -380,7 +381,9 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.absorption` | its own absorption record, `None` where the pattern declares no correction or is a time-of-flight bank |
 | `PatternResult.air_scatter_chi2_share` | its own χ² share of an undeclared air-scatter term ([Undeclared air-scatter term](pattern-diagnostics.md#undeclared-air-scatter-term)) |
 | `PatternResult.roughness_intensity_decrease` | the largest fraction of intensity its surface roughness removes at a reflection |
+| `PatternResult.hump_width_ratios` | each of its declared humps' width in its own instrument's peak widths ([Hump widths](instrument.md#hump-widths)) |
 | `PatternResult.low_angle_residual` | its own residual below the first reflection ([Residual below the first reflection](pattern-diagnostics.md#residual-below-the-first-reflection)) |
+| `PatternResult.overlap_groups` | in a Pawley fit, its own overlapping reflections ([Overlapping reflections of a Pawley fit](derived.md#overlapping-reflections-of-a-pawley-fit)) |
 | `PatternResult.restraints` | its copy of the structure against every soft restraint ([Soft restraints](#soft-restraints)) |
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |
@@ -532,8 +535,7 @@ The separability caveat beside the size is each report's own, from that pattern'
 
 A joint result's curves come from a compile at its answer, as a single fit's do.
 The last stage solved on windows sized at the values it started from.
-If it broadened the peaks, their tails stop at those windows, and a report read off that compile counts the cut as unmatched peaks.
-On that size pair with the closing stage switched off, that compile gives 38 and 28 unmatched peaks, and the compile at the answer gives none.
+If it broadened the peaks, their tails stop at those windows, and a report read off that compile lists the cut as residual peaks.
 The last stage's `StageResult.rwp` keeps the pooled figure of its own compile, and its `stage_end` event keeps each pattern's.
 
 ## Precision of a joint fit

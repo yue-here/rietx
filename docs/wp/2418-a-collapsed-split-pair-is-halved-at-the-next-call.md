@@ -1,9 +1,9 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a call after a fit now keeps the fit's settings, site counts and free directions; one leave-one-out fault is open, and recording the count on the history node waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-25 — a call after a fit, a replay and a return in the history keep the fit's settings, site counts and free directions, and a joint fit's leave-one-out shifts are right; a rigid body's start in `JointRefinement.refit` on a fresh object is open
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-24 — what is left is `replay`, a checkout and a series' next pattern on the few fits where a split pair collapses, and `SITE_MULTIPLICITY_KEPT` reports it
+Priority: P3 2026-12-24 — what is left needs a split pair that collapses with one of its coordinates held by name, and a series' next pattern still counts such a pair afresh
 
 ## Goal
 
@@ -24,6 +24,14 @@ second `run_stage`, the next pattern of a series, `replay`, `predict()` on a new
 the end of every call. The split-site test reads the fit's own split
 (`orbit_split_of(refinement._model)`), so it is not affected.
 
+### Inherited
+
+- **2026-12-24, from WP-1990: `replay` and a return keep the split with no stored field.** They read it from the step
+  the fit started from (`refine._fitted_sites`), so the last task below needs no format change. The calls after a
+  return read the same counts (`Refinement._settle_split`).
+- **2026-12-24, from WP-1990: `fit` can raise after it has converged.** An atom with `vary=True` coordinates that lands
+  on a fully fixed position is refused by the closing table build. Not fixed.
+
 ## Non-goals
 
 - The split within one call (WP-2052) and the split-site test (WP-2053).
@@ -38,13 +46,16 @@ the end of every call. The split-site test reads the fit's own split
       On the toy's mirror `dof.1` changes from y to z, and `_record_free_paths` writes the fit's old
       names after `_write_back` has carried them. So the next stage frees a z the caller had held.
       Older than the 2026-12-24 work, and it needs a DOF freed by name, not by `dof.*`.
-- [ ] A joint fit's leave-one-out refits (`JointRefinement._leave_one_out`, opt-in) start from the
+- [x] A joint fit's leave-one-out refits (`JointRefinement._leave_one_out`, opt-in) start from the
       answer, where a coordinate's step is zero again, and the shift is read against the fit's
       whole step. A coordinate three patterns agree on reads 26 to 28 joint esds. The same call
       passes the fit's DOF names to refits that number a collapsed site afresh. Read an anchored
       row's shift from zero, and its name through `numbering_moves`.
-- [ ] Yue's: record it on the history node, so that `replay` keeps it. This is a stored-format
-      change.
+- [x] Record it on the history node, so that `replay` keeps it. Not needed: WP-1990 reads it from
+      the earlier steps, and a checkout now brings it back for the calls after it.
+- [ ] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
+      torsion angles it was built with, and not from the result's: those rows read 0 after every
+      commit, and the result carries no orientation. Found by reading on 2026-12-24, not measured.
 
 ## Acceptance
 
@@ -55,6 +66,120 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+- **2026-12-25, the merge of #2640 and #2642 with WP-1990's history work** (PR #2626, ghostshift runner). No clash of
+  behaviour was found. #2640 puts a scale the fit did not refine on its phase's row. A step drawn again puts the same
+  scales there as its fit, on eleven cases: a scale held, set not to vary, left out of the plan, tied, on a bound, or
+  driven by a variable. The joint shifts of #2642 read tables that this branch builds as `main` does.
+  - Gates, Windows, Python 3.12, `[dev]`, under load: 193 test files, fast selection: 10681 passed, 30 skipped, 7
+    xfailed, 2 failed. Both failures are `test_gui_dist.py`: this branch does not carry the rebuilt window. Slow rows:
+    17 passed. The whole suite was not run.
+
+### 2026-12-25 — ghostshift runner, PR #2642.
+
+A joint fit can be repeated without each pattern in turn, to see which pattern pulls the shared
+answer. For an atom's position the reported pull was wrong: three patterns that agreed were each
+reported as pulling a boron atom by some 27 standard deviations. For a rigid body's rotation or
+a torsion the reported pull was always zero, so a pattern that did disagree went unseen. Both now
+equal the difference between the fitted structures. The same zero stood in the comparison of two
+nested fits, where a clearly needed torsion was given no significance, and that is fixed too.
+
+*Done.*
+- `joint._shift_from_answer` reads each kind of row from the joint answer. A site DOF or a body
+  origin's is already the shift, since a refit begins at the answer. A body's turn and a torsion's
+  twist come from the body's record, through the new `ParameterTable.turns_since`. A dihedral and a
+  moment angle are compared modulo a turn. Any other row is a difference, as before.
+- The refits take the free set in the numbering they use (`numbering_moves`). A direction the landed
+  site no longer has is named in the row, with no shift.
+- `compare_freed` and `predict_then_verify` read a freed turn or twist the same way.
+
+*Measured* (Windows, `[dev]`, Python 3.12, simulated patterns, shifts in joint esds).
+- Three patterns of one specimen, B's x started 0.0057 off:
+
+  | left out | before | after |
+  |---|---|---|
+  | 0 | +27.1 | under 0.18 |
+  | 1 | +27.8 | +0.78 |
+  | 2 | +26.1 | −0.91 |
+
+- Two patterns whose models differ, against a plain fit of the kept pattern from the first start,
+  compared by coordinate, orientation and angle:
+
+  | row | before | after | independent fit |
+  |---|---|---|---|
+  | B's x | +19, +14 | +2.7, −2.6 | +2.66, −2.61 |
+  | cell edge | +24.4, −24.5 | +24.4, −24.5 | +24.37, −24.49 |
+  | body origin, x | −103, −143 | +20.0, −20.3 | +20.00, −20.34 |
+  | body turn, 2nd axis | 0, 0 | +15.9, −17.0 | +15.87, −16.96 |
+  | torsion | 0, 0 | +26.9, −27.0 | +26.95, −26.98 |
+
+- An oxygen that lands on a mirror, x and y freed by name: x read −70 with y's old name freeing z.
+  It now reads ±0.5, and z stays put.
+- `compare_freed` on a torsion freed at 27° that landed at 30°: t read 0.0 beside a ΔBIC of +635, and
+  reads 75 now.
+- Final code, before main at 5d53abe52 was merged in: fast suite 24164 passed, 643 skipped, 44
+  expected failures, 11 of them this session's new cases and no new skip. Slow rows of 23 gate files:
+  25 passed. No acceptance value moved. `tests.reader_output`: no change. The new cases cost 11 s of
+  the fast run, and every one fails on main or on the first draft.
+- After the merge: the new file, `test_compare_freed.py` and `test_docs_consistency.py` pass.
+- Vale did not run here (its Microsoft style is not installed). No page it reads changed.
+
+- `/code-review high --fix` found three, all fixed: a refit's constructor merges a site stopped just
+  beside a mirror onto it, so the numbering is now read off the refit's own tables; a linear body's
+  turn included the turn about its own axis, which moves no atom; and a direction coupled with
+  another was called fixed.
+
+*Siblings checked, already right.* A named variable driving a coordinate, or any tie of the caller's:
+`leave_one_out=True` refuses both before any work. A series' `direction="both"`, its steps and its
+discontinuity test skip relative rows and turns and read the coordinates. `compare_rivals` compares
+χ² alone. `compare_freed` already read a coordinate through its x, y, z. A warm refit is judged on
+the fit's statistics. The GUI's disagreement column and run summary skip relative rows.
+
+*Left on purpose.*
+- The GUI's run summary quotes the largest shift, and a Z-matrix dihedral that crosses ±180° would
+  read there as a whole turn. Read, not measured.
+- A refit reads a coordinate's shift at two figures in its message, as before. `value` has it whole.
+- Where the special position couples two directions, such as (x, x, z), the refit frees the pair and
+  the row says no shift is read for either. Their one shift would need an esd for the pair.
+
+*Next.* Yue's decision on the stored field. The `refit(result=)` task needs a place for a body's
+orientation in a result, so it belongs with that decision.
+
+- **2026-12-24, the merge of the free set (#2637) with WP-1990's history work** (PR #2626, ghostshift runner). A step now
+  keeps its free set under the names its own coordinates give. A step drawn again has its fit's rows, and read those
+  names as the fit's. On the split pair with x and y freed by name, or y and z, going back to the step drew other rows
+  than the fit had: z lost its esd, and y was not there.
+  - `_in_fit_numbering` reads the free set and the user ties back into the fit's names before the step is drawn. A
+    direction the mirror fixes is on no stored list. It is found by its esd, which the step keeps under the fit's name.
+  - `ParameterTable.numbered_from` follows `site_positions`, so `profile_interval` follows z after a return as it does
+    after the fit.
+  - A second fault, older than both, in the same function: after a return an interval's refits freed what the fit had
+    held. For an absent phase's scale the upper end read 2.7e-5 for 1.8e-5, and `fit_is_minimum` was false. They now
+    hold it.
+  - `cherry_pick`, the next stage and `evaluate` needed no change on either side of the move.
+  - A step written before #2637 whose fit freed some of a site's coordinates by name still reads one of them wrongly.
+  - Gates, Windows, Python 3.12, `[dev]`, under load: 185 test files, fast selection: 10454 passed, 30 skipped, 7
+    xfailed, 2 failed. Both failures are `test_gui_dist.py`: this branch does not carry the rebuilt window. Slow rows of
+    the history, refit and interval files: 16 passed. The whole suite was not run.
+- **2026-12-24, the merge with WP-1990's history work** (PR #2626, ghostshift runner). Git merged the two in `refine.py`
+  without a conflict, and together they were wrong. A return drew a step at its fit's 12 O per cell, and every call
+  after it counted 10. On the split pair with noise, `evaluate` read Rwp 24.5 % for the step's 3.7 %. The refits of an
+  interval read χ² 1.2e5 for 2918, so it had no end.
+  - `Refinement._settle_split` now gives the calls after a return the counts the step is drawn at. It covers `checkout`,
+    `branch`, `from_node` and a reopened project, whether or not `report()` ran first. The interval equals the one
+    measured before the return.
+  - `_fitted_sites` looked back over stage steps alone. A call keeps the count over a step that only frees, holds or
+    sets a parameter, so `replay` of the next stage would have read 10. It now looks back to the last change of model.
+  - Settled by Claude on Yue's ruling of 2026-12-24, that going back fully restores the previous state: a checkout
+    keeps the count. The entry below dropped it because no step recorded it. An edit still drops it.
+  - A site is counted afresh where earlier steps give several counts and the pattern does not tell which, and where
+    the return merged the atom onto its position.
+  - Excluded regions, 2θ range, window slack and `intermediate_ftol` needed no change: in a project, the interval of a
+    step returned to is the one measured before, to 1e-9.
+  - Gates, Windows, Python 3.12, `[dev]`, under load: the history, refit, interval, series, joint, project, GUI server,
+    manual, skill and tree-wide files, fast selection: 8150 passed, 15 skipped, 6 xfailed, 1 failed. The failure, a
+    timing case of `test_gui_agent_modes.py`, passes with its file run alone (28 passed). Slow rows of eight history,
+    interval and series files: 12 passed. The whole suite was not run.
 
 ### 2026-12-24 (2nd session) — ghostshift runner, PR #2637.
 
@@ -217,13 +342,13 @@ is gone.
   - `report/body_misfit.py` compares two refits only with each other. Indexing, extinction and the
     workflow runs have protocols of their own.
   - A series' next pattern, `replay`, a checkout and the CIF writer still count a collapsed site
-    afresh, which is the last task. A joint fit decides its split at each call, and its message says
+    afresh, which is the last task. (*Since the merge above, `replay` and a checkout do not.*) A joint fit decides its split at each call, and its message says
     so. A fit with a Pawley phase beside Rietveld ones keeps the count and reports no finding, since
     its closing compile is skipped.
   - A joint fit does not read `Stage.window_slack_deg` and does not say so. No refusal was added.
 
   *Next.* The free-set task, which needs the slow suite since every fit records that set. Then Yue
-  decides the last task, a stored field on the history node.
+  decides the last task, a stored field on the history node. (*No longer needed, see above.*)
 - **2026-12-23** — Filed when WP-2053 closed (PR #2558, ghostshift runner). No open WP owns the
   split between calls: a search of the open files for `SITE_MULTIPLICITY_KEPT` and the orbit split
   found only WP-2053, whose own question is answered. Nothing was built or re-measured.

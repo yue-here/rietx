@@ -33,7 +33,7 @@ print(f"air-scatter term {choice.air_scatter}: gain "
       f"{choice.air_scatter_gain:.3g}, trigger {choice.air_scatter_trigger:g}")
 # guide: background end
 
-assert d.signal_cutoffs == [] and d.dead_channels == [] and d.contamination == []
+assert d.dead_channels == [] and d.contamination == []
 assert d.contamination_searches == ["kbeta", "tungsten_la"]  # checked, and clean
 assert d.coverage_plateau is None  # FAP.XRA carries no esd column
 assert round(d.steps_per_fwhm, 2) == 4.65 and d.n_peaks_measured == 76

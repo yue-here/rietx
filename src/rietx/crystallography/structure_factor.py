@@ -228,9 +228,10 @@ def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = Fals
     """
     later = ("count. A later fit, a replay and a written CIF use the fresh count."
              if joint else
-             "count, and so do later calls on this Refinement until an edit, a "
-             "checkout or a change to the site's coordinates or occupancy. A new "
-             "Refinement, a replay and a written CIF use the fresh count.")
+             "count, and so do later calls on this Refinement until an edit or a "
+             "change to the site's coordinates or occupancy. A return to this "
+             "step in the history and a replay of it use it too. A new "
+             "Refinement and a written CIF use the fresh count.")
     out: list[Diagnostic] = []
     for i, (phase, ops) in enumerate(zip(structure.phases, split, strict=True)):
         fresh = phase_orbit_split(phase)

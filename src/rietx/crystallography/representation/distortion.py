@@ -1901,6 +1901,15 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     ``_reference``), as are atoms that do not pair one to one
     (``CHILD_ATOMS_UNPAIRED``) and a paired field the child's own modes do not
     reach (``CHILD_FIELD_UNREACHED``).
+
+    Parameters
+    ----------
+    candidate
+        A :func:`~rietx.crystallography.magnetic.isotropy.distortion_candidates`
+        entry, read in place of ``child`` and ``transform``. Its child, its
+        (P, p) and its mode basis are used as they come, and the seed lies in
+        the driving irrep alone. A candidate the probe refused, or whose
+        isotropy group failed verification, is refused with its reason.
     """
     from ...schemas.common import Parameter
     from ...schemas.structure import DistortionMode, DistortionModes

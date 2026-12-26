@@ -17,26 +17,18 @@ detectors reach the ends of the range — and the σ column is the only place th
 shows.  It is the one thing in this module that a Poisson fallback σ cannot
 answer at all, so it returns nothing rather than a number.
 
-One measure is about the **range** rather than about the pattern on it, and it
-is read before all the others: :func:`signal_cutoffs`, which finds leading or
-trailing stretches where the instrument stopped seeing the sample.  Everything
-else here is computed over the whole range it is handed, so a dead end corrupts
-those answers — measured, and the numbers are in that function's docstring.  It
-reads the **intensities**, and it is not :func:`counting_coverage` under another
-name: measured on the pattern quoted there, σ²/y holds constant straight
-through the collapse, so σ is honest and those channels are not thinly covered,
-they are empty.  What σ adds is that same level re-expressed as a precision, and
-:class:`SignalCutoff` carries it as a derived number rather than as a second
-observation.
+Everything is computed over the whole range it is handed, so a dead end of the
+scan moves the answers.  No measure here looks for one: a refiner plots the
+pattern, chooses the range from the plot, and asks again on that range.
 """
 
 from __future__ import annotations
 
 import warnings
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import numpy as np
-from pydantic import Field
+from pydantic import Field, model_validator
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
@@ -300,77 +292,6 @@ COVERAGE_SMOOTH_DEG = 1.0
 #: the one past the step — is identical at 1.3, 1.5 and 1.75.
 COVERAGE_INFLATION_THRESHOLD = 1.5
 
-#: How far below the interior level a run must sit to be a *collapse* rather
-#: than a falling background (:func:`signal_cutoffs`).  Swept 0.15 to 0.40 on
-#: the three private constant-wavelength neutron PSD scans quoted there,
-#: watching the reported boundary: the **trailing** cliff barely moves (a
-#: fraction of a degree over a 2.7× change in the constant) because it is
-#: steep, while the **leading** boundary is flat over 0.20-0.30 and then breaks
-#: outward by degrees at 0.35 and 0.40, because the leading end is a graded
-#: climb that has reached only about a third of the interior level a few
-#: degrees in, so a threshold much above 0.30 swallows the climb itself and
-#: the walk-back starts from inside live data.  0.25 sits in the middle of the
-#: flat stretch, with margin to the break above and to the 0.15 that puts the
-#: run's inner edge below the low-angle halo bump.  It is also what keeps the
-#: sample-free scan of the set silent at the low end (it fires there at 0.30
-#: and above), which is the one file in the set with no low-angle answer to
-#: get right.
-CUTOFF_FRACTION = 0.25
-
-#: The fraction of the local plateau at which the collapse is declared to have
-#: *begun*, which is the 2θ actually reported.  The floor is not the boundary a
-#: fit range wants: on the private scans the trailing level is still near the
-#: interior level a few tenths of a degree before the cliff, a quarter of it
-#: a degree later and a few per cent from about two degrees on, so reporting
-#: where it reaches the floor would hand back some two degrees of unfittable
-#: transition inside the range.  Swept 0.80 to 0.99 on the two sample scans,
-#: it is the gentlest of these constants and the only monotone one: each
-#: boundary moves steadily, by tenths of a degree across the sweep, with no
-#: break anywhere.  At 0.90 the leading boundary falls within half a degree of
-#: the window the data owner's own TOPAS refinements declare.  The trailing
-#: boundary falls a little further out.  A caller who wants the boundary
-#: further out or further in should pass ``onset_fraction`` rather than
-#: expect a different default to be more correct.
-CUTOFF_ONSET_FRACTION = 0.90
-
-#: Shortest collapse, in ° 2θ, that is reported at all.  Twice
-#: :data:`CUTOFF_SMOOTH_DEG` and for that reason: a run the smoothing cannot
-#: resolve is not evidence, so the shortest reportable feature follows the
-#: window it was measured through rather than being a second tunable of its
-#: own.  A shorter run at an edge is a dip or a gap in the first channels, not
-#: an instrument that stopped.
-CUTOFF_MIN_DEG = 1.0
-
-#: Rolling-median width, in ° 2θ, that turns the intensities into a *level*.
-#: It is there to stop one spike or one dropped channel opening or closing a
-#: run, not to remove peaks — the plateau window below is what averages over
-#: those.  Measured at 0.3, 0.5, 1.0 and 2.0° on the three private scans: 0.3
-#: and 0.5 give identical boundaries at both edges, and 1.0-2.0 move the
-#: trailing one by a single channel, so 0.5 is a floor rather than a tuning.
-CUTOFF_SMOOTH_DEG = 0.5
-
-#: Width, in ° 2θ, of the window just inside a collapse whose median level is
-#: the "local plateau" the onset is measured against.  It has to clear the
-#: cliff without being taken over by one strong peak, and both failures were
-#: measured on the private scans: at 0.5° the window sits *inside* the
-#: collapse, the plateau reads well under half of interior and the reported
-#: trailing boundary lands half-way down the cliff; at 3° it reaches back over
-#: a peak above the interior level, reads more than 1, and walks out into live
-#: data.  Between 1 and 3° the answer moves under 1° for a 3× change, and every
-#: one of those lies between the last full-level channel and the floor — the
-#: data owner's own TOPAS ``finish_X`` sits just inside all three, so the
-#: decision this supports is insensitive even where the number is not.
-CUTOFF_PLATEAU_DEG = 2.0
-
-#: The central fraction of the range whose median level is "the interior".  It
-#: must exclude both dead ends, and 0.70 clears them with ≈2× margin on the
-#: files measured (each dead end is under a tenth of the channels).  A
-#: pattern whose dead ends exceed 15 % of the channels drags the
-#: interior median down towards them, the threshold with it, and the measure
-#: under-reports — silence rather than a false claim, which is the direction to
-#: fail in.
-CUTOFF_INTERIOR_FRACTION = 0.70
-
 #: How far below the local background level a channel must sit to be a
 #: candidate for *dead* rather than quiet (:func:`dead_channels`).  A detector
 #: cell that is not seeing anything reads a Poisson sample of nothing — single
@@ -422,6 +343,16 @@ AIR_GAIN_CHEBYSHEV_TERMS = 4
 #: what stops a dropout from dragging down the level that is meant to expose
 #: it: at 0.1° steps that is 10 channels inside a 30-channel median.
 DEAD_LEVEL_WINDOW_DEG = ENVELOPE_WINDOW_DEG
+
+#: The longest run, in ° 2θ, :func:`dead_channels` reports.  The level a run is
+#: judged against is a median over :data:`DEAD_LEVEL_WINDOW_DEG`, and a run near
+#: half that window becomes the level.  Runs planted in the bundled patterns are
+#: found whole up to 0.9°.  At 1.2° this limit alone declines them, and from
+#: 1.6° no limit finds one whole and most are reported in pieces (WP-2004).
+#:
+#: The name is from the range measure that shared the number until WP-2004.
+#: ``DEAD_RUN_MAX_DEG`` is the name it takes once its audit row is approved.
+CUTOFF_MIN_DEG = 1.0
 
 #: How many times :func:`dead_channels` re-derives which channels to withhold
 #: from its level estimate before taking the mask as settled.  Each pass walks
@@ -514,59 +445,6 @@ class GhostControl(Base):
         return self.observed >= floor and self.p_value <= alpha
 
 
-class SignalCutoff(Base):
-    """An end of the pattern where the instrument stopped seeing the sample.
-
-    Not a verdict and not applied anywhere: :func:`signal_cutoffs` reports, and
-    the caller decides what the fit range is.  The five numbers are five
-    separate questions a caller has to answer before it can decide.
-
-    ``edge`` is which end, and it is not cosmetic — the two ends fail for
-    different reasons and carry different arguments (both measured, in
-    :func:`signal_cutoffs`).  A ``"high"`` cutoff is the detector's active area
-    running out: there is no diffraction information past it at all.  A
-    ``"low"`` one is a beamstop or its halo, where there *is* structure — a
-    direct-beam shoulder, a shadowed floor, a broad bump at an angle no lattice
-    plane could put one — and it is structure that does not belong to the
-    specimen.
-
-    ``two_theta`` is the boundary, and it is the **onset** of the collapse
-    rather than where the level reaches its floor, because the onset is what a
-    fit range should stop at.  It is a channel that is still at level, so a
-    caller trimming to it keeps it: ``n_channels`` is exactly what such a trim
-    would drop, which is why the count is reported rather than the region's own
-    width — the channels a trim drops are the fact, and a width in degrees is
-    not.
-
-    ``floor_fraction`` is how dead: the region's median level over the interior
-    level.  A **median**, so it summarises rather than resolves, and the two
-    ends of the same file are different shapes underneath the same kind of
-    number (a few per cent trailing, a genuine floor; several times that
-    leading, an average over a shadowed floor below it and a halo bump above
-    it).  It is also the number that separates "there is nothing here" from
-    "there is less here", which is a judgement this function declines to make
-    for the caller.
-
-    ``relative_error_ratio`` is the implied precision penalty — the region's
-    median σ/y over the interior's — and it is **derived, not a second
-    observation**.  Where σ²/y is constant, as it is on every pattern measured
-    here, σ/y = √(σ²/y) / √y, so the ratio is 1/√``floor_fraction`` and nothing
-    more: measured on the private scan, the derived ratio and the directly
-    measured one agree to within a few per cent at both edges.  It is carried
-    because it is the language the person who took the data uses ("the data
-    quality steps below the cutoff") and because saying so once here is what
-    stops a third measure of the same fact being added later.  ``None`` when σ
-    was not measured: under the Poisson fallback the ratio is *identically*
-    1/√``floor_fraction``, so reporting it would be reporting the fallback.
-    """
-
-    edge: str                       # "low" | "high"
-    two_theta: float                # the boundary — the onset of the collapse
-    floor_fraction: float           # the region's median level / the interior level
-    n_channels: int                 # channels outside the boundary
-    relative_error_ratio: float | None = None   # median σ/y there, over interior
-
-
 class DeadChannelRun(Base):
     """A short run of channels the detector was not seeing the sample through.
 
@@ -577,16 +455,13 @@ class DeadChannelRun(Base):
     caller is the interval to exclude, which is why the two 2θ bounds are the
     first two fields.
 
-    It is :class:`SignalCutoff`'s peer and the two do not overlap by
-    construction: a collapse of :data:`CUTOFF_MIN_DEG` or longer is an
-    instrument that stopped and belongs to :func:`signal_cutoffs`, and anything
-    shorter is this — "a dip or a gap in the first channels", which is what
-    that function's own docstring calls the case it declines — **at either
-    end of the range or in the interior** (WP-1415): a short dropout is judged
-    by its weight-ratio signature, not by where it sits, and that signature is
-    what tells it apart from a genuine edge cliff (measured on the public D1B
-    file and a private Mythen operando set, with a wide margin either side of
-    :data:`DEAD_WEIGHT_RATIO_MIN` — see :func:`dead_channels`).
+    A run of :data:`CUTOFF_MIN_DEG` or longer is not reported.  A shorter one
+    is judged **at either end of the range or in the interior** (WP-1415), by
+    its weight-ratio signature and not by where it sits.  That signature is
+    what tells it apart from an end of the scan where the counts fall off
+    (measured on the public D1B file and a private Mythen operando set, with a
+    wide margin either side of :data:`DEAD_WEIGHT_RATIO_MIN` — see
+    :func:`dead_channels`).
 
     ``weight_ratio`` is why a two-channel dropout is worth a diagnostic at all,
     and it is the number to lead with.  Weights are 1/σ², so a channel whose
@@ -658,20 +533,14 @@ class CoverageRegion(Base):
 class PatternDiagnostics(Base):
     """Agent-readable observations about a raw pattern (no model involved).
 
-    **Read ``signal_cutoffs`` first.**  Every other field here is computed over
-    the whole range this object was handed, so where a cutoff exists they are
-    measurements of a range that includes channels the instrument was not
-    seeing the sample through, and they say so.  Measured on the private
-    constant-wavelength neutron PSD scan of :func:`signal_cutoffs` (the full
-    range against the window the data owner's own TOPAS refinements of it
-    declare): the dead tail inflates ``amorphous_hump_score`` nearly twofold,
-    **hides** the low-angle air-scatter rise altogether (``air_scatter_gain``
-    understated by more than an order of magnitude), and moves
-    ``baseline_lambda`` by two decades.  Nothing is re-run on a trimmed range
-    and no field's value depends on the cutoffs — a diagnostic that quietly
-    reported numbers for a range the caller did not ask about would be worse
-    than one that says which range it used.  The ordering is the handling: read
-    the cutoffs, decide the range, ask again if you changed it.
+    **Every field is computed over the whole range this object was handed**, the
+    channels a beamstop shadows or a detector does not reach included.  Measured
+    on a private constant-wavelength neutron PSD scan, the full range against
+    the window its owner refined in TOPAS: the dead tail inflates
+    ``amorphous_hump_score`` nearly twofold, **hides** the low-angle air-scatter
+    rise altogether (``air_scatter_gain`` understated by more than an order of
+    magnitude), and moves ``baseline_lambda`` by two decades.  So plot the
+    pattern, choose the range from the plot, and ask again on that range.
 
     * ``peak_fraction`` — fraction of channels more than 3σ above the
       envelope.  **Read it as the σ-relative statement it is, not as how much
@@ -734,11 +603,7 @@ class PatternDiagnostics(Base):
       correct σ is already the whole handling.  Empty and
       ``coverage_plateau`` set means checked and uniform; empty with
       ``coverage_plateau`` ``None`` means not checkable.
-    * ``signal_cutoffs`` — ends of the range where the instrument stopped
-      seeing the sample (:func:`signal_cutoffs`), each a :class:`SignalCutoff`.
-      Empty means the pattern's own ends are at its own interior level, which
-      is the ordinary case and the one every other field here assumes.
-    * ``dead_channels`` — short interior runs that measure nothing and outvote
+    * ``dead_channels`` — short runs that measure nothing and outvote
       the pattern while doing it (:func:`dead_channels`), each a
       :class:`DeadChannelRun`.  Empty means none was found **or none could
       be**: the test needs a measured σ, so a pattern under the Poisson
@@ -763,8 +628,16 @@ class PatternDiagnostics(Base):
     contamination_searches: list[str] | None = None
     coverage_plateau: float | None = None
     coverage_regions: list[CoverageRegion] = Field(default_factory=list)
-    signal_cutoffs: list[SignalCutoff] = Field(default_factory=list)
     dead_channels: list[DeadChannelRun] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_signal_cutoffs(cls, value: Any) -> Any:
+        """Open a record stored while the ends of the range had a field here
+        (before WP-2004)."""
+        if isinstance(value, dict):
+            value = {k: v for k, v in value.items() if k != "signal_cutoffs"}
+        return value
 
     #: The headings ``print`` shows the fields under, in reading order
     #: (WP-2039, the maintainer's choice of 2026-10-23): what anyone refining
@@ -774,8 +647,7 @@ class PatternDiagnostics(Base):
     #: (``tests/test_display.py``).
     _READING_ORDER: ClassVar[tuple[tuple[str, tuple[str, ...]], ...]] = (
         ("checked on every pattern",
-         ("signal_cutoffs", "steps_per_fwhm", "n_peaks_measured", "contamination",
-          "signal_to_background")),
+         ("steps_per_fwhm", "n_peaks_measured", "contamination", "signal_to_background")),
         ("matters on some instruments",
          ("dead_channels", "coverage_plateau", "coverage_regions", "air_scatter_gain",
           "amorphous_hump_score")),
@@ -1002,187 +874,6 @@ def _finite_median(values: np.ndarray) -> float | None:
     return float(np.median(usable)) if len(usable) else None
 
 
-def signal_cutoffs(
-    two_theta: np.ndarray, y: np.ndarray, sigma: np.ndarray | None = None, *,
-    cutoff_fraction: float = CUTOFF_FRACTION,
-    onset_fraction: float = CUTOFF_ONSET_FRACTION,
-    min_deg: float = CUTOFF_MIN_DEG,
-    smooth_deg: float = CUTOFF_SMOOTH_DEG,
-    plateau_deg: float = CUTOFF_PLATEAU_DEG,
-    interior_fraction: float = CUTOFF_INTERIOR_FRACTION,
-) -> list[SignalCutoff]:
-    """Ends of the range where the pattern's level collapsed and stayed down —
-    channels the instrument was not seeing the sample through.
-
-    Detector active area running out, a beamstop or its halo, sample-environment
-    shielding: whatever the cause, these channels carry no diffraction
-    information and **must be excluded rather than fitted**.  This reports them
-    and applies nothing; the range is the caller's decision.
-
-    **The evidence.**  A private constant-wavelength neutron PSD scan (σ from
-    the file).  The two ends are different shapes, which is why one rule has to
-    describe both:
-
-    * **Trailing — a cliff, then a floor.**  From above the interior level to
-      a few per cent of it within a couple of degrees, then flat at that floor
-      for the remaining several degrees of the range.  A factor of tens in a
-      couple of degrees, and past it nothing.
-    * **Leading — a graded degradation.**  A direct-beam shoulder in the first
-      channels, a shadowed floor of a few per cent over the next degrees, a
-      *bump* peaking at a modest fraction of interior — at the instrument's
-      wavelength that is d ≈ 30 Å, so it is not sample diffraction — then a
-      monotone climb that reaches the interior level only tens of degrees in.
-
-    So the two ends carry different arguments, and only the first is "there is
-    nothing here".  At the low end there *is* structure; it is a beamstop halo
-    and air scatter rather than the specimen, measured at several times the
-    interior's fractional error, and fitting a background through it means
-    describing non-specimen structure at poor precision.  Both are reasons to
-    exclude, and they are not the same reason.
-
-    **σ is not the story.**  σ²/y holds constant to within a few per cent
-    straight through both transitions, so the file's σ is honest and this is
-    not a variance or weighting problem — it is a region with no information
-    in it.  Do not read a :class:`SignalCutoff` as a :class:`CoverageRegion`
-    or merge the two measures: that one counts detectors, this one counts
-    photons.  The precision penalty a caller reads (σ/y several times the
-    interior's inside either collapse) is a *consequence* of the level and is
-    reported as :attr:`SignalCutoff.relative_error_ratio`, derived.
-
-    **Why exclusion and not a more flexible background.**  A Chebyshev or a
-    P-spline asked to span a cliff of a factor of tens has no such shape
-    available: it either rings across the whole pattern or splits the
-    difference, and both distort the background *under the real peaks*.  That
-    is CLAUDE.md's "background flexibility is a correctness question, not a
-    cosmetic one" one step earlier — before the background model is chosen, not
-    after it has been asked to do something it cannot.
-
-    **And it is read before the other diagnostics, because it corrupts them.**
-    Measured on that file, :func:`diagnose` over the full range against the
-    data owner's TOPAS window: ``amorphous_hump_score`` inflated nearly
-    twofold by the dead tail, ``air_scatter_gain`` understated by more than an
-    order of magnitude (the real low-angle rise **masked entirely**, because
-    the envelope's 1/x column is spent on the leading collapse instead), and
-    ``baseline_lambda`` moved by two decades (the arPLS stiffness selection).
-
-    **The method**, and every constant it uses carries its own measurement:
-
-    1. ``lvl`` — a rolling median of ``y`` over :data:`CUTOFF_SMOOTH_DEG`.
-    2. ``interior`` — the median of ``lvl`` over the central
-       :data:`CUTOFF_INTERIOR_FRACTION` of the range.
-    3. A candidate run is ``lvl < cutoff_fraction · interior``, extended outward
-       through channels still below the onset level (below), and it must **reach
-       the first or last channel** — that is what makes it a cutoff rather than
-       an interior gap, and the extension is what lets a first channel sitting a
-       hair above the threshold belong to the collapse behind it (measured: two
-       of the three private scans start a hair either side of the 0.25
-       threshold, and the same region follows both).
-    4. It must span at least ``min_deg``, or it is a dip and not an instrument.
-    5. The **local plateau** is the median of ``lvl`` over the
-       :data:`CUTOFF_PLATEAU_DEG` just inside the run; walking inward from the
-       run's edge, the first channel back at ``onset_fraction`` × that plateau
-       is the boundary reported.  The walk cannot run away: half of the plateau
-       window is at or above the plateau by construction, so it stops inside it.
-
-    **A pattern that is entirely below the threshold cannot happen, and that is
-    deliberate.**  The threshold is a fraction of the pattern's *own* interior
-    median, so at least half the central portion is by construction at or above
-    it; there is no input for which this returns "the whole pattern is dead".
-    The cost is the honest one: a pattern whose collapse consumed the middle too
-    drags the interior level down with it and comes back **empty**.  Silence
-    where the evidence is gone, never a claim over the whole range.
-
-    Degenerate inputs return an empty list rather than raising: a pattern too
-    short to hold an interior and a collapse, an all-zero pattern (nothing to be
-    a fraction of — a dead *pattern* is the reader's problem, not this measure's),
-    and one with no finite channel at all.  A non-finite channel elsewhere is
-    filled from its finite neighbours before smoothing, so it neither opens a
-    run nor closes one: a channel that says nothing must not be heard saying
-    something, in either direction.
-    """
-    tt = np.asarray(two_theta, dtype=np.float64)
-    counts = np.asarray(y, dtype=np.float64)
-    finite = np.isfinite(counts)
-    n = len(tt)
-    if n < 4 or not finite.any():
-        return []
-    steps = np.diff(tt)
-    steps = steps[np.isfinite(steps) & (steps > 0.0)]
-    if not len(steps):
-        return []
-    step = float(np.median(steps))
-    width = max(int(smooth_deg / step), 3)
-    # A pattern shorter than three smoothing windows has no interior to compare
-    # an edge against — the measurement is a comparison, so too few channels is
-    # "not measurable" and not "no cutoff".  Both read as an empty list; the
-    # caller that needs the difference has ``n_points``.
-    if n < 3 * width:
-        return []
-    # A non-finite channel is filled from its finite neighbours, which is the
-    # level it would have carried had it said anything, so it neither opens a
-    # run nor closes one.  (:func:`counting_coverage` fills with its plateau for
-    # the same reason: the neutral value of a *ratio* is 1, the neutral value of
-    # a *level* is the level beside it.  Filling with a global median instead
-    # would put a live channel at a dead edge and hide the cutoff behind it.)
-    filled = np.interp(tt, tt[finite], counts[finite])
-    lvl = median_filter(filled, size=width, mode="nearest")
-    margin = int(n * (1.0 - interior_fraction) / 2.0)
-    interior = float(np.median(lvl[margin:n - margin]))
-    if not interior > 0.0:
-        return []
-    plateau_width = max(int(plateau_deg / step), 3)
-
-    cutoffs: list[SignalCutoff] = []
-    rel = rel_interior = None
-    if sigma is not None:
-        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-            rel = np.asarray(sigma, dtype=np.float64) / np.maximum(filled, 1.0)
-        rel_interior = _finite_median(rel[margin:n - margin])
-        if not rel_interior:
-            rel = None      # σ that is not measurable here derives nothing
-    for lo, hi in _runs(lvl < cutoff_fraction * interior):
-        # Unreachable while ``interior`` is the pattern's own median (see the
-        # docstring), and cheap to say out loud: a run over every channel is a
-        # statement about the whole pattern, which this measure never makes.
-        if lo == 0 and hi == n - 1:
-            continue
-        # Each run is tried as both edges; an interior one answers to neither,
-        # and no run can answer to both without covering the middle.  ``inward``
-        # is the direction from the collapse towards the live pattern.
-        for edge, inner, outer, inward in (("low", hi, lo, 1), ("high", lo, hi, -1)):
-            window = (lvl[inner + 1:inner + 1 + plateau_width] if inward > 0
-                      else lvl[max(inner - plateau_width, 0):inner])
-            if not len(window):
-                continue
-            onset = onset_fraction * float(np.median(window))
-            k = outer
-            while 0 < k < n - 1 and lvl[k - inward] < onset:
-                k -= inward
-            if k != (0 if inward > 0 else n - 1):
-                continue                      # an interior gap, not a cutoff
-            if abs(tt[inner] - tt[k]) < min_deg:
-                continue                      # a dip in the first channels
-            boundary = inner
-            while 0 <= boundary + inward < n and lvl[boundary] < onset:
-                boundary += inward
-            # The floor is measured over the channels that are actually at it,
-            # never over the transition the outward extension picked up.
-            floor = float(np.median(lvl[lo:hi + 1]) / interior)
-            here = None if rel is None else _finite_median(rel[lo:hi + 1])
-            cutoffs.append(SignalCutoff(
-                edge=edge, two_theta=float(tt[boundary]), floor_fraction=floor,
-                n_channels=int(boundary if inward > 0 else n - 1 - boundary),
-                relative_error_ratio=(None if here is None
-                                      else here / rel_interior)))
-    # Two runs at one edge are one collapse with a bump in it — the outward
-    # extension has already crossed a stretch that never got back to level — so
-    # the usable range starts after the *last* of them and the innermost
-    # boundary is the answer.  At most one cutoff per edge, low first.
-    return [max((c for c in cutoffs if c.edge == edge),
-                key=lambda c: c.n_channels)
-            for edge in ("low", "high") if any(c.edge == edge for c in cutoffs)]
-
-
 def dead_channels(
     two_theta: np.ndarray, y: np.ndarray, sigma: np.ndarray | None = None, *,
     level_fraction: float = DEAD_LEVEL_FRACTION,
@@ -1240,12 +931,11 @@ def dead_channels(
     live neighbour of **1520 and 2286** — the same signature
     :data:`DEAD_WEIGHT_RATIO_MIN` already gates on in the interior, 15-23×
     over it.  The private Mythen set is the negative control: its edges are
-    cliffs of the kind :func:`signal_cutoffs` reports, and read the same way
-    they give weight ratios of order unity or below — nearly two orders of
+    cliffs, where the counts fall off, and read the same way they give weight ratios of order unity or below — nearly two orders of
     magnitude under the threshold and nowhere near the D1B signature,
     because a cliff's σ falls **with** its level (honest counting statistics)
     while a dead cell's σ collapses **against** it.  The private neutron PSD
-    holds :func:`signal_cutoffs`' docstring draws on agree in direction —
+    holds agree in direction —
     private, unpublished data, so no figure from either private set is
     repeated here, only the agreement.  So the
     rule is the interior rule, unchanged, with one relaxation — an
@@ -1331,7 +1021,7 @@ def dead_channels(
         # end (WP-1415, issue #274's second ask) is judged against the side
         # it has: the array simply ending is not evidence either way, and the
         # weight-ratio test below is what actually separates a dead edge pair
-        # from a signal_cutoffs-shaped cliff (measured on the public D1B file
+        # from a cliff where the counts fall off (measured on the public D1B file
         # and a private Mythen operando set, and separately checked against
         # private neutron PSD holds — see the docstring).  For a genuinely *interior* run this is unchanged and
         # still load-bearing: one long enough to drag the level down is one
@@ -1551,7 +1241,7 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     wavelength alone, as before.  A neutron source skips it.
 
     2θ only.  Every number below is an angle or is derived through one — the
-    amorphous-hump position, the air-scatter gain, the signal cutoffs are all
+    amorphous-hump position, the air-scatter gain are all
     quoted in degrees, and :class:`PatternDiagnostics` has ``two_theta_min`` /
     ``two_theta_max`` fields to put them in.  So a TOF pattern is refused here
     rather than silently relabelled.
@@ -1565,15 +1255,7 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     sigma = data.sig()[mask]
     span = float(tt[-1] - tt[0])
 
-    # First, and computed first so the order is visible: everything below is
-    # measured over the whole supplied range, and a dead end moves those
-    # numbers by up to two decades (:class:`PatternDiagnostics` has the table).
-    # σ rides along only to derive the precision penalty, and only where it was
-    # *measured* — under the Poisson fallback that ratio is a function of the
-    # level it was derived from and would say nothing.
-    cutoffs = signal_cutoffs(tt, y, sigma if data.sigma is not None else None)
-    # the same σ-measured test, and for a sharper reason: without the file's
-    # own σ this one cannot separate a dead cell from a channel that counted
+    # only where σ was *measured*: without the file's own σ this one cannot separate a dead cell from a channel that counted
     # zero at all, so it answers empty rather than guessing
     dead = dead_channels(tt, y, sigma if data.sigma is not None else None)
 
@@ -1690,7 +1372,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
         contamination_searches=searches,
         coverage_plateau=plateau,
         coverage_regions=coverage,
-        signal_cutoffs=cutoffs,
         dead_channels=dead,
     )
 

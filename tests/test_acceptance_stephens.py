@@ -89,7 +89,7 @@ unphysical answer — which is the "never a confident wrong singleton" rule
 applied to the solver.
 
 Corundum is the control the brucite result needs to be readable: on the same
-instrument and protocol the Layer-1 diagnostic reports ``detected=False`` with
+instrument and protocol the Layer-1 diagnostic finds no evidence of direction, with
 a 1.5× fitted spread and R² = 0.11 against the isotropic baseline (1.9.0), so
 the machine is not simply calling everything anisotropic.
 
@@ -374,7 +374,7 @@ def test_corundum_is_reported_isotropic(corundum_plain):
     ref, result = corundum_plain
     assert result.statistics.rwp == pytest.approx(0.144, abs=0.01)
     strain = ref.report().strain[0]
-    assert not strain.detected
+    assert strain.settled and strain.delta_bic < 0.0, strain
     assert strain.r2 < 0.5              # nothing directional beyond isotropic
     # No bar on ``strain.anisotropy``: the ratio of an *insignificant*
     # diagnostic fit (r² 0.079) is noise, and it rode the instrument/specimen
@@ -446,7 +446,7 @@ def test_corundum_block_is_inert_and_hamilton_blesses_it_only_at_raw_n(
                 if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
     assert np.isfinite(block.statistics.rwp)
     # …while the diagnostic, which is not fitting free parameters, stays quiet
-    assert not block_ref.report().strain[0].detected
+    assert block_ref.report().strain[0].delta_bic < 0.0
 
 
 @pytest.mark.slow

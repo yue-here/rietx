@@ -626,8 +626,8 @@ Most presets free `instrument.background.*` in their first stage, and that patte
 `mccusker_structural` frees declared components in its `extra_components` stage, and nothing in the package adds one.
 `save_instrument_profile` leaves them out, because a component belongs to the specimen and its holder.
 
-A hump that refines narrower than {{ HUMP_MIN_WIDTH_MULT }} times the instrumental width at its position raises [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow).
-At that width it is a reflection with no cell behind it, and its parameters cannot be quoted.
+`RefinementResult.hump_width_ratios` holds each hump's fitted width divided by the instrumental width at its position ([Hump widths](#hump-widths)).
+On a time-of-flight bank a hump narrower than {{ HUMP_MIN_WIDTH_MULT }} instrumental widths raises [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow) instead.
 
 :::{note}
 Before 1.4.0 the field was `background_peaks` and the class `BackgroundPeak`.
@@ -635,3 +635,17 @@ A project, history tree or `.rxt` written then still opens, and its saved plan s
 The stored parameter names are migrated on read as well as the values, because a value under a vanished name fails loudly while a pattern under one quietly stops matching.
 Code that assigns the old attribute raises.
 :::
+
+### Hump widths
+
+`RefinementResult.hump_width_ratios` holds each declared hump's fitted width divided by the instrument's peak width at the hump's position.
+Both are full widths at half maximum, and the instrument's leaves out every phase's size and strain broadening.
+The table is keyed by the hump's width parameter, such as `instrument.extra_components.0.fwhm`.
+
+The scattering a hump stands for is usually many peak widths wide.
+A value near 1 is as sharp as a reflection, and the hump may sit on a line of a phase you have not declared.
+rietx sets no limit, because a real feature can be a few peak widths wide.
+
+An entry is `None` where the instrument's width cannot be evaluated at that angle.
+The table is empty where no hump is declared, and `None` on a time-of-flight bank, where [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow) reports a narrow hump.
+A joint fit has one table per pattern, on `PatternResult.hump_width_ratios`.

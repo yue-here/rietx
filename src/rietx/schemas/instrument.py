@@ -2842,6 +2842,38 @@ class Instrument(_InheritsDeclaredDefaults):
         law), so every fit of a bank refuses a non-zero one; the call refuses
         it here, before any work.  Declare ``capillary_radius_mm`` instead and
         the correction is computed per reflection from the composition.
+
+        Parameters
+        ----------
+        difc
+            ``instrument.source.difc``, the linear term of the time-of-flight
+            relation, in µs/Å ([parameter map](parameters-instrument.md)). It is the
+            only constant of the relation that is required, and is held by default.
+        two_theta_bank_deg
+            The bank's fixed scattering angle 2θ, in degrees.
+        difa
+            ``instrument.source.difa``, the quadratic term, in µs/Å². Zero is
+            legitimate and common.
+        tzero
+            ``instrument.source.tzero``, the constant offset, in µs. GSAS spells it
+            ``ZERO``, Mantid ``TZERO``.
+        difb
+            ``instrument.source.difb``, GSAS-II's fourth term, ``DIFB/d``, in µs·Å.
+            Zero in most projects.
+        l1_m
+            The source-to-sample flight path, in metres; ``None`` if not stated.
+        l2_m
+            The sample-to-bank flight path, in metres; ``None`` if not stated.
+        capillary_radius_mm
+            The capillary radius, in millimetres ([preset
+            fields](settings.md#instrument-preset-fields)). Declaring it computes the
+            absorption per reflection from the composition; ``None`` applies none.
+        mu_r
+            Refused unless ``None`` or ``0.0``: a µR is an absorption at one
+            wavelength and a bank spans many. Declare ``capillary_radius_mm``.
+        profile
+            The bank's :class:`ProfileTOF` peak-shape constants; ``None`` is an
+            all-default :class:`ProfileTOF`.
         """
         if mu_r not in (None, 0.0):
             raise ValueError(
@@ -2873,12 +2905,25 @@ class Instrument(_InheritsDeclaredDefaults):
                        mu_r: float | None = None) -> "Instrument":
         """Capillary preset: a synchrotron's wavelength, or a tube's anode.
 
-        Give one of the two.  ``wavelength`` (Å) is what a monochromator
+        Parameters
+        ----------
+        radiation
+            An anode's name, such as ``"CuKa"`` or ``"CuKa1"``, for a laboratory
+            capillary, in place of ``wavelength`` ([preset
+            fields](settings.md#instrument-preset-fields)). Its wavelengths are
+            fixed.
+        ka2_ratio
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). It acts only where
+            ``radiation`` names a doublet.
+
+        Notes
+        -----
+        Give one of ``wavelength`` and ``radiation``.  ``wavelength`` (Å) is what a monochromator
         passes; it stays undecided (``vary=None``), so a calibration can
         refine it.  ``radiation`` names an anode in :data:`_RADIATIONS`, as in
         :meth:`bragg_brentano`, for a laboratory capillary: its Kα lines are
-        physical constants, so they are fixed (WP-2358 R3), and ``ka2_ratio``
-        seeds the Kα2/Kα1 weight.  A tube's wavelength typed as a number is
+        physical constants, so they are fixed (WP-2358 R3).  A tube's wavelength typed as a number is
         undecided like any other.
 
         ``polarization`` follows the GSAS POLA convention (see :class:`Source`).

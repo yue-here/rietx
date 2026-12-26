@@ -192,6 +192,60 @@ def _hamilton_f(chi2_restricted: float, chi2_full: float, n_points: int,
     return ((chi2_restricted - chi2_full) / n_added) / (chi2_full / dof), dof
 
 
+#: The level of :func:`_beats_background`'s Hamilton test (1965, Acta Cryst. 18,
+#: 502): the conventional 0.05, not tuned (WP-2017 group K).
+_BACKGROUND_TEST_ALPHA = 0.05
+
+
+def _beats_background(fit) -> bool:
+    """Whether ``fit``'s phases explain any of its pattern (WP-2005).
+
+    ``fit`` is a :class:`~rietx.schemas.results.RefinementResult`.  Hamilton's
+    test (:func:`hamilton_justified`) of the fit against the declared
+    background alone, at :data:`_BACKGROUND_TEST_ALPHA`, read off
+    ``Statistics.rwp`` and ``Statistics.rwp_without_phases``: one pattern and
+    one σ, so the squared ratio of the two is the χ² ratio.  The added
+    parameters are the free ones that are not background coefficients.
+
+    A series' retry and what it carries on rest on it
+    (``schemas.sequential._passed_over``), and no finding.  It counts N/f²
+    observations (:func:`~rietx.optimize.statistics.effective_sample_size`),
+    as the esds do.  A misfit is serially correlated, and at N a few chance
+    overlaps of a wrong phase read as significant: of 30 wrong single-phase
+    fits to laboratory patterns 10 passed at N and none at N/f².  The price is
+    a right phase over a background held 5 % off, where f is 27 and the fit
+    does not pass; a series then spends the retries and starts the next frame
+    from an earlier one.
+
+    An exception to DESIGN Rule 4 ("an Rwp comparison is never its evidence"),
+    ruled by the maintainer 2026-11-17 for the error this test then raised, at
+    the count N: a significance test against a nested model, never a ranking of
+    rival fits.  Its use here is approved by the maintainer 2026-12-24
+    (WP-2005).  The count N/f² is settled by Claude.
+
+    ``True`` where no background-only number was recorded, since nothing was
+    tested.  Where N/f² leaves no degrees of freedom the test is read at N, and
+    where N leaves none either, the two Rwp are compared.
+    """
+    stats = fit.statistics
+    alone = None if stats is None else stats.rwp_without_phases
+    if alone is None or not stats.rwp > 0.0:
+        return True
+    from ..optimize.statistics import effective_sample_size
+
+    n_background = sum(1 for p in fit.parameters
+                       if p.vary and p.path.startswith("instrument.background."))
+    n_added = max(stats.n_free_parameters - n_background, 1)
+    counted = (alone ** 2, stats.rwp ** 2, stats.n_points, n_background, n_added)
+    n = effective_sample_size(stats.n_points, stats.esd_inflation)
+    if _hamilton_f(*counted, n_effective=n) is None:
+        n = float(stats.n_points)
+        if _hamilton_f(*counted, n_effective=n) is None:
+            return stats.rwp < alone
+    return hamilton_justified(*counted, alpha=_BACKGROUND_TEST_ALPHA,
+                              n_effective=n)
+
+
 def delta_bic(chi2_restricted: float, chi2_full: float,
               n_points: int, n_added: int, *,
               n_effective: float | None = None) -> float | None:
@@ -245,8 +299,10 @@ def compare_freed(restricted, full) -> FreedComparison:
     A coordinate DOF is a step from where its own fit began
     (:attr:`~rietx.params.vector.ParameterTable.anchored_dof_paths`), so its
     held value is read through a coordinate row it alone drives, which is
-    absolute in both fits.  The t-ratio is then right whichever model each
-    fit started from.
+    absolute in both fits.  A rigid body's turn and a torsion's twist are
+    zeroed at every commit, so theirs is read through the body's own record
+    (``ParameterTable.turns_since``).  The t-ratio is then right whichever
+    model each fit started from.
 
     ΔBIC charges the parameters ``full`` adds as stated
     (``FreedComparison.n_charged``), whatever a stage held.  A stage that
@@ -278,7 +334,7 @@ def compare_freed(restricted, full) -> FreedComparison:
                 "not record what its stage held or its cost. Refine from it "
                 "before comparing")
     held = {row.path: row.value for row in restricted.parameters()}
-    return _freed_comparison(restricted.result_, held, full)
+    return _freed_comparison(restricted.result_, held, full, restricted)
 
 
 def _stage_held(result: RefinementResult) -> list[str]:
@@ -303,9 +359,9 @@ def _stage_held(result: RefinementResult) -> list[str]:
 
 
 def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
-                      full) -> FreedComparison:
+                      full, start) -> FreedComparison:
     """:func:`compare_freed` on the restricted result, its table's values, and
-    the fuller :class:`~rietx.Refinement`."""
+    the fuller and the restricted :class:`~rietx.Refinement`."""
     from ..optimize.statistics import _chi2_absolute, effective_sample_size
     from ..params.vector import ParameterTable
 
@@ -382,7 +438,14 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     values = {path: row.value for path, row in rows.items()}
     values.update((p.path, p.value) for p in fr.parameters)
 
+    # a body's turn and a torsion's twist read 0 in both fits (WP-2418)
+    turns = (table.turns_since(ParameterTable(start.structure, start.instrument))
+             if any(p in table.anchored_rotation_paths
+                    for p in (*(q.path for q in added), *held_added)) else {})
+
     def held_at(p) -> float | None:
+        if p.path in turns:
+            return p.value - turns[p.path]
         if p.path not in relative:
             return held.get(p.path)
         row, b = through.get(p.path, (None, 0.0))
@@ -1003,7 +1066,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     observed = before - after
     passes = observed > min_improvement * abs(before)
     try:
-        comparison = _freed_comparison(restricted, held, trial)
+        comparison = _freed_comparison(restricted, held, trial, refinement)
     except ValueError:      # nothing added: each path was already free or held
         comparison = None
     ordered = _chi2_ordered(restricted, result)

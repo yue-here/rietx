@@ -549,19 +549,27 @@ def test_the_widths_a_gaussian_row_holds_are_named_and_read_at_bound(touching):
     assert flagged == _bound_hit_paths(result)
 
 
-def test_a_history_step_never_says_such_a_width_was_clear(touching_fit):
-    """Whether a row held U, V and W is the solver's record, and a node keeps
-    none of it, so a step drawn again reads ``None`` there and not False
-    (WP-1990).  A row that names none of the other columns leaves them to the
-    step's own bound findings, which answer False."""
+def test_a_history_step_says_such_a_width_was_held(touching_fit):
+    """Whether a row held U, V and W is the solver's record.  The step stores
+    the finding that names them, so drawn again it flags the rows the fit did
+    (WP-1990).  A step an older release wrote has no such finding, and there
+    the three read ``None`` and not False."""
     _, data, result = touching_fit
     structure, ins = _models(true=False)
     ref = Refinement(structure, ins)
     ref.fit(data, plan=PLAN, telemetry=False)
-    ref.checkout(ref._head_id)
-    ref._recompute_answer(data)
-    again = {p.path: p.at_bound for p in ref.result_.parameters}
+
+    def drawn():
+        ref.checkout(ref._head_id)
+        ref._recompute_answer(data)
+        return {p.path: p.at_bound for p in ref.result_.parameters}
+
     live = {p.path: p.at_bound for p in result.parameters}
+    assert drawn() == live
+    assert _bound_hit_paths(ref.result_) == {p for p, at in live.items() if at}
+    node = ref.history[ref._head_id]
+    node.diagnostics = [d for d in node.diagnostics if d.code != "CONSTRAINT_ACTIVE"]
+    again = drawn()
     held = [f"instrument.profile.{k}" for k in "uvw"]
     assert [(live[p], again[p]) for p in held] == [(True, None)] * 3
     clear = [p for p in again if not p.startswith("instrument.profile.")]

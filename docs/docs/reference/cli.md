@@ -352,6 +352,18 @@ A fit's cost is `fit_start` to `fit_end`.
 The stage spans do not add up to it, because a stage report or a recompile between stages is outside every span.
 A fit run with `stage_reports=True` adds `s of it stage reports` to its line, read from the `stage_report_seconds` key of `fit_end`.
 
+A structure solution's log has no fit in it.
+Its line counts solves, units and heartbeats instead, `solve_end`'s status beside each ended solve, and its table lists one row per unit: a race round, a seed, a control seed, a `score` unit (a placement with no free parameter, scored once with no search), or a group's consensus.
+A unit evaluates no least-squares residual and ends on no termination criterion, so the table has no `evals` column and no `termination` line follows it.
+
+```text
+  solves 1 (1 ended: done 1)   units 3 ended (3 started)   heartbeats 8
+  unit                      n    seconds
+  seed:P 1 21/n 1:s0        1       3.53
+  control:P 1 21/n 1:s0     1       2.64
+  consensus:P 1 21/n 1      1       0.00
+```
+
 A line that is not JSON is counted and skipped.
 The half line a running writer has not finished is left alone, so a running job can be summarised.
 

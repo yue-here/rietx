@@ -3004,7 +3004,8 @@ SWEEP_CONTROLS = """(root) => {
   const all = [...document.querySelectorAll(root)].flatMap((r) => [...r.querySelectorAll(q)]);
   return all.map((e, i) => {
     const name = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\\s+/g, ' ');
-    const shown = e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+    // a control in a closed details has a box in chromium, and nobody can press it
+    const shown = e.getClientRects().length && e.checkVisibility({ visibilityProperty: true });
     const sig = e.tagName + '.' + [...e.classList].sort().join('.') + ':' + name.replace(/[\\d.,−+×-]+/g, '#');
     return { i, name: name.slice(0, 60), sig, tab: e.getAttribute('role') === 'tab',
              ok: !!shown && !e.disabled && !e.closest('[inert]') };

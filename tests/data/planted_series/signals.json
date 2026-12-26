@@ -9,7 +9,7 @@
  },
  "surfaced": {
   "background": "largest step instrument.background.c0 (49, 50)",
-  "bad": "MODEL_FAR_FROM_DATA on entry 87",
+  "bad": "entry 87 not carried on",
   "second_phase": null,
   "transition": null
  },
@@ -1038,16 +1038,12 @@
   "phase_unconstrained": [
    87
   ],
-  "model_far_from_data": [
+  "not_carried": [
    87
   ],
   "codes": [
    [
     "SEQUENTIAL_RESEED",
-    "T087"
-   ],
-   [
-    "SEQUENTIAL_UNRECOVERED",
     "T087"
    ]
   ]

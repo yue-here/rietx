@@ -56,10 +56,11 @@ SYNONYMS: dict[str, str] = {"esd": "stderr", "stderr": "esd"}
 #: ``pawley_rwp``; Le Bail names that still describe Le Bail keep the word, and
 #: a name that exists is never respelled.  #2020 renamed
 #: ``DistortionTotal.driving`` to ``primary``, the word ``IrrepModes`` uses for
-#: the same question; ``DistortionCandidate.driving`` exists, so it keeps it
+#: the same question; ``DistortionCandidate.driving`` exists, so it keeps it.
+#: WP-2004 made ``FitReport.unmatched`` the whole list of ``residual_peaks``
 RENAMED_WORDS: dict[str, str] = {
     "histogram": "pattern", "histograms": "patterns", "lebail": "pawley",
-    "driving": "primary",
+    "driving": "primary", "unmatched": "residual_peaks",
 }
 
 

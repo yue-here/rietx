@@ -100,7 +100,7 @@ An edit such as `Refinement.set_values` keeps that cut, and so does a project re
 So `predict(result.two_theta)` returns `y_calc` bit for bit too.
 The exception is a site the fit left on a special position, reported as `SITE_MULTIPLICITY_KEPT`.
 There `y_calc` keeps the orbit count the fit solved at.
-A grid keeps it too, until an edit, a checkout or a reopened project counts the orbit afresh.
+A grid keeps it too, until an edit counts the orbit afresh.
 
 A `Refinement` that has not been fitted compiles windows that leave out 0.1 % of each peak's area (`CLOSING_WINDOW_TOL`), so a synthetic pattern carries near-complete tails.
 A twin carrying the fitted values but no fit therefore draws a slightly different curve.
@@ -129,7 +129,7 @@ Calling `Refinement.fit` with that plan gives the same answer, but it writes his
 In Le Bail and Pawley mode the intensities are still extracted at the current cell and profile, because nothing else supplies them.
 Under Pawley the intensity block is free during that extraction, so `Statistics.n_free_parameters` counts it.
 
-A phase that states a cell and no atoms has no intensities in Rietveld mode, so `Refinement.evaluate`, `Refinement.predict` and every fit refuse it by name.
+A phase that states a cell and no atoms has no intensities in Rietveld mode, so `Refinement.evaluate`, `Refinement.predict`, `replay` and every fit refuse it by name.
 Pass `mode="pawley"` or `mode="lebail"`, or call `Refinement.reflection_table` with the pattern for the positions alone.
 A phase whose scale is 0 and fixed (`vary=False`) is let through, since it adds nothing to the curve and draws its tick marks.
 
