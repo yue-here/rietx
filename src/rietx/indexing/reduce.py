@@ -663,9 +663,11 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P", *,
     """The change of basis to the conventional setting, or ``None`` if none is
     needed (WP-1923).
 
-    Only a **monoclinic** lattice has a setting to choose here: every other
-    system's metric subspace fixes its axes up to labels, and a triclinic
-    cell is reported as found (the reduced form is :func:`reduce_cell`'s).
+    Only a **monoclinic** or **triclinic** lattice has a setting to choose
+    here: every other system's metric subspace fixes its axes up to labels.
+    A triclinic cell goes to its Niggli-reduced one (*ITA* A § 9.3), through
+    :func:`reduce_cell`, because an engine reaches the lattice on any basis:
+    copper sulfate's 6.12, 10.72, 5.97 Å came back with γ = 149°.
     An engine's monoclinic metric is always b-unique (``qspace.metric_basis``),
     so the choice is a basis (a, c) of the net perpendicular to b, and the
     IUCr one (*ITA* A § 9.3; Mighell & Santoro 1975 for why it is needed) is
@@ -707,6 +709,8 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P", *,
     """
     if system == "orthorhombic" and centring in _FACE_AXES:
         return _orthorhombic_to_c(af, centring)
+    if system == "triclinic" and centring == "P":
+        return _triclinic_to_niggli(af)
     if system != "monoclinic" or centring not in ("P", "C", "A", "I"):
         return None
     from .qspace import gstar_from_af
@@ -758,6 +762,27 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P", *,
     rows = ((int(n[0, 0]), 0, int(n[0, 1])), (0, sb, 0),
             (int(n[1, 0]), 0, int(n[1, 1])))
     return None if rows == ((1, 0, 0), (0, 1, 0), (0, 0, 1)) else rows
+
+
+def _triclinic_to_niggli(af: np.ndarray
+                         ) -> tuple[tuple[int, int, int], ...] | None:
+    """The change of basis to the Niggli-reduced cell of a triclinic metric.
+
+    ``None`` where the cell is reduced already, and where the six numbers fix
+    no lattice (:func:`reduce_cell` raises)."""
+    from .qspace import cell_from_af, gstar_from_af
+    af = np.asarray(af, dtype=np.float64)
+    if (not np.all(np.isfinite(af))
+            or np.linalg.eigvalsh(gstar_from_af(af))[0] <= 0.0):
+        return None
+    try:
+        triplet = reduce_cell(cell_from_af(af)).change_of_basis
+    except ValueError:
+        return None
+    if triplet == "x,y,z":
+        return None
+    return tuple(tuple(int(v) for v in row)
+                 for row in np.rint(_basis_change(triplet)))
 
 
 #: The two axes of each centred face, by the centring's letter

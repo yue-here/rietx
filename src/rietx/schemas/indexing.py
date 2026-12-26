@@ -1392,7 +1392,8 @@ class CellCandidate(Base):
     engine_cell: tuple[float, float, float, float, float, float] | None = None
     #: M, integer and unimodular, with (reported basis rows) = M · (engine
     #: basis rows): a monoclinic cell is re-set to b unique, a and c the
-    #: shortest translations normal to b, β obtuse
+    #: shortest translations normal to b, β obtuse, and a triclinic one to its
+    #: Niggli-reduced cell
     #: (:func:`~rietx.indexing.reduce.conventional_setting`).  The identity
     #: where nothing was re-set; same writer as :attr:`engine_cell`.
     change_of_basis: tuple[tuple[int, int, int], tuple[int, int, int],

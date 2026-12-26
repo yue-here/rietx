@@ -725,8 +725,46 @@ def test_an_orthorhombic_a_or_b_cell_is_re_set_to_c(letter, cell, want):
     assert conventional_setting(af, "orthorhombic", "C") is None
 
 
+_ELEMENTARY = st.lists(st.tuples(
+    st.sampled_from([(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]),
+    st.sampled_from([-1, 1])), max_size=4)
+
+
+@settings(max_examples=60, deadline=None,
+          suppress_health_check=[HealthCheck.filter_too_much])
+@given(lengths, lengths, lengths, angles, angles, angles, _ELEMENTARY)
+@example(6.1224, 10.7223, 5.9681, 82.35, 107.33, 102.60,
+         [((0, 1), 1), ((1, 2), 1), ((2, 0), -1)])          # copper sulfate
+def test_a_triclinic_cell_is_re_set_to_its_niggli_cell(
+        a, b, c, alpha, beta, gamma, steps):
+    """Whatever basis an engine arrived at, the report names one cell of the
+    lattice: the Niggli-reduced one, right-handed, and re-set once only."""
+    from rietx.indexing.qspace import cell_from_af
+    from rietx.indexing.reduce import af_map, conventional_setting
+
+    truth = (a, b, c, alpha, beta, gamma)
+    assume(_valid(truth))
+    rows = np.eye(3, dtype=int)
+    for (i, j), k in steps:
+        step = np.eye(3, dtype=int)
+        step[i, j] = k
+        rows = step @ rows
+    engine_af = af_map(rows.tolist()) @ af_from_cell(truth)
+    change = conventional_setting(engine_af, "triclinic")
+    af = engine_af if change is None else af_map(change) @ engine_af
+    got = cell_from_af(af)
+    assert got == pytest.approx(reduce_cell(cell_from_af(engine_af)).cell, rel=1e-6)
+    assert got[0] <= got[1] * (1 + 1e-4) and got[1] <= got[2] * (1 + 1e-4)
+    assert cell_volume(*got) == pytest.approx(cell_volume(*truth), rel=1e-6)
+    if change is not None:
+        assert round(np.linalg.det(np.asarray(change))) == 1
+    assert conventional_setting(af, "triclinic") is None
+
+
 def test_a_metric_that_is_no_lattice_has_no_setting():
     from rietx.indexing.reduce import conventional_setting
+
+    assert conventional_setting(np.full(6, np.nan), "triclinic") is None
 
     assert conventional_setting(np.full(6, np.nan), "monoclinic") is None
     assert conventional_setting(np.array([0.05, 0.04, -0.01, 0.0, 0.001, 0.0]),

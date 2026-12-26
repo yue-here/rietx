@@ -234,7 +234,8 @@ Six things about that sequence are load-bearing:
    follows — they predict the same reflections at the same positions. What
    separates them is what you know about the compound, or which one a structure
    solution works in.
-6. **`cell` is the conventional setting** (monoclinic: b unique, β obtuse);
+6. **`cell` is the conventional setting** (monoclinic: b unique, β obtuse;
+   triclinic: Niggli-reduced);
    the search's own is `engine_cell`. One lattice? `same_lattice` on `af`.
 
 The reverse direction closes too. A wrong cell leaves peaks many widths
