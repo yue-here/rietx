@@ -47,7 +47,7 @@ from .symmetry import (
     site_stabilizer_indices,
     site_twin_merge,
 )
-from .wyckoff import adp_basis, coordinate_basis, stabilizer_rotations
+from .wyckoff import adp_basis, adp_projection, coordinate_basis, stabilizer_rotations
 
 
 def _num(v: float) -> str:
@@ -134,6 +134,106 @@ def _fixed_by_symmetry(atom, sg, position: np.ndarray, diagnostics_note: list[st
                 f"Its anisotropic tensor was projected onto the tensors the "
                 f"position allows (largest change {change:.2g} Å²).")
     return update
+
+
+def _tensor_fits(sg, atom) -> bool:
+    """Whether the atom's position allows its anisotropic tensor to one atom."""
+    xyz = (atom.x.value, atom.y.value, atom.z.value)
+    basis = adp_basis(stabilizer_rotations(sg, np.array(xyz)))
+    return adp_projection(basis, np.array(atom.aniso.values()))[2]
+
+
+def _landed_here(atom) -> tuple[float, float, float, float]:
+    """What :attr:`AnisoU._landed_at` holds: the site, as a site count reads it."""
+    return (atom.x.value, atom.y.value, atom.z.value, atom.occ.value)
+
+
+def keeps_landed_tensor(atom) -> bool:
+    """Whether a fit left this atom's tensor at the coordinates it has now."""
+    return atom.aniso is not None and atom.aniso._landed_at == _landed_here(atom)
+
+
+def _aniso_sites(structure):
+    """``(phase index, atom index, group, atom)`` of each anisotropic atom."""
+    for i, phase in enumerate(structure.phases):
+        if any(a.aniso is not None for a in phase.atoms):
+            sg = resolve_group(phase.space_group, phase.symmetry_operations)
+            yield from ((i, j, sg, a) for j, a in enumerate(phase.atoms)
+                        if a.aniso is not None)
+
+
+def keep_landed_tensors(structure) -> None:
+    """Mark each tensor its position forbids as the one a fit ended with (WP-2418).
+
+    For models a fit wrote.  A split pair refines with the freedoms of the
+    general position, and may end within the site tolerance of a mirror with a
+    U12 the mirror forbids to one atom.  The fit counted the pair as two atoms,
+    whose tensors are each other's images, so the curve is well defined and the
+    tensor is its answer.  The parameter table carries a marked tensor exactly,
+    and refuses an unmarked one, which is somebody's statement.
+    """
+    for _, _, sg, atom in _aniso_sites(structure):
+        atom.aniso._landed_at = None if _tensor_fits(sg, atom) else _landed_here(atom)
+
+
+def carry_landed_tensors(old, new) -> None:
+    """Carry the marks of :func:`keep_landed_tensors` onto an edited structure.
+
+    An edit may rebuild its atoms from a document, which holds no mark.  A tensor
+    the edit restated is the caller's, and is left unmarked.
+    """
+    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        a, b = old.phases[io].atoms, new.phases[i].atoms
+        for jo, jn in matched_labels([x.label for x in a], [x.label for x in b]):
+            was, now = a[jo].aniso, b[jn].aniso
+            if was is not None and now is not None:
+                now._landed_at = (was._landed_at if was.values() == now.values()
+                                  else None)
+
+
+def restate_landed_tensors(structure) -> list[str]:
+    """Make a marked tensor its position's where the caller has restated the site.
+
+    One atom at occupancy 1 on the mirror, say, where the fit had a split pair:
+    its tensor must obey the mirror, and no verb can set the component that
+    does not.  The group average of :func:`_fixed_by_symmetry`, which leaves the
+    pair's mean square displacements as they were.  Returns one sentence for each
+    site, naming both tensors.
+    """
+    said = []
+    for i, j, sg, atom in list(_aniso_sites(structure)):
+        if atom.aniso._landed_at is None or keeps_landed_tensor(atom):
+            continue
+        if not _tensor_fits(sg, atom):
+            was = atom.aniso.values()
+            xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
+            new = _fixed_by_symmetry(atom, sg, xyz, []).get("aniso", atom.aniso)
+            structure.phases[i].atoms[j].aniso = new
+            said.append(
+                f"{_atom_paths.base(i, structure.phases[i].atoms, j)}: the last fit "
+                f"left the tensor {_tensor_text(was)}, which the position does not "
+                f"allow to one atom. The site has been restated since, so its tensor "
+                f"is now {_tensor_text(new.values())}, the average over the "
+                f"position's symmetry")
+        structure.phases[i].atoms[j].aniso._landed_at = None
+    return said
+
+
+def _tensor_text(u6) -> str:
+    return ("(" + ", ".join(f"{n.upper()} {_num(v)}" for n, v in
+                            zip(U_NAMES, u6, strict=True)) + ") Å²")
+
+
+def landed_tensor_note(sg, atom) -> str:
+    """What ``SITE_MULTIPLICITY_KEPT`` adds for a tensor the position forbids."""
+    if atom.aniso is None or _tensor_fits(sg, atom):
+        return ""
+    xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
+    one = _fixed_by_symmetry(atom, sg, xyz, []).get("aniso", atom.aniso)
+    return (f" Its tensor {_tensor_text(atom.aniso.values())} is kept as fitted, and "
+            "the components the position forbids to one atom are held from here on. "
+            "A new object refuses it there. "
+            f"One atom there takes {_tensor_text(one.values())}.")
 
 
 def _kept_message(atom, phase_name: str | None, source: str | None, xyz, merge: TwinMerge,

@@ -203,12 +203,14 @@ from ._filename import why_not
 from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.adp import U_NAMES
+from .crystallography.structure_factor import phase_orbit_split
 from .crystallography.symmetry import resolve_group, site_stabilizer_indices, site_twin_merge
 from .crystallography.twins import (
     _fixed_by_symmetry,
     atom_moves,
     carry_restraints,
     constraints_followed_message,
+    keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
     renumber_path,
@@ -216,7 +218,12 @@ from .crystallography.twins import (
     restraint_images_moved_message,
     restraints_dropped_message,
 )
-from .crystallography.wyckoff import adp_basis, coordinate_basis, stabilizer_rotations
+from .crystallography.wyckoff import (
+    adp_basis,
+    adp_projection,
+    coordinate_basis,
+    stabilizer_rotations,
+)
 from .history.events import EventStream, _attach_progress, as_event_stream
 from .history.store import holds_a_log
 from .history.tree import RefinementTree
@@ -237,6 +244,7 @@ from .refine import (
     _refuse_unstated_texture,
     _refuse_without_atoms,
     _refuse_without_phases,
+    _site_of,
     _utcnow,
     refuse_numbered_stages,
 )
@@ -779,11 +787,78 @@ def _values_onto(source: tuple[Structure, Instrument],
     The source is a pattern's model *as built*, after its ``prepare``; a
     phase that hook removed or reordered has another number in ``structure``,
     so each value is read onto the atom it belongs to, and a value on an atom
-    ``structure`` lacks is left out (#1264).
+    ``structure`` lacks is left out (#1264).  A tensor's DOFs are numbered by
+    its site symmetry, so one the fit landed on a mirror is read onto
+    ``structure``'s numbering from its six components (WP-2418): there
+    ``adp.3`` is U13, and off the mirror it is U12.
     """
     atoms = atom_moves(source[0], structure)
-    return {new: e.value for e in ParameterTable(*source).entries
-            if (new := renumber_path(e.path, atoms)) is not None}
+    out = {new: e.value for e in ParameterTable(*source).entries
+           if (new := renumber_path(e.path, atoms)) is not None}
+    placed = {path: (phase, atom) for ip, phase in enumerate(structure.phases)
+              for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                                    strict=True) if atom.aniso is not None}
+    for ip, phase in enumerate(source[0].phases):
+        for was, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms, strict=True):
+            path = renumber_path(was, atoms)
+            if atom.aniso is None or path not in placed:
+                continue
+            old, new = _tensor_basis(phase, atom), _tensor_basis(*placed[path])
+            if np.array_equal(old, new):
+                continue
+            for k in range(len(old)):
+                del out[f"{path}.adp.{k}"]
+            coef, *_ = adp_projection(new, np.array(atom.aniso.values()))
+            out.update({f"{path}.adp.{k}": float(c) for k, c in enumerate(coef)})
+    return out
+
+
+def _tensor_basis(phase: Phase, atom: Atom) -> np.ndarray:
+    """The patterns ``atom``'s position allows its tensor, in their DOF order."""
+    group = resolve_group(phase.space_group, phase.symmetry_operations)
+    return adp_basis(stabilizer_rotations(
+        group, np.array([atom.x.value, atom.y.value, atom.z.value])))
+
+
+def _counts_carried(split: Mapping[str, tuple], source: Structure,
+                    structure: Structure) -> dict[str, tuple]:
+    """The last answer's site counts for the sites ``structure`` took from it.
+
+    ``split`` is that fit's (``Refinement._answer_split``) and ``source`` its
+    structure.  A carried coordinate is solved for, so it may differ from the
+    fitted one by rounding, and a site further away is counted afresh: a
+    narrow ``carry`` or the ``prepare`` hook put it there (WP-2418).
+    """
+    atoms = atom_moves(source, structure)
+    sites = {path: _site_of(phase, atom) for ip, phase in enumerate(structure.phases)
+             for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                                   strict=True)}
+    return {path: (ops, here) for was, (ops, at) in split.items()
+            if (here := sites.get(path := renumber_path(was, atoms))) is not None
+            and here[4:] == at[4:]
+            and max(abs(a - b) for a, b in zip(here[:4], at[:4], strict=True)) <= _HELD_TOL}
+
+
+def _counts_began(ref: Refinement, declared: Structure) -> dict[str, tuple]:
+    """Where ``declared`` states each site ``ref`` counts by the last answer.
+
+    For the root of this pattern's history (``Refinement._where_counts_began``).
+    A site declared where another count holds is left out.
+    """
+    atoms = atom_moves(declared, ref.structure)
+    fresh = [phase_orbit_split(p) for p in ref.structure.phases]
+    kept = {_atom_paths.base(ip, phase.atoms, j): len(ops[0])
+            for ip, (phase, splits) in enumerate(zip(ref.structure.phases,
+                                                     ref._split_now(), strict=True))
+            for j, ops in enumerate(splits) if len(ops[0]) > len(fresh[ip][j][0])}
+    out = {}
+    for ip, phase in enumerate(declared.phases if kept else ()):
+        for j, ops in enumerate(phase_orbit_split(phase)):
+            path = renumber_path(_atom_paths.base(ip, phase.atoms, j), atoms)
+            if kept.get(path) == len(ops[0]):
+                a = phase.atoms[j]
+                out[path] = (a.x.value, a.y.value, a.z.value)
+    return out
 
 
 def _carry_into(structure: Structure, instrument: Instrument,
@@ -2334,6 +2409,9 @@ class SequentialRefinement:
         #: whether that pattern ended with H/L tied to S/L, so the H/L it
         #: hands over declares no slit height (WP-2012, ``_fit_one``)
         previous_axial_tied = False
+        #: that fit's site counts (``Refinement._answer_split``), so a split pair
+        #: it collapsed is not counted afresh by the next pattern (WP-2418)
+        previous_split: dict[str, tuple] | None = None
         #: the last accepted pattern's carry source (``previous``, moments
         #: floored) and variables, where a cold rung's held paths read their
         #: values, so they read what a warm rung would (WP-2081, rule 6).
@@ -2424,7 +2502,8 @@ class SequentialRefinement:
                                **_rung_stamp(rung, escalation=bool(tried))},
                         hold_source=None if rung_warm else hold_source,
                         hold_vars=None if rung_warm else hold_vars,
-                        previous_axial_tied=previous_axial_tied and rung_warm)
+                        previous_axial_tied=previous_axial_tied and rung_warm,
+                        previous_split=previous_split if rung_warm else None)
                 except RefinementCancelled:
                     cancelled = True
                     break
@@ -2592,6 +2671,7 @@ class SequentialRefinement:
                      for r in entry.magnetic])
                 pending_floor = [to_series.get(p, p) for p in floored_own]
                 previous = (carried, models[k][1])
+                previous_split = getattr(best_ref, "_answer_split", None)
                 # the register, never ``StageResult.tied``: a kept Le Bail
                 # pass after the first found the tie standing and records none
                 axial_tie = best_ref._ties.get(AXIAL_PATHS[1])
@@ -2661,12 +2741,15 @@ class SequentialRefinement:
                  stamp: dict | None = None, cancel=None,
                  hold_source: tuple[Structure, Instrument] | None = None,
                  hold_vars: dict[str, float] | None = None,
-                 previous_axial_tied: bool = False):
+                 previous_axial_tied: bool = False,
+                 previous_split: Mapping[str, tuple] | None = None):
         """One pattern: warm the models from ``previous``, then run ``plan``.
 
         ``previous_axial_tied`` says the fit ``previous`` came from ended with
         H/L tied to S/L (``Stage.tie_axial_ratios``), so the H/L it hands over is
         that fit's S/L and declares no slit height.
+
+        ``previous_split`` is that fit's site counts (:func:`_counts_carried`).
 
         ``hold_source`` and ``hold_vars`` are where a cold fit's held paths
         read their values (:func:`_keep_held_values`); ``None`` leaves each
@@ -2679,6 +2762,7 @@ class SequentialRefinement:
         if previous is not None:
             displaced = _carry_into(structure, instrument, previous, self.carry,
                                     opened)
+            keep_landed_tensors(structure)
         if prepare is not None:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
@@ -2710,6 +2794,9 @@ class SequentialRefinement:
             ref = Refinement(structure, instrument, backend=self._backend,
                              solver=self._solver,
                              history=self._history_spec(label + history_suffix))
+        if previous is not None and previous_split:
+            ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure)
+            ref._sites_began = _counts_began(ref, self.structure)
         # in the atom numbering ``ref`` was built with, as its table reads it
         moves = numbering_moves(self.structure, ref.structure)
         ref._opened_limits = {new: lim for p, lim in opened.items()

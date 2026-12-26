@@ -269,7 +269,7 @@ def _fixed(state) -> set[str]:
     from ..params.vector import VAR_PREFIX, ParameterTable
 
     try:
-        fixed = set(ParameterTable(state.structure, state.instrument)
+        fixed = set(ParameterTable(state.structure, state.instrument, recorded=True)
                     .paths_with_setting(False))
     except ValueError:   # a model no table builds fixes nothing it can name
         fixed = set()

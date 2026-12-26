@@ -58,8 +58,12 @@ from .crystallography.standards import (
     standard_width_diagnostics,
     with_own_width,
 )
-from .crystallography.structure_factor import phase_orbit_split
-from .crystallography.twins import carry_constraints, merge_site_twins, numbering_moves
+from .crystallography.twins import (
+    carry_constraints,
+    keep_landed_tensors,
+    merge_site_twins,
+    numbering_moves,
+)
 from .history.events import _attach_progress, as_event_stream
 from .model.forward import (
     PHASE_SUPPORT_SIGMA,
@@ -177,6 +181,7 @@ from .refine import (
     _is_flags_alone,
     _is_tof,
     _judge_magnetic_groups,
+    _kept_split,
     _landed_diagnostics,
     _lift_user_holds,
     _linear_stale_diagnostics,
@@ -236,6 +241,7 @@ from .refine import (
     _site_glob_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
+    _split_by_site,
     _start_support,
     _symmetry_silence_diagnostics,
     _tick_rows,
@@ -2164,6 +2170,9 @@ class JointRefinement:
         #: each pattern's orbit split, given to a leave-one-out refit so it
         #: counts every site as the answer did; ``None`` decides them afresh
         self._orbit_splits: list | None = None
+        #: each pattern's sites in the last answer, which the next fit counts
+        #: alike while they stand there (``Refinement._answer_split``, WP-2418)
+        self._answer_splits: list[dict] = []
         #: the fit window ``result_`` was fitted under, per pattern and on its
         #: own axis, which
         #: :meth:`refit` restarts it under (WP-2103); a saved result carries a
@@ -3448,12 +3457,14 @@ class JointRefinement:
         # at the answer reads against (the single runner's ``stale_since``)
         stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
         self.mtable.set_vary(["*"], False)
-        # each pattern's orbit split, decided once from the coordinates the
-        # fit starts at and handed to every compile below, the single runner's
+        # each pattern's orbit split, decided once at the start of the
+        # fit and handed to every compile below, the single runner's
         # rule (``Refinement._decide_orbit_split``, WP-2052)
         orbit_splits = self._orbit_splits or [
-            [phase_orbit_split(p) for p in s.phases]
-            for s in self.mtable.structures]
+            _kept_split(s, kept) for s, kept in zip(
+                self.mtable.structures,
+                self._answer_splits or [{}] * len(self.mtable.structures),
+                strict=True)]
         stage_results: list[StageResult] = []
         # (stage name, each pattern's origin rows) per stage, for
         # ORIGIN_FIXED_ON_POLAR_AXIS (``_joint_origin_findings``)
@@ -4059,6 +4070,10 @@ class JointRefinement:
         # stage here solves on the one table, so no build reads a flag between
         # stages (WP-2418)
         landed = [clear_fixed_site_flags(s, to=None) for s in self.mtable.structures]
+        for s in self.mtable.structures:
+            keep_landed_tensors(s)
+        self._answer_splits = [_split_by_site(orbit_split_of(m), s)
+                               for m, s in zip(fresh, self.mtable.structures, strict=True)]
         kept += _landed_diagnostics(landed[0])
         return fresh, kept, curves
 
