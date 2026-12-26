@@ -1192,6 +1192,56 @@ def report_varying_time(intensity: Any, count_time_s: np.ndarray, *,
                     "Else export the scan in counts per second with esds.")))
 
 
+def report_varying_monitor(intensity: Any, monitor: Any, count_time_s: Any = None, *,
+                           path: str | Path, field: str,
+                           diagnostics: list[Diagnostic] | None) -> bool:
+    """Say that the beam monitor recorded with each point changes along the scan
+    beside intensities the format says are not corrected.  Nothing is changed.
+    Returns whether it was said.
+
+    A point's count is proportional to the beam it was given, so points with
+    different monitor counts are on different scales: the end of a scan with a
+    position-sensitive detector, which fewer detector positions reach, reads low
+    in both.  ``intensity`` is in counts.  ``count_time_s`` is given where the
+    pattern is those counts per second; the monitor is then compared per second.  Silent, as
+    :func:`report_varying_time` is, where no point moves by its own √y, which is
+    also what a monitor's own counting noise does unless it counts less than the
+    detector.  A monitor of zero, or none stated, at a point is said as well,
+    since nothing puts that point on the others' scale."""
+    if diagnostics is None:
+        return False
+    m = np.asarray(monitor, dtype=np.float64)
+    y = np.asarray(intensity, dtype=np.float64)
+    if m.size != y.size:
+        return False
+    with np.errstate(invalid="ignore"):
+        ok = np.isfinite(m) & (m > 0)
+    if not ok.any():                # a column of zeros or nulls states no monitor
+        return False
+    given = m if count_time_s is None else m / np.asarray(count_time_s, dtype=np.float64)
+    off = np.abs(given[ok] / np.median(given[ok]) - 1.0) * np.sqrt(np.maximum(y[ok], 0.0))
+    if ok.all() and not np.any(off >= 1.0):
+        return False
+    # a time divided out leaves the monitor per second to divide by
+    unit = "" if count_time_s is None else " counts per second"
+    by = "its monitor count" if count_time_s is None else "its monitor count per second"
+    none = int((~ok).sum())
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_INTENSITY_SCALED",
+        message=(f"{Path(path).name} records a beam monitor beside each intensity "
+                 f"({field}), from {given[ok].min():.6g} to {given[ok].max():.6g}{unit}"
+                 + (f", and none at {none} of {m.size} points" if none else "")
+                 + ". The format states such intensities uncorrected, so the points "
+                 "are on different scales. They were read as they are."),
+        where=["intensity", "sigma"],
+        suggestion=("Unless the file's author has corrected them already, "
+                    f"before the fit divide each intensity and its σ by {by}, "
+                    "and multiply all of them by one typical monitor value. "
+                    "σ is √counts scaled the same way. Leave out a point with no "
+                    "monitor count.")))
+    return True
+
+
 def channel_widths(tof: Any, every: Any = None) -> np.ndarray:
     """W at each flight time of ``tof``: ``numpy.gradient`` over the finite
     flight times of ``every`` (``tof`` itself by default) from the first of

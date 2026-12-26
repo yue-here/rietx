@@ -67,16 +67,22 @@ from .crystallography.symmetry import (
 )
 from .crystallography.twins import (
     NumberingMoves,
+    atom_moves,
     carry_action_constraints,
     carry_constraints,
+    carry_landed_tensors,
     carry_restraints,
     carry_state_constraints,
     constraints_followed_message,
     coordinate_snapshot,
     entry_moves,
+    keep_landed_tensors,
+    keeps_landed_tensor,
     merge_site_twins,
     numbering_moves,
     renumber_entry,
+    renumber_path,
+    restate_landed_tensors,
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
@@ -3734,10 +3740,30 @@ def _snapshot_sinks(*candidates) -> list:
     return sinks
 
 
-def _sites_of(structure: Structure) -> list[list[tuple[float, ...]]]:
-    """Each atom's ``(x, y, z, occ)``, phase by phase."""
-    return [[(a.x.value, a.y.value, a.z.value, a.occ.value) for a in p.atoms]
-            for p in structure.phases]
+def _site_of(phase, atom) -> tuple:
+    """What decides an atom's site count: its ``(x, y, z, occ)`` and its group."""
+    return (atom.x.value, atom.y.value, atom.z.value, atom.occ.value,
+            phase.space_group, tuple(phase.symmetry_operations or ()))
+
+
+def _split_by_site(split: list, structure: Structure) -> dict[str, tuple]:
+    """``{atom path: (its orbit split, its site)}`` of a split over ``structure``."""
+    return {_atom_paths.base(ip, phase.atoms, j): (ops, _site_of(phase, atom))
+            for ip, (phase, splits) in enumerate(zip(structure.phases, split, strict=True))
+            for j, (atom, ops) in enumerate(zip(phase.atoms, splits, strict=True))}
+
+
+def _kept_split(structure: Structure, answer: Mapping[str, tuple]) -> list:
+    """Each site's orbit split, with ``answer``'s (:func:`_split_by_site`) at a
+    site standing as that answer left it with more images than it has now."""
+    split = [phase_orbit_split(p) for p in structure.phases]
+    for ip, phase in enumerate(structure.phases):
+        for j, atom in enumerate(phase.atoms):
+            was, at = answer.get(_atom_paths.base(ip, phase.atoms, j),
+                                 (split[ip][j], None))
+            if at == _site_of(phase, atom) and len(was[0]) > len(split[ip][j][0]):
+                split[ip][j] = was
+    return split
 
 
 def _recorded_stage(action: NodeAction, name: str = "") -> Stage:
@@ -4003,6 +4029,11 @@ class Refinement:
         #: ``(site path, axis, Parameter)`` this call's fit carried onto a
         #: position that fixes it (:meth:`_settle_landed_sites`)
         self._landed_sites: list[tuple[str, str, Parameter]] = []
+        if _JUDGE_GROUPS.get():
+            # a tensor another fit left is this caller's statement here
+            for atom in (a for p in self.structure.phases for a in p.atoms
+                         if a.aniso is not None):
+                atom.aniso._landed_at = None
         self._merge_twins()
         # A magnetic group has to be a symmetry of the structure it decorates
         # (issue #597).  Judged here, where a statement enters a fit, and not
@@ -4200,14 +4231,18 @@ class Refinement:
         #: (WP-2052).  ``None`` outside a call: a compile then decides it from
         #: the coordinates, as a fresh ``Refinement`` does.
         self._orbit_split: list | None = None
-        #: ``(split, sites)`` of the last answer: the split it was solved at
-        #: and each atom's ``(x, y, z, occ)`` there (WP-2418).  The next call
+        #: each atom's orbit split in the last answer, and its site there
+        #: (:func:`_split_by_site`, WP-2418).  The next call
         #: reads it through :meth:`_split_now`, so an atom the fit refined as
         #: one of a split pair keeps its site count when the pair has
-        #: collapsed onto its special position.  An edit drops it.  A move in
+        #: collapsed onto its special position.  An edit carries it to the
+        #: atoms it leaves where they were.  A move in
         #: the history puts the step's id here, and :meth:`_settle_split`
         #: looks up the counts that step's fit used.
-        self._answer_split: tuple[list, list] | str | None = None
+        self._answer_split: dict[str, tuple] | str | None = None
+        #: ``{atom path: xyz}`` where the counts this object was handed were
+        #: decided, for its history's root (:meth:`_where_counts_began`)
+        self._sites_began: dict[str, tuple[float, float, float]] = {}
         #: this refinement's own constraints (WP-1070), path → the affine
         #: dependence declared for it.  The one authority for *which* ties
         #: ``untie`` can release: the symmetry ties are rederived by every
@@ -4285,10 +4320,39 @@ class Refinement:
             self.history = RefinementTree.for_data(
                 data, path=path, plan=plan, package_version=_VERSION)
         if len(self.history) == 0:
-            root = self.history.add(
-                parents=[], action=NodeAction(kind="root"), state=self._edit_state())
+            began, values = self._where_counts_began()
+            root = self.history.add(parents=[], action=NodeAction(kind="root"),
+                                    state=self._edit_state() if began is None else began)
             self._head_id = root.id
+            if values:
+                self._head_id = self.history.add(
+                    parents=[root.id], action=NodeAction(kind="set_value", values=values),
+                    state=self._edit_state()).id
         return self.history
+
+    def _where_counts_began(self) -> tuple[RefinementState | None, dict[str, float]]:
+        """The root of a history whose first fit counts a site by an earlier fit.
+
+        A pattern of a series starts from the last one's answer and counts a
+        collapsed split pair as that fit did, in a history of its own.  A step's
+        count is read off the steps before it (:func:`_fitted_sites`), so the
+        root holds such a site where its count was decided, and the warm start's
+        coordinates follow as a step of their own (WP-2418).  Also returned: the
+        values that step sets.  ``(None, {})`` for every other history.
+        """
+        if not self._sites_began:
+            return None, {}
+        state = self._edit_state()
+        warm = {}
+        for path, xyz in self._sites_began.items():
+            ip, j = _atom_paths.locate(path, state.structure.phases)
+            for axis, value in zip("xyz", xyz, strict=True):
+                param = getattr(state.structure.phases[ip].atoms[j], axis)
+                warm[f"{path}.{axis}"], param.value = param.value, value
+        table = ParameterTable(state.structure, state.instrument, recorded=True)
+        moved = table.displace_anchored_dofs(warm, lambda p: site_of(p) in self._sites_began)
+        by_path = {e.path: e.value for e in table.entries}
+        return state, {p: by_path[p] for p in moved}
 
     def _before_write(self) -> None:
         """Refuse a verb that commits a step, while nothing has moved yet.
@@ -4770,6 +4834,8 @@ class Refinement:
         self.structure = merge_site_twins(self.structure, diagnostics=found)
         self._carry_twin_moves(numbering_moves(before, self.structure), found)
         self._twin_findings.extend(found)
+        for said in restate_landed_tensors(self.structure):
+            warnings.warn(said, UserWarning, stacklevel=4)
 
     def _carry_twin_moves(self, moves: dict, found: list[Diagnostic],
                           followed: dict[str, str] | None = None) -> None:
@@ -4909,6 +4975,8 @@ class Refinement:
         self._ties = {p: s.model_copy(deep=True) for p, s in state.ties.items()}
         self._variables = {n: v.model_copy(deep=True)
                            for n, v in state.variables.items()}
+        # a step read from a file has lost the mark a fit left
+        keep_landed_tensors(self.structure)
         if state.holds:
             self._settle_old_holds(state.holds)
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
@@ -5224,6 +5292,13 @@ class Refinement:
         the edit too and names the restraint
         (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
 
+        **A site keeps the count its fit used.**  A fit that carried an atom onto
+        a special position goes on counting it by the orbit it started with
+        (``SITE_MULTIPLICITY_KEPT``), and an edit keeps that count for every site
+        it leaves alone.  One that changes a site's coordinates, occupancy or
+        space group counts that site afresh, and a tensor the fit left there is
+        then made the position's own, with a warning (WP-2418).
+
         **Holds and ties follow a list entry the same way.**  A manual
         background's height is named by its point's place in 2θ order
         (``instrument.background.h3``), and an extra component, a peak
@@ -5256,11 +5331,16 @@ class Refinement:
         # a proposed structure meets the twin merge before its table is built,
         # since moving a site changes the symmetry its table is checked against
         merged: list[Diagnostic] = []
+        restated: list[str] = []
         restraints_dropped: list[str] = []
         followed: list[str] = []
         ties_followed: dict[str, str] = {}
         if structure is not None:
+            # a copy, since the next lines write marks and tensors on it
+            candidate = candidate.model_copy(deep=True)
+            carry_landed_tensors(self.structure, candidate)
             candidate = merge_site_twins(candidate, diagnostics=merged)
+            restated = restate_landed_tensors(candidate)
             # A restraint follows an atom the edit renamed and goes with one it
             # removed, and a value restraint's path its phase.  They live on the
             # structure, out of reach of the registers ``_carry_twin_moves``
@@ -5350,10 +5430,13 @@ class Refinement:
         if followed:
             warnings.warn(constraints_followed_message(followed), UserWarning,
                           stacklevel=2)
+        for sentence in restated:
+            warnings.warn(sentence, UserWarning, stacklevel=2)
         for w in said:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
                                    source=w.source)
         self._release_origin_fixed(table, origin_before)
+        self._carry_split(candidate)
         if structure is not None or resized:
             self.structure = candidate.model_copy(deep=True)
             self._twin_findings.extend(merged)
@@ -5367,8 +5450,6 @@ class Refinement:
             # caveat the construction snapshot documents.
             self._declared_wavelengths = _declared_wavelengths(self.instrument)
         self._invalidate_fit()
-        # the split of a model this one replaces, a trial's too
-        self._orbit_split = self._answer_split = None
         if self.history is None:
             return None
         node = self.history.add(
@@ -5376,7 +5457,28 @@ class Refinement:
             action=NodeAction(kind="edit_model", name=label or "model edited"),
             state=self._edit_state(), label=label)
         self._head_id = node.id
+        if isinstance(self._answer_split, str):
+            self._answer_split = node.id    # still to look up, through the edit
         return node.id
+
+    def _carry_split(self, new: Structure) -> None:
+        """Take the last answer's site counts over to an edited structure.
+
+        A site's count can change with its coordinates, its occupancy and its
+        group alone.  :meth:`_split_now` compares those, so an edit of anything
+        else keeps the count a fit left (WP-2418).  Each site is read under its
+        atom's new path, and an atom the edit adds has none.
+        """
+        self._settle_split()
+        if self._orbit_split is not None and not isinstance(self._answer_split, dict):
+            # a trial of a call in flight, which holds that call's split alone
+            self._answer_split = _split_by_site(self._orbit_split, self.structure)
+        self._orbit_split = None
+        if isinstance(self._answer_split, dict):
+            moves = atom_moves(self.structure, new)
+            self._answer_split = {
+                now: kept for was, kept in self._answer_split.items()
+                if (now := renumber_path(was, moves)) is not None}
 
     def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
         """Refuse an edit that leaves a tied list entry unidentifiable.
@@ -7866,7 +7968,9 @@ class Refinement:
         """Clear ``vary=True`` on a site this call has carried onto a fixed position.
 
         The fit's table keeps the freedoms the site began with, so the solve
-        may end where the symmetry allows none.  Every table built from the
+        may end where the symmetry allows none, or allows a tensor fewer
+        components (:func:`~.crystallography.twins.keep_landed_tensors`: the
+        fitted tensor stands).  Every table built from the
         models after that refuses the flag: the call raised with its answer in
         hand, or returned a result whose report and summary raised (WP-2418).
         A free path on a direction the position fixes is dropped already
@@ -7877,6 +7981,7 @@ class Refinement:
         for _, _, param in self._landed_sites:
             param.vary = True
         self._landed_sites = clear_fixed_site_flags(self.structure, to=None)
+        keep_landed_tensors(self.structure)
 
     def _record_free_paths(self, table: ParameterTable,
                            kept: Iterable[str] = ()) -> None:
@@ -9501,6 +9606,14 @@ class Refinement:
             return False
         self._settle_split(data)
         self._orbit_split = self._split_now()
+        # a tensor only a split pair can have, on a site now counted as one
+        # atom, is refused by the table this call builds next
+        for phase, split in zip(self.structure.phases, self._orbit_split, strict=True):
+            landed = [j for j, a in enumerate(phase.atoms) if keeps_landed_tensor(a)]
+            fresh = phase_orbit_split(phase) if landed else []
+            for j in landed:
+                if len(split[j][0]) <= len(fresh[j][0]):
+                    phase.atoms[j].aniso._landed_at = None
         return True
 
     def _settle_split(self, data: PatternData | None = None) -> None:
@@ -9521,8 +9634,9 @@ class Refinement:
             return
         tree = self._require_history()
         step = tree[moved_to]
-        while step.metrics.statistics is None:
-            if step.parent is None or step.action.kind in NEW_MODEL_KINDS:
+        while (step.metrics.statistics is None
+               and step.action.kind not in NEW_MODEL_KINDS):
+            if step.parent is None:
                 self._answer_split = None
                 return
             step = tree[step.parent]
@@ -9533,16 +9647,13 @@ class Refinement:
         if found.unsure and data is None:
             return
         # as the step stored them: a site merged or edited since differs
-        sites = _sites_of(structure)
-        kept = found.split or [phase_orbit_split(p) for p in structure.phases]
-        self._warn_unsure_counts(step.id, found.unsure, kept, sites)
-        for path in found.unsure:
-            ip, j = _atom_paths.locate(path, structure.phases)
-            sites[ip][j] = ()
-        self._answer_split = (kept, sites)
+        kept = _split_by_site(
+            found.split or [phase_orbit_split(p) for p in structure.phases], structure)
+        self._warn_unsure_counts(step.id, found.unsure, kept)
+        self._answer_split = {p: k for p, k in kept.items() if p not in found.unsure}
 
-    def _warn_unsure_counts(self, node_id: str, unsure: Iterable[str], kept: list,
-                            sites: list) -> None:
+    def _warn_unsure_counts(self, node_id: str, unsure: Iterable[str],
+                            kept: dict[str, tuple]) -> None:
         """Say which sites the calls from here count otherwise than a replay does.
 
         For :meth:`_settle_split`, so once per return.  :func:`_fitted_sites`
@@ -9550,13 +9661,14 @@ class Refinement:
         takes the coordinates' own.  A site changed since the return is the
         caller's statement, and is not named.
         """
-        now, said = _sites_of(self.structure), []
+        said = []
         for path in sorted(unsure):
             ip, j = _atom_paths.locate(path, self.structure.phases)
             phase = self.structure.phases[ip]
-            drawn = len(kept[ip][j][0])
+            split, site = kept[path]
+            drawn = len(split[0])
             fresh = len(phase_orbit_split(phase)[j][0])
-            if now[ip][j] == sites[ip][j] and drawn != fresh:
+            if _site_of(phase, phase.atoms[j]) == site and drawn != fresh:
                 occ = phase.atoms[j].occ.value
                 said.append(
                     f"site {phase.atoms[j].label!r} of phase {phase.name!r} at "
@@ -9582,26 +9694,17 @@ class Refinement:
         read as one atom on its mirror, and its scattering halved.  The rule
         does not ask the occupancy: the caller declared the general position,
         and a count that changed between calls would be a second model of the
-        same values.  An atom moved or re-occupied since is the caller's new
-        statement, decided afresh, so the remedy ``SITE_MULTIPLICITY_KEPT``
+        same values.  An atom moved or re-occupied since, or put in another
+        group, is the caller's new statement, decided afresh, so the remedy ``SITE_MULTIPLICITY_KEPT``
         names (one atom at occupancy 1) holds the atoms it says.
         """
-        split = [phase_orbit_split(p) for p in self.structure.phases]
         self._settle_split()
-        if not isinstance(self._answer_split, tuple):
-            return split
-        kept, sites = self._answer_split
-        now = _sites_of(self.structure)
-        if [len(p) for p in now] != [len(p) for p in sites]:
-            return split
-        return [[was if at == here and len(was[0]) > len(new[0]) else new
-                 for was, at, here, new in zip(*phase, strict=True)]
-                for phase in zip(kept, sites, now, split, strict=True)]
+        kept = self._answer_split
+        return _kept_split(self.structure, kept if isinstance(kept, dict) else {})
 
     def _keep_split(self) -> None:
         """Record the split and sites of the answer the models now hold."""
-        self._answer_split = (orbit_split_of(self._model),
-                              _sites_of(self.structure))
+        self._answer_split = _split_by_site(orbit_split_of(self._model), self.structure)
 
     def _fit_lebail_alternation(self, data: PatternData, *,
                                 plan: RefinementPlan, **kw) -> RefinementResult:
@@ -11120,7 +11223,7 @@ class Refinement:
         that cut.  So ``predict(result.two_theta)`` returns ``y_calc`` bit for
         bit too.  The
         exception is a site the fit left on a special position
-        (``SITE_MULTIPLICITY_KEPT``), read after an :meth:`edit`.
+        (``SITE_MULTIPLICITY_KEPT``) and that was restated since.
         ``y_calc`` keeps the solve's orbit count there, and the grid then
         counts the orbit afresh (WP-2418).  At
         ``compile_model``'s default cut instead, that grid differs from
@@ -19378,7 +19481,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     dropped: list[str] = []
     if sites.positions:
         state, dropped = _in_fit_numbering(node, state, structure, sites.positions)
-    table = ParameterTable(structure, instrument, site_positions=sites.positions)
+    table = ParameterTable(structure, instrument, site_positions=sites.positions,
+                           recorded=True)
     for name, prm in state.variables.items():
         # ``Refinement._declare_variables`` one rank down, and for its reason:
         # a named variable (WP-1119) has no model field, so a table rebuilt
@@ -19612,8 +19716,10 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
     does: that is a stage's parent, or the parent of a stage before it, since a
     plan writes one step per stage.  So only a site now on a special position,
     which an earlier step has off it, is asked about.  A later call keeps the
-    count too (:meth:`Refinement._split_now`), over the steps that only free,
-    hold or set a parameter, so the search goes back to the last change of model.
+    count too (:meth:`Refinement._split_now`), over every step that leaves the
+    site where it was, an edit of the model included, so the search follows each
+    site back until an edit changed it (:func:`_through_edit`).  A step with no
+    fit of its own takes the counts of the fit before it the same way.
 
     Those steps can disagree where separate calls follow one another.  The one
     taken gives the Rwp the step recorded, on the windows its stage solved on.
@@ -19638,50 +19744,73 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
             if orbit.multiplicity < order:
                 fresh[ip, j] = (orbit.multiplicity,
                                 orbit.shift < _ON_POSITION)
-    if not fresh or (fit is None and (fit := tree._fit_behind(node.id)) is None):
+    if not fresh:
         return _FittedSites()
+    if fit is None and (fit := tree._fit_behind(node.id)) is None:
+        return _sites_carried(tree, node, structure, data, set(fresh))
 
-    def read_at(start: HistoryNode) -> dict[tuple[int, int], int]:
-        """Each such site's count at ``start``, where that is more than now."""
+    def read_at(start: HistoryNode, at: dict) -> dict[tuple[int, int], int]:
+        """Each such site's count at ``start``, where that is more than now.
+
+        ``at`` gives the ``(phase, atom)`` each has in ``start``'s structure.
+        """
         out = {}
         phases = start.state.structure.phases
-        for (ip, j), (count, _) in fresh.items():
-            if ip >= len(phases) or j >= len(phases[ip].atoms):
+        for (ip, j), (iw, jw) in at.items():
+            count = fresh[ip, j][0]
+            if iw >= len(phases) or jw >= len(phases[iw].atoms):
                 continue
-            was = _xyz(phases[ip].atoms[j])
+            was = _xyz(phases[iw].atoms[jw])
             if np.array_equal(was, _xyz(structure.phases[ip].atoms[j])):
                 continue
-            sg = resolve_group(phases[ip].space_group, phases[ip].symmetry_operations)
+            sg = resolve_group(phases[iw].space_group, phases[iw].symmetry_operations)
             if (then := site_orbit(sg, was).multiplicity) > count:
                 out[ip, j] = then
         return out
 
-    starts: list[tuple[dict, HistoryNode]] = []
-    step = fit
-    while step.action.kind not in NEW_MODEL_KINDS and step.parent is not None:
+    # each count, the step it is read at, where its sites are there, and the
+    # edit nearest the fit that was crossed on the way
+    starts: list[tuple[dict, HistoryNode, dict, HistoryNode | None]] = []
+    step, at, edited = fit, {site: site for site in fresh}, None
+    while step.parent is not None and step.action.kind != "merge":
+        if step.action.kind in NEW_MODEL_KINDS:
+            at = _through_edit(tree[step.parent].state.structure,
+                               step.state.structure, at)
+            edited = edited or step
+            if not at:
+                break
         step = tree[step.parent]
-        more = read_at(step)
-        if all(more != seen for seen, _ in starts):
-            starts.append((more, step))
-    if not any(more for more, _ in starts):
+        more = read_at(step, at)
+        if all(more != seen for seen, *_ in starts):
+            starts.append((more, step, at, edited))
+    if not any(more for more, *_ in starts):
         return _FittedSites()
 
-    def split_at(start: HistoryNode) -> list:
-        return [phase_orbit_split(p) for p in start.state.structure.phases]
+    def split_at(more: dict, start: HistoryNode, at: dict,
+                 edited: HistoryNode | None) -> list:
+        phases = start.state.structure.phases
+        if edited is None:
+            return [phase_orbit_split(p) for p in phases]
+        # the edit's own sites, but for those it left as an earlier fit had them
+        split = [phase_orbit_split(p) for p in edited.state.structure.phases]
+        for ip, j in more:
+            iw, jw = at[ip, j]
+            split[ip][j] = phase_orbit_split(phases[iw])[jw]
+        return split
 
     recorded = fit.metrics.statistics
 
-    def misfit(start: HistoryNode) -> float:
+    def misfit(split: list) -> float:
         if data is None:
             return math.inf
         began = tree[fit.parent].state
         try:
             model = _compile_step(fit, began.structure, began.instrument, data, None,
-                                  orbit_split=split_at(start))
+                                  orbit_split=split)
             if state.reflections:   # a Pawley phase beside this one
                 _restore_lebail(state.reflections, model)
             # as the step stored it: a merge has moved an atom since
-            table = ParameterTable(state.structure, state.instrument)
+            table = ParameterTable(state.structure, state.instrument, recorded=True)
             now = compute_statistics(
                 model.y_obs, model.evaluate(table.decode(table.x0())), model.sigma,
                 n_free=recorded.n_free_parameters or 0)
@@ -19695,19 +19824,75 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
 
     unsure: frozenset[str] = frozenset()
     if len(starts) == 1:
-        more, start = starts[0]
+        found = starts[0]
     else:
-        off = [misfit(found) for _, found in starts]
-        more, start = starts[off.index(min(off))]
+        off = [misfit(split_at(*found)) for found in starts]
+        found = starts[off.index(min(off))]
         if min(off) > 1e-9 * recorded.rwp:
-            unsure = frozenset(site_base(*site) for seen, _ in starts for site in seen)
+            unsure = frozenset(site_base(*site) for seen, *_ in starts for site in seen)
+    more, start, at, _ = found
     if not more:
         return _FittedSites(unsure=unsure)
     base = {site: site_base(*site) for site in more}
     merged = frozenset(base[site] for site in more if fresh[site][1])
-    return _FittedSites(split_at(start), {
-        path: _xyz(start.state.structure.phases[ip].atoms[j])
-        for (ip, j), path in base.items() if path not in merged}, merged, unsure)
+    was = start.state.structure.phases
+    return _FittedSites(split_at(*found), {
+        path: _xyz(was[at[site][0]].atoms[at[site][1]])
+        for site, path in base.items() if path not in merged}, merged, unsure)
+
+
+def _through_edit(old: Structure, new: Structure,
+                  at: dict[tuple[int, int], tuple[int, int]]) -> dict:
+    """``at``, which places sites in ``new``, placing them in ``old`` instead.
+
+    A site is left out where the edit from ``old`` to ``new`` added its atom or
+    changed what decides its count: its coordinates, its occupancy or its group.
+    """
+    moves = atom_moves(old, new)
+    source = {renumber_path(_atom_paths.base(iw, phase.atoms, jw), moves): (iw, jw)
+              for iw, phase in enumerate(old.phases) for jw in range(len(phase.atoms))}
+    out = {}
+    for site, (i, j) in at.items():
+        phase = new.phases[i]
+        was = source.get(_atom_paths.base(i, phase.atoms, j))
+        if was is not None and _site_of(phase, phase.atoms[j]) == _site_of(
+                old.phases[was[0]], old.phases[was[0]].atoms[was[1]]):
+            out[site] = was
+    return out
+
+
+def _sites_carried(tree: RefinementTree, node: HistoryNode, structure: Structure,
+                   data: PatternData | None, sites: set) -> _FittedSites:
+    """:func:`_fitted_sites` for a step with no fit of its own.
+
+    An edit, or a value set: the calls made there count as the fit before it
+    did, at each site standing where that fit left it (WP-2418).
+    """
+    step, at = node, {site: site for site in sites}
+    while step.metrics.statistics is None:
+        if step.parent is None or step.action.kind == "merge":
+            return _FittedSites()
+        before = tree[step.parent]
+        # a value set at the site is the caller's statement of it, as an edit is
+        at = _through_edit(before.state.structure, step.state.structure, at)
+        if not at:
+            return _FittedSites()
+        step = before
+    held = step.state.structure
+    found = _fitted_sites(tree, step, step.state, held,
+                          None if data is None else _on_step_regions(step, data))
+    named = {site: _atom_paths.base(iw, held.phases[iw].atoms, jw)
+             for site, (iw, jw) in at.items()}
+    here = {site: _atom_paths.base(site[0], structure.phases[site[0]].atoms, site[1])
+            for site in at}
+    unsure = frozenset(here[site] for site in at if named[site] in found.unsure)
+    if found.split is None:
+        return _FittedSites(unsure=unsure)
+    split = [phase_orbit_split(p) for p in structure.phases]
+    for (ip, j), (iw, jw) in at.items():
+        if len(found.split[iw][jw][0]) > len(split[ip][j][0]):
+            split[ip][j] = found.split[iw][jw]
+    return _FittedSites(split, unsure=unsure)
 
 
 def _in_fit_numbering(node: HistoryNode, state: RefinementState, structure: Structure,
@@ -19806,7 +19991,7 @@ def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,
             if cp.hkl_intensity is not None:
                 cp.hkl_intensity = flat[id(cp)]
         _restore_lebail(began.reflections, model)
-        start = ParameterTable(began.structure, began.instrument)
+        start = ParameterTable(began.structure, began.instrument, recorded=True)
         model.lebail_update(start.decode(start.x0()), n_cycles=action.lebail_cycles,
                             tol=action.lebail_tol)
     return model

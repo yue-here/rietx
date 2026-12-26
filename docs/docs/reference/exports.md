@@ -100,7 +100,7 @@ An edit such as `Refinement.set_values` keeps that cut, and so does a project re
 So `predict(result.two_theta)` returns `y_calc` bit for bit too.
 The exception is a site the fit left on a special position, reported as `SITE_MULTIPLICITY_KEPT`.
 There `y_calc` keeps the orbit count the fit solved at.
-A grid keeps it too, until an edit counts the orbit afresh.
+A grid keeps it too, until the site's coordinates, occupancy or space group change.
 
 A `Refinement` that has not been fitted compiles windows that leave out 0.1 % of each peak's area (`CLOSING_WINDOW_TOL`), so a synthetic pattern carries near-complete tails.
 A twin carrying the fitted values but no fit therefore draws a slightly different curve.

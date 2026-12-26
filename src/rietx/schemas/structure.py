@@ -283,6 +283,11 @@ class AnisoU(_InheritsDeclaredDefaults):
     u12: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="A^2"))
     u13: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="A^2"))
     u23: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="A^2"))
+    # The atom's ``(x, y, z, occ)`` where a fit ended with this tensor on a
+    # position that forbids it to one atom
+    # (``crystallography.twins.keep_landed_tensors``, WP-2418).  Private, so no
+    # document stores it and a model read back is checked as a statement.
+    _landed_at: tuple[float, float, float, float] | None = PrivateAttr(default=None)
 
     def values(self) -> tuple[float, float, float, float, float, float]:
         """(U11, U22, U33, U12, U13, U23) — the order used everywhere."""

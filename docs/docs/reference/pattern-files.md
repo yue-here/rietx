@@ -182,6 +182,11 @@ No public document says whether a `.brml` or an HDF5 file has done so already.
 Those two readers keep the values and report the times, unless the times differ by so little that no point is off by its own √counts.
 The pdCIF reader does the same for `_pd_meas_intensity_total`, and for counts beside a column that gives σ.
 
+A beam monitor that changes from point to point does the same.
+A scan with a position-sensitive detector has fewer counts at both ends, where fewer detector positions reach each angle, and its monitor column falls with them.
+The pdCIF reader keeps the values of a `_pd_meas_*` intensity and reports its `_pd_meas_counts_monitor` or `_pd_meas_intensity_monitor` column with `PATTERN_INTENSITY_SCALED`.
+Divide each intensity and its σ by the point's monitor count before the fit.
+
 The fallback's floor is where a scaled column goes wrong.
 An intensity between 0 and 1, or below 0, is no count, and √max(y, 1) gives it σ = 1.
 A pattern normalised below one count is then fitted unweighted.

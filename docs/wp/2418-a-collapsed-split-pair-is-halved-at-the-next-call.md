@@ -1,9 +1,9 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — a call after a fit, a replay and a return in the history keep the fit's settings, site counts and free directions, and a joint fit's leave-one-out shifts are right; a rigid body's start in `JointRefinement.refit` on a fresh object is open
+Milestone: unscheduled · Status: 🔄 2026-12-26 — every call after a fit keeps its site counts: a second fit, a return, an edit elsewhere, a series' next pattern, a second joint fit; a rigid body or a moment that lands on a special position still loses its fit
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-24 — what is left needs a split pair that collapses with one of its coordinates held by name, and a series' next pattern still counts such a pair afresh
+Priority: P3 2026-12-26 — what is left needs a disordered rigid body or a magnetic atom that a fit lands on a symmetry element
 
 ## Goal
 
@@ -57,11 +57,20 @@ the end of every call. The split-site test reads the fit's own split
       torsion angles it was built with, and not from the result's: those rows read 0 after every
       commit, and the result carries no orientation. Found by reading on 2026-12-24, not measured.
 - [x] `fit` returns its result where an atom with `vary=True` coordinates ends on a fully fixed position.
-- [ ] The same for an anisotropic tensor. An atom that lands on a mirror carrying a small U12 the mirror forbids
+- [x] The same for an anisotropic tensor (2026-12-26: kept as fitted, `twins.keep_landed_tensors`). An atom that lands on a mirror carrying a small U12 the mirror forbids
       (O1 of the toy from y = 0.262, U12 = 1e-4 Å²) makes `fit` raise after it has converged. A U12 of 3e-4 Å² stops
       the atom short, so the window is narrow. A table built from the working models has to read such a site where
       the fit began (`ParameterTable(site_positions=)`), in `_freeze_answer`, `_table_for`, `_prepare_table` and the
       report's veto. Snapping the tensor instead would change the answer.
+
+- [x] An edit, a series' next pattern and a second `JointRefinement.fit` keep the count of a site they leave alone.
+- [ ] A disordered rigid body that lands on a symmetry element makes `fit` raise `RIGID_BODY_NOT_INVARIANT` after it
+      has converged. Two cases, both reproduced (2026-12-26 entry). One of its atoms lands on a mirror its origin is not
+      on: the refusal's reason, that the next stage counts twice the images, no longer holds for a kept count. Or its
+      origin lands there: its rotation then has one parameter in place of three, so the block has to be built as the fit
+      began. Or `fit` returns its result with a finding, and the next call refuses, which covers both cases.
+- [ ] The same for a magnetic moment the position forbids to one atom. `Phase`'s own validator refuses it, so a saved
+      history would not open either. Mike's area.
 
 ## Acceptance
 
@@ -72,6 +81,68 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+### 2026-12-26 (fixed positions) — what a fit left on a special position survives a tensor, an edit, a series and a joint refit
+
+Ghostshift runner, branch `fixed-positions-1226`, on `stack/2026-12-26-c4aacd-24`. An atom refined as a split pair can
+stop on its mirror. Four things then lost the fit's result or halved the pair, and all four now keep it.
+
+*Measured* (Windows, `[dev]`, Python 3.12, simulated neutron patterns, Rwp).
+
+| what follows the collapse | before | after |
+|---|---|---|
+| `fit` with U12 = 1e-4 Å² on the pair | raised after converging | 0.00089, tensor as fitted |
+| an edit that changes nothing, then any call | 0.24 | 0.00089 |
+| a second `JointRefinement.fit` | 0.238 | 0.00089 |
+| the next pattern of a series, same data | 0.175, B negative | 0.0046, as the first |
+| the next pattern of a series, with the tensor | warm start lost | 0.00089, warm |
+
+The tensor was tried by use: `fit`, `run_stage`, a joint fit, a series, a checkout, a replay, the file opened again, an
+edit from JSON, the `.rxt` document and the GUI's structure edits. All give the fit's Rwp.
+
+*Done.*
+- The fitted tensor is marked privately on the working model (`AnisoU._landed_at`), and the table carries the part the
+  position forbids as a constant. Nothing is stored: a return marks it again from the step. `SITE_MULTIPLICITY_KEPT`
+  names the tensor and the one a single atom there would take. A tensor a caller states there is refused as before.
+- A site's count can change with its coordinates, its occupancy and its phase's group, and with nothing else.
+  `Refinement.edit` keeps the count of every other site, through a rename and a reorder, and so does a return to an
+  edit's step. Eleven kinds of edit are tested, eight that keep and three that end it.
+- A series hands the count on where the site stands where the last fit left it. That pattern's history opens with the
+  coordinates before the collapse and a `set_value` step to the warm start, so its replay counts as its fit did.
+- A series also wrote one position's tensor numbers under another's names, U13 into U12. `_values_onto` renumbers them.
+- A pdCIF with a beam monitor that changes along the scan was read with no message. It now gets
+  `PATTERN_INTENSITY_SCALED`, and its counts stay as they were. The test file follows the dictionary's items for a scan
+  with a position-sensitive detector. Positions given as channels or distances are refused naming which.
+- `report.strain._BLOCK_POINTS` had already been moved from tier 1 to `invariant` (WP-2004, `70e1ac530e`).
+
+*Settled by Claude, under Rule 5 Convention and the grounds given.* A checker picked the same on all seven. It had seen
+this branch's code for four of them (the tensor, the restated site, the edit, the monitor), so only the series, the
+joint fit and the bodies were blind.
+- The tensor is kept, because it is the fit's answer and the root `CLAUDE.md` has a tensor raise and
+  not be symmetrised. The alternative was the mirror's average, said aloud, as `merge_site_twins` does for a site that
+  becomes one atom.
+- A site restated as one atom takes the average, with a warning that names both tensors. The alternative was a refusal.
+  A Python warning is what the verbs have: `edit` and `set_values` return no diagnostics.
+- An edit keeps the count of a site it leaves alone, since it says nothing new of the site. GSAS-II also
+  rewrites a multiplicity only when its atom is edited (`docs/practice.md`). The alternative was to end the counts of
+  the edited phase.
+- A changing monitor is reported and not divided out. This departs from the counting time, which is divided
+  out: dividing changes numbers read today, needs a new public code, and no real file is held to check it. A real file
+  reopens it.
+
+*Siblings found and left*, each a fit whose answer the next build refuses. The bodies: an atom O1 (½ occupied, y from
+0.262) in a two-atom body, true y ¼; and the same body tilted across the mirror with its midpoint landing on it. The
+moment: a second Mn at (½ + 1e-5, ½, ¼) in MnF₂ with a component along a. The three are in § Tasks. A Stephens strain
+block fitted to data with no strain ends near zero and is fine.
+
+*Judged.* The `generality-review` agent read four audit rows. `_BLOCK_POINTS` holds, and its test now asserts that the
+grid is cut. The other three (this code, `PATTERN_INTENSITY_SCALED`, `sequential._HELD_TOL`) got its wording. It also
+found that a rate, or counts with their own σ, beside a time that varies would have been told to correct twice. Fixed.
+
+*Gates*, two processes, under load. Fast selection of 63 test files: green, after two failures were fixed (a skill
+file 20 B over its budget, and the audit's count of suggestion sites). Slow rows of the series, joint, history, tensor
+and reader files: 36 passed. `test_cross_backend.py`: 256 passed, 303 skipped (no jax or torch). The lints and Vale are
+clean, and `tests.reader_output` prints the same as the base. The whole suite was not run.
 
 ### 2026-12-26 (hunt 9) — a fit that lands an atom on a fixed position keeps its answer (ghostshift runner, branch `hunt89-fixes`)
 
@@ -188,7 +259,7 @@ orientation in a result, so it belongs with that decision.
     say a count was kept, and here none is. No code, threshold or stored field is new.
   - *What ends a kept count today*, measured on the collapsed pair and again after a return to each step. `set_vary` on
     the site's B or its coordinates, a hold, a tie on the site, and a new value for its B, another atom's
-    occupancy or the cell all keep 8 positions. A new occupancy for the site gives 4. **So does any `edit`**, one that
+    occupancy or the cell all keep 8 positions. A new occupancy for the site gives 4. **So did any `edit`** until 2026-12-26, one that
     changes nothing and one of the instrument alone included. That is wider than "a coordinate or occupancy of that
     site". It is documented, and was not changed.
   - *Left.* A branch that holds no pattern cannot tell the counts apart, so `predict` there takes the coordinates' count

@@ -3718,8 +3718,8 @@ ROWS: tuple[Row, ...] = (
                   "carried from the raw counts where the intensities were scaled or had a "
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
-        evidence=('warning; nine send sites, one meaning: the stored values do '
-                  'not give the raw counts by a scale the reader can establish. Seven sites withhold sigma, so the '
+        evidence=('warning; ten send sites, one consequence: the values cannot be '
+                  'weighted or compared as raw counts on one scale as they stand. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py sigma_by_arithmetic (neither y nor y*t whole numbers, or no counting time, '
                   'or whole numbers the file states as counts per second with no time under 1 s that makes them '
@@ -3737,7 +3737,13 @@ ROWS: tuple[Row, ...] = (
                   'holds a negative value: y*W is then not the count, for an unnamed or extra divisor '
                   'or a subtraction, and the Poisson fallback on y is wrong by sqrt(W), which '
                   'varies along a logarithmic bank, besides that divisor or subtraction, #2328). '
-                  "The ninth, fullprof_ins0.py, reports a WinPLOTR header "
+                  "base.py report_varying_monitor is a site too: a pdCIF whose _pd_meas_counts_monitor "
+                  "or _pd_meas_intensity_monitor changes between points beside a _pd_meas "
+                  "intensity, which the dictionary says should be uncorrected (cif_pd.dic 2.5.0, "
+                  "2026-09-08). The counts are raw and the scale is known, but points differ in it. "
+                  "The values are kept, with the counting-time site's silence rule on the "
+                  "monitor; synthetic files only (tests/test_counting_time.py, WP-2418). "
+                  "The tenth, fullprof_ins0.py, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
                   "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
@@ -3758,7 +3764,8 @@ ROWS: tuple[Row, ...] = (
                  "unknown."),
         response="warning",
         responds=("re-export in counts or supply esds before quoting an esd, intensity, scale or "
-                  "fraction; for times that differ, find out whether they were divided out"),
+                  "fraction; for times that differ, find out whether they were divided out; "
+                  "for a monitor that changes, divide each intensity and its esd by it"),
         scope=('all',)),
     Row("PATTERN_MAY_BE_PEAK_LIST", "code", tier=1, ambiguity=3,
         evidence=("warning; fires when the ASCII reader opened a file named .pks or .udi, a "
@@ -4962,11 +4969,13 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("decide whether the site is one atom on the special position or a split "
                   "pair before quoting a weight fraction, a density or the site's occupancy "
-                  "from a new Refinement or a written CIF"),
+                  "or anisotropic displacement parameters from a new Refinement or a written CIF"),
         evidence=("arithmetic: reports the freeze beside it, which keeps the orbit split a "
                   "call started with for every stage and its closing compile, and between "
-                  "calls on one Refinement until the user edits the atom (WP-2418), also after "
-                  "a return to the step in the history (WP-1990), as GSAS-II "
+                  "calls on one Refinement or JointRefinement, and to the next pattern of a "
+                  "series, until the site's coordinates, occupancy or space group change "
+                  "(WP-2418), also after a return to the step in the history (WP-1990), unless the "
+                  "history cannot tell the count, which a UserWarning says, as GSAS-II "
                   "keeps a site's multiplicity (GSASIIstrIO.py:1762, Amul read once from the "
                   "atom record; GSASIIstrMath.py:1279, Mult*frac/nOps) (WP-2052, #1088). "
                   "Which reading the site is (one atom on the position, or a split pair) is "
@@ -4974,7 +4983,15 @@ ROWS: tuple[Row, ...] = (
                   "exactly when a returned site's fresh split has fewer images than the "
                   "result counted, and gives the atoms per cell both ways. A site that "
                   "gains images (a rigid body moving one off a special position) takes "
-                  "them at the next compile, as before WP-2052")),
+                  "them at the next compile, as before WP-2052. The message also names an "
+                  "anisotropic tensor the position forbids to one atom. It is kept as fitted, "
+                  "since the pair's two tensors are each other's images, and the one-atom group "
+                  "average is given beside it (twins.landed_tensor_note). Restating the site "
+                  "applies that average, with a UserWarning. tests/test_site_multiplicity_kept.py::"
+                  "test_an_edit_that_leaves_a_site_keeps_its_count, "
+                  "::test_a_series_carries_a_collapsed_pair, ::test_a_joint_fit_keeps_the_split_too, "
+                  "::test_a_tensor_the_position_forbids_is_kept_as_fitted; simulated patterns of "
+                  "one structure")),
     Row("SITE_TWINS_KEPT", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("decide which reading of the site the file meant before quoting a weight "
@@ -14155,14 +14172,19 @@ ROWS: tuple[Row, ...] = (
                  "(2003-batch/batch.md, C3)."),
         approved="2026-11-03"),
     Row("rietx.sequential._HELD_TOL", "constant", tier=1, value=1e-09,
-        evidence=("arithmetic: whether two fractional coordinates, or two U^ij in Å², are one "
+        evidence=("arithmetic: whether two fractional coordinates, two occupancies, or two U^ij in Å², are one "
                   "value after a parameter table's decode, asked twice where a series' constrain "
                   "hook ran on a site that renumbered: did the hook write it, and does the site's "
                   "position reproduce what it wrote (if not, it is dropped and named). Over 2094 random hook writes on pairs of "
                   "positions in seven space groups, none tied (2026-12-23, Windows x86-64), the differences "
                   "that were rounding reached 2.1e-17 and the smallest real one was 2.5e-4, so "
                   "any value between gives the same answers there; 1e-9 is five decades under "
-                  "symmetry.SITE_TOL. Asserted: tests/test_site_twins_merged.py::"
+                  "symmetry.SITE_TOL. Asked a third time of a warm start, on x, y, z and occupancy: does "
+                  "a site stand where the last fit left it, so that its site count goes with it "
+                  "(WP-2418)? The 2094 writes did not measure this use. Its coordinates are "
+                  "re-solved by least squares, so they differ by rounding. "
+                  "tests/test_site_multiplicity_kept.py::test_a_series_carries_a_collapsed_pair "
+                  "fails if the count is lost. Asserted: tests/test_site_twins_merged.py::"
                   "test_a_hook_that_writes_the_value_already_there_changes_nothing")),
     Row("rietx.sequential.NOISE_FLOOR_REL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: a step or a between-chain gap under 1e-9 of the parameter's "
@@ -16705,12 +16727,14 @@ ROWS: tuple[Row, ...] = (
                   "hdf5.py site adds the file fix (correct the wrong statement, or state "
                   "@units) and, for a 'density' with no esds, sigma = sqrt(max(y*W, 1))/W if "
                   "nothing else was divided out")),
-    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=9,
-        evidence=('nine sites. Seven share one advice, to export the scan in counts or supply the '
+    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=10,
+        evidence=('ten sites. Seven share one advice, to export the scan in counts or supply the '
                   'esds (base.py sigma_by_arithmetic, brml.py, gsas.py, uxd.py, xrdml.py twice, and '
                   'hdf5.py _withhold_density_sigma, which adds that nothing be subtracted). '
                   'fullprof_ins0.py says to read the original file. base.py report_varying_time '
-                  'says to divide raw counts by the point time, or to export a rate with esds. Each '
+                  'says to divide raw counts by the point time, or to export a rate with esds. '
+                  'report_varying_monitor says to divide each intensity and σ by its monitor count '
+                  "and leave out points with none, unless the file's author has done it. Each "
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

@@ -61,7 +61,7 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
-from ..crystallography.twins import coordinate_snapshot
+from ..crystallography.twins import coordinate_snapshot, keeps_landed_tensor
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -1453,7 +1453,8 @@ class ParameterTable:
 
     def __init__(self, structure: Structure, instrument: Instrument, *,
                  joint: bool = False,
-                 site_positions: Mapping[str, np.ndarray] | None = None):
+                 site_positions: Mapping[str, np.ndarray] | None = None,
+                 recorded: bool = False):
         # a label assigned in place (``phase.atoms[4].label = "O3"``) runs no
         # validator, and two atoms on one path would share every edit (WP-2140)
         for phase in structure.phases:
@@ -1464,6 +1465,10 @@ class ParameterTable:
         #: the freedoms it began with.  A history step drawn again hands in
         #: where that fit started (``refine._fitted_sites``, WP-1990).
         self._site_positions = dict(site_positions or {})
+        #: ``True`` for the models of a history step.  A step holds no mark of
+        #: :func:`~rietx.crystallography.twins.keep_landed_tensors`, and a
+        #: tensor there that its position forbids is one a fit ended with.
+        self._recorded = recorded
         #: ``True`` when this table is one pattern of a joint fit, so the
         #: wavelength count is somebody else's to make —
         #: :class:`~rietx.params.multi.MultiParameterTable`, the only object
@@ -3002,7 +3007,11 @@ class ParameterTable:
         preserving whatever asymmetry the starting values carried.  θ₀ is
         therefore the least-squares projection of the input tensor onto the
         basis, and an input that does not lie in it is an error, not something
-        to silently symmetrise.
+        to silently symmetrise.  The one exception is a tensor a fit ended with
+        as it carried the atom onto a special position
+        (:func:`~rietx.crystallography.twins.keep_landed_tensors`): the part
+        the position forbids is carried as a constant, so the row's value is
+        the fit's.
 
         Components the site symmetry forces to zero (empty rows) are locked;
         the DOFs are unbounded, so ``min``/``max`` on a component do not
@@ -3017,7 +3026,12 @@ class ParameterTable:
         basis = adp_basis(stabilizer_rotations(sg, xyz))  # (n_free, 6)
         u0 = np.array(atom.aniso.values(), dtype=np.float64)
         coef, nearest, compatible = adp_projection(basis, u0)
-        if not compatible:
+        #: the part of a fit's own tensor that its position forbids to one atom,
+        #: carried as the fit left it (``keep_landed_tensors``, WP-2418)
+        kept = np.zeros(len(U_NAMES))
+        if not compatible and (self._recorded or keeps_landed_tensor(atom)):
+            kept = u0 - nearest
+        elif not compatible:
             worst = int(np.argmax(np.abs(nearest - u0)))
             raise ValueError(
                 f"{base}: the anisotropic tensor of {atom.label!r}, {u0.tolist()}, "
@@ -3032,7 +3046,8 @@ class ParameterTable:
             terms = tuple((dof_paths[k], float(basis[k][v]))
                           for k in range(len(basis)) if basis[k][v] != 0)
             if terms:
-                self._add(f"{base}.{name}", p, tie=AffineTie(terms=terms))
+                self._add(f"{base}.{name}", p,
+                          tie=AffineTie(terms=terms, const=float(kept[v])))
             else:
                 self._add(f"{base}.{name}", p, force_fixed=True)
         for k, path in enumerate(dof_paths):

@@ -65,7 +65,8 @@ from .store import (
 HEAD = "head"
 
 #: The steps that put another model in place of the one before, so that nothing
-#: a fit said of its sites or its values reaches past them.
+#: a fit said of its values reaches past them.  A site an edit leaves alone keeps
+#: the count its fit used (``refine._fitted_sites``, WP-2418).
 NEW_MODEL_KINDS = ("edit_model", "merge")
 
 #: The ``HistoryNode.notes`` key that says which steps one ``fit`` or
@@ -1119,7 +1120,8 @@ class RefinementTree:
     def _values(node: HistoryNode) -> dict[str, float]:
         from ..params.vector import VAR_PREFIX, ParameterTable
 
-        table = ParameterTable(node.state.structure, node.state.instrument)
+        table = ParameterTable(node.state.structure, node.state.instrument,
+                               recorded=True)
         values = {e.path: e.value for e in table.entries}
         # a named variable (WP-1119) has no model field, so a table built from
         # the structure and instrument alone has no row for it; its value is on
