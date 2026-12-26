@@ -286,7 +286,7 @@ Below that point the fit holds the phase's structural parameters, because the da
 The entries say so three ways:
 
 - `SeriesEntry.parameters` does not list them, because a held parameter was not free, has no esd and did not move.
-- `SeriesEntry.diagnostics` carries `PHASE_UNCONSTRAINED`, naming the phase and the stages that held it.
+- `SeriesEntry.diagnostics` carries `PHASE_UNCONSTRAINED`, naming the phase, the stages that held it and the cell and scale the next pattern starts it from.
 - The fitted model keeps the value the pattern started from: yours until some pattern sees the phase, then the one from the last pattern that saw it. Read it as an input.
 
 Above that point nothing is held, including in the pattern where the phase first appears.

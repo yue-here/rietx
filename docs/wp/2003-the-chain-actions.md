@@ -466,10 +466,11 @@ With an impurity whose lines lie beside the absent phase's, the phase reads as s
 seed, as the collapse already did. The code line is grouped by code, settled under the 2026-11-22 delegation. No column was added to `to_table()` or the GUI, since both print Rwp on every row.
 
 **For Yue.** (1) Both halves, in a fit and between patterns, are default actions, so they wait for his dated approval (`docs/rulings.md`, 2026-11-22:
-a neighbouring ruling dates no row). The one between patterns then takes an entry field that says it fired, whose name is his, and an audit row.
+a neighbouring ruling dates no row). The one between patterns needs no field: `PHASE_UNCONSTRAINED` on that pattern's entry says which cell the
+next pattern starts the phase from, the last seen or the declared, and that the scale is the fitted one (`_say_next_start`, added on batch 28).
 A refiner who knows the phase returns near its starting cell would want the declared cell. (2) A line naming the pattern whose Rwp stands highest over its neighbours: his ruling of 2026-11-03 forbids it
 ("a ranked line is noise", `2003-batch/batch.md`), on the ground that every pattern already prints its Rwp. Above ten patterns the middle ones do not.
-The checker's alternative is to give the hidden rows' range where they are cut, `… 51 more, Rwp 0.0529 to 0.0701 …`. Nothing is built.
+The checker's alternative, the hidden rows' Rwp range, was built on batch 27 (next entry).
 
 **Left.** A node committed between two stages holds the walked value, so a `run_stage` from there starts at it.
 

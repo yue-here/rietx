@@ -1930,10 +1930,12 @@ def test_a_series_hands_on_an_unseen_phase_as_it_was_handed_in():
         phase.lor_size.value = 12.0
         phase.scale.value *= 2
 
-    assert _unseen_as_handed_in(fitted, handed_in, []) is fitted
+    same, none = _unseen_as_handed_in(fitted, handed_in, [])
+    assert same is fitted and none == set()
     fired = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED", message="",
                        where=["phases.1.scale", "instrument.zero_shift"])
-    carried = _unseen_as_handed_in(fitted, handed_in, [fired])
+    carried, put_back = _unseen_as_handed_in(fitted, handed_in, [fired])
+    assert put_back == {1}
     assert carried.phases[0] == fitted.phases[0]
     phase, began = carried.phases[1], handed_in.phases[1]
     assert phase.cell == began.cell and phase.lor_size == began.lor_size
@@ -1943,12 +1945,15 @@ def test_a_series_hands_on_an_unseen_phase_as_it_was_handed_in():
 
     # a site the fit merged has another numbering, so that phase is left alone
     fitted.phases[1].atoms.pop()
-    assert _unseen_as_handed_in(fitted, handed_in, [fired]) is fitted
+    same, none = _unseen_as_handed_in(fitted, handed_in, [fired])
+    assert same is fitted and none == set()
 
 
 def test_a_series_looks_for_a_phase_where_it_was_last_known():
     """The first pattern walks the absent phase's cell and then loses it.  The
-    second pattern, which holds the phase, is started from the declared cell."""
+    second pattern, which holds the phase, is started from the declared cell.
+    The finding says where the next pattern starts, and nothing where no
+    pattern follows or ``carry`` leaves the cell behind."""
     import rietx as rx
 
     structure, ins, without = _walked_inputs()
@@ -1963,9 +1968,23 @@ def test_a_series_looks_for_a_phase_where_it_was_last_known():
                           sigma=np.sqrt(np.maximum(counts, 1.0)).tolist())
 
     series = rx.SequentialRefinement(structure, ins)
-    result = series.fit([without, present], plan=PlanSpec(stages=[_FIRST, _SECOND]))
-    first, second = series.fitted_structures
+    plan = PlanSpec(stages=[_FIRST, _SECOND])
+    result = series.fit([without, present, without, without], plan=plan)
+    first, second, *_ = series.fitted_structures
     assert first.phases[1].cell.a.value == 5.2
     row = {p.path: p for p in result.entries[1].parameters}["phases.1.cell.a"]
     assert row.value == second.phases[1].cell.a.value
     assert abs(row.value - 5.2) < 4 * row.stderr
+
+    def said(entry):
+        """What each ``PHASE_UNCONSTRAINED`` on the absent phase adds."""
+        return [d.message.partition(" The next pattern starts ")[2]
+                for d in entry.diagnostics if d.code == "PHASE_UNCONSTRAINED"
+                and "phases.1.cell.a" in d.where]
+
+    assert [said(e) for e in result.entries] == [
+        ["this phase from the cell declared for it, with the scale fitted here."], [],
+        ["this phase from the cell it had when last seen, with the scale fitted here."],
+        [""]]
+    narrow = rx.SequentialRefinement(structure, ins, carry=["instrument.*"])
+    assert said(narrow.fit([without, present], plan=plan).entries[0]) == [""]

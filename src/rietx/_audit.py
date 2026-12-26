@@ -4400,7 +4400,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("voices the absent-phase hold, the package's own act (StageResult.held): "
                   "fires where a phase's scale is under RefinementPlan.phase_support_sigma from "
                   "zero, or no line of the phase lies in the fitted range, and names the paths "
-                  "held and the stages"),
+                  "held and the stages, and on a series pattern the cell and the scale the next "
+                  "pattern starts the phase from (sequential._say_next_start)"),
         grounds=("The hold is approved by the maintainer (2026-11-04), and a code voicing the "
                  "package's own act is tier 3 (WP-2005 Question E); tier 3 approved on the "
                  "hold's approval directly (WP-2005 consent line, ruled by Yue 2026-11-22, "

@@ -861,6 +861,11 @@ def _counts_began(ref: Refinement, declared: Structure) -> dict[str, tuple]:
     return out
 
 
+def _carried(path: str, carry: Sequence[str]) -> bool:
+    """Whether a ``carry`` glob names ``path``."""
+    return any(fnmatch.fnmatchcase(path, g) for g in carry)
+
+
 def _carry_into(structure: Structure, instrument: Instrument,
                 source: tuple[Structure, Instrument],
                 carry: Sequence[str],
@@ -908,7 +913,7 @@ def _carry_into(structure: Structure, instrument: Instrument,
                         for p in pair)}
 
     def named(path: str) -> bool:
-        return path not in certified and any(fnmatch.fnmatchcase(path, g) for g in carry)
+        return path not in certified and _carried(path, carry)
 
     for e in table.entries:
         value = previous.get(e.path)
@@ -1342,7 +1347,7 @@ def _carry_variables(ref: Refinement, previous: dict[str, float],
         # carried into, and ``set_values`` would refuse the whole dict for it;
         # a variable the hook tied to others follows them and is refused too
         if (name in ref._variables and path not in ref._ties
-                and any(fnmatch.fnmatchcase(path, g) for g in carry)):
+                and _carried(path, carry)):
             values[path] = value
     if values:
         # an answer that left a formula's row past its limit is still where
@@ -1394,7 +1399,7 @@ def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | No
         e = by_path.get(path)
         if (e is None or path not in kept or path in anchored or e.locked
                 or e.tie is not None
-                or not any(fnmatch.fnmatchcase(path, g) for g in carry)):
+                or not _carried(path, carry)):
             continue
         if not is_variable_path(path) and e.value != caller.get(path):
             continue
@@ -1595,8 +1600,16 @@ def _floor_unsupported_moments(structure: Structure,
     return out, [path for path, *_rest in scales]
 
 
+def _unseen_phases(diagnostics: Sequence[Diagnostic]) -> set[int]:
+    """The phases a pattern's ``PHASE_UNCONSTRAINED`` findings name, by number."""
+    return {int(p.split(".")[1]) for d in diagnostics
+            if d.code == "PHASE_UNCONSTRAINED"
+            for p in d.where if p.startswith("phases.")}
+
+
 def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
-                         diagnostics: Sequence[Diagnostic]) -> Structure:
+                         diagnostics: Sequence[Diagnostic]
+                         ) -> tuple[Structure, set[int]]:
     """The carry source with every phase this pattern could not see as it
     was handed in, its scale apart (WP-1301's rule along the series).
 
@@ -1607,14 +1620,13 @@ def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
     entry keeps them, as :func:`_floor_unsupported_moments` keeps a modulus.
     So along a chain the successor looks for the phase at the cell it had when
     last seen, or at the declared one.  The scale is carried as fitted: it is
-    the one number the pattern did measure.  Returns the structure unchanged,
-    and no copy, where every phase is seen.
+    the one number the pattern did measure.  Returns the structure and the
+    phases put back, which :func:`_say_next_start` reports; the structure is
+    unchanged, and no copy, where every phase is seen.
     """
-    unseen = {int(p.split(".")[1]) for d in diagnostics
-              if d.code == "PHASE_UNCONSTRAINED"
-              for p in d.where if p.startswith("phases.")}
     out = structure
-    for ip in sorted(unseen):
+    put_back: set[int] = set()
+    for ip in sorted(_unseen_phases(diagnostics)):
         # by name, its own number first, since two phases may share a name
         name = structure.phases[ip].name
         began = next((p for p in [*handed_in.phases[ip:ip + 1], *handed_in.phases]
@@ -1628,6 +1640,28 @@ def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
         phase = began.model_copy(deep=True)
         phase.scale.value = structure.phases[ip].scale.value
         out.phases[ip] = phase
+        put_back.add(ip)
+    return out, put_back
+
+
+def _say_next_start(diagnostics: Sequence[Diagnostic], structure: Structure,
+                    put_back: set[int], seen: set[str]) -> list[Diagnostic]:
+    """``diagnostics`` with each ``PHASE_UNCONSTRAINED`` about a phase in
+    ``put_back`` saying where the next pattern starts it (WP-2003).
+
+    ``seen`` names the phases an earlier pattern of the chain saw, so the
+    sentence says which cell the successor gets: the last seen or the declared.
+    """
+    out = []
+    for d in diagnostics:
+        about = sorted(_unseen_phases([d]) & put_back)
+        if about:
+            cell = ("it had when last seen" if structure.phases[about[0]].name in seen
+                    else "declared for it")
+            d = d.model_copy(update={"message": (
+                f"{d.message} The next pattern starts this phase from the cell {cell}, "
+                "with the scale fitted here.")})
+        out.append(d)
     return out
 
 
@@ -2448,6 +2482,8 @@ class SequentialRefinement:
         #: that fit's site counts (``Refinement._answer_split``), so a split pair
         #: it collapsed is not counted afresh by the next pattern (WP-2418)
         previous_split: dict[str, tuple] | None = None
+        #: the names of the phases a pattern of this chain saw (_say_next_start)
+        seen_phases: set[str] = set()
         #: the last accepted pattern's carry source (``previous``, moments
         #: floored) and variables, where a cold rung's held paths read their
         #: values, so they read what a warm rung would (WP-2081, rule 6).
@@ -2601,6 +2637,7 @@ class SequentialRefinement:
                     # never returned is not evidence the *next* one's warm
                     # state is trustworthy either.
                     previous = None
+                    seen_phases.clear()
                     previous_index = None
                     previous_hkl = []
                     previous_tag = (None, None)
@@ -2703,9 +2740,21 @@ class SequentialRefinement:
                 to_series = {p: s for s, p in own.items()}
                 # a pattern kept from the cold rung began at the declared
                 # model, and the last pattern that saw the phase is nearer
-                carried = _unseen_as_handed_in(
-                    models[k][0], previous[0] if best_rung == "cold" and previous
+                fitted = models[k][0]
+                carried, put_back = _unseen_as_handed_in(
+                    fitted, previous[0] if best_rung == "cold" and previous
                     else best_ref._handed_in, best.diagnostics)
+                if not cancelled and position + 1 < n:
+                    # a narrow ``carry`` hands on neither, so nothing is said
+                    entry.diagnostics = _say_next_start(
+                        entry.diagnostics, fitted,
+                        {ip for ip in put_back if all(
+                            _carried(renumber_path(p, moves) or p, self.carry)
+                            for p in (f"phases.{ip}.cell.a", f"phases.{ip}.scale"))},
+                        seen_phases)
+                unseen = _unseen_phases(best.diagnostics)
+                seen_phases.update(p.name for ip, p in enumerate(fitted.phases)
+                                   if ip not in unseen)
                 carried, floored_own = _floor_unsupported_moments(
                     carried,
                     [r.model_copy(update={"path": own.get(r.path, r.path)})
