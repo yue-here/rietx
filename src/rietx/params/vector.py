@@ -665,7 +665,7 @@ PARENT_STRAIN_PD_MARGIN = 1e-9
 #: IUCr ``cpd-1c`` collapsed refit from 82 to its 400-iteration budget and
 #: left it at a worse Rwp).  A stage that never
 #: leaves this window (every one WP-1110's own 51-transition survey measured:
-#: worst honest single-stage move 2.8e-4 relative, five orders inside it) is
+#: worst honest single-stage move 2.8e-4 relative, 500 times inside it) is
 #: therefore bit-identical whether or not this check exists at all.
 #: ±15 % is wide enough that no
 #: real measurement needs it (thermal expansion and a composition swing are
@@ -678,11 +678,6 @@ PARENT_STRAIN_PD_MARGIN = 1e-9
 #: cell in none of the 3 060 solves counted and was removed (WP-2017 group H).
 CELL_SAFETY_FRACTION = 0.15
 CELL_SAFETY_ANGLE_DEG = 6.0
-
-#: Added to a length's side of that window, Å: TOPAS's own pad (Technical
-#: Reference Version 9 § 2.17, Table 2-1).  On a 10 Å cell the check fires at
-#: 1.55 Å and not at 1.50.
-CELL_SAFETY_PAD_A = 0.05
 
 
 def _cell_parameter_name(path: str) -> str | None:
@@ -707,14 +702,13 @@ def _cell_parameter_name(path: str) -> str | None:
 def cell_ran_away(name: str, start: float, value: float) -> bool:
     """Whether cell parameter ``name`` left its window about ``start``.
 
-    :data:`CELL_SAFETY_FRACTION` of a length plus :data:`CELL_SAFETY_PAD_A`, and
-    :data:`CELL_SAFETY_ANGLE_DEG` of an angle, either
-    way.  A value that is not a number has left it.
+    :data:`CELL_SAFETY_FRACTION` of a length and :data:`CELL_SAFETY_ANGLE_DEG` of
+    an angle, either way, as ``CELL_RUNAWAY`` prints it.  A value that is not a
+    number has left it.
     """
     if name in ("alpha", "beta", "gamma"):
         return not abs(value - start) <= CELL_SAFETY_ANGLE_DEG
-    return not abs(value - start) <= (
-        CELL_SAFETY_FRACTION * abs(start) + CELL_SAFETY_PAD_A)
+    return not abs(value - start) <= CELL_SAFETY_FRACTION * abs(start)
 
 
 #: The sample strain terms this cap covers, in the units each one is stored in:

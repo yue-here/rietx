@@ -970,7 +970,7 @@ The ghost rows now say which of the 18 patterns reach the bar, from the raw run.
 
 1. The maintainer's two answers. Brief 1: always 3° knots. Brief 2: remove `optimize.bccg.solve`, `PatternDiagnostics.baseline_lambda` with `ARPLS_DW_FLOOR`, and the λ/10 overshoot rule.
 2. Mike's 103 rows.
-3. `CELL_SAFETY_PAD_A` still waits for an approval, as before.
+3. `CELL_SAFETY_PAD_A` waited for an approval. It is removed (2026-12-26, below).
 
 ### 2026-12-25 (3rd session) — a fraction profile is measured to its end, and the give-up window stays at 100 (ghostshift runner)
 
@@ -1124,6 +1124,8 @@ Branch `constants-1224`, no PR.
   binds. A profile's end search no longer has a silent budget.
 - *Its second reading, 2026-12-25, on the stack.* Two rows had carried the date of a ruling on something else, and now
   carry none. `CELL_SAFETY_PAD_A` waits for the maintainer: his ruling of 2026-10-19 named 15 % and 6° and no pad.
+  *Settled by Claude, 2026-12-26, under that ruling:* the pad is gone, so the check fires at the 15 % that `CELL_RUNAWAY` and the
+  manual already print. With it a 4 Å cell needed 16 %. Yue approved it that day: "yes to removals".
   `PARAMETER_INTERVAL_SETTLE_RUNS` waits for Mike, since only the test of two magnetic atoms on one position reads it.
   Both values are as they were. `BRACKET_GROWTH` is approved on the judge's check. `CHI2_TOL` had been tested in one of
   its three readers. It is now tested in all three, and 0.003 and 0.03 move nothing a reader would see.
