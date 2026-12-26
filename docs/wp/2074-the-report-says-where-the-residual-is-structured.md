@@ -1,9 +1,8 @@
 # WP-2074 — The report says where the residual is structured: a structured-residual scan, the background's bulge, a replica scan on isolated lines
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — three readings landed (#2119), under the names Yue ruled; the bulge under a line not built, by Rule 5; split_lines and stack_residuals wait for a case
+Milestone: unscheduled · Status: ✅ 2026-12-26 — three readings on demand (`structured_residual`, `background_bulge`, `replica_scan`, #2119); split_lines and stack_residuals are not built until a case comes (#1216, #1218)
 Track: Render what the fit already knows
 Depends on: — (2004 soft: the report's tiers and thresholds land there first; 2339 soft: the auto P-spline's low-edge error is what every row meets first)
-Priority: P3 2026-11-28 — a view over what the fit already knows: on-demand functions over stored curves, no action, no code; the surface was ruled 2026-11-17 (#1585), the tier-3 choices are still owed
 
 ## Goal
 
@@ -70,44 +69,6 @@ made quiet the default; the 2026-11-03 reversal ruled out summary lines that res
 reader inspects. The tier-3 choices are not decided. The ruling says their constants come back
 as rows later.
 
-### Inherited
-
-- 2026-11-16, from the issue triage (issue #1568): the off-region residual per
-  region, head (first 10 % of the fitted range), middle and tail (last 10 %),
-  each with three numbers: the RMS of the binned mean z over off-peak channels
-  (the range cut into 40 equal bins; off-peak = more than 3 FWHM from every
-  reflection, with a valley fallback where a bin holds fewer than 3), the worst
-  bin (signed mean and 2θ), and a wave count; printed beside
-  `worst_absorption`. It is #1215's edge window in a simpler form, report only.
-  The issue's measurement (seven public patterns in the tree, five backgrounds
-  each, at 740931532; not re-run in triage): the ranking of backgrounds within a
-  pattern matches a refiner's read on five of seven; no threshold holds across
-  patterns (SRM 660c's tail at 0.6-1.0 σ went unflagged, SRM 1976a's at
-  1.0-1.2 σ in arms B and D (0.57 in C) was flagged); the one miss, Cr₂WO₆ with a
-  P-spline at λ = 0.01, is ranked best by every residual measure and caught by
-  `BACKGROUND_ABSORPTION` alone (`worst_absorption` 0.157 against 0.074-0.083).
-  So a residual row read alone rewards an over-flexible background, which bears
-  on this WP's open ruling. A tail row must print its worst bin's on-peak share
-  and the nearest lines' residual: on SRM 1976a every background under-fits the
-  116-118° cluster by up to +8σ and the background rises under it. Its three
-  open questions join the tier-3 choices: region width and bin count against
-  #1215's 1° and 3° windows; the valley fallback's misfit or "no off-peak
-  channels"; these rows here or in the summary line now. From #1569:
-  `worst_absorption` is blind to a held background curve, so the pair cannot be
-  read together on a held-SNIP fit. Checked against the tree at bc77a934e:
-  `BackgroundEvidence` (`report/schemas.py:777`) carries the whole-pattern
-  off-region χ²_red and Durbin-Watson and `worst_absorption`, and no per-region
-  field; `report/background.py` builds one off-region mask over the whole range.
-  No other open WP owns a residual row.
-  **Accepted by Yue, 2026-11-17:** the coherent-residual scan, the bulge and the
-  replica table are built as on-demand functions with no always-printed rows
-  (#1215, #1216, #1218, and #1568 by this fold), since on all four real patterns
-  the scan is never quiet and the replica count is never zero, WP-2037 made
-  quiet the default, and the maintainer's 2026-11-03 reversal ruled out summary lines
-  restating what a reader inspects. Their tier-3 constants come back as rows
-  later. This settles the "always on, on demand, or the bulge alone" decision
-  above for the per-region rows too.
-
 ## Non-goals
 
 - Any `Diagnostic` code, threshold or action.
@@ -140,9 +101,9 @@ as rows later.
       highest point, so a line on a broad hump takes the reading or hides it (review
       finding, 2026-12-09). A grey opening at `HUMP_MIN_WIDTH_MULT` line widths before
       the hull is one fix; it changes what `n_narrow` counts.
-- [ ] `split_lines(result, lines=, calibrant=)`: open. A calibrant comparison runs today as
+- [x] *Not built, 2026-12-26 (handover entry).* `split_lines(result, lines=, calibrant=)`: A calibrant comparison runs today as
       `replica_scan` on both fits; the refit, the per-family table and the name wait for a case.
-- [ ] Gated: `stack_residuals` over a series (#1218 S1), only after a planted broad-overshoot
+- [x] *Not built, 2026-12-26 (handover entry).* `stack_residuals` over a series (#1218 S1), only after a planted broad-overshoot
       case and one real series are measured.
 - [x] Cost: on demand, outside the report build. Measured on five standards (5 332-116 001
       channels): scan 2-41 ms, bulge 4-224 ms, replica 24-347 ms.
@@ -171,6 +132,11 @@ J. Appl. Cryst. 20, 356; Davies 1977, Biometrika 64, 247; Davies 1987, Biometrik
 #1216, #1218, #1219 (the series of proposals), #833 (comment), #1106 (comment).
 
 ## Handover log
+
+- **2026-12-26** — closed, by a ghostshift runner on `closing-1226`. *Settled by Claude* under Rule 5 ("nothing is built
+  before a case needs it"): `split_lines` and `stack_residuals` are not built. The alternative was to keep the WP open
+  for them. Neither case has come since 2026-12-09, and issues #1216 and #1218 stay open and hold both proposals.
+  The inherited per-region rows (#1568) were settled on 2026-12-09: #1215's edge windows stand in their place.
 
 - **2026-12-25** — The background's bulge under a sharp line stays unread, and nothing is built for
   it. The question asked first was Yue's: is this our call to make, and does a user need it?

@@ -1,9 +1,8 @@
 # WP-1949 — an accepted evaluation carries what a preview draws
 
-Milestone: unscheduled · Status: 🔄 2026-11-25 — built in #1623; the spelling was accepted as built (2026-11-17); the WP closes with the maintainer's handover after the merge
+Milestone: unscheduled · Status: ✅ 2026-12-26 — accepted as built (Yue, 2026-11-17); PR #1623 merged 2026-12-24. A joint fit's preview and a moment's components are issue #1626
 Track: Render what the fit already knows
 Depends on: —
-Priority: P3 2026-10-11 — a live preview keeps a shadow refinement and re-predicts every frame (about 0.7 s a frame on a large framework); the workaround works and costs a throttle
 
 ## Goal
 
@@ -72,38 +71,6 @@ drop it. The re-measured costs are under Task 1 below.
 **The tier of each rule this WP adds.** One switch, off by default, that
 decides nothing for the caller: `caller` (an opt-in the user asks for; no
 threshold, no automatic action). No number is added.
-
-### Inherited
-
-- **2026-12-02, from the issue triage (#1626): two cases PR #1623 leaves, each stated in
-  its docs.** A joint fit refuses `preview=True` (one `{two_theta, y_calc}` pair per
-  histogram would serve it), and a moment's Cartesian components are not in `values`,
-  being locked entries refreshed only at commit. Neither is needed by #892, the report
-  that started this WP. PR #1623's copy of this file names #1626, and its status line says
-  the WP closes with the maintainer's handover after the merge. That handover folds or
-  files these two cases before ✅. Checked against the tree at `e63ea4931`: no `preview`
-  in `history/events.py` yet.
-
-- **2026-11-21, issue triage (#1652 item 2): the "36 of 4200 channels at up
-  to 8e-6" bullet above is stale.** At `c1033a0e8`, after a default fit on
-  the fluorapatite tutorial, `predict()` equals `result.y_calc` bit for bit,
-  and `predict(grid)` differs from it on every channel by up to 1.6e-3 of the
-  strongest peak. The cause is the window cut: a grid compiles at 1e-3 of
-  each peak's area, and the fit measured at the declared stages' 2 %
-  (WP-2222). The measurement and the docs fix sit in WP-2235. So
-  the Acceptance's comparison of an `eval` event's curve with `predict` at
-  the event's values compiles at the window the stage ran at, with the recipe
-  in `predict`'s docstring (`compile_model(..., window_area_tol=...)`). A bar
-  of 8e-6 against `predict(grid)` cannot pass today.
-  **Superseded in part, 2026-11-22 (WP-2235, Yue's ruling A).** On a fitted
-  `Refinement`, `predict(grid)` now compiles at the last fit's peak cut and
-  slack, so `predict(result.two_theta)` equals `result.y_calc` bit for bit
-  (0 of 5751 channels differ on the fluorapatite tutorial). The recipe is no
-  longer needed on the fitted object itself. A twin that has not been
-  fitted, such as a `_trial`, still compiles at 1e-3. What remains between
-  an `eval` event's curve and `predict` at its values is that the event's
-  windows were sized at the stage's start values: the class the stale
-  bullet's 36-of-4200 figure measured, not re-measured since.
 
 ## Non-goals
 
@@ -227,6 +194,12 @@ today's.
 - Issue #892.
 
 ## Handover log
+
+- **2026-12-26** — closed, by a ghostshift runner on `closing-1226`. Every task is ticked and Yue accepted the
+  spelling on 2026-11-17. The two cases #1626 lists are not built, by Rule 5: nobody needs either yet. A joint fit
+  refuses `preview=True` (`joint._refuse_joint_preview`). A moment's Cartesian components are not in `values`,
+  noted in WP-1327's `### Inherited`. The issue stays open and holds both. The inherited note on `predict`'s window
+  is consumed: `test_a_previewed_curve_is_its_own_events_residual` compares a preview with its own residual.
 
 - **2026-12-22** — a time-of-flight bank (PR #1623). `preview=True` stopped every
   bank fit at its first stage: `_preview_builder` read `model.tt`, which a bank's
