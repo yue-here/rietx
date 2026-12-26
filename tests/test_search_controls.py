@@ -503,6 +503,7 @@ def test_a_json_that_fails_after_the_search_keeps_the_printed_list(no_search, mo
     ([], "worst case: 130 s   (the 'quick' preset stops the run at 120 s"),
     (["--preset", "quick"], "worst case: 130 s   (the 'quick' preset"),
     (["--preset", "full"], "worst case: 1518 s   (search 630 + probe 360"),
+    (["--total-budget", "0"], "worst case: 1518 s"),
     (["--total-budget", "60"], "worst case: 70 s   (--total-budget stops the run at 60 s"),
     # the per-system limits end this one before the preset's ceiling does
     (["--systems", "triclinic", "--engines", "svd", "--no-validate"],
@@ -516,10 +517,11 @@ def test_the_ceiling_printed_is_the_runs_own(flags, first, no_search, capsys):
 
 
 @pytest.mark.parametrize("field", ["budget_seconds", "total_budget_seconds"])
-@pytest.mark.parametrize("value", [-5.0, 0.0, float("nan")])
-def test_a_time_budget_that_would_mean_no_limit_is_refused(field, value):
-    """``Budget`` reads 0 and below as no limit, so the search ran unbounded."""
+@pytest.mark.parametrize("value", [-5.0, float("nan")])
+def test_a_time_budget_that_is_no_time_is_refused(field, value):
+    """``Budget`` read a negative as no limit, so the search ran unbounded."""
     from rietx.indexing import SearchSpec
 
-    with pytest.raises(ValueError, match=f"{field}=.* must be above 0"):
+    with pytest.raises(ValueError, match=f"{field}=.* is not a time"):
         SearchSpec(**{field: value})
+    assert getattr(SearchSpec(**{field: 0.0}), field) == 0.0      # no limit, as before

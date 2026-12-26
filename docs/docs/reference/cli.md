@@ -68,7 +68,7 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--json FILE` | also write the whole `IndexingResult` as JSON |
 
 An option the run cannot honour is refused in one line before the search, as a usage error with exit code 2.
-Examples are a wavelength or a time budget that is not above 0, a formula the parser cannot read, and a `--json` file in a folder that does not exist.
+Examples are a wavelength that is not above 0, a negative time budget, a formula the parser cannot read, and a `--json` file in a folder that does not exist.
 So is a pattern file that is missing or that no reader can read.
 Anything the pattern reader repaired or assumed goes to stderr before the answer.
 A reversed scan or a dropped duplicate changes every number under it.
