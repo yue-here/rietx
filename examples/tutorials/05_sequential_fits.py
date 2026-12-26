@@ -320,32 +320,21 @@ series_jump.trajectory("phases.0.cell.a")
 # The 700 K pattern took its values from the plain [`warm`](https://rietx.org/docs/stable/reference/series.html#restart-ladder) attempt.
 # Started from the 600 K answer, that fit reached the cell 2 % larger on its own.
 # A step of 2 % sits near the limit of what a series reaches.
-# Over 100 noise draws of a series like this one, the series, restarts included, reached the cell 98 times at 2 %, 83 times at 2.25 % and 39 times at 2.5 %.
+# Over 100 noise draws of this pattern, the series, restarts included, reached the cell 64 times at 2 %, 54 times at 2.25 % and 28 times at 2.5 %.
 # When a warm start fails, the series fits the pattern again with the whole plan from the same start.
 # That attempt is `warm_staged`, and this list shows it wherever it ran.
 #
-# The 800 K pattern was not fitted again, and it should have been.
-# Its warm fit started 2 % too long and stopped at its evaluation limit, `max_iter`, with Rwp 0.91 against 0.04 for its neighbours.
-# The series compares no Rwp unless you ask, because a high one can also mean few counts.
-# So its cell above is no measurement.
-#
-# [`reseed_factor=2`](https://rietx.org/docs/stable/reference/series.html#restart-ladder) asks: a pattern whose Rwp is over twice the median of the accepted ones is fitted again.
+# It ran on the 800 K pattern here, whose warm fit had to come back from the larger cell.
+# `rungs_tried` lists every attempt, and `rwp_warm` keeps the Rwp the first one reached.
 
 # %%
-series_again = rx.refine_sequential(
-    jumped,
-    structure,
-    instrument,
-    plan="mccusker_default",
-    x=loaded_x,
-    x_label="T (K)",
-    labels=scans,
-    reseed_factor=2,
-)
-[(entry.rung, round(entry.statistics.rwp, 3)) for entry in series_again]
+entry = series_jump[5]
+entry.rungs_tried, entry.rwp_warm, entry.statistics.rwp
 
 # %% [markdown]
-# The whole plan fits it as well as its neighbours.
+# The warm fit stopped at its iteration limit, far from the data, so the series tried again.
+# The whole plan fits the pattern as well as its neighbours.
+# From a start this far off, the last digit of the arithmetic can decide which attempt succeeds, so your computer may print another list.
 #
 # ## A pattern the chain cannot fit
 #
@@ -396,8 +385,8 @@ series_broken[4].rwp_over_median
 series_broken[4].diagnostics
 
 # %% [markdown]
-# The fit put the LaB₆ scale on its floor of zero ([`FLOOR_HIT`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#floor-hit)).
-# [`PHASE_UNCONSTRAINED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#phase-unconstrained) says the cell was held, because a phase with no scale does not constrain it.
+# [`PHASE_UNCONSTRAINED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#phase-unconstrained) says the fit put the LaB₆ scale on its floor of zero.
+# It also says the cell was held, because a phase with no scale does not constrain it.
 # A held value is not a measurement, so the trajectory has no 700 K point.
 
 # %%
