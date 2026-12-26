@@ -131,6 +131,17 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
                 return "its phase's intensities setting keeps it fixed."
             return f"a fit with mode={result.mode!r} keeps it fixed."
         if (blocked := first(sr.blocked_by_hold)) is not None:
+            # the λ–cell fence's refusal is recorded there too (WP-2148)
+            if declined := _quote(blocked, result, ("WAVELENGTH_NOT_FREED",)):
+                before = [s.name for s in result.stages if first(s.freed)]
+                return (f"stage {before[-1]!r} refined it and a later stage left it "
+                        "fixed, so the fit's answer does not measure it." if before
+                        else "the fit did not measure it.") + declined
+            # and one another stage freed has no finding: an earlier stage's
+            # record, or none, says more than a hold nobody made
+            if (_bare(blocked).endswith(".wavelength")
+                    and not _quote(blocked, result, ("HOLD_BLOCKED_PLAN",))):
+                continue
             return (f"{it(blocked)} was set to stay fixed (vary=False, or a hold), so "
                     f"stage {sr.name!r} did not refine it.")
     if result.mode != "rietveld":
@@ -140,10 +151,11 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
     return None
 
 
-def _quote(held: str, result: RefinementResult) -> str:
+def _quote(held: str, result: RefinementResult,
+           codes: tuple[str, ...] = HOLD_CODES) -> str:
     """The first sentence of the diagnostic that says why ``held`` was held."""
     for d in result.diagnostics:
-        if d.code in HOLD_CODES and held in d.where:
+        if d.code in codes and held in d.where:
             first = re.split(r"\.\s+(?=[A-Z])", d.message, maxsplit=1)[0]
             return f" {d.code}: {first.rstrip('.')}."
     return ""

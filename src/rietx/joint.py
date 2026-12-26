@@ -118,7 +118,6 @@ from .refine import (
     _DISPLACEMENT_PATH,
     _PHASE_PREFIX,
     _VERSION,
-    _WAVELENGTH_PINNED_BY_HELD_PATTERN,
     INSTRUMENT_Y,
     SCALE_B_SEPARATION_FLOOR,
     SCALE_B_STEP,
@@ -231,6 +230,7 @@ from .refine import (
     _utcnow,
     _vars_driven_cell_escapes,
     _wavelength_calibration_diagnostics,
+    _wavelength_pinned_by,
     _width_census_diagnostics,
     _width_twin_flats,
     _window_loss_diagnostics,
@@ -589,6 +589,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "are the fit's declarations, read off every stage's "
                 "blocked_by_hold under joint names; the floating-origin hold "
                 "is left to _origin_diagnostics, as the single fit leaves it"),
+    "_wavelength_not_freed_diagnostics": (
+        (ABSENT,), "a joint fit never declines a wavelength by glob: the joint "
+                   "fence refuses an unpinned one when the columns are rebuilt "
+                   "(WP-2148), so there is no declined λ to report"),
     "_pawley_off_data_diagnostics": (
         (PATTERN,), "a reflection is off one pattern's fitted range, and "
                       "the ridge is that pattern's restraint (WP-2104)"),
@@ -2140,10 +2144,13 @@ class JointRefinement:
         """
         if mode is not None:
             check_mode(mode)
-        if mode is None:
-            last = self._restart_from
-            mode = last.mode if last is not None else "rietveld"
+        last = self._restart_from
+        stated = mode if mode is not None else last.mode if last is not None else None
+        mode = stated or "rietveld"
         mt = self.mtable
+        # the joint fence's predicate, asked as a free λ here would ask it
+        # (WP-2148), so the row and the refusal agree
+        flat = mt.patterns_needing_a_held_cell(stated)
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
         # a shared row's window is what the solver holds: the **intersection**
@@ -2168,8 +2175,7 @@ class JointRefinement:
         seen: set[str] = set()
         for h, table in enumerate(mt.tables):
             by_path = {e.path: e for e in table.entries}
-            blocked = (table._wavelength_paths()
-                       if table._cell_is_free() else frozenset())
+            blocked = table._wavelength_paths() if flat[h] else frozenset()
             reach = table.entry_reach()
             owned = table.body_rows()
             origin = table.origin_holds
@@ -2773,6 +2779,7 @@ class JointRefinement:
             stream = recorder
         cancel = runs.attach_cancel(runs.recorder_of(stream), cancel)
         try:
+            self.mtable.set_fit_mode(mode)
             if stream is not None:
                 from .project import fitted_mask
 
@@ -2833,6 +2840,8 @@ class JointRefinement:
                 recorder.close("failed")
             raise
         finally:
+            # the mode was this fit's: a verb after it is asked about the next
+            self.mtable.set_fit_mode(None)
             # on every exit, a raised fit included, as
             # ``Refinement._fit_lebail_alternation`` closes its own
             if stream is not None and stream is not events:
@@ -3185,6 +3194,8 @@ class JointRefinement:
         # the anti-bump phases as the run starts, which the stale-pair search
         # at the answer reads against (the single runner's ``stale_since``)
         stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
+        for table in self.mtable.tables:
+            table.forget_stages()
         self.mtable.set_vary(["*"], False)
         # each pattern's orbit split, decided once from the coordinates the
         # fit starts at and handed to every compile below, the single runner's
@@ -3290,6 +3301,9 @@ class JointRefinement:
                         self.mtable.set_vary(dead, False)
                         gone = set(dead)
                         freed = [p for p in freed if p not in gone]
+                # the λ fence on the set this stage leaves free, before its own
+                # holds (``Refinement._solve_stage``, WP-2148)
+                self.mtable.settle_cells()
                 # the single runner's refusal (``_run_stage``, WP-1805): a body
                 # turn free in two directions of three, in any pattern's table
                 named = self.mtable._canonical
@@ -3627,6 +3641,14 @@ class JointRefinement:
                                 self.mtable, support_held, held_reach):
                             support[h][ip] = decided[h][ip]
                 answer_significance = support
+                # what no pattern's answer sees keeps no λ fixed there in the
+                # next stage (``Refinement._solve_stage``)
+                cut = (np.nextafter(0.0, 1.0) if phase_support_sigma is None
+                       else phase_support_sigma)
+                for h, table in enumerate(self.mtable.tables):
+                    table.note_unseen(ip for ip, z in enumerate(
+                        () if support is None or mode != "rietveld" else support[h])
+                        if z < cut)
                 runaway_diag = _cell_runaway_diagnostic(cell_runaway, unresolved)
                 answer_runaway = [] if runaway_diag is None else [runaway_diag]
                 if runaway_diag is not None:
@@ -3815,6 +3837,10 @@ class JointRefinement:
         # against: the hold's own, or the default with the hold off (WP-2002 B1)
         support_sigma = _reported_support_sigma(phase_support_sigma)
         n = mt.n_patterns
+        # what the last stage's own holds froze, read as free where the
+        # wavelength clause names its pin (review of PR #1575, item 2)
+        run_held = ({*stage_results[-1].held, *(stage_results[-1].cell_reset or [])}
+                    if stage_results else set())
         thetas = mt.split(outcome.theta)
         stderr = outcome.stderr_internal
         corr = outcome.correlation
@@ -4012,7 +4038,13 @@ class JointRefinement:
                 unsupported_resolution=check_resolution_supported(table, model))))
             diags.extend(_wavelength_calibration_diagnostics(
                 self._declared_wavelengths[h], table, values, esd_h,
-                pinned_by=_WAVELENGTH_PINNED_BY_HELD_PATTERN, h=h))
+                # the clause names what pins this pattern's d scale: the
+                # fence's own answer (WP-2148), which settled before the last
+                # stage's own holds, so those read as free (the single fit's
+                # ``_build_result`` does the same)
+                pinned_by=_wavelength_pinned_by(
+                    mt.wavelength_pin_sets(moving=run_held)[h], mt,
+                    cells_refine=mt.any_cell_moves()), h=h))
             # The data-side width check (WP-1336), per pattern for the same
             # reason: its comparator is this instrument's fitted widths on this
             # pattern's channels, the one place a too-narrow declared profile
@@ -4533,8 +4565,16 @@ class JointRefinement:
                             carry_constraints(moves[i], free_paths=per_pattern[h])[2]]
             # a trial on copies: it frees the answer's free set and nothing
             # else, so a row set to refine that the answer held (an unseen
-            # phase's) does not refuse the refit (WP-2341)
-            sub.mtable.write_settings(["*"], None)
+            # phase's) does not refuse the refit (WP-2341).  What the caller
+            # fixed stays fixed: a standard's cell is what a free wavelength is
+            # measured against (WP-2148)
+            sub.mtable.write_settings(
+                sorted(sub.mtable.rows_with_setting(True)), None)
+            # and a cell nobody decided, of a phase the answer could not see,
+            # was judged there.  Any other is asked again: the dropped pattern
+            # may hold the wavelength that let it stay undecided
+            for h, table in zip(keep, sub.mtable.tables, strict=True):
+                table.judge_cells(mt.tables[h].unseen_phases())
             # the answer's one-number axial pair, or H/L would stay put while
             # its S/L moved (WP-2012); the dropped pattern's goes with it
             ties = {}

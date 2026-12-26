@@ -2322,16 +2322,18 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
         evidence=("opt-in: Parameter.vary=False (the model, set_vary or hold), None by "
-                  "default (StageResult.blocked_by_hold's row, caller); a False also arrives "
+                  "default (StageResult.blocked_by_hold records what it refused); a False also arrives "
                   "from a calibration the caller loads (load_instrument_profile, "
                   "read_gsas_prm, read_gsas2_instprm: its terms fixed on load, Yue's Q3 "
                   "ruling of 2026-12-06), which is the caller asking by name; the package's own "
                   "trials pin rows on a copy of the models (Refinement._pin, WP-2341 A9), "
                   "so a pin reaches only the trial's result; reports which turn_on glob "
-                  "met the caller's fix and moves no value. Quiet on a tube's tabulated "
-                  "wavelength under instrument_calibrate, where every laboratory calibration "
-                  "would carry it (ruled 2026-10-23, docs/rulings.md; WP-2358); "
-                  "StageResult.blocked_by_hold keeps the fact")),
+                  "met the caller's fix and moves no value; the floating-origin coordinates "
+                  "and the wavelengths the lambda-cell fence declined ride on the same field "
+                  "and are left to their own codes (refine._hold_diagnostics). Quiet on a "
+                  "tube's tabulated wavelength under instrument_calibrate, where every "
+                  "laboratory calibration would carry it (ruled 2026-10-23, docs/rulings.md; "
+                  "WP-2358); StageResult.blocked_by_hold keeps the fact")),
     Row("HUMP_TOO_NARROW", "code"),
     Row("INDEX_ABSTAINED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the list of candidates is "
@@ -4808,13 +4810,16 @@ ROWS: tuple[Row, ...] = (
                   "somebody states, and only a cell the caller fixed states one (ruled "
                   "2026-12-23, WP-2358 § Rulings, R3 and the entry after it). "
                   "Mixture: one fixed phase does measure it, which a refiner who mixes a "
-                  "standard into a sample would use; the preset never frees a cell, so the "
-                  "sample's open one sits at its typed value and would pull the "
-                  "wavelength. Holding is the interim until WP-2148 builds that case, and the "
+                  "standard into a sample would use; the preset never frees a cell, so an "
+                  "undecided one sits at its typed value and would pull the "
+                  "wavelength. Where the sample's cell is already free, holding is the "
+                  "package's choice. Holding is the interim; a plan that frees the sample's cell "
+                  "beside the standard's fixed one does refine the wavelength (WP-2148). The "
                   "message says which cell is open, never that nothing measures it. "
-                  "Joint fit: the package's choice, not Bragg's law. The parameter table "
-                  "refuses to free every pattern's wavelength at once, and nothing says "
-                  "which one the caller knows. Fires exactly when "
+                  "Joint fit: the package's choice, not Bragg's law. With no cell "
+                  "fixed, nothing says which pattern's wavelength the caller knows, and beside "
+                  "a free cell the parameter table then refuses to free them all (WP-2148). "
+                  "Fires exactly when "
                   "instrument_calibrate left an undecided wavelength out, read off the "
                   "caller's own refine settings with no threshold, and not for a tube's "
                   "tabulated lines (strategy/calibration.py, tests/test_instrument_calibrate.py). "
@@ -4844,6 +4849,46 @@ ROWS: tuple[Row, ...] = (
                  "and GSAS-II prints a warning on a variable it freezes at a limit "
                  "(docs/practice.md § When one twin reaches its limit, and a re-run)."),
         approved="2026-11-20"),
+    Row("WAVELENGTH_NOT_FREED", "code", tier=3, ambiguity=1,
+        evidence=("warning; voices an act the package took (WP-2148, issue #1550): a stage's "
+                  "turn_on reached a wavelength and the fence kept it fixed, and no later stage "
+                  "refined it. Beside a free cell, or once a stage has moved the cells, the fence "
+                  "(refine.settle_wavelength_fence, over ParameterTable.wavelength_pin) lets it "
+                  "refine only where a whole cell was fixed by the caller (vary=False) and every "
+                  "other cell in the pattern is free or was fixed by the caller too "
+                  "(ParameterTable.cell_blocks); the message names each cell that is neither, says "
+                  "whether nobody fixed it or an earlier stage refined it, and gives the call. A "
+                  "phase whose scale is fixed at 0, or whose free scale the last stage's answer "
+                  "could not see, blocks nothing. With no cell free, none moved by a stage and a "
+                  "phase in the pattern, the wavelength refines against every cell and this does "
+                  "not fire. A wavelength an earlier "
+                  "stage measured against a standard keeps that value once a cell beside the "
+                  "standard stays put; one that came into the stage free with no such "
+                  "measurement is refused by name instead, one the caller set to refine raises "
+                  "before the fit, and a joint fit refuses rather than raising this code. The path "
+                  "rides on StageResult.blocked_by_hold. Measured on synthetic patterns with a "
+                  "planted wavelength: an undecided Si cell 1000 ppm wrong gave lambda +995 ppm at "
+                  "GoF 1.009 while it counted as a standard; beside a true fixed Si cell and a free "
+                  "CeO2 one, an undecided Ni cell 1000 ppm wrong gave +920 ppm at an esd of 20, and "
+                  "a CeO2 cell refined first and then fixed left a wavelength started 500 ppm off "
+                  "478 ppm off at an esd of 4.7; two "
+                  "patterns with CeO2 undecided and 500 ppm wrong gave both wavelengths 480 ppm "
+                  "wrong at esds of 4 to 5. The cost: a refiner with a minor impurity whose cell is "
+                  "nearly right would refine the wavelength anyway, and must fix or free that cell "
+                  "first"),
+        grounds=("d = lambda/(2 sin theta) fixes only the ratio of lambda to the cell, so lambda "
+                 "beside cells that all move is a flat direction (Bragg's law). Declining a lambda "
+                 "the data could move is the package's own act. Ruled by the maintainer on PR #1575, "
+                 "2026-12-23: beside a free cell only a cell the caller fixed pins lambda. The "
+                 "settlement of 2026-12-26, under Yue's delegation, adds three parts: a standard "
+                 "pins it only where every other cell in the pattern is free or fixed by the "
+                 "caller too; a partly fixed cell counts as not fixed; and so does a cell an "
+                 "earlier stage refined."),
+        response="warning",
+        responds=("read the wavelength as not calibrated and every cell as measured against the "
+                  "value it kept; to calibrate it, free or fix each cell the message names and "
+                  "rerun"),
+        approved="2026-12-26"),
     Row("XRDML_ATTENUATOR_APPLIED", "code", tier=1, ambiguity=1,
         evidence=('info; fires when a PANalytical beamAttenuationFactors array is not 1 over '
                   'some finite points; the factor is multiplied into y and sigma is '
@@ -5139,12 +5184,21 @@ ROWS: tuple[Row, ...] = (
                  "compute only, adds rows and changes none, off by reduced_retest=False. "
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
-    Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier="caller", ambiguity=1,
-        evidence=("opt-in: Parameter.vary=False (the model, set_vary or hold), None by "
-                  "default, or a loaded calibration's terms (Q3, ruled 2026-12-06); the "
-                  "caller's fix outranks a plan glob (WP-1435, WP-2341); the floating-origin "
-                  "hold lands here too, from the phase's own Phase.floating_origin "
-                  "declaration (WP-1912)")),
+    Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier=1, ambiguity=1,
+        evidence=("arithmetic: the turn_on paths a stage's glob matched and one of three holds left "
+                  "fixed, recorded and moving no value. A locked row, or one the same stage's turn_off "
+                  "names, is not listed; a row held through the variable it follows is listed as "
+                  "that variable by a joint fit, and not at all by a single one. The holds: the "
+                  "caller's fix, Parameter.vary=False on the model or through set_vary or hold, or a "
+                  "loaded calibration's terms (WP-1435, WP-2341; opt-in, None by default; Q3, ruled "
+                  "2026-12-06); the "
+                  "floating-origin coordinate hold (WP-1912, single and joint); and the lambda-cell "
+                  "fence (WP-2148, refine.settle_wavelength_fence, single fits only: a joint fit "
+                  "refuses). The fence's act, unlike its record, decides what refines: a declined "
+                  "lambda keeps its value and the cells are measured against it "
+                  "(WAVELENGTH_NOT_FREED's row). Three runners "
+                  "build the StageResult: Refinement._run_plan, Refinement.run_stage and the joint "
+                  "_run_plan")),
     Row("rietx.schemas.results.StageResult.kept_by_setting", "action", tier="caller", ambiguity=1,
         evidence=("opt-in: Parameter.vary=True, None by default; the caller's setting outranks a "
                   "plan's turn_off (WP-2341 clause 4, D6 call 6, checked blind 2026-12-07)")),
@@ -15428,6 +15482,14 @@ ROWS: tuple[Row, ...] = (
                   "present (never every phase's cell, which would fix the sample's at a guess), "
                   "each pattern on its own in a joint fit; and the call that fixes a wavelength "
                   "already known")),
+    Row("WAVELENGTH_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3,
+        value=1,
+        evidence=("physics: names what the fence asks for in one pattern: a standard's cell fixed "
+                  "(Bragg's law); beside one, every other cell free in the wavelength's stage or "
+                  "fixed at a known value, which is the condition ruled in the code's own row and "
+                  "not physics; or, where the fixed cell's phase has its scale at 0, "
+                  "that scale refined. Whether the caller meant to calibrate the wavelength lies "
+                  "outside the data, so the advice is conditional on it")),
     Row("INSTRUMENT_WIDTH_HELD.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
         evidence=("practice: every program that separates instrument from specimen "
                   "broadening fixes the instrument from a standard (FullProf's resolution "

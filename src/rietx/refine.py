@@ -4026,6 +4026,10 @@ class Refinement:
         #: pinned value froze a cell the fit refined and put an end on a step
         #: the hold made.  ``fit`` ignores it.
         self._fit_holds_only = False
+        #: whether this is a trial refitting the fit it was made from
+        #: (:meth:`_pin`, :meth:`_run_refit`): a λ that fit refined was admitted beside its
+        #: cells, so a refit with one row pinned does not ask them again
+        self._refits_answer = False
         #: the two plan settings a stage reads, as the last ``fit`` or
         #: ``run_stage`` ran them (WP-2002, B1): the keywords of
         #: :meth:`run_stage`, so a fit the package runs on the caller's behalf
@@ -4102,6 +4106,12 @@ class Refinement:
         #: re-decided: a hold is a claim about one stage's data, never a change
         #: to what the caller asked to refine.
         self._held: list[str] = []
+        #: phase indices the last stage's answer could not see, whose cells
+        #: keep no wavelength fixed in the next (``ParameterTable.note_unseen``)
+        self._unseen_phases: set[str] = set()
+        #: the channels and mode of the call that took that reading
+        #: (:meth:`_read_phases_on`): it says nothing of any other
+        self._unseen_on: str | None = None
         self._pending_reflections: list[ReflectionState] = []
         #: each phase's orbit split, decided once at the start of a ``fit()``
         #: or ``run_stage()`` and handed to every compile that call makes, so
@@ -4287,6 +4297,7 @@ class Refinement:
         self._answer_covariance = None
         self._answer = None
         self._position_nulls = None
+        self._unseen_phases = set()
         self.stage_reports_ = []
 
     def _freeze_answer(self) -> dict:
@@ -4873,6 +4884,7 @@ class Refinement:
         settings = dict(self._plan_settings)
         if to_minimum:
             settings["shift_over_esd_tol"] = None
+        self._refits_answer = True
         return self.run_stage(
             data, refit_stage(self._answer_stage, name, turn_on,
                               to_minimum=to_minimum, **own),
@@ -4914,6 +4926,7 @@ class Refinement:
         trial's alone: a tree built from this one (``_trial``, ``branch``)
         starts with none, since what it is for decides what it holds.
         """
+        self._refits_answer = True
         new = [p for p in paths if p not in self._pins]
         self._pins = (*self._pins, *new)
         pinned = set(self._pins)
@@ -4949,6 +4962,8 @@ class Refinement:
                                  else list(self._excluded_regions))
         ref._free_paths = list(self._free_paths)
         ref._fitted_y = self._fitted_y
+        ref._unseen_phases = set(self._unseen_phases)
+        ref._unseen_on = self._unseen_on
         ref._ties = {p: s.model_copy(deep=True) for p, s in self._ties.items()}
         ref._variables = {n: v.model_copy(deep=True)
                           for n, v in self._variables.items()}
@@ -5389,7 +5404,11 @@ class Refinement:
             check_mode(mode)
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
-        return self._table_rows(self._working_table(), mode or self._mode, esd)
+        table = self._working_table()
+        # only a mode the caller states: a verb between fits is not told one
+        # either, so a λ this lists as free to refine is one it frees
+        table.set_fit_mode(mode)
+        return self._table_rows(table, mode or self._mode, esd)
 
     def _table_rows(self, table: ParameterTable, mode: Mode,
                     esd: dict[str, float]) -> list[ParameterRow]:
@@ -5400,10 +5419,11 @@ class Refinement:
         restore answers under the carried ``_mode``: a listing asked with
         ``parameters(mode=...)`` can differ from it only where ``mode_fixed``
         outranks a reason (a rigid body's rows)."""
-        # Whether a wavelength could be freed depends on the cell's *current*
-        # state, so it is read here rather than stored on the entry.
+        # Whether a wavelength could be freed depends on the cells' *current*
+        # state, so it is read here rather than stored on the entry: the glob
+        # skip's own predicate, so the row and the skip agree (WP-2148).
         blocked = (table._wavelength_paths()
-                   if table._cell_is_free() else frozenset())
+                   if table.wavelength_pin() is None else frozenset())
         # the same test the stage's drop applies, so the report and the drop
         # cannot disagree about which columns this mode force-fixes (WP-1076's
         # rule, WP-1342's question).  ``entry_reach`` rather than
@@ -7567,6 +7587,10 @@ class Refinement:
         table = ParameterTable(self.structure, self.instrument)
         self._declare_variables(table)
         table.set_vary(["*"], False)
+        table.seat_unseen(self._unseen_phases)
+        if restore and self._refits_answer and any(
+                _is_wavelength(p) for p in self._free_paths):
+            table.judge_cells()
         # before the free set, not after: a tied entry never matches set_vary,
         # so restoring first would report every tied path as one it declined
         self._apply_ties(table)
@@ -7595,12 +7619,14 @@ class Refinement:
             # either silently would lose refinement state without a trace.  A
             # path the model no longer has (a phase was removed) has vanished.
             # A path it still has was *declined*: tied or locked by a later
-            # edit, or λ beside a free cell (``ParameterTable._cell_is_free``).
+            # edit, or λ with no held cell to pin it (``ParameterTable.wavelength_pin``).
             # Calling the second kind vanished told a caller that λ did not
             # exist (WP-2357), so each is said as what it is.
             known = {e.path for e in table.entries}
             vanished = [p for p in missing if p not in known]
             declined = [p for p in missing if p in known]
+            # a stage run from here says that it left such a λ fixed
+            table.not_restored = {p for p in declined if _is_wavelength(p)}
             if vanished:
                 warnings.warn(
                     f"{len(vanished)} restored parameter path(s) no longer exist "
@@ -7620,6 +7646,24 @@ class Refinement:
         if wanted:
             table.set_vary(wanted, True)
         return table
+
+    def _read_phases_on(self, data: PatternData,
+                        two_theta_limits: tuple[float, float] | None,
+                        mode: Mode, support_sigma: float | None) -> None:
+        """Drop the reading of unseen phases if this call would read otherwise:
+        other channels, esds, mode or threshold.
+
+        A phase with no line in one range, or absent from one pattern, may be
+        the strongest in the next, and its undecided cell then keeps λ fixed
+        there (:meth:`ParameterTable.cell_blocks`)."""
+        mask = data.in_range_mask()
+        x = data.x()
+        if two_theta_limits is not None:
+            mask &= (x >= two_theta_limits[0]) & (x <= two_theta_limits[1])
+        on = " ".join([mode, str(support_sigma), fingerprint(x[mask], data.y()[mask]),
+                       fingerprint(x[mask], data.sig()[mask])])
+        if on != self._unseen_on:
+            self._unseen_phases, self._unseen_on = set(), on
 
     def _write_back_stage(self, table: ParameterTable) -> None:
         """Write a solved stage's values back, and carry its free set forward.
@@ -7647,11 +7691,11 @@ class Refinement:
 
         Entry order, as the table lists them.  The restore in
         :meth:`_prepare_table` frees the whole list in one ``set_vary`` call
-        (WP-2355), which tests rows in entry order whatever order the list is
-        in, so the cell is freed before λ is tested
-        (``ParameterTable._cell_is_free``).  In the models' numbering, which a
-        site that landed on a special position no longer shares with ``table``
-        (:meth:`_in_model_numbering`).
+        (WP-2355), and that call asks :meth:`ParameterTable.wavelength_pin`
+        once, after every other row of the call is applied, so the order of
+        the list does not matter to the λ skip (WP-2148).  In the models'
+        numbering, which a site that landed on a special position no longer
+        shares with ``table`` (:meth:`_in_model_numbering`).
         """
         held = set(self._held)
         self._free_paths = self._in_model_numbering(
@@ -7717,12 +7761,12 @@ class Refinement:
             return
         saved = (self.structure.model_copy(deep=True),
                  self.instrument.model_copy(deep=True), list(self._held),
-                 self._fitted_y)
+                 self._fitted_y, set(self._unseen_phases))
         try:
             yield
         except RefinementCancelled as exc:
             (self.structure, self.instrument, self._held,
-             self._fitted_y) = saved
+             self._fitted_y, self._unseen_phases) = saved
             self._ties, self._applied_ties = ties, applied
             exc.stage = exc.stage or stage_name
             exc.completed_stages = list(completed)
@@ -7807,6 +7851,7 @@ class Refinement:
         found, found_frames = table.decode(table.x0()), table.moment_frames()
         found_anchors = table.body_anchors()
         found_model, found_held = model, self._held
+        found_unseen = set(self._unseen_phases)
         found_reflections = self._pending_reflections
         model, outcome, guard, freed, hold = self._solve_stage(
             stage, data, mode, table, model, two_theta_limits,
@@ -7836,6 +7881,8 @@ class Refinement:
             table.restore_stage_start(found, list(found), found_frames)
             table.set_vary(self._held, True)
             self._held, self._pending_reflections = found_held, found_reflections
+            self._unseen_phases = found_unseen
+            table.seat_unseen(found_unseen)
             # no later stage named, so the windows take the uniform slack
             model, outcome, guard, freed, hold = self._solve_stage(
                 stage, data, mode, table, found_model, two_theta_limits,
@@ -7980,6 +8027,8 @@ class Refinement:
         # the threshold the answer's significance is read against: the hold's
         # own, or the default where there is no hold and only the report reads
         report_sigma = _reported_support_sigma(phase_support_sigma)
+        table.set_fit_mode(mode)
+        free_before = frozenset(table.free_paths)
         freed = table.set_vary(stage.turn_on, True)
         # What the glob matched and the hold refused (WP-1435).  Read off the
         # table rather than re-globbing the register, so it names the paths
@@ -8035,6 +8084,25 @@ class Refinement:
         if fixed:
             gone = set(fixed)
             freed = [p for p in freed if p not in gone]
+        # The λ fence settled on the set this stage leaves free (WP-2148).
+        # ``set_vary``'s glob skip asked while the turn_on was being applied,
+        # before the lift above re-freed a cell the last stage held and before
+        # the turn_off held one — either can move whether a held cell pins
+        # the scale.  So a wavelength the turn_on reached is asked again here:
+        # freed if a held cell now pins it, left fixed if none does.
+        # One it is not free for is recorded beside the holds, as the
+        # floating-origin hold is (a row the table held against a glob), and
+        # ``WAVELENGTH_NOT_FREED`` reports it rather than ``HOLD_BLOCKED_PLAN``.
+        # Before this the stage dropped it in silence and read ``converged``.
+        # One that came into the stage free is let go of if it was measured
+        # against a standard, and otherwise left free and refused below.
+        added, dropped, declined = settle_wavelength_fence(table, stage, free_before)
+        if dropped:
+            freed = [p for p in freed if p not in set(dropped)]
+        if added:
+            freed = freed + [p for p in added if p not in freed]
+        if declined:
+            blocked_by_hold = sorted({*blocked_by_hold, *declined})
         pmodes = phase_modes(self.structure, mode)
         fixed_by_mode: list[str] = []
         if _force_fixes(pmodes):
@@ -8063,6 +8131,13 @@ class Refinement:
                 freed[:] = [p for p in freed if p not in forced]
                 fixed_by_mode = sorted(p for p in forced
                                        if table.setting(p) is True)
+        # A λ free with no held cell to pin it, asked before this stage's own
+        # holds: at the solve a cell the support hold froze, of a phase the
+        # data cannot see, reads as a held standard, and the flat direction
+        # was fitted (review of PR #1575).
+        table.check_wavelength_against_cell()
+        # and what refines from here on is no standard for a later stage's λ
+        table.note_moving_cells()
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -8681,6 +8756,12 @@ class Refinement:
             lebail_run.append(run)
             lebail_settled = settled if lebail_settled is None else lebail_settled and settled
 
+        # the phases this answer cannot see keep no λ fixed in the next stage.
+        # With the holds switched off (``None``) only one that draws nothing
+        cut = np.nextafter(0.0, 1.0) if phase_support_sigma is None else phase_support_sigma
+        table.note_unseen(ip for ip, z in enumerate(
+            () if support is None or mode != "rietveld" else support) if z < cut)
+        self._unseen_phases = table.unseen_phases()
         guard = check_guards(table, outcome, correlation_guard, model=model,
                              scan_exchangeability=stage_index == n_stages)
         # what the frozen windows drop at the answer, against windows sized
@@ -9106,23 +9187,67 @@ class Refinement:
             cell = [p for p in (e.path for e in table.entries) if p in asked
                     and ".cell." in p
                     and p.rsplit(".", 1)[-1] in ParameterTable._CELL_SUFFIXES]
-            if cell:
+            # the solve's own fence, asked of the free set the plan reaches
+            # (WP-2148): a standard the caller fixed pins λ beside free cells
+            table.set_fit_mode(mode)
+            if cell and table.wavelength_pin(moving=asked) is None:
                 how = ("is set to refine" if cell[0] in wanted
                        else "is freed by the plan")
+                # beside a standard the free cell is not what keeps λ fixed
+                also = ("" if table.wavelength_blocked(moving=asked)
+                        else f" and {cell[0]} {how}")
                 raise ValueError(
-                    f"{lam_set[0]} is set to refine (vary=True) and {cell[0]} "
-                    f"{how}, and the two cannot both be free: d = λ/(2 sin θ) "
-                    "fixes only the product, so scaling λ and every reciprocal "
-                    "lattice length together leaves every computed position "
-                    "unchanged.  Fix the cell (vary=False, what a certified "
-                    "standard is for, and how a wavelength is calibrated), or "
-                    "set the wavelength's vary to None or False.")
+                    f"{lam_set[0]} is set to refine (vary=True){also}.  "
+                    + _or_unset_wavelength(
+                        table.wavelength_refusal(lam_set[0], cell[0], moving=asked)))
+            self._refuse_undecided_wavelength(plan, mode, lam_set)
         pmodes = phase_modes(self.structure, mode)
         if _force_fixes(pmodes):
             reach = table.entry_reach()
             wanted = [p for p in wanted
                       if not mode_fixed_column(reach.get(p, [p]), pmodes)]
         return [p for p in wanted if p not in frees]
+
+    def _refuse_undecided_wavelength(self, plan: RefinementPlan, mode: Mode,
+                                     lam_set: list[str]) -> None:
+        """Refuse a λ set to refine that no stage of ``plan`` would refine.
+
+        The free set the whole plan reaches does not show it: a cell one stage
+        refines and a later one fixes is free there, and keeps λ fixed in the
+        later stage (:meth:`ParameterTable.cell_blocks`).  So the stages' frees
+        and fixes are replayed on a scratch table, through the fence each asks.
+        """
+        table = self._prepare_table(restore=False)
+        table.seat_unseen(())        # a new fit has read no phase yet
+        table.set_fit_mode(mode)
+        waiting = dict.fromkeys(lam_set)      # λ → the refusal it last met
+        for stage in plan.run_stages(paths=[e.path for e in table.entries]):
+            before = frozenset(table.free_paths)
+            table.set_vary(stage.turn_on, True)
+            if stage.turn_off:
+                was_free = set(table.free_paths)
+                fixed = table.set_vary(stage.turn_off, False)
+                table.set_vary([p for p in fixed if p in was_free
+                                and table.setting(p) is True], True)
+            declined = settle_wavelength_fence(table, stage, before)[2]
+            free = set(table.free_paths)
+            for lam in lam_set:
+                if lam in declined or (lam in free and table.wavelength_pin() is None):
+                    cell = next((p for p in table.free_paths if ".cell." in p), None)
+                    waiting[lam] = (stage.name, table.wavelength_refusal(lam, cell))
+                    if lam in free:
+                        break
+                elif lam in free:
+                    waiting.pop(lam, None)
+            else:
+                table.note_moving_cells()
+                continue
+            break
+        for lam, met in waiting.items():
+            if met is not None:
+                raise ValueError(
+                    f"{lam} is set to refine (vary=True), and stage {met[0]!r} would "
+                    f"leave it fixed.  {_or_unset_wavelength(met[1])}")
 
     def _fit_plan(self, data: PatternData, *, mode: Mode, plan: RefinementPlan,
                   **kw) -> RefinementResult:
@@ -9538,6 +9663,10 @@ class Refinement:
         # clause 8); the models' settings free and fix the rest
         self._free_paths = []
         self._held = []
+        if refit is None:
+            # a re-fit starts from the answer its reading was taken at
+            self._unseen_phases = set()
+        self._read_phases_on(data, two_theta_limits, mode, plan.phase_support_sigma)
         # The plan's "auto" closing window is settled from this fit's own table
         # (Yue, #1854, 2026-12-07): the stages' globs, matched as ``set_vary``
         # matches them, either reach a magnetic width or do not, so the table
@@ -10379,6 +10508,7 @@ class Refinement:
         self._before_write()
         self._mode = mode
         self._two_theta_limits = ttl
+        self._read_phases_on(data, ttl, mode, phase_support_sigma)
         self._excluded_regions = list(data.excluded_regions)
         # the trajectory belongs to the last *fit*: one stage on top of it
         # leaves rungs that describe states this one no longer stands on
@@ -10398,6 +10528,11 @@ class Refinement:
             claim = self._hold_project()
             owns_split = self._decide_orbit_split(data)
             table = self._prepare_table(restore=True)
+            if table.not_restored:       # and why, before the stage decides a cell
+                table.note_unpinned()
+            # the cells the stages before this one left free are no standard
+            # for its λ: the table that remembered them was theirs (WP-2148)
+            table.note_moving_cells()
             check_origin_ties(table)   # before the stage writes (WP-2029)
             stage, wavelength_note, tube_wavelength = settle_stage(
                 stage, table, self.instrument)
@@ -13125,10 +13260,11 @@ def _hold_diagnostics(stage_results: list[StageResult],
     a path the table holds to fix a floating origin
     (``ParameterTable.origin_holds``, WP-1912): :func:`_origin_diagnostics`
     reports it, with the direction and the atom, and its advice differs from
-    this one's.  The other is a tube's wavelength under
-    ``instrument_calibrate``, which the anode's name fixed.  Every laboratory
-    calibration has it, so naming it tells no fit from another (WP-2358; ruled
-    2026-10-23, ``docs/rulings.md``).
+    this one's.  Another is a wavelength the λ–cell fence declined (WP-2148):
+    :func:`_wavelength_not_freed_diagnostics` reports it.  The last is a tube's
+    wavelength under ``instrument_calibrate``, which the anode's name fixed.
+    Every laboratory calibration has it, so naming it tells no fit from another
+    (WP-2358; ruled 2026-10-23, ``docs/rulings.md``).
     """
     skip = set(skip)
     by_path: dict[str, list[str]] = {}
@@ -13154,6 +13290,160 @@ def _hold_diagnostics(stage_results: list[StageResult],
         suggestion=("If you meant the plan to refine them, call unhold() on one "
                     "held with hold(), or set the vary of one the model fixes "
                     "(vary=False) to None or True."),
+    )]
+
+
+def settle_wavelength_fence(table, stage, free_before: Collection[str] = (),
+                            ) -> tuple[list[str], list[str], list[str]]:
+    """The λ fence settled on the set a stage leaves free (WP-2148).
+
+    Call it on ``table`` after the stage's frees and its fixes are applied.
+    ``set_vary``'s glob skip asked while the turn_on was being applied, before
+    a lift re-freed a cell the last stage held and before the turn_off held
+    one, and either can move whether a held cell pins the scale.  So a
+    wavelength the turn_on reached is asked again here: freed if a held cell
+    now pins it, fixed for the stage if none does.  Returns the wavelength
+    paths it freed, the ones it fixed, and the ones the stage asked for and
+    leaves fixed (what ``StageResult.blocked_by_hold`` records, as the
+    floating-origin hold is).  ``_run_stage`` and the GUI's plan panel both
+    call it, so the panel promises what the run does.
+
+    ``free_before`` is what was free before the stage's frees.  A wavelength
+    in it that this stage leaves with no standard is not the stage's to
+    decline: an earlier stage refined it, against a cell this one lets go.
+    Fixing it there kept a value measured against a standard the final fit no
+    longer has, so it stays free and the solve's fence refuses the stage by
+    name (review of PR #1575).
+
+    One whose standard is still there, and beside which a cell now stays put
+    (:meth:`~rietx.params.vector.ParameterTable.wavelength_lets_go`), was
+    measured, and is fixed at that value: ``main`` runs such a plan to its end
+    and a raise there would lose the stages before it.  It stays asked for
+    (``table.let_go``), so a later stage that decides the cell refines it
+    again, unless a ``turn_off`` names it.  One the caller set to refine is
+    never fixed so: ``Refinement._refuse_undecided_wavelength`` refuses the
+    plan before it starts.
+    """
+    # the stage's holds come after this: what is fixed now, the stage leaves so
+    table.settle_cells()
+    for left in (table.let_go, table.not_restored):
+        left -= {p for p in left
+                 if any(fnmatch.fnmatchcase(p, g) for g in stage.turn_off)}
+    asked = [p for p in table.would_free(stage.turn_on)
+             if _is_wavelength(p)
+             and not any(fnmatch.fnmatchcase(p, g) for g in stage.turn_off)]
+    asked += sorted(table.let_go.difference(asked))
+    free_now = set(table.free_paths)
+    asked += [p for p in table.free_paths if _is_wavelength(p) and p not in asked]
+    if not asked and not table.not_restored:
+        return [], [], []
+    added: list[str] = []
+    dropped: list[str] = []
+    if table.wavelength_pin() is None:
+        table.note_unpinned()
+        lets_go = table.wavelength_lets_go()
+        dropped = [p for p in asked if p in free_now
+                   and (p not in free_before
+                        or (lets_go and table.setting(p) is not True))]
+        table.let_go.update(p for p in dropped if p in free_before)
+        if dropped:
+            table.set_vary(dropped, False)
+    else:
+        add = [p for p in asked if p not in free_now]
+        if add:
+            added = list(table.set_vary(add, True))
+        table.let_go.difference_update(added)
+    # what the working state had free and the restore could not: said here, on
+    # the result, as the restore's warning says it, and freed only if asked for
+    asked += sorted(table.not_restored.difference(asked))
+    free_now = set(table.free_paths)
+    return added, dropped, [p for p in asked if p not in free_now]
+
+
+def _fence_declined(stage_results: list[StageResult], table) -> set[str]:
+    """The wavelengths a stage's glob reached and the fence declined (WP-2148).
+
+    They ride on ``StageResult.blocked_by_hold`` beside the caller's holds,
+    and the table tells the two apart: a wavelength the caller holds is
+    ``held_by`` it, one the fence declined is held by nobody.
+    """
+    return {p for sr in stage_results for p in sr.blocked_by_hold
+            if _is_wavelength(p) and table.held_by(p) is None}
+
+
+def _wavelength_not_freed_diagnostics(stage_results: list[StageResult],
+                                      declined: set[str],
+                                      because: tuple[str, str] | None,
+                                      notes: Iterable[str] = (),
+                                      carried: Collection[str] = ()) -> list[Diagnostic]:
+    """``WAVELENGTH_NOT_FREED`` — a stage asked for λ and the fence declined it.
+
+    A stage's ``turn_on`` reached the wavelength where the fence keeps it fixed
+    (:meth:`~rietx.params.vector.ParameterTable.wavelength_pin`), for one of
+    two reasons: no phase in the pattern had its whole cell fixed by the
+    caller, or one had and another cell was neither free nor fixed by the
+    caller (:meth:`~rietx.params.vector.ParameterTable.cell_blocks`).
+    ``because`` is the table's reason and remedy at the last such stage, and
+    ``notes`` its sentence on each cell concerned, with the call that decides
+    it (``ParameterTable.note_unpinned``).
+    ``set_vary`` skips a row it cannot free rather than turning a broad plan
+    into an error, and this says so: before WP-2148 the skip was silent, the
+    stage read ``converged`` and the calibration error went into the cells.
+
+    Said of how the fit ended, not of a stage: a wavelength one stage declined
+    and a later one freed did refine, so it is left out here (the declining
+    stage's ``blocked_by_hold`` still records it) and ``WAVELENGTH_CALIBRATION``
+    speaks for it (review of PR #1575).  One an earlier stage refined and a
+    later one declined, or kept fixed without asking for it, ends fixed at the
+    value that stage left, and the message says so.  ``carried`` names the ones
+    free in the working state a ``run_stage`` began from, which no glob of it
+    need have reached (``ParameterTable.not_restored``, ``.let_go``).
+
+    ``warning``, as ``WAVELENGTH_HELD`` and ``VARIABLE_NOT_FREED`` are: the plan
+    asked for a calibration and the answer does not have one, so the error of
+    the wavelength it kept is in every free cell.  One diagnostic for the fit,
+    keyed on the paths, with the stages named: the caller's by name, and the
+    closing stage a plan appends (the re-run of the union, which the caller did
+    not write) as "the closing stage", by :func:`_window_loss_diagnostics`'
+    test for it.
+    """
+    closing = (len(stage_results) > 1
+               and stage_results[-1].name == CLOSING_STAGE_NAME
+               and stage_results[-1].window_area_tol is not None)
+    refined: dict[str, str] = {}      # λ → the last stage that refined it
+    by_path: dict[str, list[str]] = {}
+    closing_hit = False
+    for i, sr in enumerate(stage_results):
+        for path in declined.intersection(sr.freed):
+            refined[path] = sr.name
+            by_path.pop(path, None)
+        for path in declined.intersection(sr.blocked_by_hold):
+            names = by_path.setdefault(path, [])
+            if closing and i == len(stage_results) - 1:
+                closing_hit = True
+            else:
+                names.append(sr.name)
+    if not by_path or because is None:
+        return []
+    where = sorted(by_path)
+    stages = sorted({n for names in by_path.values() for n in names})
+    who = (f"stage{'' if len(stages) == 1 else 's'} "
+           f"{', '.join(repr(s) for s in stages)}" if stages else "")
+    if closing_hit:
+        who = f"{who} and the closing stage" if who else "the closing stage"
+    left = sorted({refined[p] for p in where if p in refined})
+    what = (f"was refined by stage {' and '.join(map(repr, left))} and kept "
+            f"fixed at that value in {who}" if left else
+            f"was free before {who} and stays fixed at the value it had"
+            if set(where) & set(carried) else
+            f"was matched by the turn_on glob of {who} and stayed fixed")
+    reason, remedy = because
+    return [Diagnostic(
+        level="warning", code="WAVELENGTH_NOT_FREED",
+        message=(f"{', '.join(where)} {what}: {reason}."
+                 + "".join(f" {n}" for n in notes)),
+        where=where, value=float(len(where)),
+        suggestion=remedy,
     )]
 
 
@@ -13423,6 +13713,13 @@ def _stage_list(names: list[str]) -> str:
     """``stage 'a'`` or ``stages 'a', 'b'``, for a per-path diagnostic."""
     return (f"stage {names[0]!r}" if len(names) == 1 else
             f"stages {', '.join(repr(s) for s in names)}")
+
+
+def _or_unset_wavelength(refusal: str) -> str:
+    """A refusal of a wavelength set to refine, ended by what unsets it."""
+    head, asks, _ = refusal.rpartition("Or fix λ")
+    return (f"{head}{asks}: set its vary to None or False." if asks else
+            f"{refusal}.  Or set the wavelength's vary to None or False.")
 
 
 def _path_hint(path: str, known, instrument=None) -> str:
@@ -14989,10 +15286,18 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # pre-fit declared values: a wavelength refines against the *held cell*
     # here, which is the clause that differs from the joint framing.  ``replay``
     # passes nothing and reuses the node's recorded diagnostics instead.
+    # The clause names the pin the fence admitted λ against, which settled
+    # before the last stage's own holds: a support hold or a collapse still
+    # freezes cells here, and read as held, an unseen phase the caller left
+    # free came first and was named as the standard (review of PR #1575).
     if declared_wavelengths is not None:
+        run_held = ({*stage_results[-1].held, *(stage_results[-1].cell_reset or [])}
+                    if stage_results else set())
         diagnostics = diagnostics + _wavelength_calibration_diagnostics(
             declared_wavelengths, table, values, stderr_phys,
-            pinned_by=_WAVELENGTH_PINNED_BY_HELD_CELL)
+            pinned_by=_wavelength_pinned_by(
+                table.wavelength_pin_set(moving=run_held), table,
+                cells_refine=table.any_cell_moves()))
 
     # A phase the data cannot see (WP-1110), and what the run did about it
     # (WP-1301).  Named here rather than left to HIGH_CORRELATION, which reports
@@ -15175,10 +15480,15 @@ def _stage_run_diagnostics(stages: Sequence[Stage], records: list[StageResult],
     the last stage's.  ``tube`` is a fixed tube wavelength, which
     :func:`_hold_diagnostics` passes over.
     """
+    declined = _fence_declined(records, table)
     return (_constraint_diagnostics(records[-1].name, outcome, _rows_held(guard))
             + _degenerate_cell_diagnostics(
                 [(r.name, r.n_degenerate_cell_probes) for r in records])
-            + _hold_diagnostics(records, {*table.origin_holds, *tube})
+            + _hold_diagnostics(records, {*table.origin_holds, *declined, *tube})
+            + _wavelength_not_freed_diagnostics(
+                records, declined, table.declined_because,
+                table.unpinned_said.values(),
+                table.not_restored | table.let_go)
             + _unknown_path_diagnostics(
                 records, [e.path for e in table.entries], instrument,
                 fixes=_fix_only_globs(stages)))
@@ -15985,8 +16295,9 @@ def _wavelength_calibration_diagnostics(
     one (``joint.py``), which is the whole difference in the message's *head*
     and its ``where`` addressing.  The message's *last clause* is passed in as
     ``pinned_by`` because the two are false of each other: a single pattern
-    measures λ against the **held cell**, a joint fit against the cell pinned by
-    the pattern whose λ is held.  ``declared`` is λ per line as taken off the
+    measures λ against the **held cell** of a phase in it, a joint fit against
+    the cell pinned by the pattern whose λ is held or by a held standard's
+    cell; :func:`_wavelength_pinned_by` words it from the fence's own pin.  ``declared`` is λ per line as taken off the
     instrument the ``Refinement`` was **constructed** with (or last edited to) —
     the refined values have been written back by the time a result is built, so
     there is nothing left to compare to otherwise — and is indexed by line,
@@ -16028,12 +16339,47 @@ def _wavelength_calibration_diagnostics(
 
 
 #: the ``WAVELENGTH_CALIBRATION`` clause naming what pins the scale the refined
-#: λ is measured against — the held cell for a single pattern, the cell a
-#: held wavelength pins for a joint fit (the two are false of each other, so
-#: each caller states its own; see :func:`_wavelength_calibration_diagnostics`).
+#: λ is measured against.  The pin is the fence's own answer
+#: (:func:`~rietx.params.vector.wavelength_pins`), so the clause can never name
+#: a held cell where none is held (WP-2148); the two framings are kept as
+#: constants because their wording is what a reader searches for.
 _WAVELENGTH_PINNED_BY_HELD_CELL = "taken against the held cell"
 _WAVELENGTH_PINNED_BY_HELD_PATTERN = (
     "taken against the cell pinned by the pattern whose wavelength is held")
+
+
+def _wavelength_pinned_by(pins: Sequence[str], table=None, *,
+                          cells_refine: bool = False) -> str:
+    """``WAVELENGTH_CALIBRATION``'s last clause, from the fence's pins.
+
+    ``pins`` is what :meth:`~rietx.params.vector.ParameterTable.wavelength_pin_set`
+    or :meth:`~rietx.params.multi.MultiParameterTable.wavelength_pin_sets`
+    found: the length path of every cell that pins (scoped ``pattern.h.`` when
+    that cell is per-pattern), then ``"pattern.{k}"`` for each held
+    wavelength.  Empty is refused by the fence before a stage solves, and is
+    said plainly here rather than named as a cell no one held.  Every pinning
+    phase is named with its value (``table`` words it), since λ is only as
+    good as that value: a cell wrong by 1000 ppm gives λ, and each cell
+    refined beside it (``cells_refine``), an error of 1000 ppm.
+    """
+    if not pins:
+        return ("pinned by no held cell or wavelength, so the cells could "
+                "absorb it and it measures nothing")
+    cells = [p for p in pins if ".cell." in p]
+    patterns = [p.split(".")[1] for p in pins if ".cell." not in p]
+    by_pattern = (f"the cell pinned by the pattern whose wavelength is held "
+                  f"(pattern {', '.join(patterns)})")
+    if not cells:
+        return f"{_WAVELENGTH_PINNED_BY_HELD_PATTERN} (pattern {', '.join(patterns)})"
+    named = " and ".join(
+        f"phase {p.split('phases.', 1)[1].split('.', 1)[0]} ({table.pin_text(p)})"
+        for p in cells)
+    several = len(cells) > 1 or bool(patterns)
+    return (f"{_WAVELENGTH_PINNED_BY_HELD_CELL}{'s' if len(cells) > 1 else ''} of "
+            f"{named}" + (f" and {by_pattern}" if patterns else "")
+            + (". An error they share" if several else ". An error in that cell")
+            + " goes one for one into the wavelength"
+            + (" and every refined cell" if cells_refine else ""))
 
 
 def _declared_wavelengths(instrument: Instrument) -> list[float]:
@@ -18418,6 +18764,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     # one call, as ``Refinement._prepare_table`` restores (WP-2355): a call
     # per path rebuilt the table once per free path
     if state.free_paths:
+        table.judge_cells()
         table.set_vary(list(state.free_paths), True)
 
     # the compile settings the stage ran at, which the node records: its

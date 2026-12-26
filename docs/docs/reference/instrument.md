@@ -107,11 +107,14 @@ Each line diffracts at its own Bragg angle, so a doublet's splitting grows with 
 ### Wavelength refinement
 
 `instrument_calibrate` is the only preset plan that frees `EmissionLine.wavelength` or `NeutronSource.wavelength`, and only against a standard whose cell is fixed.
-Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ beside a free cell is an exactly flat direction.
-With the cell held, λ refines on one pattern.
+Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ is a flat direction while every cell is free.
+With one phase's whole cell fixed by you (`vary=False`, or `Refinement.hold`), λ refines on one pattern beside the other phases' free cells.
 That is how a beamline's wavelength is calibrated: a standard of certified cell, such as NIST SRM 640c silicon, holds the scale the cell would otherwise trade against λ.
-A glob that would free λ beside a free cell skips λ, as a plan's stage does.
-A fit with λ set to refine beside a cell set to refine, or one its plan frees, is refused before the first stage.
+Every other cell in the pattern must then be free, or fixed by you too.
+A cell nobody fixed, or one an earlier stage refined and a later one fixed, stays put at a value that may be wrong, and λ would take on its error.
+Beside such a cell a plan's stage leaves λ fixed, and `WAVELENGTH_NOT_FREED` names the cell and the call that decides it.
+`WAVELENGTH_CALIBRATION` names every fixed cell λ was measured against, with its value.
+A fit with λ set to refine is refused before the first stage if its plan would leave λ beside such a cell, or beside a free cell with no whole cell fixed by you.
 A solve that finds both free refuses, naming the degeneracy:
 
 ```python
@@ -123,7 +126,7 @@ wavelength = "instrument.source.lines.0.wavelength"
 structure = Structure.from_cif(examples_dir() / "fluorapatite.cif")
 
 held = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
-assert held.set_vary([wavelength], True) == [wavelength]   # the cell is held
+assert held.set_vary([wavelength], True) == [wavelength]   # no cell is free
 held.check_wavelength_against_cell()                        # a solve accepts it
 
 free = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))

@@ -80,6 +80,7 @@ from ..refine import (
     NoPhasesError,
     _refuse_without_phases,
     mode_fixed_column,
+    settle_wavelength_fence,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
 from ..schemas.common import EDIT_CANDIDATE, phase_modes
@@ -1941,9 +1942,11 @@ class GuiSession:
         nothing a run would see; and calling the real ``set_vary`` — rather
         than a matcher written here — is what keeps the answer honest about the
         rules that live in it (a tied or locked entry never matches however
-        broad the glob, and a wavelength does not match while this pattern's
-        cell is free).  The one rule that lives in ``_run_stage`` instead is
-        the intensity mode's force-fix, so that is applied here the same way it
+        broad the glob, and a wavelength does not match beside a free cell while
+        the caller fixed no phase's whole cell), and the fence's settle on the set a stage leaves free
+        is the one function ``_run_stage`` calls too
+        (:func:`~rietx.refine.settle_wavelength_fence`).  The one rule that lives in
+        ``_run_stage`` alone is the intensity mode's force-fix, so that is applied here the same way it
         is applied there, through :func:`~rietx.refine.mode_fixed_column` —
         which asks what each column moves, so a tie cannot carry a structural
         parameter past it in either place (WP-1342).
@@ -1991,6 +1994,7 @@ class GuiSession:
         mode = p.doc.mode
         rows = {row.path: row for row in p.parameters()}
         table = p.refinement._prepare_table(restore=False)
+        table.set_fit_mode(mode)
         # an "auto" closing window is settled from this table, as a fit settles
         # it from its own (#1854)
         plan = plan._settled_for(table.would_free(plan._stage_globs()))
@@ -2024,13 +2028,20 @@ class GuiSession:
             pre_fix = set(table.free_paths)
             fixed_here = (set(table.set_vary(list(stage.turn_off), False))
                           if stage.turn_off else set())
+            # the λ fence on the set the stage leaves free, as ``_run_stage``
+            # settles it, through the same function (WP-2148)
+            kept = settle_wavelength_fence(table, stage, before)[2]
+            table.note_moving_cells()
             after = set(table.free_paths)
             fixes = [path for path in rows
                      if path in fixed_here and path in pre_fix]
 
             # a path the stage frees and fixes is the stage's own fix, under
             # ``fixes``, so the three buckets below still partition ``matched``
+            # a λ an earlier stage refined and this one keeps fixed is one
+            # the plan still asks for, whether or not this stage's globs do
             matched = [path for path in matched if path not in fixed_here]
+            matched += [path for path in kept if path not in matched]
             held, already, frees = [], [], []
             for path in matched:
                 if path not in after:

@@ -30,7 +30,7 @@ from __future__ import annotations
 import fnmatch
 import math
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Literal
@@ -156,19 +156,137 @@ def _is_wavelength(path: str) -> bool:
             and path.endswith(WAVELENGTH_SUFFIX))
 
 
-def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
+#: The cell lengths, the rows a d scale lives in.  An angle scales nothing,
+#: so a held angle pins nothing (WP-2148): only held lengths do.
+_CELL_LENGTHS = ("a", "b", "c")
+
+
+def _cell_length_phase(path: str) -> str | None:
+    """The phase index segment of a cell-length path, or ``None``."""
+    parts = path.split(".")
+    if (len(parts) == 4 and parts[0] == "phases" and parts[2] == "cell"
+            and parts[3] in _CELL_LENGTHS):
+        return parts[1]
+    return None
+
+
+def wavelength_pins(wavelength_held: list[bool],
+                    cells: list[Mapping[object, str | None]],
+                    columns: list[object] | None = None) -> list[str | None]:
+    """Per pattern, what pins its d scale, or ``None``: the first of
+    :func:`wavelength_pin_sets`, which holds the rule."""
+    return [pins[0] if pins else None
+            for pins in wavelength_pin_sets(wavelength_held, cells, columns)]
+
+
+def wavelength_pin_sets(wavelength_held: list[bool],
+                        cells: list[Mapping[object, str | None]],
+                        columns: list[object] | None = None,
+                        blocked: list[bool] | None = None,
+                        ) -> list[tuple[str, ...]]:
+    """Per pattern, everything that pins its d scale — the wavelength fence's one rule.
+
+    A powder pattern measures d = λ/(2 sin θ), so scaling a pattern's λ and
+    every cell length that pattern sees by one factor leaves every computed
+    position unchanged.  That direction is broken by anything in it that
+    cannot move: a **held wavelength**, or the **cell the caller fixed of a
+    phase in the pattern** — a certified standard in the mixture, which is how
+    a wavelength is calibrated (WP-2148, issue #1550).  A free cell carries the
+    scale from one pattern to every other that shares it, so the rule is
+    connectivity: a pattern's scale is pinned when the set it is linked to,
+    through the free cells of its phases, contains a pin.
+
+    ``wavelength_held[h]`` says pattern *h* has a held wavelength.
+    ``cells[h]`` maps a key per phase in pattern *h* (the same key wherever
+    the cell is shared, so a shared cell is one node) to a length path of
+    that phase's cell when the cell pins the scale, or ``None`` when it does
+    not (:meth:`ParameterTable.cell_pins`: it moves, or it is fixed and nobody
+    said so).  The answer per pattern is every pin its set reaches — the cell
+    length paths first, then ``"pattern.{k}"`` for a held wavelength of
+    pattern *k* — and empty where nothing pins it.
+    ``columns[h]`` keys pattern *h*'s wavelength column, the same key where one
+    wavelength is shared: one column is one scale, so its patterns are one
+    node.  Omitted, each pattern has its own.
+    ``blocked[h]`` says a cell in pattern *h* is undecided
+    (:meth:`ParameterTable.cell_blocks`): it stays put and the caller did not
+    fix it.  A fixed standard does not pin such a pattern, nor one sharing its
+    wavelength: λ there is measured against the undecided cell too, and takes
+    its error.  Only a held wavelength does.
+
+    One pattern is the case ``ParameterTable`` asks; N sharing one free cell
+    with one λ held is the "N − 1 free" count this replaces; a per-pattern
+    free cell is a set of its own, refused unless its own phases pin it.  The
+    time-of-flight twin (a bank's DIFC in λ's place) is the same graph, which
+    is why the rule is written over keys rather than over the two tables.
+    """
+    parent: dict[object, object] = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    pin: dict[object, str] = {}
+    columns = list(range(len(cells))) if columns is None else columns
+    for h, (held, phases) in enumerate(zip(wavelength_held, cells, strict=True)):
+        node = ("scale", columns[h])
+        find(node)
+        if held:
+            pin.setdefault(node, f"pattern.{h}")
+        for key, held_path in phases.items():
+            cell = ("cell", key)
+            if held_path is not None:
+                pin.setdefault(cell, held_path)
+            a, b = find(node), find(cell)
+            if a != b:
+                parent[b] = a
+    by_root: dict[object, list[str]] = {}
+    # a held cell is named before a held wavelength: it is the standard the
+    # calibration is taken against, and the more specific answer
+    def is_wavelength_pin(what: str) -> bool:     # "pattern.{k}", never a scoped cell
+        return what.startswith("pattern.") and what.count(".") == 1
+
+    for node, what in sorted(pin.items(), key=lambda kv: is_wavelength_pin(kv[1])):
+        by_root.setdefault(find(node), []).append(what)
+    shut = {c for c, b in zip(columns, blocked or [], strict=False) if b}
+    return [tuple(p for p in by_root.get(find(("scale", column)), ())
+                  if column not in shut or is_wavelength_pin(p))
+            for column in columns]
+
+
+#: why a standard's fixed cell does not free λ beside an undecided cell, said
+#: by the refusals and by ``WAVELENGTH_NOT_FREED``
+_BESIDE_A_STANDARD = (
+    "beside a cell you fixed, a wavelength refines only where every other cell in "
+    "the pattern is free or fixed by you too, because it takes on the error of a "
+    "cell that stays put")
+
+
+def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
                              n_patterns: int, *,
-                             cell_shared: bool = True) -> None:
-    """Refuse a wavelength freedom the data cannot support.  Three cases.
+                             cell_shared: bool = True,
+                             notes: Iterable[str] = (),
+                             blocked: Collection[str] = ()) -> None:
+    """Refuse the free wavelengths whose d scale nothing pins.  Five wordings.
+
+    ``unpinned`` are the free wavelength paths :func:`wavelength_pins` left
+    without a pin, spelled as the caller's own surface spells them;
+    ``n_wavelengths`` is how many wavelengths the whole problem could free (a
+    shared one counts once, and a secondary line's, locked to line 0, not at
+    all) and ``n_patterns`` how many patterns it stacks.  Which of them is refused is
+    the pin rule's answer; this function only says why, in the case's words.
 
     A powder pattern measures d = λ/(2 sin θ), which fixes only the *product*
     λ·(1/d) — so for **one** pattern a free λ beside a free cell is a flat
-    direction, exactly, and no amount of data removes it.  Across **N**
-    patterns of one specimen sharing one cell the degeneracy breaks: holding
-    one λ pins the cell's scale, and the remaining N − 1 are then
-    over-determined by that shared cell and genuinely measurable.  Holding
+    direction, exactly, unless a phase with a held cell is in the pattern.
+    Across **N** patterns of one specimen sharing one cell the degeneracy
+    breaks: holding one λ pins the cell's scale, and the remaining N − 1 are
+    then over-determined by that shared cell and genuinely measurable.  Holding
     *all* of them instead forces every monochromator's calibration error into
-    the shared cell; freeing all of them restores the flat direction.
+    the shared cell; freeing all of them restores the flat direction, unless a
+    held standard's cell pins it (WP-2148).
 
     **The shared cell is the whole mechanism, so it is part of the rule**:
 
@@ -197,49 +315,68 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
     set, the rest free — and the same argument fixes *where* each is enforced.
     A line weight's scale lives inside one source, so line 0 can be locked in
     the collector.  A wavelength's scale lives in the *cell*, which is shared
-    across instruments, so no single instrument can count the set and the check
+    across instruments, so no single instrument can see the set and the check
     has to sit at the two constructors that see it: :class:`ParameterTable`
     (which sees one instrument, hence always the N = 1 case) and
     :class:`~rietx.params.multi.MultiParameterTable` (which sees all of them).
     That is why this is a function and not a validator on ``EmissionLine``.
 
-    ``free_wavelengths`` are the free wavelength paths, spelled as the caller's
-    own surface spells them; ``n_wavelengths`` is how many wavelength rows the
-    whole problem has and ``n_patterns`` how many patterns it stacks.
+    ``cell_shared`` picks the wording only: with a per-pattern cell no other
+    pattern's held λ can reach this one, which is the remedy to name.
+    ``notes`` are :meth:`ParameterTable.unpinned_notes`' sentences for the
+    patterns refused: why each cell that stays put there pins nothing.
+    ``blocked`` are those of ``unpinned`` with a standard's cell in reach, which
+    an undecided cell in the pattern keeps from serving
+    (:meth:`ParameterTable.cell_blocks`).
 
     **Scope: constant-wavelength only.**  Its time-of-flight form, a bank's
     DIFC against the shared cell, is
     :func:`rietx.params.multi.check_calibration_freedom` (T-5b).
     """
-    if not free_wavelengths:
+    if not unpinned:
         return
-    if not cell_shared:
+    said = "".join(f"  {n}" for n in dict.fromkeys(notes))
+    if blocked:
         raise ValueError(
-            f"{free_wavelengths[0]} cannot vary while the cell is "
-            "per-pattern: λ is measurable only against a cell some *other* "
-            "pattern's held wavelength has pinned, so a pattern with its "
-            "own cell is back in the single-pattern degeneracy — inside a "
-            "joint fit, where it looks solved.  Share the cell "
-            "(the default does) or hold every wavelength")
+            f"{', '.join(sorted(blocked))} cannot vary: {_BESIDE_A_STANDARD}.{said}  "
+            f"Or fix the wavelength{'' if len(blocked) == 1 else 's'}.")
     if n_patterns < 2:
         raise ValueError(
-            f"{free_wavelengths[0]} cannot vary in a single-pattern fit: "
-            "d = λ/(2 sin θ) fixes only the product, so a free wavelength "
-            "beside a free cell is an exactly flat direction — the same "
-            "degeneracy that makes a certified standard's cell the thing you "
-            "hold in order to calibrate λ.  It becomes measurable only in a "
-            "joint fit of several patterns of one specimen sharing one cell "
-            "(rietx.refine_joint), where one wavelength is held and the rest "
-            "are free")
-    if len(free_wavelengths) >= n_wavelengths:
+            f"{unpinned[0]} cannot vary in a single-pattern fit with no "
+            "phase's cell held: d = λ/(2 sin θ) fixes only the product, so a "
+            "free wavelength beside free cells is an exactly flat direction.  "
+            "Hold the cell of a standard in the pattern (how a wavelength is "
+            "calibrated), or fit several patterns of one specimen sharing "
+            "one cell (rietx.refine_joint), where one wavelength is held and "
+            f"the rest are free.{said}")
+    if not cell_shared:
         raise ValueError(
-            f"{len(free_wavelengths)} of {n_wavelengths} wavelengths are "
-            f"free; hold one.  Across {n_patterns} patterns of one "
-            "specimen the shared cell makes N − 1 wavelengths measurable, but "
-            "only because the held one pins the cell's scale — free them all "
-            "and the flat direction of a single-pattern fit is back.  Hold "
-            f"{sorted(free_wavelengths)[0]} (the convention is to hold the "
-            "best-calibrated pattern's) and leave the others free")
+            f"{unpinned[0]} cannot vary while the cell is per-pattern and "
+            "no phase in its pattern has its whole cell held: λ is measurable only "
+            "against a cell something has pinned, and a pattern with its own "
+            "free cell is back in the single-pattern degeneracy — inside a "
+            "joint fit, where it looks solved.  Share the cell (the default "
+            f"does), hold a standard's cell, or hold every wavelength.{said}")
+    if len(unpinned) < n_wavelengths:
+        # some other λ is held or pinned, and no free cell carries it here:
+        # the count is not what is wrong, so it is not what is said
+        raise ValueError(
+            f"{', '.join(sorted(unpinned))} cannot vary: no phase in its pattern "
+            "has its whole cell held, and no free cell links it to a pattern "
+            "whose scale is pinned, so λ and the cells it sees scale together, "
+            "an exactly flat direction.  (In a Rietveld fit, a phase whose scale is "
+            "fixed at 0 is not in a pattern: it pins and links nothing there.)  Hold "
+            f"that wavelength, or hold the cell of a standard in its pattern.{said}")
+    raise ValueError(
+        f"{len(unpinned)} of {n_wavelengths} wavelengths are free; hold one.  "
+        "Or hold the cell of a standard in the mixture.  Across "
+        f"{n_patterns} "
+        "patterns of one specimen the shared cell makes N − 1 wavelengths "
+        "measurable, but only because something held pins the cell's scale — "
+        "free every wavelength beside every cell and the flat direction of a "
+        f"single-pattern fit is back.  Hold {sorted(unpinned)[0]}"
+        + (" (the convention is to hold the best-calibrated pattern's) and "
+           "leave the others free" if n_wavelengths > 1 else "") + f".{said}")
 
 
 def background_parameters(bkg) -> list[tuple[str, Parameter]]:
@@ -1578,6 +1715,43 @@ class ParameterTable:
         #: wavelength is refused here, in ``__init__``, like every other
         #: symmetry-of-the-problem refusal.
         self._joint = joint
+        #: phases fitted without a structure by their own declaration, whose
+        #: intensities do not carry ``Phase.scale`` (:meth:`_phase_absent`)
+        self._declared_pawley = frozenset(
+            str(ip) for ip, ph in enumerate(structure.phases)
+            if ph.intensities == "pawley")
+        #: the fit's own mode, which can make every phase one of those
+        #: (:meth:`set_fit_mode`); ``None`` until a fit states it
+        self._fit_mode: str | None = None
+        #: the cell rows a stage run on this table left free
+        #: (:meth:`note_moving_cells`): a value this fit refined is no standard
+        self._stage_moved: set[str] = set()
+        #: the cell and scale rows free when the running stage settled its free
+        #: set.  One that is fixed now was fixed by the run (a support hold, a
+        #: collapse), which decides nothing about it (:meth:`cell_blocks`)
+        self._settled_free: set[str] = set()
+        #: phase indices the last answer could not see (:meth:`note_unseen`):
+        #: they add nothing to the pattern, so their cells block no λ
+        self._unseen: set[str] = set()
+        #: phase indices whose cells an earlier run judged (:meth:`judge_cells`)
+        self._judged: set[str] = set()
+        #: the wavelengths a stage refined against a standard and a later one
+        #: keeps fixed (``refine.settle_wavelength_fence``): still asked for, so
+        #: each stage after asks again
+        self.let_go: set[str] = set()
+        #: the wavelengths free in the working state that this table would not
+        #: free again (``Refinement._prepare_table``, which warns)
+        self.not_restored: set[str] = set()
+        #: whether the free λ was measured against a standard with no
+        #: undecided cell beside it (:meth:`note_moving_cells`)
+        self._on_standard = False
+        #: phase index → why its cell pinned nothing when a stage last declined
+        #: λ (:meth:`note_unpinned`), for ``WAVELENGTH_NOT_FREED``
+        self.unpinned_said: dict[str, str] = {}
+        #: the same for a cell that blocked λ, once a later stage frees it
+        self._said_later: dict[str, str] = {}
+        #: and the reason and remedy that go with them
+        self.declined_because: tuple[str, str] | None = None
         #: the coordinates this table's site DOFs were numbered from.  A fit
         #: solves every stage on one table, so a site it lands on a special
         #: position leaves the models numbered differently from these rows
@@ -4042,7 +4216,20 @@ class ParameterTable:
     _CELL_SUFFIXES = ("a", "b", "c", "alpha", "beta", "gamma")
 
     def check_wavelength_against_cell(self) -> None:
-        """Refuse a free λ beside a free cell.  Called once per **solve**.
+        """Refuse a free λ that nothing pins.  Called once per **solve**.
+
+        Pinned means :meth:`wavelength_pin` finds a cell that fixes the d
+        scale (:meth:`cell_pins`): beside a free cell, only one the caller
+        fixed, a certified standard in the mixture, against which λ then refines
+        beside the other phases' cells, each free or fixed by the caller too
+        (:meth:`cell_blocks`, WP-2148).  With every length free, λ
+        and the cells scale together, an exactly flat direction.
+
+        A plan's stage asks it too, once its free set has settled and before
+        it takes its own holds (``Refinement._solve_stage``).  At the solve
+        those holds are on the table, and a cell the *support* hold froze,
+        of a phase the data cannot see, would read here as a standard and
+        admit the flat direction (review of PR #1575).
 
         The condition is *dynamic* — a cumulative plan can free the cell in one
         stage and λ in a later one — so it cannot be frozen at construction,
@@ -4060,31 +4247,549 @@ class ParameterTable:
         the solve.
 
         Single-pattern only.  The joint case is ``MultiParameterTable``'s,
-        where the rule is "exactly one held, at most N − 1 free" and the shared
-        cell is the mechanism; that check runs there and this one must not
-        second-guess it.
+        which asks the same rule over every pattern at once; this one must
+        not second-guess it.
         """
         if getattr(self, "_joint", False):
             return
         free = {self.entries[i].path for i in self._free_idx}
-        lam = sorted(p for p in free
-                     if p.startswith("instrument.source.lines.")
-                     and p.endswith(".wavelength"))
-        if not lam:
+        lam = sorted(p for p in free if _is_wavelength(p))
+        if not lam or self.wavelength_pin() is not None:
             return
         cell = sorted(p for p in free
                       if ".cell." in p and p.rsplit(".", 1)[-1] in self._CELL_SUFFIXES)
-        if cell:
-            raise ValueError(
-                f"{lam[0]} and {cell[0]} cannot both be free: d = λ/(2 sin θ) "
-                "fixes only the product, so scaling λ and every reciprocal "
-                "lattice length together leaves every computed position "
-                "unchanged — an exactly flat direction no amount of data "
-                "removes.  Hold the cell (what a certified standard is for, "
-                "and how a wavelength is calibrated) or hold λ.  Across "
-                "several patterns of one specimen sharing a cell the "
-                "degeneracy breaks and N − 1 wavelengths are measurable: "
-                "rietx.refine_joint")
+        raise ValueError(self.wavelength_refusal(lam[0], cell[0] if cell else None))
+
+    def wavelength_refusal(self, lam: str, cell: str | None, *,
+                           moving: Collection[str] = ()) -> str:
+        """The refusal of a free λ that nothing pins, in this table's facts.
+
+        One text for the solve and for the check before a fit starts
+        (``Refinement._unfreed_settings``).  ``cell`` is a free cell row to
+        name, ``moving`` as in :meth:`cell_pins`.
+        """
+        beside = (f"{lam} and {cell} cannot both be free" if cell
+                  else f"{lam} cannot be free")
+        notes = "".join(f"{n}  " for n in self.unpinned_notes(moving=moving))
+        if self.wavelength_blocked(moving=moving):
+            return f"{lam} cannot be free here: {_BESIDE_A_STANDARD}.  {notes}Or fix λ"
+        why = ("d = λ/(2 sin θ) fixes only the product, so scaling λ and every "
+               "reciprocal lattice length together leaves every computed "
+               "position unchanged — an exactly flat direction no amount of "
+               "data removes" if self._scale_is_flat(moving=moving) else
+               "d = λ/(2 sin θ) fixes only the product of λ and the reciprocal "
+               "cell, so λ would take on the error of whatever cell value "
+               "it is measured against")
+        # a standard whose scale is fixed at 0 has its call in the notes
+        fix = ("" if self._absent_standards(moving=moving) else
+               "Fix the cell of a standard in the pattern "
+               '(hold("phases.<i>.cell.*"), or vary=False on its lengths; what '
+               "a certified standard is for, and how a wavelength is calibrated: "
+               "one fixed cell pins the scale for the other phases, each free or "
+               "fixed by you too), or fix λ.  ")
+        return (
+            f"{beside}: no phase in the pattern has its whole cell fixed by "
+            f"you, and {why}.  {notes}{fix}"
+            "Across several patterns of one specimen sharing a cell, N − 1 "
+            "wavelengths are measurable: rietx.refine_joint")
+
+    def _scale_is_flat(self, *, moving: Collection[str] = ()) -> bool:
+        """Whether every cell length in the pattern can move.  One that stays
+        put breaks the scaling with λ, whoever left it there."""
+        return not any(self._cell_fixed(ip, moving=moving) for ip in self._cell_rows()
+                       if not self._phase_absent(ip, moving=moving))
+
+    def _absent_standards(self, *, moving: Collection[str] = ()) -> list[str]:
+        """The phases whose whole cell the caller fixed but whose scale is
+        fixed at 0, by index: no standard until that scale refines."""
+        return [ip for ip, rows in self._cell_rows().items()
+                if self._phase_absent(ip, moving=moving)
+                and not any(self._row_moves(e, moving=moving) for e in rows)
+                and all(map(self._fixed_by_caller, rows))]
+
+    def _declined_because(self) -> tuple[str, str]:
+        """``WAVELENGTH_NOT_FREED``'s reason and remedy on this table now."""
+        if self.wavelength_blocked():
+            return _BESIDE_A_STANDARD, (
+                "If you meant to calibrate the wavelength, have every cell beside "
+                "the standard either free in the wavelength's own stage or fixed "
+                "at a value you know.")
+        because = (
+            "no phase in the pattern has its whole cell (a, b and c) fixed by you, "
+            "and d = lambda/(2 sin theta) fixes only the ratio of the wavelength to "
+            "the cell, so " + (
+                "the two could scale together without moving a peak"
+                if self._scale_is_flat() else
+                "the wavelength would take on the error of whatever cell value it "
+                "is measured against"))
+        absent = self._absent_standards()
+        if absent:
+            return because, (
+                "If you meant to calibrate the wavelength, refine the scale of phase "
+                f"{absent[0]}, whose cell you fixed; the other phases' cells then "
+                "refine beside it.")
+        return because, (
+            "Fix the cell of a standard in the pattern if you meant to calibrate the "
+            "wavelength; the other phases' cells then refine beside it.")
+
+    def wavelength_blocked(self, *, moving: Collection[str] = ()) -> bool:
+        """Whether a standard is in the pattern and :meth:`cell_blocks` alone
+        keeps λ from refining against it."""
+        return (any(self.cell_pins(moving=moving).values())
+                and bool(self.cell_blocks(moving=moving)))
+
+    def _cell_rows(self) -> dict[str, list[Entry]]:
+        """Phase index → its cell-length rows (a, b, c), in entry order."""
+        rows: dict[str, list[Entry]] = {}
+        for e in self.entries:
+            ip = _cell_length_phase(e.path)
+            if ip is not None:
+                rows.setdefault(ip, []).append(e)
+        return rows
+
+    def _whole_cells(self) -> dict[str, list[Entry]]:
+        """Phase index → its six cell rows, lengths and angles, in entry order."""
+        rows: dict[str, list[Entry]] = {}
+        for e in self.entries:
+            parts = e.path.split(".")
+            if (len(parts) == 4 and parts[0] == "phases" and parts[2] == "cell"
+                    and parts[3] in self._CELL_SUFFIXES):
+                rows.setdefault(parts[1], []).append(e)
+        return rows
+
+    def _cell_fixed(self, ip: str, *, moving: Collection[str] = ()) -> list[str]:
+        """The cell lengths of phase ``ip`` that cannot move now, by path."""
+        return [e.path for e in self._cell_rows().get(ip, ())
+                if not self._row_moves(e, moving=moving)]
+
+    def _fixed_by_caller(self, e: Entry,
+                         _seen: frozenset[str] = frozenset()) -> bool:
+        """Whether the caller fixed the value this row takes (WP-2148).
+
+        ``vary=False`` on the model, ``hold`` or a declaration's ``held``.  A
+        setting of ``None`` is undecided: the row may sit still, and nobody
+        said it should.  A row that follows others is asked through them, by
+        its tie or its derived block, as :meth:`_row_moves` asks it; a tie
+        onto a constant alone is the caller's own statement of a value.
+        """
+        if e.path in _seen:
+            return False
+        seen = _seen | {e.path}
+        if e.tie is not None:
+            terms, _ = self._flatten(e.tie, (e.path,))
+            return all(self._fixed_by_caller(self.entries[j], seen)
+                       for j, c in terms if c != 0.0)
+        for block in self.derived:
+            if e.path in block.outputs:
+                return all(self._fixed_by_caller(self.entries[self._paths[q]], seen)
+                           for q in block.inputs if q in self._paths)
+        # a joint call's Declaration(held=...) marks the row and not a setting
+        return (self.setting(e.path) is False
+                or (getattr(self, "_joint", False) and e.path in self._verb_held))
+
+    def _not_fixed_by_caller(self, e: Entry,
+                             _seen: frozenset[str] = frozenset()) -> list[str]:
+        """The rows to fix for ``e`` to be the caller's (:meth:`_fixed_by_caller`):
+        ``e`` itself, or what its tie or its derived block reads."""
+        if e.path in _seen or self._fixed_by_caller(e):
+            return []
+        seen = _seen | {e.path}
+        if e.tie is not None:
+            terms, _ = self._flatten(e.tie, (e.path,))
+            sources = [self.entries[j] for j, c in terms if c != 0.0]
+        else:
+            sources = [self.entries[self._paths[q]] for block in self.derived
+                       if e.path in block.outputs
+                       for q in block.inputs if q in self._paths]
+        if not sources:
+            return [e.path]
+        return list(dict.fromkeys(p for q in sources
+                                  for p in self._not_fixed_by_caller(q, seen)))
+
+    def forget_stages(self) -> None:
+        """Start a fit: no stage has moved a cell, held one or read a phase."""
+        self._stage_moved, self._settled_free, self._unseen = set(), set(), set()
+        self.let_go, self._on_standard = set(), False
+
+    def judge_cells(self, phases: Iterable[str] | None = None) -> None:
+        """Ask nothing of the cells of ``phases`` (by index; ``None``, of every
+        phase) in :meth:`cell_blocks`.
+
+        For a replay, or a refit of an answer's own free set: the run that made
+        that set asked.  A refit on other patterns names only the phases the
+        answer could not see, since the pattern it drops may hold the
+        wavelength that let a cell stay undecided."""
+        self._judged = set(self._whole_cells() if phases is None else phases)
+
+    def settle_cells(self) -> None:
+        """Forget which rows the last stage's own holds fixed.
+
+        Called once a stage's frees, its lift of those holds and its fixes are
+        applied: a cell row that is not free now is one the stage leaves fixed."""
+        self._settled_free = set()
+
+    def note_moving_cells(self) -> None:
+        """Remember the cell rows free now, once a stage's free set settles.
+
+        A cell one stage refined and a later one fixed carries the fit's own
+        answer, so λ measured against it measures nothing new: it pins no
+        scale for the rest of the fit, and blocks λ beside a standard
+        (:meth:`cell_blocks`)."""
+        moving = {e.path: ip for ip, rows in self._whole_cells().items()
+                  for e in rows if self._row_moves(e)}
+        self._stage_moved.update(moving)
+        scales = (self._paths.get(f"phases.{ip}.scale") for ip in self._whole_cells())
+        self._settled_free = {*moving, *(self.entries[i].path for i in scales
+                                         if i is not None and self._row_moves(self.entries[i]))}
+        if any(_is_wavelength(e.path) and self._row_moves(e) for e in self.entries):
+            self._on_standard = (
+                any(self.cell_pins(undecided_pins=False).values())
+                and not self.cell_blocks(undecided_pins=False))
+        # and what was said of a cell that stayed put is untrue once it moves
+        now = self._unpinned() if self.unpinned_said else {}
+        for ip in set(moving.values()) & set(self.unpinned_said):
+            if now.get(ip) != self.unpinned_said[ip]:
+                if ip in self._said_later:
+                    self.unpinned_said[ip] = self._said_later[ip]
+                else:
+                    del self.unpinned_said[ip]
+
+    def note_unseen(self, phases: Iterable[int | str]) -> None:
+        """Remember the phases the last answer could not see, by index.
+
+        Such a phase adds nothing to the pattern, so its cell blocks no λ
+        (:meth:`cell_blocks`).  One read as unseen before stays so while λ is
+        free: the λ was admitted on that reading, and a trace that crosses the
+        threshold later has no weight to pull it with.
+        """
+        lam = any(_is_wavelength(e.path) and self._row_moves(e) for e in self.entries)
+        self._unseen = {*map(str, phases), *(self._unseen if lam else ())}
+
+    def seat_unseen(self, phases: Iterable[str]) -> None:
+        """Take over :meth:`unseen_phases` from the table a stage before used."""
+        self._unseen = set(phases)
+
+    def unseen_phases(self) -> set[str]:
+        """The phase indices :meth:`note_unseen` holds."""
+        return set(self._unseen)
+
+    def _adds_nothing(self, ip: str, *, moving: Collection[str] = ()) -> bool:
+        """Whether phase ``ip`` draws nothing λ could be measured against.
+
+        Its scale is fixed at 0, or the last answer could not see it.  The
+        second only while its scale refines: a scale left fixed at a value the
+        data do not support draws peaks all the same."""
+        if self._phase_absent(ip, moving=moving):
+            return True
+        i = self._paths.get(f"phases.{ip}.scale")
+        return ip in self._unseen and i is not None and (
+            self.entries[i].path in self._settled_free
+            or self._row_moves(self.entries[i], moving=moving))
+
+    def _undecided_cells_pin(self, moving: Collection[str]) -> bool:
+        """Whether a cell nobody fixed pins this table's scale: a single
+        pattern with no cell free, and none a stage of this fit moved."""
+        return (not getattr(self, "_joint", False) and not self._stage_moved
+                and not self.any_cell_moves(moving=moving))
+
+    def cell_pins(self, *, moving: Collection[str] = (),
+                  undecided_pins: bool | None = None) -> dict[str, str | None]:
+        """Per phase index, its first length path if its cell pins, or ``None``.
+
+        :func:`wavelength_pin_sets`' input for this table, beside
+        :meth:`cell_blocks`.  A phase pins the d scale when **none** of its
+        cell lengths can move and **the caller fixed** them
+        (:meth:`_fixed_by_caller`): a certified standard.  A cell
+        that merely stays put pins nothing beside a free one.  Its value is
+        whatever the model was built with, and λ refined against it takes that
+        value's error over and passes it to every free cell: on a synthetic
+        Si + CeO₂ pattern an undecided Si cell 1000 ppm off gave a λ 995 ppm
+        off at 461 esd, at a GoF of 1.009.
+
+        Where no cell of this table is free, and no stage of this fit has
+        moved one (:meth:`note_moving_cells`), an undecided cell does pin, as
+        a single-pattern fit of a standard alone has always read it.  A joint
+        table sees one pattern and cannot tell, so ``undecided_pins`` is the
+        joint fit's answer (``MultiParameterTable._undecided_cells_pin``);
+        without it an undecided cell pins nothing there, and links the
+        patterns that share it as a free one does.
+
+        One fixed length of an otherwise free cell would break the flat
+        direction too (Bragg's law needs every length to scale), but the fence
+        asks for the whole cell its messages name, the WP's rule and the
+        stricter one; a partly fixed cell pins nothing here.
+        Read from the **entries**, not ``_free_idx``, for :meth:`set_vary`'s
+        reason (see :meth:`wavelength_pin`).  A length tied to a free one
+        moves with it, so a cubic ``b`` follows ``a``.
+
+        A phase that is not in the pattern has no entry at all
+        (:meth:`_phase_absent`): no peak of it is there to measure λ against,
+        and none carries a scale to another pattern.  That is what a joint fit
+        of a standard and a sample declares by fixing the absent one's scale
+        at zero, and the time-of-flight form of this rule reads it the same
+        way (``params.multi._present``).  A phase that is declared present and
+        that the data cannot see is a different question, a reading of the
+        data (issue #1581), and still pins here.
+
+        ``moving`` names columns to read as free although the table holds
+        them: the run's own holds (the support hold, a collapse), which froze
+        a cell the caller never fixed.  The fence settles before those holds,
+        so a report worded after them passes them here to name the pin the
+        fence admitted λ against (review of PR #1575, finding 1).
+        """
+        if undecided_pins is None:
+            undecided_pins = self._undecided_cells_pin(moving)
+        out: dict[str, str | None] = {}
+        for ip, rows in self._cell_rows().items():
+            if self._phase_absent(ip, moving=moving):
+                continue
+            pins = not any(self._row_moves(e, moving=moving) for e in rows) and (
+                undecided_pins or all(self._fixed_by_caller(e) for e in rows))
+            out[ip] = rows[0].path if pins else None
+        return out
+
+    def cell_blocks(self, *, moving: Collection[str] = (),
+                    undecided_pins: bool | None = None) -> dict[str, list[Entry]]:
+        """The cells that keep λ fixed beside a standard: phase index → the
+        rows, lengths and angles, that stay put and that the caller did not fix.
+
+        λ refines beside a fixed standard only where every other cell in the
+        pattern is free or was fixed by the caller too.  A cell that stays put
+        for no stated reason is measured against as the standard is, and pulls
+        λ to its own error: 1000 ppm off beside a true Si cell gave a λ 920 ppm
+        off at an esd of 20, and one an earlier stage refined, which has taken
+        up the error of the λ it was refined with, pulled λ back to within 22
+        ppm of its start, 500 ppm off.  A row that symmetry fixes or ties is decided.
+
+        A phase that adds nothing to the pattern blocks nothing
+        (:meth:`_adds_nothing`).  Neither does a row the package fixed for
+        the time being, the run's own hold of a free cell or a trial's pin.
+
+        Empty where undecided cells pin (``undecided_pins``, as in
+        :meth:`cell_pins`): there they are the standard.
+        """
+        if undecided_pins is None:
+            undecided_pins = self._undecided_cells_pin(moving)
+        if undecided_pins:
+            return {}
+        out: dict[str, list[Entry]] = {}
+        for ip, rows in self._whole_cells().items():
+            if ip in self._judged or self._adds_nothing(ip, moving=moving):
+                continue
+            loose = [e for e in rows if not self._row_decided(e, moving=moving)]
+            if loose:
+                out[ip] = loose
+        return out
+
+    def _row_decided(self, e: Entry, _seen: frozenset[str] = frozenset(), *,
+                     moving: Collection[str] = ()) -> bool:
+        """Whether a cell row is free, fixed by the caller, or fixed by
+        symmetry, read through its tie or its derived block as
+        :meth:`_row_moves` and :meth:`_fixed_by_caller` read it."""
+        if (e.path in _seen or e.path in self._settled_free
+                or self._row_moves(e, moving=moving)):
+            return True
+        seen = _seen | {e.path}
+        if e.tie is not None:
+            terms, _ = self._flatten(e.tie, (e.path,))
+            return all(self._row_decided(self.entries[j], seen, moving=moving)
+                       for j, c in terms if c != 0.0)
+        for block in self.derived:
+            if e.path in block.outputs:
+                return all(self._row_decided(self.entries[self._paths[q]], seen,
+                                             moving=moving)
+                           for q in block.inputs if q in self._paths)
+        return e.locked or e.held or self._fixed_by_caller(e)
+
+    def any_cell_moves(self, *, moving: Collection[str] = ()) -> bool:
+        """Is any cell parameter free, a length or an angle?"""
+        return any(self._row_moves(e, moving=moving) for e in self.entries
+                   if ".cell." in e.path
+                   and e.path.rsplit(".", 1)[-1] in self._CELL_SUFFIXES)
+
+    def pin_text(self, pin: str, *, scope: str = "",
+                 only: Collection[str] | None = None) -> str:
+        """A cell in words: its lengths with their values, the ones that follow
+        another left out (cubic ``b`` follows ``a``)."""
+        ip = pin.split(".")[1]
+        rows = (self._cell_rows()[ip] if only is None else
+                [e for e in self._whole_cells()[ip] if e.path in only])
+        rows = [e for e in rows if e.tie is None] or rows[:1]
+        return ", ".join(
+            f"{scope}{e.path} = {e.value:.6f} "
+            f"{'deg' if _cell_length_phase(e.path) is None else 'A'}" for e in rows)
+
+    def note_unpinned(self) -> None:
+        """Keep :meth:`unpinned_notes` as they stand while a stage declines λ."""
+        self.unpinned_said = self._unpinned()
+        self.declined_because = self._declined_because()
+        # what to say of a cell that blocks λ now, should a later stage free it
+        blocks = self.cell_blocks(undecided_pins=False)
+        standard = any(self.cell_pins(undecided_pins=False).values())
+        self._said_later = {
+            ip: (f"Phase {ip}'s cell was fixed when the wavelength was to refine "
+                 f"({self.pin_text(loose[0].path, only=[e.path for e in loose])}) and "
+                 f"was freed after that: {self._decide_call(ip, loose, standard)}")
+            for ip, loose in blocks.items()}
+
+    def wavelength_lets_go(self) -> bool:
+        """Whether a free λ is to be fixed where it stands, a value measured
+        against a standard, because a cell beside that standard now stays put.
+
+        No for a λ refined while some cell nobody fixed was its standard too:
+        its value may carry that cell's error, so the solve refuses it."""
+        return self._on_standard and self.wavelength_blocked()
+
+    def unpinned_notes(self, *, moving: Collection[str] = ()) -> list[str]:
+        """:meth:`_unpinned`'s sentences, in phase order."""
+        return list(self._unpinned(moving=moving).values())
+
+    def _unpinned(self, *, moving: Collection[str] = ()) -> dict[str, str]:
+        """What keeps λ fixed here, a sentence per phase.
+
+        Every cell that blocks it (:meth:`cell_blocks`) says who left it where
+        it is, nobody or an earlier stage, and gives the call.  Where no
+        standard is in the pattern, so does a cell the caller fixed that cannot
+        be one: fixed in part, or of a phase whose scale is fixed at 0.
+        """
+        out: dict[str, str] = {}
+        standard = any(self.cell_pins(moving=moving, undecided_pins=False).values())
+        blocks = self.cell_blocks(moving=moving, undecided_pins=False)
+        for ip, rows in self._whole_cells().items():
+            if ip in blocks:
+                out[ip] = self._blocks_because(ip, rows, blocks[ip], standard,
+                                               moving=moving)
+                continue
+            fixed = [e for e in rows if _cell_length_phase(e.path) is not None
+                     and not self._row_moves(e, moving=moving)]
+            if standard or not fixed or not all(map(self._fixed_by_caller, fixed)):
+                continue
+            if self._phase_absent(ip, moving=moving):
+                out[ip] = (f"Phase {ip}'s cell is fixed but its scale is fixed at 0, so it "
+                           "is not in the pattern: to use it as the standard, call "
+                           f'set_vary("phases.{ip}.scale", True).')
+            else:
+                where = self.pin_text(fixed[0].path, only=[e.path for e in fixed])
+                out[ip] = (f"Phase {ip} has only part of its cell fixed ({where}), "
+                           "and the whole cell is asked for.")
+        return out
+
+    def _blocks_because(self, ip: str, rows: list[Entry], loose: list[Entry],
+                        standard: bool, *, moving: Collection[str] = ()) -> str:
+        """:meth:`_unpinned`'s sentence for a cell that blocks λ.
+
+        Freeing it is a remedy only beside a ``standard``; with none, it leaves
+        every cell free and λ with nothing to be measured against."""
+        where = self.pin_text(loose[0].path, only=[e.path for e in loose])
+        call = self._decide_call(ip, loose, standard)
+        if any(e.path in self._stage_moved for e in loose):
+            return (f"Phase {ip}'s cell ({where}) was refined by an earlier stage of "
+                    "this fit and is fixed now, so it carries the error of the "
+                    f"wavelength it was refined with: {call}")
+        decided = [e for e in rows if e not in loose and not e.locked and e.tie is None]
+        who = ("nobody fixed it" if not decided else
+               "only part of it is free" if any(self._row_moves(e, moving=moving)
+                                                for e in decided) else
+               "you fixed only part of it")
+        to_fix = self._to_fix(loose)
+        follows = ("" if all(p.startswith(f"phases.{ip}.cell.") for p in to_fix)
+                   else f", follows {' and '.join(to_fix)}")
+        return (f"Phase {ip}'s cell stays where it is ({where}{follows}) and {who}: "
+                f"{call}")
+
+    def _to_fix(self, loose: list[Entry]) -> list[str]:
+        """The rows to fix for ``loose`` to be the caller's: a cell that
+        follows a variable is fixed at the variable."""
+        return list(dict.fromkeys(p for e in loose for p in self._not_fixed_by_caller(e)))
+
+    def _decide_call(self, ip: str, loose: list[Entry], standard: bool) -> str:
+        """The calls that decide a cell that blocks λ (:meth:`_blocks_because`)."""
+        to_fix = self._to_fix(loose)
+        if all(p.startswith(f"phases.{ip}.cell.") for p in to_fix):
+            to_fix = [f"phases.{ip}.cell.*"]
+        holds = " and ".join(f'hold("{p}")' for p in to_fix)
+        return (("free it in the same stage as the wavelength, or, " if standard else "")
+                + "if you know its value, set it with set_values(...) and then call "
+                f"{holds}.")
+
+    def _phase_absent(self, ip: str, *, moving: Collection[str] = ()) -> bool:
+        """Whether phase ``ip`` is declared out of the pattern: its scale is a
+        plain row fixed at exactly zero.  A structure-free phase's intensities
+        do not carry the scale, so no phase of a Le Bail or Pawley fit, nor one
+        declared ``intensities="pawley"``, is absent by it.  Nor is any phase
+        of a table no fit has given its mode: the scale may be zero because a
+        Le Bail fit comes next, and the solve, which knows, asks again."""
+        i = self._paths.get(f"phases.{ip}.scale")
+        if i is None or self._fit_mode != "rietveld" or ip in self._declared_pawley:
+            return False
+        e = self.entries[i]
+        return e.value == 0.0 and e.tie is None and not self._row_moves(e, moving=moving)
+
+    def set_fit_mode(self, mode: str | None) -> None:
+        """Tell the table which intensity mode the fit runs in, or ``None``
+        for not known yet.
+
+        The table freezes no intensities itself; the one rule here that depends
+        on them is whether a scale of zero takes a phase out of the pattern."""
+        self._fit_mode = mode
+
+    def _row_moves(self, e: Entry, _seen: frozenset[str] = frozenset(), *,
+                   moving: Collection[str] = ()) -> bool:
+        """Whether a row can move under the entries' current ``vary`` flags:
+        it is free, tied with a nonzero coefficient on a free row, or the
+        output of a derived block (a parent cell's child cell, a formula) one
+        of whose inputs moves.  A derived output is a locked row with no tie,
+        so without the last clause it would read as held (review of WP-2148).
+        A row in ``moving`` counts as free (:meth:`cell_pins`)."""
+        if e.vary or e.path in moving:
+            return True
+        if e.tie is not None:
+            terms, _ = self._flatten(e.tie, (e.path,))
+            return any(c != 0.0 and self._row_moves(self.entries[j], _seen | {e.path},
+                                                    moving=moving)
+                       for j, c in terms)
+        if e.path in _seen:
+            return False
+        for block in self.derived:
+            if e.path in block.outputs:
+                return any(self._row_moves(self.entries[self._paths[q]],
+                                           _seen | {e.path}, moving=moving)
+                           for q in block.inputs if q in self._paths)
+        return False
+
+    def wavelength_pin(self, *, moving: Collection[str] = ()) -> str | None:
+        """What pins this pattern's d scale: a cell's length path, or ``None``.
+
+        The one predicate the single-pattern fence reads, at four seats:
+        :meth:`check_wavelength_against_cell` (the refusal at the solve), the
+        refusal before a fit starts (``Refinement._unfreed_settings``), the
+        glob skip in :meth:`set_vary`, and ``ParameterRow.needs_held_cell``
+        (``Refinement.parameters``).  Four readers of one answer, so a plan
+        cannot free what the solve refuses, nor skip what it would admit
+        (WP-2148: the skip asked "is any cell free?", and a stage freeing the
+        sample's cell beside λ dropped λ in silence although a held standard
+        pinned it).
+
+        The pattern's own wavelength is never a pin here: it is the row being
+        asked about, and a secondary line's is locked to line 0 by atomic
+        physics, so it carries line 0's scale rather than fixing one.
+
+        **Order.**  Read from the entries rather than ``_free_idx``, which is
+        rebuilt only at the end of ``set_vary`` and so is one call stale inside
+        it; ``set_vary`` asks it once, after every other row of the call is
+        applied, so the answer does not depend on where λ sits in ``entries``
+        (a ``vars.X`` driving a cell sits after it).
+        ``test_a_glob_skips_it_while_the_cell_is_free_but_not_when_held``'s
+        ``WL not in hits`` assertion on the held-cell table pins it.
+
+        ``moving`` is :meth:`cell_pins`' (the run's own holds, read as free).
+        """
+        return next(iter(self.wavelength_pin_set(moving=moving)), None)
+
+    def wavelength_pin_set(self, *, moving: Collection[str] = ()) -> tuple[str, ...]:
+        """Every cell :meth:`wavelength_pin` could name, one path a phase."""
+        return wavelength_pin_sets([False], [self.cell_pins(moving=moving)],
+                                   blocked=[bool(self.cell_blocks(moving=moving))])[0]
 
     def constraint_block(self) -> tuple[sparse.csr_matrix, np.ndarray]:
         """The current (C, d) with rows in entry order, columns in θ order."""
@@ -5144,15 +5849,17 @@ class ParameterTable:
         ``StageResult.blocked_by_hold``, and ``Refinement.set_vary`` refuses a
         literal path outright.
         """
-        # A wavelength is freeable only while the cell is held, and that is a
-        # *dynamic* fact, so it cannot be an ``Entry.locked`` flag.  Skipping it
+        # A wavelength is freeable only while a held cell pins the scale
+        # (:meth:`wavelength_pin`, WP-2148), and that is a *dynamic* fact, so
+        # it cannot be an ``Entry.locked`` flag.  Skipping it
         # by glob rather than raising is the same treatment a symmetry-fixed
         # cell angle gets, and for the reason this method's docstring gives: a
         # staged plan frees by glob, and turning a broad plan into an error
         # would be worse than declining one row of it.  A *declared*
         # ``vary=True`` is a claim rather than a broad sweep, and is refused
         # loudly instead — at the solve, by
-        # :meth:`check_wavelength_against_cell`.
+        # :meth:`check_wavelength_against_cell`.  A plan learns what was
+        # declined from :meth:`would_free`, which does not replay the skip.
         lam_paths = self._wavelength_paths()
         globs = _split_globs(path_globs)
         if self._origin_held:
@@ -5164,23 +5871,32 @@ class ParameterTable:
                         and _matches(path, globs)):
                     self._origin_wanted[path] = vary
         hits = []
+        asked_lam: list[Entry] = []
         for e in self._reachable_rows(globs):
             if self._glob_reaches(e, globs, vary):
-                # Asked per row rather than once before the loop.  Computed
-                # once, the contract was order-dependent: two calls freeing
-                # the cell then λ skipped λ, while ONE call carrying both
-                # globs froze the skip set before the cell was free and so
-                # freed both, deferring the refusal to the solve.  Nothing
-                # shipped hits it, and a contract that reads differently
-                # depending on how a caller batched its globs is not one.
+                # Asked after every other row of the call is applied, never
+                # in entry order.  Asked once before the loop, the contract was
+                # order-dependent: two calls freeing the cell then λ skipped λ,
+                # while ONE call carrying both globs froze the skip set before
+                # the cell was free and so freed both.  Asked per row, a
+                # ``vars.X`` driving a cell sat after λ in ``entries`` and was
+                # not yet free when λ was tested (review of WP-2148).  A
+                # contract that reads differently depending on how a caller
+                # batched its globs is not one.
                 if (vary and e.path in lam_paths
-                        and not getattr(self, "_joint", False)
-                        and self._cell_is_free()):
+                        and not getattr(self, "_joint", False)):
+                    asked_lam.append(e)
                     continue
                 if vary and self._box_glob_skip(e, path_globs):
                     continue
                 e.vary = vary
                 hits.append(e.path)
+        if asked_lam and self.wavelength_pin() is not None:
+            for e in asked_lam:
+                e.vary = True
+                hits.append(e.path)
+            order = self._paths
+            hits.sort(key=order.__getitem__)
         self._rebuild()
         if vary and self._distortion:
             self._refuse_unseeded_distortion()
@@ -5248,10 +5964,13 @@ class ParameterTable:
         """The paths ``set_vary(path_globs, True)`` would match — a dry run.
 
         Entry order, and the table is not touched.  The one thing it does not
-        replay is ``set_vary``'s *dynamic* wavelength skip, which depends on
-        the order the cell and λ are freed in the same call; a caller asking
-        about any other family gets exactly ``set_vary``'s answer (WP-1343,
-        for a plan check that runs before the stage does).
+        replay is ``set_vary``'s wavelength skip, which asks
+        :meth:`wavelength_pin` once, after every other row of the call is
+        applied, so it depends on the free set the call leaves rather than on
+        any order (WP-2148); ``_run_stage``'s fence replays it on the set the
+        stage leaves free, after its ``turn_off``.  A caller asking about any
+        other family gets exactly ``set_vary``'s answer (WP-1343, for a plan
+        check that runs before the stage does).
         """
         globs = _split_globs(path_globs)
         return [e.path for e in self._reachable_rows(globs)
@@ -5305,27 +6024,6 @@ class ParameterTable:
         return frozenset(e.path for e in self.entries
                          if e.path.startswith("instrument.source.lines.")
                          and e.path.endswith(".wavelength"))
-
-    def _cell_is_free(self) -> bool:
-        """Any free cell parameter, read from the **entries**, not ``_free_idx``.
-
-        ``_free_idx`` is rebuilt only at the end of ``set_vary``, so inside that
-        loop it is one call stale — which made a single call carrying both a
-        cell glob and a λ glob free both, because the cell had not been seen to
-        move yet.  Reading ``e.vary`` sees the in-progress state and makes the
-        decision order-independent — but only *given* that the build order puts
-        every phase entry before every instrument entry in ``entries``.  The
-        cell is entry 0 and λ sits among the instrument entries well after it
-        (index 26 with a single line, 27/28 with a Kα doublet), so within one
-        call the cell is always freed before λ is tested.  Flip that order and a
-        single ``*`` glob would free both again;
-        ``test_a_glob_skips_it_while_the_cell_is_free_but_not_when_held``'s
-        ``WL not in hits`` assertion on the held-cell table goes red on the
-        flip, which is where the dependence is pinned.
-        """
-        return any(e.vary and e.tie is None and ".cell." in e.path
-                   and e.path.rsplit(".", 1)[-1] in self._CELL_SUFFIXES
-                   for e in self.entries)
 
     def seed_floored(self, paths: list[str], value: float) -> list[str]:
         """Lift each free row sitting on a floor at or above 0 to ``value``.

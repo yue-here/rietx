@@ -247,16 +247,17 @@ The real-data joint fit this package is tested against is one Nd₂Ru₂O₇ spe
 
 In a single fit a wavelength and the cell trade exactly.
 Bragg's law {eq}`pos-bragg` gives the pattern access to λ/(2 sin θ), so only the product of λ with the reciprocal cell is measurable.
-A free λ beside a free cell is therefore refused, and a free λ beside a held cell, a certified standard's, is how a wavelength is calibrated ([Wavelength refinement](instrument.md#wavelength-refinement)).
+A free λ beside a free cell is therefore refused, and a free λ beside a cell you fixed, a certified standard's, is how a wavelength is calibrated ([Wavelength refinement](instrument.md#wavelength-refinement)).
 
 Several patterns of one specimen share one cell, and that breaks the degeneracy with the cell free.
 Holding one wavelength pins the cell's scale.
 The remaining N − 1 are then over-determined by the shared cell and measurable, each against the same lattice.
 Holding all of them forces every monochromator's calibration error into the shared cell, and freeing all of them puts the flat direction back.
-So a free wavelength requires its pattern's cell to be shared with at least one pattern whose wavelength is held.
+A phase whose whole cell you fixed (`vary=False`) pins it too, so a standard in the mixture lets every wavelength refine, provided every other cell is free or fixed by you too.
+The patterns linked by a shared cell you did not fix need one such pin between them ({func}`~rietx.params.vector.wavelength_pins`).
 
-"Exactly one held, at most N − 1 free" is that rule when every pattern shares one cell, which is the default rule.
-Un-share the cell and the single-pattern degeneracy is back, per pattern, inside a joint fit where it looks solved, so that combination is refused too.
+With one shared cell nobody fixed, the default, that is "exactly one held, at most N − 1 free".
+Un-share the cell and the single-pattern degeneracy is back, per pattern, so that is refused too.
 Each refusal names its cause and states the count: "2 of 2 wavelengths are free; hold one".
 
 Hold the wavelength of the pattern that determines the cell.
