@@ -438,7 +438,9 @@ def _refined_in(expr: str | None, reads: dict) -> list[str]:
     """The names ``expr`` reads that the file declares refined (``@``)."""
     if not expr:
         return []
-    return [n for n in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", expr))
+    # `2k` is a product, and its `k` a name only once the product is written out
+    names = _topas._EQUATION_NAME.findall(explicit_products(expr))
+    return [n for n in dict.fromkeys(names)
             if (r := reads.get(n)) is not None and r.vary]
 
 
@@ -574,7 +576,7 @@ def _keyword_values(text: str, keyword: str) -> list[str]:
         if (eq := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s*)?=([^;]*);", tail)):
             out.append(eq.group(1))
         elif (val := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s+)?"
-                              r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)", tail)):
+                              rf"({_topas._NUM})", tail)):
             out.append(val.group(1))
         else:
             out.append(None)
@@ -602,7 +604,7 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
         stated = re.match(
             r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X|extra_X)[A-Za-z_]\w*\s*)?"
             r"(?:=(?P<eq>[^;]*);"
-            r"|(?<=\s)(?P<num>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))",
+            rf"|(?<=\s)(?P<num>{_topas._NUM}))",
             text[m.end():])
         out.append(math.nan if stated is None else float(stated["num"])
                    if stated["num"] else value(stated["eq"]))
