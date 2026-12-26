@@ -1940,12 +1940,17 @@ ROWS: tuple[Row, ...] = (
                   "condition quoted from the FullProf manual's own statement of the format; "
                   'the Jbt = -1 spherical form (M, phi, theta) is '
                   'converted only on an orthogonal cell and refused on others '
-                  '(tests/test_projects_fullprof_magnetic.py::test_a_jbt_minus1_phase_on_an_orthogonal_cell_converts_the_spherical_form)'),
+                  '(tests/test_projects_fullprof_magnetic.py::test_a_jbt_minus1_phase_on_an_orthogonal_cell_converts_the_spherical_form); '
+                  'names Scale, Bov, the cell and a magnetic site\'s x, y, z or Biso where the '
+                  'file refines it under a codeword the nuclear phase does not use, by '
+                  'comparing codeword numbers (fullprof._refined_apart, '
+                  'tests/test_projects_fullprof_overall_b.py)'),
         grounds=("The format's own definition fixes the reading, and anything that is not that "
                  'reading is refused by name.'),
         response='info',
         responds=('note which sites carry moments and in which group, and check the '
-                  'partial-moment flag if one is named')),
+                  'partial-moment flag if one is named, and any quantity the message says the '
+                  'file refines apart, which the merged phase holds once')),
     Row("FULLPROF_OCCUPANCY_UNCHECKED", "code", tier=1, ambiguity=3,
         evidence=('read fullprof.to_structure: fires exactly when a phase has one atom and the '
                   'reader resolved its bare symbol to origin choice 1 or 2 (WP-2006 Ruling 8); '

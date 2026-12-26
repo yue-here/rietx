@@ -3923,6 +3923,32 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
                            moments=moments)
 
 
+def _refined_apart(phase: FullProfPhase, partner: FullProfPhase,
+                   reading: MagneticReading) -> list[str]:
+    """What a ``Jbt = ±1`` phase refines under a codeword its nuclear phase does
+    not share, of the quantities the built phase holds once: Scale, Bov, the
+    cell, and each magnetic site's position and Biso.
+
+    :func:`magnetic_reading` holds their *values* equal, as the manual asks, so
+    the numbers come over, and the freedom to refine the two apart does not.
+    """
+    def own(value: Value | None, theirs: Value | None) -> bool:
+        code = None if value is None else value.code
+        other = None if theirs is None else theirs.code
+        return code is not None and (other is None or other.number != code.number)
+
+    out = [name for name, key in (("Scale", "scale"), ("Bov", "bov"))
+           if own(phase.profile.get(key), partner.profile.get(key))]
+    if any(own(phase.cell[k], partner.cell[k]) for k in _CELL_COLUMNS):
+        out.append("the cell")
+    # `magnetic_reading` fills `moments` in the order of the phase's atoms
+    for atom, j in zip(phase.atoms, reading.moments, strict=False):
+        out += [f"{name} of {atom.label!r}"
+                for name, key in (("x", "x"), ("y", "y"), ("z", "z"), ("Biso", "biso"))
+                if own(atom.values.get(key), partner.atoms[j].values.get(key))]
+    return out
+
+
 def _moment_sites(phase: FullProfPhase) -> list:
     """The sites of a ``Jbt = ±10`` phase that state a moment (``N_t = ±1``)."""
     return [atom for atom in phase.atoms if atom.n_t != 0]
@@ -5356,7 +5382,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             dropped_cell_ties.append((f"phases.{structure_index}.cell", group))
 
         # A merged magnetic phase's own Bov is not read here: its sites were
-        # held to the same Biso + Bov as this phase's (`magnetic_reading`).
+        # held to the same Biso + Bov as this phase's (`magnetic_reading`), and
+        # one it refines alone is said where the merge is (`_refined_apart`).
         if bov := _stated(ph, "bov"):
             overall_b[structure_index] = bov
 
@@ -5482,6 +5509,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             # (the `any` in `magnetic_reading`); said here, since the model
             # has no narrower form to carry it in.
             columns = ("M", "phi", "theta") if ph.jbt < 0 else ("Rx", "Ry", "Rz")
+            apart = ([] if ph.is_combined else
+                     _refined_apart(ph, model.nuclear_phases[structure_index], reading))
             partial = []
             for atom in (_moment_sites(ph) if ph.is_combined else ph.atoms):
                 free = [c for c, k in zip(columns, ("m1", "m2", "m3"), strict=True)
@@ -5514,7 +5543,12 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          + (f" The file frees only part of the moment at "
                             f"{', '.join(partial)}. It is read with the whole "
                             f"moment free."
-                            if partial else "")),
+                            if partial else "")
+                         + (f" The file refines {', '.join(apart)} of the "
+                            f"magnetic phase under a codeword the nuclear phase "
+                            f"does not use. The built phase holds one value for "
+                            f"both, so rietx cannot refine the two apart."
+                            if apart else "")),
                 suggestion="Refine the merged phase as one."))
         # `nuclear_only=True` makes the omission the *caller's* declared choice,
         # which is not the same as the omission being invisible (WP-1328): the

@@ -142,6 +142,7 @@ A smaller difference is read as fully occupied. `FULLPROF_OCCUPANCY_UNEQUAL` war
 A phase's overall B (`Bov`) is added to each atom's B, as FullProf adds it, and `FULLPROF_OVERALL_B_ADDED` gives the value.
 A magnetic phase states its own `Bov`, and a file whose two phases give one site different values of `Biso` plus `Bov` is refused, with both named.
 A magnetic phase that does map is read as the moments of its nuclear phase, and reported as `FULLPROF_MAGNETIC_PHASE_READ`.
+The two phases then share one scale, cell, position and B. The report names any of these that the file refined for the magnetic phase under a codeword of its own, because rietx can't refine the two apart.
 `to_structure(nuclear_only=True)` declares that you want the nuclear phases alone.
 `rx.write_fullprof_pcr` writes a nuclear structure back, and refuses an anisotropic site, a magnetic phase and a propagation vector.
 

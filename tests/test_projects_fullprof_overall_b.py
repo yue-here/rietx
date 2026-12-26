@@ -152,6 +152,30 @@ def test_a_refined_overall_b_of_a_phase_with_moments_drops_its_tie(tmp_path):
     assert row.where == [f"phases.0.atoms.{a.label}.biso" for a in structure.phases[0].atoms]
 
 
+@pytest.mark.parametrize("nuclear, magnetic, said", [
+    (0.0, 121.0, True), (131.0, 121.0, True), (121.0, 121.0, False), (121.0, 0.0, False)])
+def test_an_overall_b_refined_by_the_magnetic_phase_alone_is_said(
+        tmp_path, nuclear, magnetic, said):
+    """The merged phase has one B, so a codeword the nuclear phase does not
+    share went without a word (WP-2058)."""
+    _structure, found = _build(tmp_path, _with_bov(_nuclear(), BOV, nuclear),
+                               _with_bov(_magnetic(), BOV, magnetic))
+    (row,) = [d for d in found if d.code == "FULLPROF_MAGNETIC_PHASE_READ"]
+    assert ("The file refines Bov of the magnetic phase under a codeword" in row.message) is said
+    assert ("cannot refine the two apart" in row.message) is said
+
+
+def test_everything_the_pair_shares_is_said_when_the_magnetic_phase_refines_it_alone(tmp_path):
+    x_and_b = _moment_atom().replace("0.00    0.00    0.00    0.00     0.00  81",
+                                     "111.00    0.00    0.00    121.00     0.00  81")
+    block = _magnetic(atom=x_and_b).split("\n")
+    at = next(i for i, line in enumerate(block) if line.startswith("!  Scale")) + 2
+    block[at] = block[at].replace(block[at].split()[0], "141.00000", 1)
+    _structure, found = _build(tmp_path, _nuclear(), "\n".join(block))
+    (row,) = [d for d in found if d.code == "FULLPROF_MAGNETIC_PHASE_READ"]
+    assert "The file refines Scale, x of 'Fe', Biso of 'Fe' of the magnetic phase" in row.message
+
+
 @pytest.mark.parametrize("phases", [
     lambda: (_with_bov(_nuclear()), _with_bov(_magnetic(), 0.5)),
     lambda: (_with_bov(_combined()),)], ids=["pair", "combined"])

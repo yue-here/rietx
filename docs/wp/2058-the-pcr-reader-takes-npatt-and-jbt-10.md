@@ -159,6 +159,14 @@ outside the new scope still refuses by name.
 
 ## Handover log
 
+### 2026-12-26 — what a magnetic phase refines apart is said (ghostshift runner)
+
+Branch `compare-cuts-1226`. A `Jbt = ±1` phase that refines `Bov` under a codeword its nuclear phase does not use was merged
+without a word. `FULLPROF_MAGNETIC_PHASE_READ` now names it, and the same for Scale, the cell, and each magnetic site's x, y, z and
+`Biso`, which the merged phase also holds once (`_refined_apart`). *Settled by Claude under Rule 1:* the existing message at
+`info`. No number is lost, since `magnetic_reading` refuses unequal values. The phase's occupancy and profile codewords are not
+compared.
+
 - **2026-12-26** (ghostshift runner, branch `mike-repairs-1226`, no PR of its own) — A phase read with moments now takes its overall B too. This was answered by Mike's session on 2026-12-25, on [#1075](https://github.com/yue-here/rietx/issues/1075), from the reader's own rule and the manual.
 
   *Built.* The nuclear phase's `Bov` joins every atom's B, with `FULLPROF_OVERALL_B_ADDED`, for a `Jbt 0` + `Jbt ±1` pair and for one `Jbt ±10` phase. A magnetic site is compared with its nuclear site on `Biso` + `Bov`, and the refusal gives both numbers of each phase. So 0.52 against 0.50 is refused, and equal sums read. `nuclear_only=True` still reads such a file. `FULLPROF_OVERALL_B_NOT_ADDED` had no case left and is gone; no release had it. The dropped-tie warning for a refined `Bov` and the shift of a `Biso` limit now cover a phase with moments. The older refusal of two `Biso` that differ had no test, and has one.
