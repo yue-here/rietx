@@ -258,8 +258,13 @@ definition otherwise. The WP says which bar was used.
   - *Real files.* 19 `.inp` files were read before and after: 8 in `tests/data` and 11 public Durham
     tutorials on this disk. One was refused before and still is. It places every atom through macros of its own, and its
     error now lists 222 values in about 6 kB.
-  - *Measured* (Windows 11, `[dev]` venv, this branch with #2630 at `809090c2f` merged in, which holds main
-    `9c7553938`). @@MEASURED@@
+  - *Measured* (Windows 11, `[dev]` venv, this branch with main `e007a73ce` merged in, which holds #2630).
+    The fast selection: 25017 passed, 647 skipped, 35 xfailed. Main was not run for a baseline. The
+    TOPAS, project-reader, pattern-reader, recipe, export and GUI-import files with slow rows: 3818
+    passed, 4 xfailed. Main `764ec53f3` (#2627, rigid bodies) was merged after both, and neither was
+    run again. On that tree the help, skill, audit, silence, manual and docs files: 676 passed, 1 skipped.
+    `tests.reader_output` exits 0. The time the added tests take was not measured. Main `d5fe6adc6`
+    (#2625, the GUI's phase header) was merged last, and only the docs and TOPAS tests ran after it.
   - *Next.* The `1.e-3` task. Yue's item in `### Inherited`, an absent cell line, decides whether this file
     can close. The shift lead starts the nightly on this branch after it is synced.
 

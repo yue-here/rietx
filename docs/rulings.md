@@ -219,7 +219,7 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
-- **2026-12-26, Yue.** Two open PRs: the refusal of a tilted linear body (#1386) goes, "remove
+- **2026-12-26, Yue.** Two PRs: the refusal of a tilted linear body (#1386) goes, "remove
   it" (#2627), and the look of #2625's phase header is approved, "Sounds good". (recorded here)
 - **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
   Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
