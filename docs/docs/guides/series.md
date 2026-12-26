@@ -49,7 +49,7 @@ SeriesResult: 7 pattern(s), rietveld, direction=forward
   series diagnostics: none; each pattern's own are counted below
   trajectory (T (K)):
     largest step phases.0.cell.a 910.6σ at p002→p003 (series.steps)
-    per-pattern codes, worst level first: FLOOR_HIT on phases.0.gauss_strain 7 of 7, FLOOR_HIT on phases.0.lor_size 7 of 7, FLOOR_HIT on phases.0.lor_strain 7 of 7, … (series.code_counts)
+    per-pattern codes, worst level first: FLOOR_HIT on phases.0.gauss_strain 7 of 7 (+3 paths), PATTERN_UNDERSAMPLED 7 of 7, CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7 (series.code_counts)
     [1/7] p000 x=300 converged Rwp=0.0409 (background alone 0.9639)
     [2/7] p001 x=400 converged Rwp=0.0410 (background alone 0.9637)
     [3/7] p002 x=500 converged Rwp=0.0400 (background alone 0.9638)
@@ -66,7 +66,7 @@ SeriesResult: 7 pattern(s), rietveld, direction=forward
 
 The series itself reports no finding here.
 `SeriesResult.code_counts` counts each per-pattern diagnostic over the series, one row per code and parameter, largest count first.
-The summary names three of them, the worst level first and the largest count within a level.
+The summary names three codes, the worst level first and the largest count within a level, each with its first path and the number of other paths it fired on.
 A code that fired on most of the patterns describes the model, so fix it once for the series.
 Three codes fired on all seven patterns, and all three come from the synthetic setup:
 

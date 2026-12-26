@@ -428,6 +428,28 @@ def test_a_warning_in_one_pattern_is_not_hidden_behind_info_in_every_one():
                     "DISPERSION_NEGLECTED 4 of 4, … (series.code_counts)")
 
 
+def test_the_code_line_gives_each_code_one_place():
+    """One unseen phase gives a row per held path.  Printed row by row, they
+    took every place and the other codes were an ellipsis."""
+    from rietx.schemas.results import Diagnostic
+    from rietx.schemas.sequential import SeriesEntry, SeriesResult
+    from rietx.sequential import _code_counts
+
+    found = [Diagnostic(level="warning", code="PHASE_UNCONSTRAINED", message="m",
+                        where=[f"phases.1.cell.{k}" for k in "abc"]),
+             Diagnostic(level="warning", code="PATTERN_UNDERSAMPLED", message="m"),
+             Diagnostic(level="warning", code="FLOOR_HIT", message="m",
+                        where=["phases.0.lor_size", "phases.0.lor_strain"])]
+    series = SeriesResult(entries=[
+        SeriesEntry(index=i, label=f"p{i}", diagnostics=found) for i in range(4)])
+    series.code_counts = _code_counts(series)
+    assert len(series.code_counts) == 6
+    [line] = [ln for ln in series.summary().splitlines() if "code_counts" in ln]
+    assert "PHASE_UNCONSTRAINED on phases.1.cell.a 4 of 4 (+2 paths)" in line
+    assert "FLOOR_HIT on phases.0.lor_size 4 of 4 (+1 path)" in line
+    assert "PATTERN_UNDERSAMPLED 4 of 4" in line and "…" not in line
+
+
 # ----------------------------------------------------------------------
 # a scale on its floor, and the esds it keeps (WP-1463, WP-1938)
 # ----------------------------------------------------------------------

@@ -858,6 +858,11 @@ class SeriesCodeCount(Base):
     level: Literal["info", "warning", "error"]
 
 
+def _more_paths(rows: list[SeriesCodeCount]) -> str:
+    """How many more rows a code has than the one the summary prints."""
+    return f" (+{len(rows)} path{'' if len(rows) == 1 else 's'})" if rows else ""
+
+
 class SeriesFailure(Base):
     """One pattern the chain could not fit at all.
 
@@ -1987,15 +1992,20 @@ class SeriesResult(Base):
                          f"{size}{counts} (series.direction_costs)")
         # and the counts' one line (WP-2003, C6): the worst level first, and
         # the field's order, largest first, within a level.  By count alone an
-        # info code on every pattern hid a BOUND_HIT on one of them.
+        # info code on every pattern hid a BOUND_HIT on one of them.  A code
+        # prints its first row and how many more paths it has, or the paths of
+        # one unseen phase take every place.
         if self.code_counts:
             order = ("error", "warning", "info")
-            worst = sorted(self.code_counts, key=lambda c: order.index(c.level))
+            by_code: dict[str, list[SeriesCodeCount]] = {}
+            for c in sorted(self.code_counts, key=lambda c: order.index(c.level)):
+                by_code.setdefault(c.code, []).append(c)
             top = ", ".join(
                 f"{c.code}{'' if c.path is None else ' on ' + c.path} "
-                f"{c.count} of {c.n_patterns}" for c in worst[:3])
+                f"{c.count} of {c.n_patterns}{_more_paths(rest)}"
+                for c, *rest in list(by_code.values())[:3])
             lines.append(f"    per-pattern codes, worst level first: {top}"
-                         f"{', …' if len(self.code_counts) > 3 else ''} "
+                         f"{', …' if len(by_code) > 3 else ''} "
                          f"(series.code_counts)")
         shown = (list(range(n)) if n <= 2 * max_entries else
                 [*range(max_entries), None, *range(n - max_entries, n)])
