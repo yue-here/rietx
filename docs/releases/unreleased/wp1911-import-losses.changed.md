@@ -10,11 +10,11 @@
   the fit did not use, and any record or key the reader does not know. `structure_from_cif` warns
   of hydrogens the file counts without positions, and names a preferred orientation and an
   extinction coefficient. A rigid body in a `.gpx` is named with the constraints.
-  `read_gsas_prm` names a record it does not know, as `GSAS_PRM_FIELD_DROPPED`. The structures
-  built are unchanged.
+  `read_gsas_prm` names a record it does not know, as `GSAS_PRM_FIELD_DROPPED`. These notes
+  change no structure.
 - `read_topas_inp` looks for terms outside a phase and inside the file's own macros too (WP-1911).
-  A `scale_pks`, a penalty, a capillary correction or a scattering-factor override stated there now
-  raises `TOPAS_FEATURES_NOT_IMPORTED`. A build names blocks it does not read (`hkl_Is`, `xo_Is`,
+  A `scale_pks`, a penalty, a capillary correction, an automatic divergence slit or a
+  scattering-factor override stated there now raises `TOPAS_FEATURES_NOT_IMPORTED`. A build names blocks it does not read (`hkl_Is`, `xo_Is`,
   `d_Is`, `dummy_str`), excluded regions, unusual weightings, peaks of no phase, words the reader
   does not know, and constraints when you pass no `constraints=`. `to_tof_refinement` now passes on
   the reports of the structure it builds.

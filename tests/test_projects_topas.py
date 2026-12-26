@@ -3620,6 +3620,10 @@ _XDD = 'xdd "a.xy"\n  bkg @ 10 0 0\n'
     ("Specimen_Displacement(@, 0.05)", "xdd", "2θ corrections"),
     ("SD(@, 0.05)", "xdd", "2θ corrections"),
     ("Absorption(@, 50)", "xdd", "specimen corrections"),
+    # the first holds the intensity factor and the peak shape (WP-2424)
+    ("Variable_Divergence(c, 15)", "xdd", "automatic divergence slit"),
+    ("Variable_Divergence_Intensity(c)", "xdd", "automatic divergence slit"),
+    ("Variable_Divergence_Shape(c, 15)", "xdd", "peak profile"),
     # WP-1530: the reference's §22.1 macros that had no row and read as unread.
     ("CuKa4_Holzer(0.0001)", "xdd", "emission profile"),
     ("CuKb4_Holzer(0.0001)", "xdd", "emission profile"),

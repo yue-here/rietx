@@ -243,8 +243,7 @@ FEATURES: tuple[Feature, ...] = (
        macros=("PV_Peak_Type", "PVII_Peak_Type", "TCHZ_Peak_Type",
                "Simple_Axial_Model", "Full_Axial_Model", "Finger_et_al",
                "Tube_Tails", "UVW", "Slit_Width", "SW", "Specimen_Tilt",
-               "Sample_Thickness", "Divergence", "Variable_Divergence",
-               "Variable_Divergence_Shape")),
+               "Sample_Thickness", "Divergence", "Variable_Divergence_Shape")),
     _f("size and strain broadening", Stance.REPORTED,
        "a crystallite-size or microstrain broadening",
        changes_numbers=False,
@@ -283,9 +282,16 @@ FEATURES: tuple[Feature, ...] = (
                "Absorption_With_Sample_Thickness_mm_Intensity",
                "Absorption_With_Sample_Thickness_mm_Shape_Intensity",
                "Surface_Roughness_Pitschke_et_al", "Surface_Roughness_Suortti",
-               "Variable_Divergence_Intensity",
                "Apply_Brindley_Spherical_R_PD", "Cylindrical_I_Correction",
                "Cylindrical_2Th_Correction")),
+    _f("automatic divergence slit", Stance.REPORTED,
+       "the factor sin θ of an automatic divergence slit",
+       changes_numbers=True,
+       why="rietx states it on the instrument, as "
+           "geometry.divergence_slit = 'automatic', and a structure has none",
+       # `Variable_Divergence` is the intensity factor and the peak shape in one
+       # (docs/practice.md, An automatic divergence slit).
+       macros=("Variable_Divergence", "Variable_Divergence_Intensity")),
     _f("preferred orientation", Stance.REPORTED,
        "a texture model", "normals_plot", "normals_plot_min_d",
        changes_numbers=True,
