@@ -43,17 +43,17 @@ def test_counts_stay_counts_whatever_the_time(t, unit):
 def test_a_stated_rate_of_whole_numbers_with_no_time_to_fit_it_is_reported():
     """Counts per second, whole, and no counting time that makes them counts:
     the file contradicts itself or rounded, so σ is withheld aloud, as it is for
-    a rate whose y·t is not whole."""
-    for t in (None, 0.3):
+    a rate whose y·t is not whole.  Over 2 s, y·t is whole whatever y is, and
+    counts of any parity give halves."""
+    for t in (None, 0.3, 2.0, np.where(TT < 21.0, 2.0, 5.0)):
         sigma, found = _arithmetic(COUNTS + 1.0, t, "cps")
         assert sigma is None
         assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
         assert "stored values are whole numbers" in found[0].message
-    # a rate rounded to whole counts per second over whole seconds: y·t is the
-    # count to within the rounding, and the stated unit and time are used
-    sigma, found = _arithmetic(np.round(COUNTS / 2.0), 2.0, "counts/s")
+    # the same rate as stored is no whole number at every point, and is read
+    sigma, found = _arithmetic(COUNTS / 2.0, 2.0, "counts/s")
     assert found == []
-    assert sigma == pytest.approx(np.sqrt(np.maximum(np.round(COUNTS / 2.0) * 2.0, 1)) / 2.0)
+    assert sigma == pytest.approx(np.sqrt(COUNTS) / 2.0)
 
 
 @pytest.mark.parametrize("unit,rate", [
@@ -209,6 +209,32 @@ def test_hdf5_counts_beside_a_time_per_point_are_reported(tmp_path):
     pat = rx.read_pattern(p, diagnostics=found)
     assert pat.sigma is None and pat.intensity == list(COUNTS)
     assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+
+
+def test_a_clock_s_jitter_is_no_change_of_scale(tmp_path):
+    """NeXus's count_time is the *elapsed* time: 1.000 s and 1.003 s beside 90
+    counts move no point by its own σ, so nothing is said."""
+    pytest.importorskip("h5py")
+    from tests.writers_hdf5 import add_count_time, write_nexus
+
+    p = write_nexus(tmp_path / "j.nxs", TT, COUNTS, signal_units="counts")
+    add_count_time(p, 1.0 + 0.003 * (np.arange(N) % 2))
+    found: list = []
+    assert rx.read_pattern(p, diagnostics=found).intensity == list(COUNTS)
+    assert found == []
+
+
+@pytest.mark.parametrize("body", [
+    {"_pd_meas_intensity_total": list(COUNTS)},
+    {"_pd_meas_counts_total": list(COUNTS),
+     "_pd_proc_ls_weight": list(1.0 / COUNTS)}])
+def test_a_pdcif_time_no_definition_settles_is_reported(body, tmp_path):
+    found: list = []
+    pat = rx.read_pattern(_write_pdcif(tmp_path / "w.cif", {
+        "_pd_meas_2theta_scan": list(TT), **body,
+        "_pd_meas_step_count_time": list(TIMES)}), diagnostics=found)
+    assert pat.intensity == list(COUNTS)
+    assert "PATTERN_INTENSITY_SCALED" in [d.code for d in found]
 
 
 def test_a_uxd_value_carried_on_to_a_second_line_reads(tmp_path):

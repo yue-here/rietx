@@ -173,13 +173,14 @@ The Poisson fallback is right for raw counts and wrong by a factor √t for a ra
 So a reader decides which of the two a file holds:
 
 - A unit the format states structurally is trusted. `.uxd` names it in the token that opens the data block, and `.xrdml` in an attribute of the data element.
-- A unit stated as free text is checked by arithmetic. Counts are whole numbers, and so is a rate multiplied by its counting time. A real `.ras` file declares counts and stores 84.3047. The counting time is tried first, because a rate over 0.2 s is five times a count and so a whole number too.
+- A unit stated as free text is checked by arithmetic. Counts are whole numbers, and so is a rate multiplied by its counting time. A real `.ras` file declares counts and stores 84.3047. The counting time is tried first, because a rate over 0.2 s is five times a count and so a whole number too. Whole numbers stated as counts per second over more than 1 s contradict the unit, since a rate over 2 s holds halves, and σ is then withheld.
 - Where neither settles it, σ is withheld and the reader reports [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled).
 
 A counting time that differs from point to point puts the counts of two regions on different scales.
 The `.xrdml` schema and the pdCIF item `_pd_meas_counts_total` define their numbers as raw counts, so the reader divides each point and its σ by its own time, as TOPAS does, and reports [`PATTERN_COUNT_TIME_APPLIED`](diagnostics-files.md#pattern_count_time_applied).
 No public document says whether a `.brml` or an HDF5 file has done so already.
-Those two readers keep the values and report the times.
+Those two readers keep the values and report the times, unless the times differ by so little that no point is off by its own √counts.
+The pdCIF reader does the same for `_pd_meas_intensity_total`, and for counts beside a column that gives σ.
 
 The fallback's floor is where a scaled column goes wrong.
 An intensity between 0 and 1, or below 0, is no count, and √max(y, 1) gives it σ = 1.

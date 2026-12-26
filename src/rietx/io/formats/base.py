@@ -1123,14 +1123,22 @@ def varies(count_time_s: Any) -> bool:
     return count_time_s is not None and bool(np.ptp(np.asarray(count_time_s)) > 0)
 
 
-def report_varying_time(count_time_s: np.ndarray, *, path: str | Path, field: str,
+def report_varying_time(intensity: Any, count_time_s: np.ndarray, *,
+                        path: str | Path, field: str,
                         diagnostics: list[Diagnostic] | None) -> None:
     """Say that the counting time changes and the format does not say whether
     its intensities were divided by it.  Nothing is changed: a rate divided
-    again is as wrong as counts left alone."""
+    again is as wrong as counts left alone.
+
+    Silent where the times differ by less than the counting does: no point then
+    moves by its own σ, √y, when it is put on the scan's median time.  A time
+    recorded by a clock differs by milliseconds on every scan."""
     if diagnostics is None:
         return
     t = np.asarray(count_time_s, dtype=np.float64)
+    y = np.asarray(intensity, dtype=np.float64)
+    if not np.any(np.abs(t / np.median(t) - 1.0) * np.sqrt(np.maximum(y, 0.0)) >= 1.0):
+        return
     diagnostics.append(Diagnostic(
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{Path(path).name} counted for {t.min():.6g} to {t.max():.6g} s "
@@ -1320,11 +1328,11 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | np.ndarray | None,
     never decides σ.  What decides is arithmetic, and the counting time is asked
     **before** the whole-number test:
 
-    * where every ``y·t`` is a whole number, and either some ``y`` is not, or
-      t < 1 s, or the file states a rate, the stored quantity is that count
-      divided by the counting time and its σ is √(y·t)/t.  At t = 0.2 s a rate
-      is 5 times a count, so the rate is a whole number too; a scan of counts
-      that are all multiples of 5 does not occur;
+    * where every ``y·t`` is a whole number, and either some ``y`` is not or
+      t < 1 s, the stored quantity is that count divided by the counting time
+      and its σ is √(y·t)/t.  At t = 0.2 s a rate is 5 times a count, so the
+      rate is a whole number too; a scan of counts that are all multiples of 5
+      does not occur;
     * otherwise all-integer intensities **are** counts, whose σ is the Poisson
       fallback the package already applies — so ``None`` here is the *correct*
       answer and not a missing one;
@@ -1332,7 +1340,8 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | np.ndarray | None,
       the fallback is then being applied to a quantity that may already be a
       rate, in which case the weights are wrong by √t.  Whole numbers the file
       states as counts per second (:func:`is_count_per_s`), with no counting
-      time that makes them counts, are of this kind.
+      time under a second that makes them counts, are of this kind.  Over 2 s
+      a rate holds halves, so whole ones were rounded or are the counts.
 
     Contrast the ``.uxd`` and ``.xrdml`` side of this: those declare the unit
     *structurally* — in the token that opens the data block, in an attribute on
@@ -1352,7 +1361,7 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | np.ndarray | None,
     if t is not None and np.all(t > 0) and _rate_of_counts(y, t):
         if np.allclose(t, 1.0, rtol=1e-9, atol=0.0):     # a derived time, 0.01/0.6·60
             return None
-        if not whole or rate or np.any(t < 1.0):
+        if not whole or np.any(t < 1.0):
             return sigma_from_cps(y, t)
     if whole and not rate:
         return None
@@ -1362,7 +1371,9 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | np.ndarray | None,
                 f"{float(t.min()):.6g} to {float(t.max()):.6g} s")
         derived = (no_time if time is None else
                    f"a counting time of {time} per point does not make them "
-                   + ("counts" if whole else "whole numbers either"))
+                   "whole numbers either" if not whole else
+                   f"counts over {time} per point do not give a whole number "
+                   "at every point")
         diagnostics.append(Diagnostic(
             level="warning", code="PATTERN_INTENSITY_SCALED",
             message=(f"{Path(path).name} declares its intensity unit as "

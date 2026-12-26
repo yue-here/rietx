@@ -1231,7 +1231,7 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                                             diagnostics=diagnostics,
                                             no_time=why)
                 if sigma is None and varies(count_time) and integral(y):
-                    report_varying_time(count_time, path=p, field="count_time",
+                    report_varying_time(y, count_time, path=p, field="count_time",
                                         diagnostics=diagnostics)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)

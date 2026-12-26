@@ -3522,9 +3522,7 @@ ROWS: tuple[Row, ...] = (
                   'variable count time). A format that does not say (.brml MeasuredTime, NeXus '
                   'count_time beside whole counts) is reported by PATTERN_INTENSITY_SCALED and '
                   'its values are kept. No real file with a varying time is held: '
-                  'tests/test_counting_time.py is synthetic. On a synthetic corundum scan of 1, '
-                  '3 and 6 s a point the undivided counts gave GoF 5.09 and Biso -3.58, the '
-                  'divided ones 1.005 and the planted Biso'),
+                  'tests/test_counting_time.py is synthetic'),
         grounds=("Counts c over a time t estimate the rate c/t with sigma sqrt(c)/t: arithmetic on "
                  "what the format says it stores. Points taken for different times share no "
                  'scale until each is divided by its own.'),
@@ -3613,11 +3611,13 @@ ROWS: tuple[Row, ...] = (
                   'not give the raw counts by a scale the reader can establish. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py sigma_by_arithmetic (neither y nor y*t whole numbers, or no counting time, '
-                  'or whole numbers the file states as counts per second with no time that makes them '
-                  'counts: the Rigaku, Bruker RAW, NeXus and pdCIF path), base.py '
-                  'report_varying_time (a .brml MeasuredTime or a NeXus count_time that differs between '
-                  'points, in a format that does not say whether it was divided out: the values are '
-                  'kept), brml.py (unit not counts), '
+                  'or whole numbers the file states as counts per second with no time under 1 s that makes them '
+                  'counts: the Rigaku, .udf, Bruker RAW, NeXus and pdCIF path), base.py '
+                  'report_varying_time (a .brml MeasuredTime, a NeXus count_time or a pdCIF '
+                  '_pd_meas_step_count_time that differs between points, where nothing says '
+                  'whether it was divided out: the values are kept, and it is silent while no point '
+                  'is off by its own sigma, |t/median(t) - 1| sqrt(y) < 1, the resolution of the '
+                  'count itself), brml.py (unit not counts), '
                   'uxd.py (cps with no usable _STEPTIME), xrdml.py (cps with no '
                   'counting time, or an unrecognised unit), formats/gsas.py (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
@@ -3626,7 +3626,7 @@ ROWS: tuple[Row, ...] = (
                   'holds a negative value: y*W is then not the count, for an unnamed or extra divisor '
                   'or a subtraction, and the Poisson fallback on y is wrong by sqrt(W), which '
                   'varies along a logarithmic bank, besides that divisor or subtraction, #2328). '
-                  "The eighth, fullprof_ins0.py, reports a WinPLOTR header "
+                  "The ninth, fullprof_ins0.py, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
                   "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
@@ -3647,7 +3647,7 @@ ROWS: tuple[Row, ...] = (
                  "unknown."),
         response="warning",
         responds=("re-export in counts or supply esds before quoting an esd, intensity, scale or "
-                  "fraction"),
+                  "fraction; for times that differ, find out whether they were divided out"),
         scope=('all',)),
     Row("PATTERN_MAY_BE_PEAK_LIST", "code", tier=1, ambiguity=3,
         evidence=("warning; fires when the ASCII reader opened a file named .pks or .udi, a "
@@ -8853,7 +8853,9 @@ ROWS: tuple[Row, ...] = (
                   "withheld (PATTERN_INTENSITY_SCALED), as the second test holds"),
         grounds=("The failing side withholds sigma and says so. A scale off by a whole-number "
                  "factor leaves whole numbers and passes at any tolerance, so no value of this one "
-                 "could catch it.")),
+                 "could catch it. The same rule reads whole numbers as a rate below 1 s, where a "
+                 "rate over 1/n s is n times a count and a scan of counts that are all multiples "
+                 "of n does not occur.")),
     Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier=1, value=3,
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
                   "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
@@ -15849,11 +15851,11 @@ ROWS: tuple[Row, ...] = (
                   "@units) and, for a 'density' with no esds, sigma = sqrt(max(y*W, 1))/W if "
                   "nothing else was divided out")),
     Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=9,
-        evidence=('nine sites, all the same advice: export the scan in counts, or supply the esds '
-                  '(base.py sigma_by_arithmetic, brml.py:332, gsas.py:1162, uxd.py:219, xrdml.py:311, 324; '
-                  'fullprof_ins0.py:251 reads the original file; hdf5.py '
-                  '_withhold_density_sigma adds that nothing be subtracted; base.py report_varying_time '
-                  'says to divide raw counts by the point time, or to export a rate with esds). Each '
+        evidence=('nine sites. Seven share one advice, to export the scan in counts or supply the '
+                  'esds (base.py sigma_by_arithmetic, brml.py, gsas.py, uxd.py, xrdml.py twice, and '
+                  'hdf5.py _withhold_density_sigma, which adds that nothing be subtracted). '
+                  'fullprof_ins0.py says to read the original file. base.py report_varying_time '
+                  'says to divide raw counts by the point time, or to export a rate with esds. Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

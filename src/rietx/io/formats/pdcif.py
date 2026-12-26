@@ -34,10 +34,12 @@ from .base import (
     divergence_slit,
     excluded_runs,
     head,
+    integral,
     is_count_per_s,
     pattern_data,
     per_second,
     report_missing_points,
+    report_varying_time,
     sigma_by_arithmetic,
     varies,
 )
@@ -259,11 +261,16 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                              f"The Poisson σ = √max(y, 1) is used instead."),
                     value=float(n_neg + n_null), where=["_pd_proc_ls_weight"]))
 
-    if sigma is None and y_tag == _PDCIF_COUNTS and varies(
-            time := _count_times(chosen, len(y))):
-        y, sigma = per_second(y, sigma, time, tt, path=p,
-                              field="_pd_meas_step_count_time",
-                              diagnostics=diagnostics)
+    if y_tag == _PDCIF_COUNTS and varies(time := _count_times(chosen, len(y))):
+        if sigma is None:
+            y, sigma = per_second(y, sigma, time, tt, path=p,
+                                  field="_pd_meas_step_count_time",
+                                  diagnostics=diagnostics)
+        else:
+            # the column that gave σ describes another profile in the block, so
+            # neither is divided by a time only the counts are known to need
+            report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
+                                diagnostics=diagnostics)
     if sigma is None and y_tag == _PDCIF_MEAS:
         unit = _single(chosen, "_pd_meas_units_of_intensity")
         unit = "" if unit is None else gemmi.cif.as_string(unit)
@@ -272,6 +279,9 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
             sigma = sigma_by_arithmetic(
                 y, time, unit, path=p, diagnostics=diagnostics,
                 no_time="the block states no _pd_meas_step_count_time")
+            if sigma is None and varies(time) and integral(y):
+                report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
+                                    diagnostics=diagnostics)
 
     # σ = +∞ is the zero-weight marker above, so the finite-row check keeps it
     tt, y, sigma = ascending(tt, y, sigma, path=p, fmt=PDCIF,

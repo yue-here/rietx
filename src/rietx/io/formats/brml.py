@@ -468,7 +468,7 @@ def read_brml(path: str | Path, *, scan: int | None = None,
     if varies(count_time):
         # no public description of the format says whether a variable counting
         # time (Bruker's VCT) has been divided out, and no real file is held
-        report_varying_time(count_time, path=p, field="MeasuredTime",
+        report_varying_time(y, count_time, path=p, field="MeasuredTime",
                             diagnostics=diagnostics)
     tt, y, sig = ascending(x, y, sigma, path=p, fmt=BRML, diagnostics=diagnostics)
     return pattern_data(

@@ -141,7 +141,7 @@ makes**; the first that applies wins:
 3. **A rate**, every y·t whole at the stated time: √(y·t)/t. Free text (often
    wrong, v1.0 record) is measured by `base.sigma_by_arithmetic`; before 4, as
    1/t is whole at 0.2 s.
-4. **Poisson where every y is whole** and none states a rate.
+4. **Poisson where every y is whole** and none states a rate (whole at 2 s → 5).
 5. **Neither settles it**: σ **withheld** (`PATTERN_INTENSITY_SCALED`), never faked.
 
 **A time that varies along the scan** divides out (`base.per_second`) where the
