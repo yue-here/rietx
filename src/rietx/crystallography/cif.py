@@ -2133,7 +2133,7 @@ def _name_left_out(block, path, atoms, diagnostics: list[Diagnostic]) -> None:
     orientation and an extinction belong to the specimen the file's authors
     measured, and are named as settings.
     """
-    from ..io.projects.import_loss import listed, settings_left_out
+    from ..io.projects.import_loss import hydrogens_left_out, settings_left_out
 
     def column(*tags: str) -> list[str]:
         return next((list(found) for tag in tags
@@ -2147,17 +2147,9 @@ def _name_left_out(block, path, atoms, diagnostics: list[Diagnostic]) -> None:
         if number == number and number > 0:       # "." and "?" read as NaN
             held[gemmi.cif.as_string(label)] = int(number)
     if held:
-        diagnostics.append(Diagnostic(
-            level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
-            message=(f"{path}: the file counts hydrogens attached to "
-                     + listed(f"{k} ({n})" for k, n in held.items())
-                     + " and gives them no coordinates, so the intensities of the "
-                       "structure built here lack them. The numbers are in "
-                       "_atom_site_attached_hydrogens."),
-            suggestion=("Add each hydrogen as an atom, with its position from a "
-                        "neutron structure or from geometry."),
-            where=[_atom_paths.base(0, atoms, k)
-                   for k, a in enumerate(atoms) if a.label in held]))
+        hydrogens_left_out(diagnostics, str(path), held,
+                           [_atom_paths.base(0, atoms, k)
+                            for k, a in enumerate(atoms) if a.label in held])
     settings = []
     for words, path_, tags in (
             ("a preferred orientation", "phases.0.preferred_orientation",

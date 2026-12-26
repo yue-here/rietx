@@ -230,7 +230,7 @@ A bare keyword spelt wrongly, such as `lor_fwhmm 0.1`, is not in `Coverage.unrea
 Where it opens a line, `to_structure` names it in [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried).
 
 The read warns with [`TOPAS_FEATURES_NOT_IMPORTED`](diagnostics-projects.md#topas_features_not_imported) of each unread call, and of each reported construct whose loss changes the calculated intensities or the refined structure: a texture, a specimen correction, a restraint, a reflection control, a scattering-factor override, a scale modifier.
-A peak shape, a width, a 2θ correction or an emission profile is on `Coverage.reported` alone, because rietx fits its own.
+A peak shape, a width, a 2θ correction or an emission profile is on `Coverage.reported` alone, because rietx fits its own. The list holds those stated outside a phase too.
 It names a refused one in [`TOPAS_FEATURE_REFUSED`](diagnostics-projects.md#topas_feature_refused) and returns the model, so the numbers stay readable on `TopasModel.phases`.
 `to_structure` then raises, naming the file and the construct, for any phase being built that states it.
 The constructs this build refuses are a rigid body, merged occupancies (`occ_merge`), a scaled occupancy (`scale_occ`), stacking faults and a magnetic-only phase (`mag_only`), because each would read back as numbers that describe another model.

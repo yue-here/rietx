@@ -1,6 +1,6 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628), and a TOPAS file carries a texture; Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-26 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628), every project reader names what an import leaves out, and a TOPAS file carries a texture; Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
 Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions

@@ -320,10 +320,10 @@ The wavelength, the emission lines, the background terms and the data file it fi
 
 ```pycon
 >>> model.stated.coverage.summary()
-'peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite]'
+'peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite]; 2θ corrections (th2_offset); weighting (weighting)'
 ```
 
-rietx fits its own peak shape, so nothing is owed here.
+rietx fits its own peak shape and zero shift, and weights by the data file's esds, so nothing is owed here.
 Both calls that read a file also take a `diagnostics=` list.
 `TOPAS_FEATURES_NOT_IMPORTED` warns there of a construct whose loss changes a fraction, a displacement, an occupancy or a coordinate, such as a texture or an absorption correction.
 

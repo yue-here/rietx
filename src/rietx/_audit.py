@@ -1838,7 +1838,7 @@ ROWS: tuple[Row, ...] = (
                   "io/projects/import_loss.corrections_left_out a term the file's own "
                   "refinement used away from its off state and the built structure "
                   "lacks (a March-Dollase ratio, an extinction, an absorption, a "
-                  "roughness). crystallography/cif.py names hydrogens the CIF counts "
+                  "roughness). hydrogens_left_out names hydrogens a CIF counts "
                   "and gives no coordinates. The value is the file's own, and no number "
                   "of ours is compared. A CIF's orientation and extinction are "
                   "IMPORT_SETTING_NOT_CARRIED's: a CIF is read for its structure, often "

@@ -66,6 +66,25 @@ def corrections_left_out(diagnostics: list[Diagnostic] | None, named: str,
             where=where))
 
 
+def hydrogens_left_out(diagnostics: list[Diagnostic], named: str,
+                       counts: dict[str, int], where: list[str]) -> None:
+    """Name the hydrogens a CIF counts on a site and gives no coordinates.
+
+    The dictionary defines the count and says nothing of the file's own
+    intensities, so the message speaks of the built structure's alone.
+    """
+    diagnostics.append(Diagnostic(
+        level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
+        message=(f"{named}: the file counts hydrogens attached to "
+                 + listed(f"{k} ({n})" for k, n in counts.items())
+                 + " and gives them no coordinates, so the intensities of the "
+                   "structure built here lack them. The numbers are in "
+                   "_atom_site_attached_hydrogens."),
+        suggestion=("Add each hydrogen as an atom, with its position from a "
+                    "neutron structure or from geometry."),
+        where=where))
+
+
 def settings_left_out(diagnostics: list[Diagnostic] | None, named: str,
                       items: Iterable[Item], *, held: str) -> None:
     """Name where the file departs from the usual and a ``Structure`` cannot."""
