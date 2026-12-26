@@ -5,7 +5,7 @@ one d per Laue orbit, at a q that may be incommensurate.  Each test below is
 one arm that could fail:
 
 * **the rational path is today's, bit for bit**: every rational k the WP-1326
-  fixtures use, declared as a ``ModulationVector`` with a ``Fraction`` λ,
+  fixtures use, declared as a ``ModulationLine`` with a ``Fraction`` λ,
   returns exactly ``satellite_d_spacings``'s array (same values, same order);
   and the real path's merge, run with no free part, reproduces that array
   too, which is what verifies the merge the real path uses;
@@ -44,7 +44,7 @@ from rietx.crystallography.satellites import (
     satellite_reflections,
     zone_boundary_candidates,
 )
-from rietx.crystallography.superspace import ModulationVector
+from rietx.crystallography.superspace import ModulationLine
 from rietx.crystallography.symmetry import generate_reflections
 
 LAMBDA = 2.4067          # the WP-1326 tests' CW-neutron wavelength
@@ -95,11 +95,11 @@ def _rational_cases():
 RATIONAL_CASES = list(_rational_cases())
 
 
-def _on_axis(kk, axis: int) -> tuple[ModulationVector, tuple[Fraction]]:
+def _on_axis(kk, axis: int) -> tuple[ModulationLine, tuple[Fraction]]:
     """k as a λ fixed at a rational value on the line along ``axis``."""
     rational = tuple(Fraction(0) if i == axis else c for i, c in enumerate(kk))
     free = tuple(1 if i == axis else 0 for i in range(3))
-    return ModulationVector(rational, (free,)), (kk[axis],)
+    return ModulationLine(rational, (free,)), (kk[axis],)
 
 
 def test_every_wp1326_k_is_bit_identical_through_the_exact_path():
@@ -337,7 +337,7 @@ def test_glide_absences_on_the_parents_change_the_nbte4_count():
 def test_a_vector_of_numbers_as_q_is_refused_by_name(q):
     """The likeliest misuse: q passed as three numbers.  Refused before any
     work, naming the declared form and the commensurate entry point."""
-    with pytest.raises(TypeError, match=r"ModulationVector\.parse.*satellite_reflections"):
+    with pytest.raises(TypeError, match=r"ModulationLine\.parse.*satellite_reflections"):
         satellite_positions(*NBTE4, CU_KA1, WINDOW, q, (GAMMA,))
 
 

@@ -58,7 +58,7 @@ import numpy as np
 
 from ..symmetry import ita_standard_setting
 from .operators import (
-    ModulationVector,
+    ModulationLine,
     SuperspaceGroup,
     SuperspaceOperator,
     _inverse3,
@@ -764,7 +764,7 @@ class _Space:
         cen = tuple(SuperspaceOperator(_E, t, 1, (0, 0, 0), _F0)
                     for t in self.basic.centrings)
         free = tuple(tuple(int(i == ax) for i in range(3)) for ax in node.axes)
-        return SuperspaceGroup(ModulationVector(node.qr, free), ops, cen)
+        return SuperspaceGroup(ModulationLine(node.qr, free), ops, cen)
 
 
 def _preferred(node: _Node) -> tuple:
@@ -814,7 +814,7 @@ def generate(space_group, q) -> list[SuperspaceGroup]:
 
     ``space_group`` is a gemmi-readable symbol (any ITA setting, e.g.
     ``"P b n m"``) or a :class:`gemmi.SpaceGroup`; ``q`` a
-    :class:`ModulationVector` or its text, e.g. ``"(0,0,γ)"``.  The internal
+    :class:`ModulationLine` or its text, e.g. ``"(0,0,γ)"``.  The internal
     translations are solved from closure (Stokes 2011 eq. (8)) and the
     solutions identified under equivalence (module docstring).  Of the
     equivalent descriptions in this setting and with this q, the one with the
@@ -831,7 +831,7 @@ def family_orbits(space_group, q) -> list[list[SuperspaceGroup]]:
     q → −q, q → q + H or a normaliser element that keeps q's family)."""
     sg = _as_gemmi(space_group)
     basic = _basic_from_gemmi(sg)
-    qv = ModulationVector.parse(q)
+    qv = ModulationLine.parse(q)
     if not qv.axis_aligned():
         raise ValueError(
             f"q = {qv.label()} has a free direction off the coordinate axes; "
@@ -863,7 +863,7 @@ def family_orbits(space_group, q) -> list[list[SuperspaceGroup]]:
     return out
 
 
-def _respell(g: SuperspaceGroup, qv: ModulationVector, h) -> SuperspaceGroup:
+def _respell(g: SuperspaceGroup, qv: ModulationLine, h) -> SuperspaceGroup:
     """``g`` (at the canonical q_r) with q spelt as the caller gave it: the
     q → q − H back from the canonical representative (H ∈ L*), the part of the
     spelling along the free directions being a label only."""
@@ -1195,7 +1195,7 @@ def _bravais_group(hol: _Basic, axes, qr) -> SuperspaceGroup:
             break
     cen = tuple(SuperspaceOperator(_E, t, 1, (0, 0, 0), _F0) for t in hol.centrings)
     free = tuple(tuple(int(i == ax) for i in range(3)) for ax in axes)
-    return SuperspaceGroup(ModulationVector(qr, free), tuple(ops), cen)
+    return SuperspaceGroup(ModulationLine(qr, free), tuple(ops), cen)
 
 
 def _presentation_transform(group: SuperspaceGroup):
@@ -1273,7 +1273,7 @@ def presented(group: SuperspaceGroup) -> SuperspaceGroup:
     free = tuple(f if next(x for x in f if x) > 0 else tuple(-x for x in f)
                  for f in g.q.free)
     if free != g.q.free:
-        g = SuperspaceGroup(ModulationVector(g.q.rational, free), g.operations,
+        g = SuperspaceGroup(ModulationLine(g.q.rational, free), g.operations,
                             g.centerings)
     return g
 

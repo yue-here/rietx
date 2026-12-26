@@ -574,7 +574,7 @@ def satellite_d_spacings(space_group,
 # --------------------------------------------------------------------------
 
 def _declared_line(q, where: str):
-    """``q`` as a :class:`~rietx.crystallography.superspace.ModulationVector`;
+    """``q`` as a :class:`~rietx.crystallography.superspace.ModulationLine`;
     ``where`` is the call its refusals name, as for every reader below.
 
     Its text (``"(1/2,1/2,γ)"``) is read as
@@ -582,13 +582,13 @@ def _declared_line(q, where: str):
     reads it; a bare vector of numbers is refused, because a float component
     would have to be guessed into a rational part and a free direction.
     """
-    from .superspace.operators import ModulationVector
+    from .superspace.operators import ModulationLine
 
-    if isinstance(q, ModulationVector):
+    if isinstance(q, ModulationLine):
         return q
     if isinstance(q, str):
         try:
-            return ModulationVector.parse(q)
+            return ModulationLine.parse(q)
         except ValueError as exc:
             raise ValueError(
                 f"{where}: q={q!r} is not a modulation vector with a "
@@ -596,10 +596,10 @@ def _declared_line(q, where: str):
                 "for example '(1/2,1/2,γ)', and pass its value in lambdas; a "
                 "commensurate k goes to satellite_reflections") from exc
     raise TypeError(
-        f"{where}: q must be a superspace ModulationVector (or its "
+        f"{where}: q must be a superspace ModulationLine (or its "
         f"text, such as '(1/2,1/2,γ)'), not {type(q).__name__} {q!r}. A vector of "
         "numbers does not say which components are exact and which are free: "
-        "declare the line with ModulationVector.parse('(1/2,1/2,γ)') and pass the "
+        "declare the line with ModulationLine.parse('(1/2,1/2,γ)') and pass the "
         "value of each free parameter in lambdas, a Fraction for a commensurate "
         "value. A commensurate k on its own goes to satellite_reflections")
 
@@ -838,7 +838,7 @@ def satellite_positions(space_group,
     (de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.* A**37**,
     625, eqs (1.1)-(1.2)).
 
-    * ``q`` is a :class:`~rietx.crystallography.superspace.ModulationVector`
+    * ``q`` is a :class:`~rietx.crystallography.superspace.ModulationLine`
       (or its text, ``"(1/2,1/2,γ)"``): the exact rational part q_r and the
       free directions f_j of q = q_r + Σ λ_j f_j.  A vector of numbers is
       refused, so a float never decides which part of q is exact.

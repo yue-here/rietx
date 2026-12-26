@@ -26,7 +26,7 @@ result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(
 | `ModulationVector.qx`, `ModulationVector.qy`, `ModulationVector.qz` | the components of q in units of a\*, b\* and c\*, each a `Parameter` holding the value itself |
 | `ModulationVector.q` | the three values together |
 | `ModulationVector.values` | the value of each letter of the line, which `satellite_rows` takes as `lambdas` |
-| `ModulationVector.vector` | the line as a superspace `ModulationVector` |
+| `ModulationVector.vector` | the line as a superspace `ModulationLine` |
 
 All three components are parameters, `phases.0.modulation.vectors.0.qx` for the first, and the line says which can move.
 

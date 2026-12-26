@@ -54,7 +54,7 @@ from itertools import product
 
 import gemmi
 
-from .operators import ModulationVector, SuperspaceGroup
+from .operators import ModulationLine, SuperspaceGroup
 
 #: Stokes 2011 Table 9 (p. 54): the eleven (3+1)D groups whose ITC-C symbol
 #: differs from the one Stokes' conventions give.  Keys are the conventions'
@@ -105,7 +105,7 @@ def _op_matrix(xyz: str):
 class _GroupView:
     """The three fields :func:`_candidates` reads, hashable for its cache."""
 
-    q: ModulationVector
+    q: ModulationLine
     operations: tuple
     centerings: tuple
 
@@ -524,7 +524,7 @@ def _family_table(xhm: str, q_label: str) -> tuple:
     from .generation import family_orbits
 
     sg = gemmi.find_spacegroup_by_name(xhm)
-    orbits = family_orbits(sg, ModulationVector.parse(q_label))
+    orbits = family_orbits(sg, ModulationLine.parse(q_label))
     rows = []
     for k, members in enumerate(orbits):
         for g in members:
@@ -642,7 +642,7 @@ def parse_symbol(text: str) -> SuperspaceGroup:
         from .magnetic import parse_magnetic_symbol
 
         return parse_magnetic_symbol(text)
-    q = ModulationVector.parse(m.group("q"))
+    q = ModulationLine.parse(m.group("q"))
     want = _letters(tail)
     settings = _settings_named(hm)
     if not settings:

@@ -38,7 +38,7 @@ from rietx.crystallography.superspace import (
     ITC_C_EXCEPTIONS,
     N_BRAVAIS_CLASSES_D1,
     N_SUPERSPACE_GROUPS_D1,
-    ModulationVector,
+    ModulationLine,
     SuperspaceGroup,
     SuperspaceOperator,
     SuperspaceTransform,
@@ -155,12 +155,12 @@ def test_time_reversal_is_read_where_n_w1_refused_it(text, theta):
 
 
 def test_modulation_vector_spellings():
-    assert ModulationVector.parse("(00γ)") == ModulationVector.parse("(0,0,g)")
-    q = ModulationVector.parse("(½½γ)")
+    assert ModulationLine.parse("(00γ)") == ModulationLine.parse("(0,0,g)")
+    q = ModulationLine.parse("(½½γ)")
     assert q.rational == (F(1, 2), F(1, 2), F(0)) and q.free == ((0, 0, 1),)
-    q = ModulationVector.parse("(0,0,1-γ)")
+    q = ModulationLine.parse("(0,0,1-γ)")
     assert q.rational == (0, 0, 1) and q.free == ((0, 0, -1),)
-    assert ModulationVector.parse("(α,β,0)").dimension == 2
+    assert ModulationLine.parse("(α,β,0)").dimension == 2
     assert q.contains((0, 0, F(2, 3))) == (F(1, 3),)
 
 
@@ -170,7 +170,7 @@ def test_modulation_vector_spellings():
 ])
 def test_modulation_vector_refusals(text, why):
     with pytest.raises(ValueError, match=why):
-        ModulationVector.parse(text)
+        ModulationLine.parse(text)
 
 
 # ---------------------------------------------------------------------------
@@ -201,13 +201,13 @@ def test_a_non_closing_set_is_refused():
     internal translation ½, which no superspace group has."""
     ops = (IDENTITY, SuperspaceOperator.from_xyz("-x1,-x2,x3,x4+1/4"))
     with pytest.raises(ValueError, match="do not close"):
-        SuperspaceGroup(ModulationVector.parse("(0,0,γ)"), ops)
+        SuperspaceGroup(ModulationLine.parse("(0,0,γ)"), ops)
 
 
 def test_an_operation_inconsistent_with_q_is_refused():
     ops = (IDENTITY, SuperspaceOperator.from_xyz("-x1,-x2,x3,-x4"))
     with pytest.raises(ValueError, match="free direction"):
-        SuperspaceGroup(ModulationVector.parse("(0,0,γ)"), ops)
+        SuperspaceGroup(ModulationLine.parse("(0,0,γ)"), ops)
 
 
 def test_number_is_written_only_by_the_caller():

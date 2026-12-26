@@ -153,9 +153,9 @@ def _refused(*, code: str, level: str, message: str) -> ValueError:
 
 
 def _line(text):
-    from ..crystallography.superspace.operators import ModulationVector as Line
+    from ..crystallography.superspace.operators import ModulationLine
 
-    return Line.parse(text)
+    return ModulationLine.parse(text)
 
 
 class ModulationVector(Base):
@@ -164,7 +164,7 @@ class ModulationVector(Base):
     ``line`` is the line in the conventional reciprocal basis, spelled with a
     letter for what may move: ``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``.
     It is stored as :meth:`~rietx.crystallography.superspace.
-    ModulationVector.label` spells it, so two spellings of one line store one
+    ModulationLine.label` spells it, so two spellings of one line store one
     document.
 
     ``qx``, ``qy`` and ``qz`` are the components of q in units of a*, b* and
@@ -293,7 +293,7 @@ class ModulationVector(Base):
 
     def vector(self):
         """The line as a superspace :class:`~rietx.crystallography.superspace.
-        ModulationVector` (q_r exact, the free directions integer)."""
+        ModulationLine` (q_r exact, the free directions integer)."""
         return _line(self.line)
 
     def values(self) -> tuple[float, ...]:

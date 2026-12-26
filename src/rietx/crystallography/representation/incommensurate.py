@@ -272,7 +272,7 @@ def _family(lop: LineOrderParameter, rotations_eps):
     """The q family a set of point operations allows: q_r kept, the free
     part the integer subspace {f : f R = ε f}."""
     from ..superspace.generation import _nullspace
-    from ..superspace.operators import ModulationVector
+    from ..superspace.operators import ModulationLine
 
     rows = []
     for r, e in rotations_eps:
@@ -294,7 +294,7 @@ def _family(lop: LineOrderParameter, rotations_eps):
         d = tuple(lop.q.free[0])
         if any(x * y for x, y in zip(d, free[0])):
             free = [d]
-    return ModulationVector(tuple(lop.q.rational), tuple(free))
+    return ModulationLine(tuple(lop.q.rational), tuple(free))
 
 
 def _group_of(lop: LineOrderParameter, elements):
