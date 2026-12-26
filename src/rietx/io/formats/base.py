@@ -574,6 +574,38 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
         value=float(n))
 
 
+def report_missing_points(path: str | Path, field: str, declared: int, held: int,
+                          end: float, axis: AxisKind = "two_theta", *,
+                          diagnostics: list[Diagnostic] | None) -> None:
+    """Report a file holding fewer points than ``field`` in it declares.
+
+    One rule for every reader whose format states a point count.  Where the
+    count also fixes the axis (``.udf``, ``.rd``, FullProf ``Ins = 0`` and
+    ``Ins = 8``, a fixed-step pdCIF), a disagreement puts the 2θ of every point
+    in doubt and the file is refused.  Where each point has its 2θ without the
+    count (an x column, or a start and a step), the points that are there read
+    right, and this says that some are missing.  A cut-off copy and a scan
+    stopped early look alike, and a real file can declare too many:
+    ``gsas2_llb3t2_prsrmno_10K.gda`` states 2415 channels and holds 2395.  More
+    points than declared is no loss and is not reported (``11BM_NAC.fxye``
+    states 59497 and holds 59498).
+    """
+    if held >= declared or diagnostics is None:
+        return
+    last = f"2θ = {end:.6g}°" if axis == "two_theta" else f"{end:.6g} µs"
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_ROWS_DROPPED",
+        message=(f"{Path(path).name}: {field} declares {declared} points and the "
+                 f"file holds {held}, so {declared - held} are missing. The "
+                 f"pattern ends at {last}."),
+        where=[axis],
+        suggestion=("Compare the file with its original. A copy that was cut "
+                    "short can end in the middle of a number, which makes the "
+                    "last intensity wrong too. If the scan was stopped early, "
+                    "the pattern is whole."),
+        value=float(declared - held)))
+
+
 def excluded_runs(tt: np.ndarray, mask: np.ndarray) -> list[tuple[float, float]]:
     """Each run of ``mask`` as a closed 2θ interval holding that run's points
     and no other: an edge lies halfway to the neighbouring point, so a run of

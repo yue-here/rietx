@@ -150,6 +150,8 @@ A deviation that makes the measurement ambiguous is refused.
 | a step that changes along the scan | reads it unchanged; in a `.pks` or `.udi` file, reports [`PATTERN_MAY_BE_PEAK_LIST`](diagnostics-files.md#pattern_may_be_peak_list) |
 | an axis at or below 0° | reads it, [`PATTERN_X_AXIS_IMPLAUSIBLE`](diagnostics-files.md#pattern_x_axis_implausible) |
 | an axis past 180° | refuses, naming the file, the reader and the range |
+| fewer points than its header declares (GSAS, `.uxd`, `.chi`, pdCIF) | reads the points that are there, [`PATTERN_ROWS_DROPPED`](diagnostics-files.md#pattern_rows_dropped) |
+| the same, where the count also fixes every 2θ (`.udf`, `.rd`, FullProf, a fixed-step pdCIF) | refuses, giving both counts |
 | the same σ on every point | keeps it, [`PATTERN_SIGMA_CONSTANT`](diagnostics-files.md#pattern_sigma_constant) |
 | a σ of zero or below on some points | keeps the values and leaves the points out of the fit, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
 | a σ column with no positive entry | does not read the column, so the Poisson σ applies, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |

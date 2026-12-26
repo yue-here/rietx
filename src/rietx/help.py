@@ -4926,7 +4926,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_ROWS_DROPPED": HelpEntry(
         title="Some rows were not read as data",
         description=(
-            "The reader dropped rows from the file, for one of three reasons, and the "
+            "Points of the file are not in the pattern, for one of four reasons, and the "
             "message says which. Every reader drops a point whose 2θ, count or error "
             "estimate is NaN or infinite, and names the first three runs of dropped "
             "points by their 2θ. "
@@ -4942,7 +4942,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "read as a row of numbers, such as '10.2 n/a'. "
             "Text above and below the data is skipped without a report. A line inside the data is a lost point or a "
             "note, and the reader cannot tell which. The message and `where` name "
-            "three and count the rest."
+            "three and count the rest. "
+            "Last, a file can hold fewer points than its header declares. The points that "
+            "are there read right. A copy that was cut short does this, and so does a "
+            "scan that was stopped early."
         ),
     ),
     "PATTERN_SCAN_REVERSED": HelpEntry(

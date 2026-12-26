@@ -406,15 +406,80 @@ def test_a_heading_in_two_theta_and_prose_above_the_data_read_in_silence(
 
 def test_the_count_gate_is_what_keeps_an_xy_with_a_prose_header_out(tmp_path):
     """The shape gate alone is not decisive — a three-line prose header over a
-    lone integer passes it — so line 4's own claim is checked against the rows
-    that follow.  That read is O(N) and is the one stated exemption to the
+    lone integer passes it — so where neither the suffix nor line 2 says
+    ``.chi``, line 4's own claim is checked against the rows that follow.  That read is O(N) and is the one stated exemption to the
     bounded-head rule; it runs only behind the shape gate."""
     tt, y = [10.0, 10.01, 10.02], [1.0, 2.0, 3.0]
     honest = write_chi(tmp_path / "real.chi", "2-Theta", tt, y)
-    lying = write_chi(tmp_path / "prose.xy", "2-Theta", tt, y, declared=999)
+    lying = write_chi(tmp_path / "prose.xy", "measured on Monday", tt, y, declared=999)
 
     assert identify_format(honest).name == "chi"
     assert identify_format(lying).name == "xy"   # falls through, as it should
+
+
+def _declares(kind, n, held):
+    """``held`` of ``n`` declared points, 10° on by 0.02°, in ``kind``'s layout."""
+    x = [10.0 + 0.02 * i for i in range(held)]
+    y = [100 + i % 7 for i in range(held)]
+    if kind == "chi":
+        return ".chi", "i.tif\n2-Theta Angle (Degrees)\nIntensity\n %d\n" % n + "".join(
+            f" {a:.6e} {b:.6e}\n" for a, b in zip(x, y))
+    if kind.startswith("uxd"):
+        width = int(kind[3:])
+        return ".uxd", ("_FILEVERSION=2\n_DRIVE='COUPLED'\n_STEPTIME=1.0\n"
+                        f"_STEPSIZE=0.02\n_START=10.0\n_STEPCOUNT={n}\n_COUNTS\n") + "".join(
+            "  ".join(map(str, y[i:i + width])) + "\n" for i in range(0, held, width))
+    bank = f"title\nBANK 1 {n} {n} CONS 1000.00 2.0 0 0 {kind.upper()}\n"
+    if kind == "fxye":
+        return ".fxye", bank + "".join(
+            f"{100 * a:15.6f}{b:15.4f}{b ** .5:12.5f}\n" for a, b in zip(x, y))
+    per, cell = {"std": (10, lambda b: f" 1{b:6d}"),
+                 "esd": (5, lambda b: f"{b:8.1f}{b ** .5:8.2f}")}[kind]
+    return ".gsas", bank + "".join("".join(map(cell, y[i:i + per])) + "\n"
+                                   for i in range(0, held, per))
+
+
+@pytest.mark.parametrize("kind", ["chi", "uxd10", "uxd8", "fxye", "std", "esd"])
+def test_a_file_holding_fewer_points_than_it_declares_says_so(tmp_path, kind):
+    """A copy cut short was read as a whole pattern with no message.
+
+    1003 is a multiple of neither row length, so the last row is a short one: a
+    whole ``.uxd`` of 1003 counts, 8 to a line, read as 378 points at wrong 2θ.
+    """
+    for held in (1003, 500):
+        suffix, text = _declares(kind, 1003, held)
+        p = tmp_path / f"{kind}{held}{suffix}"
+        p.write_text(text, encoding="utf-8")
+        notes: list = []
+        data = rx.read_pattern(p, diagnostics=notes)
+        # an ESD bank pads its last record with zero pairs, cut at the count
+        assert len(data.intensity) == held
+        assert data.two_theta[-1] == pytest.approx(10.0 + 0.02 * (held - 1))
+        if held == 1003:
+            assert notes == []
+        else:
+            assert [(d.code, d.value) for d in notes] == [("PATTERN_ROWS_DROPPED", 503.0)]
+            assert "declares 1003 points" in notes[0].message
+
+
+def test_a_chi_cut_short_keeps_its_axis_and_its_sigma(tmp_path):
+    """A cut ``.chi`` fell to the text reader, which read Q as 2θ in silence."""
+    rows = "".join(f" {1 + .01 * i:.6e} 1.0e+02 1.0e+01\n" for i in range(50))
+    for name, tail in (("q.chi", ""), ("q.txt", "")):
+        p = tmp_path / name
+        p.write_text("i.tif\nQ (Inverse Nanometres)\nIntensity\n 1000\n" + rows + tail,
+                     encoding="utf-8")
+        assert identify_format(p).name == "chi"
+        with pytest.raises(ValueError, match="scattering vector"):
+            rx.read_pattern(p)
+    rows = rows.replace("1.0e+01", "9.0e+00", 1)      # not one σ on every point
+    for tail in (" 1.5", " 1.500000e+00 1.0e+02", " 1.500000e+00 1.0e"):
+        p = tmp_path / "t.chi"
+        p.write_text("i.tif\n2-Theta\nIntensity\n 1000\n" + rows + tail, encoding="utf-8")
+        notes: list = []
+        data = rx.read_pattern(p, diagnostics=notes)
+        assert len(data.intensity) == 50 and data.sigma[-1] == 10.0
+        assert [d.code for d in notes] == ["PATTERN_ROWS_DROPPED"]
 
 
 # ---------------------------------------------------------------------- dif

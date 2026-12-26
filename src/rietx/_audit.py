@@ -3641,7 +3641,16 @@ ROWS: tuple[Row, ...] = (
                   "background is settled: tell whether a background was left in or the "
                   "range holds no empty baseline, then refine one or hold it at zero")),
     Row("PATTERN_ROWS_DROPPED", "code", tier=3, ambiguity=3,
-        evidence=("warning; three raise sites, three acts, one code. (1) "
+        evidence=("warning; four raise sites, four acts, one code. (4), added after the "
+                  "approval below: io.formats.base.report_missing_points, where a GSAS "
+                  "bank, a .uxd _STEPCOUNT, a .chi line 4 or a pdCIF point count declares "
+                  "more points than the file holds. It drops nothing and reports the "
+                  "difference as value. It compares two numbers of the file, with no "
+                  "threshold, and a cut copy and a scan stopped early look alike, so the "
+                  "file is read and not refused: gsas2_llb3t2_prsrmno_10K.gda is a real "
+                  "file declaring 2415 and holding 2395 "
+                  "(tests/test_readers.py::test_a_file_holding_fewer_points_than_it_"
+                  "declares_says_so). (1) "
                   "io.formats.base.finite_rows (reported by _rows_dropped): a row with a "
                   "NaN or infinite 2theta, count or sigma is dropped and its 2theta runs "
                   "named. This site is arithmetic, Rule 1's first kind: a NaN carries no "
@@ -15781,8 +15790,10 @@ ROWS: tuple[Row, ...] = (
                   "_pd_proc_intensity_bkg_calc where the file states one, an empty stretch "
                   "of baseline otherwise) and names each reading's fix; it prescribes "
                   "neither branch, so no dissenter is left; takes no action itself")),
-    Row("PATTERN_ROWS_DROPPED.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
-        evidence=('three sites (base.py:446-449, xy.py:433-436, 454-456): each tells the reader '
+    Row("PATTERN_ROWS_DROPPED.suggestion", "suggestion", tier=1, ambiguity=3, value=4,
+        evidence=('four sites. base.report_missing_points says to compare the file with its '
+                  'original, and that a scan stopped early is whole. The other three (base.py, '
+                  'xy.py twice) tell the reader '
                   'to check or correct the source file if a dropped row was a measured point. It '
                   'prescribes no branch and takes no action; whether the row was measured is the '
                   "writer's fact")),
