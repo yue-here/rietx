@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — every task but one has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), a name in an equation is never read as a keyword (PR #2630), and a stated value the reader cannot read is refused, all of a file's in one error (PR #2631); open for the `1.e-3` task and one `### Inherited` item for Yue, a cell line absent from an `.inp`; what is left to measure is issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-26 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), a name in an equation is never read as a keyword (PR #2630), a stated value the reader cannot read is refused, all of a file's in one error (PR #2631), and a number may end at its point (PR #2652); open for one `### Inherited` item for Yue, a cell line absent from an `.inp`; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -187,10 +187,10 @@ macro, with the fragment left to the caller and the help entries.
       anticipating what callers would need."
       *Done 2026-12-26: occupancy, B, coordinate, scale and cell, whatever the
       form. A wavelength line warns and never refuses without a `: 0`.*
-- [ ] Read a number written with a point and no digit before its exponent.
-      `scale 1.e-3` reads as 1.0 with no word, since `_NUM` stops at the 1.
-      `test_topas_tchz.py::test_a_slot_equation_that_is_not_read_whole_is_refused`
-      uses `5.e-3` as its form that does not read, so it changes in the same commit.
+- [x] Read a number written with a point and no digit before its exponent.
+      `scale 1.e-3` read as 1.0 with no word, since `_NUM` stopped at the 1.
+      *Done 2026-12-26: in every place a number stands, the time-of-flight
+      reader's own copy of the pattern included.*
 
 ## Acceptance
 
@@ -214,6 +214,45 @@ definition otherwise. The WP says which bar was used.
   (the diagnostic flood that hid the radius finding).
 
 ## Handover log
+
+- **2026-12-26 (second session)** — A number in a TOPAS input file may be written `1.e-3`, with nothing between the
+  point and the exponent. rietx read it as 1.0 and gave no message, so a scale, a cell or an occupancy
+  could arrive a thousand times too large. It now reads as 0.001 wherever a number can stand. Two public tutorial
+  files do write numbers this way. They do so only for a limit rietx does not take, so no value read from a
+  real file has changed. PR #2652.
+  - *The cause.* `topas._NUM` wanted a digit after the point and stopped at the 1. More than the exponent
+    was lost. `` 5.` `` lost the refine flag its backtick states. `min 3. max 5.` lost its `max`.
+    `LP_Factor(26.)` was not read. `ADPs { 0. … }` was refused. A `bkg` list ended at its first such number.
+  - *Siblings fixed.* `topas_tof._keyword_values` held its own copy of the pattern. `_stated_ends` held a
+    correct one. Both now use `_NUM`. `_EQUATION_NAME` took the `e` of `1.e-3` for a parameter called `e`,
+    so the equation counted as a reference to it. The `existing_prm` substitution and `_refined_in` had
+    patterns of their own with that fault, and now use `_EQUATION_NAME`.
+  - *Siblings checked and sound*, each run on the same spellings: `_HASH_TOKEN`, `_Eq._TOKEN`, Jana's
+    `_NUMBER`, the peak-list gate, `_FORTRAN_F`, the GSAS `BANK` record and `.EXP` fields, FullProf's χ²
+    and R_Bragg comments, the pdCIF esd pattern, and the `lambda =` gate of `fullprof_ins8`.
+  - *Left: `formats/dif.py`'s `_HKL_ROW`.* It decides that a `.dif` file is a peak list, and it wants a digit
+    after the point. A list whose every number ends at its point (`20. 100. 4. 1 0 0`) is not refused. It
+    opens as a scan, with `PATTERN_COLUMNS_IGNORED`. It misreads no number, and refusing a file main reads is
+    Yue's (`docs/rulings.md` § Triggers, 2026-12-22). No such file is in `tests/data`.
+  - *Left: `2k` in an equation.* Its value is right. The name `k` is not seen by `_resolve`'s `refs`, so a tie
+    or a doubt that rests on it is not reported. Main does the same, and `2 k` is seen.
+  - *The TCHZ test.* `=0.004;: 5.e-3` stood for a slot that is not read whole, and said nothing about TOPAS.
+    The slot now reads 0.004, and the case holds `=0.004;: n`.
+  - *How TOPAS reads it* was not run here. The two Durham files limit a scale with `min 1e-14 max 1.e+14`, and 1e14 is
+    the plain reading of that. The reader already read the spelling so inside an equation.
+  - *Real files.* 540 files under `tests/data`, `examples`, `docs` and `src/rietx/data` went through the
+    project and pattern readers before and after, and every result is the same. So is every value in 32 local
+    files, the public Durham tutorials among them. One of those writes its occupancies `1.`, which read as 1 before too.
+  - *Review.* A fresh agent read the diff, in place of `/code-review`. It found one regression, a refined `k`
+    lost from `2k` in a time-of-flight law, and two false sentences in the release note. All three are fixed.
+    It found no slow backtracking and no keyword taken by the wider pattern. No heuristic was added, so no
+    generality judge ran.
+  - *Mutations.* The old `_NUM` fails 68 of the new cases, the old `_EQUATION_NAME` 3, an exponent with no
+    digits 2, and the old time-of-flight reader 1.
+  - *Measured* (Windows 11, `[dev]` venv, this branch on main `da5ee9035`). The fast selection with `-n 4`: 25165 passed,
+    647 skipped, 35 xfailed. The TOPAS reader files with their slow rows: 3100 passed, 1 xfailed. Main was
+    not run for a baseline. The added tests cost 3 s in all. `tests.reader_output` exits 0.
+  - *Next.* The absent cell line in `### Inherited` is Yue's, and alone keeps this file open.
 
 - **2026-12-26** — A TOPAS input file can state a number in a form rietx cannot read, such as a
   macro of the user's own. rietx put its default in that place with a warning or with no word. An
