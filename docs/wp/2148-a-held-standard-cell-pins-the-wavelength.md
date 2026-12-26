@@ -178,8 +178,9 @@ a minor impurity whose cell was close enough.
   stage has moved, stays as it is on `main`: λ refines, and the message names every cell.
 - *Why.* A cell that stays put beside a true standard pulls λ to its own error at a small esd:
   an undecided one 1000 ppm off gave λ 920 ppm off at an esd of 20, one refined earlier and then
-  fixed 281 ppm at an esd of 3, and in a joint fit an undecided one 500 ppm off gave both λ 480
-  ppm off at esds of 4 to 5. All are pinned in `tests/test_wavelength_freedom.py`.
+  fixed left a λ started 500 ppm off 478 ppm off at an esd of 4.7, and in a joint fit an undecided
+  one 500 ppm off gave both λ 480 ppm off at esds of 4 to 5. `tests/test_wavelength_freedom.py`
+  pins that λ is declined or refused in all three.
 - *`WAVELENGTH_NOT_FREED`* is a `warning` and its row is tier 3. For each cell that blocks λ it
   says whether nobody fixed it or an earlier stage refined it, and gives the call. Where the
   standard's cell is fixed and its scale is fixed at 0, the remedy is the scale. It also fires

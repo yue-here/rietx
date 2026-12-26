@@ -8047,7 +8047,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "with `False`). A fix outranks a plan's pattern and lasts until a later "
             "`set_vary` changes it. It feeds `HOLD_BLOCKED_PLAN`. "
             "It also lists a coordinate held to fix a floating origin, and a wavelength "
-            "left fixed because the cells beside it could not serve as its standard "
+            "that the cells beside it kept fixed "
             "(`WAVELENGTH_NOT_FREED`)."
         ),
     ),

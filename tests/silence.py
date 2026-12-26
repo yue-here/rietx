@@ -2451,6 +2451,35 @@ def _reading_undecided_silent() -> list:
         lambda phase, amps: fitted_reading(phase, 20.0 * amps).unsettled.amplitudes)
 
 
+def _wavelength_fence(*mixtures: dict) -> list:
+    """A stage asks for λ in Si + CeO₂ mixtures, Ni added where ``ni`` gives its
+    scale: what the fence declines, as the fit words it."""
+    from rietx.params.vector import ParameterTable
+    from rietx.refine import _wavelength_not_freed_diagnostics, settle_wavelength_fence
+    from rietx.schemas.results import StageResult
+    from rietx.strategy.staged import Stage
+    from tests import test_wavelength_freedom as wf
+
+    found = []
+    for kw in mixtures:
+        kw = dict(kw)
+        ni, fixed = kw.pop("ni", None), kw.pop("ni_fixed", False)
+        st = wf._mixture(**kw) if ni is None else wf._with_ni(scale=ni, **kw)
+        for length in "abc" if fixed else "":
+            getattr(st.phases[2].cell, length).vary = False
+        table = ParameterTable(st, wf._ds(1.5406))
+        table.set_fit_mode("rietveld")
+        stage = Stage("lam", [wf.WL])
+        before = set(table.free_paths)
+        table.set_vary(stage.turn_on, True)
+        declined = settle_wavelength_fence(table, stage, before)[2]
+        record = StageResult(name="lam", status="converged", n_iterations=1,
+                             cost_initial=1.0, cost_final=1.0, blocked_by_hold=declined)
+        found += _wavelength_not_freed_diagnostics(
+            [record], set(declined), table.declined_because, table.unpinned_said.values())
+    return found
+
+
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
@@ -2577,6 +2606,12 @@ SILENCE: dict[str, Pair] = {
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),
     "WAVELENGTH_HELD": Pair(
         _wavelength_held, _wavelength_held_silent, "tests/test_instrument_calibrate.py"),
+    "WAVELENGTH_NOT_FREED": Pair(
+        functools.partial(_wavelength_fence, {"ni": 0.2}),
+        functools.partial(_wavelength_fence, {"ceo2_free": False},
+                          {"si_free": None, "ceo2_free": None},
+                          {"ni": 0.0}, {"ni": 0.2, "ni_fixed": True}),
+        "tests/test_wavelength_freedom.py::test_every_cell_beside_a_standard_must_be_decided"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(

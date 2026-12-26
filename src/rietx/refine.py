@@ -9167,11 +9167,13 @@ class Refinement:
             if cell and table.wavelength_pin(moving=asked) is None:
                 how = ("is set to refine" if cell[0] in wanted
                        else "is freed by the plan")
+                # beside a standard the free cell is not what keeps λ fixed
+                also = ("" if table.wavelength_blocked(moving=asked)
+                        else f" and {cell[0]} {how}")
                 raise ValueError(
-                    f"{lam_set[0]} is set to refine (vary=True) and {cell[0]} "
-                    f"{how}.  "
-                    + table.wavelength_refusal(lam_set[0], cell[0], moving=asked)
-                    + ".  Or set the wavelength's vary to None or False.")
+                    f"{lam_set[0]} is set to refine (vary=True){also}.  "
+                    + _or_unset_wavelength(
+                        table.wavelength_refusal(lam_set[0], cell[0], moving=asked)))
             self._refuse_undecided_wavelength(plan, mode, lam_set)
         pmodes = phase_modes(self.structure, mode)
         if _force_fixes(pmodes):
@@ -9219,8 +9221,7 @@ class Refinement:
             if met is not None:
                 raise ValueError(
                     f"{lam} is set to refine (vary=True), and stage {met[0]!r} would "
-                    f"leave it no standard.  {met[1]}.  Or set the wavelength's "
-                    "vary to None or False.")
+                    f"leave it fixed.  {_or_unset_wavelength(met[1])}")
 
     def _fit_plan(self, data: PatternData, *, mode: Mode, plan: RefinementPlan,
                   **kw) -> RefinementResult:
@@ -13655,6 +13656,13 @@ def _stage_list(names: list[str]) -> str:
     """``stage 'a'`` or ``stages 'a', 'b'``, for a per-path diagnostic."""
     return (f"stage {names[0]!r}" if len(names) == 1 else
             f"stages {', '.join(repr(s) for s in names)}")
+
+
+def _or_unset_wavelength(refusal: str) -> str:
+    """A refusal of a wavelength set to refine, ended by what unsets it."""
+    head, asks, _ = refusal.rpartition("Or fix λ")
+    return (f"{head}{asks}: set its vary to None or False." if asks else
+            f"{refusal}.  Or set the wavelength's vary to None or False.")
 
 
 def _path_hint(path: str, known, instrument=None) -> str:

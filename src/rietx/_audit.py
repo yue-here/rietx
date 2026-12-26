@@ -4853,18 +4853,22 @@ ROWS: tuple[Row, ...] = (
                   "other cell in the pattern is free or was fixed by the caller too "
                   "(ParameterTable.cell_blocks); the message names each cell that is neither, says "
                   "whether nobody fixed it or an earlier stage refined it, and gives the call. A "
-                  "phase whose scale is fixed at 0, or that the last stage's answer could not see, "
-                  "blocks nothing. With no cell free and none moved by a stage the wavelength "
-                  "refines against every cell and this never fires. A wavelength that came into "
+                  "phase whose scale is fixed at 0, or whose free scale the last stage's answer "
+                  "could not see, blocks nothing. With no cell free, none moved by a stage and a "
+                  "phase in the pattern, the wavelength refines against every cell and this does "
+                  "not fire. A wavelength that came into "
                   "the stage free is refused by name instead, one the caller set to refine raises "
                   "before the fit, and a joint fit refuses rather than raising this code. The path "
                   "rides on StageResult.blocked_by_hold. Measured on synthetic patterns with a "
                   "planted wavelength: an undecided Si cell 1000 ppm wrong gave lambda +995 ppm at "
                   "GoF 1.009 while it counted as a standard; beside a true fixed Si cell and a free "
                   "CeO2 one, an undecided Ni cell 1000 ppm wrong gave +920 ppm at an esd of 20, and "
-                  "a CeO2 cell refined first and then fixed gave -281 ppm at an esd of 3; two "
+                  "a CeO2 cell refined first and then fixed left a wavelength started 500 ppm off "
+                  "478 ppm off at an esd of 4.7; two "
                   "patterns with CeO2 undecided and 500 ppm wrong gave both wavelengths 480 ppm "
-                  "wrong at esds of 4 to 5"),
+                  "wrong at esds of 4 to 5. The cost: a refiner with a minor impurity whose cell is "
+                  "nearly right would refine the wavelength anyway, and must fix or free that cell "
+                  "first"),
         grounds=("d = lambda/(2 sin theta) fixes only the ratio of lambda to the cell, so lambda "
                  "beside cells that all move is a flat direction (Bragg's law). Declining a lambda "
                  "the data could move is the package's own act. Ruled by the maintainer on PR #1575, "
@@ -15496,7 +15500,8 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("physics: names what the fence asks for in one pattern: a standard's cell fixed "
                   "(Bragg's law); beside one, every other cell free in the wavelength's stage or "
-                  "fixed at a known value; or, where the fixed cell's phase has its scale at 0, "
+                  "fixed at a known value, which is the condition ruled in the code's own row and "
+                  "not physics; or, where the fixed cell's phase has its scale at 0, "
                   "that scale refined. Whether the caller meant to calibrate the wavelength lies "
                   "outside the data, so the advice is conditional on it")),
     Row("INSTRUMENT_WIDTH_HELD.suggestion", "suggestion", tier=2, ambiguity=1, value=1,

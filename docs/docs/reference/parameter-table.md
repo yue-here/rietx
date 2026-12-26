@@ -95,7 +95,7 @@ A row cannot be freed for one of five reasons, and the remedy differs.
 | `tie` | an affine function of other rows, or a formula over named variables, so the freedom lives in its sources | `Refinement.untie`, if the tie is your own |
 | `mode_fixed` | refinable in principle, but the Le Bail or Pawley mode fixes it: every atom parameter, each phase's scale and a texture coefficient | switching back to `rietveld` |
 | `held` | you set it `False`, so it does not move whatever a plan frees; a coordinate held to fix a polar group's origin reads `held` too, and `ParameterRow.origin_axis` names the direction | `Refinement.set_vary(path, None)`, or `True`; for an origin, `Refinement.unhold` |
-| `ParameterRow.needs_held_cell` | a wavelength beside a free cell, unless you fixed a whole cell: d = λ/(2 sin θ) fixes only their product | `hold` on a standard's cell |
+| `ParameterRow.needs_held_cell` | a wavelength beside a free cell, unless you fixed a whole cell and each other one is free or fixed by you: d = λ/(2 sin θ) fixes only their product | `hold` on a standard's cell, and on any other that stays put |
 
 `ParameterRow.refinable` is false if any of the five holds, except a row fixed by its own setting, which `set_vary(path, True)` frees.
 `ParameterRow.held_because` reports the first that applies, in an order set by what you can do about it.

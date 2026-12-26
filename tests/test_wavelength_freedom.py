@@ -1908,7 +1908,7 @@ def test_a_cell_an_earlier_run_stage_refined_is_no_standard(cu_mixture):
     said = next(d for d in last.diagnostics if d.code == "WAVELENGTH_NOT_FREED")
     assert "was refined by an earlier stage of this fit" in said.message
     # held as it stands, the drifted value would be the standard
-    assert "set the value you know, then fix it" in said.message
+    assert "set it with set_values(...) and then call hold(" in said.message
 
 
 def test_the_note_names_what_would_fix_the_cell():
@@ -1924,7 +1924,10 @@ def test_the_note_names_what_would_fix_the_cell():
 
     [note] = notes()
     assert "phases.0.cell.a = 5.431195 A, follows vars.a_si)" in note
-    assert 'call hold("vars.a_si").' in note and "nobody fixed it" in note
+    # with no standard, a freed cell would leave λ nothing to be measured against
+    assert "free it" not in note
+    ref.set_values({"vars.a_si": A_SI})      # the call the note names
+    assert 'then call hold("vars.a_si").' in note and "nobody fixed it" in note
     ref.hold("vars.a_si")
     assert notes() == []
 
@@ -1999,6 +2002,7 @@ def test_two_patterns_that_share_no_phase_are_two_fits():
         joint.mtable.set_vary([f"pattern.1.{WL}", CEO2_A], True)
 
 
+@pytest.mark.xdist_group("wavelength-mixture")
 def test_the_not_freed_text_says_a_phase_is_absent_only_when_one_is(cu_mixture):
     """The scale-at-zero sentence belongs to a Rietveld fit that has such a phase."""
     from rietx.strategy.staged import RefinementPlan, Stage
@@ -2055,7 +2059,7 @@ def _monoclinic(beta):
 
 
 @pytest.mark.parametrize("build, moved, pinned", [
-    # CeO₂'s cell is free in every row, and Si's is the caller's standard
+    # Si's cell is the caller's standard and CeO₂'s is free, unless the row says
     (lambda: _mixture(), (), True),
     (lambda: _hexagonal(True, True), (), True),
     (lambda: _hexagonal(False, False), (), True),
@@ -2141,7 +2145,8 @@ def test_a_cell_refined_then_fixed_keeps_lambda_fixed_beside_a_standard(cu_mixtu
     """CeO₂ refined against the wrong λ, then fixed in the stage that frees λ.
 
     Its cell had taken up the error of the declared λ, and beside a true Si it
-    pulled λ back to 281 ppm from the truth at an esd of 3 ppm.
+    pulled λ, started 500 ppm off, back to 478 ppm from the truth at an esd of
+    4.7 ppm.
     """
     result = Refinement(_start(ceo2_free=None), _ds(1.5406), history=False).fit(
         cu_mixture, plan=_two_stage(before=[CEO2_A], off=[CEO2_A]))
@@ -2154,6 +2159,7 @@ def test_a_cell_refined_then_fixed_keeps_lambda_fixed_beside_a_standard(cu_mixtu
     assert "nobody fixed it" not in said.message
 
 
+@pytest.mark.xdist_group("wavelength-mixture")
 @pytest.mark.parametrize("case", ["undecided", "refined then fixed"])
 def test_a_wavelength_set_to_refine_is_refused_before_the_fit(cu_mixture, case):
     """``vary=True`` on λ in the two cases above: refused, and no stage runs."""
@@ -2169,6 +2175,9 @@ def test_a_wavelength_set_to_refine_is_refused_before_the_fit(cu_mixture, case):
     with pytest.raises(ValueError, match="is set to refine") as said:
         ref.fit(cu_mixture, plan=plan)
     assert says in str(said.value) and "beside a cell you fixed" in str(said.value)
+    if case == "undecided":      # the free cell is not what keeps λ fixed
+        assert "phases.1.cell" not in str(said.value)
+    assert str(said.value).endswith("Or fix λ: set its vary to None or False.")
     assert ref.history is None or len(ref.history.order) <= 1      # nothing ran
     assert ref.structure.phases[1].cell.a.value == st.phases[1].cell.a.value
 
@@ -2240,6 +2249,7 @@ def test_an_unseen_phase_keeps_no_wavelength_fixed(cu_mixture, mo_mixture):
                 and "did not run" in d.message]
 
 
+@pytest.mark.xdist_group("wavelength-mixture")
 def test_a_fixed_cell_at_scale_zero_is_told_to_refine_its_scale(cu_mixture):
     """The remedy is the scale: the cell is fixed already."""
     st = _start(si_scale=0.0)

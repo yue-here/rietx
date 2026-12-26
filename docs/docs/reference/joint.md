@@ -253,7 +253,7 @@ Several patterns of one specimen share one cell, and that breaks the degeneracy 
 Holding one wavelength pins the cell's scale.
 The remaining N − 1 are then over-determined by the shared cell and measurable, each against the same lattice.
 Holding all of them forces every monochromator's calibration error into the shared cell, and freeing all of them puts the flat direction back.
-A phase whose whole cell you fixed (`vary=False`) pins it too, so a standard in the mixture lets every wavelength refine.
+A phase whose whole cell you fixed (`vary=False`) pins it too, so a standard in the mixture lets every wavelength refine, provided every other cell is free or fixed by you too.
 The patterns linked by a shared cell you did not fix need one such pin between them ({func}`~rietx.params.vector.wavelength_pins`).
 
 With one shared cell nobody fixed, the default, that is "exactly one held, at most N − 1 free".

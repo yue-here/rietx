@@ -71,8 +71,8 @@ class EmissionLine(_InheritsDeclaredDefaults):
     ``instrument_calibrate`` frees it, against a standard whose cell is fixed.
     For a *single* pattern it is exactly degenerate with the cell: d = λ/(2 sin θ)
     fixes only the product, so a free λ beside a free cell is a flat direction unless
-    the caller fixed another phase's whole cell, and the parameter table refuses
-    it (:func:`rietx.params.vector.check_wavelength_freedom`).  A fixed cell is
+    the caller fixed another phase's whole cell (and left no other cell where it
+    is without fixing it), and the parameter table refuses it (:func:`rietx.params.vector.check_wavelength_freedom`).  A fixed cell is
     what a certified standard in the specimen supplies, and it pins the scale
     in any number of patterns; without one, across several patterns of **one
     specimen sharing one cell** the degeneracy breaks — holding one λ pins the

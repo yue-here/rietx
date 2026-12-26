@@ -4198,8 +4198,9 @@ class ParameterTable:
 
         Pinned means :meth:`wavelength_pin` finds a cell that fixes the d
         scale (:meth:`cell_pins`): beside a free cell, only one the caller
-        fixed, a certified standard in the mixture, against which the other
-        phases' cells and λ then refine (WP-2148).  With every length free, λ
+        fixed, a certified standard in the mixture, against which λ then refines
+        beside the other phases' cells, each free or fixed by the caller too
+        (:meth:`cell_blocks`, WP-2148).  With every length free, λ
         and the cells scale together, an exactly flat direction.
 
         A plan's stage asks it too, once its free set has settled and before
@@ -4517,8 +4518,8 @@ class ParameterTable:
         for no stated reason is measured against as the standard is, and pulls
         λ to its own error: 1000 ppm off beside a true Si cell gave a λ 920 ppm
         off at an esd of 20, and one an earlier stage refined, which has taken
-        up the error of the λ it was refined with, pulled λ back to within 20
-        ppm of its wrong start.  A row that symmetry fixes or ties is decided.
+        up the error of the λ it was refined with, pulled λ back to within 22
+        ppm of its start, 500 ppm off.  A row that symmetry fixes or ties is decided.
 
         A phase that adds nothing to the pattern blocks nothing
         (:meth:`_adds_nothing`).  Neither does a row the package fixed for
@@ -4600,7 +4601,8 @@ class ParameterTable:
         blocks = self.cell_blocks(moving=moving, undecided_pins=False)
         for ip, rows in self._whole_cells().items():
             if ip in blocks:
-                out[ip] = self._blocks_because(ip, rows, blocks[ip], moving=moving)
+                out[ip] = self._blocks_because(ip, rows, blocks[ip], standard,
+                                               moving=moving)
                 continue
             fixed = [e for e in rows if _cell_length_phase(e.path) is not None
                      and not self._row_moves(e, moving=moving)]
@@ -4616,20 +4618,25 @@ class ParameterTable:
                            "and the whole cell is asked for.")
         return out
 
-    def _blocks_because(self, ip: str, rows: list[Entry], loose: list[Entry], *,
-                        moving: Collection[str] = ()) -> str:
-        """:meth:`_unpinned`'s sentence for a cell that blocks λ."""
+    def _blocks_because(self, ip: str, rows: list[Entry], loose: list[Entry],
+                        standard: bool, *, moving: Collection[str] = ()) -> str:
+        """:meth:`_unpinned`'s sentence for a cell that blocks λ.
+
+        Freeing it is a remedy only beside a ``standard``; with none, it leaves
+        every cell free and λ with nothing to be measured against."""
         where = self.pin_text(loose[0].path, only=[e.path for e in loose])
         # a cell that follows a variable is fixed at the variable
         to_fix = list(dict.fromkeys(p for e in loose for p in self._not_fixed_by_caller(e)))
         own = all(p.startswith(f"phases.{ip}.cell.") for p in to_fix)
-        fix = " and ".join(f'hold("{p}")' for p in
-                           ([f"phases.{ip}.cell.*"] if own else to_fix))
+        holds = " and ".join(f'hold("{p}")' for p in
+                             ([f"phases.{ip}.cell.*"] if own else to_fix))
+        call = (("free it in the same stage as the wavelength, or, " if standard else "")
+                + "if you know its value, set it with set_values(...) and then call "
+                f"{holds}.")
         if any(e.path in self._stage_moved for e in loose):
             return (f"Phase {ip}'s cell ({where}) was refined by an earlier stage of "
                     "this fit and is fixed now, so it carries the error of the "
-                    "wavelength it was refined with: free it in the same stage as the "
-                    f"wavelength, or set the value you know, then fix it: call {fix}.")
+                    f"wavelength it was refined with: {call}")
         decided = [e for e in rows if e not in loose and not e.locked and e.tie is None]
         who = ("nobody fixed it" if not decided else
                "only part of it is free" if any(self._row_moves(e, moving=moving)
@@ -4637,8 +4644,7 @@ class ParameterTable:
                "you fixed only part of it")
         follows = "" if own else f", follows {' and '.join(to_fix)}"
         return (f"Phase {ip}'s cell stays where it is ({where}{follows}) and {who}: "
-                "free it in the same stage as the wavelength, or, if you know its "
-                f"value, call {fix}.")
+                f"{call}")
 
     def _phase_absent(self, ip: str, *, moving: Collection[str] = ()) -> bool:
         """Whether phase ``ip`` is declared out of the pattern: its scale is a
