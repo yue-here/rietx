@@ -102,8 +102,6 @@ and evaluations.  A code that comes or goes stands in brackets.
 | `schemas.plan.INTERMEDIATE_FTOL` | 1e-09 | same | same | same | 5.4e-06 | 6.4e-08 | 0.002 | 1.8e-05 |
 | `schemas.plan.PHASE_SUPPORT_SIGMA` | 1.5 | same | same | same | same |  |  |  |
 | `schemas.plan.PHASE_SUPPORT_SIGMA` | 6.0 | same | same | same | same |  |  |  |
-| `schemas.structure.BISO_SEED` | 0.25 | same | same | same | same |  |  |  |
-| `schemas.structure.BISO_SEED` | 1.0 | same | same | same | same |  |  |  |
 | `strategy.staged.BOUND_HIT_COS_MIN` | 5e-05 | same | same | same | same |  |  |  |
 | `strategy.staged.BOUND_HIT_COS_MIN` | 0.0002 | same | same | same | same |  |  |  |
 | `strategy.staged.BOUND_HIT_ESD_FRAC` | 0.005 | same | same | same | same |  |  |  |

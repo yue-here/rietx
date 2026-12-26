@@ -27,6 +27,9 @@ cell.  FAP's and NAC's cells are other programs' and verify only.
     .venv/bin/python docs/wp/2017-batch/pass_20261226.py summary  # write pass_20261226_summary.md
     .venv/bin/python docs/wp/2017-batch/pass_20261226.py one rietx.optimize.lm._M_LO 0.2
 
+``BISO_SEED`` is not here: the four protocols state each Biso, so ``pass_20261226_biso.py``
+sets the starts instead.
+
 ``WP2017_RAW`` names the raw directory, ``WP2017_WORKERS`` the pool (default 4).
 """
 
@@ -109,7 +112,6 @@ ARMS: dict[str, tuple[tuple, tuple[str, ...]]] = {
     V + "FLOOR_SEED_UM2": ((5e-4, 2e-3), (R, P)),
     "rietx.schemas.plan.INTERMEDIATE_FTOL": ((5e-7, 2e-6, 1e-9), (R, P)),
     "rietx.schemas.plan.PHASE_SUPPORT_SIGMA": ((1.5, 6.0), (R,)),
-    "rietx.schemas.structure.BISO_SEED": ((0.25, 1.0), (R,)),
     "rietx.strategy.staged.BOUND_HIT_COS_MIN": ((5e-5, 2e-4), (R,)),
     "rietx.strategy.staged.BOUND_HIT_ESD_FRAC": ((0.005, 0.02), (R,)),
     "rietx.schemas.instrument.TCHZ_CEILING_DEG": ((90.0, 360.0), (R,)),

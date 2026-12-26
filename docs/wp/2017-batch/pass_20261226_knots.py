@@ -85,6 +85,8 @@ def blank(task) -> dict:
             ins.background = BackgroundFixedPlusChebyshev.from_pattern(
                 rx.read_pattern(BLANK), n_terms=3, vary_scale=True, scale=1.0,
                 source="APS 11-BM, empty Kapton capillary")
+            if family == "si640c":               # its plan names each background row
+                plan.stages[0].turn_on = [*plan.stages[0].turn_on, "instrument.background.scale"]
         else:
             choice = auto_background(data, **kw)
             row.update(hump=choice.amorphous_hump_score, shipped=choice.knot_step_deg,
