@@ -1983,9 +1983,10 @@ class StageResult(Base):
     #: Two rows the *table* held against a glob ride here too, each reported
     #: by its own diagnostic rather than ``HOLD_BLOCKED_PLAN``: a coordinate
     #: the floating-origin fix holds (WP-1912, ``ORIGIN_FIXED_ON_POLAR_AXIS``),
-    #: and a wavelength the λ–cell fence declined because the caller had fixed
-    #: no phase's whole cell in the pattern (WP-2148, ``WAVELENGTH_NOT_FREED``; a
-    #: wavelength a later stage then freed is recorded here all the same).
+    #: and a wavelength the λ–cell fence declined for want of a standard, or
+    #: beside a cell that is neither free nor fixed by the caller (WP-2148,
+    #: ``WAVELENGTH_NOT_FREED``; one a later stage then freed is recorded here
+    #: all the same).
     #: The field is a record: it names what a glob reached and a hold or the fence
     #: refused, and moves no value.  Writers: the three runners that build a
     #: ``StageResult``, from the three sources above.

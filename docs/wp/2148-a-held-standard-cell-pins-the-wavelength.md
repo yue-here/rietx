@@ -91,7 +91,7 @@ merge.
   the same second call with `plan="instrument_calibrate"` leaves λ alone and says why
   (`WAVELENGTH_HELD`), and after `set_values` puts the true cells back λ lands at −0.2 ppm.
   So only a hand-written plan is exposed. PR #1575 already refuses such a cell as a standard inside
-  one `fit` and across `run_stage` calls; what it lacks is the memory from one `fit` to the next.
+  one `fit`, and across `run_stage` calls where the call that asks for λ also fixes the cells; what it lacks is the memory from one `fit` to the next.
   *Lean, for the session after #1575 merges:* carry that memory on the `Refinement` until the caller
   restates the cell (`set_values`, `vary=False`), and let λ stay put with #1575's record. It is the same
   rule over a longer span. A standard fitted alone, whose cell nobody refined, keeps refining λ.
@@ -162,6 +162,39 @@ planted value in both plan shapes. The flat arms are refused. No stage drops
 
 ## Handover log
 
+### 2026-12-26 — every cell beside a standard must be decided (PR #1575, review round 4)
+
+A wavelength calibrated against a standard in a mixture is now refined only when nothing else in
+the pattern can pull it. Any other phase whose cell sits at a value nobody vouched for stops the
+calibration, and the fit says which phase and what to do about it. The cost is one more call for
+a minor impurity whose cell was close enough.
+
+- *The rule*, settled in review under Yue's delegation. Beside a free cell, or once a stage has
+  moved the cells, λ refines only if at least one whole cell was fixed by the caller and every
+  other cell in the pattern is free or was fixed by the caller too. A length or angle that
+  symmetry fixes or ties counts as decided. A phase that adds nothing to the pattern (its scale
+  fixed at 0, or held as unseen) does not block λ. A λ the caller set to refine raises before the
+  fit starts. A joint fit keeps `main`'s refusal. One pattern with no free cell, and none that a
+  stage has moved, stays as it is on `main`: λ refines, and the message names every cell.
+- *Why.* A cell that stays put beside a true standard pulls λ to its own error at a small esd:
+  an undecided one 1000 ppm off gave λ 920 ppm off at an esd of 20, one refined earlier and then
+  fixed 281 ppm at an esd of 3, and in a joint fit an undecided one 500 ppm off gave both λ 480
+  ppm off at esds of 4 to 5. All are pinned in `tests/test_wavelength_freedom.py`.
+- *`WAVELENGTH_NOT_FREED`* is a `warning` and its row is tier 3. For each cell that blocks λ it
+  says whether nobody fixed it or an earlier stage refined it, and gives the call. Where the
+  standard's cell is fixed and its scale is fixed at 0, the remedy is the scale. It also fires
+  where one stage refined λ and the last declined it, and `result.parameter(λ)` says that.
+- *Unseen* is read at the end of each stage, from that stage's answer. So a phase the data
+  cannot see still blocks λ in a plan's first stage, and in the check before the fit of a λ set
+  to refine. The message gives the call there. The reading is dropped when the model is edited.
+- *Refits the package runs on an answer* (a profile interval, a leave-one-out arm, a step drawn
+  again) keep that answer's free λ: the fit that made it already asked the fence.
+- *Not done.* The memory across calls (#2573). A λ that follows a named variable passes the
+  fence, here and on `main`. In a joint fit with one λ held, `main`'s count still decides beside
+  undecided cells.
+- *Next.* After the merge, #2573: carry what a stage moved from one call to the next. Then the
+  λ behind a named variable, which the fence does not see because it reads the free row's name.
+
 - **2026-12-24 (merge with `instrument_calibrate`, #2581)**
   - *How the two rules meet.* The preset's own decision comes first and is unchanged: an undecided λ refines
     only where every phase's cell is fixed, and never in a joint fit. The fence of this WP decides for
@@ -192,8 +225,10 @@ planted value in both plan shapes. The flat arms are refused. No stage drops
   - *No free cell in a joint fit*: `main`'s count of free wavelengths still decides
     (`multi._undecided_cells_pin`), so joint fits whose cells are all undecided or fixed are
     accepted or refused as before.
-  - *Not done.* What a stage moved is remembered within one `fit` and across `run_stage` calls,
-    not from one `fit` to the next: λ freed alone in a second `fit` is calibrated against cells
+  - *Not done.* What a stage moved is remembered within one `fit`. Across `run_stage` calls it
+    is remembered only where the call that asks for λ is also the one that fixes the cells: cells
+    refined in one call, fixed in a second and λ freed in a third leave λ as wrong as on `main`.
+    Nor is it remembered from one `fit` to the next: λ freed alone in a second `fit` is calibrated against cells
     the first one measured with it, as on `main` (#2573). `change_basis` turns an undecided cell
     into a held one, also as on `main` (#2574).
 - **2026-12-23 (our own review of PR #1575)** — a fresh reviewer's probes, each re-run, and what changed.
