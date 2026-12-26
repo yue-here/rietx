@@ -413,7 +413,8 @@ came from a pattern it does not name, so that figure was not reproduced.
 - The profiles of a group are drawn by the compiled kernels in one call, and the numpy loop stays as
   the oracle. This is what makes `pick_peaks` faster.
 - Two components that land on one position now carry infinite esds. The covariance had cut the
-  direction that splits them and returned small ones.
+  direction that splits them and returned small ones. *Replaced at the merge into batch 26:* the test is
+  `statistics.discarded_directions`, the one a refinement uses, so no distance of ours decides it.
 
 *What moved.* Every `pick_peaks` line keeps its flags and moves by less than 0.002 esd. In
 `fit_peaks`, a line whose solve had finished keeps position and intensity to 0.001 esd and its esds to
@@ -421,10 +422,15 @@ came from a pattern it does not name, so that figure was not reproduced.
 
 - All 33 lines that were `fit_failed` (20 on FAP, 9 zircon, 2 NAC, 2 brucite) now have an answer. Six became usable.
 - Four strong NAC lines gained `unnamed_neighbour`. Their window fits at χ² 22 to 78, and one more
-  component brings it to 2.5 to 8, so the flag is right.
-- One zircon component at 104.26° became usable at I/σ 1.9. It shares its window with a dead component,
-  and the covariance of the two is singular to rounding. Its position esd was 6 800° and is 75°.
-  Neither is a measurement.
+  component brings it to 2.5 to 16. By eye each is one line. The component stands half a width below it,
+  so it is that line's own tail, and the flag's help now says that it can be.
+- One zircon component at 104.26° became usable at I/σ 1.9 and ±75°. It shares its window with a dead component,
+  and the covariance of the two is singular to rounding. *Repaired at the merge into batch 26:* it reads
+  `position_unmeasured` again. Over 21 public patterns the repair takes 8 of 2 696 usable lines out, with esds of
+  25 to 143°, or 24 to 1 160 widths. The next largest is 1.25 widths. No `pick_peaks` line changes.
+- The six others were looked at on the pattern. FAP 83.62° and zircon 62.74° are shoulders, and FAP 42.16° is a
+  line. NAC 41.640° and 41.644° split one visible line, and say `unresolved_shoulder`. Zircon 67.64 ± 0.03° sits on a
+  flank where the counts do not show it, at I/σ 1.9.
 - The esds of FAP's 39.98° line shrank, by 7 % in position and 16 % in intensity. Its neighbour has
   zero intensity, and stopped at another meaningless position.
 

@@ -1808,7 +1808,8 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "sign. The line stays usable, because naming a subset is a legitimate "
             "request and the esd inflation by the square root of reduced χ² already "
             "carries the cost. Name the neighbour too, or narrow the range, if the "
-            "position matters."
+            "position matters. On a strong line the component can be that line's own "
+            "tail, which the peak shape does not follow."
         ),
     ),
     "no_intensity": HelpEntry(

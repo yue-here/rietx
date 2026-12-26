@@ -398,6 +398,23 @@ def test_two_components_on_one_position_are_unmeasured():
     assert fit.intensity.sum() == pytest.approx(2.0e4, rel=1e-3)
 
 
+def test_a_line_beside_an_empty_component_never_reads_as_measured():
+    """One of these starts gave ±75° at I/σ 1.9 and a usable line (WP-2347).
+
+    The empty component's column makes the normal matrix singular to rounding.
+    Whether the inverse keeps or cuts that direction is chance, start by start.
+    """
+    from tests.test_acceptance_qpa_roundrobin import qarr_instrument
+
+    path = QARR / "zircon.prn"
+    if not path.is_file():
+        pytest.skip("IUCr round-robin zircon pattern not present")
+    data = rx.read_pattern(path)
+    for k in range(24):
+        for p in fit_peaks(data, qarr_instrument(), [104.14, 104.1575 + 1e-4 * k]).peaks:
+            assert "position_unmeasured" in p.flags and not p.usable, (k, p)
+
+
 def test_recovered_positions_and_esds_on_a_clean_group():
     """A noiseless group fits its own truth to well inside a channel."""
     instrument = _instrument()

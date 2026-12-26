@@ -83,7 +83,7 @@ from ..model.profiles.fcj import (
 from ..model.profiles.pseudovoigt import pseudo_voigt_derivs, tch_gamma_eta
 from ..model.profiles.voigt import fwhm_to_voigt_params, voigt_derivs
 from ..optimize.lm import minimize
-from ..optimize.statistics import PINV_RCOND, normal_covariance
+from ..optimize.statistics import discarded_directions, normal_covariance
 from ..report.layer2 import delta_bic
 from ..schemas.indexing import (
     PEAK_KEEP_COMPONENT_MIN_DELTA_BIC,
@@ -864,14 +864,11 @@ def _fit_at(det: Detection, group: PeakGroup, instrument: Instrument,
         np.asarray(res.jac), np.asarray(res.fun), len(p), chi2_floor=True,
         what="peak-group residual entering the covariance solve")
     esd = np.sqrt(np.maximum(np.diag(cov), 0.0))
-    # two components that landed on one position are one line the data cannot
-    # share out between them.  So near that their columns agree to rounding, the
-    # inverse discards the direction that splits them (its eigenvalue goes as
-    # the separation squared) and both would read as measured: unmeasured instead
-    apart = np.abs(fit_pos[:, None] - fit_pos[None, :])
-    np.fill_diagonal(apart, np.inf)
-    lost = np.any(apart <= 10.0 * np.sqrt(PINV_RCOND) * max(gg, gl), axis=1)
-    esd[2::2][lost] = esd[3::2][lost] = np.inf
+    # where the inverse discards a direction, a column it touches comes back with
+    # a finite esd that says nothing: two components on one position, or a line
+    # beside a component with no intensity.  Unmeasured instead
+    _, touched = discarded_directions(np.asarray(res.jac))
+    esd[touched] = np.inf
     # the combined TCH Γ and η are the reported width and mixing under *both*
     # shapes: Γ_TCH tracks the true Voigt FWHM to 0.43 % at worst (measured,
     # tests/test_voigt.py), which is what the TCH quintic is fitted to, and one
