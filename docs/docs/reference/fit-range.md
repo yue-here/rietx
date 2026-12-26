@@ -48,7 +48,10 @@ Each ratio below divides by the median observed intensity over the fitted channe
 The excess is a location, not a detection.
 The envelope sits under the background, and the largest of many channels reads several σ on a featureless span.
 Compare it between spans, never against a fixed bar.
-Past a range end the model generates reflections only a little beyond the fitted range, so an empty list there says nothing about reflections further out.
+Past a range end the model generates reflections only about half a degree beyond the fitted range.
+There `OutsideSpan.reflections` says which reflections the cut touches, and its length is no count of the reflections the cut left out.
+An 11-BM LaB<sub>6</sub> pattern that runs to 67° and is fitted to 60° lists 2, where 40 lie.
+On a Rietveld fit, [`Refinement.reflection_table`](exports.md#the-reflection-list) with `two_theta_limits=(lo, hi)` lists every reflection of any range.
 
 A `ReflectionOutside` names `ReflectionOutside.phase`, `ReflectionOutside.hkl` and `ReflectionOutside.line`, the emission line.
 It gives the reflection's `ReflectionOutside.two_theta` and `ReflectionOutside.fwhm` at the answer.
