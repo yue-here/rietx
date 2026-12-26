@@ -736,7 +736,11 @@ npm --prefix gui test && npm --prefix gui run check
   - A title longer than the difference pane runs on upward, since the names are under it.
 
   *Measured.* `tests/test_gui_typed_boxes_browser.py` saves both kinds with three phases, one of 51
-  characters, and hides one. Looked at with eight phases, in light and dark.
+  characters, and hides one. Looked at with three phases in light and dark, and with eight.
+  With both proposals on the branch (Windows 11, Python 3.12, `[dev]` with playwright): every
+  `test_gui_*_browser.py` on a scratch build, 278 passed and 10 skipped. Vitest: 1369 passed.
+  svelte-check: 0 errors. The other GUI, manual and tree-wide files: 1371 passed, 1 skipped, and 2
+  failed on the stale dist, which CI rebuilds. The fast and full suites were not run.
 
   *Not generalised.* `viz/static/rxplot.mjs`, the older copy that `rietx watch` and `rietx compare`
   serve, writes no names. The picture still has no key for the curves.

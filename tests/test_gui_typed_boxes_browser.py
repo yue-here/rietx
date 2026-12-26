@@ -370,8 +370,7 @@ def test_a_saved_pattern_keeps_its_axis_titles(browser, served, monkeypatch, tmp
     assert (png[-20:, png.shape[1] // 3:] < 140).any()
 
 
-def test_a_saved_pattern_names_the_phases_beside_their_ticks(  # noqa: F811
-        browser, served, monkeypatch, tmp_path):
+def test_a_saved_pattern_names_its_phases(browser, served, monkeypatch, tmp_path):  # noqa: F811
     Image = pytest.importorskip("PIL.Image")
     long = "aluminium oxide hydroxide <boehmite> & water, 298 K"
     names = {"phases": ["corundum", long, "Si"]}
