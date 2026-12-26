@@ -1425,26 +1425,31 @@ ROWS: tuple[Row, ...] = (
         responds=('check the two labels against the source before quoting an occupancy, a '
                   'density or a weight fraction, since one copy of the orbit was dropped')),
     Row("CIF_SITE_MULTIPLICITY_DISAGREES", "code", tier=1, ambiguity=3,
-        evidence=('read the raise site (cif._snap_to_stated_multiplicity): fires '
-                  "exactly when a site's _atom_site_symmetry_multiplicity (or Wyckoff symbol) "
-                  'differs from the multiplicity its coordinates give, and no move within '
-                  'CIF_STATED_MULTIPLICITY_SNAP_TOL reaches the stated one (or the stated one is '
-                  'larger); nothing moves '
-                  '(tests/test_cif_stated_columns.py::test_a_stated_multiplicity_the_coordinates_cannot_reach_is_named). '
-                  'Silent where the column holds the order of the site symmetry, as SHELXL-97 '
-                  'wrote it: stated times computed is the general multiplicity at every stating '
-                  "site, on its coordinates or within the snap's reach of them, and either a "
-                  'general one states 1 or the file names SHELXL as its writer '
-                  '(::test_shelxl_orders_are_read_where_every_site_is_special, 2026-12-26). The '
-                  'first was 340 of the 361 Crystallography Open '
-                  'Database files, of 1 789 drawn at random, the code fired on '
-                  '(::test_a_column_of_site_symmetry_orders_disagrees_with_nothing, 2026-12-24). One '
-                  'site past that reach brings the warning back for the whole column. '
+        evidence=("read the raise site (cif._snap_to_stated_multiplicity): fires exactly when a "
+                  "site's _atom_site_symmetry_multiplicity (or Wyckoff symbol) differs from the "
+                  "multiplicity its coordinates give, and no move within "
+                  "CIF_STATED_MULTIPLICITY_SNAP_TOL reaches the stated one (or the stated one is "
+                  "larger); nothing moves "
+                  "(tests/test_cif_stated_columns.py::test_a_stated_multiplicity_the_coordinates_cannot_reach_is_named). "
+                  "Silent where the column holds the order of the site symmetry, as SHELXL-97 wrote "
+                  "it: stated times computed is the general multiplicity at every stating site, on "
+                  "its coordinates or within the snap's reach of them, and either a general one "
+                  "states 1 or the file names SHELXL, any version, as its creator, its refinement "
+                  "program or its extinction method "
+                  "(::test_shelxl_orders_are_read_where_every_site_is_special, 2026-12-26). The first "
+                  "was 340 of the 361 Crystallography Open Database files, of 1 789 drawn at random, "
+                  "the code fired on (::test_a_column_of_site_symmetry_orders_disagrees_with_nothing, "
+                  "2026-12-24). One site past that reach brings the warning back for the whole "
+                  "column. The SHELXL branch can hide a real disagreement: where only special sites "
+                  "are stated and the numbers are true multiplicities, P 4/n read at its other origin "
+                  "swaps its 2- and 4-fold sites, 2 x 4 is the general 8, and nothing is said. 13 of "
+                  "the 361 files state only special sites; how many name SHELXL was not counted. "
                   "Practice: GSAS-II 5.8.4 reports the same disagreement by default, 'CIF "
                   "multiplicity (m) differs from calculated (n)', and moves nothing "
-                  '(imports/G2phase_CIF.py:572-578).'),
+                  "(imports/G2phase_CIF.py:572-578)."),
         grounds=("Arithmetic: two of the file's own statements about one site compared exactly, "
-                 'reported as GSAS-II reports it; which is wrong is outside the file.'),
+                 "reported as GSAS-II reports it; which is wrong is outside the file. The silence on "
+                 "a file naming SHELXL rests on what SHELXL-97 is known to write, not on arithmetic."),
         response='warning',
         responds=("check the site's multiplicity and the setting against the source before "
                   'quoting a weight fraction, a density or an occupancy')),
@@ -8577,10 +8582,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.dichotomy.ACCEPT_SPACING_FRAC", "constant", value=0.25,
         evidence=("half and twice move only the tail of the list on Cr2WO6 and the lists of SRM 660c, "
                   "fluorite and zincite (the search sweep of 2026-12-26 "
-                  "(docs/wp/2007-batch/README.md)); half and twice move no rank on four monoclinic "
-                  "lists either (one of the 18 settings Mike's session ran, #1059, 2026-12-26); the "
-                  "clock cut those searches short, so a cap that binds only in a longer search was "
-                  "not reached. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "(docs/wp/2007-batch/README.md)); half and twice move no known cell's rank on four "
+                  "monoclinic lists (one of the 18 settings Mike's session ran, #1059, 2026-12-26); "
+                  "the clock cut those searches short, so a cap that binds only in a longer search "
+                  "was not reached. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.dichotomy.ANGLE_STEP_DEG", "constant", tier=2, value=5.0,
         evidence=("5 deg is DICVOL's own top-level step (International Tables Vol. H ch. 3.4, "
                   "section 3.4.3.1.5, which describes the program); indexing programs count "
@@ -8588,10 +8593,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.dichotomy.ANNEAL_FACTOR", "constant", value=4.0,
         evidence=("half and twice move only the tail of the list on Cr2WO6 and the lists of SRM 660c, "
                   "fluorite and zincite (the search sweep of 2026-12-26 "
-                  "(docs/wp/2007-batch/README.md)); half and twice move no rank on four monoclinic "
-                  "lists either (one of the 18 settings Mike's session ran, #1059, 2026-12-26); the "
-                  "clock cut those searches short, so a cap that binds only in a longer search was "
-                  "not reached. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "(docs/wp/2007-batch/README.md)); half and twice move no known cell's rank on four "
+                  "monoclinic lists (one of the 18 settings Mike's session ran, #1059, 2026-12-26); "
+                  "the clock cut those searches short, so a cap that binds only in a longer search "
+                  "was not reached. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.dichotomy.AXIS_STEP", "constant", tier=2, value=0.4,
         evidence=("0.4 A is DICVOL's own top-level step (International Tables Vol. H ch. 3.4, "
                   "section 3.4.3.1.5, which describes the program); indexing programs count "
@@ -8610,10 +8615,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.dichotomy.MAX_ASSIGN_PASSES", "constant", value=4,
         evidence=("half and twice move only the tail of the list on Cr2WO6 and the lists of SRM 660c, "
                   "fluorite and zincite (the search sweep of 2026-12-26 "
-                  "(docs/wp/2007-batch/README.md)); half and twice move no rank on four monoclinic "
-                  "lists either (one of the 18 settings Mike's session ran, #1059, 2026-12-26); the "
-                  "clock cut those searches short, so a cap that binds only in a longer search was "
-                  "not reached. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "(docs/wp/2007-batch/README.md)); half and twice move no known cell's rank on four "
+                  "monoclinic lists (one of the 18 settings Mike's session ran, #1059, 2026-12-26); "
+                  "the clock cut those searches short, so a cap that binds only in a longer search "
+                  "was not reached. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.dichotomy.MAX_DEPTH", "constant", tier=1, value=60,
         evidence=("a termination guard: the test that ends a box is its Q width, and a box "
                   "that reaches the depth is refined as a leaf and not dropped. The free "
@@ -8637,9 +8642,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.dichotomy.MAX_GRID_CELLS", "constant", value=400000,
         evidence=("half and twice move nothing on the lists of SRM 660c, fluorite and zincite (the "
                   "search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice move no "
-                  "rank on four monoclinic lists either (one of the 18 settings Mike's session ran, "
-                  "#1059, 2026-12-26); the clock cut those searches short, so a cap that binds only "
-                  "in a longer search was not reached. When it binds the system is reported "
+                  "known cell's rank on four monoclinic lists (one of the 18 settings Mike's session "
+                  "ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that binds "
+                  "only in a longer search was not reached. When it binds the system is reported "
                   "incomplete. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.dichotomy.MAX_HARVEST", "constant", tier=3,
         evidence="reaching it ends the unit as a size cap does, reported as "
@@ -8661,7 +8666,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.dichotomy._SAME_BOX_RTOL", "constant", value=0.001,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
@@ -8683,7 +8688,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.DEDUP_VOLUME_RTOL", "constant", value=0.01,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
@@ -8745,10 +8750,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.ENGINE_POOL_MULTIPLE", "constant", value=5,
         evidence=("half and twice move only the tail of the list on Cr2WO6 and the lists of SRM 660c, "
                   "fluorite and zincite (the search sweep of 2026-12-26 "
-                  "(docs/wp/2007-batch/README.md)); half and twice move no rank on four monoclinic "
-                  "lists either (one of the 18 settings Mike's session ran, #1059, 2026-12-26); the "
-                  "clock cut those searches short, so a cap that binds only in a longer search was "
-                  "not reached. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "(docs/wp/2007-batch/README.md)); half and twice move no known cell's rank on four "
+                  "monoclinic lists (one of the 18 settings Mike's session ran, #1059, 2026-12-26); "
+                  "the clock cut those searches short, so a cap that binds only in a longer search "
+                  "was not reached. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.engines.INLIER_DOF_MARGIN", "constant", value=4,
         evidence=("half and twice move only the tail of the list on Cr2WO6 and the lists of SRM 660c, "
                   "fluorite and zincite (the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)). "
@@ -8792,7 +8797,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.SAME_SOLUTION_RTOL", "constant", value=0.001,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
@@ -9211,14 +9216,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.reduce.CELL_EQUALITY_CHI2", "constant", value=16.8119,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
     Row("rietx.indexing.reduce.CELL_EQUALITY_RELATIVE", "constant", value=0.005,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
@@ -9315,24 +9320,24 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.svd.KAPPA_PROBES", "constant", value=24,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
     Row("rietx.indexing.svd.KAPPA_VOLUME", "constant", value=500.0,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
     Row("rietx.indexing.svd.MAX_BOX_INDEX", "constant", value=40,
         evidence=("half and twice move nothing on the lists of SRM 660c, fluorite and zincite (the "
                   "search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice move no "
-                  "rank on four monoclinic lists either (one of the 18 settings Mike's session ran, "
-                  "#1059, 2026-12-26); the clock cut those searches short, so a cap that binds only "
-                  "in a longer search was not reached. engine_stats counts the starts it gave up. "
-                  "Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "known cell's rank on four monoclinic lists (one of the 18 settings Mike's session "
+                  "ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that binds "
+                  "only in a longer search was not reached. engine_stats counts the starts it gave "
+                  "up. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.svd.MAX_ITERATIONS", "constant", value=20,
         evidence=("half and twice move nothing on the lists of SRM 660c, fluorite and zincite (the "
                   "search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); on four monoclinic "
@@ -9372,7 +9377,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.svd.ZERO_ERROR_LIMIT_DEG", "constant", value=0.1,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
@@ -9385,7 +9390,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.trial_error.BASE_POOL_MIN", "constant", value=8,
         evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and zincite "
                   "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice "
-                  "move no rank on four monoclinic lists either (one of the 18 settings Mike's "
+                  "move no known cell's rank on four monoclinic lists (one of the 18 settings Mike's "
                   "session ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that "
                   "binds only in a longer search was not reached. Mike keeps it (#1059, 2026-12-26); "
                   "the row waits for a date")),
@@ -9404,9 +9409,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.trial_error.MAX_ASSIGN_PER_BASE", "constant", value=4000000,
         evidence=("half and twice move nothing on the lists of SRM 660c, fluorite and zincite (the "
                   "search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half and twice move no "
-                  "rank on four monoclinic lists either (one of the 18 settings Mike's session ran, "
-                  "#1059, 2026-12-26); the clock cut those searches short, so a cap that binds only "
-                  "in a longer search was not reached. When it binds the system is reported "
+                  "known cell's rank on four monoclinic lists (one of the 18 settings Mike's session "
+                  "ran, #1059, 2026-12-26); the clock cut those searches short, so a cap that binds "
+                  "only in a longer search was not reached. When it binds the system is reported "
                   "incomplete. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.trial_error.MAX_SEEN", "constant", tier=3,
         evidence="reaching it ends the unit as a size cap does, reported as "
