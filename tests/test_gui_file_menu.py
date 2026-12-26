@@ -245,6 +245,24 @@ def test_export_into_a_chosen_folder_asks_before_replacing(served, tmp_path_fact
     assert client.post("/api/export/instrument_profile")[0] == 200
 
 
+def test_the_folder_the_menu_starts_in_is_one_the_server_accepts(served, monkeypatch, tmp_path):
+    """A project outside the two roots had its own folder suggested, and Export then refused it."""
+    session, client, root = served
+    assert client.get("/api/project")[1]["save_in"] == str(root / "work")
+    home = root / "home"
+    home.mkdir()
+    monkeypatch.setattr(GuiSession, "_fs_roots", lambda self: [home])
+    save_in = client.get("/api/project")[1]["save_in"]
+    assert save_in == str(home)
+    status, payload = client.post("/api/export/instrument_profile",
+                                  {"directory": save_in, "filename": "profile.json"})
+    assert status == 200 and payload["path"] == str(home / "profile.json")
+    status, payload = client.post("/api/export/instrument_profile",
+                                  {"directory": str(root / "work"), "filename": "profile.json"})
+    assert status == 400 and payload["error"]["where"] == ["directory"]
+    assert f"Choose {home} (your home folder), or a folder inside it" in payload["error"]["message"]
+
+
 def test_the_console_script_is_written_as_the_page_sent_it(served):
     """WP-2212. The page holds the session's calls, so the request carries the
     script and the server writes it under the destination rules every export

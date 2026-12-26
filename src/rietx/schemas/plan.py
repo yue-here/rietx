@@ -132,8 +132,9 @@ def check_phase_support_sigma(value: Any) -> float | None:
     return float(value)
 
 
-#: The area each peak's window may drop in a plan's closing stage when a caller
-#: asks for one (WP-2002, the sixth round's Q1 and Q2, ruled 2026-10-21).
+#: The area each peak's window may drop in a plan's closing stage, which runs
+#: where a caller asks for one or the fit frees a magnetic width
+#: (WP-2002, the sixth round's Q1 and Q2, ruled 2026-10-21).
 #: :attr:`PlanSpec.closing_window_tol` and
 #: ``strategy.staged.RefinementPlan.closing_window_tol`` default to ``"auto"``
 #: (#1854): no closing stage, the ``None`` WP-2222 ruled on 2026-11-19
@@ -180,9 +181,10 @@ def check_phase_support_sigma(value: Any) -> float | None:
 #: (``docs/practice.md``).  At 1e-3 the window error is under
 #: 0.1σ at every point on four families, and the closing answer lies within
 #: 0.1 plain esd of the converged tails' on three of them
-#: (``tests/test_window_domain.py``).  SRM 660c LaB6 misses by 0.9 esd on U,
-#: from the Gaussian-variance clamp its high-angle reflections sit on, which
-#: moves U at any window (WP-1955).
+#: (``tests/test_window_domain.py``).  SRM 660c LaB6 misses by 0.55 esd on U
+#: at any window (re-measured 2026-12-19): two high-angle reflections end the
+#: closing stage a hair below the floor of the Gaussian width, and a solve
+#: started there drops their limits (WP-2084).
 CLOSING_WINDOW_TOL = 1e-3
 
 #: The two magnetic broadening widths (WP-1343).  A fit whose parameter table

@@ -10088,10 +10088,8 @@ class Refinement:
             self._plan_settings = {
                 "correlation_guard": plan.correlation_guard,
                 "phase_support_sigma": plan.phase_support_sigma,
-                # resolved, never the record's None: a trial hands this to
-                # run_stage, whose None is the closing fraction, so a plan with
-                # closing_window_tol=None would refit at 0.1 % windows against
-                # a χ² measured at the declared 2 %
+                # resolved, never the record's None, so a trial and a printed
+                # run_stage call carry the fraction the answer was measured at
                 "window_area_tol": recorded_window_tol(plan.stage_window_tols()[-1]),
                 # the test the answer stage ran, not the plan's field: a last
                 # stage declaring its own ftol ran none (WP-2317 R6)

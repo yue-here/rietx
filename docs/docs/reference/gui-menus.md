@@ -34,7 +34,7 @@ the menu has no Save. `⌘S` answers `Saved` and does nothing else.
 | `Rename…` | turns the name into a text box; `Enter` renames the folder, and `Esc` keeps the old name |
 | `Move to…` | moves the folder into another folder you choose |
 | `Show in Finder` | shows the project's folder in Finder; on Windows the row reads `Show in File Explorer`, and on Linux `Open containing folder` |
-| `Export` | writes one export into a folder you choose, starting beside the project |
+| `Export` | writes one export into a folder you choose, starting beside the project where the window can write there, and in your home directory where it can't |
 | `Close project` | returns to the start screen |
 
 `Export` offers the refined structure as CIF, the reflections, the phase

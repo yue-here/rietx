@@ -1502,8 +1502,7 @@ ROWS: tuple[Row, ...] = (
     Row("COMPARISON_UNCONVERGED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("read the comparison's delta_bic and t-ratios as not quotable, run the "
-                  "fit it names on to convergence, or end both fits on one peak cut where it "
-                  "names two, and compare again"),
+                  "fit it names on to convergence and compare again"),
         evidence=("arithmetic: fires exactly when either fit of a nested comparison has a "
                   "status other than 'converged', or the fuller fit's minimised cost "
                   "(data chi2 plus restraint and penalty rows, the data part read on the fuller "
@@ -1513,12 +1512,12 @@ ROWS: tuple[Row, ...] = (
                   "contains another can reproduce it, so at both optima S_full <= "
                   "S_restricted; the data chi2 alone carries no such bound; "
                   "report.layer2._chi2_ordered, on distortion.py's restart precedent); "
-                  "where the order fails between two fits whose last stages dropped different "
-                  "shares of a peak, the message names the two cuts in place of a missed "
-                  "optimum, since each may sit at its own; silent where such a pair comes out in "
-                  "order, though the cuts alone move the chi2 drop by about 22 (rms, twelve seeds "
-                  "of one synthetic family, #2648), which compare_freed's docstring and the "
-                  "manual's comparison page say; the margin is tiered on its own row; flags and "
+                  "compare_freed refuses two fits whose last stages dropped different shares of "
+                  "a peak before this code is built, since the cuts alone move the chi2 drop by "
+                  "about 22 (rms, twelve seeds of one synthetic family, #2648), so unequal cuts "
+                  "cannot fail the order; two converged fits still can where they cannot share "
+                  "windows (_chi2_read_beside) and in the margin row's own exceptions; "
+                  "the margin is tiered on its own row; flags and "
                   "refuses nothing, since a budget stop can sit on the optimum (issue #1685: max_iter=2 from Biso 8 stops at the "
                   "converged chi2); raised by compare_freed, predict_then_verify's "
                   "comparison and rigid_body_misfit (WP-2220)")),
@@ -1957,12 +1956,17 @@ ROWS: tuple[Row, ...] = (
                   "condition quoted from the FullProf manual's own statement of the format; "
                   'the Jbt = -1 spherical form (M, phi, theta) is '
                   'converted only on an orthogonal cell and refused on others '
-                  '(tests/test_projects_fullprof_magnetic.py::test_a_jbt_minus1_phase_on_an_orthogonal_cell_converts_the_spherical_form)'),
+                  '(tests/test_projects_fullprof_magnetic.py::test_a_jbt_minus1_phase_on_an_orthogonal_cell_converts_the_spherical_form); '
+                  'names Scale, Bov, the cell and a magnetic site\'s x, y, z or Biso where the '
+                  'file refines it under a codeword the nuclear phase does not use, by '
+                  'comparing codeword numbers (fullprof._refined_apart, '
+                  'tests/test_projects_fullprof_overall_b.py)'),
         grounds=("The format's own definition fixes the reading, and anything that is not that "
                  'reading is refused by name.'),
         response='info',
         responds=('note which sites carry moments and in which group, and check the '
-                  'partial-moment flag if one is named')),
+                  'partial-moment flag if one is named, and any quantity the message says the '
+                  'file refines apart, which the merged phase holds once')),
     Row("FULLPROF_OCCUPANCY_UNCHECKED", "code", tier=1, ambiguity=3,
         evidence=('read fullprof.to_structure: fires exactly when a phase has one atom and the '
                   'reader resolved its bare symbol to origin choice 1 or 2 (WP-2006 Ruling 8); '
@@ -16643,8 +16647,7 @@ ROWS: tuple[Row, ...] = (
     Row("COMPARISON_UNCONVERGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the one remedy for a fit short of its optimum, running "
                   "it on, and the two ways to start it (more iterations, or the other "
-                  "fit's values); for a pair out of order on two peak cuts, one cut for "
-                  "both, the only reading of the two that compares models")),
+                  "fit's values)")),
     Row("CONSTRAINT_ACTIVE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: says what a held strain cone or Gaussian width floor leaves "
                   "unmeasured, and is absent for any other constraint. The advice to restart and "

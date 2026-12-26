@@ -6499,7 +6499,9 @@ def test_fs_refuses_outside_the_two_roots(fs_tree):
         status, payload = _fs(client, bad)
         assert status == 400, (bad, status, payload)
         assert payload["error"]["where"] == ["path"]
-        assert "browsable roots" in payload["error"]["message"]
+        # the refusal says where a folder may be
+        assert (f"Choose {home} (your home folder) or {cwd} (the folder rietx gui was "
+                "started in)") in payload["error"]["message"]
 
 
 def test_fs_names_a_missing_or_non_directory_path(fs_tree):
