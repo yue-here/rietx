@@ -56,7 +56,7 @@ assert len(data.intensity) == 5753
 # 20-120° at 0.02° steps is 5001 channels, both ends included; 30-31° is 51 of them
 assert result.statistics.n_points == len(result.two_theta) == 4950
 assert (result.two_theta[0], result.two_theta[-1]) == (20.0, 120.0)
-# the node recorded the range; the exclusion came from the pattern handed in
-assert replayed.statistics.n_points == 5001
+# the node recorded the range and the exclusion, whatever the pattern holds now
+assert replayed.statistics.n_points == 4950
 assert before == 4950  # the project agrees with the fit about what it fits
 assert after == 5751  # 15-130° of a file ending at 130.04°

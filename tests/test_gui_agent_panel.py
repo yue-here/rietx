@@ -474,7 +474,7 @@ def test_a_setting_the_person_changed_since_stays_theirs(window):  # noqa: F811
     start = _head(session)
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     session.project_patch({"excluded_regions": [[0.0, 22.0]]})
-    session.history_checkout({"node_id": start})
+    session.history_checkout({"node_id": start, "settings": "keep"})    # ⌘Z
     assert session.project.doc.excluded_regions == [(0.0, 22.0)]
 
 
@@ -490,8 +490,31 @@ def test_going_back_returns_what_they_had_as_they_took_it(window):  # noqa: F811
     start = _head(session)
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     assert session.project.doc.excluded_regions == [(0.0, 20.0)]
-    session.history_checkout({"node_id": start})
+    session.history_checkout({"node_id": start, "settings": "keep"})    # ⌘Z
     assert session.project.doc.excluded_regions == [(120.0, 130.0)]
+    session.history_checkout({"node_id": out.node, "settings": "keep"})
+    assert session.project.doc.excluded_regions == [(0.0, 20.0)]
+    session.agent_answer({"node_id": out.node, "answer": "go_back"})
+    assert session.project.doc.excluded_regions == [(120.0, 130.0)]
+
+
+def test_make_current_across_a_proposal_takes_each_steps_own_settings(window):  # noqa: F811
+    """WP-1990: a step goes back whole, whoever set its regions, and ⌘Z over the
+    same proposal still returns what the person had."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    mine, start = list(session.project.doc.excluded_regions), _head(session)
+    copy = live.copy_project()
+    copy.set_excluded_regions([(0.0, 20.0)])
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
+    out = live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
+    session.project_patch({"excluded_regions": [[120.0, 130.0]]})
+    taken = session.history_checkout({"node_id": out.node})
+    assert session.project.doc.excluded_regions == [(0.0, 20.0)]
+    assert taken["put_back"] == "Excluded regions put back: 0-20°."
+    back = session.history_checkout({"node_id": start})
+    assert session.project.doc.excluded_regions == mine
+    assert back["put_back"].startswith("Excluded regions put back: ")
 
 
 def test_every_step_of_a_proposal_stands_under_its_settings(window):  # noqa: F811

@@ -416,6 +416,60 @@ def test_the_transform_to_the_bns_setting_is_carried_and_not_applied(tmp_path):
             == identify(database.group()).uni_number)
 
 
+@pytest.mark.parametrize("stated", [
+    "a,b,c",                        # no origin part
+    "BNS standard setting",         # prose (#610's form)
+    "a,b;0,0,0",                    # two basis expressions
+    "a,b,c;0,0",                    # two origin components
+    "a,,b,c;0,0,0",                 # an empty expression inside the basis
+    "a,b,c,;0,0",                   # a closing comma and two origin components
+    "a,b,c,;0,0,0",                 # a comma closing the basis (a held file's form)
+    "b,-a,c,;0,0,0",
+    "a,b,c+1/2;0,0,0",              # a constant in a basis expression
+    "a,a,c;0,0,0",                  # singular
+])
+def test_a_transform_with_no_transform_reading_is_refused_by_name(
+        tmp_path, stated):
+    """A stated ``transform_BNS_Pp_abc`` that is not a (P,p) transform is
+    refused naming the file and the value, as an unreadable child transform
+    already is; a stray comma is not repaired either.  On the base each of
+    these read as a ``setting`` the writer then dropped, with no word."""
+    path = _fixture(tmp_path, "Cr2WO6", transform=stated)
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    message = str(err.value)
+    assert str(path) in message
+    assert "_space_group_magn.transform_BNS_Pp_abc" in message
+    assert repr(stated) in message
+    assert "'?'" in message   # the one-step fix for a file that does not know
+
+
+def test_a_transform_in_decimals_is_refused_saying_to_write_fractions(tmp_path):
+    """``0.5a`` is a transform a person can read and the parser cannot, so the
+    refusal does not call it none and names the spelling that reads.  The same
+    transform in fractions reads (the control)."""
+    decimal = _fixture(tmp_path, "Cr2WO6", transform="0.5a,b,2c;0.25,0,0")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(decimal), moment_ions=_IONS["Cr2WO6"])
+    assert "1/2, not 0.5" in str(err.value)
+    assert "is not a (P,p) transform" not in str(err.value)
+    fraction = _fixture(tmp_path, "Cr2WO6", transform="1/2a,b,2c;1/4,0,0")
+    read = structure_from_cif(str(fraction), moment_ions=_IONS["Cr2WO6"])
+    assert read.phases[0].magnetic_symmetry.setting == "1/2a,b,2c;1/4,0,0"
+
+
+@pytest.mark.parametrize("stated", ["?", "."])
+def test_a_transform_stated_as_unknown_reads_as_no_setting(tmp_path, stated):
+    """``?`` and ``.`` state no transform: the file reads with no setting,
+    as on the base."""
+    text = _fixture(tmp_path, "Cr2WO6").read_text(
+        encoding="utf-8").replace("'b,-a,c;0,0,0'", stated)
+    path = tmp_path / "unknown.mcif"
+    path.write_text(text, encoding="utf-8")
+    structure = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    assert structure.phases[0].magnetic_symmetry.setting is None
+
+
 # ===========================================================================
 # 2. the round trip
 # ===========================================================================

@@ -292,6 +292,9 @@ A published structure is usually written in its own setting rather than the BNS 
 Cr₂WO₆'s record carries `'b,-a,c;0,0,0'`.
 So the list is kept as written, and the transform goes into `MagneticSymmetry.setting` as a record.
 Applying it would move the group away from the atoms beside it.
+A stated value that does not read as a (P,p) transform is refused, naming the file and the value, because it would be a setting nothing can apply and a rewrite would drop it.
+Its numbers are read as integers or fractions, so write `1/2a`, not `0.5a`.
+A stray comma is not repaired either; write `?` where the transform is not known.
 The dictionary's other spellings of a setting transform, the matrix `_space_group_magn.transform_BNS_Pp` and the `_space_group_magn_transforms` loop, are not read.
 A file stating its BNS transform only in either is refused, naming each item, because the phase would otherwise carry no setting and a rewrite would state none.
 The matrix is always the BNS transform.

@@ -595,8 +595,6 @@ Each was found in a browser, and jsdom cannot see it.
   `GET /api/report` serves `apply` positionally parallel to `suggested_actions`.
 - **`expected_delta_chi2` is one number per report** (WP-1012): print it once, saying it
   bounds only the misfit inside the gated regions.
-- **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
-  reflection is an impurity; a calculated peak above the observed curve is a mispositioned or misshapen model.
 - **A checkout from the window draws the step it lands on, under the session's lock**
   (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
   not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
@@ -605,6 +603,8 @@ Each was found in a browser, and jsdom cannot see it.
   `Refinement._cannot_write` is the one gate, shared with Python's writers, and
   `/api/result`'s `unwritable` carries its reason per kind (WP-1990). A new export is one of
   `_EXPORT_OF_A_FIT` unless a set above it names it, and takes no test of its own.
+  The step's regions, 2θ range and fit mode become the project's (`Project._put_back`), and the
+  answer's `put_back` says so; `⌘Z` and a proposal's moves send or mean `"settings": "keep"`.
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,

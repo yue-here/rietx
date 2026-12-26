@@ -252,9 +252,9 @@ The default is `rietx.schemas.plan.INTERMEDIATE_LORENTZ_WINDOW_TOL`, and `None` 
 ### Checking a pattern before a fit
 
 `diagnose(data, wavelength=...)` reads the pattern before any model exists and returns a `PatternDiagnostics`.
-It reports how finely the peaks are sampled, whether the background carries a hump or an air-scatter rise, and where the signal runs out at either end.
+It reports how finely the peaks are sampled, and whether the background carries a hump or an air-scatter rise.
 It also reports which channels are dead, and whether the beam leaks Kβ or tungsten Lα.
-Read `PatternDiagnostics.signal_cutoffs` first, because every other field is computed over the range it leaves.
+Plot the pattern first and choose the range from the plot, because every field is computed over the whole range `diagnose` is given.
 [How to check a pattern before fitting](../guides/check.md) is the procedure.
 [Pattern diagnostics](pattern-diagnostics.md) gives every field.
 

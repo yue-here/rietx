@@ -39,6 +39,7 @@
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { planMode } from "../lib/method";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
+  import { phasesNamed } from "../lib/paramtree";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { findingCounts, findingWords, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
@@ -882,8 +883,14 @@
   /** History moved the head from `from` to `node`: a jump, which ⌘Z does
    *  not take back. The run frame may have reported the move first, so the
    *  move is recorded already, and is marked; else it is still to come. A
-   *  branch at the head moves nothing, and marks nothing. */
-  function historyMoved(node: string, from: string | null) {
+   *  branch at the head moves nothing, and marks nothing. The step's regions,
+   *  range and mode came back with it, and `said` is the line that names them
+   *  (WP-1990): in the Console for good, in the status bar for a few seconds. */
+  function historyMoved(node: string, from: string | null, said: string) {
+    if (said) {
+      say("comment", `# ${said}`);
+      noteUndo(said);
+    }
     if (from !== node) {
       if (headWas?.head === node) undoHistory.markJump(node);
       else jumpTo = node;
@@ -915,12 +922,15 @@
   let applying = $state(false);
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
-   *  and the head's move is this step's, never a new one. */
+   *  and the head's move is this step's, never a new one. The range and the
+   *  regions stay, since a change of one is a step of its own in this list;
+   *  the Console sets them again after a `checkout` that would not. */
   async function checkoutStep(node: string): Promise<boolean> {
     headTo.add(node);
     try {
       say("call", `ref.checkout(${JSON.stringify(node)})`);
-      await api.checkout(node);
+      const out = await api.checkout(node, true);
+      for (const line of out.kept ?? []) say("call", line);
     } catch (error) {
       headTo.delete(node);
       presses = []; // the rest would be refused too
@@ -1513,7 +1523,7 @@
       protocolError = "";
       // a step drawn over other channels than its fit's is drawn again on
       // these, which may be its own (WP-1990)
-      if ("excluded_regions" in patch && result?.unwritable?.html) await loadResult();
+      if ("excluded_regions" in patch && result?.other_channels) await loadResult();
     } catch (error) {
       protocolError = (error as Error).message;
       say("refusal", `refused: ${(error as Error).message}`);
@@ -2036,7 +2046,7 @@
     const wait = !project || wf !== "refine" || !!paramsPanel?.structureWait();
     return names.map((name, i): Command => ({
       id: `spacegroup:${i}`,
-      label: names.length === 1 ? "Change space group…" : `Change space group of ${name}…`,
+      label: names.length === 1 ? "Change space group…" : `Change space group of ${phasesNamed([name])}…`,
       echo: "ref.edit(structure=…)", disabled: wait,
       run: () => { showModelTab("params"); paramsPanel?.changeSpaceGroup(i); } }));
   });
@@ -2456,6 +2466,7 @@
               {protocolError} onprotocol={setProtocol} onreadout={(r) => (reading = r)}
               projectPath={project?.path ?? null} ui={project?.doc?.ui ?? null} onui={saveUi}
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
+              noAtoms={seriesShown ? [] : project?.without_atoms ?? []}
               oncurves={(c) => { if (!seriesShown) baseCurves = c; }}
               source={seriesShown?.source ?? null}
               zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
@@ -2763,6 +2774,7 @@
         {#key opens}
           <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
+            channels={result?.other_channels ? JSON.stringify(project?.doc?.excluded_regions ?? []) : null}
             read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
       </div>

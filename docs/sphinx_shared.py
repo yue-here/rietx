@@ -160,7 +160,10 @@ REPO_ROOT = _Path(__file__).resolve().parents[1]
 #: The bibliography the manual cites from.
 BIBFILE = REPO_ROOT / "docs" / "docs" / "references.bib"
 
-MYST_EXTENSIONS = ["dollarmath", "amsmath", "substitution", "colon_fence", "deflist"]
+# `fieldlist` is what lets an API entry carry `:param name:` doc fields, which
+# the Python domain draws as a Parameters list (WP-2024).
+MYST_EXTENSIONS = ["dollarmath", "amsmath", "substitution", "colon_fence", "deflist",
+                   "fieldlist"]
 
 # Diagrams render in the browser (`raw` output needs no mermaid-cli at build
 # time).  The extension detects the active theme itself and re-renders on a
@@ -359,8 +362,8 @@ MYST_SUBSTITUTIONS = {
     "MIN_REGION_CHI2_RED": MIN_REGION_CHI2_RED,
     # How much better the best position trend must fit than the runner-up.
     "SEPARABILITY_MIN_SS_RATIO": f"{SEPARABILITY_MIN_SS_RATIO:g}",
-    # The height in esds a residual peak needs to join Layer 0's unmatched
-    # list, above zero and above the residual beside it.
+    # The height in esds a residual peak needs to join Layer 0's list,
+    # from zero and from the residual beside it.
     "LAYER0_PEAK_SIGMA": f"{LAYER0_PEAK_SIGMA:g}",
     # A phase under this many esds of scale is held for the stage (WP-1523).
     "PHASE_SUPPORT_SIGMA": f"{PHASE_SUPPORT_SIGMA:g}",

@@ -224,6 +224,8 @@ the author's pick. No stored format changes. The measurements are in
       scrambled on purpose, and `FAP.XRA`, whose last two channels are zeros after 84 counts.
       Those two are padding the fit weights at σ = 1, so the warning would be right there.
       It would add a warning for every counts file, so it is Yue's to approve.
+      Measured again 2026-12-24, and the harm with it (the handover entry of that day). A second
+      form of the check fits counts files better, and the choice waits for Yue.
 
 ## Acceptance
 
@@ -243,6 +245,84 @@ npm --prefix gui test && npm --prefix gui run check
 - WP-1952 and WP-2002 B5 (the σ ≤ 0 rule), WP-1415 (`dead_channels`).
 
 ## Handover log
+
+- **2026-12-24, later** — the cap on the level's repair is gone (a ghostshift runner, branch
+  `chores-1224`). `dead_channels` withholds suspect channels from its level and takes the level
+  again. It stopped after six rounds, and doubling that changed which runs it named, so tier 1 was
+  wrong. It now runs until nothing changes. A withheld channel stays withheld, so it must end, and a
+  plain fixed point gave the same runs on every planted case. The constant and its audit row are
+  deleted, which answers the doubt in the entry below.
+
+  *Measured* (Windows, `[dev]`), old against new. All 119 bundled patterns answer the same, 66 of
+  them with a σ column. So do 1 872 planted patterns with a dead cell under 1° or an empty gap up to
+  30°, 432 with a dead cell between peaks or on one, and 432 with one inside a brighter shadow.
+  Shadows of 2 to 30° counting 0.02 to 10 a channel do change. Each row below is 540 planted
+  patterns, half with peaks.
+
+  | Level, counts | Patterns with a warning | Pieces named | Most in one pattern |
+  |---|---|---|---|
+  | 300 | 351 → 308 | 2 825 → 2 846 | 44 → 42 |
+  | 3 000 | 388 → 218 | 2 850 → 923 | 38 → 23 |
+  | 40 000 | 401 → 82 | 2 861 → 130 | 40 → 10 |
+
+  Those pieces were parts of stretches the 1° limit declines. So fewer shadows are hinted at, and an
+  interior one can now pass in silence. Under 300 counts they are still named in pieces. All of this
+  is on planted data. The slowest call was 0.6 s at 5 750 points or fewer and 3.8 s at 57 500, on
+  deep shadows only.
+  The `generality-review` agent: the deletion holds. It asked that the loss be stated, and it asked
+  for the dead cells near a peak and inside a shadow.
+
+- **2026-12-24** — a detector gap longer than 1° is now named (a ghostshift runner, branch
+  `dead-gap-long`). A file with a σ column whose gap between detector modules was filled with 0, -1
+  or -2 at a small σ got no warning above 1° of 2θ, or one naming only the gap's first points. The
+  warning now names the whole gap. A file with no σ column still gets none.
+
+  *Why it was silent.* The level a run is judged against is a rolling 3° median. A gap wider than
+  half of that is most of its own window. An unbroken run of one value at or below zero is what a
+  program wrote for no reading. Once it is a quarter of the window long it is now withheld from the
+  level first, and its length does not count. The quarter is arithmetic: the median mirrors its data
+  at an end of the range, so a run there fills half the window. The 1° limit stays for every other
+  run. Dropping it there too was built and measured: a shadowed detector that counted 20 honest
+  counts beside 20 000 then gave up to 23 warnings, where the check had been silent.
+
+  *Measured.* Planted gaps of 0.3 to 20°, four background shapes, filled with 0 or -1 under a level
+  of 130 counts or more: 88 of 88 found at each width with their exact ends. 648 Poisson scans
+  with no gap gave no warning. All 115 bundled files answer as before. A shadow so deep that 0.75°
+  in a row reads zero is now named too, in up to 19 pieces where it still counts now and then. Main
+  gives up to 43 pieces for a brighter shadow, which is not fixed here. Nor is a fault found on the
+  way: under 300 counts, a shadow counting 0.1 to 3 a channel changes its pieces when the repair cap
+  (`_DEAD_REPAIR_PASSES`) is doubled, on main too, so that row's tier 1 is in doubt. All positives are planted: no
+  real file with a long gap at a small positive σ was found. pyFAI writes σ = 0 there, which already
+  leaves the fit and is reported. A gap filled with a positive value is still missed.
+
+  *Checked blind* (`decision-check`, 2026-12-24): repair the level estimate, a clear call. The checker
+  asked for the shadow measurement that narrowed it. The `generality-review` agent then found the
+  repair cap's evidence untrue for a mostly empty shadow, and its test silent on one. The rule was
+  narrowed to an unbroken run, the evidence states the exception, and the test covers long empty
+  stretches. No audit row is
+  dated here: `PATTERN_DEAD_CHANNELS`, its suggestion and the three `DEAD_*` limits still wait for
+  Yue, and this exception belongs in the first row's evidence when it is written.
+
+  *The harm of an empty gap at σ = 1*, in esds of the fit with no gap. Leaving the same points out
+  instead moves no cell edge, scale or Biso listed here by more than 5.1 esd with a gap on a peak, or
+  by 1 off one. Each fit reads `converged` unless marked.
+
+  | Pattern | Gap off any peak | Rwp, % | What moved |
+  |---|---|---|---|
+  | fluorapatite, laboratory, no σ | 0.3° | 9.3 → 27 | Biso 14 to 16 esd |
+  | | 1° | 38 | cell 12 esd, scale 28, Biso 42 to 104 |
+  | | 5° | 52 | scale 200 esd, Biso 247 to 264 |
+  | 11-BM NAC, σ in the file | 0.3° | 9.3 → 78 (`max_iter`) | cell 9 esd, Biso 133 |
+  | | 2° | 72 | cell 12 esd, scale 154, Biso 290 |
+  | CPD-1a mixture, background 20 counts, no σ | 1° | 16.3 → 16.9 | corundum 1.7 → 33 wt% (weighed: 1.15) |
+
+  The first two spoilt fits also report cell esds 12 to 150 times the clean ones, so they look
+  poor. The mixture's do not grow that way: its corundum reads 33 ± 5 wt%.
+  On the strongest peak a gap of 0.3° drops the phase in the first two. In the mixture Rwp hardly
+  moves, no diagnostic names the gap, and it shows only in a plot zoomed on the background.
+
+  *Open, for Yue.* Whether a file with no σ column gets the warning, and in which form. pyFAI's
+  default output is such a file (`docs/practice.md` § A gap between detector modules).
 
 - **2026-12-22** — PR #2121 cut down after Yue's two rulings. A dead detector cell is still
   reported on a Rigaku, Bruker or PANalytical file whose counts were divided by a counting

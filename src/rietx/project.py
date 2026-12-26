@@ -102,6 +102,7 @@ class Project:
         self.doc = doc
         self.data = data
         self.refinement = refinement
+        refinement._project = self      # the settings a history step puts back
         #: what the reader repaired or assumed on the *last* read of the pattern
         #: — a reversed scan, a dropped duplicate, an option that did not apply.
         #: In memory only, and deliberately **not** a ``project.json`` field:
@@ -252,7 +253,11 @@ class Project:
         # target from the first click.  Built from ``snapshot()`` rather than
         # hand-assembled: that is what a plain ``Refinement.fit`` records, µR
         # resolution included, and a project must not record something else.
-        tree.add(parents=[], action=NodeAction(kind="root"), state=ref.snapshot())
+        # The range and the regions are the project's, which no fit has set.
+        tree.add(parents=[], action=NodeAction(kind="root"),
+                 state=ref.snapshot().model_copy(update={
+                     "two_theta_limits": doc.two_theta_limits,
+                     "excluded_regions": list(doc.excluded_regions)}))
         ref.checkout("head")  # point the working tree at it (and persist the ref)
 
         (root / LIVE_DIR).mkdir(exist_ok=True)
@@ -267,12 +272,17 @@ class Project:
              read_only: bool = False) -> "Project":
         """Open an existing project, resuming at the history head.
 
-        ``read_only=True`` opens it to look at: nothing done to the project
-        reaches its directory.  Its history moves in memory alone, and
-        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise, as do ``fit``
-        and ``run_stage`` of its ``refinement``.  The project is the one on
-        disk at the moment of the call, so open it again to see later steps.
+        Parameters
+        ----------
+        read_only
+            ``True`` opens the project to look at: nothing done to it reaches
+            its directory. Its history moves in memory alone, and :meth:`save`,
+            :meth:`fit` and :meth:`run_stage` raise, as do ``fit`` and
+            ``run_stage`` of its ``refinement``. The project is the one on disk
+            at the moment of the call, so open it again to see later steps.
 
+        Notes
+        -----
         Every binding is re-checked rather than assumed, and each failure raises
         with its own message because each has a different cause: a missing
         pattern file, bytes that changed under the project, a *reader* that now
@@ -475,11 +485,79 @@ class Project:
 
         One verb because the two must not disagree, and it does not rebind the
         history: the fingerprint is over the measured arrays, so excluding a
-        region leaves every node replayable — against a residual that no longer
-        includes those points, which is why the regions are recorded here.
+        region leaves every node replayable on the regions it records.
         """
         self.doc.excluded_regions = [tuple(r) for r in regions]
         self.data.excluded_regions = list(self.doc.excluded_regions)
+
+    def _settings_in_force(self) -> tuple:
+        """What the next run uses: the excluded regions, the 2θ range, the mode."""
+        limits = self.doc.two_theta_limits
+        return ([tuple(r) for r in self.doc.excluded_regions],
+                None if limits is None else tuple(limits), self.doc.mode)
+
+    def _step_settings(self, node) -> tuple:
+        """:meth:`_settings_in_force` as ``node`` has them on record, today's
+        standing in for each it has not.
+
+        A step records its regions since WP-1990.  Its range and mode are the
+        last fit's, so before any fit an older step's range is no record, and
+        no step's mode is.
+        """
+        regions, limits, mode = self._settings_in_force()
+        state, ran = node.state, self._last_run(node)
+        if state.excluded_regions is not None:
+            regions = [tuple(r) for r in state.excluded_regions]
+        if state.excluded_regions is not None or ran is not None:
+            limits = (None if state.two_theta_limits is None
+                      else tuple(state.two_theta_limits))
+        return regions, limits, mode if ran is None else state.mode
+
+    def _last_run(self, node):
+        """The last fitted step on ``node``'s line, itself included, or ``None``."""
+        return next((n for n in reversed(self.history.lineage(node.id))
+                     if n.metrics.statistics is not None), None)
+
+    def _put_back(self, node, was: tuple | None = None) -> str:
+        """Make ``node``'s settings the project's; one line on what changed.
+
+        Going back in the history restores the state as it was then, as undo
+        does in any program (the maintainer's ruling of 2026-12-24, WP-1990).
+        ``was`` are the settings to compare with, where the caller has moved one
+        already.  Empty where nothing changed.  The plan is no part of it.
+        """
+        was = was or self._settings_in_force()
+        regions, limits, mode = now = self._step_settings(node)
+        if now != self._settings_in_force():
+            self.set_excluded_regions(regions)
+            self.doc.two_theta_limits, self.doc.mode = limits, mode
+        said = []
+        if regions != was[0]:
+            said.append(f"Excluded regions put back: {_ranges(regions) or 'none'}.")
+        elif self._regions_unknown(node):
+            said.append("This step was made before steps recorded their excluded "
+                        "regions, so the project's stay: "
+                        f"{_ranges(regions) or 'none'}.")
+        if limits != was[1]:
+            said.append("2θ range put back: "
+                        + ("the whole pattern." if limits is None
+                           else f"{_ranges([limits])}."))
+        if mode != was[2]:
+            names = {"rietveld": "Rietveld", "lebail": "Le Bail", "pawley": "Pawley"}
+            said.append(f"Fit mode put back: {names[mode]}.")
+        return " ".join(said)
+
+    def _regions_unknown(self, node) -> bool:
+        """Whether ``node`` may have been made under other regions than today's
+        and does not say.  Its last fit's count of points answers where it had
+        one."""
+        if node.state.excluded_regions is not None:
+            return False
+        ran = self._last_run(node)
+        if ran is None:
+            return bool(self.doc.excluded_regions)
+        kept = fitted_mask(self.data, ran.state.two_theta_limits)
+        return int(kept.sum()) != ran.metrics.statistics.n_points
 
     def fitted_mask(self):
         """True per measured channel for the points the *next* run will fit.
@@ -526,9 +604,9 @@ class Project:
         the plan the project keeps.  They are the GUI's two run buttons.
 
         ``telemetry`` joins the setdefaults because **this is the only object
-        that knows the project's path**, and it stays that way: a ``Refinement``
-        holds no back-reference to a ``Project``, and giving it one so that a
-        run could find a directory would be a coupling bought for a default.
+        that knows the project's path**, and it stays that way: a
+        ``Refinement``'s reference to its project is for the settings a history
+        step puts back, and a run reads no path from it.
         A bare ``ref.fit()`` on the refinement this hands out derives the same
         answer instead (``Refinement._project_hint``), and never depends on
         this line having run.
@@ -558,6 +636,11 @@ class Project:
         self._refuse_read_only("run_stage")
         kw.setdefault("mode", self.doc.mode)
         kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
+        if kw["two_theta_limits"] is None:
+            # the whole pattern, as ``fit`` reads it.  ``Refinement.run_stage``
+            # reads None as the range it carries, which a step moved to by ⌘Z
+            # can hold while the project's is off (WP-1990)
+            self.refinement._two_theta_limits = None
         kw.setdefault("telemetry", self.live_dir)
         if self.doc.plan is not None:
             # the stored plan's absent-phase hold and correlation guard, which
@@ -600,6 +683,10 @@ def fitted_mask(data: PatternData,
         x = data.x()
         mask &= (x >= lo) & (x <= hi)
     return np.asarray(mask, dtype=bool)
+
+
+def _ranges(pairs) -> str:
+    return ", ".join(f"{lo:g}-{hi:g}°" for lo, hi in pairs)
 
 
 def _as_plan_spec(plan: Any, mode: Mode, geometry: str) -> PlanSpec | None:

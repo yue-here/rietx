@@ -200,6 +200,10 @@ Claude, and listed under **Settled for you**.
   A bare R symbol without its angles does not settle it, so that file stays refused.
   Source: [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
 
+- **2026-12-24, Yue.** Going back in the history is "fully restoring the previous state", as in
+  general software. "I'm not 100% though, since this is new territory for xrd". So a step stores
+  its excluded regions, and going back restores its settings. Source: [WP-1990](wp/1990-the-correlation-matrix-reaches-the-result.md).
+
 ### Data and privacy
 
 - **2026-11-30, Yue.** Nothing that identifies an unpublished experiment goes public, nor a
@@ -268,23 +272,19 @@ These files carry his rulings and are the authority.
 Rulings that are now design rules or CLAUDE.md rules. The rule's text is the authority.
 
 - 2026-10-18 and 2026-10-19: the package computes and the caller decides; the unanimity gate;
-  a pick on a ranking only through a pick verb or a unanimous margin. Rule 1.
-- 2026-10-27 and 2026-11-01: the validation record is for developers, and no surface an agent
-  reads while choosing carries a verdict; unused, sealed and development data. Rule 2.
-- 2026-10-31: "independent measurement" and "reference value" replace "referent". Rule 2.
-- 2026-11-04: one program's keyword is not the field's term, and rietx takes no alias for
-  one. Rule 5, *Conflicts*.
+  when a ranking may be picked from. Rule 1.
+- 2026-10-27 and 2026-11-01: the validation record is for developers; unused, sealed and
+  development data. Rule 2.
+- 2026-10-31: "reference value" and "independent measurement". Rule 2.
+- 2026-11-04: one program's keyword is not the field's term. Rule 5, *Conflicts*.
 - 2026-11-05 and 2026-11-27: Pawley leads structure-free fitting; Le Bail follows the
   established programs. Rule 5, *Structure-free fitting*.
-- 2026-11-19 to 2026-11-27: arithmetic accuracy sufficient for users, judged by the other
-  programs, read in esd. Rule 5, *Arithmetic accuracy*.
+- 2026-11-19 to 2026-11-27: arithmetic accuracy sufficient for users. Rule 5, *Arithmetic accuracy*.
 - 2026-11-21 and 2026-12-20 for a CIF (WP-1452): an input that leaves a choice open is
-  surfaced, never settled by which reading most files mean. Rule 1.
-- 2026-11-27: a convention found wrong is changed everywhere in one change. Rule 5,
-  *Convention*.
+  surfaced. Rule 1.
+- 2026-11-27: a wrong convention is changed everywhere at once. Rule 5, *Convention*.
 - 2026-10-18: every heuristic has a row in `rietx._audit`. Root CLAUDE.md § Invariants.
-- 2026-12-07: the package does not guess where a parameter set to refine joins a plan, and
-  refuses a request the plan cannot honour (WP-2341). Root CLAUDE.md, *The refine setting*.
+- 2026-12-07: a refine request the plan cannot honour is refused (WP-2341). Root CLAUDE.md, *The refine setting*.
 - 2026-11-01: a value that is not a measurement is the caller's. Root CLAUDE.md § Invariants.
 - 2026-11-03: neither an Rwp fence nor a first-rung budget acts by default in a series. Root
   CLAUDE.md § Data flow.

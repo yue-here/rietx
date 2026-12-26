@@ -152,11 +152,8 @@ export interface Headline {
   gated: string;
   /** the gates that refused, worst first, as `name ×n` */
   refusedBy: string[];
-  /** observed peaks with no calculated tick — an impurity, or a wrong cell */
-  unindexed: number;
-  /** places where the observed curve falls below a calculated peak, which a
-   *  mispositioned model produces at *every* peak */
-  belowCalc: number;
+  /** how many peaks of the difference curve the report lists, above and below */
+  residualPeaks: number;
   /** null when Layer 1 spoke; the reason when it abstained */
   abstained: string | null;
   /** the *report-level* predicted Δχ², or null — see `predictionNote` */
@@ -170,14 +167,6 @@ export interface Headline {
  * "eleven regions failed the validity radius" and "eleven regions failed
  * significance" mean opposite things: the first says the model is far enough off
  * that linearising is wrong, the second says there is nothing there to attribute.
- *
- * The two `unmatched` kinds are counted **separately** for the same reason, and
- * this one was found by looking at a real report rather than a fixture: a single
- * "15 unindexed" badge sat beside a summary reading "0 unmatched observed peak(s)"
- * on a fit whose cell was 0.0005 Å off.  All fifteen were `unmatched_calc` —
- * the observed curve below a calculated peak, which is what a *mispositioned*
- * model produces at every peak — and calling them unindexed would point a user at
- * an impurity that is not there.
  */
 export function headline(report: any): Headline {
   const attribution: Attribution[] = report?.attribution ?? [];
@@ -190,7 +179,6 @@ export function headline(report: any): Headline {
   const predicted = (report?.suggested_actions ?? [])
     .map((a: Suggestion) => a.expected_delta_chi2)
     .find((v: number | null) => v !== null && v !== undefined);
-  const unmatched: Array<{ kind: string }> = report?.unmatched ?? [];
   return {
     rwp: num(report?.rwp),
     gof: num(report?.gof),
@@ -198,8 +186,7 @@ export function headline(report: any): Headline {
     refusedBy: [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([name, n]) => `${name} ×${n}`),
-    unindexed: unmatched.filter((u) => u.kind === "unmatched_obs").length,
-    belowCalc: unmatched.filter((u) => u.kind === "unmatched_calc").length,
+    residualPeaks: (report?.residual_peaks ?? []).length,
     abstained: report?.abstained_reason ?? null,
     predicted: predicted === undefined ? null : num(predicted),
   };

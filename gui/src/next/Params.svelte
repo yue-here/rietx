@@ -63,7 +63,7 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { drawnU, editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
+  import { buildTree, MATRIX, phasesNamed, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
   import { asGlob, editState, matches, panelRows, selection,
@@ -448,7 +448,11 @@
     const at = head;
     try {
       const [p, s] = await Promise.all([api.params(), api.structure()]);
-      served = panelRows(p.parameters);
+      // the atom a phase with a cell and no atoms stores is none of the
+      // specimen's, so it has no row here (WP-2004)
+      const placeholders: string[] = s.placeholders ?? [];
+      served = panelRows(p.parameters).filter((r) =>
+        !placeholders.some((path) => r.path.startsWith(`${path}.`)));
       nFree = p.n_free;
       live = !!p.live;
       functions = p.functions ?? [];
@@ -1041,12 +1045,13 @@
 
   /** A whole-model edit through `PATCH /api/structure`, built on a fresh read:
    *  the model on screen may predate the last apply (today's `Model.svelte`). */
-  async function editStructure(change: (s: any) => void, label: string, echo: string,
+  async function editStructure(change: (s: any, read: any) => void, label: string, echo: string,
                                refused = ""): Promise<string> {
     if (refused) return refused;
     try {
-      const next = clone((await api.structure()).structure);
-      change(next);
+      const read = await api.structure();
+      const next = clone(read.structure);
+      change(next, read);
       await api.patchStructure(next, label);
       say("call", echo, structureScript(next));
       refusal = "";
@@ -1063,7 +1068,12 @@
     const xyz = [v.x, v.y, v.z].map(Number);
     if (xyz.some((n) => !Number.isFinite(n))) return "A position is three numbers.";
     const atom = newAtom(label, species, xyz);
-    return editStructure((s) => { s.phases[phase].atoms.push(atom); }, `added ${label}`,
+    return editStructure((s, read) => {
+      const atoms = s.phases[phase].atoms;
+      // the first atom of a phase with none takes the placeholder's place
+      if (read.placeholders?.includes(`phases.${phase}.atoms.0`)) atoms.length = 0;
+      atoms.push(atom);
+    }, `added ${label}`,
       `structure.phases[${phase}].atoms.append(Atom(${JSON.stringify(label)}, ${JSON.stringify(species)}, ${xyz.join(", ")}))`);
   }
 
@@ -1165,7 +1175,7 @@
       .filter((r) => !r.checked).map((r) => ({
         id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
         label: methods.length === 1 ? `Fit by ${r.label}`
-          : `Fit ${structure?.phases?.[i]?.name ?? `phase ${i}`} by ${r.label}` })));
+          : `Fit ${phasesNamed([phaseTitle(structure?.phases?.[i]?.name, i)])} by ${r.label}` })));
   }
   export function runMenuRow(id: string) {
     const [phase, , method] = id.split(":");

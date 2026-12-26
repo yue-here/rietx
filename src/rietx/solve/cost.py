@@ -458,7 +458,7 @@ def _low_rank_pinv(X: np.ndarray, w: np.ndarray) -> np.ndarray:
     e = column_rescale(sw)             # exact powers of two, far columns only
     if e is not None:
         sw = sw * e
-    G = sw.T @ sw
+    G = lapack.gram(sw.T)
     G = 0.5 * (G + G.T)
     d = np.sqrt(np.diag(G))
     live = d > 0.0
@@ -564,7 +564,7 @@ class SolveCost:
 
     def dense(self) -> np.ndarray:
         """M as a dense array: for checks and one-off solves, never a loop."""
-        return self.M0.toarray() - self.V @ self.V.T
+        return self.M0.toarray() - lapack.gram(self.V)
 
     def chi2(self, f2: np.ndarray) -> tuple[float, float]:
         """χ² at the closed-form non-negative scale, and that scale."""
@@ -671,16 +671,19 @@ class SolveCost:
         the other phase's reflections beside the solved one's.
         Refuses, with :class:`ExtractionRefused`, a magnetic structure, a
         refinement that holds no fit or a Rietveld fit, one whose solver did not
-        converge, and one the package calls unusable
-        (:attr:`~rietx.schemas.results.RefinementResult.usable`, WP-1902): an
-        error-level diagnostic, which today is only ``MODEL_FAR_FROM_DATA``
-        when the fit is no better than a background-only fit (Hamilton's R-factor
-        ratio test at :data:`rietx.refine.MODEL_FAR_FROM_DATA_ALPHA`, which
-        replaced the bar Rwp > 0.8, WP-2017 group K).  An
-        error-level code added later refuses here with no edit.  It refuses a
-        non-extraction, such as WP-1028 §(c)'s Le Bail fit of NAC with its cell
-        3 % off, which converges at Rwp ≈ 29.  It is not a quality bar: an
-        extraction that caught only part of the pattern can pass it.
+        converge, one the package calls unusable
+        (:attr:`~rietx.schemas.results.RefinementResult.usable`, WP-1902), so
+        an error-level code added later refuses here with no edit.
+
+        An extraction no better than the background alone is **not** refused
+        (WP-2005).  The cost reads the extraction's cell, profile and
+        background and solves its own intensities, so the extraction's Rwp
+        does not say whether the cost is good: a weak phase's Le Bail
+        partition can end above the background with its cell right to 0.1 %,
+        and that cost ranks the true structure first.  A wrong cell reads the
+        same way.  ``records["extraction"]`` holds both numbers for the caller
+        to compare: ``rwp``, the extraction's, and ``rwp_without_phases``, the
+        background's alone (``None`` where the fit did not record it).
         """
         from ..model.forward import WINDOW_AREA_TOL, compile_model
         from ..params.vector import ParameterTable
@@ -732,7 +735,9 @@ class SolveCost:
                               group=resolve_group(solved.space_group,
                                                   solved.symmetry_operations))
         cost.records["extraction"] = {"mode": result.mode, "status": result.status,
-                                      "rwp": rwp}
+                                      "rwp": rwp,
+                                      "rwp_without_phases":
+                                          result.statistics.rwp_without_phases}
         # the extraction's own shells, read and never recomputed: the cost's
         # compile carries dummy-atom intensities, and the fraction is a
         # comparison of intensities (WP-2344)
@@ -795,7 +800,7 @@ class SolveCost:
             V = np.asarray(wom.T @ X) @ L                     # ΩᵀWX·L
             b = b - V @ yx
             c = c - float(yx @ yx)
-        M = M0.toarray() - V @ V.T                            # once, for the floor
+        M = M0.toarray() - lapack.gram(V)                      # once, for the floor
         ip_sol, *_ = lapack.lstsq(M, b, rcond=None)
         cp = model.phases[phase]
         cell = _cell(values, phase)

@@ -181,7 +181,10 @@
   const inFlight = $derived(watch ? run?.state !== "idle"
     : run?.state === "running" || run?.state === "cancelling");
   const running = $derived(inFlight && run?.run?.kind === "series");
-  const editable = $derived(!busy && !reading && !watch);
+  /** every edit sends the whole list, so none is taken before the server's
+   *  own list is here: files added sooner replaced the saved series, or
+   *  joined it a second time */
+  const editable = $derived(!!setup && !busy && !reading && !watch);
   const walks = $derived(walksOf(settings?.direction ?? "forward"));
   const rows = $derived(ranOver?.patterns ?? patterns);
   const runDirection = $derived(ranOver?.direction ?? settings?.direction ?? "forward");
@@ -917,7 +920,7 @@
         {#if withheldLine(setup?.header_withheld)}
           <p class="muted withheld">{withheldLine(setup?.header_withheld)}</p>
         {/if}
-      {:else}
+      {:else if setup}
         <p class="muted empty">No patterns yet.</p>
       {/if}
       <h3>Walk</h3>
@@ -1034,7 +1037,7 @@
           <p class="status">The project's settings have changed since the fit of {ffFit.label}.</p>
         {:else if ffFit?.stale === "rejected"}
           <p class="status">The fit of {ffFit.label} {ffFit.status === "diverged" ? "diverged"
-            : "carries an error"}; the series would start from the project's values.</p>
+            : "carries an error or fits no better than the background alone"}; the series would start from the project's values.</p>
         {/if}
       {/if}
       {#if failure}<p class="bad">{failure}</p>{/if}

@@ -48,13 +48,13 @@ SeriesResult: 7 pattern(s), rietveld, direction=forward
   trajectory (T (K)):
     largest step phases.0.cell.a 1302.0σ at p001→p002 (series.steps)
     most frequent per-pattern codes: CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7, FLOOR_HIT on phases.0.gauss_strain 7 of 7, FLOOR_HIT on phases.0.lor_size 7 of 7, … (series.code_counts)
-    [1/7] p000 x=300 converged Rwp=0.0409
-    [2/7] p001 x=400 converged Rwp=0.0410
-    [3/7] p002 x=500 converged Rwp=0.0400
-    [4/7] p003 x=600 converged Rwp=0.0406
-    [5/7] p004 x=700 converged Rwp=0.0407
-    [6/7] p005 x=800 converged Rwp=0.0403
-    [7/7] p006 x=900 converged Rwp=0.0404
+    [1/7] p000 x=300 converged Rwp=0.0409 (background alone 0.9639)
+    [2/7] p001 x=400 converged Rwp=0.0410 (background alone 0.9637)
+    [3/7] p002 x=500 converged Rwp=0.0400 (background alone 0.9638)
+    [4/7] p003 x=600 converged Rwp=0.0406 (background alone 0.9639)
+    [5/7] p004 x=700 converged Rwp=0.0407 (background alone 0.9639)
+    [6/7] p005 x=800 converged Rwp=0.0403 (background alone 0.9640)
+    [7/7] p006 x=900 converged Rwp=0.0404 (background alone 0.9641)
 ```
 
 `labels=` names the patterns, and without it they are `p000` to `p006`.
