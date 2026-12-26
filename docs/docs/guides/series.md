@@ -48,7 +48,7 @@ Refining that one pattern with `plan="mccusker_default"` is enough, because no c
 SeriesResult: 7 pattern(s), rietveld, direction=forward
   series diagnostics: none; each pattern's own are counted below
   trajectory (T (K)):
-    largest step phases.0.cell.a 911.5σ at p002→p003 (series.steps)
+    largest step phases.0.cell.a 910.6σ at p002→p003 (series.steps)
     per-pattern codes, worst level first: FLOOR_HIT on phases.0.gauss_strain 7 of 7, FLOOR_HIT on phases.0.lor_size 7 of 7, FLOOR_HIT on phases.0.lor_strain 7 of 7, … (series.code_counts)
     [1/7] p000 x=300 converged Rwp=0.0409 (background alone 0.9639)
     [2/7] p001 x=400 converged Rwp=0.0410 (background alone 0.9637)
