@@ -101,7 +101,7 @@ from .model.forward import (
     rewindow,
     window_loss,
 )
-from .model.forward_tof import CompiledTOFModel, compile_tof_model
+from .model.forward_tof import CompiledTOFModel, compile_tof_model, solved_lines_of
 from .model.geometry import cell_volumes, fit_geometry_table
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import (
@@ -173,6 +173,7 @@ from .params.vector import (
     is_literal_path,
     is_variable_path,
     retired_spelling,
+    tof_source_parameters,
 )
 from .report.distortion import distortion_totals as _distortion_totals
 from .report.magnetic import (
@@ -201,6 +202,7 @@ from .schemas.history import (
     NodeMetrics,
     RefinementState,
     ReflectionState,
+    SolvedLines,
 )
 from .schemas.instrument import (
     CAPILLARY_OFFSETS,
@@ -1051,7 +1053,8 @@ def _compile_for(structure: Structure, instrument: Instrument,
                  window_area_tol: float | None = None,
                  orbit_split: list | None = None,
                  lorentz_window_tol: float | None = None,
-                 movement_slack: bool | None = None) -> AnyCompiledModel:
+                 movement_slack: bool | None = None,
+                 solved_lines: SolvedLines | None = None) -> AnyCompiledModel:
     """Compile against whichever forward model this **pair** names.
 
     The one routing point, so the four call sites in this module read alike and
@@ -1084,7 +1087,9 @@ def _compile_for(structure: Structure, instrument: Instrument,
     constant-wavelength compiler's as well: a bank's windows are sized in
     flight time per side and take no movement slack, so it is dropped there.
     ``None`` leaves the compiler's own default and names nothing, as a compile
-    outside a stage always did.
+    outside a stage always did.  ``solved_lines`` reaches the flight-time
+    compiler only: a bank's list past its margin follows the widths, so a
+    result's compile is handed the solve's.
     """
     extra = {} if movement_slack is None else {"movement_slack": movement_slack}
     if data.axis == "tof" or instrument.source.kind == "neutron_tof":
@@ -1093,7 +1098,7 @@ def _compile_for(structure: Structure, instrument: Instrument,
             moving_paths=moving_paths,
             restraint_weight_scale=restraint_weight_scale,
             window_slack_us=window_slack, orbit_split=orbit_split,
-            lorentz_window_tol=lorentz_window_tol)
+            lorentz_window_tol=lorentz_window_tol, solved_lines=solved_lines)
     return compile_model(
         structure, instrument, data, mode=mode, two_theta_limits=limits,
         moving_paths=moving_paths,
@@ -1495,6 +1500,8 @@ def _scale_b_probe(model: CompiledModel, table: ParameterTable,
     values = table.decode(theta)
     index = {p: k for k, p in enumerate(table.free_paths)}
     sigma = np.asarray(model.sigma, dtype=np.float64)
+    if _is_tof(model):
+        model = model.in_range()
     out: dict[int, float] = {}
     for ip in sorted(columns):
         if not _own_scale_is_free(reach, ip):
@@ -3680,6 +3687,50 @@ def _recorded_settings(action: NodeAction) -> dict[str, float | None]:
             "shift_over_esd_tol": action.shift_over_esd_tol}
 
 
+_SAMPLE_WIDTHS = (".lor_size", ".gauss_size", ".lor_strain", ".gauss_strain")
+
+
+def _lists_lines(path: str) -> bool:
+    """Whether a bank's far lines are listed from the value at ``path``."""
+    return ((path.startswith("instrument.source.")
+             and not path.startswith("instrument.source.incident_spectrum."))
+            or path.split(".")[2:3] == ["cell"] or path.endswith(_SAMPLE_WIDTHS))
+
+
+def _list_values(structure: Structure, instrument: Instrument) -> dict[str, object]:
+    """What a bank's far lines are listed from: the source's calibration and
+    pulse, and each phase's cell, sample widths and space group.
+
+    Read off the models as they stand, not through a ``ParameterTable``, which
+    refuses a cell whose tied lengths differ: a formula in a joint fit can take
+    ``b`` past the limit that holds the stored ``a``.  Empty for an angle scan,
+    whose list no width decides."""
+    if instrument.source.kind != "neutron_tof":
+        return {}
+    out: dict[str, object] = {
+        name: p.value for name, p in tof_source_parameters(instrument.source)
+        if _lists_lines(f"instrument.source.{name}")}
+    for ip, phase in enumerate(structure.phases):
+        out[f"phases.{ip}"] = (
+            phase.cell.lengths_angles(),
+            tuple(getattr(phase, name[1:]).value for name in _SAMPLE_WIDTHS),
+            phase.space_group, tuple(phase.symmetry_operations or ()))
+    return out
+
+
+def _same_list_values(was, now) -> bool:
+    """Whether two :func:`_list_values` are one state.  A value written back
+    through a tie's scale can return a rounding away, which moves no line."""
+    if isinstance(was, float) and isinstance(now, float):
+        return math.isclose(was, now, rel_tol=1e-12)
+    if isinstance(was, dict) and isinstance(now, dict):
+        return was.keys() == now.keys() and all(
+            _same_list_values(v, now[k]) for k, v in was.items())
+    if isinstance(was, tuple) and isinstance(now, tuple):
+        return len(was) == len(now) and all(map(_same_list_values, was, now))
+    return was == now
+
+
 def _compile_cut(model: CompiledModel) -> dict[str, float]:
     """``model``'s peak cut and restraint weight as ``compile_model`` keywords:
     the area fraction its windows drop and their slack, as the compile resolved
@@ -4072,6 +4123,15 @@ class Refinement:
         #: collapsed onto its special position.  Dropped by an edit and a
         #: checkout.
         self._answer_split: tuple[list, list] | None = None
+        #: ``(lines, values)`` of the last solve on a time-of-flight bank: the
+        #: lines past its margin that it ran on, and the widths, cells and
+        #: calibration it left (#2549).  Read through :meth:`_lines_now`, so it
+        #: holds until one of those moves.  ``None`` on a scan.
+        self._answer_lines: tuple[SolvedLines, dict[str, object]] | None = None
+        #: the lines past the margin of the fit a trial's refits are read
+        #: against, which their stages compile with.  ``None`` on every tree a
+        #: caller holds: a caller's fit lists its own at its starting widths.
+        self._refit_lines: SolvedLines | None = None
         #: this refinement's own constraints (WP-1070), path → the affine
         #: dependence declared for it.  The one authority for *which* ties
         #: ``untie`` can release: the symmetry ties are rederived by every
@@ -4473,6 +4533,7 @@ class Refinement:
             free_paths=list(self._free_paths),
             two_theta_limits=self._two_theta_limits,
             reflections=_extract_reflections(model or self._model),
+            solved_lines=self._lines_now(),
             ties={p: s.model_copy(deep=True) for p, s in self._ties.items()},
             variables={n: v.model_copy(deep=True)
                        for n, v in self._variables.items()},
@@ -4502,6 +4563,7 @@ class Refinement:
             cost_initial=outcome.cost_initial, cost_final=outcome.cost_final,
             stderr=stderr, held_scale_phases=sorted(held_scales or ()),
             window_loss=window_loss)
+        self._keep_lines(model)
         node = tree.add(
             parents=[self._head_id] if self._head_id else [],
             action=action, state=self.snapshot(model=model),
@@ -4674,6 +4736,9 @@ class Refinement:
         self._merge_twins()
         self._invalidate_fit()
         self._answer_split = None
+        self._answer_lines = (
+            None if state.solved_lines is None else
+            (state.solved_lines, _list_values(self.structure, self.instrument)))
 
     def branch(self, node_id: str | None = None) -> "Refinement":
         """A second working tree over the same history, for a rival strategy."""
@@ -4725,6 +4790,8 @@ class Refinement:
         # refit that pins a coordinate of a collapsed pair is still of that fit
         if ref._orbit_split is None and ref._answer_split is not None:
             ref._orbit_split = ref._split_now()
+        # and on its far lines, a trial of a trial on the first fit's
+        ref._refit_lines = self._refit_lines or self._lines_now()
         ref._statistics_only = statistics_only
         ref._fit_holds_only = fit_holds_only
         return ref
@@ -4840,6 +4907,7 @@ class Refinement:
         ref._orbit_split = (None if self._orbit_split is None
                             else list(self._orbit_split))
         ref._answer_split = self._answer_split
+        ref._answer_lines = self._answer_lines
         # The branch is built from ``self.instrument``, which carries the last
         # stage's *refined* λ — so its own ``__init__`` snapshot would declare a
         # refined value.  A branch is "a second working tree over the same
@@ -5043,6 +5111,9 @@ class Refinement:
         self._invalidate_fit()
         # the split of a model this one replaces, a trial's too
         self._orbit_split = self._answer_split = None
+        # a trial's far lines go only where the edit moved what lists them
+        if self._refit_lines is not None:
+            self._refit_lines = self._lines_now()
         if self.history is None:
             return None
         node = self.history.add(
@@ -6936,7 +7007,8 @@ class Refinement:
                              window_slack=cut.get("window_slack_deg"),
                              window_area_tol=recorded_window_tol(
                                  cut.get("window_area_tol")),
-                             orbit_split=self._split_now())
+                             orbit_split=self._split_now(),
+                             solved_lines=self._lines_now())
         if self._model is not None:
             self._weigh_as_fitted(model, data, self._fitted_sigma())
         # a "centroid" phase's origin rows, or the probe's covariance
@@ -7861,6 +7933,9 @@ class Refinement:
                 # the split this call decided at its start, so a stage that drove
                 # a half-occupied atom onto a mirror keeps its multiplicity
                 orbit_split=self._orbit_split,
+                # a package refit's far lines are its fit's; a caller's stage
+                # lists them at the widths it starts from
+                solved_lines=self._refit_lines,
                 # the Lorentzian window tolerance the *plan* scheduled for this
                 # stage (RefinementPlan.stage_lorentz_window_tols), passed in like
                 # ftol because only the plan knows which stage is last; a bank's
@@ -8901,6 +8976,28 @@ class Refinement:
         self._answer_split = (orbit_split_of(self._model),
                               _sites_of(self.structure))
 
+    def _keep_lines(self, model: AnyCompiledModel) -> None:
+        """Record the far lines ``model`` was solved with, at the values the
+        models now hold."""
+        lines = solved_lines_of(model, self.structure, self.instrument)
+        self._answer_lines = (None if lines is None else
+                              (lines, _list_values(self.structure, self.instrument)))
+
+    def _lines_now(self) -> SolvedLines | None:
+        """The far lines for a compile at this state that solves nothing.
+
+        The last solve's, while the widths, cells and calibration are where it
+        left them: near the edge of a line's reach the refined widths can list
+        one line more or fewer than the solve had, and the curve is then not
+        the fit's (#2549).  ``None`` once one of them has moved: the compile
+        then lists its own.
+        """
+        if self._answer_lines is None:
+            return None
+        lines, values = self._answer_lines
+        return lines if _same_list_values(values, _list_values(
+            self.structure, self.instrument)) else None
+
     def _fit_lebail_alternation(self, data: PatternData, *,
                                 plan: RefinementPlan, **kw) -> RefinementResult:
         """Run the plan up to ``plan.lebail_passes`` times and keep the best pass.
@@ -9286,6 +9383,7 @@ class Refinement:
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
             self._answer_stage = plan.run_stages()[-1]
             self._keep_split()
+            self._keep_lines(self._model)
             _apply_esds(table, self.result_.parameters, self.structure,
                         self.instrument)
             self._answer_covariance = (self.result_, table, outcome.theta,
@@ -9713,7 +9811,10 @@ class Refinement:
             # a bank's Lorentzian windows at the answer tolerance whatever the
             # stage ran at: a result is never measured on coarse windows
             # (issue #193, the diagnostic-tense condition)
-            lorentz_window_tol=None)
+            lorentz_window_tol=None,
+            # and the solve's far lines, or a width refined across a line's
+            # reach would report a curve the solve never saw
+            solved_lines=solved_lines_of(model, self.structure, self.instrument))
         # and the solve's moment frames, never the fresh compile's: this one is
         # built at the fitted cell, so a last stage that moved an angle would
         # otherwise read the refined moment DOFs in a frame they were never
@@ -10098,6 +10199,7 @@ class Refinement:
                                    "shift_over_esd_tol": shift_over_esd_tol}
             self._answer_stage = stage
             self._keep_split()
+            self._keep_lines(self._model)
             _apply_esds(table, rows, self.structure, self.instrument)
             if self._statistics_only:
                 return _ProfileRefit(
@@ -10275,7 +10377,11 @@ class Refinement:
         in the history, as the GUI preview reads them, or of the last fit
         without a history (WP-2235).  An edit such as ``set_values`` keeps
         that cut.  So ``predict(result.two_theta)`` returns ``y_calc`` bit for
-        bit too.  The
+        bit too, and so does ``predict(data)`` on a bank.  A bank's grid also
+        takes the lines the fit listed from past the end of its data, where it
+        starts and ends at the flight times the fit did and no width, cell or
+        calibration value has moved since.  Over any other range it lists
+        its own (#2549).  The
         exception is a site the fit left on a special position
         (``SITE_MULTIPLICITY_KEPT``), read after an edit or a checkout.
         ``y_calc`` keeps the solve's orbit count there, and the grid then
@@ -10373,7 +10479,8 @@ class Refinement:
             cut["window_slack"] = cut.pop("window_slack_deg")
         model = _compile_for(self.structure, self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
-                             orbit_split=self._split_now(), **cut)
+                             orbit_split=self._split_now(),
+                             solved_lines=self._lines_now(), **cut)
         if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
@@ -17153,6 +17260,8 @@ def _intensity_weighted_s2(models: list[CompiledModel], ip: int,
     for model, values in zip(models, per_values, strict=True):
         cp = model.phases[ip]
         inside = cp.win[:, :, 1] > cp.win[:, :, 0]
+        if _is_tof(model):
+            inside = inside & ~model.outside(ip)   # tails from outside
         if not inside.any():
             continue
         s2 = np.broadcast_to(
@@ -17912,7 +18021,9 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
                          movement_slack=action.movement_slack,
                          # a coarse stage's node is re-measured on the windows
                          # it ran on, not on the answer tolerance's (issue #193)
-                         lorentz_window_tol=action.lorentz_window_tol)
+                         lorentz_window_tol=action.lorentz_window_tol,
+                         # and on the far lines it solved with
+                         solved_lines=state.solved_lines)
     if state.reflections:
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)

@@ -91,6 +91,8 @@ Pass `True` instead of `None` if you had set the row to refine.
 `Refinement.profile_interval` runs refits like these and returns the interval ([How to quote a parameter that ended on its bound](interval.md)).
 For a grid of your own, branch at the answer for each point ([How to branch a refinement, compare the branches and roll back](branch.md)), call `Refinement.set_values` and `Refinement.set_vary(path, False)`, then `Refinement.fit`.
 Each step is a history node, so the whole scan is recoverable.
+On a time-of-flight bank each `fit` lists its own lines past the end of the data ([Lines past the end of a bank](../reference/history.md#lines-past-the-end-of-a-bank)), so your curve and its minimum can differ from the fit's.
+`Refinement.profile_interval` and `JointRefinement.refit` keep the fit's lines.
 
 The full script is `examples/guides/scan.py`.
 

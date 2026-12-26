@@ -3819,7 +3819,8 @@ def tof_gamma_inequalities(model, table: ParameterTable,
     already done).  γ(d) couples three coefficients, so it is a cone, not a box
     (root ``CLAUDE.md``: a bound on a combination is an LM row).
 
-    One row per distinct d: every reflection of the frozen list, at the
+    One row per distinct d: every reflection of the frozen list bar those
+    listed only for a tail from past its margin, at the
     starting cell (a stage that frees the cell beside the widths holds the rows
     to first order only, :func:`texture_positivity_inequalities`' rule), and
     the frozen fitted range's two ends (``CompiledTOFModel.d_range``), so the
@@ -3887,7 +3888,10 @@ def _tof_polynomial_inequalities(model, table: ParameterTable, x0: np.ndarray,
             continue
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        ds.append(np.asarray(d_spacings(cp.reflections.hkl, *cell), dtype=np.float64))
+        # not the lines past the margin: the laws are measured on the data, and
+        # a tail from outside must not bound them (#2531)
+        ds.append(np.asarray(d_spacings(cp.reflections.hkl, *cell),
+                             dtype=np.float64)[~model.outside(ip)])
     if not ds:
         return []
     d = np.unique(np.concatenate(ds))

@@ -106,7 +106,7 @@ relation, the coefficient conventions and the d⁴·sin θ Lorentz factor.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import ClassVar
 
 import numpy as np
@@ -117,7 +117,13 @@ from ..crystallography.structure_factor import (
     compile_phase_sites,
     structure_factors_squared,
 )
-from ..crystallography.symmetry import generate_reflections, resolve_group
+from ..crystallography.symmetry import (
+    D_RANGE_SLACK,
+    MAX_HKL_GRID_POINTS,
+    generate_reflections,
+    resolve_group,
+)
+from ..schemas.history import SolvedLines
 from ..schemas.instrument import HUMP_FIELDS, Instrument, TOFSource
 from ..schemas.pattern import (
     IntensityBasis,
@@ -125,7 +131,7 @@ from ..schemas.pattern import (
     SigmaRule,
     require_intensity_basis,
 )
-from ..schemas.structure import Structure
+from ..schemas.structure import Phase, Structure
 from .absorption import cylinder_absorption
 from .extinction import sabine_extinction
 from .forward import (
@@ -217,6 +223,23 @@ INCIDENT_SPECTRUM_HOOK = "rietx.model.forward_tof.CompiledTOFModel.incident_spec
 #: recorded on ``StageResult``).  The number and its measurement are
 #: :data:`rietx.schemas.plan.INTERMEDIATE_LORENTZ_WINDOW_TOL`'s.
 TOF_WINDOW_AREA_TOL = 1e-4
+
+#: How far a bank reads a Lorentzian line to reach when it lists the lines
+#: centred past its margin (:func:`_line_reach`, #2531): to where this fraction
+#: of the area lies outside, both sides together, so about 0.25 % on the side
+#: facing the data.  It sets which lines exist, and no window.
+#: :data:`TOF_WINDOW_AREA_TOL` here would make a Lorentzian about 1600 FWHM
+#: long, and list 2.0 to 2.4 times the lines on two POWGEN banks.
+#:
+#: The number is ours, ruled 2026-12-25 (2 % and 1 % were tried).  On six real
+#: banks, to first order, the lines it leaves off move no parameter but the
+#: background by more than 0.04 esd as measured, and 0.22 esd where the data
+#: are cut just past the reach of a strong line.  The worst case found is
+#: simulated: wide peaks, 30 000 counts and such a line move the scale by 1.3
+#: esd (0.23 %) and Biso by 1.4 with two background terms, and either by 0.6
+#: with three.  ``docs/practice.md`` § Reflections past the fitted range has
+#: the other values.
+TOF_LIST_AREA_TOL = 5e-3
 
 #: How many e-foldings of each exponential wing a frozen window must hold —
 #: **derived** from the tolerance above rather than chosen beside it, so the
@@ -406,6 +429,12 @@ class CompiledTOFModel:
     #: made** — the state a table starts in, and what a model built without a
     #: calibration would honestly say — and the caps then declare nothing.
     d_range: tuple[float, float] | None = None
+    #: Per phase, which listed lines lie past :attr:`d_range` and are there for
+    #: the tail they put on the data (:func:`_generate_bank_reflections`).  They
+    #: count toward the pattern and toward nothing that asks what the fitted
+    #: range holds: the σ²(d) and γ(d) rows, a phase's line count, its mean s²,
+    #: whether its scale and B separate (:meth:`in_range`).
+    past_margin: list[np.ndarray] = field(default_factory=list)
     #: DIFC in µs/Å at stage compile.  The one calibration constant the width
     #: laws use (ΔT = DIFC·ε·d and DIFC·(K/L)·d²,
     #: :func:`~rietx.model.profiles.tof.tof_sample_gamma`), so a cap derived
@@ -886,6 +915,17 @@ class CompiledTOFModel:
         # properties of the specimen, so they are per phase where α, β and the
         # instrument's σ², γ are per bank.
         alpha, beta, sigma, gamma = self.shape_parameters(d, values, ip)
+        far = self.outside(ip)
+        if far.any():
+            # no row holds the laws out here, so a stage may step a far line's
+            # γ below zero, read as zero as σ² is, or its α or β to where the
+            # pulse's area αβ/(α+β) has gone: it then draws nothing.  The next
+            # compile drops the line.
+            far = xp.asarray(far)
+            gone = far & ((alpha <= _MIN_RATE) | (beta <= _MIN_RATE))
+            gamma = xp.where(far & (gamma < 0.0), 0.0, gamma)
+            alpha = xp.where(gone, 1.0, alpha)
+            beta = xp.where(gone, 1.0, beta)
 
         if self.mode in ("lebail", "pawley"):
             intensity = cp.hkl_intensity if hkl_intensity is None else hkl_intensity
@@ -917,6 +957,8 @@ class CompiledTOFModel:
                     f2, self.wavelength_of(d), cell_volume(*cell),
                     self.two_theta_bank_deg,
                     values[f"phases.{ip}.extinction"], neutron=True)
+        if self.outside(ip).any():
+            intensity = xp.where(gone, 0.0, intensity)
         return [(pos, alpha, beta, sigma, gamma, intensity)]
 
     def _nuclear_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
@@ -1115,11 +1157,36 @@ class CompiledTOFModel:
             out[ip] = float(np.max(y / sigma)) if len(y) else 0.0
         return out
 
+    def outside(self, ip: int) -> np.ndarray:
+        """Which of phase ``ip``'s lines :attr:`past_margin` marks, all False
+        on a model that carries no mark."""
+        if ip < len(self.past_margin):
+            return self.past_margin[ip]
+        return np.zeros(len(self.phases[ip].reflections.hkl), dtype=bool)
+
+    def in_range(self) -> "CompiledTOFModel":
+        """This model without the lines past the margin, for a question asked
+        of what the fitted range holds: whether a phase's scale and B separate
+        (``refine._scale_b_probe``).  A far line's tail is a second d-spacing
+        the data barely measure, and it freed that pair.  ``self`` where no
+        line lies past."""
+        if not any(self.outside(ip).any() for ip in range(len(self.phases))):
+            return self
+        phases, flat = [], []
+        for ip, cp in enumerate(self.phases):
+            far, win, (idx, seg) = self.outside(ip), cp.win.copy(), self.flat_windows[ip]
+            win[:, far, 1] = win[:, far, 0]
+            phases.append(replace(cp, win=win))
+            flat.append((idx[~far[seg]], seg[~far[seg]]))
+        return replace(self, phases=phases, flat_windows=flat)
+
     def phase_line_counts(self) -> np.ndarray:
-        """How many frozen windows of each phase cover a point at all."""
+        """How many frozen windows of each phase cover a point at all, the
+        lines past the margin left out."""
         out = np.zeros(len(self.phases), dtype=np.int64)
         for ip, cp in enumerate(self.phases):
-            out[ip] = int(np.count_nonzero(cp.win[:, :, 1] > cp.win[:, :, 0]))
+            out[ip] = int(np.count_nonzero(
+                (cp.win[:, :, 1] > cp.win[:, :, 0]) & ~self.outside(ip)))
         return out
 
     def scalar_chain_supported(self, path: str) -> bool:
@@ -1166,6 +1233,251 @@ class CompiledTOFModel:
 # ----------------------------------------------------------------------
 # compilation
 # ----------------------------------------------------------------------
+def _window_halves(alpha, beta, resolution, slack, efolds=TAIL_EFOLDS
+                   ) -> tuple[np.ndarray, np.ndarray]:
+    """``(half_lo, half_hi)`` in µs: how far a line's window runs each side.
+
+    Asymmetric by construction: α is the rise on the short-flight-time side and
+    β the decay on the long one, and β < α is the normal case.
+    """
+    return (efolds / np.maximum(alpha, _MIN_RATE) + resolution + slack,
+            efolds / np.maximum(beta, _MIN_RATE) + resolution + slack)
+
+
+def _stored_laws(src, d) -> tuple[np.ndarray, ...]:
+    """``(pos, α, β, σ², γ)`` of the instrument alone at ``d``, stored values."""
+    prof = src.profile_tof
+    return (np.asarray(src.tof_from_d(d), dtype=np.float64),
+            np.asarray(tof_alpha(d, prof.alpha0.value, prof.alpha1.value)),
+            np.asarray(tof_beta(d, prof.beta0.value, prof.beta1.value)),
+            np.asarray(tof_sigma_sq(d, prof.sig0.value, prof.sig1.value,
+                                    prof.sig2.value)),
+            np.asarray(tof_gamma(d, prof.gam0.value, prof.gam1.value,
+                                 prof.gam2.value)))
+
+
+def _with_sample(src, phase: Phase, ip: int, d, var, gam) -> tuple[np.ndarray, np.ndarray]:
+    """``(σ², γ)`` with the specimen's own widths added, stored values."""
+    size_l, strain_l, size_var, strain_var = sample_broadening_terms(
+        ip, {f"phases.{ip}.lor_size": phase.lor_size.value,
+             f"phases.{ip}.gauss_size": phase.gauss_size.value,
+             f"phases.{ip}.lor_strain": phase.lor_strain.value,
+             f"phases.{ip}.gauss_strain": phase.gauss_strain.value})
+    return (var + np.asarray(tof_sample_sigma_sq(d, src.difc.value,
+                                                 size_var, strain_var)),
+            gam + np.asarray(tof_sample_gamma(d, src.difc.value,
+                                              size_l, strain_l)))
+
+
+def _movement_slack(pos) -> np.ndarray:
+    return WINDOW_MIN_US + WINDOW_SLACK_FRAC * np.abs(pos)
+
+
+def _on_face(law) -> float:
+    """The floor a width law may round to: a stage its ≥ 0 rows held on zero
+    hands back a rounding either side of it (``optimize.lm._ON_FACE``)."""
+    from ..optimize.lm import _ON_FACE
+
+    return -_ON_FACE * max(1.0, float(np.max(np.abs(law))) if np.size(law) else 0.0)
+
+
+def _line_reach(src, phase: Phase, ip: int, d, share=1.0) -> tuple[np.ndarray, ...]:
+    """``(makes_a_peak, pos, half_lo, half_hi)``: how far lines at ``d`` carry.
+
+    The window arithmetic of :func:`compile_tof_model` at the stored values,
+    on the back-to-back exponential profile (Von Dreele, Jorgensen & Windsor,
+    1982, *J. Appl. Cryst.* **15**, 581-589), with the Lorentzian component held to
+    :data:`TOF_LIST_AREA_TOL` and the movement slack always
+    the shipped one: a caller's ``window_slack_us`` widens windows and never
+    changes which lines exist.  ``share`` is each line's intensity against one
+    at the data's end: a line at 1 % of it may drop 100 times the fraction of
+    its own area.  ``makes_a_peak`` is False where the bank's laws, read past
+    the range they were fitted over, give no peak: a rate that is not positive,
+    a negative variance or Lorentzian width, or a calibration that has turned
+    over, so that T no longer rises with d.
+    """
+    d = np.asarray(d, dtype=np.float64)
+    pos, alpha, beta, var, gam = _stored_laws(src, d)
+    rising = (src.difc.value + 2.0 * src.difa.value * d
+              - src.difb.value / d ** 2) > 0.0
+    ok = ((alpha > _MIN_RATE) & (beta > _MIN_RATE) & rising
+          & (var >= _on_face(var)) & (gam >= _on_face(gam)))
+    var, gam = _with_sample(src, phase, ip, d, np.maximum(var, 0.0),
+                            np.maximum(gam, 0.0))
+    fwhm_pv, eta, _s = tof_pseudovoigt_widths(np.sqrt(var), gam)
+    resolution = (window_fwhm_mult_split(np.asarray(eta),
+                                         2.0 * TOF_WINDOW_AREA_TOL / share,
+                                         TOF_LIST_AREA_TOL / share)
+                  * np.asarray(fwhm_pv))
+    efolds = np.maximum(TAIL_EFOLDS + np.log(share), 0.0)
+    return ok, pos, *_window_halves(alpha, beta, resolution,
+                                    _movement_slack(pos), efolds)
+
+
+def _margin_d_range(src, tof_min: float, tof_max: float) -> tuple[float, float]:
+    """``(d_lo, d_hi)``: the fitted window and its fixed margin, in Å."""
+    edge = max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
+    return (float(src.d_from_tof(max(tof_min - edge, 1e-6))),
+            float(src.d_from_tof(tof_max + edge)))
+
+
+def listed_extent(structure: Structure, src: TOFSource, tof_min: float,
+                  tof_max: float) -> tuple[float, float]:
+    """How far, in µs, the outermost listed lines lie before ``tof_min`` and
+    past ``tof_max``: what a program told how far to generate must be told
+    (``io.projects.topas_tof``).  0 where no line lies past the fixed margin,
+    and on a range no bank here could be compiled on: the calibration gives it
+    no positive d, or its list is past the enumerator's grid."""
+    before = after = 0.0
+    try:
+        d_lo, d_hi = _margin_d_range(src, tof_min, tof_max)
+    except ValueError:      # the calibration cannot be inverted that far out
+        return before, after
+    if not d_hi > d_lo > 0.0:
+        return before, after
+    for ip, phase in enumerate(structure.phases):
+        if _grid_points(phase.cell.lengths_angles(), d_lo) > MAX_HKL_GRID_POINTS:
+            continue
+        refl, past = _generate_bank_reflections(
+            src, phase, ip, phase.cell.lengths_angles(), d_lo, d_hi,
+            tof_min, tof_max)
+        _ok, own, lo, hi = _line_reach(src, phase, ip, refl.d[~past])
+        # a phase with no line of its own in range lists no far one either
+        if past.any() and ((own - lo <= tof_max) & (own + hi >= tof_min)).any():
+            pos = np.asarray(src.tof_from_d(refl.d[past]), dtype=np.float64)
+            before = max(before, tof_min - float(pos.min()))
+            after = max(after, float(pos.max()) - tof_max)
+    return before, after
+
+
+def solved_lines_of(model, structure: Structure, instrument: Instrument
+                    ) -> SolvedLines | None:
+    """The lines past the margin that ``model`` lists, for a compile at the
+    values ``structure`` and ``instrument`` hold now (``solved_lines``).
+
+    The margin is read at those values and not at the ones ``model`` was
+    compiled from, so a line the refined cell carried across it is kept.
+    ``None`` for a constant-wavelength model, whose list no width decides."""
+    if not isinstance(model, CompiledTOFModel):
+        return None
+    d_lo, d_hi = _margin_d_range(instrument.source, model.tof_min, model.tof_max)
+    far = []
+    for phase, cp in zip(structure.phases, model.phases, strict=True):
+        hkl = cp.reflections.hkl
+        d = d_spacings(hkl, *phase.cell.lengths_angles())
+        far.append(hkl[(d < d_lo) | (d > d_hi)].tolist())
+    return SolvedLines(tof_range=(model.tof_min, model.tof_max), hkl=far)
+
+
+def with_lines_now(lines: SolvedLines, structure: Structure,
+                   instrument: Instrument) -> SolvedLines:
+    """``lines`` and every line the values held now list from past the margin.
+
+    For a restart whose widths or cells were moved: a solved line stays, so
+    the χ² of the points of a scan compare, and one that now reaches joins."""
+    d_lo, d_hi = _margin_d_range(instrument.source, *lines.tof_range)
+    hkl = []
+    for ip, (phase, had) in enumerate(zip(structure.phases, lines.hkl, strict=True)):
+        refl, past = _generate_bank_reflections(
+            instrument.source, phase, ip, phase.cell.lengths_angles(), d_lo, d_hi,
+            *lines.tof_range)
+        hkl.append([*had, *refl.hkl[past].tolist()])
+    return SolvedLines(tof_range=lines.tof_range, hkl=hkl)
+
+
+def _grid_points(cell: tuple, d: float) -> int:
+    """The index grid ``generate_reflections`` spans down to ``d``."""
+    return math.prod(2 * (math.floor(x / d) + 1) + 1 for x in cell[:3])
+
+
+def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
+                               d_lo: float, d_hi: float,
+                               tof_min: float, tof_max: float,
+                               solved: list | None = None):
+    """``(reflections, past_margin)``: every line in ``d_lo``-``d_hi``, and
+    every line past it whose own width and tail reach the data (#2531).
+
+    ``d_lo``-``d_hi`` is the fitted window with its fixed margin, so a bank
+    whose lines end inside that margin gets the list it always had.  Past it a
+    line is listed when ``pos − half_lo`` (long end) or ``pos + half_hi``
+    (short end) falls inside the data, at the widths the stage starts from
+    (:func:`_line_reach`).  The list is frozen with the windows and sized again
+    with them at the next compile, so a width that grows during a fit brings
+    its lines in there.  ``past_margin`` marks those lines.
+
+    ``solved`` is the hkl of the lines past the margin a solve ran on, given by
+    every compile at its answer.  The lines past the margin are then those and
+    no others, a line whose width law the solve left negative there included:
+    the solve drew it at zero width (:meth:`CompiledTOFModel.phase_peaks`).  Judged again at the refined widths, a line near the edge of its
+    reach could enter or leave after the last solve, and the result's curve and
+    χ² would be of a list its parameters were never fitted to.
+
+    **The Lorentzian reach is** :data:`TOF_LIST_AREA_TOL`, not this arm's
+    window tolerance.  That one would list two to three times the lines on real
+    banks, and lines that far out entered what other code reads as the fitted
+    range.
+
+    **At the short end a line counts for its share.**  The number of
+    reflections grows as 1/d³ there, and each line's intensity falls with the
+    d⁴ of the Lorentz factor (:meth:`CompiledTOFModel.lorentz`).  Read against
+    a line at ``d_lo``, that factor ends the list above d = 0 whatever the
+    pulse's decay, where a fixed fraction of each line's own area would not.
+    """
+    def reaches_from_below(d):
+        share = np.minimum(np.asarray(d, dtype=np.float64) / d_lo, 1.0) ** 4
+        ok, pos, _lo, hi = _line_reach(src, phase, ip, d, share)
+        return ok & (pos + hi >= tof_min)
+
+    # the first d below the margin whose line falls short: halve until one
+    # does, then bisect.  A grid the enumerator would refuse is never asked for.
+    near, far = d_lo, 0.5 * d_lo
+    if solved is not None:
+        if len(solved):
+            # the generator keeps the slack below what it is asked for, so ask
+            # that much above the last solved line: a list that stopped at the
+            # grid's limit is not asked past it here
+            last = float(d_spacings(np.asarray(solved), *cell).min())
+            near = min(near, last / (1.0 - D_RANGE_SLACK) * (1.0 - 1e-9))
+            while near < d_lo and _grid_points(cell, near) > MAX_HKL_GRID_POINTS:
+                near *= 1.0 + 1e-4      # the cell moved across an index step
+    elif reaches_from_below(d_lo):
+        while reaches_from_below(far) and _grid_points(cell, far) <= MAX_HKL_GRID_POINTS:
+            near, far = far, 0.5 * far
+        while near - far > D_RANGE_SLACK * near:
+            mid = 0.5 * (near + far)
+            if reaches_from_below(mid) and _grid_points(cell, mid) <= MAX_HKL_GRID_POINTS:
+                near = mid
+            else:
+                far = mid
+
+    # ``generate_reflections`` is radiation-free in everything but its
+    # *arguments*: λ and 2θ enter only as d_min = λ/(2 sin θ_max) and
+    # d_max = λ/(2 sin θ_min).  Handing it λ = 2·d_min with 2θ_max = 180°
+    # reproduces exactly the d range wanted, with no second enumerator to keep
+    # in step with this one.  No 2θ_min: the long end is finite.
+    refl = generate_reflections(
+        resolve_group(phase.space_group, phase.symmetry_operations), cell,
+        2.0 * near, two_theta_max=180.0)
+    d = refl.d
+    below = d < d_lo * (1.0 - D_RANGE_SLACK)
+    above = d > d_hi * (1.0 + D_RANGE_SLACK)
+    ok, pos, lo, _hi = _line_reach(src, phase, ip, d)
+    if solved is None:
+        keep = np.where(above, ok & (pos - lo <= tof_max),
+                        np.where(below, reaches_from_below(d), True))
+    else:
+        # a line whose rates have vanished is the one a solve draws nothing for
+        ran = {tuple(h) for h in solved}
+        _pos, alpha, beta, _var, _gam = _stored_laws(src, d)
+        keep = ~(above | below) | ((alpha > _MIN_RATE) & (beta > _MIN_RATE) & np.array(
+            [tuple(h) in ran for h in refl.hkl.tolist()], dtype=bool))
+    past = (above | below)[keep]
+    if keep.all():
+        return refl, past
+    return replace(refl, hkl=refl.hkl[keep], multiplicity=refl.multiplicity[keep],
+                   d=d[keep]), past
+
+
 def compile_tof_model(structure: Structure, instrument: Instrument,
                       pattern: PatternData, *, mode: Mode = "rietveld",
                       tof_limits: tuple[float, float] | None = None,
@@ -1173,7 +1485,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                       restraint_weight_scale: float = 1.0,
                       window_slack_us: float | None = None,
                       orbit_split: list | None = None,
-                      lorentz_window_tol: float | None = None
+                      lorentz_window_tol: float | None = None,
+                      solved_lines: SolvedLines | None = None
                       ) -> CompiledTOFModel:
     """Freeze reflection lists and evaluation windows for one TOF stage.
 
@@ -1206,6 +1519,12 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     loosened.  It has no effect on the Gaussian branch, whose windows are the
     one-rule windows bit for bit.  A staged plan passes a coarse value in every
     declared stage but the last (``RefinementPlan.stage_lorentz_window_tols``).
+
+    ``solved_lines`` is the lines past the margin of the model a solve ran on
+    (:func:`solved_lines_of`): a compile at the solve's answer keeps them
+    (:func:`_generate_bank_reflections`).  They belong to the flight times the
+    solve covered, so a pattern that starts or ends elsewhere ignores them and
+    lists its own.
 
     What this refuses, by name
     --------------------------
@@ -1438,6 +1757,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                 f"inside that range")
     _require(len(tof) >= 10, f"fewer than 10 points remain in the fit range{why}")
     tof_min, tof_max = float(tof[0]), float(tof[-1])
+    if solved_lines is not None and solved_lines.tof_range != (tof_min, tof_max):
+        solved_lines = None
 
     # W(T), and only where the *pattern* says one is owed.  Measured on the
     # **whole** abscissa and then masked, never on the masked grid: the widths
@@ -1479,25 +1800,17 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     profile_kind = "pseudovoigt" if gamma_can_move else "gaussian"
 
     # The d range the fitted flight-time window corresponds to, at the stored
-    # calibration.  Widened by the window slack so a reflection just outside the
-    # ends still gets a (possibly empty) window rather than being absent from
-    # the list: a peak whose tail reaches into the data must be modelled.
-    edge = max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
-    d_hi = float(src.d_from_tof(tof_max + edge))
-    d_lo = float(src.d_from_tof(max(tof_min - edge, 1e-6)))
+    # calibration, widened by a margin so a reflection just outside the ends
+    # still gets a (possibly empty) window rather than being absent from the
+    # list: a peak whose tail reaches into the data must be modelled.  The
+    # margin is a floor.  :func:`_generate_bank_reflections` lists a line
+    # further out where its own width and tail carry it into the data (#2531).
+    d_lo, d_hi = _margin_d_range(src, tof_min, tof_max)
     _require(d_hi > d_lo > 0.0,
              f"compile_tof_model(): the fitted window {tof_min:.1f}-"
              f"{tof_max:.1f} µs maps to d = {d_lo:.4g}-{d_hi:.4g} Å under this "
              f"bank's calibration, which is not an increasing positive range. "
              f"A DIFC/DIFA/TZERO sign or unit is wrong.")
-
-    # ``generate_reflections`` is radiation-free in everything but its
-    # *arguments*: λ and 2θ enter only as d_min = λ/(2 sin θ_max) and
-    # d_max = λ/(2 sin θ_min).  Handing it λ = 2·d_min with 2θ_max = 180°
-    # reproduces exactly the d range wanted, with no second enumerator to keep
-    # in step with this one.
-    lam_gen = 2.0 * d_lo
-    tt_gen_min = 2.0 * math.degrees(math.asin(min(d_lo / d_hi, 1.0)))
 
     lorentz_tol = None if lorentz_window_tol is None else float(lorentz_window_tol)
     _require(lorentz_tol is None or 0.0 < lorentz_tol < 0.5,
@@ -1505,6 +1818,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"is a per-side fraction of a peak's area and must lie in (0, 0.5).")
     phases: list[CompiledPhase] = []
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
+    past_margin: list[np.ndarray] = []
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
         # The phase's own operation list when it carries one, through the one
@@ -1513,9 +1827,9 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         # multiplicities in the list, as ``compile_model`` and the site orbits
         # (``compile_phase_sites``) already read them.  ``None`` is the label's
         # group, the same object as before.
-        refl = generate_reflections(
-            resolve_group(phase.space_group, phase.symmetry_operations), cell,
-            lam_gen, two_theta_max=180.0, two_theta_min=tt_gen_min)
+        refl, past = _generate_bank_reflections(
+            src, phase, ip, cell, d_lo, d_hi, tof_min, tof_max,
+            None if solved_lines is None else solved_lines.hkl[ip])
         # A time-of-flight bank scatters off the same nuclei a constant-
         # wavelength neutron bank does, so the neutron scattering-length table
         # is the one that resolves — the branch T-1 already widened in
@@ -1526,13 +1840,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
 
         n = len(refl)
         d = d_spacings(refl.hkl, *cell)
-        pos = np.asarray(src.tof_from_d(d), dtype=np.float64)
-        alpha = np.asarray(tof_alpha(d, prof.alpha0.value, prof.alpha1.value))
-        beta = np.asarray(tof_beta(d, prof.beta0.value, prof.beta1.value))
-        var = np.asarray(tof_sigma_sq(d, prof.sig0.value, prof.sig1.value,
-                                      prof.sig2.value))
-        gam = np.asarray(tof_gamma(d, prof.gam0.value, prof.gam1.value,
-                                   prof.gam2.value))
+        pos, alpha, beta, var, gam = _stored_laws(src, d)
         _require(n == 0 or (np.all(alpha > _MIN_RATE) and np.all(beta > _MIN_RATE)),
                  f"compile_tof_model(): the bank's ProfileTOF gives a "
                  f"non-positive α or β over the fitted d range "
@@ -1549,6 +1857,10 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         # (``optimize.least_squares.tof_sigma_sq_inequalities``, WP-2146)
         # hands back a rounding either side of it
         from ..optimize.lm import _ON_FACE
+        # a far line carries no row of its own (:attr:`past_margin`), so a solve
+        # can leave either law below zero there and draws the line at zero width
+        var = np.where(past, np.maximum(var, 0.0), var)
+        gam = np.where(past, np.maximum(gam, 0.0), gam)
         var_floor = -_ON_FACE * max(1.0, float(np.max(np.abs(var))) if n else 0.0)
         _require(n == 0 or np.all(var >= var_floor),
                  f"compile_tof_model(): σ²(d) = sig0 + sig1·d² + sig2·d⁴ is "
@@ -1594,15 +1906,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         # what covers a size or strain that moves inside the stage.  A phase
         # with rietx's default of no sample broadening adds an exact ±0 and
         # leaves ``gam`` and ``var`` bit for bit.
-        size_l, strain_l, size_var, strain_var = sample_broadening_terms(
-            ip, {f"phases.{ip}.lor_size": phase.lor_size.value,
-                 f"phases.{ip}.gauss_size": phase.gauss_size.value,
-                 f"phases.{ip}.lor_strain": phase.lor_strain.value,
-                 f"phases.{ip}.gauss_strain": phase.gauss_strain.value})
-        gam = gam + np.asarray(tof_sample_gamma(d, src.difc.value,
-                                                size_l, strain_l))
-        var = var + np.asarray(tof_sample_sigma_sq(d, src.difc.value,
-                                                   size_var, strain_var))
+        var, gam = _with_sample(src, phase, ip, d, var, gam)
 
         fwhm_pv, eta, _s = tof_pseudovoigt_widths(np.sqrt(np.maximum(var, 0.0)),
                                                   gam)
@@ -1619,15 +1923,11 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                                        2.0 * TOF_WINDOW_AREA_TOL,
                                        2.0 * lorentz_tol)
                 * np.asarray(fwhm_pv), dtype=np.float64)
-        slack = (WINDOW_MIN_US + WINDOW_SLACK_FRAC * np.abs(pos)
+        slack = (_movement_slack(pos)
                  if window_slack_us is None
                  else np.full(n, float(window_slack_us)))
-        # asymmetric by construction: α is the rise on the short-flight-time
-        # side and β the decay on the long one, and β < α is the normal case.
-        half_lo = TAIL_EFOLDS / np.maximum(alpha, _MIN_RATE) + resolution + slack
-        half_hi = TAIL_EFOLDS / np.maximum(beta, _MIN_RATE) + resolution + slack
+        half_lo, half_hi = _window_halves(alpha, beta, resolution, slack)
 
-        win = np.zeros((1, n, 2), dtype=np.int64)
         valid = np.isfinite(pos)
         pos_v = np.where(valid, pos, 0.0)
         i0 = np.searchsorted(tof, pos_v - np.where(valid, half_lo, 0.0),
@@ -1636,6 +1936,17 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                              side="right")
         i0[~valid] = 0
         i1[~valid] = 0
+        if past.any() and not (i1 > i0)[~past].any():
+            # a phase with no line of its own in the fitted range stays one
+            # the fit holds (``phase_line_counts``), so its far lines go: a
+            # tail measures no scale, and at a held one it would put
+            # intensity nothing fits on the data
+            own = ~past
+            refl = replace(refl, hkl=refl.hkl[own], d=refl.d[own],
+                           multiplicity=refl.multiplicity[own])
+            i0, i1, past, n = i0[own], i1[own], past[own], len(refl)
+        past_margin.append(past)
+        win = np.zeros((1, n, 2), dtype=np.int64)
         win[0, :, 0], win[0, :, 1] = i0, i1
 
         cp = CompiledPhase(reflections=refl, sites=sites, win=win,
@@ -1703,9 +2014,9 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
 
     theta_bank = math.radians(0.5 * src.two_theta_bank_deg)
     # The two ends of the fitted window in µR, for the report.  d_lo/d_hi are
-    # the *widened* d range the windows were cut over rather than the fitted
-    # one exactly, which overstates the span by the window slack — a few parts
-    # in a thousand, and in the safe direction for a domain warning.
+    # the fitted d range with its fixed margin rather than the fitted one
+    # exactly, which overstates the span by a few parts in a thousand, in the
+    # safe direction for a domain warning.  A line past the margin is outside.
     if absorption_terms is None:
         mu_r_range = None
     else:
@@ -1730,6 +2041,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         sigma_measured=pattern.sigma is not None,
         sigma_uniform=sigma_uniform,
         d_range=(d_lo, d_hi), difc_stage=float(src.difc.value),
+        past_margin=past_margin,
         restraint_weight_scale=float(restraint_weight_scale),
         lorentz_window_tol=(None if profile_kind == "gaussian"
                             else TOF_WINDOW_AREA_TOL if lorentz_tol is None

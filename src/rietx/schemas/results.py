@@ -2207,6 +2207,22 @@ class LowAngleResidual(Base):
     chi2_ratio: float
 
 
+class SolvedLines(Base):
+    """The lines a time-of-flight fit listed from past its bank's margin.
+
+    A line past the end of the data is listed when its width and tail reach
+    them (#2531), and the widths move in the solve.  So near the edge of its
+    reach the list a solve ran on cannot be recovered from the answer alone:
+    judged again there, the line can drop out and the curve is not the fit's.
+    Like a Le Bail intensity it is state, and it is stored.
+    """
+
+    #: the first and last flight time fitted, µs: the list is of this range
+    tof_range: tuple[float, float]
+    #: per phase, the hkl of its lines past the margin, ``[]`` for none
+    hkl: list[list[list[int]]]
+
+
 class PatternResult(Base):
     """One pattern's slice of a joint refinement.
 
@@ -2256,6 +2272,11 @@ class PatternResult(Base):
     #: A satellite (WP-1326) is ``[h, k, l, m]`` — its parent H and its order —
     #: because H alone does not identify it; a nuclear row keeps three.
     tick_hkl: dict[str, list[list[int]]] = Field(default_factory=dict)
+    #: On a time-of-flight bank, the lines past its margin the fit was solved
+    #: with, one list per phase in the phases' order (#2531).
+    #: ``JointRefinement.refit(result=)`` solves with them.  ``None`` on an
+    #: angle scan and on a result written before the field.
+    solved_lines: SolvedLines | None = None
     #: This pattern's own radiation, which a joint fit's other patterns
     #: need not share (WP-2042); :meth:`RefinementResult.for_pattern` swaps
     #: it in.  ``None`` on a result written before schema 0.60.

@@ -45,7 +45,7 @@ from .params import TieSpec
 from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL, PlanSpec
 from .plan import StageSpec as _StageSpec
 from .plan import TieAxialRatios as _TieAxialRatios
-from .results import Statistics
+from .results import SolvedLines, Statistics
 from .structure import Structure
 
 #: What produced a node.  **Every member is committed by some verb** — a
@@ -393,6 +393,11 @@ class RefinementState(Base):
     free_declared: bool = False
     two_theta_limits: tuple[float, float] | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
+    # The far lines the fit behind these values was solved with, on a
+    # time-of-flight bank.  ``None`` on a scan, where a width, a cell, the
+    # space group or the calibration changed since the fit, and in a state written before the
+    # field: the list is then made from the widths.
+    solved_lines: SolvedLines | None = None
     # User constraints (WP-1070), path → the affine dependence declared for it.
     # Carried for the same reason as ``free_paths``: a tie is not a property of
     # the models — ``ParameterTable`` derives the *symmetry* ties from the space

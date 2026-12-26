@@ -7216,14 +7216,24 @@ ROWS: tuple[Row, ...] = (
                   "under it) and ::test_a_collapsed_cell_is_refused_before_the_grid_is_"
                   "allocated. No dataset family reaches it. A competent caller who meets "
                   "it: a 200 A cell (a protein or a large zeolite) at d_min 1 A needs "
-                  "6.4e7 points and is refused"),
+                  "6.4e7 points and is refused. "
+                  "Second use (#2531): model.forward_tof._generate_bank_reflections "
+                  "stops there, with no message, when it lists the lines past a "
+                  "bank's margin, and forward_tof.listed_extent, read by the TOPAS "
+                  "export, passes over a phase whose fitted range alone is past it. A "
+                  "decay a tenth as long as the first flight time ends its list at 0.42 of the "
+                  "range's shortest d (from the d^4 share), so it reaches the limit once the "
+                  "range alone needs about 8 % of it, a longer one sooner; that a fit still "
+                  "ends there is tested (tests/test_tof_list_reach.py::test_a_list_the_grid_"
+                  "limit_stops_still_reaches_the_answer)"),
         grounds=("A memory bound whose failing side is a named refusal before "
                  "allocation, the shape of the approved caps "
                  "indexing.dichotomy.MAX_GRID_BYTES and "
                  "crystallography.site_classes.MAX_SITE_ASSIGNMENTS; it ranks and moves "
                  "nothing. The refusal names both ways past it, a larger d_min and a "
                  "smaller cell. The 30M figure is rietx's own. Approved at its value by the "
-                 "maintainer (WP-2006 § Rulings 16)."),
+                 "maintainer (WP-2006 § Rulings 16), for the first use: the second refuses "
+                 "nothing."),
         approved="2026-12-22"),
     Row("rietx.crystallography.symmetry.SITE_TOL", "constant", tier=2, value=0.0001,
         evidence=("inside the range of program defaults, the same measure (fractional, per "
@@ -9086,10 +9096,15 @@ ROWS: tuple[Row, ...] = (
                   "the alpha and beta wings are sized separately and added to the "
                   "resolution extent, a union bound discarding at most 2 x tol a side "
                   "(test_the_discarded_area_is_the_stated_bound_on_each_side_separately); "
-                  "inherits TOF_WINDOW_AREA_TOL's tier"),
+                  "inherits TOF_WINDOW_AREA_TOL's tier.  Second use (#2531): "
+                  "forward_tof._line_reach reads how far a line past a bank's margin "
+                  "reaches from it, a short-d line's count reduced by its d^4 share, so it also "
+                  "decides which such lines are listed: a simulated pulse whose decay lasts "
+                  "as long as the flight lists 11 434 lines instead of 1 105"),
         grounds=("Derived from TOF_WINDOW_AREA_TOL with no free factor, so it inherits that "
                  "row's tier and grounds (the rule's derivation clause); kept so the two "
-                 "halves of one window state one bar. "
+                 "halves of one window state one bar.  The second use came after the approval "
+                 "below. "
                  "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
                  "(issuecomment-6963317985)."),
         approved="2026-11-17"),
@@ -9105,7 +9120,9 @@ ROWS: tuple[Row, ...] = (
                   "stated discard bound is pinned (tests/test_tof_windows.py); measured on "
                   "one bank, untested beyond it.  Against: TOPAS v6, run as a black box "
                   "(2026-09-25), cuts each exponential where it falls to 1e-3 and "
-                  "renormalises it to unit area; GSAS-II not measured here"),
+                  "renormalises it to unit area; GSAS-II not measured here.  Second use "
+                  "(#2531): the Gaussian part of how far a line past a bank's margin reaches "
+                  "(forward_tof._line_reach)"),
         grounds=("A numerical setting whose bar was measured on one real bank: the 2 % rule "
                  "it replaced moved the frozen window's truncated area between candidate "
                  "states enough to score an uphill step as downhill, 1e-3 (TOPAS's cut) "
@@ -9115,8 +9132,41 @@ ROWS: tuple[Row, ...] = (
                  "the Lorentzian tail's cost is bought back by a stated schedule "
                  "(INTERMEDIATE_LORENTZ_WINDOW_TOL), never by a cap on this. "
                  "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
-                 "(issuecomment-6963317985)."),
+                 "(issuecomment-6963317985), older than the second use."),
         approved="2026-11-17"),
+    Row("rietx.model.forward_tof.TOF_LIST_AREA_TOL", "constant", tier=3, value=0.005,
+        evidence=("the fraction of a Lorentzian peak's area, both sides together, left outside "
+                  "the reach at which a time-of-flight bank lists a line centred past its margin "
+                  "(#2531), so about 0.25 % lies beyond the side facing the data; a short-d line "
+                  "is weighted by its d^4 Lorentz factor (tests/test_tof_list_reach.py).  "
+                  "Two measurements, 2026-12-24 and 25, of what the lines left off move.  "
+                  "Real data: six banks of two instruments (four of SNS NOMAD silicon, two of "
+                  "SNS POWGEN Mn3O4), each parameter but the background against a list reaching "
+                  "to 1e-4 a side, to first order, the fit's own parameters free.  As measured "
+                  "at most 0.04 esd at 2 %, 1 % and 0.5 % alike; with the data cut just past the "
+                  "reach of a strong line at each value, at most 0.49, 0.28 and 0.22 esd (in 33 "
+                  "cuts at one fixed distance, 0.46, 0.25 and 0.06).  Simulated, the worst case: "
+                  "#2531's wide-peak bank at 0.25 to 3 times its Lorentzian width, 30 000 counts "
+                  "at the strongest peak, the data ending just past the reach of a strong line "
+                  "at the value in question, each of four noise seeds fitted with the line and "
+                  "without.  With two background terms the scale moves by up to 4.8 esd at 2 %, "
+                  "2.8 at 1 % and 1.3 at 0.5 % (0.83, 0.47 and 0.23 % of it), with three by 2.1, "
+                  "1.1 and 0.6; Biso, the peak widths held, by 5.1, 2.8 and 1.4 with two terms.  "
+                  "Cost against 2 % on the six real banks: up to 1.21 times the "
+                  "lines and 1.29 times the time of an evaluation as measured, 1.5 and 1.4 "
+                  "times when cut.  Untested beyond these banks"),
+        grounds=("A numerical setting with no source of its own, in a default whose ambiguity is "
+                 "of the first kind: the pattern is the sum of every line that puts intensity on "
+                 "the data.  It does not hold everywhere: the simulated worst case is above one "
+                 "esd, and because the error is a share of the scale it grows in esds with the "
+                 "counts.  A line at the bar is in or out, so a new fit started from an answer "
+                 "can drop a line that answer had.  Dissenting: on an angle scan GSAS-II and "
+                 "RIETAN-FP drop a line centred outside the limits (docs/practice.md); no "
+                 "refiner was found who defends that where the tail shows.  Not the scan "
+                 "windows' 2 % (forward.WINDOW_AREA_TOL), which lists fewer lines for the larger "
+                 "shifts above, nor the bank windows' own 1e-4, which lists 2.0 to 2.4 times the "
+                 "lines on the POWGEN banks and up to 3 times on NOMAD. Ruled by Mike on PR #2549."),
+        approved="2026-12-25"),
     Row("rietx.model.forward_tof.WINDOW_MIN_US", "constant", tier=3, value=3.0,
         evidence=("absolute window half-width slack, movement headroom beside "
                   "WINDOW_SLACK_FRAC: windows are frozen per stage while TZERO moves inside "

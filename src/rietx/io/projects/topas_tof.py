@@ -84,7 +84,7 @@ import numpy as np
 # The TCH coefficients rietx's pseudo-Voigt uses (Thompson, Cox & Hastings,
 # 1987, J. Appl. Cryst. 20, 79, eqs. 4-5), imported rather than restated so a
 # `.inp` carries exactly the Γ and η the model computes.
-from ...model.forward_tof import TOF_WINDOW_AREA_TOL
+from ...model.forward_tof import TOF_WINDOW_AREA_TOL, listed_extent
 from ...model.profiles.pseudovoigt import _TCH_ETA, _TCH_GAMMA, tch_gamma_eta
 from ...schemas.common import Parameter
 from . import topas as _topas
@@ -1431,7 +1431,8 @@ def from_tof(structure, instrument, *, data_file: str, x_range: tuple | None = N
     if x_range is not None:
         lines.append(f"   start_X {_fmt(x_range[0])}")
         lines.append(f"   finish_X {_fmt(x_range[1])}")
-        left, right = extra_x if extra_x is not None else _extra_x(src, x_range)
+        left, right = extra_x if extra_x is not None else _extra_x(
+            src, x_range, structure)
         lines.append(f"   extra_X_left {_fmt(left)}")
         lines.append(f"   extra_X_right {_fmt(right)}")
     bkg = getattr(instrument.background, "coefficients", None)
@@ -1474,7 +1475,7 @@ def from_tof(structure, instrument, *, data_file: str, x_range: tuple | None = N
 _TAIL_EFOLDS = -math.log(TOF_WINDOW_AREA_TOL)
 
 
-def _extra_x(src, x_range) -> tuple[float, float]:
+def _extra_x(src, x_range, structure=None) -> tuple[float, float]:
     """How far outside ``x_range`` TOPAS must generate reflections for the
     pattern to hold what rietx's does.
 
@@ -1485,7 +1486,9 @@ def _extra_x(src, x_range) -> tuple[float, float]:
     and is missing on the TOPAS side (measured: 6e-3 of the maximum at the
     edge of a synthetic bank). The extra range is that window at the range's
     ends: the late tail (β) of a reflection below the start, the early tail
-    (α) of one above the finish, each with six Gaussian σ.
+    (α) of one above the finish, each with six Gaussian σ and ten Lorentzian
+    γ, or as far as ``structure``'s outermost listed line where a wider peak
+    puts it further out.
     """
     pr = src.profile_tof
     out = []
@@ -1497,6 +1500,9 @@ def _extra_x(src, x_range) -> tuple[float, float]:
         gam = pr.gam0.value + pr.gam1.value * d + pr.gam2.value * d ** 2
         r = b if rate == "beta" else a
         out.append(_TAIL_EFOLDS / r + 6.0 * math.sqrt(max(sig2, 0.0)) + 10.0 * abs(gam))
+    if structure is not None:
+        out = [max(o, e) for o, e in zip(
+            out, listed_extent(structure, src, *x_range), strict=True)]
     return out[0], out[1]
 
 

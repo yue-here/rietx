@@ -359,7 +359,9 @@ a declared stage's fraction. A plan's closing stage, a stage run by hand and
 any model evaluated outside a fit use {{ CLOSING_WINDOW_TOL }}. Each phase's
 reflections are generated 0.5° past either edge of the range
 (`rietx.model.forward.REFLECTION_MARGIN_DEG`), so a peak centred outside
-the range still adds its tail.
+the range still adds its tail. A time-of-flight bank's margin is a fraction of
+its last flight time, and past it a line is listed when its own width and tail
+reach the data (`rietx.model.forward_tof.TOF_LIST_AREA_TOL`).
 
 Node positions and weights follow the parameters, smoothly. Freezing everything
 else keeps the residual smooth for finite-difference and autodiff Jacobians.

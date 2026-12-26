@@ -68,6 +68,7 @@ from .model.forward import (
     recorded_window_tol,
     window_loss,
 )
+from .model.forward_tof import solved_lines_of, with_lines_now
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
@@ -171,6 +172,8 @@ from .refine import (
     _lift_user_holds,
     _linear_stale_diagnostics,
     _lineless_phases,
+    _list_values,
+    _lists_lines,
     _low_angle_residual,
     _max_iter_diagnostics,
     _merge_unresolved,
@@ -211,6 +214,7 @@ from .refine import (
     _rigid_body_unsupported,
     _roughness_intensity_decrease,
     _roughness_regime_diagnostics,
+    _same_list_values,
     _scale_b_ridge_diagnostics,
     _scales_read_at_the_data,
     _significance_columns,
@@ -248,6 +252,7 @@ from .schemas.common import (
     refuse_retired_scope,
 )
 from .schemas.declaration import Declaration, _not_a_declaration
+from .schemas.history import SolvedLines
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -1309,6 +1314,7 @@ def _scale_b_probe_multi(models, mtable, phases: set[int] | None = None,
     w = [1.0] * len(models) if weights is None else weights
     inv = [math.sqrt(wh) / np.asarray(m.sigma, dtype=np.float64)
            for m, wh in zip(models, w, strict=True)]
+    models = [m.in_range() if _is_tof(m) else m for m in models]
     out: dict[int, float] = {}
     for ip in sorted(columns):
         if ip not in scale_cols:
@@ -2036,6 +2042,13 @@ class JointRefinement:
         #: each pattern's orbit split, given to a leave-one-out refit so it
         #: counts every site as the answer did; ``None`` decides them afresh
         self._orbit_splits: list | None = None
+        #: each pattern's far lines, given to a refit read against an answer so
+        #: it is solved on that answer's (#2549); ``None`` lists them at the
+        #: widths each stage starts from
+        self._refit_lines: list[SolvedLines | None] | None = None
+        #: per pattern, the last answer's far lines and the values they were
+        #: listed from, which :meth:`refit` restarts on
+        self._answer_lines: list[tuple[SolvedLines | None, dict[str, object]]] = []
         #: the 2θ limits ``result_`` was fitted under, per pattern, which
         #: :meth:`refit` restarts it under (WP-2103); a result keeps its
         #: weights but not its limits
@@ -2525,6 +2538,15 @@ class JointRefinement:
         copies its last stage's.  At c_w = 1 or the default tolerance a
         restart of a fit that ended elsewhere would move it.
 
+        On a time-of-flight bank the stage solves with the lines the fit
+        listed from past the end of its data (each ``PatternResult.solved_lines``).
+        Where you changed a width, a cell or the calibration since, a line
+        that now reaches the data joins them.  Under ``result=`` that is judged
+        on the rows the result refined.  It holds no other, so a width you set
+        and the result did not refine counts as the fit's own, and brings no
+        line in: call :meth:`fit` for that.  A result written before
+        ``solved_lines`` lists its lines afresh, and the restart can move it.
+
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
         so this is the way to rerun after editing one: a row you held since
@@ -2549,8 +2571,23 @@ class JointRefinement:
         if result is not None:
             _refuse_restart_shape(result, self.n_patterns, data, kw)
             self.mtable.write_values(_restart_values(self.mtable, result), record=False)
+            # a width or a cell not where the result has it.  A row the result
+            # does not hold is taken as the fit's own (the constructor's value)
+            saved = {p.path: p.value for p in result.parameters}
+            moved = set()
+            for row in self.parameters():
+                if row.path in saved and not _same_list_values(saved[row.path], row.value):
+                    moved.update(h for h, p in self.mtable.places(row.path)
+                                 if _lists_lines(p))
+            lines = [_saved_lines(p, st, ins) for p, st, ins in zip(
+                result.patterns, self.mtable.structures, self.mtable.instruments,
+                strict=True)]
         else:
             kw.setdefault("two_theta_limits", self._fit_limits)
+            lines = [kept for kept, _ in self._answer_lines]
+            moved = {h for h, ((_, was), s, i) in enumerate(zip(
+                self._answer_lines, self.mtable.structures, self.mtable.instruments,
+                strict=True)) if not _same_list_values(was, _list_values(s, i))}
         # a row the caller holds stays out of the stage the caller did not
         # write, rather than being freed there and reported as blocked
         free = [p.path for p in start.parameters
@@ -2565,7 +2602,14 @@ class JointRefinement:
                             window_tol=None if last is None else last.window_area_tol)
         kw.setdefault("mode", start.mode)
         kw.setdefault("weights", [h.weight for h in start.patterns])
-        return self.fit(data, plan=plan, **kw)
+        self._refit_lines = [
+            with_lines_now(kept, s, i) if h in moved and kept is not None else kept
+            for h, (kept, s, i) in enumerate(zip(
+                lines, self.mtable.structures, self.mtable.instruments, strict=True))]
+        try:
+            return self.fit(data, plan=plan, **kw)
+        finally:
+            self._refit_lines = None
 
     # ------------------------------------------------------------------
     def fit(self, data: list[PatternData], *, mode: str = "rietveld",
@@ -2804,6 +2848,10 @@ class JointRefinement:
                     + self._leave_one_out(data, limits, weights, stream, cancel,
                                           plan)})
             self._restart_from = self.result_
+            self._answer_lines = [
+                (solved_lines_of(m, s, i), _list_values(s, i)) for m, s, i in zip(
+                    self._models, self.mtable.structures, self.mtable.instruments,
+                    strict=True)]
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
@@ -3343,10 +3391,12 @@ class JointRefinement:
                             moving_paths=set(tab.moving_paths),
                             restraint_weight_scale=stage.restraint_weight_scale,
                             window_area_tol=recorded_window_tol(window_tol),
-                            orbit_split=split, lorentz_window_tol=lorentz_tol)
-                        for h, (s, ins, d, lim, tab, split) in enumerate(zip(
+                            orbit_split=split, lorentz_window_tol=lorentz_tol,
+                            solved_lines=lines)
+                        for h, (s, ins, d, lim, tab, split, lines) in enumerate(zip(
                             self.mtable.structures, self.mtable.instruments, data,
                             limits, self.mtable.tables, orbit_splits,
+                            self._refit_lines or [None] * len(data),
                             strict=True))]
                     self.mtable.push_moment_frames(models)
                     outside = ({h: [b.removesuffix(".microstrain") for b in
@@ -3743,7 +3793,8 @@ class JointRefinement:
                          restraint_weight_scale=old.restraint_weight_scale,
                          window_area_tol=recorded_window_tol(window_tol),
                          orbit_split=orbit_split_of(old),
-                         lorentz_window_tol=getattr(old, "lorentz_window_tol", None))
+                         lorentz_window_tol=getattr(old, "lorentz_window_tol", None),
+                         solved_lines=solved_lines_of(old, s, ins))
             for s, ins, d, lim, tab, old in zip(
                 self.mtable.structures, self.mtable.instruments, data, limits,
                 self.mtable.tables, models, strict=True)]
@@ -4059,6 +4110,7 @@ class JointRefinement:
                 y_calc=y_calc.tolist(), y_background=y_bkg.tolist(),
                 sigma=model.sigma.tolist(),
                 ticks=ticks, tick_hkl=tick_hkl,
+                solved_lines=solved_lines_of(model, struct, mt.instruments[h]),
                 radiation=_radiation(model, values),
                 qpa=qpa, absorption=absorption,
                 air_scatter_chi2_share=_air_scatter_chi2_share(
@@ -4542,6 +4594,11 @@ class JointRefinement:
                 sub.mtable.tie(ties)
             # and each site at the split the answer was solved at (WP-2418)
             sub._orbit_splits = [orbit_split_of(self._models[h]) for h in keep]
+            # and on the answer's far lines: a refit that dropped one read as
+            # the left-out pattern's pull (#2549)
+            sub._refit_lines = [
+                solved_lines_of(self._models[h], mt.structures[h], mt.instruments[h])
+                for h in keep]
             one = _RestartPlan(
                 stages=[refit_stage(plan.run_stages()[-1], "leave_one_out", turn_on,
                                     max_iter=tof_banks.LEAVE_ONE_OUT_MAX_ITER)],
@@ -4739,6 +4796,18 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
                 f"{x[0]:g}-{x[-1]:g} {unit}, and this "
                 "pattern has more: a result keeps its weights but not its "
                 "two_theta_limits, so pass the ones it was fitted with")
+
+
+def _saved_lines(pattern: PatternResult, structure: Structure,
+                 instrument: Instrument) -> SolvedLines | None:
+    """``pattern.solved_lines`` for the phases here, by phase number as the
+    refined rows are: a phase added since lists its own (#2549)."""
+    kept = pattern.solved_lines
+    n = len(structure.phases)
+    if kept is None or len(kept.hkl) == n:
+        return kept
+    now = with_lines_now(kept.model_copy(update={"hkl": [[]] * n}), structure, instrument)
+    return kept.model_copy(update={"hkl": [*kept.hkl[:n], *now.hkl[len(kept.hkl):]]})
 
 
 def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:
