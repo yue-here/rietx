@@ -1,6 +1,6 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628); Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-24 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628); C-f (the magCIF parent record) is PR #2224, a draft until WP-1918's I-c; Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
 Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
@@ -331,6 +331,12 @@ a `tests/data/README.md` row.
   whether it writes. The other half of 1328's note stays a standing choice
   and is not forwarded: `fullprof.to_structure` drops a nuclear phase's `Nvk`,
   because FullProf's nuclear k and rietx's are not the same model.
+  *Answered by C-f, 2026-12-14: it does not write.* `cif_mag.dic` defines
+  `_parent_propagation_vector.kxkykz` as a fundamental *magnetic* propagation
+  vector of the parent, and a nuclear phase's satellite k is neither; a
+  moment model refuses `Phase.propagation_vector`, so the parent record is
+  the tag's one source (Rule 5, *Conflicts*: a meaning follows the IUCr
+  dictionary). The JSON stays the export that keeps a nuclear k.
 - **2026-10-17, from [1996](1996-the-switching-tab-says-only-what-its-tests-show.md):
   FullProf applies the Laue-class cell constraints itself, and it runs on this
   machine.** `~/Code/rietx-bench/tools/fullprof/files/fp2k` (FullProf.2k 8.20,
@@ -361,6 +367,7 @@ a `tests/data/README.md` row.
   field names. The structure block it extends drops the deprecated
   `_symmetry_space_group_name_H-M` (1319's decision 3), which the GSAS-II phase
   CIF's profile keeps until 1933's C-g declares it.
+  *Built 2026-12-14, PR #2224, a draft until WP-1918's I-c lands.*
 
 - **2026-10-08, from the issue triage (issue #732): a whole TOPAS input, the
   Chebyshev domain, and the GSAS-I `ZERO` unit.** The issue lists the eleven
@@ -670,6 +677,26 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-24** (C-f, PR #2224, review round; still a draft until WP-1918's I-c). A supercell's
+  magCIF now names the parent setting its child transform is stated in. A parent typed as a bare
+  `P 4/n m m` was written bare, beside a transform in origin choice 1, and a program that takes the
+  bare symbol as choice 2 puts atoms off the parent's orbit.
+  - Done:
+    - `magnetic_supercell` records the setting it used (`P 4/n m m:1`) for a bare symbol with two
+      settings. A symbol with one setting, or one that names its setting, is kept as typed. A
+      project saved before this holds the bare symbol and still writes it bare.
+    - A k component with a trailing newline, or with a digit outside ASCII, is refused like any
+      other that is not a number. Before, the first split the loop row and the second wrote a file
+      gemmi cannot open.
+  - Measured, on synthetic parents read back with gemmi's operations: with the bare symbol taken as
+    choice 2, 24 of 36 child atoms are off the orbit for `P 4/n m m` at k = (0, 0, ½), 16 of 20 for
+    `P n n n` at (½, 0, 0), and 172 of 200 for `F d -3 m` at k = 0. With the setting written, every
+    O of 372 synthetic supercells (28 spellings of a parent symbol, 7 k, both `nuclear_group` values) is on its
+    parent's orbit.
+    - The manual, `Structure.to_cif` and the release notes now say that rietx refuses the file of a
+      magnetic supercell on reading.
+  - Next: unchanged, I-c first. What I-c needs from this writer is in the PR body.
+
 - **2026-12-24, second entry** (ghostshift runner, PR #2628) — A model that rietx writes for another
   program can hold things the file cannot. Each writer now either refuses such a model or says what
   the file lacks. Before this, a file could leave out a peak-shape equation, the restraints, an
@@ -971,6 +998,46 @@ land alone before the transform exists.
     selection did not run, since no computed number changes.
   - Next: the maintainer's decisions on Parts B to D. Step 4 of #732, a GSAS run that measures the
     `ZERO` unit, would let the reader take the value and retire this refusal.
+
+- **2026-12-14** (C-f, PR #2224; a draft until WP-1918's I-c) — A magCIF rietx
+  writes now states the parent a magnetic phase holds: its space group, the
+  child transform and every k. Before, `MagneticSymmetry.parent` was read
+  (WP-1918 I-b) and dropped on the way out, so a supercell phase went out as
+  a k = 0 structure in its own cell and its k survived only in the JSON.
+  - Done:
+    - `magcif.write_magnetic_block` writes `_parent_space_group.name_H-M_alt`
+      and `.child_transform_Pp_abc` as the record holds them, and every k in
+      a `_parent_propagation_vector` loop keyed `k1` … in the record's order,
+      a loop even for one k (`_parent_items`). A k is written `[kx ky kz]`,
+      cif_mag.dic's list form and its own example's, with no component
+      reduced; a component that is not a number is refused before anything
+      is written. A `None` field is left out.
+    - `WRITTEN_TAGS` and the registry carry the four tags (`.id` Key/Word,
+      `.kxkykz` Describe/Real); `cif_mag.dic` was already in the registry
+      test's dictionaries (1319). The nuclear group's symbol and operation
+      loop were already written (1319's structure block).
+    - The `write_magcifs` docstring ("the parent k where there is one") is
+      now true; the TOPAS writer's parent-k refusal names the magCIF as an
+      export that keeps k.
+    - Tests: the round-trip comparisons now include `parent`
+      (`_without_parent` gone); comparisons of files stating one structure
+      against different parent statements use `_built`. The I-b pin is
+      inverted (`test_the_parent_record_is_read_as_stated_and_written_back`).
+      A supercell phase's file is checked through `read_parent` on the block;
+      the read-back with parent and k is a strict xfail on `MagCifError`
+      until I-c lifts the supercell refusal.
+  - Gotcha: the file's magic line is `#\#CIF_1.1`, and CIF 1.1 reserves `[`
+    at the start of an unquoted value, so the bracketed k is CIF2 syntax in
+    a CIF 1.1 file, as MAGNDATA's own files are. gemmi splits it into three
+    tokens, which is why the reader takes k off the raw text. Quoting it
+    (`'[0 0 1/2]'`) would be valid CIF 1.1 and is read by rietx, but the
+    dictionary's form is what every magCIF producer writes and so what other
+    readers take; the maintainer's call if they prefer the quoted form.
+  - Measured: `test_magcif`, `test_cif_registry`, `test_projects_topas`,
+    `test_magnetic_supercell`, `test_magnetic_supercell_carrier`: 1088
+    passed, 1 xfailed (Mac arm64, Python 3.12, `.venv-test`).
+  - Next: rebase over I-c when it merges, drop the xfail marker (strict, so
+    it fails until removed) and mark ready.
 
 - **2026-12-01 (2nd session)** (ghostshift runner, #1853 item only, PR
   #1930). A TOPAS or FullProf file written from a structure's stored refine

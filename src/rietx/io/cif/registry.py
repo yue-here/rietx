@@ -305,6 +305,13 @@ _TAGS: tuple[Tag, ...] = (
         ("_space_group_magn.number_OG", "_space_group_magn.number_OG", "Encode", "Word"),
         ("_space_group_magn.transform_BNS_Pp_abc",
          "_space_group_magn.transform_BNS_Pp_abc", "Encode", "Text"),
+        # the parent record's k, a loop keyed by id, each value the
+        # dictionary's three-real list; its symbol and child transform are
+        # the block rows above, which a nuclear child writes too
+        ("_parent_propagation_vector.id", "_parent_propagation_vector.id",
+         "Key", "Word"),
+        ("_parent_propagation_vector.kxkykz",
+         "_parent_propagation_vector.kxkykz", "Describe", "Real"),
         ("_atom_site_moment.label", "_atom_site_moment.label", "Link", "Word"),
         ("_atom_site_moment.crystalaxis_x", "_atom_site_moment.crystalaxis_x",
          "Measurand", "Real"),

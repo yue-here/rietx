@@ -458,7 +458,7 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 - Modulated files and an irrational k (164 files): #678 and the v2+ fence.
 - The CIF writer and the tag registry: WP-1319 (#756). Writing the parent
-  record back is #756's C-f; which WP owns it is open (Tasks).
+  record back is #756's C-f, which WP-1911 owns (its § Inherited, 2026-10-09).
 - The structure-level setting transform itself: WP-1911 owns it, for the
   TOPAS export (#721 item 2). I-d keeps the file's axes and does not need it
   (settled 2026-11-02).

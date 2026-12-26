@@ -217,7 +217,13 @@ def test_a_phase_with_a_moment_keeps_the_magnetic_file(tmp_path):
     for each in (phase, bare):
         tags = _tags(_write(each, tmp_path / "m.cif"))
         assert "_space_group_symop_magn_operation.xyz" in tags
-        assert not [t for t in tags if t.startswith("_parent")]
+        # the magnetic half states the parent record, its k included, as magCIF
+        # states one (``magcif.write_magnetic_block``); the nuclear block's two
+        # items are not written beside it a second time
+        assert sorted(t for t in tags if t.startswith("_parent")) == [
+            "_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz",
+            "_parent_space_group.child_transform_Pp_abc",
+            "_parent_space_group.name_H-M_alt"]
 
 
 def test_a_child_named_by_its_magnetic_group_alone_keeps_the_loops(tmp_path):

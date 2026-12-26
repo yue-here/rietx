@@ -4350,10 +4350,12 @@ def test_write_topas_inp_refuses_a_parent_propagation_vector():
 
 
 def test_the_parent_k_refusal_names_an_export_that_keeps_it(tmp_path):
-    """Issue #611: the refusal advised a magCIF, and the magCIF writer drops
-    the parent k too (a supercell is written as k = 0 in its own cell).  The
-    advice now says so and names the `Structure`'s own JSON, and both halves
-    of that sentence are checked against what the two writers do."""
+    """Issue #611: the refusal advised a magCIF while the magCIF writer
+    dropped the parent k.  The magCIF writer now states it (WP-1911 C-f), so
+    the advice names both exports that keep it, and both halves of that
+    sentence are checked against what the two writers do."""
+    from rietx.crystallography import magcif
+
     phase = _magnetic_phase("oblique")
     mag = phase.magnetic_symmetry.model_copy(
         update={"parent": MagneticParent(propagation_vectors=(("0", "0", "1/2"),))})
@@ -4361,14 +4363,14 @@ def test_the_parent_k_refusal_names_an_export_that_keeps_it(tmp_path):
     with pytest.raises(ValueError) as err:
         from_structure(st)
     msg = str(err.value)
-    assert "drops the parent k too" in msg
+    assert "A magCIF (Structure.to_cif) states it" in msg
     assert "Structure.model_dump_json" in msg
-    assert not re.search(r"magCIF \(Structure\.to_cif\) is the export", msg)
-    # the magCIF route: k does not survive
+    assert "drops the parent k" not in msg
+    # the magCIF route: the file states k
     path = tmp_path / "k.mcif"
     st.to_cif(str(path))
-    back = rx.Structure.from_cif(path).phases[0].magnetic_symmetry
-    assert back.parent is None
+    assert magcif.propagation_vectors(path.read_text(encoding="utf-8")) == (
+        ("0", "0", "1/2"),)
     # the JSON route: it does
     js = rx.Structure.model_validate_json(st.model_dump_json())
     assert js.phases[0].magnetic_symmetry.parent.propagation_vectors == (

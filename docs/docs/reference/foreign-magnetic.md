@@ -73,7 +73,7 @@ Whatever the `str` cannot state is refused by name:
 - a moment ion that differs from the site's species, since TOPAS takes both from the one `occ`;
 - a propagation vector, either the parent k of a supercell or a phase's own.
 
-A magCIF drops the parent k as well, since a supercell is written as k = 0 in its own cell, so the `Structure`'s own JSON is the export that keeps it.
+A magCIF states the parent k, in its `_parent_propagation_vector` loop, for a program that reads magCIF, and the `Structure`'s own JSON is the export rietx reads back with it.
 The ion refusal applies to the plain form.
 With `instrument=`, `pattern=`, `free=` or `scale=`, a moment-bearing site is written with its ion unless the instrument is X-ray, and on that X-ray route a differing ion is still refused.
 

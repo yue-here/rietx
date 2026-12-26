@@ -247,7 +247,14 @@ def test_each_row_names_the_output_kinds_that_carry_it(written):
 
 
 def test_the_magnetic_kind_is_the_magcif_modules_own_vocabulary(written):
-    assert written["magnetic"] == set(magcif.WRITTEN_TAGS) | set(magcif.PRIVATE_TAGS)
+    # less what the structure block also writes: the parent's symbol and child
+    # transform, which a nuclear child states too (#2466), count under the
+    # file's kind, as the fixture counts them
+    blocks = written["structure"] | written["refinement"]
+    assert written["magnetic"] == (
+        set(magcif.WRITTEN_TAGS) | set(magcif.PRIVATE_TAGS)) - blocks
+    assert set(magcif.WRITTEN_TAGS) & blocks == {
+        "_parent_space_group.name_H-M_alt", "_parent_space_group.child_transform_Pp_abc"}
     assert PRIVATE_TAGS == set(magcif.PRIVATE_TAGS)
 
 
