@@ -18,9 +18,10 @@ from pathlib import Path
 
 import pytest
 
-from rietx.io.projects import gsas, gsas2
+from rietx.io.projects import gsas, gsas2, jana
 from rietx.io.projects.import_loss import CODE_INTENSITY, CODE_SETTING
 from tests.test_projects_gsas import _MINIMAL, _card, _exp
+from tests.test_reader_mfile import _keyed, m41, m50, write_set
 
 DATA = Path(__file__).parent / "data"
 
@@ -375,6 +376,86 @@ _GSAS2_FATES = {
     "Gsas2Value": {"value": "named", "refined": "named"},
 }
 
+# --- Jana .m50/.m40/.m41 --------------------------------------------------------
+
+def _jana_model(tmp_path):
+    return jana.read_jana(write_set(tmp_path, m50=m50(
+        extra_phase="fneutron 5.8", refine="autkeys 0\ncycles 10")))
+
+
+def _jana_build(model, notes):
+    jana._report(model, notes)
+    return _dumped(jana.to_structure(model, phase=0, diagnostics=notes))
+
+
+_NO_MASS = "rietx has its own atomic masses and radii, and no intensity reads them"
+_JANA_PLANTS = {
+    "JanaModel.files": {".m50": "a", ".m40": "b", ".m41": "c"},
+    "JanaModel.experiment": {"monangle": "13"}, "JanaModel.phases": [],
+    "JanaModel.constraints": ["restric O1 1"], "JanaModel.refine_commands": [],
+    "JanaModel.sections": ["fourier"],
+    "JanaModel.scale": jana.Keyed([0.5, 0, 0, 0, 0, 0.5], [False] * 6),
+    "JanaModel.extinction": jana.Keyed([0.5], [False]),
+    "JanaModel.atoms": lambda atoms: [atoms[0][:2], atoms[1]],
+    "JanaModel.m41_header": {}, "JanaModel.m41_common": {},
+    "JanaModel.m41_phases": lambda blocks: [
+        jana.JanaM41Phase(b.name, {t: k for t, k in b.sections.items()
+                                   if not t.startswith("Gaussian")}) for b in blocks],
+    "JanaPhase.cell": (9.0, 9.2, 4.3, 90.0, 90.0, 90.0),
+    "JanaPhase.esdcell": (0.1,) * 6, "JanaPhase.space_group": "Pnnn",
+    "JanaPhase.name": None, "JanaM41Phase.name": None,
+    "JanaPhase.lattice": "I", "JanaPhase.lattvec": [(0.5, 0.5, 0.5)],
+    "JanaPhase.centro": False, "JanaPhase.symmetry": lambda ops: ops[:-1],
+    "JanaPhase.sgshift": (0.1, 0.0, 0.0),
+    "JanaPhase.atom_types": lambda types: types[::-1],
+    "JanaPhase.other": {"unitsnumb": "9"},
+    "JanaAtomType.symbol": "Sr", "JanaAtomType.values": {"atweight": 9.0},
+    "JanaAtom.type_index": 3, "JanaAtom.adp_type": 2, "JanaAtom.ai": 0.25,
+    "JanaAtom.xyz": (0.5, 0.0, 0.0), "JanaAtom.adp": (0.5, 0, 0, 0, 0, 0),
+    "JanaAtom.keys": (False,) * 10, "JanaAtom.ai_half": 0.5,
+    "JanaAtom.adp_half": (0.5,) * 6,
+    "JanaM41Phase.sections": lambda s: {
+        t: k for t, k in s.items() if not t.startswith("Gaussian")},
+    "Keyed.values": [0.5] * 6, "Keyed.keys": [False] * 6,
+}
+_JANA_FATES = {
+    "JanaModel": {
+        "path": "named",
+        "files": "the three paths, which only a refusal names",
+        "title": "the set's title; a phase carries its own name",
+        **dict.fromkeys(("wavelength", "radtype", "experiment", "autkeys",
+                         "constraints", "refine_commands", "scale", "m40_trailing",
+                         "m41_header", "m41_common", "m41_phases"), "named"),
+        "phases": "refused",
+        "sections": "the names of the other programs' sections, which hold the "
+                    "settings of a map or a listing",
+        "overall_temperature": "refused", "extinction": "refused",
+        "atoms": "carried",
+    },
+    "JanaPhase": {
+        "name": "carried",
+        "cell": "the .m41 states the refined cell, and that one is read",
+        "esdcell": _ESD,
+        **dict.fromkeys(("space_group", "space_group_number", "symmetry",
+                         "lattice", "sgshift", "centro", "lattvec"), "refused"),
+        "crystal_system": "the number and the operators settle the group",
+        "atom_types": "carried",
+        "other": "the formula and the formula units, which the sites and their "
+                 "occupancies state",
+    },
+    "JanaAtomType": {"symbol": "carried", "values": _NO_MASS},
+    "JanaAtom": {
+        **dict.fromkeys(("label", "type_index", "adp_type", "ai", "xyz", "adp"),
+                        "carried"),
+        "keys": "named",
+        "ai_half": "carried",  # how near one an occupancy is read as full
+        "adp_half": "half the last printed digit, read only to round a tensor",
+    },
+    "Keyed": {"values": "named", "keys": "named"},
+    "JanaM41Phase": {
+        "name": "the key the block is found by, and read_jana refuses another", "sections": "named"},
+}
+
 # --- the harness, over every program --------------------------------------------
 
 #: program -> (module, class prefix, fates, plants, model, build)
@@ -383,6 +464,8 @@ _PROGRAMS = {
              _GSAS_PLANTS, _gsas_model, _gsas_build),
     "gsas2": (gsas2, "Gsas2", ("Gsas2Arrays",), _GSAS2_FATES, _GSAS2_PLANTS,
               _gsas2_model, _gsas2_build),
+    "jana": (jana, ("Jana", "Keyed"), (), _JANA_FATES, _JANA_PLANTS,
+             _jana_model, _jana_build),
 }
 
 
@@ -489,6 +572,21 @@ def test_every_reported_key_of_a_gsas2_project_has_a_case():
                 for key, row in rows.items() if row[0] is gsas2.Stance.REPORTED}
     mark, = test_a_gsas2_key_the_reader_does_not_carry_is_named.pytestmark
     assert reported == {(w, k) for w, k, *_ in mark.args[1] if k != "Not A Key"}
+
+
+def test_a_jana_section_that_states_an_intensity_is_a_warning(tmp_path):
+    """Its own title says which term it is; a title without one is an info."""
+    text = m41().replace(
+        "# Gaussian parameters - U,V,W,P",
+        f"# Preferred orientation parameters\n{_keyed([0.8], '0')}\n"
+        f"# New parameters\n{_keyed([0.3], '0')}\n# Gaussian parameters - U,V,W,P", 1)
+    notes = []
+    jana.to_structure(jana.read_jana(write_set(tmp_path, m41=text)), phase="Alpha",
+                      diagnostics=notes)
+    [warned] = [n for n in notes if n.code == CODE_INTENSITY]
+    assert "Preferred orientation parameters' = 0.8" in warned.message
+    [info] = [n for n in notes if n.code == CODE_SETTING]
+    assert "New parameters' = 0.3" in info.message
 
 
 def test_an_exp_record_nobody_sorted_is_named(tmp_path):
