@@ -3266,7 +3266,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "rewrites as 0.02080. The numbers do not say which, so every site was built "
             "fully occupied. A value that FullProf refined was not typed short, so check "
             "its codeword. If a site is vacant, set its occupancy. A difference of 0.5 % "
-            "or more is refused."
+            "or more is refused. A magnetic phase read as moments is held to the same rule, "
+            "on its own occupancy column and on its scale times the square of its "
+            "occupancy factor, which should equal the nuclear phase's. The built phase has "
+            "one scale, so refine the moments before you quote one."
         ),
     ),
     "FULLPROF_ORIGIN_CHOICE": HelpEntry(

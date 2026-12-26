@@ -1962,6 +1962,10 @@ ROWS: tuple[Row, ...] = (
                   "another site's by more than the two half units of the last printed digits "
                   "(fullprof._occ_rounding, "
                   "cif.CIF_PRINTED_ROUNDING's rule) and by less than _OCCUPANCY_REFUSED_FROM; "
+                  "since 2026-12-26 (Mike on #1059) also where a magnetic phase's own ratios, or "
+                  "its Scale x f^2 against the nuclear phase's, differ so "
+                  "(tests/test_projects_fullprof_magnetic.py::"
+                  "test_a_magnetic_scale_off_by_less_than_half_a_percent_is_read_and_warns); "
                   'the phase is built full, as main built it in silence '
                   '(tests/test_projects_fullprof.py::'
                   'test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns and '
@@ -1971,7 +1975,7 @@ ROWS: tuple[Row, ...] = (
                  'difference stated (ruled 2026-12-22, WP-2006).'),
         response='warning',
         responds=("before quoting an occupancy, an ADP or a fraction of that phase, set a vacant "
-                  "site's occ")),
+                  "site's occ; before quoting a moment, refine it")),
     Row("FULLPROF_ORIGIN_CHOICE", "code", tier=2, ambiguity=1,
         evidence=('read the site at fullprof.py:3774 and normalize_space_group (:1176-1257): '
                   'FullProf writes no origin suffix, and for a symbol with two origins the '
@@ -9438,7 +9442,6 @@ ROWS: tuple[Row, ...] = (
                  "printings allow; a site built in code states no printing and "
                  "raises nothing (ruled 2026-12-22, WP-2006)."),
         approved="2026-12-22"),
-    Row("rietx.io.projects.fullprof._OCCUPANCY_RTOL", "constant", value=0.005),
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL", "constant", tier=1, value=0.01,
         evidence=("a gap: rhombohedral axes have alpha = beta = gamma, the hexagonal setting of the "
                   "same symbol alpha = 90 and gamma = 120, 30 degrees apart, and a printed angle is "
@@ -16398,9 +16401,11 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_OCCUPANCY_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('read fullprof.py:3792: points the reader to the published structure for the '
                   'setting; no pick is made')),
-    Row("FULLPROF_OCCUPANCY_UNEQUAL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+    Row("FULLPROF_OCCUPANCY_UNEQUAL.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=('names what each of the two causes asks for, a vacant site its occ and a '
-                  'rounded Occ nothing; ranks neither')),
+                  "rounded Occ nothing; ranks neither. A magnetic phase's says to refine the "
+                  "moments, since the built phase has one scale where the file states two "
+                  "(arithmetic: a moment goes as the square root of the scale it is read under)")),
     Row("FULLPROF_OVERALL_B_NOT_ADDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
                   "and ranks neither; where the two phases' Bov differ no one B is the "
@@ -17414,7 +17419,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.workflow.index_pattern:shift_from_pairs",
     "rietx.indexing.workflow.index_pattern:validate",
     "rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL",
-    "rietx.io.projects.fullprof._OCCUPANCY_RTOL",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",

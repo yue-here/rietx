@@ -470,6 +470,7 @@ _PLANTS = {
     "MagneticSymmetry.real_imaginary": (0, 0),
     "MagneticSymmetry.operators": lambda ops: ops[:2],
     "ParameterLimit.high": 8.0, "ParameterLimit.number": 5, "ParameterLimit.low": 0.1,
+    "FullProfPhase._scale_rounding": 0.1,
     "FullProfPhase.control": lambda c: {**c, "irf": -1},
     "FullProfPhase.space_group": "P 42/m b c",
     "FullProfPhase.atoms": lambda atoms: atoms[1:],
@@ -571,6 +572,8 @@ _FATES = {
         "distance_output": "how the run lists distances, which is a print file",
         "contributes": "which patterns the phase is in, which the views already "
                        "answer",
+        "_scale_rounding": "how the Scale was printed, which widens the magnetic "
+                           "match on it and nothing else",
     },
     "FullProfModel": {
         "path": "named", "title": "the comment line of the file", "chi2": _FIGURE,
