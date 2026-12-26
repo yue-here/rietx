@@ -364,16 +364,17 @@ The ranking puts corroboration first: every candidate at least two engines found
 
 ### The lattice symmetry, and its ambiguities
 
-`CellCandidate.bravais` is a `BravaisOpinion`: two independent readings of the same Niggli-reduced cell, each over a tolerance sweep.
-gemmi's tolerance is an obliquity in degrees (0.5°, 1°, 2° and 3°) and spglib's a distance in Å (1, 3 and 10 times the cell's own esd), so a disagreement between them is information about the cell rather than a bug in either.
+`CellCandidate.bravais` is a `BravaisOpinion`: two independent readings of the same Niggli-reduced cell, each at its own kind of tolerance.
+gemmi's is an obliquity in degrees, swept over 0.5°, 1°, 2° and 3°, and spglib's a distance in Å, the cell's own esd, so a disagreement between them is information about the cell rather than a bug in either.
 
 | Field | Holds |
 |---|---|
-| `BravaisOpinion.system` | the symmetry that survives the whole sweep: the lower of the two methods' answers at their tightest tolerance |
+| `BravaisOpinion.system` | the symmetry that survives the whole sweep: the lower of gemmi's answer at 0.5° and spglib's |
 | `BravaisOpinion.system_loosest` | the highest symmetry either method reported at any tolerance |
-| `BravaisOpinion.system_gemmi`, `BravaisOpinion.system_spglib` | each method's answer at its tightest tolerance |
+| `BravaisOpinion.obliquity_deg` | how far the cell is from that symmetry: the smallest obliquity, in degrees, at which gemmi reports it, and `None` where gemmi does not within 3° |
+| `BravaisOpinion.system_gemmi`, `BravaisOpinion.system_spglib` | gemmi's answer at 0.5°, and spglib's |
 | `BravaisOpinion.ambiguous` | whether `system_loosest` is higher than `system`, a symmetry that appears only at a loose tolerance |
-| `BravaisOpinion.methods_disagree` | whether the two methods' tightest answers differ |
+| `BravaisOpinion.methods_disagree` | whether those two differ |
 | `BravaisOpinion.reduced_cell` | the Niggli-reduced, primitive cell the symbols refer to |
 
 Either flag raises [`INDEX_BRAVAIS_AMBIGUOUS`](diagnostics-indexing.md#index_bravais_ambiguous) on the candidate.

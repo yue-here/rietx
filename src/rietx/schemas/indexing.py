@@ -1181,11 +1181,17 @@ class BravaisOpinion(Base):
     either — it is what genuine pseudosymmetry looks like.  ``system`` is the
     symmetry that survives the whole tolerance sweep; ``system_loosest`` is the
     highest any tolerance reported, and the two differing is
-    ``INDEX_BRAVAIS_AMBIGUOUS``.
+    ``INDEX_BRAVAIS_AMBIGUOUS``.  ``obliquity_deg`` is how near the higher one is.
     """
 
     system: str
     system_loosest: str
+    #: smallest obliquity, in degrees, at which the lattice has the symmetry
+    #: ``system_loosest``: the angle between a lattice direction and the plane
+    #: normal it would have to lie along as a twofold axis (Le Page 1982).
+    #: ``None`` where gemmi does not report that symmetry within its sweep, or
+    #: on a record written before thresholds 1.15
+    obliquity_deg: float | None = None
     system_gemmi: str
     system_spglib: str
     ambiguous: bool = False

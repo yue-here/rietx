@@ -834,8 +834,11 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
         b = cand.bravais
         detail = []
         if b.ambiguous:
-            detail.append(f"{b.system_loosest} appears only at a loose tolerance "
-                          f"while {b.system} survives the whole sweep")
+            detail.append(
+                (f"{b.system_loosest} appears only at a loose tolerance"
+                 if b.obliquity_deg is None else
+                 f"{b.system_loosest} is {b.obliquity_deg:.3g}° of obliquity away")
+                + f" while {b.system} survives the whole sweep")
         if b.methods_disagree:
             detail.append(f"gemmi says {b.system_gemmi} and spglib says "
                           f"{b.system_spglib} at their tightest tolerances")

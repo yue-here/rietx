@@ -210,6 +210,7 @@ def bravais_opinion(cell: Sequence[float], centring: str,
     return BravaisOpinion(
         system=screen.system, system_loosest=screen.system_loosest,
         system_gemmi=screen.system_gemmi, system_spglib=screen.system_spglib,
+        obliquity_deg=screen.obliquity_deg,
         ambiguous=screen.ambiguous, methods_disagree=screen.methods_disagree,
         reduced_cell=tuple(float(v) for v in screen.reduced.cell))
 
