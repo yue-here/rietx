@@ -820,7 +820,7 @@ def test_a_banks_summary_names_its_regions_and_the_montage_draws_them(
     visual-check line named the overview alone (#1548 round 5, follow-up 2).
     With the census in ``tof_regions``, both read an empty ``regions`` and
     would say nothing of a misfit the report holds.  The montage is read off
-    its artists: one shaded span per region drawn, one dotted line per
+    its artists: one shaded span per region drawn, one mark per
     unmatched observed peak, and each zoom panel titled in µs.
     """
     from matplotlib.figure import Figure
@@ -847,10 +847,10 @@ def test_a_banks_summary_names_its_regions_and_the_montage_draws_them(
     assert len(zooms) == n
     assert len(overview.patches) == n
     assert f"{worst.tof_lo:.0f}-{worst.tof_hi:.0f} \u03bcs" in zooms[0].get_title()
-    dotted = [ln.get_xdata()[0] for ln in overview.lines
-              if ln.get_linestyle() == ":"]
+    marks = [ln.get_xdata()[0] for ln in overview.lines
+             if len(ln.get_xdata()) == 2 and len(set(ln.get_xdata())) == 1]
     obs = [u.tof for u in report.tof_unmatched if u.kind == "unmatched_obs"]
-    assert obs and sorted(dotted) == sorted(obs)
+    assert obs and sorted(marks) == sorted(obs)
 
 
 def test_a_bank_refuses_a_scalar_mu_r_when_it_is_built():
@@ -885,8 +885,8 @@ def test_the_layer_clause_joins_a_summary_that_ends_a_sentence(tof_fit,
     # (#1978), so the arm strips its stop.
     import rietx.report.layer0 as layer0_module
 
-    census = layer0_module._census_summary
-    monkeypatch.setattr(layer0_module, "_census_summary",
+    census = layer0_module._unmatched_line
+    monkeypatch.setattr(layer0_module, "_unmatched_line",
                         lambda *a, **k: census(*a, **k).rstrip("."))
     assert ref.report().summary.endswith(
         "; Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED)
@@ -908,10 +908,10 @@ def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
     report = ref.report()
     # the fields named in degrees stay empty on a bank; Layer 0's rows are
     # in µs (#1978), and on this one-phase fit every residual peak is
-    # matched: the control the 0.08° window would fail, calling every line
+    # matched: the control a fixed window would fail, calling every line
     # an impurity
     assert report.regions == []
-    assert report.unmatched == []
+    assert report.residual_peaks == []
     assert report.tof_regions
     assert [u for u in report.tof_unmatched if u.kind == "unmatched_obs"] == []
     assert report.abstained_reason == TOF_LAYER1_ABSTENTION
@@ -1030,12 +1030,12 @@ def test_a_bank_reports_a_phase_left_out_unmatched_at_its_flight_time(
     assert worst.tof_lo <= tallest.tof <= worst.tof_hi
     assert report.n_regions_total >= len(report.tof_regions)
     # nothing in µs reaches a field named for degrees
-    assert report.regions == [] and report.unmatched == []
+    assert report.regions == [] and report.residual_peaks == []
     assert report.cumulative_chi2_breakpoints == []
     assert f"{len(obs)} observed peak(s) match no reflection" in report.summary
     assert report.abstained_reason == TOF_LAYER1_ABSTENTION
     # the stage projection counts the bank's rows
-    assert report.for_stage("final").n_unmatched_obs == len(obs)
+    assert report.for_stage("final").n_positive_residual_peaks == len(obs)
     # additive fields: the report round-trips, and one written before them
     # still validates
     assert FitReport.model_validate_json(report.model_dump_json()) == report
@@ -1246,20 +1246,6 @@ def test_a_banks_report_does_not_call_a_lines_flanks_background(
     assert "the flanks of wider lines, a misfit background, or both" in report.summary
     # positive arm: the misfit is there, and named by the regions
     assert report.tof_regions[0].chi2_share > 0.1
-
-
-def test_a_tolerance_in_degrees_is_refused_on_a_bank(tof_fit):
-    """``match_tol_deg`` cannot be honoured on a bank, whose radius is read off
-    the drawn widths, so a caller's value is refused, naming the field that
-    holds the bank's own; it used to change nothing in silence."""
-    from rietx.report import build_report
-
-    ref, result = tof_fit
-    for call in (lambda: ref.report(match_tol_deg=0.2),
-                 lambda: build_report(result, match_tol_deg=0.2)):
-        with pytest.raises(ValueError, match="match_tol_deg.*match_tol_us"):
-            call()
-    assert ref.report(top_n=2).n_regions_total >= 2
 
 
 def test_a_bank_report_built_from_the_result_alone_abstains_and_says_how(
@@ -2175,16 +2161,15 @@ def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
     assert check_hump_width(table, model) == []
 
 
-def test_a_narrowed_bank_hump_is_not_sent_to_the_scans_layer_0_list():
+def test_a_narrowed_bank_hump_is_not_sent_to_the_scans_list():
     """#2016 round 1, item 1: a bank hump with a width under the bar used to get
-    the constant-wavelength suggestion, whose "unmatched-peak report in the
-    FitReport's Layer 0" is empty on a bank (its rows are in ``tof_unmatched``,
-    #1978), so a reader who followed it found nothing.  The bank arm has its own text; the
-    constant-wavelength arm still names Layer 0 (the positive control)."""
+    a scan's suggestion, whose list, ``FitReport.residual_peaks``,
+    is empty on a bank (its rows are in ``tof_unmatched``, #1978), so
+    a reader who followed it found nothing.  The bank has its own text, and
+    since WP-2004 a scan has no hump finding at all."""
     from rietx.refine import _guard_diagnostics
     from rietx.strategy.staged import (
         HUMP_MIN_WIDTH_MULT,
-        GuardFinding,
         GuardReport,
         check_hump_width,
     )
@@ -2195,12 +2180,8 @@ def test_a_narrowed_bank_hump_is_not_sent_to_the_scans_layer_0_list():
     found = check_hump_width(table, model)
     diag, = _guard_diagnostics(GuardReport(narrow_humps=found))
     assert "narrowed" in diag.message                # a width the fit could move
-    assert "Layer 0" not in diag.suggestion
+    assert "residual_peaks" not in diag.suggestion
     assert "µs" in diag.suggestion and "second phase" in diag.suggestion
-    scan = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
-                                    0.05, 0.1, 30.0)
-    cw, = _guard_diagnostics(GuardReport(narrow_humps=[scan]))
-    assert "Layer 0" in cw.suggestion
 
 
 def test_a_bank_hump_left_at_the_default_width_is_reported():
@@ -2253,18 +2234,15 @@ def test_a_bank_hump_whose_width_the_caller_typed_as_the_default_is_not_called_d
 
 def test_only_the_hump_guard_writes_the_bank_flag():
     """#2016 round 2, item 1: ``GuardFinding.bank`` is ``None`` where no writer
-    computed it (a correlation, a bound), ``True`` on a bank's hump finding and
-    ``False`` on a constant-wavelength one, so a finding that never asked is
-    not read as "not a bank"."""
+    computed it (a correlation, a bound) and ``True`` on a hump finding, which
+    since WP-2004 only a bank gives, so a finding that never asked is not read
+    as "not a bank"."""
     from rietx.strategy.staged import GuardFinding
 
     assert GuardFinding.correlation("a", "b", 0.99).bank is None
     assert GuardFinding.at_bound("phases.0.scale").bank is None
-    cw = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
-                                  0.05, 0.1, 30.0)
-    assert cw.bank is False
     us = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
-                                  5.0, 70.0, 20000.0, bank=True)
+                                  5.0, 70.0, 20000.0)
     assert us.bank is True
 
 

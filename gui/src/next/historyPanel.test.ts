@@ -167,7 +167,7 @@ describe("the History tab", () => {
     expect(calls.said).toContain('ref.checkout("n0001")');
     expect(calls.moved).toBe(1);
     // the window's ⌘Z needs both ends, to mark the move a jump (`undo.ts`)
-    expect(calls.movedArgs).toEqual(["n0001", "n0004"]);
+    expect(calls.movedArgs).toEqual(["n0001", "n0004", ""]);
   });
 
   it("opens the node's menu on right-click, in plain words", async () => {

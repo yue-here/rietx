@@ -192,6 +192,60 @@ def _hamilton_f(chi2_restricted: float, chi2_full: float, n_points: int,
     return ((chi2_restricted - chi2_full) / n_added) / (chi2_full / dof), dof
 
 
+#: The level of :func:`_beats_background`'s Hamilton test (1965, Acta Cryst. 18,
+#: 502): the conventional 0.05, not tuned (WP-2017 group K).
+_BACKGROUND_TEST_ALPHA = 0.05
+
+
+def _beats_background(fit) -> bool:
+    """Whether ``fit``'s phases explain any of its pattern (WP-2005).
+
+    ``fit`` is a :class:`~rietx.schemas.results.RefinementResult`.  Hamilton's
+    test (:func:`hamilton_justified`) of the fit against the declared
+    background alone, at :data:`_BACKGROUND_TEST_ALPHA`, read off
+    ``Statistics.rwp`` and ``Statistics.rwp_without_phases``: one pattern and
+    one σ, so the squared ratio of the two is the χ² ratio.  The added
+    parameters are the free ones that are not background coefficients.
+
+    A series' retry and what it carries on rest on it
+    (``schemas.sequential._passed_over``), and no finding.  It counts N/f²
+    observations (:func:`~rietx.optimize.statistics.effective_sample_size`),
+    as the esds do.  A misfit is serially correlated, and at N a few chance
+    overlaps of a wrong phase read as significant: of 30 wrong single-phase
+    fits to laboratory patterns 10 passed at N and none at N/f².  The price is
+    a right phase over a background held 5 % off, where f is 27 and the fit
+    does not pass; a series then spends the retries and starts the next frame
+    from an earlier one.
+
+    An exception to DESIGN Rule 4 ("an Rwp comparison is never its evidence"),
+    ruled by the maintainer 2026-11-17 for the error this test then raised, at
+    the count N: a significance test against a nested model, never a ranking of
+    rival fits.  Its use here is approved by the maintainer 2026-12-24
+    (WP-2005).  The count N/f² is settled by Claude.
+
+    ``True`` where no background-only number was recorded, since nothing was
+    tested.  Where N/f² leaves no degrees of freedom the test is read at N, and
+    where N leaves none either, the two Rwp are compared.
+    """
+    stats = fit.statistics
+    alone = None if stats is None else stats.rwp_without_phases
+    if alone is None or not stats.rwp > 0.0:
+        return True
+    from ..optimize.statistics import effective_sample_size
+
+    n_background = sum(1 for p in fit.parameters
+                       if p.vary and p.path.startswith("instrument.background."))
+    n_added = max(stats.n_free_parameters - n_background, 1)
+    counted = (alone ** 2, stats.rwp ** 2, stats.n_points, n_background, n_added)
+    n = effective_sample_size(stats.n_points, stats.esd_inflation)
+    if _hamilton_f(*counted, n_effective=n) is None:
+        n = float(stats.n_points)
+        if _hamilton_f(*counted, n_effective=n) is None:
+            return stats.rwp < alone
+    return hamilton_justified(*counted, alpha=_BACKGROUND_TEST_ALPHA,
+                              n_effective=n)
+
+
 def delta_bic(chi2_restricted: float, chi2_full: float,
               n_points: int, n_added: int, *,
               n_effective: float | None = None) -> float | None:

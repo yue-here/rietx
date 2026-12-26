@@ -35,6 +35,7 @@
   import { filterGroups, latticeLetter, matchGroups, namedRows, readQuery,
     type SpaceGroupRow } from "./spacegroups";
   import { tip } from "../lib/keys";
+  import { phasesNamed } from "../lib/paramtree";
 
   let {
     phase,
@@ -203,7 +204,7 @@
 
 <div class="scrim" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
-    <h2 id="sg-title">Change the space group of {name}</h2>
+    <h2 id="sg-title">Change the space group of {phasesNamed([name])}</h2>
     <form class="row" onsubmit={(e) => { e.preventDefault(); submit(); }}>
       <input class="textfield mono" bind:this={field} bind:value={typed} aria-label="Space group"
         placeholder="Number, symbol or crystal system" role="combobox" aria-expanded={matches.length > 0}

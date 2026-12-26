@@ -237,15 +237,18 @@ def _named_here(refinement, result, path: str) -> tuple[str | None, list[str]]:
     on a mirror the result's ``dof.1`` is y and the refit's is z (WP-2418).
     ``None`` for a direction the site no longer has on its own.  A held row is
     carried as a hold, so one the position couples with a free direction stays
-    held in every refit.
+    held in every refit.  A step returned to in the history has no stage record;
+    what its fit held is on the answer drawn for it, under the refits' names.
     """
-    held = list(result.stages[-1].held) if result.stages else []
-    live = refinement._answer_covariance
-    if live is None:
-        return path, held
-    moves = numbering_moves(live[1].numbered_from, refinement.structure)
-    return (moves[path].path if path in moves else path,
-            carry_constraints(moves, holds=held)[0])
+    live, answer = refinement._answer_covariance, refinement._answer or {}
+    began = answer.get("numbered_from") if live is None else live[1].numbered_from
+    moves = {} if began is None else numbering_moves(began, refinement.structure)
+    if result.stages is None:
+        held = list(answer.get("held", ()))
+    else:
+        held = list(result.stages[-1].held) if result.stages else []
+        held = carry_constraints(moves, holds=held)[0]
+    return moves[path].path if path in moves else path, held
 
 
 def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float] | None:

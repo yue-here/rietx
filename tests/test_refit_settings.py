@@ -339,6 +339,43 @@ def test_an_answer_checked_out_is_refitted_under_its_own_settings(
     assert (iv.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.04)
 
 
+def test_a_refit_after_a_return_in_a_project_measures_the_steps_own_channels(
+        data, tmp_path):
+    """The two halves together: a return puts back the step's excluded regions
+    and range (WP-1990), and a refit after it runs under the step's slack
+    (WP-2418).  The interval is then the one measured before the later fit."""
+    xye = tmp_path / "p.xye"
+    np.savetxt(xye, np.c_[data.two_theta, data.intensity, data.sig()], fmt="%.8g")
+    structure, instrument = _models()
+    p = rx.Project.create(tmp_path / "p.rex", pattern=xye, structure=structure,
+                          instrument=instrument)
+    x = p.data.two_theta
+    p.set_excluded_regions([(60.0, 63.0)])
+    ref = p.refinement
+    fit = ref.fit(p.data, two_theta_limits=(x[0] + 2.0, x[-1]), telemetry=False,
+                  plan=RefinementPlan(
+                      stages=[Stage("all", FREE, **SETTINGS["slack"]["stage"])],
+                      shift_over_esd_tol=None, closing_window_tol=None))
+    before = ref.profile_interval(p.data, A)
+    p.set_excluded_regions([])
+    # a coarse stage on the way, so the step differs in its stop as well
+    later = ref.fit(p.data, two_theta_limits=(x[0], x[-1]), telemetry=False,
+                    plan=RefinementPlan(stages=[Stage("scale", FREE[:1]),
+                                                Stage("all", FREE)],
+                                        intermediate_ftol=1e-3))
+    assert later.statistics.n_points > fit.statistics.n_points
+
+    with pytest.warns(UserWarning, match="Excluded regions put back"):
+        ref.checkout(fit.node_id)
+    ref.report()
+    assert p.data.excluded_regions == [(60.0, 63.0)]
+    assert ref.evaluate(p.data).statistics.n_points == fit.statistics.n_points
+    after = ref.profile_interval(p.data, A)
+    assert after.chi2_fit == pytest.approx(before.chi2_fit, rel=1e-12)
+    assert (after.lower, after.upper) == pytest.approx(
+        (before.lower, before.upper), rel=1e-9)
+
+
 def test_the_default_window_is_named_by_the_plan(data):
     """What a default fit's refit takes is the declared stages' fraction."""
     ref, _ = _fitted(data, "default")

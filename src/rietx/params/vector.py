@@ -1397,7 +1397,16 @@ def _mode_moved_atoms(phase) -> set[int]:
             if any(any(v != 0.0 for v in mode.vectors[j]) for mode in modes.modes)}
 
 
-def fixed_sites_asking_to_vary(structure: Structure) -> list[tuple[str, object]]:
+def _symmetry_position(base: str, site, site_positions) -> np.ndarray:
+    """The position a site's symmetry is read at: its own, unless
+    ``site_positions`` (:class:`ParameterTable`) names another."""
+    if site_positions and base in site_positions:
+        return np.asarray(site_positions[base], dtype=np.float64)
+    return np.array([site.x.value, site.y.value, site.z.value])
+
+
+def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
+                               ) -> list[tuple[str, object]]:
     """Every site whose coordinates its symmetry fixes, while one asks to vary.
 
     The one authority for which sites those are, read by the table's refusal
@@ -1407,7 +1416,8 @@ def fixed_sites_asking_to_vary(structure: Structure) -> list[tuple[str, object]]
     distortion mode moves is checked by that owner's own refusal, and every
     other atom and every body origin against its stabiliser.  Returns
     ``(base path, site)`` pairs in walk order, the site being the structure's
-    own ``Atom`` or ``BodyOrigin``.
+    own ``Atom`` or ``BodyOrigin``.  ``site_positions`` is
+    :class:`ParameterTable`'s.
     """
     found: list[tuple[str, object]] = []
     for ip, phase in enumerate(structure.phases):
@@ -1421,7 +1431,7 @@ def fixed_sites_asking_to_vary(structure: Structure) -> list[tuple[str, object]]
         for base, site in sites:
             if not any(getattr(site, c).vary for c in ("x", "y", "z")):
                 continue
-            xyz = np.array([site.x.value, site.y.value, site.z.value])
+            xyz = _symmetry_position(base, site, site_positions)
             if len(coordinate_basis(stabilizer_rotations(sg, xyz))) == 0:
                 found.append((base, site))
     return found
@@ -1552,7 +1562,14 @@ class ParameterTable:
     """
 
     def __init__(self, structure: Structure, instrument: Instrument, *,
-                 joint: bool = False):
+                 joint: bool = False,
+                 site_positions: Mapping[str, np.ndarray] | None = None):
+        #: atom base path → the position its site symmetry is read at, for an
+        #: atom whose stored coordinates say another.  A fit builds one table,
+        #: at its start, so an atom it carried onto a special position keeps
+        #: the freedoms it began with.  A history step drawn again hands in
+        #: where that fit started (``refine._fitted_sites``, WP-1990).
+        self._site_positions = dict(site_positions or {})
         #: ``True`` when this table is one pattern of a joint fit, so the
         #: wavelength count is somebody else's to make —
         #: :class:`~rietx.params.multi.MultiParameterTable`, the only object
@@ -1565,7 +1582,7 @@ class ParameterTable:
         #: solves every stage on one table, so a site it lands on a special
         #: position leaves the models numbered differently from these rows
         #: (``Refinement._in_model_numbering``, WP-2418)
-        self.numbered_from = coordinate_snapshot(structure)
+        self.numbered_from = coordinate_snapshot(structure, self._site_positions)
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
@@ -1737,7 +1754,8 @@ class ParameterTable:
                                           tuple[bool, ...], tuple[str, ...]]] = {}
         # every fixed site at once, before the walk, which would stop at the
         # first (WP-1913, #728 item 4)
-        _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(structure)])
+        _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(
+            structure, self._site_positions)])
         self._collect(structure, instrument)
         self._hold_fixed_settings()
         self._rebuild()
@@ -2323,7 +2341,7 @@ class ParameterTable:
         DOFs are unbounded displacements; bounds declared on x/y/z do not
         constrain them.
         """
-        xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
+        xyz = _symmetry_position(base, atom, self._site_positions)
         basis = coordinate_basis(stabilizer_rotations(sg, xyz))
         want_vary = any(getattr(atom, c).vary is True for c in ("x", "y", "z"))
         if len(basis) == 0 and want_vary:
@@ -3086,7 +3104,7 @@ class ParameterTable:
         if atom.aniso is None:
             self._add(f"{base}.biso", atom.biso)
             return
-        xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
+        xyz = _symmetry_position(base, atom, self._site_positions)
         basis = adp_basis(stabilizer_rotations(sg, xyz))  # (n_free, 6)
         u0 = np.array(atom.aniso.values(), dtype=np.float64)
         coef, nearest, compatible = adp_projection(basis, u0)

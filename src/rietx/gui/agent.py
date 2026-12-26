@@ -315,7 +315,7 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
         after = None  # the turn ran no fit
     if (CHANNELS & settings.keys() or before is None or after is None
             or before.state.two_theta_limits != after.state.two_theta_limits
-            # an exclusion is in no step, but it changes the count
+            # an exclusion changes the count, and an older step records no more
             or before.metrics.statistics.n_points != after.metrics.statistics.n_points):
         rwp = [None, None if after is None else after.metrics.statistics.rwp]
     else:

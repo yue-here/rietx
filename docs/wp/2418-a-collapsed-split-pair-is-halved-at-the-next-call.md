@@ -1,9 +1,9 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — a call after a fit now keeps the fit's settings, site counts and free directions, and a joint fit's leave-one-out shifts are right; recording the count on the history node waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-25 — a call after a fit, a replay and a return in the history keep the fit's settings, site counts and free directions, and a joint fit's leave-one-out shifts are right; a rigid body's start in `JointRefinement.refit` on a fresh object is open
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-24 — what is left is `replay`, a checkout and a series' next pattern on the few fits where a split pair collapses, and `SITE_MULTIPLICITY_KEPT` reports it
+Priority: P3 2026-12-24 — what is left needs a split pair that collapses with one of its coordinates held by name, and a series' next pattern still counts such a pair afresh
 
 ## Goal
 
@@ -24,6 +24,14 @@ second `run_stage`, the next pattern of a series, `replay`, `predict()` on a new
 the end of every call. The split-site test reads the fit's own split
 (`orbit_split_of(refinement._model)`), so it is not affected.
 
+### Inherited
+
+- **2026-12-24, from WP-1990: `replay` and a return keep the split with no stored field.** They read it from the step
+  the fit started from (`refine._fitted_sites`), so the last task below needs no format change. The calls after a
+  return read the same counts (`Refinement._settle_split`).
+- **2026-12-24, from WP-1990: `fit` can raise after it has converged.** An atom with `vary=True` coordinates that lands
+  on a fully fixed position is refused by the closing table build. Not fixed.
+
 ## Non-goals
 
 - The split within one call (WP-2052) and the split-site test (WP-2053).
@@ -43,11 +51,11 @@ the end of every call. The split-site test reads the fit's own split
       whole step. A coordinate three patterns agree on reads 26 to 28 joint esds. The same call
       passes the fit's DOF names to refits that number a collapsed site afresh. Read an anchored
       row's shift from zero, and its name through `numbering_moves`.
+- [x] Record it on the history node, so that `replay` keeps it. Not needed: WP-1990 reads it from
+      the earlier steps, and a checkout now brings it back for the calls after it.
 - [ ] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
       torsion angles it was built with, and not from the result's: those rows read 0 after every
       commit, and the result carries no orientation. Found by reading on 2026-12-24, not measured.
-- [ ] Yue's: record it on the history node, so that `replay` keeps it. This is a stored-format
-      change.
 
 ## Acceptance
 
@@ -58,6 +66,14 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+- **2026-12-25, the merge of #2640 and #2642 with WP-1990's history work** (PR #2626, ghostshift runner). No clash of
+  behaviour was found. #2640 puts a scale the fit did not refine on its phase's row. A step drawn again puts the same
+  scales there as its fit, on eleven cases: a scale held, set not to vary, left out of the plan, tied, on a bound, or
+  driven by a variable. The joint shifts of #2642 read tables that this branch builds as `main` does.
+  - Gates, Windows, Python 3.12, `[dev]`, under load: 193 test files, fast selection: 10681 passed, 30 skipped, 7
+    xfailed, 2 failed. Both failures are `test_gui_dist.py`: this branch does not carry the rebuilt window. Slow rows:
+    17 passed. The whole suite was not run.
 
 ### 2026-12-25 — ghostshift runner, PR #2642.
 
@@ -128,6 +144,42 @@ the fit's statistics. The GUI's disagreement column and run summary skip relativ
 
 *Next.* Yue's decision on the stored field. The `refit(result=)` task needs a place for a body's
 orientation in a result, so it belongs with that decision.
+
+- **2026-12-24, the merge of the free set (#2637) with WP-1990's history work** (PR #2626, ghostshift runner). A step now
+  keeps its free set under the names its own coordinates give. A step drawn again has its fit's rows, and read those
+  names as the fit's. On the split pair with x and y freed by name, or y and z, going back to the step drew other rows
+  than the fit had: z lost its esd, and y was not there.
+  - `_in_fit_numbering` reads the free set and the user ties back into the fit's names before the step is drawn. A
+    direction the mirror fixes is on no stored list. It is found by its esd, which the step keeps under the fit's name.
+  - `ParameterTable.numbered_from` follows `site_positions`, so `profile_interval` follows z after a return as it does
+    after the fit.
+  - A second fault, older than both, in the same function: after a return an interval's refits freed what the fit had
+    held. For an absent phase's scale the upper end read 2.7e-5 for 1.8e-5, and `fit_is_minimum` was false. They now
+    hold it.
+  - `cherry_pick`, the next stage and `evaluate` needed no change on either side of the move.
+  - A step written before #2637 whose fit freed some of a site's coordinates by name still reads one of them wrongly.
+  - Gates, Windows, Python 3.12, `[dev]`, under load: 185 test files, fast selection: 10454 passed, 30 skipped, 7
+    xfailed, 2 failed. Both failures are `test_gui_dist.py`: this branch does not carry the rebuilt window. Slow rows of
+    the history, refit and interval files: 16 passed. The whole suite was not run.
+- **2026-12-24, the merge with WP-1990's history work** (PR #2626, ghostshift runner). Git merged the two in `refine.py`
+  without a conflict, and together they were wrong. A return drew a step at its fit's 12 O per cell, and every call
+  after it counted 10. On the split pair with noise, `evaluate` read Rwp 24.5 % for the step's 3.7 %. The refits of an
+  interval read χ² 1.2e5 for 2918, so it had no end.
+  - `Refinement._settle_split` now gives the calls after a return the counts the step is drawn at. It covers `checkout`,
+    `branch`, `from_node` and a reopened project, whether or not `report()` ran first. The interval equals the one
+    measured before the return.
+  - `_fitted_sites` looked back over stage steps alone. A call keeps the count over a step that only frees, holds or
+    sets a parameter, so `replay` of the next stage would have read 10. It now looks back to the last change of model.
+  - Settled by Claude on Yue's ruling of 2026-12-24, that going back fully restores the previous state: a checkout
+    keeps the count. The entry below dropped it because no step recorded it. An edit still drops it.
+  - A site is counted afresh where earlier steps give several counts and the pattern does not tell which, and where
+    the return merged the atom onto its position.
+  - Excluded regions, 2θ range, window slack and `intermediate_ftol` needed no change: in a project, the interval of a
+    step returned to is the one measured before, to 1e-9.
+  - Gates, Windows, Python 3.12, `[dev]`, under load: the history, refit, interval, series, joint, project, GUI server,
+    manual, skill and tree-wide files, fast selection: 8150 passed, 15 skipped, 6 xfailed, 1 failed. The failure, a
+    timing case of `test_gui_agent_modes.py`, passes with its file run alone (28 passed). Slow rows of eight history,
+    interval and series files: 12 passed. The whole suite was not run.
 
 ### 2026-12-24 (2nd session) — ghostshift runner, PR #2637.
 
@@ -290,13 +342,13 @@ is gone.
   - `report/body_misfit.py` compares two refits only with each other. Indexing, extinction and the
     workflow runs have protocols of their own.
   - A series' next pattern, `replay`, a checkout and the CIF writer still count a collapsed site
-    afresh, which is the last task. A joint fit decides its split at each call, and its message says
+    afresh, which is the last task. (*Since the merge above, `replay` and a checkout do not.*) A joint fit decides its split at each call, and its message says
     so. A fit with a Pawley phase beside Rietveld ones keeps the count and reports no finding, since
     its closing compile is skipped.
   - A joint fit does not read `Stage.window_slack_deg` and does not say so. No refusal was added.
 
   *Next.* The free-set task, which needs the slow suite since every fit records that set. Then Yue
-  decides the last task, a stored field on the history node.
+  decides the last task, a stored field on the history node. (*No longer needed, see above.*)
 - **2026-12-23** — Filed when WP-2053 closed (PR #2558, ghostshift runner). No open WP owns the
   split between calls: a search of the open files for `SITE_MULTIPLICITY_KEPT` and the orbit split
   found only WP-2053, whose own question is answered. Nothing was built or re-measured.

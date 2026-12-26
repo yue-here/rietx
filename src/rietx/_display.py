@@ -614,8 +614,10 @@ def refinement_text(ref) -> str:
     if result is None:
         head.append("  last fit: none")
     else:
+        from .schemas.results import _background_alone
+
         st = result.statistics
-        head.append(f"  last fit: {result.status}   Rwp {st.rwp:.4f}   GoF {st.gof:.2f}"
+        head.append(f"  last fit: {result.status}   Rwp {st.rwp:.4f}{_background_alone(st)}   GoF {st.gof:.2f}"
                     f"   {len(result.diagnostics)} diagnostics")
     tree = ref.history
     if tree is not None and len(tree):

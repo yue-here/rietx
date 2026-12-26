@@ -218,8 +218,9 @@ print(result)
 
 # %% [markdown]
 # The fit raises no warning.
-# Each [`PAWLEY_OVERLAP_UNRESOLVED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#pawley-overlap-unresolved) row names reflections that lie too close together to split, such as (2 1 2) and (0 2 2).
+# Some reflections lie too close together to split, such as (2 1 2) and (2 2 0).
 # The fit measures their summed intensity and not its share among them.
+# `result.overlap_groups` lists each such group with its sum and the esd of the sum.
 #
 # Now read the cell and the Lorentzian width terms from [`result.parameters`](https://rietx.org/docs/stable/reference/parameter-table.html#refined-rows).
 

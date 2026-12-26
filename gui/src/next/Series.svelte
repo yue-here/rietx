@@ -1034,7 +1034,7 @@
           <p class="status">The project's settings have changed since the fit of {ffFit.label}.</p>
         {:else if ffFit?.stale === "rejected"}
           <p class="status">The fit of {ffFit.label} {ffFit.status === "diverged" ? "diverged"
-            : "carries an error"}; the series would start from the project's values.</p>
+            : "carries an error or fits no better than the background alone"}; the series would start from the project's values.</p>
         {/if}
       {/if}
       {#if failure}<p class="bad">{failure}</p>{/if}

@@ -159,7 +159,8 @@ def test_identity_from_a_lebail_extraction(nac_lebail, background):
     assert abs(chi - prof) <= IDENTITY_BAR * cost.c
     assert cost.chi2_floor < chi
     assert cost.records["extraction"] == {
-        "mode": "lebail", "status": "converged", "rwp": ref.result_.statistics.rwp}
+        "mode": "lebail", "status": "converged", "rwp": ref.result_.statistics.rwp,
+        "rwp_without_phases": ref.result_.statistics.rwp_without_phases}
 
 
 def test_floor_is_the_cost_s_own_unconstrained_solve(nac_lebail):
@@ -345,8 +346,10 @@ def test_refuses_an_unconverged_extraction(nac):
     assert err.value.reason == "unconverged"
 
 
-def test_refuses_a_converged_fit_far_from_the_data(nac):
-    """A 3 % cell error: the solver reports ``converged`` at Rwp ≈ 29."""
+def test_an_extraction_on_a_wrong_cell_is_built_with_both_rwp_beside_it(nac):
+    """A 3 % cell error: the solver reports ``converged`` at Rwp ≈ 29, where
+    the background alone reaches 0.88.  No refusal says so (WP-2005); the
+    cost's record holds the two numbers."""
     data, st, ins = nac
     wrong = st.model_copy(deep=True)
     for k in ("a", "b", "c"):
@@ -354,10 +357,52 @@ def test_refuses_a_converged_fit_far_from_the_data(nac):
     ref = rx.Refinement(wrong, ins, history=False)
     result = ref.fit(data, mode="lebail", two_theta_limits=(2.0, 12.0), telemetry=False,
                      plan=rx.RefinementPlan(stages=[rx.Stage("b", ["instrument.background.*"])]))
-    assert result.status == "converged"
-    with pytest.raises(ExtractionRefused, match="carries MODEL_FAR_FROM_DATA") as err:
-        SolveCost.from_pawley(ref, data)
-    assert err.value.reason == "poor"
+    assert result.usable
+    record = SolveCost.from_pawley(ref, data).records["extraction"]
+    assert record["rwp"] == pytest.approx(29.1, abs=0.5)
+    assert record["rwp_without_phases"] == pytest.approx(0.883, abs=1e-3)
+
+
+@pytest.mark.parametrize("seed", [0, 1])
+def test_a_weak_phase_s_lebail_extraction_carries_a_cost_that_ranks_the_truth(seed):
+    """Why the refusal went (WP-2005): a phase 36σ strong on about 270
+    reflections, whose Le Bail partition ends above the background alone while
+    its cell is right to 0.1 %.  Its cost ranks the true structure above every
+    shuffle of its |F|², as the Pawley extraction's does."""
+    from rietx.schemas.common import Parameter
+    from tests import planted_series as ps
+
+    def weak():
+        phase = ps._perovskite(3.95).model_copy(deep=True)
+        phase.space_group = "P m m m"
+        phase.cell = rx.Cell(
+            a=Parameter(value=7.9, vary=True), b=Parameter(value=8.3),
+            c=Parameter(value=9.1), alpha=Parameter(value=90.0),
+            beta=Parameter(value=90.0), gamma=Parameter(value=90.0))
+        phase.atoms = [ps._atom("A", "Sr", 0, 0, 0, 0.6), ps._atom("B", "Sr", 0.5, 0, 0, 0.6)]
+        phase.scale.value = 4e-7
+        return rx.Structure(phases=[phase]), ps._instrument(ps.TRUE_BKG)
+
+    tt = np.arange(3.0, 20.0, 0.006)
+    y = rx.Refinement(*weak(), history=False).predict(tt)
+    data = rx.PatternData(two_theta=tt,
+                          intensity=np.random.default_rng(seed).poisson(y).astype(float))
+    S, inst = weak()
+    model = compile_model(S, inst, data, mode="rietveld")
+    truth = {tuple(np.abs(h)): f for h, f in
+             zip(model.phases[0].reflections.index, _f2(model, _values(S, inst)))}
+    for mode in ("lebail", "pawley"):
+        ref = rx.Refinement(*weak(), history=False)
+        result = ref.fit(data, mode=mode, plan="mccusker_default", telemetry=False)
+        assert result.status == "converged"
+        assert ref.fitted_structure.phases[0].cell.a.value == pytest.approx(7.9, rel=1.5e-3)
+        cost = SolveCost.from_pawley(ref, data)
+        record = cost.records["extraction"]
+        assert (record["rwp"] > record["rwp_without_phases"]) == (mode == "lebail")
+        f2 = np.array([truth.get(tuple(np.abs(h)), 0.0) for h in cost.hkl])
+        chi, _ = cost.chi2(f2)
+        rng = np.random.default_rng(0)
+        assert all(cost.chi2(rng.permutation(f2))[0] > chi for _ in range(200))
 
 
 def test_refuses_a_converged_extraction_carrying_any_error_level_code(nac_lebail,

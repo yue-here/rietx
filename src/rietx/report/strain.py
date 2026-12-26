@@ -54,9 +54,20 @@ gain from a width per reflection over one isotropic strain, the share the
 Laue-allowed patterns gain.  So it reads as "how much of the width variation
 is *directional*, over and above anything an isotropic strain could do".  A
 specimen whose widths are fine, or wrong but isotropically wrong, scores ~0.
-``anisotropy`` is read off the Stephens fit, where both its widths are seen.  A
-row whose solves did not reach their minima (``settled`` False) gives its
-numbers and no verdict.
+
+``delta_bic`` is the same comparison as evidence, with each d-spacing's width as
+one observation: n·ln[(χ²_iso − χ²_free)/(χ²_Stephens − χ²_free)] − (p − 1)·ln n
+for n d-spacings and p patterns, the denominator held to n − p times the
+pattern's own χ² per point (:func:`evidence`).  With one d-spacing more than the
+patterns, noise alone takes it past 10 in 0.5 % of phases at six patterns, 3 % at
+nine and 9 % at fifteen, and with two or more in under 0.1 %.
+
+No field says whether the widths are directional.  Until WP-2004 ``detected``
+did, on an r² of one half, a ratio of 1.3 and six reflections: a reader who
+knows the specimen weighs the numbers better than a limit does.  ``settled``
+False marks numbers whose solves did not reach their minima.
+
+``anisotropy`` is read off the Stephens fit, where both its widths are seen.
 
 A width is seen where it stands ``STRAIN_WIDTH_SIGMA`` (3) of its esds from
 zero, the number the package asks of a phase's scale (WP-1523).  The width and
@@ -65,11 +76,10 @@ so 3 of the square's esds would ask 6 of the width's.  The esds are the Stephens
 fit's own (:func:`_square_esds`).  A direction whose width is not seen is not
 named, and the ratio is not quoted: on simulated acridine such ratios read 1.9
 to 14 times too large (WP-2004).  ``narrowest_over_esd`` is the number the 3 is
-compared with.  Where the narrowest alone is not seen, ``detected`` holds the
-ratio at the upper end of its 3 esds to ``STRAIN_MIN_ANISOTROPY`` instead.
-That ratio is not reported.  It read "at least 2.5" to "at least 32" where the
-planted ones were 2 and 3.4, since these esds leave out the error of what the
-arm holds, such as the instrument's widths.
+compared with.  The least ratio those 3 esds allow is not reported either.  It
+read "at least 2.5" to "at least 32" where the planted ones were 2 and 3.4,
+since these esds leave out the error of what the arm holds, such as the
+instrument's widths.
 
 ``gram_condition`` is the scale-normalised condition of T over the *sampled*
 reflections.  Where it is large the individual S_HKL are not resolved, and
@@ -79,7 +89,7 @@ robust even when "which patterns" is not.
 Like :mod:`.texture`, this runs independently of the maturity gate: strong
 uncorrected anisotropic broadening is a common *cause* of an immature fit, so
 the diagnostic must still speak when Layer 1 otherwise abstains.  It reports;
-acting on it (declaring a ``microstrain`` block) is the strategy engine's call.
+acting on it (declaring a ``microstrain`` block) is the caller's.
 
 Reference: Stephens (1999) J. Appl. Cryst. 32, 281.
 """
@@ -102,13 +112,8 @@ from ..optimize import lapack, lm
 from ..optimize.statistics import PINV_RCOND, _psd_pinv, covariance_from_factors
 from ..schemas.pattern import is_tof_model
 from ..strategy.staged import STRAIN_SEED_PPM
-from .schemas import (
-    STRAIN_MIN_ANISOTROPY,
-    STRAIN_MIN_R2,
-    STRAIN_MIN_REFLECTIONS,
-    STRAIN_WIDTH_SIGMA,
-    StrainAnalysis,
-)
+from .layer2 import delta_bic
+from .schemas import STRAIN_WIDTH_SIGMA, StrainAnalysis
 
 #: (180/π)·10⁻⁶ — the constant of ``stephens.strain_width_deg``, from which
 #: each trial width is built
@@ -127,10 +132,11 @@ _QUOTABLE_WEIGHT_FRAC = 0.01
 #: :func:`_solve`.
 _GAIN_TOL = 0.1
 
-#: The same, for the fit whose fall in χ² is only ``r2``'s divisor, as a share
-#: of that fall: half of ``r2``'s second decimal.  It is what one more step is
-#: predicted to gain and no bound on what is left: a slow solve leaves ``r2`` up
-#: to 0.060 high, and at 0.0005 it would be 0.020 (WP-2004).
+#: The same, for the fit of a width per d-spacing, as a share of its fall in χ²,
+#: which is ``r2``'s divisor: half of ``r2``'s second decimal.  It is what one
+#: more step is predicted to gain and no bound on what is left: a slow solve
+#: leaves ``r2`` up to 0.060 high, and at 0.0005 it would be 0.020 (WP-2004).
+#: The same fit sets the scatter ``delta_bic`` is read against.
 _GAIN_SHARE = 0.005
 
 #: Steps one solve may take before the row reads ``settled=False``.  A runaway
@@ -413,7 +419,7 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
     ``width_of(par)`` is Λ per reflection and ``jac_of(par)`` its derivative.
     ``at`` is the start where an earlier fit already drew it, and
     ``share_of`` the χ² the answer's own fall is counted from, where that fall
-    only divides another (:data:`_GAIN_SHARE`).
+    is another's divisor (:data:`_GAIN_SHARE`).
     ``low`` holds each parameter, and the rows of ``cone`` hold
     ``cone @ par ≥ 0``.  Each step is the fit's own, over both
     (:func:`.lm._trial_step`), with Marquardt's (1963) scaling.
@@ -570,12 +576,26 @@ def _square_esds(drawn: _Drawn, fit: _Widths) -> np.ndarray:
     return esd
 
 
+def evidence(gain: float, scatter: float, noise: float, n_width: int,
+             n_pattern: int) -> float | None:
+    """ΔBIC (Schwarz 1978) for the Stephens widths over one isotropic strain.
+
+    ``gain`` is the χ² the ``n_pattern`` patterns buy over one strain, and
+    ``scatter`` what a width per d-spacing still buys over them.  Each of the
+    ``n_width`` widths is one observation.  ``noise`` is the pattern's own χ²
+    per point, and the widths left over scatter by that each at least: lines
+    that overlap determine few of their widths, and the rest scatter by nothing.
+    """
+    left = max(scatter, (n_width - n_pattern) * noise)
+    return delta_bic(gain + left, left, n_width, n_pattern - 1)
+
+
 def analyse_strain(model: CompiledModel, values: dict[str, float], *,
                    min_weight_frac: float = 1e-6,
                    instrument_y_refined: bool | None = None,
                    drawn: list[_Drawn] | None = None
                    ) -> list[StrainAnalysis]:
-    """Detect directional (Stephens) width misfit, one result per phase.
+    """Measure directional (Stephens) width misfit, one result per phase.
 
     Runs whether or not the phase already carries a ``microstrain`` block: with
     one, the question becomes "is there anisotropy *left*", which is how the
@@ -583,9 +603,7 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
     free structural parameter, a scale-only impurity or a phase whose widths
     are held from an instrument profile (WP-1335, #250).  The question is
     about the specimen's widths, and a held width model is where a
-    directional misfit has nowhere else to show.  Whether the strategy
-    should act on the finding is the Layer-2 veto's call, as for a refined
-    block.  Rietveld mode only — Le Bail and
+    directional misfit has nowhere else to show.  Rietveld mode only — Le Bail and
     Pawley widths are shared with empirical intensities, so a width error there
     is not separable from an intensity one.
 
@@ -611,7 +629,6 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         basis = stephens_basis(resolve_group(
             cp.reflections.spacegroup,
             cp.reflections.operations)).astype(np.float64)
-        min_refl = max(STRAIN_MIN_REFLECTIONS, len(basis) + 1)
         # ``live`` only excludes a reflection drawn with no intensity to speak
         # of.  A weak one costs nothing, since every solve weighs it by what
         # the data say of it.  Which directions may be *named* is a separate,
@@ -624,7 +641,10 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         common = dict(phase_index=ip, n_reflections_used=n_used,
                       n_patterns=len(basis),
                       instrument_y_refined=instrument_y_refined)
-        if n_used < min_refl:          # and it pays no solve (WP-1335)
+        # one d-spacing more than the patterns is the first that can disagree
+        # with them; fewer pay no solve (WP-1335)
+        n_width = len(np.unique(drawn.group[live]))
+        if n_width <= len(basis):
             out.append(StrainAnalysis(**common))
             continue
 
@@ -677,7 +697,11 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         free = _per_reflection(drawn, iso)
         most = iso.chi2 - min(free.chi2, fitted.chi2)
         r2 = (iso.chi2 - fitted.chi2) / most if most > 0.0 else 0.0
-        common |= dict(r2=r2, settled=iso.settled and fitted.settled and free.settled)
+        gain = iso.chi2 - fitted.chi2
+        common |= dict(
+            r2=r2, settled=iso.settled and fitted.settled and free.settled,
+            delta_bic=evidence(gain, most - gain, free.chi2 / len(free.at.resid),
+                               n_width, len(basis)))
         if len(idx) < 2:
             # one quotable direction is no contrast at all: a pattern whose
             # leverage sits on a single peak cannot say anything about
@@ -708,15 +732,8 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
             continue
         hkl = cp.reflections.hkl
         common |= dict(broadest_hkl=tuple(int(v) for v in hkl[hi_i]))
-        if lo_seen < STRAIN_WIDTH_SIGMA:
-            # the verdict's alone, never quoted: see the module docstring
-            ratio = hi / float(np.sqrt(lo ** 2 + STRAIN_WIDTH_SIGMA * esd2[lo_i]))
-        else:
-            ratio = hi / lo
-            common |= dict(anisotropy=ratio,
+        if lo_seen >= STRAIN_WIDTH_SIGMA:
+            common |= dict(anisotropy=hi / lo,
                            narrowest_hkl=tuple(int(v) for v in hkl[lo_i]))
-        # a solve that did not reach its minimum has no verdict to give
-        out.append(StrainAnalysis(
-            **common, detected=(common["settled"] and r2 >= STRAIN_MIN_R2
-                                and ratio >= STRAIN_MIN_ANISOTROPY)))
+        out.append(StrainAnalysis(**common))
     return out

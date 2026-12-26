@@ -1188,7 +1188,7 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 
 `characterisation` · dataset `qarr`
 
-**Claims:** on each of the eight weighed three-phase mixtures, every unmatched observed peak within 0.5° of a strong reflection says it sits unresolved on a drawn peak (UnmatchedPeak.flank)
+**Claims:** on each of the eight weighed three-phase mixtures, every residual peak above the curve, over 0.08° from any tick and within 0.5° of a strong reflection, says it sits unresolved on a drawn peak (ResidualPeak.flank)
 
 **Referenced to:** **no accuracy band is claimed**.  The reference is the weighing: each mixture holds exactly the three modelled phases, so no such peak is a foreign line.  0.5° and a strong line's tenth of the tallest are the test's own scope, set by the lobes WP-1977 measured at 0.15-0.38°
 
@@ -1452,9 +1452,9 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 
 `characterisation` `ceiling` · dataset `qarr`
 
-**Claims:** the control: an isotropic specimen must be reported isotropic, and must never leave the cone
+**Claims:** the control: an isotropic specimen must show no evidence of widths that depend on direction, and must never leave the cone
 
-**Referenced to:** the Layer-1 strain diagnostic's own verdict (not detected, R^2 < 0.5) plus the derived pattern count for R-3c; the anisotropy ratio of an insignificant fit carries no bar since WP-2002, having been a runaway guard at 6
+**Referenced to:** the Layer-1 strain diagnostic's own numbers (delta-BIC under 0, R^2 < 0.5) plus the derived pattern count for R-3c; the anisotropy ratio of an insignificant fit carries no bar since WP-2002, having been a runaway guard at 6
 
 **Measured:** R^2 = 0.079, anisotropy at its 1e6 cap, 4 patterns, 64 reflections, at chi2_red 2.65119: the width twin hold (#1113) keeps the instrument's Y, a reflection's specimen width clips to zero, and the ratio is infinite (lor_size 0.015).  1.9.0 read R^2 0.11 and 1.49x at 2.65202 (lor_size 0.043), and the closing stage (#1085) alone gave 4.52x, so the ratio rides the Lorentzian split's flat direction; never leaves the cone at any seed
 
@@ -2114,11 +2114,9 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Claims:** the fitted term is a *background* term -- its width comes from disorder and not from the goniometer -- and describing it returns precision to the structural parameters rather than moving them
 
-**Referenced to:** the instrumental FWHM at the peak's own position from CompiledModel.instrument_fwhm_deg -- the same function check_hump_width (HUMP_MIN_WIDTH_MULT) measures against, called rather than re-derived, so the two stay equal if a later revision frees the Lorentzian X/Y this protocol holds at zero -- and the peak-free arm's own esds.  The refined *position* is deliberately NOT referenced to the halo: a symmetric Gaussian over 2-50 deg also absorbs the residual direct-beam rise, so it lands at 4.16(9) deg where the envelope reads 4.98 deg, and the band here is wide enough to say so
+**Referenced to:** the instrumental FWHM at the peak's own position from CompiledModel.instrument_fwhm_deg -- the same function RefinementResult.hump_width_ratios divides by, called rather than re-derived, so the two stay equal if a later revision frees the Lorentzian X/Y this protocol holds at zero -- and the peak-free arm's own esds.  The refined *position* is deliberately NOT referenced to the halo: a symmetric Gaussian over 2-50 deg also absorbs the residual direct-beam rise, so it lands at 4.16(9) deg where the envelope reads 4.98 deg, and the band here is wide enough to say so
 
-**Measured:** FWHM 5.607(223) deg against an instrumental 0.00347 deg at 4.162 deg -- 1618x, where the guard is 4x and the bar here 1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while neither value moves by 0.12 of the wider esd.  1.9.0 read 5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11
-
-**Diagnostics:** `HUMP_TOO_NARROW` asserted *absent*
+**Measured:** FWHM 5.607(223) deg against an instrumental 0.00347 deg at 4.162 deg -- 1618x, against a bar here of 1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while neither value moves by 0.12 of the wider esd.  1.9.0 read 5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11
 
 #### `test_the_chebyshev6_arm_relaxes_the_peak_onto_the_envelope`
 
@@ -2128,9 +2126,9 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Referenced to:** this package's own two peak arms under the one protocol: the Chebyshev-3 arm, whose short polynomial cannot take the residual direct-beam rise, against the Chebyshev-6 arm, whose can.  Not referenced to any external number -- the halo's position is separate evidence (the blank and the envelope)
 
-**Measured:** the peak moves from 4.16(9) deg / 5.61(22) deg with three Chebyshev terms onto the envelope at 5.238(31) deg and narrows to 1.92(8) deg with six, while Rwp moves only 0.082134 -> 0.076711; zero HIGH_CORRELATION or HUMP_TOO_NARROW in either arm.  1.9.0 read 4.18(9) / 5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152
+**Measured:** the peak moves from 4.16(9) deg / 5.61(22) deg with three Chebyshev terms onto the envelope at 5.238(31) deg and narrows to 1.92(8) deg with six, while Rwp moves only 0.082134 -> 0.076711; zero HIGH_CORRELATION in either arm.  1.9.0 read 4.18(9) / 5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152
 
-**Diagnostics:** `HIGH_CORRELATION` asserted *absent*, `HUMP_TOO_NARROW` asserted *absent*
+**Diagnostics:** `HIGH_CORRELATION` asserted *absent*
 
 #### `test_a_measured_blank_beats_the_polynomial_and_the_fitted_hump`
 

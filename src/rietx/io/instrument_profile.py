@@ -1521,9 +1521,18 @@ def write_gsas_prm(instrument: Instrument, path: str | Path, *,
     ``I HEAD`` record holds whatever the experimenter typed.  See
     :func:`from_instrument` for what carries and what does not.
 
-    ``strict=False`` writes what the file cannot state in full as its closest
-    equivalent and names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``),
-    which it then requires (provisional name, WP-2378).
+    Parameters
+    ----------
+    strict
+        ``True`` raises on a setting this writer refuses because the file cannot
+        state it. ``False`` writes its closest equivalent, or leaves it out, and
+        names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then
+        requires. Neither changes what the writer only warns about, such as
+        a specimen displacement, or always refuses, such as a neutron source.
+
+    Notes
+    -----
+    The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
     """
     from ..schemas.pattern import require_two_theta
     from .projects.export_loss import policy
@@ -2256,10 +2265,19 @@ def write_gsas2_instprm(instrument: Instrument, path: str | Path, *,
     decodes.  See :func:`from_instrument_gsas2` for what crosses and what does
     not.
 
-    ``strict=False`` writes an instrument whose geometry is unstated with no
-    ``Diff-type`` item and names the omission in ``diagnostics=``
-    (``EXPORT_SETTING_CHANGED``), which it then requires (provisional name,
-    WP-2378).  GSAS-II fills the item in from the number of wavelengths.
+    Parameters
+    ----------
+    strict
+        ``True`` raises on an instrument whose geometry is unstated. ``False``
+        writes it with no ``Diff-type`` item, which GSAS-II fills in from the
+        number of wavelengths, and names the omission in ``diagnostics=``
+        (``EXPORT_SETTING_CHANGED``), which it then requires. Every other
+        refusal of the writer stands.
+
+    Notes
+    -----
+    The names ``strict`` and ``EXPORT_SETTING_CHANGED`` are provisional
+    (WP-2378).
     """
     from ..schemas.pattern import require_two_theta
     from .projects.export_loss import policy

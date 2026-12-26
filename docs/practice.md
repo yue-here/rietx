@@ -258,7 +258,7 @@ Surveyed 2026-10-26 for WP-2052 (issue #1088); the GSAS-II lines re-read 2026-11
 
 | Program | When a site's multiplicity is decided | Status |
 |---|---|---|
-| rietx | at the first `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, later calls on the same `Refinement` keep it until an edit, a checkout or a change to the atom's coordinates or occupancy (WP-2418), and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
+| rietx | at the first `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, later calls on the same `Refinement` keep it until an edit or a change to the atom's coordinates or occupancy, and a return to a step in the history brings its fit's back (WP-2418, WP-1990), and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
 | GSAS-II | once, at setup: `Amul` is read from the stored atom record (`GSASIIstrIO.py:1762`) and the structure factor weights every operation by `Mult·frac/nOps` (`GSASIIstrMath.py:1279`); it is rewritten only when the user edits or transforms the atom. Because every operation is summed at that weight, a site that leaves a special position keeps `Mult·frac` atoms per cell; rietx gives such a site its full orbit at its occupancy, as it did before WP-2052, and only a rigid body's pose reaches that case | checked (source), 5.8.4 |
 | TOPAS, FullProf, RIETAN-FP, BGMN, MAUD, EasyDiffraction | | not checked |
 
@@ -496,7 +496,8 @@ axes and adds that test: an axis is named when the next trails by more than 10 i
 ## A background peak that narrows onto a line
 
 Surveyed 2026-12-24 for WP-2005, on `HUMP_TOO_NARROW` (a background peak narrower than four
-instrument widths). The question: does a program let the user add a broad background peak, does the
+instrument widths). Since WP-2004 the warning is a time-of-flight bank's alone, and a scan's
+ratio is `RefinementResult.hump_width_ratios`. The question: does a program let the user add a broad background peak, does the
 user set its limits, and does anything warn when its width falls to a sharp line's?
 
 | Program | Broad background peak | Limits | A warning about its width |
@@ -542,9 +543,22 @@ Surveyed 2026-11-01 for WP-1977, on when Layer 0 should call a residual peak uni
 
 So the programs match an *observed* peak list to calculated lines, inside indexing, with a
 fixed angular or sin²θ window. None scales the window with the peak width, and none flags a
-difference-curve peak after a Rietveld fit. rietx's `unmatched_obs` has no direct precedent.
-The programs leave the difference curve to the person reading it. So rietx lists every
-residual peak that stands 5σ above zero and above the residual on both its sides, and records what that reader looks at: whether a valley separates the peak
+difference-curve peak after a Rietveld fit. The programs leave the difference curve to the
+person reading it.
+
+Single-crystal refinement does list its residual peaks, and that list is the precedent for
+rietx's. SHELXL, checked 2026-12-24 in its HTML manual
+(<https://shelx.uni-goettingen.de/shelxl_html.php>), searches the difference map after every
+refinement. `PLAN` prints the highest peaks, 20 by default, with the nearest unique atoms and
+their distances. With a negative `FMAP` code the list holds both signs, sorted on the absolute
+height, and the final summary gives the highest maximum and the deepest minimum. It names no
+peak an atom or an artefact.
+
+So `FitReport.residual_peaks` lists every residual peak of either sign that stands 5σ from
+zero and beyond the residual on both its sides, largest first, with the nearest reflection
+and the distance to it in that reflection's drawn FWHM. It does not cap the list and sorts no
+row into matched and unmatched (WP-2004). For a peak above the curve it also records what the
+person reading it looks at: whether a valley separates the peak
 from the calculated peak beside it, how far out it sits in that peak's FWHM, and whether the
 other strong lines carry the same lobe. It names no cause for an unresolved shoulder
 (WP-1977, ruled 2026-11-01), and suggests no added phase for any peak (WP-2004, ruled 2026-12-24).
@@ -990,8 +1004,10 @@ choose between them. Over the 111 ions the table holds bar H⁻, the neutral ato
 at zero angle in the median. Past sinθ/λ = 0.25 Å⁻¹ it is off by 0.5 % in the median and 5.8 % at
 most (V⁵⁺).
 
-rietx takes the neutral atom, as GSAS-II does, and warns. Whether it should refuse instead waits for
-the maintainer (WP-2005). Its suggestion names a tabulated ion only where one
+rietx takes the neutral atom, as GSAS-II, MAUD and SHELXL do, and warns. That stays (settled by
+Claude under Rule 1's last paragraph, 2026-12-24, checked blind): an open input is surfaced, and
+refusing would stop files that are read today. The audit row still needs the maintainer's date
+(WP-2005). Its suggestion names a tabulated ion only where one
 lies between the neutral atom and the ion asked for. Left out in turn, each of the 38 tabulated ions
 with such a neighbour was nearer the neighbour's f₀ than the neutral atom's, over sinθ/λ = 0.1 to
 0.6 Å⁻¹. The next ion *past* it was farther than the neutral atom for 33 ions of 38: Mn²⁺ is nearer
@@ -1220,7 +1236,7 @@ Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without bei
 
 | Program | Lattice-forced coincidence | Accidental or near coincidence | Where it acts | Status |
 |---|---|---|---|---|
-| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped and flagged `PAWLEY_OVERLAP_UNRESOLVED`, each intensity free; the equal-F² restraint row (WP-2315) has weight `forward.PAWLEY_OVERLAP_LAMBDA`, 0 since WP-2062 | Pawley | checked (source) |
+| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped, each intensity free, and `RefinementResult.overlap_groups` gives each group's sum with its esd; the equal-F² restraint row (WP-2315) has weight `forward.PAWLEY_OVERLAP_LAMBDA`, 0 since WP-2062 | Pawley | checked (source) |
 | GSAS-II 5.8.4 | in 4/m, 4/mmm, 3, 3m1, 31m, 6/m, 6/mmm, 3R, 3mR, m3, m3m: Pawley intensities with equal index sums (h²+k², \|l\| equal etc.) tied equal | only in -1, 2/m and mmm (the `elif` branch): pairs with \|Δd\|/d < 1e-4 tied equal, so a near overlap in a higher class stays free (`GSASIIstrIO.GetPawleyConstr`) | Pawley; a negative-intensity penalty, `Pawley neg wt` 0 by default | checked (source) |
 | TOPAS | none automatic | none automatic; each `I` is a parameter with a default min of 1e-11 (Table 3-1). For structure solution the Pawley A matrix is carried into charge flipping (`out_A_matrix`, `cf_in_A_matrix`, TR v5 §11.1.3, pp.141-142), so the correlations go downstream instead of being split | Pawley | checked (manual) |
 | FullProf | none in extraction: the Le Bail partition gives exactly overlapping reflections the ratio they start with | the `.int` output clusters reflections i, i+1 when T(i+1) − T(i) < ½(Hᵢ + Hᵢ₊₁) × `Rmub`, or within that width and weak (G < `Rmuc` × the cluster sum); defaults `Rmub` 1.0 and `Rmuc` 0.2, "used to control whether two consecutive reflections belongs to a same cluster" (manual PDF p.93) | output for integrated-intensity refinement only (`Jvi` = 11) | checked (manual) |

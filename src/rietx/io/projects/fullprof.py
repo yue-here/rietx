@@ -6297,10 +6297,24 @@ def write_fullprof_pcr(structure: Structure, path: str | Path, *,
     """Write a ``.pcr``. ``structure`` goes to ``path``; see
     :func:`from_structure` for exactly what carries and what does not.
 
-    ``strict=False`` writes a model the file cannot state in full rather than
-    refusing it: each setting is written as its closest equivalent or left
-    out, and named in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it
-    then requires (:mod:`.export_loss`; provisional name, WP-2378)."""
+    The refusal policy is in :mod:`.export_loss`.
+
+    Parameters
+    ----------
+    strict
+        ``True`` raises on a setting this writer refuses because the file cannot
+        state it. ``False`` writes its closest equivalent, or leaves it out, and
+        names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then
+        requires. Neither changes what the file leaves out without refusing,
+        such as a fitted background curve, or what the writer always refuses,
+        such as a time-of-flight bank.
+
+    Notes
+    -----
+    The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).  A setting
+    FullProf reads exactly and rietx's own reader refuses is written in full
+    under ``strict=False``, and named as ``EXPORT_NOT_READ_BACK``.
+    """
     from ...schemas.pattern import require_two_theta
 
     if instrument is not None:
