@@ -142,6 +142,8 @@ def test_a_declared_monochromator_and_a_line_alone_are_named():
     assert "the source declares a monochromator" in d.message
     (d,) = _said(fitted("CuKa1"))
     assert "Cu Kα1 alone" in d.message and "0.559" in d.suggestion
+    # the other reading of a lone Kα1: a tube's doublet declared as one line
+    assert "declare the Kα2 line too" in d.suggestion and "radiation='CuKa'" in d.suggestion
     assert not _said(fitted("CuKa1", kbeta="filter"))     # Kα2 stripped by software
     assert not _said(fitted("CuKa"))
     assert not _said(fitted("MoKa1"))        # K is 0.512 there

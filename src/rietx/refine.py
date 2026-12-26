@@ -15150,8 +15150,12 @@ def _polarization_diagnostics(model: CompiledModel,
         fact = f"at K = 0.5, an unpolarised beam, and {fact}. A crystal polarises the beam"
         remedy = f"Set {_K_FIELD} to {number}."
         if alone and not listed and model.source_kbeta is None:
+            # a filter or a mirror passes both Kα lines, so a beam without a
+            # crystal carries the Kα2 this source leaves out
             remedy += (" If no crystal stands in the beam, declare what does, "
-                       "source.kbeta = 'filter' or 'mirror'.")
+                       "source.kbeta = 'filter' or 'mirror', and declare the "
+                       "Kα2 line too unless it was stripped from the data "
+                       f"(radiation='{line.split()[0]}Ka').")
     return [Diagnostic(
         level="warning", code="POLARIZATION_DEFAULT_CONTRADICTED", where=[path],
         value=float(held),
