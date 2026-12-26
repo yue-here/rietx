@@ -23,9 +23,11 @@ widths, the zero, the fitted range, the scale and the refine flags.  A
 diagnostic that fires on every file tells nobody which file to look at
 (docs/rulings.md, 2026-10-23), and those values stay on the parsed model.
 
-``tests/test_import_loss.py`` holds both halves of the check.  Every field a
-reader parses is sorted there into carried, named, refused or silent with a
-reason, and each row is measured by planting another value.
+**The rule for a project reader: every parsed field has a fate, and the fate is
+measured** (WP-1911).  ``tests/test_import_loss.py`` sorts each field into
+carried, named, refused or silent with a reason, and plants another value to
+check.  A reader's new field adds its row there, and a build names what it
+lacks through this module alone.
 """
 
 from __future__ import annotations
