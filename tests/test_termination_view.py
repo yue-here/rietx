@@ -290,6 +290,36 @@ def test_summary_protocol_names_the_plan_and_held_reasons():
     assert "σ source:" in text
 
 
+def test_the_held_line_tells_the_callers_fix_from_the_plans():
+    """The default plan leaves every Biso alone and the caller fixed nothing,
+    yet the line read "2 user-fixed" and more.  Only ``vary=False`` is the
+    caller's, and the polar axis of P 21 is neither theirs nor a wavelength's."""
+    def held(ref) -> str:
+        return next(ln for ln in ref._protocol_lines() if "held:" in ln)
+
+    ref, _result = _fit()
+    left = [r for r in ref.parameters()
+            if not (r.free or r.tie or r.locked or r.held or r.needs_held_cell)]
+    assert left and not any(r.held for r in ref.parameters())
+    assert f"{len(left)} left fixed by the plan" in held(ref)
+    assert "user-fixed" not in held(ref)
+    assert ref.set_vary(["phases.0.atoms.*.biso"], False)
+    assert "2 user-fixed" in held(ref)
+    assert f"{len(left) - 2} left fixed by the plan" in held(ref)
+
+    polar = rx.Structure(phases=[rx.Phase(
+        name="polar", space_group="P 1 21 1", floating_origin="hold",
+        cell=rx.Cell(a=rx.Parameter(value=5.0), b=rx.Parameter(value=5.5),
+                     c=rx.Parameter(value=6.0), alpha=rx.Parameter(value=90.0),
+                     beta=rx.Parameter(value=99.0), gamma=rx.Parameter(value=90.0)),
+        atoms=[rx.Atom(label="Zr1", species="Zr", x=rx.Parameter(value=0.27),
+                       y=rx.Parameter(value=0.04), z=rx.Parameter(value=0.21))])])
+    twin = rx.Refinement(polar, _instrument(), history=False)
+    twin.result_ = ref.result_
+    assert sum(r.origin_axis is not None for r in twin.parameters()) == 1
+    assert "1 origin-fixed" in held(twin) and "wavelength-blocked" not in held(twin)
+
+
 def test_summary_under_120_lines_on_a_five_stage_plan():
     ref, _result = _fit()
     text = ref.summary(deliverable="qpa")

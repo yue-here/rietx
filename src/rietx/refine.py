@@ -11921,15 +11921,19 @@ class Refinement:
         if plan_line is not None:
             lines.append(f"    {plan_line}")
         rows = self.parameters()
-        # exhaustive over ParameterRow.held_because's four reasons, minus
-        # "tied" (excluded above: a tied path moves with its source, so it
-        # is not held in this sense — CLAUDE.md's moving_paths rule). A row
-        # reaching neither mode_fixed, locked nor refinable can only be
-        # needs_held_cell, so this catches it by name rather than into a
-        # silent "other" (code review finding: a row held because its cell
-        # is free was landing unlabelled).
+        # exhaustive over ParameterRow.held_because's reasons, minus "tied"
+        # (excluded above: a tied path moves with its source, so it is not
+        # held in this sense — CLAUDE.md's moving_paths rule).  "user-fixed"
+        # is the caller's own ``vary=False``; a row nobody fixed and no stage
+        # left free is the plan's doing, and counting it as the caller's
+        # credited a default fit with choices nobody made.
         held: dict[str, list[str]] = {"mode_fixed": [], "symmetry-locked": [],
-                                      "user-fixed": [], "wavelength-blocked": []}
+                                      "user-fixed": [], "origin-fixed": [],
+                                      "wavelength-blocked": [],
+                                      "left fixed by the plan": []}
+        last = self.result_.stages[-1] if self.result_.stages else None
+        # a stage's own holds are counted below, each once
+        by_stage = set(last.held) if last is not None else set()
         for row in rows:
             if row.tie is not None or row.free:
                 continue
@@ -11937,11 +11941,14 @@ class Refinement:
                 held["mode_fixed"].append(row.path)
             elif row.locked:
                 held["symmetry-locked"].append(row.path)
-            elif row.refinable:
+            elif row.origin_axis is not None:
+                held["origin-fixed"].append(row.path)
+            elif row.held:
                 held["user-fixed"].append(row.path)
-            else:
+            elif row.needs_held_cell:
                 held["wavelength-blocked"].append(row.path)
-        last = self.result_.stages[-1] if self.result_.stages else None
+            elif row.path not in by_stage:
+                held["left fixed by the plan"].append(row.path)
         # the last stage's ``held`` carries every hold's columns; the ones the
         # scale-B test took are counted apart, read off its own record
         # (WP-1534).  A moment-direction hold still lands under the WP-1301
