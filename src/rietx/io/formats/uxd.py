@@ -72,6 +72,9 @@ from .base import (
 _MAGIC = "_FILEVERSION"
 
 _KEY_LINE = re.compile(r"^_(\w+)\s*=\s*(.*)$")
+#: ``_+KEY='…'``, a long value carried on (Bruker's XCH converter writes a long
+#: ``_SAMPLE`` this way).
+_MORE_LINE = re.compile(r"^_\+(\w+)\s*=\s*(.*)$")
 
 #: A block marker: an optional ``2THETA`` prefix and a unit suffix, nothing else.
 #: Written as one pattern rather than a set of four names because the two halves
@@ -146,6 +149,10 @@ def _ranges(path: Path) -> list[tuple[str, dict[str, str], np.ndarray]]:
             continue
         if (key := _KEY_LINE.match(line)) is not None:
             header[key.group(1).upper()] = key.group(2).strip().strip("'\"")
+            continue
+        if (more := _MORE_LINE.match(line)) is not None:
+            key = more.group(1).upper()
+            header[key] = header.get(key, "") + more.group(2).strip().strip("'\"")
             continue
         if line.startswith("_"):
             raise ValueError(
