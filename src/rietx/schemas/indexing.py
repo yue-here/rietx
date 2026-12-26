@@ -155,13 +155,6 @@ PEAK_MIN_PROMINENCE_SIGMA = 3.0
 #: far worse here than a missed shoulder: it is the "confident wrong singleton"
 #: the FitReport gates exist to prevent, one rank down.
 PEAK_SHOULDER_MIN_SIGMA = 5.0
-#: Detection separation floor as a fraction of the *narrowest* predicted FWHM
-#: in range.  Deliberately smaller than
-#: ``model.forward.PAWLEY_OVERLAP_FWHM_FRAC`` (0.5, the point past which least
-#: squares cannot apportion intensity): detection should *offer* a shoulder at
-#: 0.3 FWHM as a seed and let grouping plus the ΔBIC test decide whether the
-#: component survives, rather than never seeing it.
-PEAK_DETECT_SEPARATION_FWHM_FRAC = 0.25
 #: A candidate is an **Kα2 alias** — the same reflection's second emission line,
 #: not a line of its own — if it sits within this fraction of a FWHM of the
 #: Bragg-predicted Kα2 position of a stronger candidate.  Why this filter has to
@@ -223,13 +216,6 @@ PEAK_WIDTH_BOUND_FACTORS = (1e-4, 5.0)
 #: unit-area and *not* renormalised over the window — it costs precision on the
 #: Lorentzian fraction, which is why the window is not narrower still.
 PEAK_WINDOW_FWHM_MULT = 4.0
-#: Bounds on the global broadening factor that calibrates the instrument width
-#: law to the measured width census.  A factor above 1 is ordinary sample
-#: broadening; below 1 means the declared instrument is broader than the data,
-#: which is a mis-declared instrument rather than physics — allowed, but not
-#: without limit, and the range is what stops a pathological census (all
-#: shoulders, or one saturated line) from setting every window.
-PEAK_WIDTH_SCALE_BOUNDS = (0.5, 50.0)
 #: Re-seeding (adding a component to a group whose residual demands one) is an
 #: explicit extra pass, capped at this many.  The component count per group is
 #: frozen *before* each fit and never changes inside it: a fitter that adds or

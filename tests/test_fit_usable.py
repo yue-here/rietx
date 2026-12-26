@@ -19,7 +19,7 @@ import pytest
 
 import rietx as rx
 from rietx import Instrument, PatternData, Refinement
-from rietx.indexing.peaks import detect_peaks, predicted_fwhm, width_census
+from rietx.indexing.peaks import detect_peaks, width_census
 from rietx.model.forward import PHASE_SUPPORT_SIGMA, compile_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Diagnostic, Parameter
@@ -121,7 +121,7 @@ def test_the_refinement_census_is_the_indexing_census(broad):
     structure, ins = _lab6()
     det = detect_peaks(broad, ins)
     tt, y, sig = broad.tt(), broad.y(), broad.sig()
-    census = width_census(tt, y, sig, predicted_fwhm(tt, ins))
+    census = width_census(tt, y, sig)
     assert census is not None
     positions, measured = census
     assert measured == det.fwhm_measured

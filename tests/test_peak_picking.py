@@ -1279,7 +1279,7 @@ def _doubled(ins: Instrument, shift: int = 5, seed: int = 11):
     LaB6 resolves, so nothing in the plain pattern makes a group of two, and
     the case ``fit_peaks`` has to get right is precisely a window holding more
     components than the caller named.  0.05° is the narrow band where detection
-    sees two maxima (past ``PEAK_DETECT_SEPARATION_FWHM_FRAC``) and grouping
+    sees two maxima and grouping
     still puts them in one window (inside ``PAWLEY_OVERLAP_FWHM_FRAC``).
     """
     y, grid, _truth = _forward(ins)

@@ -622,7 +622,7 @@ def undeclared_instrument(instrument: Instrument) -> dict[str, str]:
     so a default stands in for a measurement.  Axial divergence at S/L = H/L = 0
     leaves a lab line's low-angle asymmetry to the position, and the default
     ``ProfileTCHZ`` (W = 1e-3 deg²) is a synchrotron line, so the width seeds
-    and the separation floor are a lab pattern's several times over.  Measured
+    are a lab pattern's several times over.  Measured
     on one lab capillary pattern (WP-1510, ``solution case 1``): declaring both
     took median σ(Q)/Q from 1.05e-3 to 6.9e-4 and the gate passed.
 

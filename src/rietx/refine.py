@@ -18847,7 +18847,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     if not (np.all(np.isfinite(fwhm_inst)) and float(fwhm_inst.min()) > 0.0):
         return []
     census = width_census(tt, np.asarray(model.y_obs, dtype=np.float64),
-                          np.asarray(model.sigma, dtype=np.float64), fwhm_inst)
+                          np.asarray(model.sigma, dtype=np.float64))
     if census is None:
         return []
     positions, measured = census

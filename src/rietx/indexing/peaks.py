@@ -10,12 +10,10 @@ the obvious alternative:
   ``guillemot-study``) couples unrelated parts of the pattern: on a pattern
   that is one enormous reflection plus a dozen weak lines it suppresses
   everything but the giant.
-* **The separation floor comes from the instrument, not a channel count.**
-  ``distance=3`` is a synchrotron-shaped constant; the same three channels are
-  a fortieth of a FWHM on a 0.01°-step lab pattern.  It is derived here from
-  the Caglioti/TCH width law at the instrument's own U,V,W,X,Y — which also
-  supplies the fitter's width seeds, so detection and fitting cannot disagree
-  about how wide a peak is.
+* **Two maxima have no minimum distance.**  A floor of a quarter of the
+  narrowest predicted FWHM changed no line on nine measured patterns and was
+  removed (#1059, 2026-12-26); height and prominence decide.  The width law at
+  the instrument's own U,V,W,X,Y supplies the fitter's width seeds.
 * **The width census ranks first and measures second.**  A median FWHM over
   *all* detections above a prominence floor reads 0.071° on a noisy pattern
   whose real lines are 0.389° (WP-1028, measured on third-party lab data),
@@ -46,14 +44,12 @@ from ..model.profiles.pseudovoigt import tch_gamma_eta
 from ..schemas.indexing import (
     PEAK_ALIAS_RATIO_RANGE,
     PEAK_ALIAS_TOL_FWHM_FRAC,
-    PEAK_DETECT_SEPARATION_FWHM_FRAC,
     PEAK_FDR_Q,
     PEAK_MIN_HEIGHT_SIGMA,
     PEAK_MIN_PROMINENCE_SIGMA,
     PEAK_SHOULDER_MIN_SIGMA,
     PEAK_UNUSABLE_FLAGS,
     PEAK_WIDTH_CENSUS_N,
-    PEAK_WIDTH_SCALE_BOUNDS,
     PEAK_WINDOW_FWHM_MULT,
     ObservedPeak,
 )
@@ -440,7 +436,7 @@ def detect_peaks(data: PatternData, instrument: Instrument, *,
             "picking needs a pattern, not a window")
 
     fwhm_pred = predicted_fwhm(tt, instrument)
-    env, net, step, idx, props = _candidates(tt, y, sigma, fwhm_pred)
+    env, net, step, idx, props = _candidates(tt, y, sigma)
 
     # width census: rank by prominence, then measure — never the reverse
     fwhm_meas = float(np.median(fwhm_pred))
@@ -449,7 +445,7 @@ def detect_peaks(data: PatternData, instrument: Instrument, *,
         rank, fwhm_meas = _census(net, idx, props, step)
         ref = float(np.median(fwhm_pred[idx[rank]]))
         if ref > 0.0 and fwhm_meas > 0.0:
-            scale = float(np.clip(fwhm_meas / ref, *PEAK_WIDTH_SCALE_BOUNDS))
+            scale = fwhm_meas / ref
     fwhm_seed_curve = scale * fwhm_pred
     n_trials = _resolution_elements(tt, fwhm_seed_curve)
 
@@ -514,8 +510,7 @@ def _resolution_elements(tt: np.ndarray, fwhm: np.ndarray) -> float:
     return float(np.sum(d[searched] / fwhm[:-1][searched]))
 
 
-def _candidates(tt: np.ndarray, y: np.ndarray, sigma: np.ndarray,
-                fwhm_pred: np.ndarray):
+def _candidates(tt: np.ndarray, y: np.ndarray, sigma: np.ndarray):
     """The σ-normalised maxima detection starts from, and what found them:
     ``(envelope, net, step, indices, find_peaks properties)``.  Shared by
     :func:`detect_peaks` and :func:`width_census`, so the census a refinement
@@ -524,11 +519,10 @@ def _candidates(tt: np.ndarray, y: np.ndarray, sigma: np.ndarray,
     net = y - env
     z = np.where(net > 0.0, net, 0.0) / sigma
     step = float(np.median(np.diff(tt)))
-    dist = max(int(PEAK_DETECT_SEPARATION_FWHM_FRAC
-                   * float(fwhm_pred.min()) / max(step, 1e-12)), 1)
+    # no minimum distance: two maxima are kept however close they are, and the
+    # group fit decides whether both are lines
     idx, props = find_peaks(z, height=PEAK_MIN_HEIGHT_SIGMA,
-                            prominence=PEAK_MIN_PROMINENCE_SIGMA,
-                            distance=dist)
+                            prominence=PEAK_MIN_PROMINENCE_SIGMA)
     return env, net, step, idx, props
 
 
@@ -542,20 +536,18 @@ def _census(net: np.ndarray, idx: np.ndarray, props: dict, step: float
 
 
 def width_census(tt: np.ndarray, y: np.ndarray, sigma: np.ndarray,
-                 fwhm_pred: np.ndarray) -> tuple[np.ndarray, float] | None:
+                 ) -> tuple[np.ndarray, float] | None:
     """The width census alone, on arrays a caller already masked: the 2θ of
     the census lines and their median measured FWHM, or ``None`` when no line
     clears detection's thresholds (or there are too few points to look).
 
-    ``fwhm_pred`` is the width law the separation floor is sized from, as in
-    :func:`detect_peaks`; it does not enter the measurement.  No groups, no
-    aliases and no shoulders: this is the half of a :class:`Detection` the
-    refinement path needs (:func:`~rietx.indexing.diagnostics.\
+    No groups, no aliases and no shoulders: this is the half of a
+    :class:`Detection` the refinement path needs (:func:`~rietx.indexing.diagnostics.\
 refinement_width_diagnostics` says why it needs it at all).
     """
     if len(tt) < 16:
         return None
-    _env, net, step, idx, props = _candidates(tt, y, sigma, fwhm_pred)
+    _env, net, step, idx, props = _candidates(tt, y, sigma)
     if not len(idx):
         return None
     rank, fwhm_meas = _census(net, idx, props, step)
