@@ -67,6 +67,7 @@
     type Scene,
     type View,
   } from "../lib/structure3d";
+  import Choice from "./Choice.svelte";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
   import { structureReadout, structureValues } from "./structure";
@@ -132,6 +133,10 @@
   /** Whether the drawing on screen is at unapplied values. */
   let previewShown = $state(false);
   let ready = $state(false);
+  const MODES: { id: Mode; label: string; title: string }[] = [
+    { id: "ball", label: "Balls", title: "Draw each atom as a ball" },
+    { id: "ellipsoid", label: "Ellipsoids", title: "Draw each atom's displacement ellipsoid" },
+  ];
   let mode = $state<Mode>("ball");
   let phase = $state(0);
   let tolerance = $state(1.15);
@@ -688,13 +693,8 @@
             title="Look straight down {axis}"><span class="axis">{axis}</span></button>
         {/each}
       </span>
-      <span class="segmented" role="group" aria-label="Draw atoms as">
-        <button class:on={mode === "ball"} aria-pressed={mode === "ball"} disabled={!geo}
-          onclick={() => (mode = "ball")} title="Draw each atom as a ball">Balls</button>
-        <button class:on={mode === "ellipsoid"} aria-pressed={mode === "ellipsoid"} disabled={!geo}
-          onclick={() => (mode = "ellipsoid")}
-          title="Draw each atom's displacement ellipsoid">Ellipsoids</button>
-      </span>
+      <Choice label="Draw atoms as" options={MODES} value={mode} onchoose={(id) => (mode = id)}
+        disabled={!geo} hint="Choose how the atoms are drawn" />
       <button class="ib" bind:this={viewButton} data-structview aria-label="View" aria-haspopup="menu"
         aria-expanded={!!viewAt} disabled={!geo} onclick={openView} title="Choose how the structure is drawn">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>

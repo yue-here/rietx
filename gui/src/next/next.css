@@ -496,10 +496,10 @@ input[type="checkbox"]:disabled {
    graphs, so the line is the same height and the title in the same place on
    each tab. */
 /* the title gives way first, with an ellipsis (B1, 2026-11-09). Once it is at
-   its floor a control that has no room takes a second row, so none is cut
-   (WP-2368) */
+   its floor a segmented choice folds into a menu button (`Choice.svelte`,
+   WP-2368). A control with no room even then takes a second row, so none is
+   cut */
 .ghead {
-  container-type: inline-size;
   flex: none;
   display: flex;
   flex-wrap: wrap;
