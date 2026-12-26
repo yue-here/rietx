@@ -39,7 +39,10 @@ from rietx.crystallography.representation import wave_candidates
 from rietx.crystallography.representation.order_parameter import ORDER_PARAMETER_KINDS
 from rietx.crystallography.representation.wave_candidates import candidate_groups
 from rietx.crystallography.superspace import (
+    IDENTITY,
+    ModulationVector,
     SuperspaceGroup,
+    SuperspaceOperator,
     SuperspaceTransform,
     equivalent,
 )
@@ -764,9 +767,12 @@ def test_a_group_stated_as_its_operations_is_refused_by_the_candidate_list():
     candidates with twice the counts."""
     stated = OperatorGroup("P 4", tuple(
         o.triplet() for o in gemmi.SpaceGroup("P 4 2 2").operations()))
-    with pytest.raises(TypeError, match="OperatorGroup.*Pass the symbol"):
-        candidate_groups(stated, "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
-                         sites=[(0.17, 0.31, 0.23)])
+    kw = dict(lambdas=LAMBDA, kind="magnetic", sites=[(0.17, 0.31, 0.23)])
+    with pytest.raises(TypeError, match="OperatorGroup.*found by its label.*Pass the symbol.*"
+                                        "no symbol"):
+        candidate_groups(stated, "(0,0,γ)", **kw)
+    with pytest.raises(TypeError, match="or a gemmi.SpaceGroup, not 5"):
+        candidate_groups(5, "(0,0,γ)", **kw)
 
 
 def test_a_tol_under_the_rounding_of_the_site_blames_the_tol_not_the_setting():
@@ -776,6 +782,49 @@ def test_a_tol_under_the_rounding_of_the_site_blames_the_tol_not_the_setting():
         allowed_waves(found.built[0].group, (1 / 3, 2 / 3, 0.25), space_group="P 63/m m c",
                       harmonic=1, kind="occupational", tol=0)
     assert "setting" not in str(refusal.value)
+    assert "wide" not in str(refusal.value)      # a wide tol is not refused
+
+
+def test_the_first_orbit_member_is_the_site_whatever_order_the_centrings_come_in():
+    """A group built directly may list another centring before the identity; the member
+    listed first is still the site, under its own coefficients, not a centring image of it
+    with the opposite sign."""
+    q = ModulationVector.parse("(0,0,γ)")
+    half = SuperspaceOperator.from_xyz("x1,x2+1/2,x3+1/2,x4+1/2")
+    site = (0.1, 0.2, 0.3)
+    for centerings in ((IDENTITY, half), (half, IDENTITY)):
+        res = allowed_waves(SuperspaceGroup(q, (IDENTITY,), centerings), site,
+                            space_group="A 1", harmonic=1, kind="occupational")
+        assert np.allclose(res.orbit[0].position, site)
+        assert np.array_equal(res.orbit[0].basis, res.basis)
+        assert np.allclose(res.orbit[1].position, (0.1, 0.7, 0.8))
+        assert np.allclose(res.orbit[1].basis, -res.basis)
+
+
+def test_a_rounded_name_beside_an_exact_site_is_refused_for_its_rounding():
+    """What the near-special warning leads to: the site is made exact and the printed
+    orbit is not. The refusal gives the distance and a tol that reads it; an orbit that
+    is elsewhere gets no such advice."""
+    group = candidate_groups("P 63/m m c", "(0,0,γ)", lambdas=[Fraction(1, 7)],
+                             kind="occupational", sites=[]).built[0].group
+    kw = dict(space_group="P 63/m m c", harmonic=1, kind="occupational")
+    exact, printed = (1 / 3, 2 / 3, 0.25), [(0.333, 0.667, 0.25), (0.667, 0.333, 0.75)]
+    with pytest.raises(ValueError, match=r"0\.00033 away.*raise tol") as refusal:
+        allowed_waves(group, exact, orbit=printed, **kw)
+    assert "different orbits" not in str(refusal.value)
+    assert len(allowed_waves(group, exact, orbit=printed, tol=1e-3, **kw).orbit) == 2
+    with pytest.raises(ValueError, match="different orbits") as refusal:
+        allowed_waves(group, exact, orbit=[(0.1, 0.2, 0.3)], **kw)
+    assert "raise tol" not in str(refusal.value)
+
+
+def test_the_near_special_warning_holds_for_a_site_snapped_onto_a_lower_position():
+    """(0.00004, 0.0004, z) is moved onto the mirror x = 0 and stays off the axis, so it
+    was not read as written: the warning says only that it was not moved to the axis."""
+    with pytest.warns(UserWarning, match="was not moved there and has 4 images") as seen:
+        candidate_groups("P 4/m m m", "(0,0,γ)", lambdas=[Fraction(1, 7)],
+                         kind="occupational", sites=[(0.00004, 0.0004, 0.0)])
+    assert not any("as written" in str(w.message) for w in seen)
 
 
 def test_a_symbol_that_names_its_setting_or_has_one_does_not_warn():

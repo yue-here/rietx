@@ -1,6 +1,6 @@
 # WP-2381 — The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — claimed by @mustachefeeling; every task built in draft #2470
+Milestone: unscheduled · Status: 🔄 2026-12-24 — claimed by @mustachefeeling; every task built in #2470
 Track: Data and metadata in, a structure out
 Depends on: 1992 (the groups it reads, merged as PR #1060)
 Priority: P3 2026-12-17 — library code with a contributor ready to build it; the waves on `Atom` and the magnetic structure factor read it, and the modulated track stays behind ROADMAP § v2+
@@ -189,7 +189,15 @@ refused.
 
 ## Handover log
 
-- **2026-12-25** — four wrong or missing answers are fixed (PR #2470). A bare symbol with two
+- **2026-12-26** — PR #2470 is out of draft, with `main` merged and the last review's findings
+  fixed. No count changed. For a group built directly, with another centring listed before the
+  identity, `allowed_waves` put a centring image of the site first in `orbit`, where the record
+  promises the site itself; an occupation wave read from it had the opposite sign. The site is
+  now first in any order. Three refusals and the near-special warning named a wrong cause or a
+  fix that could not work, and are reworded: a named orbit position off by its printed rounding
+  now gets the distance and the `tol` that reads it. Skill: none, the package stays unexported.
+  Whether this WP may be cut (#678 ask 2) is put to @yue-here with the PR. Next: review.
+- **2026-12-25** — five wrong or missing answers are fixed (PR #2470). A bare symbol with two
   origin choices was read at the first in silence: with the origin-2 coordinates papers print for a
   ZrCuSiAs-type compound, `P 4/n m m` gave the three sites multiplicities 4, 4 and 8 where they have
   2, 2 and 2. Both functions now warn and quote the multiplicities under each choice. The whole
@@ -197,8 +205,9 @@ refused.
   orbit the function itself returns for a site less than `SITE_TOL` (1e-4) off a special position,
   whose members lie closer together than the tolerance: a name now means the nearest member. A
   tolerance that is negative, not a number, or ½ and more is refused by name; the first two never
-  returned. `candidate_groups` refuses a group stated as its operation list, which it read by label. A site printed to three decimals, such as (0.333, 0.667, ¼) in P6₃/mmc, was counted as
-  written, 6 images where the atom has 2, in silence. It still is counted as written, and both
+  returned. `candidate_groups` refuses a group stated as its operation list, which it read by
+  label. A site printed to three decimals, such as (0.333, 0.667, ¼) in P6₃/mmc, was counted as
+  6 images where the atom has 2, in silence. It still is, since the site is not moved, and both
   functions now warn, by the rule the CIF reader uses (`symmetry.site_twin_merge`). The counts were
   checked by a second route that shares no function with this one (random
   waves on every atom, each operation applied in real space): 22 356 checks over 38 parent and line

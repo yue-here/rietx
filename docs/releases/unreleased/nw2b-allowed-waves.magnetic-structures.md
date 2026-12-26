@@ -8,4 +8,4 @@
   with the reason, and the list then says it is incomplete. In both functions a symbol such as
   `P 4/n m m`, which has two origin choices, is read in the first, with a warning that gives each
   site's multiplicity under both. A site just off a special position, such as (0.333, 0.667, z), is
-  read as written, with a warning. No forward model uses them yet.
+  not moved there, with a warning. No forward model uses them yet.

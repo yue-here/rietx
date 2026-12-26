@@ -203,7 +203,7 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     occupation gives superspace groups); ``sites`` the average structure's
     sites, a mapping label → position or a sequence (labelled by index), in
     the parent's setting (one just off a special position, such as
-    (0.333, 0.667, z), is counted as written, with a warning); ``harmonics``
+    (0.333, 0.667, z), is not moved there, with a warning); ``harmonics``
     the n ≥ 1 to count.
 
     Each one-dimensional small irrep gives one group, by the N = 1 rule
@@ -230,10 +230,12 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     kind = _require_kind(kind)
     if isinstance(space_group, OperatorGroup):
         raise TypeError(
-            f"space_group is an OperatorGroup (label {space_group.label!r}), and the "
-            f"irreps of the line are read through a tabulated symbol, not its operation "
-            f"list. Pass the symbol of its setting, such as 'P 4/n m m:2'")
-    _require_space_group(space_group)
+            f"space_group is an OperatorGroup (label {space_group.label!r}), and an "
+            f"irrep's order parameter is built in a tabulated setting found by its label, "
+            f"not from the operation list. Pass the symbol of its setting, such as "
+            f"'P 4/n m m:2'; for a setting that has no symbol, restate the structure in "
+            f"one that has")
+    _require_space_group(space_group, "a gemmi.SpaceGroup")
     if isinstance(harmonics, (int, np.integer)):
         raise TypeError(f"harmonics is a sequence of integers n >= 1, such as "
                         f"({int(harmonics)},), not the bare integer {harmonics!r}")

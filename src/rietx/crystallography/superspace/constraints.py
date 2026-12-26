@@ -110,7 +110,7 @@ from ..symmetry import (
     setting_diagnostics,
     site_twin_merge,
 )
-from .operators import SuperspaceGroup, SuperspaceOperator, SuperspaceTransform
+from .operators import IDENTITY, SuperspaceGroup, SuperspaceOperator, SuperspaceTransform
 
 #: What a wave modulates, and so how it transforms (module docstring, § Kinds):
 #: a moment (θ det(R) R), a displacement (R), an occupation (1).
@@ -219,7 +219,8 @@ def _field_matrix(op: SuperspaceOperator, kind: str) -> np.ndarray:
 
 
 def _argument_shift(op: SuperspaceOperator, r_nu: np.ndarray) -> float:
-    """δ + M·r_ν, the internal argument's shift at the source site."""
+    """δ + M·r_ν, the internal argument's shift at the source site (Perez-Mato et al.
+    2012, *J. Phys.: Condens. Matter* **24**, 163201, eqs (5)-(7))."""
     return float(op.delta) + float(np.dot(op.m, r_nu))
 
 
@@ -231,7 +232,8 @@ _QUARTER_TURNS = {Fraction(0): (1.0, 0.0), Fraction(1, 4): (0.0, 1.0),
 
 
 def _cos_sin(op: SuperspaceOperator, n: int, r_nu: np.ndarray) -> tuple[float, float]:
-    """cos a, sin a for a = 2πn(δ + M·r_ν), exactly at a quarter turn."""
+    """cos a, sin a for a = 2πn(δ + M·r_ν), exactly at a quarter turn: harmonic n of the
+    shift in Perez-Mato et al. (2012) eqs (5)-(7)."""
     if op.m == (0, 0, 0):
         exact = _QUARTER_TURNS.get((n * op.delta) % 1)
         if exact is not None:
@@ -352,10 +354,12 @@ def _require_tol(tol) -> float:
     return float(tol)
 
 
-def _require_space_group(space_group) -> None:
+def _require_space_group(space_group, objects: str = "a group object") -> None:
+    """Refuse what is neither a symbol nor a group; ``objects`` names the group types
+    the caller reads."""
     if not isinstance(space_group, (str, gemmi.SpaceGroup, OperatorGroup)):
-        raise TypeError(f"space_group is a symbol such as 'P 4/n m m:2' or a group "
-                        f"object, not {space_group!r}")
+        raise TypeError(f"space_group is a symbol such as 'P 4/n m m:2' or {objects}, "
+                        f"not {space_group!r}")
 
 
 def _require_harmonic(harmonic) -> int:
@@ -433,7 +437,7 @@ def _warn_bare_symbol(space_group, sites, *, caller: str) -> None:
 
 def _warn_near_special(space_group, sites: Mapping, *, caller: str,
                        tol: float = SITE_TOL) -> None:
-    """Warn that a site is counted as written, just off a special position.
+    """Warn that a site is counted where it is, just off a special position.
 
     A position printed to three decimals (0.333 for 1/3) is outside
     :data:`~rietx.crystallography.symmetry.SITE_TOL`, so its orbit holds several
@@ -449,8 +453,8 @@ def _warn_near_special(space_group, sites: Mapping, *, caller: str,
         if near is not None:
             warnings.warn(
                 f"{caller}: {name} {pos(site)} is not on the special position "
-                f"{pos(near.position)} but within {TWIN_COORD_TOL:g} of it. It was read as "
-                f"written and has {near.before} images in the cell, which the waves and "
+                f"{pos(near.position)} but within {TWIN_COORD_TOL:g} of it. It was not moved "
+                f"there and has {near.before} images in the cell, which the waves and "
                 f"counts are for; on the special position it would have {near.after}. If "
                 f"the atom sits there, give the exact coordinates, such as 1/3 for 0.333",
                 UserWarning, stacklevel=3)
@@ -468,13 +472,13 @@ def _hits(images: np.ndarray, p: np.ndarray, tol: float) -> list[int]:
     return [int(i) for i in np.flatnonzero(np.all(np.abs(d) <= tol, axis=1))]
 
 
-def _nearest(images: np.ndarray, p: np.ndarray, tol: float) -> int | None:
-    """Index of the image nearest ``p``, or ``None`` when none is within ``tol``."""
+def _nearest(images: np.ndarray, p: np.ndarray) -> tuple[int, float]:
+    """Index of the image nearest ``p``, and its largest coordinate difference."""
     d = images - p
     d -= np.round(d)
     far = np.abs(d).max(axis=1)
     i = int(far.argmin())
-    return i if far[i] <= tol else None
+    return i, float(far[i])
 
 
 def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) -> list[int]:
@@ -495,8 +499,15 @@ def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) ->
     covered: set[int] = set()
     image_of_earlier = None
     for p in named:
-        hit = _nearest(images, p, tol)
-        if hit is None:
+        hit, far = _nearest(images, p)
+        if tol < far <= TWIN_COORD_TOL:
+            raise ValueError(
+                f"position {tuple(round(float(x), 6) for x in p)} named in orbit is "
+                f"{far:.2g} away from the nearest member of this site's orbit, "
+                f"{tuple(round(float(x), 6) for x in images[hit])}, over the tolerance "
+                f"{tol:g}. If it is that member printed rounded, give it exactly or raise "
+                f"tol above {far:.2g}")
+        if far > tol:
             raise ValueError(
                 f"position {tuple(round(float(x), 6) for x in p)} named in orbit is "
                 f"not on the orbit of this site, whose {len(images)} members are "
@@ -533,7 +544,9 @@ def _site_frame(g: SuperspaceGroup, site, tol: float):
     over the superspace group's operations (modulo ℤ⁴), so the stabiliser is
     a subgroup and the orbit has |G| / |stabiliser| members.
     """
-    ops = g.all_operations()
+    # the walk keeps the first operation that reaches an image: with the identity first,
+    # image 0 is the representative under its own coefficients in any centring order
+    ops = tuple(sorted(g.all_operations(), key=lambda o: o != IDENTITY))
     rot, tran = _orbit_arrays(ops)
     x = np.asarray(site, dtype=float).reshape(3)
     snapped, _shift, stab = _snapped_stabilizer(rot, tran, x, tol)
@@ -543,9 +556,8 @@ def _site_frame(g: SuperspaceGroup, site, tol: float):
             f"site {tuple(float(c) for c in x)} expands to {len(images)} images "
             f"against a stabiliser of order {len(stab)} in a group of order "
             f"{len(ops)} (modulo the lattice): tol={tol:g} keeps some of the operations "
-            f"that fix the site and drops others. It is either under the rounding of the "
-            f"coordinates or wide enough to reach a second special position; the default "
-            f"is {SITE_TOL:g}")
+            f"that fix the site and drops others, so it is under the rounding of the "
+            f"coordinates; the default is {SITE_TOL:g}")
     return ops, snapped % 1.0, stab, images, keep
 
 
@@ -570,7 +582,7 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
     ``tol`` is the site tolerance of
     :func:`rietx.crystallography.symmetry.site_orbit`, ≥ 0 and under ½.  A site
     that stays off a special position it is within rounding of, such as
-    (0.333, 0.667, z), is read as written, with a warning; a smaller ``tol`` is the
+    (0.333, 0.667, z), is not moved there, with a warning; a smaller ``tol`` is the
     caller's statement that it is meant so, and silences it.
 
     Returns an :class:`AllowedWaves`: the representative's free (cos, sin)
