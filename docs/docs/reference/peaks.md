@@ -517,7 +517,7 @@ On certified SRM 660c they read 0.0078° and 0.037°, a factor of 4.3, and a sea
 So `SearchSpecSpec.shift_allowance_deg` takes the allowance, never the scatter.
 A window wider than the shift fails the other way: at 0.060° the same certified pattern returns a cell 293 000 ppm from its certificate, graded `high`.
 
-`index_pattern` sizes its window in this order: a declared `SearchSpecSpec.shift_allowance_deg`; a screen allowance from either measured road; a picked list's own lower-quartile FWHM, capped at 0.05°; and 0.05° otherwise.
+`index_pattern` sizes its window in this order: a declared `SearchSpecSpec.shift_allowance_deg`; a screen allowance from either measured road; a picked list's own median FWHM, capped at 0.05°; and 0.05° otherwise.
 The last two are assumed, which [`INDEX_SHIFT_ALLOWANCE`](diagnostics-indexing.md#index_shift_allowance) reports and which caps the grade ([The confidence gate](indexing.md#the-confidence-gate)).
 
 `ShiftScreen.best` names a cause, and `ShiftScreen.separable` says whether the name means anything; over a limited angular range it often does not.

@@ -194,7 +194,7 @@ the full range, whose null p₀ already discounts unseen weak lines.
 is the right *weight* and the wrong *matching window*: a systematic displacement
 sits many fitted σ from the truth, so at 3σ a true cell indexes nothing (WP-1038).
 Hence `DEFAULT_UNKNOWN_SHIFT_DEG`, 0.05° 2θ, the ceiling when the pair screen
-declines (a picked list's window is its lower-quartile FWHM, `width_allowance`,
+declines (a picked list's window is its median FWHM, `width_allowance`,
 C6 — safe only behind the C4 retry, the 0.05° having absorbed picker junk),
 reported as `INDEX_SHIFT_ALLOWANCE` because an assumed precision must
 never look like a measured one; and `refine_with_shift` runs *after* a

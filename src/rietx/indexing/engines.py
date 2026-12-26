@@ -326,10 +326,11 @@ DRIVEN_MIN_LINES = 6
 DEFAULT_UNKNOWN_SHIFT_DEG = 0.05
 #: **When the pair screen declines on a picked list, the allowance is the list's
 #: own resolution, capped at** :data:`DEFAULT_UNKNOWN_SHIFT_DEG` (indexing C6).
-#: The lower quartile of the usable lines' fitted FWHM, times this multiple: the
-#: lower quartile because the picker's unresolved and junk components are the
-#: *broad* ones, and a systematic is bounded by the narrowest lines the
-#: instrument draws, not by them.  The cap keeps every lab pattern where it was
+#: The median of the usable lines' fitted FWHM, times this multiple.  It was
+#: their lower quartile until #1059's answer of 2026-12-26: 11-BM NAC and seven
+#: simulated synchrotron lists keep their rank under the median, which is one
+#: number fewer.  A list where more than half the lines are the picker's broad
+#: unresolved ones would open too wide a window, up to the cap.  The cap keeps every lab pattern where it was
 #: (FWHM ≥ 0.05°) and stays below the windows measured to manufacture cells
 #: (SRM 660c returns a cell 293 000 ppm off at ``high`` at 0.060°; corundum
 #: loses its lattice at 0.0767°); the change acts on high-resolution data, where
@@ -348,9 +349,6 @@ DEFAULT_UNKNOWN_SHIFT_DEG = 0.05
 #: true lines.  Not a measurement of the shift — the shift is still unmeasured,
 #: so ``INDEX_SHIFT_ALLOWANCE`` still fires and still caps the grade.
 WIDTH_ALLOWANCE_FWHM = 1.0
-#: The quantile of the usable lines' FWHM that :data:`WIDTH_ALLOWANCE_FWHM`
-#: multiplies (the lower quartile, see there).
-WIDTH_ALLOWANCE_QUANTILE = 0.25
 #: Wall-clock seconds a single system may consume before the engine gives up on
 #: it and reports ``search_complete[system] = False``.
 DEFAULT_BUDGET_SECONDS = 30.0
@@ -1309,7 +1307,7 @@ def search_line_order(peaks: PeakList, spec: SearchSpec) -> np.ndarray:
 def width_allowance(peaks: PeakList | None) -> float | None:
     """The allowance a picked list's own widths support, or ``None``.
 
-    :data:`WIDTH_ALLOWANCE_FWHM` × the :data:`WIDTH_ALLOWANCE_QUANTILE` of the
+    :data:`WIDTH_ALLOWANCE_FWHM` × the median of the
     usable lines' fitted FWHM, capped at :data:`DEFAULT_UNKNOWN_SHIFT_DEG`.
     ``None`` for a list whose widths were never measured — a
     :meth:`PeakList.from_positions` list carries one assumed FWHM, and an assumed
@@ -1321,8 +1319,7 @@ def width_allowance(peaks: PeakList | None) -> float | None:
     fwhm = fwhm[np.isfinite(fwhm) & (fwhm > 0.0)]
     if not len(fwhm):
         return None
-    width = WIDTH_ALLOWANCE_FWHM * float(np.quantile(fwhm,
-                                                     WIDTH_ALLOWANCE_QUANTILE))
+    width = WIDTH_ALLOWANCE_FWHM * float(np.median(fwhm))
     return min(width, DEFAULT_UNKNOWN_SHIFT_DEG)
 
 
@@ -1406,7 +1403,7 @@ def shift_allowance_diagnostic(allowance_deg: float) -> Diagnostic:
     because it biases the cell it finds.  An allowance below
     :data:`DEFAULT_UNKNOWN_SHIFT_DEG` came from the list's widths
     (:func:`width_allowance`), and the message says so."""
-    sized = ("the narrowest picked widths (lower-quartile FWHM)"
+    sized = ("the picked widths (their median FWHM)"
              if allowance_deg < DEFAULT_UNKNOWN_SHIFT_DEG
              else "an assumed bound")
     return Diagnostic(
@@ -2933,7 +2930,7 @@ __all__ = ["ASKABLE_CENTRINGS", "CEILING_GRANULARITY_SECONDS", "CENTRINGS",
            "DEFAULT_UNKNOWN_SHIFT_DEG", "DEFAULT_VOLUME_CEILING",
            "budget_exhausted_diagnostic", "conventional_fit",
            "dedup_candidates", "dedup_groups",
-           "WIDTH_ALLOWANCE_FWHM", "WIDTH_ALLOWANCE_QUANTILE",
+           "WIDTH_ALLOWANCE_FWHM",
            "effective_shift_allowance", "engine_descriptions", "engine_names",
            "estimate_ceiling", "indexes_the_search_lines", "match_window",
            "merge_engine_units", "refine_with_shift",

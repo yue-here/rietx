@@ -8621,7 +8621,6 @@ ROWS: tuple[Row, ...] = (
                   "5 % keeps 5 of its host's 6 lines, the least margin of the four."),
 ),
     Row("rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM", "constant", value=1.0),
-    Row("rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE", "constant", value=0.25),
     Row("rietx.indexing.engines._INDEX_MARGIN", "constant", tier=1, value=1e-06,
         evidence=("A numerical margin fifty times the derived rounding; a looser bound costs "
                   "rows, never correctness, and the row-completeness test "
@@ -17369,7 +17368,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.engines.SearchSpec:shift_template",
     "rietx.indexing.engines.SearchSpec:total_budget_seconds",
     "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM",
-    "rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE",
     "rietx.indexing.fom.MATCH_SIGMA",
     "rietx.indexing.peakfit._SEED_GAUSS_FRACTION",
     "rietx.indexing.priors.CLASSIFY_ATOL_DEG",
