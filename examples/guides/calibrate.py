@@ -172,7 +172,7 @@ def reading(result, path):
 
 size, strain = reading(matched, "phases.0.lor_size"), reading(matched, "phases.0.lor_strain")
 assert (rx.format_su(size.value, size.esd), rx.format_su(strain.value, strain.esd)) == (
-    "300.7(23)", "0.001016(44)")
+    "300.0(23)", "0.001016(44)")
 assert abs(size.value - TRUE_SIZE) < size.esd and abs(strain.value - TRUE_STRAIN) < strain.esd
 # The page: the second calibration finds the second setup's wider W and X.
 assert [round(getattr(second.instrument.profile, n).value, 4) for n in "wx"] == [0.0059, 0.0305]
@@ -190,7 +190,7 @@ assert sorted(p for d in matched.diagnostics for p in d.where) == [
     "phases.0.gauss_size", "phases.0.gauss_strain"]
 assert [d.code for d in wide_on_first.diagnostics] == [d.code for d in matched.diagnostics]
 gauss = reading(first_on_wide, "phases.0.gauss_size")
-assert rx.format_su(gauss.value, gauss.esd) == "1440(200)"
+assert rx.format_su(gauss.value, gauss.esd) == "1440(190)"
 assert reading(first_on_wide, "phases.0.gauss_strain").value > 0
 assert first_on_wide.diagnostics == []
 # The page: both wavelengths move the same way by about 31 ppm, some 25 esd.

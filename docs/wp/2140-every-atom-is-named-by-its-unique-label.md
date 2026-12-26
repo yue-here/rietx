@@ -499,6 +499,9 @@ npm --prefix gui test
   refused since stack 19; no page sends it. A run stopped partway reports only the rows its finished stages freed as "already
   refined". A suggestion on a row the person fixed is active in `report(plan=)`, and the GUI shows it without its Apply button, with the
   row's own reason. One help sentence of the series failed the prose lint.
+  A series of one phase lists no gap between its walks' weight fractions, which are 100 % by definition (settled by Claude; the
+  alternative is a row of zeros a pattern). `layer2` matches a suggestion's glob with `fnmatchcase`, since `fnmatch.filter` read `FE1`
+  as `Fe1` on Windows. Eight stored test files name their atoms by label now, and no number in them moved.
   *Waits on Yue:* the R_Bragg rule (`883ebe3c03`, WP-2005), and whether such a suggestion stays active (WP-2004). The files refused
   by their column heading, and the code for missing points (WP-2006). Restore still waits
   (the entry below).

@@ -5691,7 +5691,9 @@ def test_the_backward_chain_travels_as_a_number_not_a_footnote(series):
         # the served number is the record's, never this layer's arithmetic
         assert "path_dependent" not in row
         assert row["n_sigma"] == largest.get(path), path
-    assert served["qpa.LaB6"]["n_sigma"] is not None or "qpa.LaB6" in {
+    # one phase is 100 % by definition, so its fraction has no gap to measure
+    assert served["qpa.LaB6"]["n_sigma"] is None
+    assert "qpa.LaB6" not in {
         g.path for g in session._series_run["result"].direction_gaps}
     assert served["r_bragg.LaB6"]["n_sigma"] is None
 

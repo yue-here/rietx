@@ -6097,7 +6097,7 @@ ROWS: tuple[Row, ...] = (
                   "alternatives live in the field's help entry. The summary prints one line naming "
                   "the largest gaps and the field (2003-batch/batch.md, C5 q1, ruled by the "
                   "maintainer 2026-11-03). A weight fraction's gap is a row too (qpa.<phase>, "
-                  "percent) where both walks have a fraction, with no size where the two fits "
+                  "percent) in a series of two phases or more, where both walks have a fraction, with no size where the two fits "
                   "left different phases out of the sum; an agreement index has no esd and no "
                   "row. The fractions of a two-phase fit sum to 1, so both have one size and take "
                   "two places of the summary's three (WP-2243, settled by Claude 2026-12-25 with "

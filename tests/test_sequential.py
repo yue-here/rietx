@@ -4357,3 +4357,11 @@ def test_a_weight_fraction_has_a_gap_between_the_walks():
     backward.entries[0].qpa.unmeasured_phases = ["CaF2"]
     gaps, _ = _direction_gaps(forward, backward)
     assert {g.gap_esd for g in gaps if g.path == "qpa.LaB6" and g.index == 0} == {None}
+
+    # one phase is 100 % in both by definition, which compares nothing
+    for series in (forward, backward):
+        for entry in series.entries:
+            if entry.qpa is not None:
+                entry.qpa.phases = [p for p in entry.qpa.phases if p.name == "LaB6"]
+    gaps, _ = _direction_gaps(forward, backward)
+    assert not [g for g in gaps if g.path.startswith("qpa.")]

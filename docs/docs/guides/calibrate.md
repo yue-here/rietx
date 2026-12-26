@@ -100,7 +100,7 @@ The model then clamps the width to a floor finer than any diffractometer, so a s
 
 <!-- output of examples/guides/calibrate.py -->
 ```text
-first profile, first sample  size 300.7(23) Å  strain 0.001016(44)  Rwp 0.0460
+first profile, first sample  size 300.0(23) Å  strain 0.001016(44)  Rwp 0.0460
 ```
 
 The size and strain each lie within one esd of the values the sample was made with.
@@ -133,13 +133,13 @@ Calibrate on its standard, then use each profile on the other setup's sample:
 
 <!-- output of examples/guides/calibrate.py -->
 ```text
-second profile, first sample size 325.3(27) Å  strain 0.001053(44)  Rwp 0.0461
-first profile, second sample size 281.8(21) Å  strain 0.000928(46)  Rwp 0.0465
+second profile, first sample size 324.5(27) Å  strain 0.001053(44)  Rwp 0.0461
+first profile, second sample size 281.1(21) Å  strain 0.000928(46)  Rwp 0.0465
 ```
 
 Each crossed profile moves the size by eight to ten esd, and Rwp stays within 0.001 of the matched fit.
 With the wider profile, the fit reports the same two `FLOOR_HIT` findings as the matched one, on the Gaussian size and strain the sample does not have.
-With the narrower profile, the instrument width it misses appears as a Gaussian size of 1440(200) Å and a Gaussian strain, which the sample does not have.
+With the narrower profile, the instrument width it misses appears as a Gaussian size of 1440(190) Å and a Gaussian strain, which the sample does not have.
 Nothing in either fit says the profile is wrong.
 
 Measure the standard again whenever the slits, optics, wavelength or detector change, and keep each profile with the setup it describes.

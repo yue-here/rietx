@@ -4318,9 +4318,9 @@ def _direction_gaps(forward: SeriesResult,
     ``angles`` paths are compared modulo a turn (:func:`_angle_difference`,
     #604), and ``dihedrals`` modulo 360° (WP-1814).
 
-    A weight fraction is compared as a parameter is, in percent, since it is
-    often the number wanted and its esd is propagated through the whole
-    covariance.  Where the two fits left different phases out of the sum
+    A weight fraction is compared as a parameter is, in percent, where the
+    series has two phases or more, since it is often the number wanted and
+    its esd is propagated through the whole covariance.  Where the two fits left different phases out of the sum
     (``qpa.unmeasured_phases``) the two are fractions of different totals, and
     the gap has no size.  An agreement index has no esd in any fit, so it has
     no row.
@@ -4342,6 +4342,8 @@ def _direction_gaps(forward: SeriesResult,
                for chain in ("forward", "backward") if i not in fitted[chain]]
     unjudged: list[str] = []
     fractions = [f"qpa.{name}" for name in forward._qpa_phases()]
+    if len(fractions) < 2:  # one phase is 100 % by definition
+        fractions = []
     for path in [*forward.paths(varied_only=False), *fractions]:
         if path in relative:
             continue
