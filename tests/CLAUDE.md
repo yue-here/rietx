@@ -45,13 +45,13 @@ steps 7 and 10; rungs 1-2 skip it, being cheap to repeat.
   stays serial, so `-s` and pdb keep working. `--dist loadgroup` is not
   optional — it honours the `xdist_group` marks that keep a shared fixture on
   one worker, and `conftest.pytest_configure` refuses a run without it.
-- Fast unit/property tests always; real-data acceptance marked
-  `@pytest.mark.slow` (`test_acceptance_nac.py`, `_srm660c.py`, `_fap.py`,
-  `_capillary.py`, `_indexing.py`); what each dataset may be asked is § Key
-  test data below. Every test refinement also writes obs/calc/diff
-  PNGs to `tests/output/` (gitignored) for visual inspection — Rwp hides
-  locally-bad fits. **The indexing suite draws through
-  `tests/indexing_gallery.py`** rather than calling the renderers directly: it
+- Real-data acceptance is `slow` (`test_acceptance_nac.py`, `_srm660c.py`,
+  `_fap.py`, `_capillary.py`, `_indexing.py`). A change to the FitReport or
+  a diagnostic runs `tests/eval_report_agent/` and `test_suite_alarms.py`, whose
+  pins are slow. Every test refinement writes obs/calc/diff PNGs to
+  `tests/output/` (gitignored), since Rwp hides locally-bad fits. **The
+  indexing suite draws through `tests/indexing_gallery.py`**, not the renderers
+  directly: it
   writes a JSON sidecar per dataset (one writer per file, because these rows
   span five xdist groups), and `python -m tests.indexing_gallery` turns those
   into the scoreboard and a summary page. Declare a new dataset in its

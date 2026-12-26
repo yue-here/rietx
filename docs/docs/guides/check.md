@@ -66,7 +66,7 @@ Read these four rows in this order:
 2. `contamination` lists Kβ or tungsten Lα lines, each at a fixed ratio to its parent reflection.
    Without a wavelength the row reads `not checked`.
    A synchrotron wavelength reads the same, because it has no anode lines.
-3. `dead_channels` names short runs that count almost nothing with a tiny σ.
+3. `dead_channels` names runs of channels that count almost nothing with a tiny σ.
    Such a channel can carry thousands of times the weight of a live one, and it drags the background down to meet it.
    Exclude it as [How to limit the fit range or leave out a region](range.md) shows.
    The check needs the file to give a σ for each point.

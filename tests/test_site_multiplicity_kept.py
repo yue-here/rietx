@@ -606,6 +606,45 @@ def test_a_rejected_warm_refit_keeps_the_count(truth, collapsed, monkeypatch):
     assert len(ref._split_now()[0][O1][0]) == 8
 
 
+def test_a_count_the_history_cannot_tell_is_said_once(truth):
+    """The next call counts 4 images, and a replay of the same step draws 8."""
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
+                        _instrument())
+    for stage in (ALL, ALL):
+        node = ref.run_stage(truth, stage, telemetry=False).node_id
+    again = rx.Stage("again", [])
+
+    def said(act):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            act()
+        return [str(w.message) for w in caught if "does not say" in str(w.message)]
+
+    def stage():
+        ref.run_stage(truth, again, telemetry=False)
+
+    # two starts, two counts, and the recorded Rwp tells which: nothing to say
+    ref.checkout(node)
+    assert said(stage) == [] and _fitted_oxygen(ref) == pytest.approx(12.0)
+
+    ref.history[node].metrics.statistics.rwp *= 1.5          # neither start's
+    drawn = replay(ref.history, node, truth)
+    assert "fitted at 8 positions" in next(
+        d.message for d in drawn.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT")
+    ref.checkout(node)
+    (message,) = said(stage)
+    assert _fitted_oxygen(ref) == pytest.approx(10.0)
+    assert node in message and "'O1' of phase 'toy'" in message
+    assert "at 4 positions in the cell (2 atoms)" in message
+    assert "draws it at 8 (4 atoms)" in message
+    assert said(stage) == []                                 # once per return
+
+    # the caller's own statement of the site is no guess
+    ref.checkout(node)
+    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    assert said(stage) == []
+
+
 # -- the names of a collapsed site's freedoms ------------------------------
 #
 # The toy's O1 has x, y, z as ``dof.0-2`` off the mirror and x, z as

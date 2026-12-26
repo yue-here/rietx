@@ -232,7 +232,7 @@ class BlockJacobian:
         A = np.zeros((self.n_cols, self.n_cols), dtype=np.float64)
         g = np.zeros(self.n_cols, dtype=np.float64)
         for h, (b, cm) in enumerate(zip(self.blocks, self.col_maps, strict=True)):
-            A[np.ix_(cm, cm)] += b.T @ b
+            A[np.ix_(cm, cm)] += lapack.gram(b.T)
             g[cm] += b.T @ self.residual_part(r, h)
         return A, -g
 
@@ -351,7 +351,7 @@ class _Arrow:
         blocks = bj.blocks if s is None else [b * s[cm] for b, cm in
                                               zip(bj.blocks, bj.col_maps, strict=True)]
         n = bj.n_cols
-        grams = [b.T @ b for b in blocks]
+        grams = [lapack.gram(b.T) for b in blocks]
         diag = np.zeros(n, dtype=np.float64)
         for g, cm in zip(grams, bj.col_maps, strict=True):
             diag[cm] += np.diag(g)

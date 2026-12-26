@@ -196,7 +196,7 @@ its tier.
 - [x] Inventory: the 61 codes with raise site, `level`, the threshold or condition, the
       explanation's claim, the kind of ambiguity its verdict has (DESIGN.md § Rules, 1),
       and how many tests touch it. 74 codes on 2026-11-09: `2005-batch/inventory.json`.
-- [ ] The inline literals: each lifted to a named constant (table row with value) or
+- [x] The inline literals: each lifted to a named constant (table row with value) or
       recorded tier 1 with the reason. The 29 tier-1 literals are recorded with their
       reasons in `2005-batch/judgements.json`; the 4 thresholds in `refine.py` wait for
       their tiers, since a new constant enters the table tiered. The fifth threshold
@@ -207,6 +207,9 @@ its tier.
       *2026-12-09:* the `0.7` went with `ABSORPTION_PLATE_THICKNESS`. Left: the 2σ channel
       test and the two-FWHM edge go with `LOW_ANGLE_UNMODELLED`'s removal, and the half of
       sin θ_min becomes `ROUGHNESS_PAST_TURNOVER`'s line in the split.
+      *2026-12-24:* all four are settled. The 2σ test went with `LOW_ANGLE_UNMODELLED`
+      (`692a0a61d`), the edge is the audited constant `LOW_ANGLE_EDGE_FWHM` (`f8411a04c`), and
+      the half of sin θ_min gates `ROUGHNESS_PAST_TURNOVER`, a tier-1 row (`dcd179cc3`).
 - [ ] Tier each code per part, with evidence and families. *2026-11-17:* 44 of 75 tiered
       (33 this session); the other 31 need a ruling (`2005-batch/batch.md`).
       *2026-12-09:* of the 75, 6 removed and 51 of the other 69 tiered; 18 left, each

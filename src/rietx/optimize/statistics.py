@@ -171,7 +171,7 @@ def _equilibrated_normal(jac: np.ndarray
         # exact, and only on the far columns: E = D·JᵀJ·D is unchanged by a
         # column scale, so only the returned 1/d carries it back
         jac = jac * s
-    JTJ = jac.T @ jac
+    JTJ = lapack.gram(jac.T)
     JTJ = 0.5 * (JTJ + JTJ.T)  # kill the fp asymmetry before the eigensolve
     d = np.sqrt(np.diag(JTJ))
     live = d > 0.0
@@ -542,7 +542,7 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     s = column_rescale(jac)
     if s is not None:
         jac = jac * s
-    JTJ = jac.T @ jac
+    JTJ = lapack.gram(jac.T)
     JTJ = 0.5 * (JTJ + JTJ.T)
     d = np.sqrt(np.diag(JTJ))
     live = np.flatnonzero(d > 0.0)

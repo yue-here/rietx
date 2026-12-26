@@ -2139,6 +2139,10 @@ def series_probes(state):
 
     def loaded(p):
         enter(p)
+        # Add files… is enabled once the server's list is on the page, so an
+        # empty table before it is no answer
+        p.wait_for_function("[...document.querySelectorAll('.wfsteps button')].some("
+                            "b => b.textContent.trim() === 'Add files…' && !b.disabled)")
         if not p.locator("table.rows tbody tr").count():
             with p.expect_file_chooser() as chooser:
                 _btn(p, "Add files…").click()
@@ -2164,9 +2168,9 @@ def series_probes(state):
             _step(p, "Run")
             p.locator(".steppane:not(.gone) .foot, .wfsteps .foot").get_by_role(
                 "button", name=re.compile(r"^Run")).first.click()
-            p.wait_for_function("!document.querySelector('footer .stopslot button:enabled')",
-                                timeout=300_000)
-            _frames(p)
+            # the press moves the strip to Run only once every edit has landed,
+            # so Results is asked for after the run and never beside it
+            _see(p.locator(".wfsteps .foot >> text=See results"), timeout=300_000)
         _step(p, "Results")
         _see(p.locator(".wfsteps").get_by_text("Largest walk gap").or_(
             p.locator(".wfsteps dt")), timeout=60_000)

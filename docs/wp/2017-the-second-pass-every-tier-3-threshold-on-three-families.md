@@ -747,6 +747,17 @@ and have no free factor to measure, so this file's old list named them without c
   bound, `a` has no esd, Rwp does not move (0.143581 in both fits), and `ROUGHNESS_UNCONSTRAINED`
   fires. That is what the test asserts, so the mark is stale and should go, once a macOS run shows
   the same values.
+  *Closed 2026-12-24: the mark is gone.* The walk was a matter of rounding. At `89670a771`, which set
+  the mark, scaling the starting phase scale by between 1e-14 and 1 % sent the fit to one of three ends,
+  the walk among them (Windows, `[dev]`; the nominal start did not walk there, as it did on macOS).
+  Two changes removed the choice, each found by bisecting main's merges. `09c794b8d` (WP-1955, the
+  exact column for an aperture at zero, where corundum's S/L sits) ended the walk. `1904b6108`
+  (WP-2412, no step for a zero column) stopped `a` from landing on 0 or 1 by chance. Now eight starts
+  scaled by up to 1 % all end at `b` = 0 and `a` = 0.927, with the compiled kernels and without.
+  Roughness buys 2e-8 in Rwp against the test's bar of 5e-4. The walk's end is still a minimum, 5.6e-4
+  lower in Rwp: a start at `a` = 0.05, 0.3 or 0.8 with `b` seeded at 1.0 reaches it. So the test
+  covers its own start only, and its comment says so. macOS was not run on this tree. It passed
+  there on 2026-11-28, after the first change and before the second.
 - **From WP-2317 / WP-2316 (2026-11-27): group Q's `lebail_tol` has a cost
   measured on a large cell.**
   - On a synthetic large cell (899 / 1 601 reflections, Cu Kα), a Le

@@ -2643,7 +2643,7 @@ def _pawley_normal_equations(model: CompiledModel, n_table: int):
         if not n_table:
             return A_pp, b
         A_pt = sparse.csr_matrix(Jp.T @ Jt)
-        A = sparse.bmat([[sparse.csr_matrix(Jt.T @ Jt), A_pt.T], [A_pt, A_pp]],
+        A = sparse.bmat([[sparse.csr_matrix(lapack.gram(Jt.T)), A_pt.T], [A_pt, A_pp]],
                         format="csr")
         return A, b
 
