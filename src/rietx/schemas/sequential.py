@@ -1903,8 +1903,8 @@ class SeriesResult(Base):
                 parametric: RefinementResult | None = None,
                 levels: dict[str, str] | None = None) -> str:
         """The series termination view (WP-1302): the trajectory table, the
-        ``SEQUENTIAL_*`` rows, first and last ``max_entries``.  The line in
-        their place counts the rest and gives the range of their Rwp.
+        ``SEQUENTIAL_*`` rows, first and last ``max_entries`` with the
+        count and the Rwp range of the rest.
 
         A per-entry ``RefinementResult.__str__`` is not repeated here — a
         60-pattern series printing 60 nested reports is not a summary — so
