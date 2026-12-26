@@ -85,12 +85,12 @@ warning under, because `print` passes no deliverable.
 RefinementResult: converged (rietveld)
   stage scale_bkg: converged (2 evals, ftol=1e-06)
   ...
-  stage closing: converged (4 evals, ftol=solver default), max|Δθ|/esd=0.000
+  stage profile: converged (6 evals, ftol=solver default), max|Δθ|/esd=0.000
   diagnostics: 1 row, 0 errors; no deliverable given, so none is printed in full
     CAPILLARY_OFFSET_UNAVAILABLE at instrument.geometry.goniometer_radius_mm: info
     pass deliverable= to summary() for the rows that decide your purpose; every row is in result.diagnostics
   provenance: rietx ..., backend=numpy, solver=lm
-  Rwp 0.1337 (background alone 0.7355) / Rexp 0.0357 (GoF 3.75), Rp 0.0723, χ² 14.0, DW 0.11
+  Rwp 0.1337 (background alone 0.7355) / Rexp 0.0357 (GoF 3.75), Rp 0.0723, χ² 14.1, DW 0.11
 ```
 
 `RefinementResult.status` is a plain string, one of `converged`, `max_iter` and

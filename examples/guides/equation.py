@@ -28,7 +28,8 @@ result = rx.refine_joint(patterns, structure, instruments, plan="mccusker_defaul
 for c in result.parametric:
     print(f"[{c.term}] {c.value:.10f} +/- {c.esd:.1e} {c.unit}")
 form = result.parametric_form[0]
-print(f"form rejected: {form.rejected} (statistic {form.tied.statistic:.1f}, cut {form.tied.cut:.1f})")
+reading = form.others_freed or form.tied  # the one the verdict rests on
+print(f"form rejected: {form.rejected} (statistic {reading.statistic:.1f}, cut {reading.cut:.1f})")
 # guide: end
 
 # guide: value start
@@ -42,7 +43,8 @@ bent = rx.refine_joint(bowed, starting_model()[0], [starting_model()[1] for _ in
                        plan="mccusker_default", coordinates=coordinates,
                        declare=rx.Declaration(parametric=[line]))
 form = bent.parametric_form[0]
-print(f"form rejected: {form.rejected} (statistic {form.tied.statistic:.1f}, cut {form.tied.cut:.1f})")
+reading = form.others_freed or form.tied
+print(f"form rejected: {form.rejected} (statistic {reading.statistic:.1f}, cut {reading.cut:.1f})")
 print([d.code for d in bent.diagnostics if d.code.startswith("PARAMETRIC")])
 # guide: bowed end
 

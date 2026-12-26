@@ -5752,7 +5752,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "any diffractometer. The Lorentzian one, X/cos θ + Y tan θ, is a FWHM, "
             "and a negative one is not a peak shape. Do not quote the widths, or the "
             "size and strain derived from them. Refit the resolution on a standard "
-            "with its certified cell held fixed, or load a measured profile."
+            "with its certified cell held fixed, or load a measured profile. If the "
+            "pattern is that standard, hold U and V at 0 and refit, so that W is one "
+            "constant Gaussian width."
         ),
     ),
     "RESOLUTION_UNCONSTRAINED": HelpEntry(

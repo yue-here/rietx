@@ -71,7 +71,7 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 | Constructor | Frees, in order |
 |---|---|
 | `RefinementPlan.mccusker_default` | scale and background, zero shift, cell, the constant width W, then U, V, X and Y; no structure |
-| `RefinementPlan.mccusker_structural` | the same, then declared extra components, coordinates, displacement parameters, and the preferred orientation, extinction and surface roughness the model declares |
+| `RefinementPlan.mccusker_structural` | the same, with the zero shift on every geometry, then declared extra components, coordinates, displacement parameters, and the preferred orientation, extinction and surface roughness the model declares |
 | `RefinementPlan.magnetic_structural` | scale and background, the magnetic moment moduli, every moment degree of freedom, then the `mccusker_structural` order with the moments still free |
 | `RefinementPlan.lab_bragg_brentano` | the `mccusker_default` order with the specimen displacement beside the zero shift, then the emission-line weights and the axial-divergence ratio S/L (H/L follows it where you set none), then surface roughness |
 | `RefinementPlan.instrument_calibrate` | the instrument on a standard: scale and background, zero shift and specimen displacement, the wavelength where a monochromator set it, the widths, line weights and the axial-divergence ratio S/L (H/L follows it where you set none), then displacement parameters; never the cell, which stays at the standard's certified value |
@@ -85,6 +85,7 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 `fit(data, plan=name)` runs the preset's own stages.
 The name `mccusker_default` follows the geometry the instrument states.
 On a `bragg_brentano` instrument it frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so the plan never frees both.
+`mccusker_structural` makes no such swap, and refines the zero shift on a flat plate too ([How to quote lattice parameters](../guides/cell.md#check-what-the-esd-leaves-out) shows what the choice does to a cell).
 It frees nothing else of `lab_bragg_brentano`: the Kα2 ratio and the axial-divergence ratios stay where you set them, which on a calibrated instrument is its calibration.
 On a capillary, a transmission plate or an unstated geometry it frees nothing geometry-specific.
 In a joint fit each pattern follows its own geometry ([What refines](../reference/joint.md#what-refines)).
@@ -123,6 +124,8 @@ Freed first, the tan θ and 1/cos θ terms take up a constant offset, and then f
 The intensity corrections come last, after the structure has settled.
 Preferred orientation, extinction and surface roughness rescale intensities as a function of angle, and so do the scale, the occupancies and the displacement parameters.
 Freed early, a correction takes intensity that belongs to the structure.
+A strong preferred orientation is the exception, because the displacement parameters, freed first, can take up its intensity error and leave r near 1.
+Refine r before the atoms then, as [How to find the weight fraction of each phase](../guides/qpa.md#correct-a-phase-whose-crystallites-lie-flat) shows.
 
 Anisotropic strain is freed in the same stage as the isotropic size and strain widths, never after it.
 A Stephens block locks `Phase.lor_strain` and replaces it, because the block's isotropic direction is that same column ([Anisotropic strain](../reference/data.md#anisotropic-strain)).

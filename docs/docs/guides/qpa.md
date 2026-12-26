@@ -23,8 +23,9 @@ NAC    98.65 ± 0.12 wt%
 CaF2    1.35 ± 0.12 wt%
 ```
 
-The six background terms suit this synchrotron pattern.
-For yours, let [`auto_background`](check.md#size-the-background-from-the-diagnostics) choose them, because a background with too few terms leaves misfit that a minor phase can take up.
+The starting widths W and X and the six background terms suit this synchrotron pattern.
+On a laboratory pattern leave the widths at their defaults.
+Let [`auto_background`](check.md#size-the-background-from-the-diagnostics) choose the background, because one with too few terms leaves misfit that a minor phase can take up.
 
 Each row is a `PhaseQuantity`, with the fraction, its esd, the refined scale and the Z·M and V it was computed from.
 The esd is propagated through the covariance of all the scales.
@@ -127,7 +128,7 @@ Read `fit_admissible` before you quote either number.
 - When it is `True` and the value is well above 1, the esd describes only the basin the fit stopped in.
   Quote the range.
 - When it is `False`, quote neither the fraction nor the range.
-  The pattern prefers a width the fit did not have, as here, or a very broad one that stands in for a missing piece of background.
+  The pattern prefers a width the fit did not have, as here, or one many degrees broad that stands in for a missing piece of background.
   `profile.points` gives the width at each admissible point.
   At a width near the lines' own, free that width as above.
   At several degrees or more, give the background more terms or [declare the hump](hump.md), then fit and profile again.
@@ -139,7 +140,7 @@ Without `axes=`, it uses the phase's width terms that were free in the last fit,
 
 Plates and needles do not settle at random when a powder is pressed into a holder.
 Reflections from the plates' faces come out too strong and the others too weak, and the phase's fraction goes wrong with them.
-Suspect it for micas, clays, hydroxides, carbonates and anything else that cleaves.
+Suspect it for mica, clay, hydroxides, carbonates and anything else that cleaves.
 
 Sample 2 of the IUCr round robin on quantitative analysis holds corundum, zincite, fluorite and brucite, weighed at 21.27, 19.94, 22.53 and 36.26 wt %.
 Brucite cleaves into plates parallel to (001).

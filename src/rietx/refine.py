@@ -12895,7 +12895,8 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             suggestion="Refit the resolution on a standard with its certified "
                        "cell held fixed (instrument_calibrate), or hold a loaded "
                        "instrument profile instead of refining its widths on "
-                       "this pattern. Do not report the widths, or the "
+                       "this pattern. If this pattern is the standard, hold U "
+                       "and V at 0 and refit. Do not report the widths, or the "
                        "microstructure derived from them.",
         ))
     for finding in guard.narrow_humps:

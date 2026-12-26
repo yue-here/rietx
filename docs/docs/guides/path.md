@@ -34,7 +34,10 @@ Here the largest gap is under 0.01 esd, so the two directions agree on every par
 No `SEQUENTIAL_PATH_CHECK_NOT_RUN` or `SEQUENTIAL_PATH_CHECK_INCOMPLETE` fired, so the comparison ran on every pattern.
 `direction_gaps` is `None` when the downward chain was stopped or raised before it finished.
 
-A large gap means the data alone do not fix that parameter, and the order of the chain decides it.
+A large gap means the two chains ended on different answers, and the order of the chain decided which.
+First compare the whole models.
+Near a transition the two chains can hold one structure under two names, such as b and c exchanged in a cell that is almost tetragonal, and then nothing is wrong.
+Otherwise the data alone do not fix that parameter.
 Hold the parameter, restrain it, or quote the spread between the two directions as its uncertainty.
 A gap whose two chains kept different attempts measures the restart ladder as well as the order.
 
