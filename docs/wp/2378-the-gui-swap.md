@@ -750,7 +750,10 @@ npm --prefix gui test && npm --prefix gui run check
   `tests/test_gui_narrow_browser.py` has 10 rows, and 9 fail on the page as it was; the tenth, the
   Structure title at 382 px, holds a floor. All `*_browser.py`, three workers: 415 passed, 10 skipped
   (no Firefox here), in 10 min. Vitest: 1370 passed. svelte-check: 0 errors.
-  The trial of the job on GitHub is in the next entry down this list of measurements once it has run.
+  The job on GitHub, alone on this branch, takes 15 min and its guard is 90. Run 51993646238 passed 423
+  of 425. Both failures were the tests', and Linux showed them. One read only wholly covered pixels of
+  a thin ring. The other saved a report beside a project in a temporary folder, which no root of the
+  server holds there. Run 51996641142, with both mended, passed all 425, Firefox's rows included.
 
   *Left for the maintainer's eye*, each a choice of look, all at 382 px unless said:
   - Parameters: the units (Å, mm, ° 2θ) stand up to 84 px past the edge, and the table scrolls sideways.
@@ -758,6 +761,10 @@ npm --prefix gui test && npm --prefix gui run check
   - History: Compare and Restore stand up to 87 px past the edge, in the list that scrolls sideways by
     WP-1217.
   - The Pattern title gives up "GoF" and "In stages" at 1100 px, by the rule that a title gives way.
+
+  *Left open.* A report cannot be saved beside a project that lies outside both the home folder and the
+  folder `rietx gui` was started in, and that is where the export dialog points first. The two roots
+  are WP-1205's decision, so they are not widened here.
 
   *Next.* `browser` loses its `continue-on-error` after two weeks of green nights.
 - **2026-12-25** (ghostshift runner, branch `gui-page-1225`) — A limit, a restraint's target or a σ
