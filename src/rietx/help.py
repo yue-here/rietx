@@ -8625,7 +8625,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Under `direction=\"both\"`, every parameter's forward minus backward value "
             "at every pattern both chains fitted, in combined esds, largest first, with "
             "the attempt each chain kept beside each gap. A phase's weight fraction is "
-            "listed too, as `qpa.<phase>` in percent. The size is `None` where "
+            "listed too, as a percentage under `qpa.<phase>`. The size is `None` where "
             "either chain measured no esd, and for a fraction whose two fits left "
             "different phases out of the sum. rietx sets no threshold on it. Where a gap is "
             "large against its esds, the data alone do not fix that parameter, and the "
