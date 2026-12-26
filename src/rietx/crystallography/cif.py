@@ -1329,7 +1329,8 @@ _DDLM_NAMES: dict[str, tuple[str, ...]] = {
         "disorder_assembly", "disorder_group")},
     "_atom_site.site_symmetry_multiplicity": ("_atom_site_symmetry_multiplicity",),
     **{f"_atom_site_aniso.{n}": (f"_atom_site_aniso_{n}",) for n in (
-        "label", "U_11", "U_22", "U_33", "U_12", "U_13", "U_23")},
+        "label", "U_11", "U_22", "U_33", "U_12", "U_13", "U_23",
+        "B_11", "B_22", "B_33", "B_12", "B_13", "B_23")},
     "_atom_type.symbol": ("_atom_type_symbol",),
     "_atom_type_scat.dispersion_real": ("_atom_type_scat_dispersion_real",),
     "_atom_type_scat.dispersion_imag": ("_atom_type_scat_dispersion_imag",),
@@ -2275,7 +2276,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     fixes it, and ``diagnostics`` receives one ``CIF_CELL_FILLED_FROM_SYMMETRY``;
     one that symmetry leaves free is refused.
 
-    ``aniso=True`` keeps ``_atom_site_aniso_U_ij`` as an
+    ``aniso=True`` keeps ``_atom_site_aniso_U_ij`` (or ``B_ij``, as U = B/8π²) as an
     :class:`~rietx.schemas.structure.AnisoU` block on each site that has
     one, instead of collapsing it to U_eq.  It is opt-in for the same reason
     the schema field is: reading a file must not silently change which
@@ -2400,6 +2401,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                        if moment_ions else moment_ions)
         moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
                     if moment_g else moment_g)
+    # the tensors as printed, before a B^ij is restated as the U^ij gemmi reads
+    letter = _aniso_letter(source)
+    printed_aniso = _aniso_statements(source, letter)
+    if letter == "B":
+        _restate_aniso_b_as_u(source)
     cell_tags = list(_CELL_TAGS.values())
     _impossible_cell(path, source, cell_tags, file_tags)
 
@@ -2748,7 +2754,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     if aniso:
         # after the last site is merged, dropped or snapped: the stabiliser
         # that sets the allowed tensors is the final position's
-        projected = _project_printed_adps(sg, atoms, _aniso_statements(source))
+        projected = _project_printed_adps(sg, atoms, printed_aniso, letter)
         if projected and diagnostics is not None:
             diagnostics.append(_adp_projected_diagnostic(path, atoms, projected))
 
@@ -2790,7 +2796,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         if kept:
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_ANISO_COLLAPSED",
-                message=(f"{path}: {_sites(len(kept))} in the file and "
+                message=(f"{path}: {_sites(len(kept), letter)} in the file and "
                          f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
                          f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}."),
                 where=[f"{_atom_paths.base(0, atoms, k)}.biso" for k in kept]))
@@ -2821,8 +2827,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     return structure
 
 
-def _sites(n: int) -> str:
-    return f"{n} site carries U_ij" if n == 1 else f"{n} sites carry U_ij"
+def _sites(n: int, letter: str = "U") -> str:
+    return f"{n} site carries {letter}_ij" if n == 1 else f"{n} sites carry {letter}_ij"
 
 
 def format_su(value: float, esd: float | None, *, decimals: int = 6) -> str:
@@ -2950,17 +2956,52 @@ def _within_printed_rounding(position, printed) -> bool:
     return True
 
 
-def _aniso_statements(block) -> dict[str, tuple[Decimal, ...]]:
-    """Each aniso row's six U^ij as the file prints them, esd dropped.
+#: The tensor components in the order :class:`AnisoU` holds them.
+_ANISO_IJ = ("11", "22", "33", "12", "13", "23")
+
+#: B^ij over U^ij (core dictionary, ``_atom_site_aniso.B_11``).
+_B_PER_U = 8.0 * math.pi ** 2
+
+
+def _aniso_letter(block) -> str:
+    """``"B"`` where the block states its tensors as B^ij and none as U^ij."""
+    def stated(letter):
+        return any(not _states_nothing(v) for ij in _ANISO_IJ
+                   for v in block.find_values(f"_atom_site_aniso_{letter}_{ij}"))
+    return "B" if stated("B") and not stated("U") else "U"
+
+
+def _restate_aniso_b_as_u(block) -> None:
+    """Write the block's B^ij columns as the U^ij gemmi's builder reads.
+
+    gemmi 0.7.5 carries no ``_atom_site_aniso_B_ij`` onto a site, so such a
+    tensor was dropped in silence, and a file with no isotropic column read at
+    the 0.5 A^2 seed.  A token that is no number stays as it is written.
+    """
+    for ij in _ANISO_IJ:
+        tag = f"_atom_site_aniso_U_{ij}"
+        empty = block.find_values(tag)
+        if len(empty):
+            empty.erase()
+        column = block.find_values(f"_atom_site_aniso_B_{ij}")
+        if not len(column):
+            continue
+        for k in range(len(column)):
+            value = gemmi.cif.as_number(column[k])
+            if math.isfinite(value):
+                column[k] = repr(value / _B_PER_U)
+        column.tag = tag
+
+
+def _aniso_statements(block, letter: str = "U") -> dict[str, tuple[Decimal, ...]]:
+    """Each aniso row's six U^ij (or B^ij) as the file prints them, esd dropped.
 
     Keyed by ``_atom_site_aniso_label`` in (U11, U22, U33, U12, U13, U23)
     order; a row with any component null or not a plain decimal is left out,
-    since its precision is not a box on the six components.  Only the U form
-    is read: gemmi carries no ``_atom_site_aniso_B_ij`` tensor onto a site, so
-    a B loop never reaches :func:`_project_printed_adps`.
+    since its precision is not a box on the six components.
     """
     table = block.find("_atom_site_aniso_", [
-        "label", "U_11", "U_22", "U_33", "U_12", "U_13", "U_23"])
+        "label", *(f"{letter}_{ij}" for ij in _ANISO_IJ)])
     out: dict[str, tuple[Decimal, ...]] = {}
     for row in table:
         printed = tuple(
@@ -3004,7 +3045,7 @@ def _adp_within_print(basis: np.ndarray, u: np.ndarray,
 
 
 def _project_printed_adps(sg, atoms: list[Atom],
-                          printed: dict[str, tuple[Decimal, ...]],
+                          printed: dict[str, tuple[Decimal, ...]], letter: str = "U",
                           ) -> list[tuple[int, str, list[str], float]]:
     """Put a printed U^ij on its site's allowed subspace where the print admits it.
 
@@ -3015,7 +3056,8 @@ def _project_printed_adps(sg, atoms: list[Atom],
     relation rounded to four decimals, not a contradiction of it (WP-2016).
     So a tensor with an allowed point inside the box of its own rounding
     (:func:`_adp_within_print`) is stored at that point, in place; one without
-    is left as printed, for the table to refuse.  Returns
+    is left as printed, for the table to refuse.  A file printing B^ij
+    (``letter``) is judged in B, whose rounding its digits state.  Returns
     ``(index, label, components moved, largest move in Å²)`` per site moved.
     """
     from .adp import U_NAMES
@@ -3033,7 +3075,9 @@ def _project_printed_adps(sg, atoms: list[Atom],
             continue                      # the table names an unbuildable orbit
         if adp_projection(basis, u)[2]:
             continue
-        target = _adp_within_print(basis, u, printed[atom.label])
+        scale = _B_PER_U if letter == "B" else 1.0
+        target = _adp_within_print(basis, u * scale, printed[atom.label])
+        target = None if target is None else target / scale
         # the table's own test, so a point the solver left off the subspace
         # by its tolerance is left for the table to refuse, never reported moved
         if target is None or not adp_projection(basis, target)[2]:

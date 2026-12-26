@@ -34,7 +34,7 @@ That is 3.3 × 10⁻¹¹ from the special position (1/3, 2/3, z), inside the fil
 | Argument | Default | Meaning |
 |---|---|---|
 | `phase_name` | `None` | the `Phase.name`; without it, the CIF block's name, else `phase_1` |
-| `aniso` | `False` | keep an `_atom_site_aniso_U_ij` loop as `Atom.aniso` |
+| `aniso` | `False` | keep an `_atom_site_aniso_U_ij` or `B_ij` loop as `Atom.aniso` |
 | `moment_ions` | `None` | per moment label, the ion whose form factor the moment scatters with |
 | `moment_g` | `None` | per moment label, the Landé g |
 | `nuclear_group` | `"auto"` | which group a magnetic CIF's atom positions refine under: `"auto"`, `"file"` or `"parent"` |
@@ -65,6 +65,7 @@ A missing occupancy is 1.
 A stated B or occupancy of 0 is read as 0, and a null `.` or `?` is not a statement.
 
 `aniso=True` keeps the anisotropic tensor, and without it the tensor gives the isotropic value.
+A tensor printed as B^ij is read as U^ij = B^ij/8π².
 It is off by default because several CIFs carry an anisotropic loop, and reading a file must not change which parameters a plan frees.
 The disorder assembly and group columns are read into `Atom.disorder_assembly` and `Atom.disorder_group`.
 A bracketed space-group label beside an operation loop is read back as `Phase.symmetry_operations` ([Symmetry operations](data.md#symmetry-operations)).
