@@ -140,7 +140,7 @@ from .optimize.least_squares import (
     STATIONARY_ANGLE_STEP,
     _cancel_check,
     _jacobian_for,
-    _longest_line_wavelength,
+    _main_line_wavelength,
     _make_residual,
     covariance_estimates,
     floor_sets_esd,
@@ -14427,9 +14427,10 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     :mod:`rietx.schemas.migrate`'s to know
     (:func:`~rietx.params.vector.retired_spelling`), and such a path is named
     here with its current spelling in place of the nearest-path guess, which
-    for that literal was ``instrument.background.c0``.  So can one over a single
-    atom its phase lacks (``phases.0.atoms.O5.dof.*``): a rename leaves it in a
-    saved plan, and the atom stopped refining without a word (WP-2140).
+    for that literal was ``instrument.background.c0``.  So can one that
+    picks a phase or an atom the model lacks (``phases.0.atoms.O5.dof.*``): a
+    rename leaves it in a saved plan, and the atom stopped refining without a
+    word (WP-2140).
 
     ``warning``, where :func:`_hold_diagnostics` is ``info``: that one
     reports the run doing what the caller declared, and this one the caller
@@ -14507,7 +14508,10 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
                             "declare it."),
             ))
             continue
-        hint = did_you_mean(path, known, n=1)
+        if is_literal_path(path) or _atom_paths.head(path) is not None:
+            hint = did_you_mean(path, known, n=1)
+        else:  # the path nearest to a pattern is not the pattern that was meant
+            hint = "An atom is named by its label." if "atoms." in path else ""
         out.append(Diagnostic(
             level="warning", code="STAGE_PATH_UNKNOWN",
             message=(f"{which[:1].upper()}{which[1:]} asked for {path}, which "
@@ -14516,10 +14520,11 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
                      + (f" {hint[:1].upper()}{hint[1:]}" if hint else "")),
             where=[path],
             suggestion=("Correct the path (ref.parameters() lists every path this "
-                        "model has), or write "
-                        + ("a glob if the stage should reach a component that only "
-                           "some models declare." if is_literal_path(path) else
-                           "phases.* for the phase if only some models have the atom.")),
+                        "model has), or "
+                        + ("leave it out for a model without that phase or atom."
+                           if _atom_paths.missing(path, known) else
+                           "write a glob if the stage should reach a component that only "
+                           "some models declare.")),
         ))
     return out
 
@@ -15430,7 +15435,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # beam can express a specimen size in (T-3c), so the block reads L with no
     # wavelength rather than abstaining on a coefficient it could not invert.
     microstructure = microstructure_table(
-        structure, values, wavelength=_longest_line_wavelength(model),
+        structure, values, wavelength=_main_line_wavelength(model, values),
         esds=stderr_phys, floors=floors, tof=_is_tof(model))
 
     # WP-1343: whether the magnetic peaks are broader than the profile drew
@@ -17034,12 +17039,17 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
     sampling flag is one-sided, because more than ten steps per FWHM costs
     beam time and nothing else.
     """
+    from ._display import moved
+
     out: list[Diagnostic] = []
     ratio = None if support is None else (
         support.effective_observations_per_parameter)
     if ratio is not None and ratio < OBS_PER_PARAMETER_PREFERRED:
+        # printed with the digits that show it below the bar it missed
+        bar = (OBS_PER_PARAMETER_MIN if ratio < OBS_PER_PARAMETER_MIN
+               else OBS_PER_PARAMETER_PREFERRED)
         message = (
-            f"{ratio:.1f} effective observations per structural parameter "
+            f"{moved(ratio, bar, '.1f')[0]} effective observations per structural parameter "
             f"({support.n_effective_observations:.1f} from "
             f"{support.n_unique_reflections} measured reflections, against "
             f"{support.n_structural_parameters} free). The guideline is at "
@@ -17066,7 +17076,8 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
         out.append(Diagnostic(
             level="warning", code="PATTERN_UNDERSAMPLED",
             message=(
-                f"The median resolved peak spans {steps:.1f} steps across its "
+                f"The median resolved peak spans "
+                f"{moved(steps, STEPS_PER_FWHM_MIN, '.1f')[0]} steps across its "
                 f"FWHM ({n_measured} peaks), below the {STEPS_PER_FWHM_MIN:g} "
                 "the guidelines ask for."),
             suggestion=("Re-collect at a step near FWHM/5 if the intensities "

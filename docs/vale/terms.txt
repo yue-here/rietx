@@ -370,6 +370,7 @@ Fortran
 FullProf
 gemmi
 GSAS
+Dioptas
 Jmol
 Jupyter
 JupyterLab

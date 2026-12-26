@@ -494,7 +494,7 @@ class CompiledTOFModel:
     #: constant-wavelength model is untouched and its columns are unchanged.
     analytic_jacobian: ClassVar[bool] = False
     #: A white beam is a continuum: there is no line list and no primary λ.
-    #: Empty rather than absent, because ``_longest_line_wavelength`` reads it
+    #: Empty rather than absent, because ``_main_line_wavelength`` reads it
     #: with ``getattr(..., ()) or ()`` and answers "this source states no
     #: wavelength", which is the true answer.
     line_wavelengths: ClassVar[tuple[float, ...]] = ()

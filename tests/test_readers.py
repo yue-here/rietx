@@ -280,6 +280,10 @@ def test_the_chi_point_count_line_is_no_longer_read_as_a_data_point(tmp_path):
     ("Q_A^-1", "scattering vector"),
     ("d (Angstrom)", "d-spacing"),
     ("d-spacing", "d-spacing"),
+    ("2th_rad", "radians"),
+    (r"Scattering angle $2\theta$ ($rad$)", "radians"),
+    ("r_mm", "detector coordinate"),
+    ("Azimuthal Angle (Degrees)", "azimuth"),
 ])
 def test_an_axis_that_is_recognisably_not_two_theta_is_refused(tmp_path, label, what):
     """Reading a q axis as 2θ gives a confident wrong cell from values that
@@ -314,17 +318,170 @@ def test_an_unrecognisable_axis_is_read_as_two_theta_and_says_so(tmp_path):
     assert data.metadata["x_label"] == "Angle"   # verbatim, never normalised
 
 
+def _pyfai(path, unit, x, y, *, heading=None):
+    """pyFAI's ``save1D`` layout (``pyFAI/io/integration_writer/default.py``):
+    ``#`` lines on the geometry, the file's own name, the column heading."""
+    lines = ["# == pyFAI calibration ==", "# Distance Sample to Detector: 0.2 m",
+             "# Wavelength: 7.000000e-11 m", "# Mask applied: False",
+             "# Polarization factor: None", "# Normalization factor: 1.0",
+             f"# --> {path.name}",
+             heading or f"#{unit:>14}  {'I':>14}  {'sigma':>14}"]
+    lines += [f"{a:14.6e}  {b:14.6e} {b ** 0.5:14.6e}" for a, b in zip(x, y)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("unit, what", [
+    ("q_nm^-1", "scattering vector"), ("q_A^-1", "scattering vector"),
+    ("2th_rad", "radians"), ("r_mm", "detector coordinate"),
+    ("d_A", "d-spacing"), ("d*2_A^-2", "1/d²"),
+    ("log10(q.m)_None", "scattering vector"), ("chi_deg", "azimuth"),
+])
+def test_a_pyfai_text_file_not_in_two_theta_is_refused(tmp_path, unit, what):
+    """Q is the default unit of pyFAI's ``integrate1d``, and its text file was
+    read as 2θ with no message: a peak at 20° was read at 31.17°."""
+    x = np.linspace(7.8, 61.4, 50)
+    p = _pyfai(tmp_path / "int.dat", unit, x, np.full(50, 100.0))
+    with pytest.raises(ValueError, match="column heading") as exc:
+        rx.read_pattern(p)
+    assert repr(unit) in str(exc.value) and what in str(exc.value)
+
+
+def test_a_pyfai_text_file_in_degrees_reads_and_an_unknown_unit_says_so(tmp_path):
+    x, y = np.linspace(5.0, 40.0, 50), np.arange(50.0) + 100.0
+    notes: list = []
+    data = rx.read_pattern(_pyfai(tmp_path / "a.dat", "2th_deg", x, y),
+                           diagnostics=notes)
+    assert notes == [] and data.two_theta[-1] == 40.0
+
+    # pyFAI 2025.12 to 2026.9 write the heading's format string where the file
+    # has a σ column, so the unit is in no line of the file
+    lost = "#{str(dim1_unit):14s}  {'I':14s}  {'sigma':14s}"
+    for heading, unit in ((lost, "dim1_unit"), (None, "qip_nm^-1")):
+        notes = []
+        rx.read_pattern(_pyfai(tmp_path / "b.dat", "qip_nm^-1", x, y,
+                               heading=heading), diagnostics=notes)
+        assert [d.code for d in notes] == ["PATTERN_X_AXIS_ASSUMED"]
+        assert unit in notes[0].message
+        # the caller's word settles an unreadable heading
+        notes = []
+        rx.read_pattern(tmp_path / "b.dat", axis="two_theta", diagnostics=notes)
+        assert notes == []
+
+
+@pytest.mark.parametrize("heading, what", [
+    ("# Q (1/A)  I", "scattering vector"), ("Q[nm-1],I(q)", "scattering vector"),
+    ("# d-spacing (A) I", "d-spacing"), ("# 2theta (rad)", "radians"),
+    ("# Q (1/A)", "scattering vector"), ("# d [Å]", "d-spacing"), ("# d / Å, I", "d-spacing"),
+    ("# Q\tI\n# 1/A\tcounts", "scattering vector"),
+    ("# theta I", None), ("# Position\tCounts", None),
+])
+def test_a_column_heading_states_the_axis(tmp_path, heading, what):
+    p = tmp_path / "h.xy"
+    p.write_text(heading + "\n1.0 10\n1.1 12\n1.2 11\n", encoding="utf-8")
+    notes: list = []
+    if what is None:
+        rx.read_pattern(p, diagnostics=notes)
+        assert "PATTERN_X_AXIS_ASSUMED" in [d.code for d in notes]
+        return
+    with pytest.raises(ValueError, match=what):
+        rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ValueError, match="contradict"):
+        rx.read_pattern(p, axis="two_theta")
+
+
+@pytest.mark.parametrize("header", [
+    "# 2theta I", "# 2Theta (deg), Intensity (counts)", "# x y", "# Angle Intensity",
+    "# Raw counts", "# Q range 1 to 5 A-1, I think", "# Sample (batch 3)",
+    "# D", "# Q", "# D (batch 3)", "# chi",
+    "# d = 1.54 I = 100", "/*\n# PWDR a.xye Bank 1\n*/",
+    "# Q was not used\n# 2theta  I  esd",
+])
+def test_a_heading_in_two_theta_and_prose_above_the_data_read_in_silence(
+        tmp_path, header):
+    p = tmp_path / "h.xy"
+    p.write_text(header + "\n10.0 10\n10.1 12\n10.2 11\n", encoding="utf-8")
+    notes: list = []
+    assert rx.read_pattern(p, diagnostics=notes).two_theta == [10.0, 10.1, 10.2]
+    assert notes == []
+
+
 def test_the_count_gate_is_what_keeps_an_xy_with_a_prose_header_out(tmp_path):
     """The shape gate alone is not decisive — a three-line prose header over a
-    lone integer passes it — so line 4's own claim is checked against the rows
-    that follow.  That read is O(N) and is the one stated exemption to the
+    lone integer passes it — so where neither the suffix nor line 2 says
+    ``.chi``, line 4's own claim is checked against the rows that follow.  That read is O(N) and is the one stated exemption to the
     bounded-head rule; it runs only behind the shape gate."""
     tt, y = [10.0, 10.01, 10.02], [1.0, 2.0, 3.0]
     honest = write_chi(tmp_path / "real.chi", "2-Theta", tt, y)
-    lying = write_chi(tmp_path / "prose.xy", "2-Theta", tt, y, declared=999)
+    lying = write_chi(tmp_path / "prose.xy", "measured on Monday", tt, y, declared=999)
 
     assert identify_format(honest).name == "chi"
     assert identify_format(lying).name == "xy"   # falls through, as it should
+
+
+def _declares(kind, n, held):
+    """``held`` of ``n`` declared points, 10° on by 0.02°, in ``kind``'s layout."""
+    x = [10.0 + 0.02 * i for i in range(held)]
+    y = [100 + i % 7 for i in range(held)]
+    if kind == "chi":
+        return ".chi", "i.tif\n2-Theta Angle (Degrees)\nIntensity\n %d\n" % n + "".join(
+            f" {a:.6e} {b:.6e}\n" for a, b in zip(x, y))
+    if kind.startswith("uxd"):
+        width = int(kind[3:])
+        return ".uxd", ("_FILEVERSION=2\n_DRIVE='COUPLED'\n_STEPTIME=1.0\n"
+                        f"_STEPSIZE=0.02\n_START=10.0\n_STEPCOUNT={n}\n_COUNTS\n") + "".join(
+            "  ".join(map(str, y[i:i + width])) + "\n" for i in range(0, held, width))
+    bank = f"title\nBANK 1 {n} {n} CONS 1000.00 2.0 0 0 {kind.upper()}\n"
+    if kind == "fxye":
+        return ".fxye", bank + "".join(
+            f"{100 * a:15.6f}{b:15.4f}{b ** .5:12.5f}\n" for a, b in zip(x, y))
+    per, cell = {"std": (10, lambda b: f" 1{b:6d}"),
+                 "esd": (5, lambda b: f"{b:8.1f}{b ** .5:8.2f}")}[kind]
+    return ".gsas", bank + "".join("".join(map(cell, y[i:i + per])) + "\n"
+                                   for i in range(0, held, per))
+
+
+@pytest.mark.parametrize("kind", ["chi", "uxd10", "uxd8", "fxye", "std", "esd"])
+def test_a_file_holding_fewer_points_than_it_declares_says_so(tmp_path, kind):
+    """A copy cut short was read as a whole pattern with no message.
+
+    1003 is a multiple of neither row length, so the last row is a short one: a
+    whole ``.uxd`` of 1003 counts, 8 to a line, read as 378 points at wrong 2θ.
+    """
+    for held in (1003, 500):
+        suffix, text = _declares(kind, 1003, held)
+        p = tmp_path / f"{kind}{held}{suffix}"
+        p.write_text(text, encoding="utf-8")
+        notes: list = []
+        data = rx.read_pattern(p, diagnostics=notes)
+        # an ESD bank pads its last record with zero pairs, cut at the count
+        assert len(data.intensity) == held
+        assert data.two_theta[-1] == pytest.approx(10.0 + 0.02 * (held - 1))
+        if held == 1003:
+            assert notes == []
+        else:
+            assert [(d.code, d.value) for d in notes] == [("PATTERN_ROWS_DROPPED", 503.0)]
+            assert "declares 1003 points" in notes[0].message
+
+
+def test_a_chi_cut_short_keeps_its_axis_and_its_sigma(tmp_path):
+    """A cut ``.chi`` fell to the text reader, which read Q as 2θ in silence."""
+    rows = "".join(f" {1 + .01 * i:.6e} 1.0e+02 1.0e+01\n" for i in range(50))
+    for name, tail in (("q.chi", ""), ("q.txt", "")):
+        p = tmp_path / name
+        p.write_text("i.tif\nQ (Inverse Nanometres)\nIntensity\n 1000\n" + rows + tail,
+                     encoding="utf-8")
+        assert identify_format(p).name == "chi"
+        with pytest.raises(ValueError, match="scattering vector"):
+            rx.read_pattern(p)
+    rows = rows.replace("1.0e+01", "9.0e+00", 1)      # not one σ on every point
+    for tail in (" 1.5", " 1.500000e+00 1.0e+02", " 1.500000e+00 1.0e"):
+        p = tmp_path / "t.chi"
+        p.write_text("i.tif\n2-Theta\nIntensity\n 1000\n" + rows + tail, encoding="utf-8")
+        notes: list = []
+        data = rx.read_pattern(p, diagnostics=notes)
+        assert len(data.intensity) == 50 and data.sigma[-1] == 10.0
+        assert [d.code for d in notes] == ["PATTERN_ROWS_DROPPED"]
 
 
 # ---------------------------------------------------------------------- dif
@@ -4637,9 +4794,9 @@ def test_a_pdcif_profile_is_read_as_one_whatever_its_suffix(tmp_path, suffix, en
     "data_s\n_cell_length_a 5.0\nloop_\n_atom_site_label\n_atom_site_occupancy\nC1 1.0\n",
     # columns under a title that mentions the items without being a CIF
     "from _pd_proc_2theta_corrected _pd_proc_intensity_net\n10 1\n11 2\n",
-    # a fixed-step profile states its 2θ as a range, which the reader cannot read
+    # an intensity loop whose range states no step
     "data_r\n_pd_meas_2theta_range_min 10\n_pd_meas_2theta_range_max 11\n"
-    "_pd_meas_2theta_range_inc 0.1\nloop_\n_pd_meas_counts_total\n"
+    "loop_\n_pd_meas_counts_total\n"
     + "".join(f"{100 + i}\n" for i in range(11)),
     # a CIF-looking title over two plain columns
     "data_run3\n" + "".join(f"{10 + 0.1 * i:.1f} {100 + i}\n" for i in range(12)),
@@ -4648,6 +4805,93 @@ def test_text_that_is_no_pdcif_profile_is_not_claimed_as_one(tmp_path, text):
     p = tmp_path / "a.txt"
     p.write_text(text, encoding="utf-8")
     assert identify_format(p).name == "xy"
+
+
+def _constant_step(n: int, lo="10", hi="12", inc="0.02", family="_pd_meas",
+                   item="_pd_meas_counts_total", points: int | None = None) -> str:
+    """A profile whose 2θ is a range, the dictionary's place for a constant step."""
+    count = "" if points is None else f"{family}_number_of_points {points}\n"
+    return (f"data_run\n{family}_2theta_range_min {lo}\n{family}_2theta_range_max {hi}\n"
+            f"{family}_2theta_range_inc {inc}\n{count}loop_\n{item}\n"
+            + "".join(f"{100 + i % 7}\n" for i in range(n)))
+
+
+@pytest.mark.parametrize("family,item", [
+    ("_pd_meas", "_pd_meas_counts_total"), ("_pd_proc", "_pd_proc_intensity_total"),
+    # the intensity's own family states no range, so the other's is its axis
+    ("_pd_meas", "_pd_proc_intensity_total")])
+@pytest.mark.parametrize("suffix", [".cif", ".txt"])
+def test_a_constant_step_pdcif_reads_its_range(tmp_path, suffix, family, item):
+    p = tmp_path / f"run{suffix}"
+    p.write_text(_constant_step(101, family=family, item=item), encoding="utf-8")
+    found: list = []
+    pat = rx.read_pattern(p, diagnostics=found)
+    assert pat.metadata["format"] == "pdcif" and found == []
+    assert np.allclose(pat.two_theta, np.arange(101) * 0.02 + 10.0, atol=1e-12)
+    assert pat.intensity[:3] == [100.0, 101.0, 102.0]
+
+
+@pytest.mark.parametrize("lo,hi,inc,n,points", [
+    ("5", "50.0026", "0.009", 5000, 5000),        # COD 1567181: a rounded step
+    ("2.81000", "99.99191", "0.01", 9719, None),  # COD 1550439
+    ("2", "35", ".005", 6601, 6601),              # COD 2242872
+    ("10", "12.0098", "0.02", 101, None)])        # 100.49 steps, half a step at most
+def test_a_constant_step_range_as_deposited(tmp_path, lo, hi, inc, n, points):
+    """The range three deposits state beside their count, on a synthetic profile."""
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(n, lo, hi, inc, points=points), encoding="utf-8")
+    tt = np.array(rx.read_pattern(p).two_theta)
+    assert (tt.size, tt[0], tt[-1]) == (n, float(lo), float(hi))
+    assert np.ptp(np.diff(tt)) < 1e-9
+
+
+@pytest.mark.parametrize("n,points,inc", [
+    (100, None, "0.02"), (90, 101, "0.02"), (101, 90, "0.02"), (90, 90, "0.02"),
+    # 100 points put the step at 0.0202, which rounds to 0.02 all the same
+    (100, 101, "0.02"), (101, None, "0"), (101, None, "-0.02"), (1, None, "0.02")])
+def test_a_constant_step_range_that_does_not_fit_its_points_is_refused(
+        tmp_path, n, points, inc):
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(n, inc=inc, points=points), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"run\.cif.*2θ from 10 to 12°"):
+        rx.read_pattern(p)
+    # 100.51 steps: past the half step that the deposited ranges above stay under
+    p.write_text(_constant_step(101, "10", "12.0102", "0.02"), encoding="utf-8")
+    with pytest.raises(ValueError, match="holds 101"):
+        rx.read_pattern(p)
+
+
+def test_a_2theta_column_outranks_a_range_beside_it(tmp_path):
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(5) + _deposit().split("\n", 2)[2], encoding="utf-8")
+    pat = rx.read_pattern(p)
+    assert pat.metadata["block"] == "demo_profile" and pat.two_theta == _TT
+
+
+@pytest.mark.parametrize("positions,named", [
+    ("_pd_meas_time_of_flight", "times of flight"), ("_pd_proc_recip_len_Q", "values of Q"),
+    ("_pd_proc_d_spacing", "d-spacings"), ("_pd_proc_point_id", "no 2θ")])
+def test_a_pdcif_with_no_2theta_says_what_it_has(tmp_path, positions, named):
+    p = tmp_path / "bank.cif"
+    p.write_text(f"data_bank\nloop_\n{positions}\n_pd_proc_intensity_total\n"
+                 + "".join(f"{1 + i} {100 + i}\n" for i in range(30)), encoding="utf-8")
+    with pytest.raises(ValueError, match=named):
+        rx.read_pattern(p)
+
+
+def test_a_pdcif_cut_short_says_how_many_points_are_missing(tmp_path):
+    p = tmp_path / "cut.cif"
+    p.write_text(_deposit().replace("loop_", "_pd_proc_number_of_points 9\nloop_"),
+                 encoding="utf-8")
+    found: list = []
+    assert rx.read_pattern(p, diagnostics=found).two_theta == _TT
+    assert [(d.code, d.value) for d in found] == [("PATTERN_ROWS_DROPPED", 3.0)]
+    # a count of the measurement says nothing about a processed column
+    p.write_text(_deposit().replace("loop_", "_pd_meas_number_of_points 9\nloop_"),
+                 encoding="utf-8")
+    found.clear()
+    rx.read_pattern(p, diagnostics=found)
+    assert found == []
 
 
 def test_the_pdcif_claim_is_case_blind_as_cif_is(tmp_path):

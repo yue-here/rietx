@@ -143,6 +143,7 @@ from .base import (
     head,
     out_of_columns,
     pattern_data,
+    report_missing_points,
     stated_temperature,
 )
 
@@ -615,6 +616,9 @@ def _read_bank(p: Path, lines: list[str],
     # reader used to drop the channel in silence; a non-finite esd is kept for
     # ``ascending``, which drops it and says so (WP-2079)
     sigma = None if sig is None else sig[:n]
+    report_missing_points(p, f"the BANK {head_m.group(1)} record", nchan, len(x),
+                          float(np.max(x)) if len(x) else 0.0, axis,
+                          diagnostics=diagnostics)
     x, y, sig = ascending(x, y, sigma, path=p, fmt=GSAS, axis=axis,
                           diagnostics=diagnostics)
     after = records[which - 1][0] + 1 if which else 0

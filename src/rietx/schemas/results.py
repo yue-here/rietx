@@ -1493,8 +1493,8 @@ class PhaseMicrostructure(Base):
 
     phase_index: int
     phase_name: str = ""
-    #: the λ the sizes were read at — the source's longest declared line, the
-    #: selector every size surface in the package shares
+    #: the λ the sizes were read at: the source's heaviest line, Kα1 of a
+    #: doublet, the selector every size surface in the package shares
     wavelength: float | None = None
     #: the Scherrer constant used, so a row can be rescaled without knowing
     #: which build produced it.  **Required, not defaulted** (WP-1076, and

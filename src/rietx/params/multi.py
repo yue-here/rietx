@@ -122,28 +122,36 @@ def _phase_carries(phase, term: str) -> bool:
     return term not in MAGNETIC_SIZE_TERMS or phase.magnetic_symmetry is not None
 
 
-def _longest_wavelength(instrument: Instrument) -> float | None:
-    """The source's longest declared line (Å), or ``None`` if it has none.
+def _heaviest_line(lines) -> float | None:
+    """The λ of the heaviest of ``(λ, weight)`` pairs, or ``None`` for none.
 
-    A **deliberate second spelling** of
-    :func:`~rietx.optimize.least_squares._longest_line_wavelength`, not an
-    independent choice of "which λ": that one reads a *compiled* model and this
-    one a schema object, and the sharing map has to answer before anything is
-    compiled.  The two are held together by
-    ``tests/test_multi_histogram.py::test_the_two_wavelength_selectors_agree``
-    rather than by this comment — the same idiom the two ``_ZERO_BOUND``
-    copies in ``schemas.structure`` and ``schemas.instrument`` use.
-
-    **Longest** for the reason that function gives: every size surface in the
-    package attributes a coefficient to the longest line, so a Kα2 offset can
-    never move an attribution on its own.
+    The first of equal weights, and a line of no wavelength is no line.
     """
-    # a time-of-flight bank declares no line (T-5): every d is measured at its
-    # own λ = 2d·sinθ_bank, so the bank has no wavelength to normalise by
-    lams = [line.wavelength.value
-            for line in getattr(instrument.source, "lines", None) or ()
-            if line.wavelength.value > 0.0]
-    return max(lams) if lams else None
+    lines = [(lam, weight) for lam, weight in lines if lam > 0.0]
+    return max(lines, key=lambda line: line[1])[0] if lines else None
+
+
+def _main_wavelength(source) -> float | None:
+    """The λ a size coefficient is read at: the source's main line (Å).
+
+    A size coefficient is (180/π)·K·λ/L and one phase holds one of them,
+    whatever number of lines the source has.  The width the data show is the
+    width of the line that carries the intensity, so λ is that line's: the
+    **heaviest**, as TOPAS's reserved ``Lam`` is the λ of the line with the
+    largest ``la``.  For a Kα doublet it is Kα1.  ``None`` where the source
+    declares no line, as a time-of-flight bank does (T-5): every d is measured
+    at its own λ = 2d·sinθ_bank.
+
+    Until WP-1131's log of 2026-12-26 it was the longest line, which read a
+    size 0.25 % long on Cu Kα and 16 % long on a Cu tube with a declared trace
+    of Co Kα.
+
+    :func:`~rietx.optimize.least_squares._main_line_wavelength` is the same
+    choice for a compiled model, since the sharing map has to answer before
+    anything is compiled; both ask :func:`_heaviest_line`.
+    """
+    return _heaviest_line((line.wavelength.value, line.weight.value) for line
+                          in getattr(source, "lines", None) or ())
 
 
 #: The bank calibration term whose scale is the cell's: TOF = DIFC·d + …,
@@ -418,7 +426,7 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     banks = [getattr(ins.source, "kind", None) == "neutron_tof" for ins in instruments]
     if any(banks):
         return _mixed_size_scales(structure, instruments, sharing, banks)
-    lams = [_longest_wavelength(ins) for ins in instruments]
+    lams = [_main_wavelength(ins.source) for ins in instruments]
     if len(lams) < 2 or any(lam is None for lam in lams):
         return [{} for _ in instruments]
     ref = lams[0]
@@ -450,12 +458,12 @@ def size_unit(instrument: Instrument) -> float | None:
     A time-of-flight bank holds ``lor_size`` as K/L in Å⁻¹ (T-3c,
     :func:`~rietx.model.forward_tof.sample_broadening_terms`): 1.  A
     constant-wavelength pattern holds (180/π)·K·λ/L in degrees (WP-1131): its
-    unit is (180/π)·λ, at the longest declared line.  ``None`` for a source
+    unit is (180/π)·λ, at the source's main line.  ``None`` for a source
     with no declared line, which has no unit to convert by.
     """
     if getattr(instrument.source, "kind", None) == "neutron_tof":
         return 1.0
-    lam = _longest_wavelength(instrument)
+    lam = _main_wavelength(instrument.source)
     return None if lam is None else math.degrees(lam)
 
 
@@ -1545,7 +1553,7 @@ class MultiParameterTable:
         parts = r.target.split(".")
         if len(parts) != 3 or parts[0] != "phases" or parts[2] not in SIZE_LAMBDA_POWER:
             return
-        lams = {h: _longest_wavelength(self.instruments[h]) for h in r.patterns}
+        lams = {h: _main_wavelength(self.instruments[h].source) for h in r.patterns}
         if any(lam is None for lam in lams.values()) or len(set(lams.values())) < 2:
             return
         shown = ", ".join(f"{lam:g}" for lam in sorted(set(lams.values())))

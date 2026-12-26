@@ -83,7 +83,7 @@ from .optimize.least_squares import (
     _joint_aux_counts,
     _joint_aux_paths,
     _joint_restraint_shared,
-    _longest_line_wavelength,
+    _main_line_wavelength,
     _multi_closures,
     _refuse_joint_preview,
     covariance_estimates,
@@ -105,7 +105,7 @@ from .params.multi import (
     MultiParameterTable,
     SharingMap,
     _display_unit,
-    _longest_wavelength,
+    _main_wavelength,
     _unscoped,
     row_shared,
     size_value_scales,
@@ -4565,7 +4565,7 @@ class JointRefinement:
             # "no microstructure" about the fits this correction exists for.
             microstructure=microstructure_table(
                 mt.structures[0], per_values[0],
-                wavelength=_longest_line_wavelength(models[0]),
+                wavelength=_main_line_wavelength(models[0], per_values[0]),
                 esds=esd_hist0,
                 floors=per_floors[0], tof=_is_tof(models[0])),
             # each pattern's background screen, ``pattern.<h>.``-scoped, so
@@ -5478,7 +5478,7 @@ def _size_sharing_diagnostics(mtable) -> list[Diagnostic]:
         return []
     if any(ins.source.kind == "neutron_tof" for ins in mtable.instruments):
         return _size_unit_diagnostics(mtable, scales)
-    lams = [_longest_wavelength(ins) for ins in mtable.instruments]
+    lams = [_main_wavelength(ins.source) for ins in mtable.instruments]
     out: list[Diagnostic] = []
     ref = lams[0]
     for path in sorted(set().union(*(set(s) for s in scales))):
@@ -5537,7 +5537,7 @@ def _peak_equation_sharing_diagnostics(mtable) -> list[Diagnostic]:
     degrees there (``+ x/cos(theta)``), the known limit.  Another target's
     degree-only equation on the same phase warns.
     """
-    lams = [_longest_wavelength(ins) for ins in mtable.instruments]
+    lams = [_main_wavelength(ins.source) for ins in mtable.instruments]
     if any(lam is None for lam in lams) or len(set(lams)) < 2:
         return []
     driven = set().union(*(mtable.parametric_targets(h) for h in range(len(lams))))
@@ -5587,7 +5587,7 @@ def _size_unit_diagnostics(mtable, scales) -> list[Diagnostic]:
     (180/π)·K·λ/L in degrees on a scan (``params.multi.size_unit``)."""
     out: list[Diagnostic] = []
     units = ["Å⁻¹" if ins.source.kind == "neutron_tof"
-             else f"deg at λ = {_longest_wavelength(ins):.5g} Å"
+             else f"deg at λ = {_main_wavelength(ins.source):.5g} Å"
              for ins in mtable.instruments]
     for path in sorted(set().union(*(set(sc) for sc in scales))):
         values = [t.entries[t._paths[path]].value for t in mtable.tables

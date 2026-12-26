@@ -574,6 +574,38 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
         value=float(n))
 
 
+def report_missing_points(path: str | Path, field: str, declared: int, held: int,
+                          end: float, axis: AxisKind = "two_theta", *,
+                          diagnostics: list[Diagnostic] | None) -> None:
+    """Report a file holding fewer points than ``field`` in it declares.
+
+    One rule for every reader whose format states a point count.  Where the
+    count also fixes the axis (``.udf``, ``.rd``, FullProf ``Ins = 0`` and
+    ``Ins = 8``, a fixed-step pdCIF), a disagreement puts the 2θ of every point
+    in doubt and the file is refused.  Where each point has its 2θ without the
+    count (an x column, or a start and a step), the points that are there read
+    right, and this says that some are missing.  A cut-off copy and a scan
+    stopped early look alike, and a real file can declare too many:
+    ``gsas2_llb3t2_prsrmno_10K.gda`` states 2415 channels and holds 2395.  More
+    points than declared is no loss and is not reported (``11BM_NAC.fxye``
+    states 59497 and holds 59498).
+    """
+    if held >= declared or diagnostics is None:
+        return
+    last = f"2θ = {end:.6g}°" if axis == "two_theta" else f"{end:.6g} µs"
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_ROWS_DROPPED",
+        message=(f"{Path(path).name}: {field} declares {declared} points and the "
+                 f"file holds {held}, so {declared - held} are missing. The "
+                 f"pattern ends at {last}."),
+        where=[axis],
+        suggestion=("Compare the file with its original. A copy that was cut "
+                    "short can end in the middle of a number, which makes the "
+                    "last intensity wrong too. If the scan was stopped early, "
+                    "the pattern is whole."),
+        value=float(declared - held)))
+
+
 def excluded_runs(tt: np.ndarray, mask: np.ndarray) -> list[tuple[float, float]]:
     """Each run of ``mask`` as a closed 2θ interval holding that run's points
     and no other: an edge lies halfway to the neighbouring point, so a run of
@@ -706,6 +738,51 @@ def ascending(x: Any, intensity: Any, sigma: Any = None, *,
     return tt, y, sig
 
 
+#: What an axis **label** says when it is not 2θ in degrees, in the order the
+#: rows are asked (:func:`axis_label`).  The vocabulary is the labels the
+#: integration programs write.  pyFAI heads its columns with the unit's own name
+#: (``pyFAI.units``, ``register_radial_unit``: ``r_mm``, ``r_m``,
+#: ``2th_deg``, ``2th_rad``, ``q_nm^-1``, ``q_A^-1``, ``d_m``, ``d_nm``,
+#: ``d_A``, ``d*2_A^-2``, ``d*2_nm^-2``, ``log10(q.m)_None`` and four more
+#: functions of q; ``chi_deg`` and ``chi_rad`` are its azimuths).  Dioptas
+#: writes the same names (0.5.9, ``Configuration._create_xy_header``).  FIT2D
+#: writes prose (``2-Theta Angle (Degrees)``, ``Q (Inverse Nanometres)``,
+#: ``Radial Distance (mm)``).
+RADIANS = "an angle in radians"
+_LABEL_RADIANS = re.compile(r"(?<![a-z])(?:[mµμ]|micro)?rad(?:ian)?s?(?![a-z])", re.I)
+_LABEL_TWO_THETA = re.compile(
+    r"(?:\b2|two)[\s\-_$\\]*(?:theta|θ)|\btth(?![a-z])|\b2th(?![a-z])", re.I)
+_LABEL_OTHER: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bd\s*(?:\*|\^\{?\*)", re.I), "a reciprocal spacing squared, 1/d²"),
+    (re.compile(r"\bq\b|\bq[\s_\-]*\(|\bq_?(?:nm|a|å)|\bmomentum\s*transfer|"
+                r"\bscattering\s*vector", re.I), "a scattering vector q"),
+    (re.compile(r"\bd\b[\s_\-]*[(\[/]|\bd[\s_\-]*spacing\b|\bd\b\s*$|"
+                r"\bd_(?:nm|a|å|m)(?![a-z])", re.I), "a d-spacing"),
+    (re.compile(r"\bradial|\bradius\b|\bpixel|\bchannel\b|\br_m{1,2}(?![a-z])|"
+                r"\br\s*[\[(]\s*[mc]?m\s*[\])]", re.I), "a detector coordinate"),
+    (re.compile(r"\bazimuth|\bchi(?![a-z])|χ", re.I),
+     "an azimuth around the beam"),
+)
+
+
+def axis_label(label: str) -> tuple[bool, str | None]:
+    """``(it is 2θ in degrees, what else it is)`` for an axis stated in words.
+
+    For a format whose authority on its axis is a line of text a program wrote
+    for a reader: ``.chi``'s line 2 and an ``.xy`` file's column heading.  The
+    unit is asked before the name, so ``2th_rad`` is an angle in radians and
+    not 2θ; 2θ is asked before the rest, so the ``d`` of "2-Theta Angle
+    (Degrees)" is not a d axis.  ``(False, None)`` is a label this vocabulary
+    does not hold, which :func:`check_axis` reads as 2θ and reports.
+    """
+    if _LABEL_RADIANS.search(label):
+        return False, RADIANS
+    if _LABEL_TWO_THETA.search(label):
+        return True, None
+    return False, next((what for pattern, what in _LABEL_OTHER
+                        if pattern.search(label)), None)
+
+
 def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
                other: str | None = None, remedy: str = "", note: str = "",
                diagnostics: list[Diagnostic] | None = None) -> str | None:
@@ -718,9 +795,9 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
     silently, a recognisable something-else is **refused by name**, and an
     unrecognisable one is read as 2θ **and says so**.
 
-    What is *not* factored is the recognising.  The four formats state their axis
-    in inputs of different shapes — a prose label, a quoted header value, a drive
-    name, an XML attribute — so each classifies for itself and passes the verdict
+    What is *not* factored is the recognising.  The formats state their axis
+    in inputs of different shapes — a line of words (:func:`axis_label`), a
+    quoted header value, a drive name, an XML attribute — so each classifies for itself and passes the verdict
     in as ``two_theta`` / ``other``.  That split is the point: the policy is one
     rule and the vocabularies are four, and mixing them would make adding a
     fifth format an edit to a shared table it does not belong in.

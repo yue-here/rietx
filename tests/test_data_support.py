@@ -680,6 +680,27 @@ def test_a_featureless_pattern_measures_nothing_and_says_so():
 # the two diagnostic codes
 # --------------------------------------------------------------------------
 
+@pytest.mark.parametrize("steps,ratio", [(4.97, 4.97), (4.9996, 2.98), (4.2, 1.5)])
+def test_a_number_below_its_bar_is_printed_below_it(monkeypatch, steps, ratio):
+    """4.97 steps printed as "5.0 steps ... below the 5"."""
+    import importlib
+    import re
+    from types import SimpleNamespace
+
+    refine = importlib.import_module("rietx.refine")   # rietx.refine is the function
+    monkeypatch.setattr(refine, "sampling_steps_per_fwhm", lambda *a: (steps, 12))
+    monkeypatch.setattr(refine, "_is_tof", lambda model: True)
+    support = SimpleNamespace(
+        effective_observations_per_parameter=ratio, n_effective_observations=40.0,
+        n_unique_reflections=60, n_structural_parameters=9)
+    model = SimpleNamespace(grid=None, y_obs=None, sigma=None)
+    got = {d.code: d.message for d in refine._data_support_diagnostics(support, model)}
+    printed = float(re.search(r"spans (\S+) steps", got.pop("PATTERN_UNDERSAMPLED"))[1])
+    assert printed < 5.0
+    (message,) = got.values()
+    assert float(message.split()[0]) < (3.0 if ratio < 3.0 else 5.0)
+
+
 def test_undersampling_is_flagged_and_good_sampling_is_not():
     """``PATTERN_UNDERSAMPLED`` fires below five steps and stays silent above
     it, including well above ten — the band's upper end costs beam time, not
