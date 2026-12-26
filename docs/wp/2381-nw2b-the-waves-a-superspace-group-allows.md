@@ -23,11 +23,13 @@ incomplete.
 ## Context
 
 **What this is.** #678 (2026-10-02) has a chunk for "magnetic superspace operators and
-the allowed-subspace function (M-11b)". The maintainer accepted it on 2026-10-08 and cut
-its group half as WP-1992 (✅ 2026-11-01). WP-1992's non-goals leave out "the
+the allowed-subspace function (M-11b)". The maintainer accepted its group half on
+2026-10-08, cut as WP-1992 (✅ 2026-11-01). WP-1992's non-goals leave out "the
 allowed-subspace function" (the chunk's second half). This WP is that half, proposed on
-#678 (2026-12-17, ask 2). It was cut by the contributor as owner of the machinery
-(Michael Gaultois's ruling, 2026-12-17), under the 2026-10-08 rule of one WP per chunk.
+#678 (2026-12-17, ask 2) and cut by the contributor. Its ground is two texts on #678: the
+2026-10-08 comment gives each chunk its own WP, numbered when it is cut, and the ruling of
+2026-12-22 allows the library PRs of ask 4, which names this chunk (N-W2b), beside the
+superspace PR while they touch different files. The review of #2470 (2026-12-26) confirms it.
 No open WP owns it. WP-1418's `### Inherited` records the M-11a/M-11b split (decided
 2026-09-30) but not the build. WP-1992 is closed, and its non-goal is why this WP exists.
 
@@ -214,6 +216,11 @@ refused.
   waves on every atom, each operation applied in real space): 22 356 checks over 38 parent and line
   pairs and 189 other groups, none wrong. Left: `magnetic_representation` and `candidates` still read a
   bare two-origin symbol in silence, which is a separate change. The topic stays not yet validated.
+- **2026-12-26** — review of #2470: no defect in the code, and the chunk may be its own WP.
+  § Context now cites ask 4 and the 2026-12-22 ruling as the ground for the cut, here and in
+  WP-2380, in place of "owner of the machinery" (the 2026-12-17 entries keep the old words).
+  The `TWIN_COORD_TOL` audit row now carries its second use, the near-special warning in
+  `constraints.py`. Next: the maintainer's merge, then the class's new name in #2528.
 - **2026-12-24** — two faults in `candidate_groups` are fixed (PR #2470), so its counts can be
   compared between candidates. Before, a group that splits a site's orbit was credited with the
   parameters of one part only: on P4/mmm (0, 0, γ), a moment on the general position, n = 1, all

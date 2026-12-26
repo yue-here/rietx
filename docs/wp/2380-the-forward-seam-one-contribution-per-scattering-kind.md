@@ -41,9 +41,9 @@ extra reflection rows together with its own F² callable") and corrected there o
    while the profile rung (#1452) is a Pawley fit whose satellites are often
    nuclear.
 
-Cut by the contributor as owner of the machinery (Michael Gaultois's ruling,
-2026-12-17), under the maintainer's 2026-10-08 rule of one WP per chunk; the PR that
-adds this file says so. No open WP owns the seam. WP-1326 (✅) and WP-1327 (🔄, every
+Cut by the contributor on two texts of #678: the 2026-10-08 comment gives each chunk its
+own WP, numbered when it is cut, and the ruling of 2026-12-22 on ask 4 allows PRs beside
+the superspace PR while they touch different files. No open WP owns the seam. WP-1326 (✅) and WP-1327 (🔄, every
 task landed) built the two tracks it joins. WP-1343 (🔄) built the magnetic width
 family it reads. WP-1993 owns the satellite rows, not their intensity.
 

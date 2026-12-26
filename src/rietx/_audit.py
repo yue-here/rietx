@@ -7322,7 +7322,12 @@ ROWS: tuple[Row, ...] = (
                   "precision, so none is assumed. The cell edge at which a real split pair "
                   "0.2 A apart enters the reach is 200 A (0.2 / (2 x 5e-4); P m m m, "
                   "c = 200 A, a site at z = 5e-4 gives a pair 0.200 A apart and merges "
-                  "8 -> 4)")),
+                  "8 -> 4). Second use, without the overfilling gate: "
+                  "superspace.constraints._warn_near_special warns that a site is counted off "
+                  "a special position it lies within the reach of, and moves nothing. Its "
+                  "ground is the printed coordinate: 5e-4 is half the last digit of one given "
+                  "to three decimals, so 0.333 for 1/3 (3.3e-4 off) is named "
+                  "(tests/test_superspace_constraints.py)")),
     Row("rietx.crystallography.symmetry.DUPLICATE_COORD_TOL", "constant", tier=3, value=0.005,
         evidence=("decides whether one listed site is another's image: same species, "
                   "occupancies summing past 1 + OCCUPANCY_TOLERANCE, and an operation "
