@@ -4928,8 +4928,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Some rows were not read as data",
         description=(
             "Rows or declared points of the file are missing from the pattern, for one of four "
-            "reasons. Every reader drops a point whose 2θ, count or error "
-            "estimate is NaN or infinite, and names the first three runs of dropped "
+            "reasons. Every reader drops a point whose 2θ, count or σ "
+            "is NaN or infinite, and names the first three runs of dropped "
             "points by their 2θ. "
             "On a time-of-flight pattern, read flight time for 2θ. "
             "A NaN is what a reduction writes where it divided by a zero monitor or "
@@ -4939,13 +4939,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "different count, naming the first three by line. A header table or a limits row "
             "usually causes this. If a skipped line was a real measurement, the file "
             "mixes layouts. Re-export it with the same number of values on every row. "
-            "The same reader also names the first three lines inside the data that do not "
+            "It also names the first three lines inside the data that do not "
             "read as a row of numbers, such as '10.2 n/a'. "
             "Text above and below the data is skipped without a report. A line inside the data is a lost point or a "
             "note, and the reader cannot tell which. The message and `where` name "
             "three and count the rest. "
-            "Last, a file can hold fewer points than its header declares, as a cut copy "
-            "or a scan stopped early does."
+            "Last, a cut copy or a scan stopped early holds fewer points than its header "
+            "declares."
         ),
     ),
     "PATTERN_SCAN_REVERSED": HelpEntry(
