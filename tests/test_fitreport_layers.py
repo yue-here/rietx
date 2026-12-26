@@ -408,7 +408,7 @@ def test_the_intensity_slope_is_read_beside_a_constant_only_where_a_scale_is_fre
             for t, v in zip(tt[:n], value[:n])]
         trend = next(t for t in analyse_trends(regions, WAVELENGTH, **kw)
                      if t.observable == "intensity")
-        return {t.name: t for t in trend.templates}
+        return {t.name: t for t in trend.templates} | {"trend": trend}
 
     centred = 3.0 * (x - x.mean()) + noise
     beside = fitted(centred, scale_free=True)["sin2_over_lambda2"]
@@ -421,7 +421,10 @@ def test_the_intensity_slope_is_read_beside_a_constant_only_where_a_scale_is_fre
     # with a held scale the error keeps its mean, and the fit is alone as it was
     assert fitted(3.0 * x)["sin2_over_lambda2"].r2 == pytest.approx(1.0)
     # two coefficients want a fourth region
-    assert set(fitted(centred, n=3, scale_free=True)) == {"constant"}
+    assert set(fitted(centred, n=3, scale_free=True)) == {"constant", "trend"}
+    # separable asks whether the slope is needed beyond the constant
+    assert fitted(0.5 + 3.0 * x + noise, scale_free=True)["trend"].separable
+    assert not level["trend"].separable
 
 
 def test_what_the_mode_fixes_is_read_per_phase():

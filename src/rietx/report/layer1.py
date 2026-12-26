@@ -472,8 +472,10 @@ def analyse_trends(attributions: list[RegionAttribution], wavelength: float,
         # trend does this single physical cause account for"
         ss_tot = float(b @ b)
         fitted: list[TrendTemplate] = []
+        unexplained: list[float] = []
         for name in names:
             col, target, dof = templates[name] * w, b, len(pts) - 1
+            beside = 0.0            # the share a constant fitted with it takes
             if scale_free and name == "sin2_over_lambda2":
                 if len(pts) < 4:
                     continue
@@ -482,14 +484,16 @@ def analyse_trends(attributions: list[RegionAttribution], wavelength: float,
                 unit = w / np.linalg.norm(w)
                 col, target = col - unit * (unit @ col), b - unit * (unit @ b)
                 dof -= 1
+                beside = float(unit @ b) ** 2 / ss_tot if ss_tot > 0 else 0.0
             coef, *_ = lapack.lstsq(col[:, None], target, rcond=None)
             resid = target - col * coef[0]
             ss_res = float(resid @ resid)
-            r2 = (float(target @ target) - ss_res) / ss_tot if ss_tot > 0 else 0.0
+            r2 = float(1.0 - ss_res / ss_tot) if ss_tot > 0 else 0.0
+            unexplained.append(1.0 - r2)
             var = ss_res / dof / max(float(col @ col), 1e-300)
             fitted.append(TrendTemplate(name=name, coefficient=float(coef[0]),
                                         stderr=float(np.sqrt(max(var, 0.0))),
-                                        r2=r2))
+                                        r2=r2 - beside))
 
         # collinearity between templates over the angles actually sampled
         norm = design / np.maximum(np.linalg.norm(design, axis=1, keepdims=True), 1e-300)
@@ -497,11 +501,10 @@ def analyse_trends(attributions: list[RegionAttribution], wavelength: float,
         np.fill_diagonal(gram, 0.0)
         collinearity = float(gram.max()) if len(names) > 1 else 0.0
 
-        ranked = sorted(fitted, key=lambda t: -t.r2)
-        if len(ranked) > 1:
+        unexplained.sort()
+        if len(unexplained) > 1:
             # residual-SS ratio: how much more the runner-up leaves unexplained
-            best_ss = max(1.0 - ranked[0].r2, 1e-12)
-            ratio = (1.0 - ranked[1].r2) / best_ss
+            ratio = unexplained[1] / max(unexplained[0], 1e-12)
         else:
             ratio = np.inf
         out.append(TrendAnalysis(

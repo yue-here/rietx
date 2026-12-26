@@ -38,7 +38,7 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 | `SuggestionResult.chi2_red` | the current state's reduced χ², seeded candidates excluded | the scale the floor is set from |
 | `SuggestionResult.noise_floor` | the gain a group must exceed to be listed | {{ SUGGEST_MIN_GAIN }} × the larger of `chi2_red` and 1, stored so a serialised result explains its own gate |
 | `SuggestionResult.n_effective` | the observation count every `CandidateGroup.delta_bic` was charged at | the probe's residual rows over the square of their Bérar-Lelann factor (`rietx.optimize.statistics.effective_sample_size`); `None` where no factor was measured, and the ΔBIC is then at the raw count |
-| `SuggestionResult.summary` | one sentence | the whole answer for a reader; it gives the gain as a share of χ² too, and a leader with a small share leaves most of the misfit to something no held parameter describes; it counts the groups `top_n` cut |
+| `SuggestionResult.summary` | one sentence | the whole answer for a reader; it gives the gain as a share of χ² too, and where `chi2_red` is well above 1 a small share means no single held parameter explains most of the misfit; it counts the groups `top_n` cut |
 | `SuggestionResult.best_or_none` | the top group's parameter, or `None` | `None` when no group clears the floor, the top group is a tie, or the top group's `delta_bic` is not positive; a lower group ΔBIC admits is not promoted |
 
 | Field | Is | Reads as |

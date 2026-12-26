@@ -993,10 +993,11 @@ def suggest_actions(attributions: list[RegionAttribution],
                            f"{intensity.misfit_share:.0%} of χ²), as it would "
                            f"with Biso about {abs(adp[0]) / 2:.2g} Å² too "
                            f"{'high' if adp[0] > 0 else 'low'}. Absorption, "
-                           "surface roughness, extinction, a beam wider than the "
-                           "sample at low angle and a wrong polarisation K give "
-                           "the same trend, and the pattern cannot tell them "
-                           "apart. Rule out those you can from the experiment"),
+                           "extinction, a beam wider than the sample at low angle "
+                           "and, with X-rays, surface roughness and a wrong "
+                           "polarisation K give the same trend, and the pattern "
+                           "cannot tell them apart. Rule out those you can from "
+                           "the experiment"),
                 parameter_paths=["phases.*.atoms.*.biso"],
                 alternatives=[k for k in ("increase_background_flexibility",
                                           "refine_scale") if k not in fixed]))

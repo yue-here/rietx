@@ -427,9 +427,10 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
     and can disagree: ``Δχ²`` is the leverage that ranks, ΔBIC is whether the
     leverage pays for the parameter at this ``N`` (WP-1305).  The gain is also
     given as a share of the state's χ², penalty and restraint rows included
-    as they are in the gain (WP-2004): where the cause is no row of
-    the model (an absent atom, a wrong cell, a texture block not declared) the
-    leader is only the held row nearest to it, and what it leaves says so.
+    as they are in the gain (WP-2004): where the cause is no row of the model
+    (an absent atom, a wrong cell, a texture block not declared) the leader is
+    only the held row nearest to it.  At a χ²_red well above 1 a small share
+    says that no single held row explains most of the misfit.
 
     Both are printed no finer than a rerun reproduces them (WP-2002): three
     significant figures of Δχ² and one decimal of ΔBIC.  Both move with where the fit stopped.  On the

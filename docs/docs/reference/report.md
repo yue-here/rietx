@@ -313,7 +313,7 @@ So the templates are compared rather than combined, and the ambiguity is reporte
 That scale has already taken the mean of the intensity errors, so a wrong Biso leaves errors that change sign partway through the pattern, and no line through the origin follows them.
 The template is then fitted beside a constant, from four regions or more.
 Half its coefficient is about how far the model's Biso is too high, in Å².
-Absorption, surface roughness, extinction, a beam wider than the sample at low angle and a wrong polarisation fraction give the same trend.
+Absorption, extinction, a beam wider than the sample at low angle and, with X-rays, surface roughness and a wrong polarisation fraction give the same trend.
 So `refine_biso` names them, and its confidence is at most 0.3.
 
 | Field | Is | Reads as |

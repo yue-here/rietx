@@ -346,6 +346,46 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-26 (hunt 10, L2 and the seven) — a wrong Biso is named after the scale has refined (ghostshift runner, branch `feedback-ranking-1226`, on `hunt10-1226`)
+
+**The written design is changed for one template.** v0.2 (`f53f8daea2`) fitted every angular template alone through the
+origin, since a joint fit gave a 0.02° zero as a 1.8° constant cancelled by a −1.8° cosθ. That is the position family,
+correlated above 0.98. For intensities a free phase scale takes the mean of the errors, so what a wrong Biso leaves crosses
+zero mid-range and a line through the origin cannot follow it. `sin2_over_lambda2` is now fitted beside a constant where a
+scale of any phase was free, from four regions so that two are spare as before (|r| about 0.9). With every scale held it
+is fitted alone, as before: always fitting the pair ranked `refine_biso` over `refine_scale` where only a held scale was wrong.
+
+`refine_biso` offered with Biso held; the plant is the truth. Of 114 simulated cases, 40 are hunt 10's and 74 are
+new, written before any fit. The public patterns are development data (no SRM 1979, no sealed file). The two cases not in the
+table are hunt 10's controls, whose Biso starts 0.15 to 0.2 off; one is now named:
+
+| Cause | Fits | Before | After |
+|---|---|---|---|
+| simulated, Biso wrong | 12 | 1 | 12 |
+| public, every Biso set wrong (+1, +3 Å² or to 0.02) | 73 | 20 | 34 (30 abstain) |
+| absorption, thin plate, roughness, overspill, polarisation, extinction | 19 | 3 | 17 |
+| other causes | 37 | 3 | 3 (each a true Biso error of 0.15 to 0.2 in the start) |
+| simulated, right | 44 | 0 | 0 |
+| public, at its own answer | 25 | 1 | 0 |
+
+Half the slope gives the planted Biso error within about 35 %. The imitators cannot be told apart, so the suggestion names them,
+its confidence stops at 0.3, the cap an inseparable trend already had, and it gives the implied error in Å². The
+printed unit, Å⁻²·rel, was wrong. The harness of `2017-batch/pass_20261226_report.py`, which holds the scale, still
+reads 28 abstained, 36 of 70 listed, 23 first and 118 others, so the audit rows quoting it stand.
+
+**The seven other misleading first suggestions** (wrong element twice, missing atom, tetragonal cell, doubled cell, undeclared
+texture twice) have one thing in common: the cause is no parameter of the model, so `suggest()` can only lead with the nearest
+held one. Repaired: its sentence gives the gain as a share of χ², 4 to 16 % in five of them. Not repaired:
+- no share separates them. The two wrong elements read 17 and 44 %, against 17 to 80 % where the leader was the cause;
+- `suggest(report=…)` does not say that the report's own leading action (texture) matches no candidate. Its docstring calls
+  that an expected disagreement;
+- `suggest()` gives a leader on a report that abstained as immature (the tetragonal cell).
+
+**Settled by Claude**, checked blind (`decision-check`): the constant only beside a free scale, with the cap and the named
+causes (alternative: drop the action and keep the trend); the share printed with no threshold (alternative: withhold a small
+one). The brief given to the checker labelled the union of the first two rows, 85 fits, as public patterns.
+`generality-review`: both hold. Its wording fixes are in, and `separability_ratio` keeps comparing residuals.
+
 ### 2026-12-26 (hunt 8) — the residual-peak line says how far the peak is from a reflection (ghostshift runner, branch `hunt89-fixes`)
 
 The line ends `…, 39.0 FWHM from the nearest reflection`, from `ResidualPeak.reflection_offset_fwhm`. Settled by
