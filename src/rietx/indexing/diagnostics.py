@@ -916,7 +916,10 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
                      f"{check.p_value:.2g})." + others),
             where=where + ([f"first missing extra at {check.absent_two_theta[0]:.3f}°"]
                            if check.absent_two_theta else []),
-            suggestion=("The smaller cell explains the same lines. If the "
+            suggestion=("The count leaves out the lines an extinction could "
+                        "remove, so compare n_indexed on the two candidates. "
+                        "A strong line that only this cell indexes speaks "
+                        "for it. If the "
                         "chemistry suggests a superstructure, look at the "
                         "pattern at absent_two_theta before you discard "
                         "this cell.")))

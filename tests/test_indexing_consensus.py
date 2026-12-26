@@ -981,6 +981,9 @@ def test_a_phantom_supercell_is_refuted_graded_down_and_told_where_to_look(
                if d.code == "INDEX_SUPERCELL_REFUTED"]
     assert f"{check.n_extra} extra line(s)" in diag.message
     assert f"{check.absent_two_theta[0]:.3f}°" in diag.where[-1]
+    # the smaller cell may index fewer lines: the check asks only that this
+    # one indexes all of them, so the advice may not say the two agree
+    assert "same lines" not in diag.suggestion and "n_indexed" in diag.suggestion
 
 
 def test_consensus_asks_every_engine_candidate_and_orders_by_the_answer(

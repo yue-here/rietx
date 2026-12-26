@@ -2122,8 +2122,9 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         title="A smaller cell explains it",
         label="a smaller cell explains it",
         description=(
-            "A supercell check on this candidate found that a smaller cell indexes "
-            "the same lines. It refutes the candidate."
+            "A supercell check found the extra lines this cell predicts over a smaller "
+            "reported one no more often than chance would. It refutes the candidate. "
+            "The check counts only lines that no extinction could remove."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -4161,7 +4162,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_SUPERCELL_REFUTED": HelpEntry(
-        title="A smaller cell explains the same lines",
+        title="The extra lines of a larger cell are not seen",
         description=(
             "This lattice indexes every observed line that a higher-ranked candidate "
             "indexes, and it predicts more lines than that candidate does. The extra "
