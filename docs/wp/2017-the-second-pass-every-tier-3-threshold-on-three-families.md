@@ -970,7 +970,7 @@ The ghost rows now say which of the 18 patterns reach the bar, from the raw run.
 
 1. The maintainer's two answers. Brief 1: always 3° knots. Brief 2: remove `optimize.bccg.solve`, `PatternDiagnostics.baseline_lambda` with `ARPLS_DW_FLOOR`, and the λ/10 overshoot rule.
 2. Mike's 103 rows.
-3. `CELL_SAFETY_PAD_A` still waits for an approval, as before.
+3. `CELL_SAFETY_PAD_A` waited for an approval. It is removed (2026-12-26, below).
 
 ### 2026-12-25 (3rd session) — a fraction profile is measured to its end, and the give-up window stays at 100 (ghostshift runner)
 
