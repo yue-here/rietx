@@ -302,6 +302,23 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
 
 ## Handover log
 
+### 2026-12-26 — the picker's and the engines' numbers halved and doubled on measured patterns (ghostshift runner, branch `audit-1226`)
+
+No audit row moved, and no code changed. The picker's `settles` lines asked for a second laboratory's patterns.
+`2007-batch/pick_sweep.py` supplies eleven, from seven instruments, and its README gives the counts in § The picker
+sweep and § The search sweep on real lists. The rows stay `unaudited` because their tiers are Mike's.
+
+*Findings*:
+
+- The asymmetry warning and the axial-tail warning fire on all eleven patterns.
+- `PEAK_ALIAS_RATIO_RANGE` moved no line on any pattern, so it is a candidate for removal.
+- σ on a picked position is too small by a factor of 1.3 to 11 in the median, so `MATCH_SIGMA` is not a Gaussian 3 σ on a
+  picked list.
+- Cr₂WO₆'s cell is found only through the inlier retry, a second family for that rule's numbers.
+
+*Not covered*: a monoclinic or triclinic search, the prior-cell numbers, and the validation fit.
+Next: Mike's word on each row. A proposal per row is drafted for them and not sent.
+
 ### 2026-12-25 — Mike's three rulings recorded; the wavelength scaling is counted and not built (ghostshift runner, branch `mike-answers-1225`)
 
 The validation fit of a candidate cell counts the observed peaks that lie more than 0.08° from every line.

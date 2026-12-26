@@ -10,6 +10,7 @@ ruling. It follows WP-2006's and WP-2005's part 1 (`../2006-batch/`, `../2005-ba
 | `judgements.json` | The only hand-written input. Per code: the condition in words, the kind of ambiguity (DESIGN.md § Rules, 1), a proposed tier for each part (statistic, threshold, action), the families it was measured on, the evidence and, where one is owed, a question. Per constant and default: role, what it decides, measured on, proposed tier, evidence, question. |
 | `collate_inventory.py` | Derives the rest from the tree and refuses an item with no judgement, a judgement for an item the tree no longer has, a tier or role outside its vocabulary, and a text cut short (WP-2006's rule). `--skeleton` prints what a judgement reads. |
 | `guard_sweep.py` | Changes one engine constant at a time and searches synthetic lists of known cells. Its counts are in § The guard sweep. |
+| `pick_sweep.py` | Halves and doubles each of the peak picker's numbers on eleven measured patterns of known structure. Its counts are in § The picker sweep. |
 | `clashes.md` | Task 4: grading × gating × the `best_or_none` gates, eleven clashes (K1-K11), each with `file:line`, two measured on the Mac. |
 
 Run it with `.venv/bin/python docs/wp/2007-batch/collate_inventory.py`.
@@ -68,6 +69,72 @@ one of 452 leaves that the clock cut. This Windows desktop, `[dev]`, under load.
 `tests/test_indexing_engines.py`. The cap of 20 ended 16 of 240 calls in cubic, 290 of 2 649 in
 tetragonal, 658 of 1 289 in hexagonal and 376 of 1 686 in trigonal. A cap of 10 or 40 moved the
 cubic and trigonal lists and left the other two.
+
+### The picker sweep (2026-12-26)
+
+`pick_sweep.py` halves and doubles each of the peak picker's numbers on eleven measured patterns of known
+structure: four round-robin patterns, SRM 660c, SRM 1976a on an X'Pert, GSAS-II's fluorapatite, NAC and
+LaB₆ at 11-BM, LaMnO₃ on BT-1 and Cr₂WO₆ on HB-2A. The structure is refined first and its line positions
+are the reference. As shipped, the picker gives 486 usable lines: 428 sit on a true line, 5 on a Kα₂ line
+only, and 53 on none (axial tails, impurities, noise). The table gives the change in the true lines and in
+those on no line, summed over the patterns, and how many patterns changed. Brucite's reference fit is poor
+(Rwp 0.47, a textured specimen), so its counts are the least sure.
+
+| Number | Half: true, none | Twice: true, none | Patterns changed, half and twice | What else moved |
+|---|---|---|---|---|
+| `PEAK_MIN_HEIGHT_SIGMA` 5 | +13, +144 | −54, −41 | 11, 10 | |
+| `PEAK_MIN_PROMINENCE_SIGMA` 3 | 0, +157 | −12, −11 | 10, 7 | |
+| `PEAK_SHOULDER_MIN_SIGMA` 5 | +4, +18 | 0, 0 | 5, 0 | at 2.5 `PEAK_SHOULDER_SEEDED` joins on 9 patterns |
+| `PEAK_DETECT_SEPARATION_FWHM_FRAC` 0.25 | 0, 0 | 0, 0 | 0, 0 | flags on two patterns at 0.5 |
+| `PEAK_ALIAS_TOL_FWHM_FRAC` 0.3 | 0, 0 | 0, 0 | 0, 0 | at 0.15 unusable copies return on two patterns |
+| `PEAK_ALIAS_RATIO_RANGE` (¼, 4) | 0, 0 | 0, 0 | 0, 0 | nothing: (½, 2) and (⅛, 8) give the same lists |
+| `PEAK_WIDTH_CENSUS_N` 12 | −4, +3 | 0, +4 | 3, 3 | positions by up to 3 σ, one 11-BM line by 44 |
+| `PEAK_POSITION_BOUND_FWHM` 0.5 | −3, −6 | −3, 0 | 6, 8 | positions on 11 and 8 patterns |
+| `PEAK_WIDTH_BOUND_FACTORS` upper, 5 | −12, −7 | 0, +3 | 4, 3 | 28 more lines capped at 2.5, 5 fewer at 10 |
+| `PEAK_WINDOW_FWHM_MULT` 4 | −11, −13 | −6, +28 | 9, 10 | positions on all 11, `asymmetry_unmodelled` −83 and +151 |
+| `PEAK_WIDTH_SCALE_BOUNDS` (0.5, 50) | 0, +1 | 0, 0 | 2, 0 | the floor binds at 1.0 on two patterns |
+| `PEAK_MAX_RESEED_PASSES` 2 | −8, −13 | +2, +6 | 6, 5 | |
+| `PEAK_ASYMMETRY_MIN_SIGMA` 4 | 0, 0 | 0, 0 | 0, 0 | flagged lines +146 and −121 of 179; the warning fires on all 11, and on 10 at 8 σ |
+| `PEAK_NO_INTENSITY_SIGMA` 1 | 0, 0 | −1, −1 | 1, 2 | |
+| `PEAK_FDR_Q` 0.01 | 0, 0 | 0, 0 | 0, 0 | one line's `weak_line` flag each way |
+| `PEAK_AXIAL_TAIL_MAX_FWHM` 3.5 | 0, 0 | 0, 0 | 0, 0 | flagged lines −25 and +9 of 84 |
+| `PEAK_REFUTED_SIGMA` 3 | −1, −3 | 0, +14 | 3, 3 | |
+| `PEAK_SATELLITE_NEAR_FWHM` 1.5 | +1, +51 | −4, −6 | 8, 6 | |
+| `PEAK_SATELLITE_MAX_RATIO` 0.25 | +1, +2 | 0, 0 | 4, 2 | `axial_tail` −18 and +20 |
+
+`WIDTH_MISMATCH_RATIO` (3) moves only its warning: three more patterns at 1.5, two fewer at 6. The measured
+over the declared width runs from 0.6 to 2.2 on the seven patterns with a declared instrument and from 4.4
+to 8.8 on the round robin, whose instrument is left at its default widths.
+
+### The search sweep on real lists (2026-12-26)
+
+The same halving and doubling, on `index_pattern` with the picked lists of SRM 660c, fluorite, zincite and
+Cr₂WO₆. Only the known crystal system was searched, with `validate=False`, 30 s a unit and 90 s in all.
+As shipped the known cell is ranked first on all four, at medium confidence on the first three and at low
+on Cr₂WO₆, whose list has 16 usable lines and four of them on no line of the cell. Every number below was
+tried on the first three lists. The numbers marked † were also tried on Cr₂WO₆.
+
+| What happened to the known cell | Numbers |
+|---|---|
+| Lost its rank on Cr₂WO₆ only | `INLIER_FRACTION`† at 0.9, `DEFAULT_UNKNOWN_SHIFT_DEG`† at 0.1, `MATCH_SIGMA`† at 6 and `VOLUME_ENVELOPE_SLACK`† at 3: not in the list. `DEFAULT_UNKNOWN_SHIFT_DEG` at 0.025: rank 8. `MATCH_SIGMA` at 1.5: rank 4 |
+| Kept rank 1, changed confidence or a caveat | `INDEX_MIN_INDEXED_FRACTION`† (fluorite falls to low at 0.99), `MATCH_SIGMA` at 1.5, `SEARCH_POOL_MULTIPLE`† at 1 and `MAX_TRIAL_HKL`† at 100 000, which left the search incomplete on three lists |
+| Kept both; the list below it moved | `MAX_ASSIGN_PASSES`†, `ANNEAL_FACTOR`†, `ACCEPT_SPACING_FRAC`†, `ANCHOR_LINES`†, `INLIER_DOF_MARGIN`†, `ENGINE_POOL_MULTIPLE`†, `VOLUME_ENVELOPE_SLACK`†, `DEFAULT_MAX_CANDIDATES` at 6, `PEAK_MIN_USABLE_LINES` at 40, the svd engine's seed† (1 and 2) |
+| Nothing moved | `MAX_GRID_CELLS`, `_SAME_BOX_RTOL`, `DEDUP_VOLUME_RTOL`, `SAME_SOLUTION_RTOL`, `WIDTH_ALLOWANCE_FWHM`†, `WIDTH_ALLOWANCE_QUANTILE`, `KAPPA_PROBES`, `KAPPA_VOLUME`, `MAX_BOX_INDEX`, `MAX_ITERATIONS`, `TRIM_RETRY` (0 and 2), `ZERO_ERROR_LIMIT_DEG`, `BASE_INDEX_MAX` (1 and 4), `BASE_POOL_MIN`, `MAX_ASSIGN_PER_BASE`, `CELL_EQUALITY_CHI2`, `CELL_EQUALITY_RELATIVE`, `AMBIGUITY_DISCREPANCY_SLACK` (1.2 and 3), `SUPERCELL_CHANCE_ALPHA`, `CONSENSUS_CHECK_TOP` (1 and 6), `SHIFT_ALLOWANCE_K_ESD`, `UNCANCELLABLE_METRIC_RTOL` |
+
+`MAX_AMBIGUITY_INDEX` at 8 ran two of the three searches out of time and found no partner.
+The three easy lists are cubic and hexagonal, so "nothing moved" is weak evidence. It does not cover a
+monoclinic or triclinic cell.
+
+Two more measurements bear on open rows.
+
+- **The picked positions' σ is too small.** The distance from a true line, divided by its σ, has a median of
+  0.9 to 7.6 over the eleven patterns. It would be 0.67 for a calibrated σ. So `MATCH_SIGMA` = 3 does not
+  carry its Gaussian meaning on a picked list; the shift allowance added to σ makes the matches.
+- **The Bravais warning on 18 bundled structures.** `INDEX_BRAVAIS_AMBIGUOUS` fires on 8 of them, 4 with the
+  obliquities halved and 9 with them doubled. The multiples in `BRAVAIS_SYMPREC_SIGMAS` moved none at half or
+  twice. No change moved the reported system.
+
+These are the patterns the picker's `settles` lines in `judgements.json` wait for. The tiers stay Mike's.
 
 ## The counts, at `4d5bea8b5` (2026-12-19)
 
