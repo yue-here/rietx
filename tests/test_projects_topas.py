@@ -5843,3 +5843,115 @@ def test_a_tie_is_read_through_a_juxtaposed_product():
 
     assert affine_of("2 a1 + 3 (b - 1)") == ({"a1": 2.0, "b": 3.0}, -3.0)
     assert affine_of("2 Pi a1 + Pi") == ({"a1": 2 * math.pi}, math.pi)
+
+
+# ---- a number with nothing after its point (`1.e-3`, `5.`)
+
+#: ``(spelling, value, refined)``. A write-back backtick means refined.
+_POINTS = [("1.e-3", 0.001, None), ("5.E+2", 500.0, None), ("5.", 5.0, None),
+           (".5e-3", 0.0005, None), ("-1.e-3", -0.001, None),
+           ("1.e-3_2.e-4", 0.001, None), ("1.e-3`", 0.001, True),
+           ("1.e-3`_2.e-4", 0.001, True), ("5.`_0.1", 5.0, True),
+           ("@ 1.e-3", 0.001, True), ("! 1.e-3", 0.001, False),
+           ("=nowhere;: 5.e-3`", 0.005, True), ("=2 1.e-3;: 7.e0", 0.002, None)]
+
+#: ``(slots with the number left open, the value, its flag)``.
+_POINT_SLOTS = {
+    "occ": (dict(occ="{}"), lambda m: m.phases[0].sites[2].occupancy,
+            lambda m: m.phases[0].sites[2].vary.get("occ")),
+    "beq": (dict(b="beq {}"), lambda m: m.phases[0].sites[1].beq,
+            lambda m: m.phases[0].sites[1].vary.get("beq")),
+    "x": (dict(ox="{}"), lambda m: m.phases[0].sites[2].x,
+          lambda m: m.phases[0].sites[2].vary.get("x")),
+    "u11": (dict(a="u11 {} u22 1.e-2 u33 1.e-2"),
+            lambda m: m.phases[0].sites[0].adps["u11"],
+            lambda m: m.phases[0].sites[0].vary.get("u11")),
+    "ADPs": (dict(a="ADPs {{ {} 1.e-2 1.e-2 0. 0. 0. }}"),
+             lambda m: m.phases[0].sites[0].adps["u11"],
+             lambda m: m.phases[0].sites[0].vary.get("u11")),
+    "scale": (dict(cell="a 3.9\n scale {}"), lambda m: m.phases[0].scale,
+              lambda m: m.phases[0].vary.get("scale")),
+}
+
+
+@pytest.mark.parametrize("spelling, value, refined", _POINTS)
+@pytest.mark.parametrize("slot", _POINT_SLOTS)
+def test_a_number_needs_no_digit_after_its_point(tmp_path, slot, spelling, value,
+                                                 refined):
+    """``scale 1.e-3`` read as 1.0, and ``5.`` followed by a backtick lost the
+    refine flag the backtick states."""
+    slots, read, flag = _POINT_SLOTS[slot]
+    model, said = _said(tmp_path, "", **{k: v.format(spelling) for k, v in slots.items()})
+    assert read(model) == pytest.approx(value, rel=1e-14)
+    assert flag(model) is refined
+    assert said == []
+
+
+def test_every_other_place_a_number_stands_takes_one(tmp_path):
+    model, said = _said(
+        tmp_path, "r_wp 8.e0 gof 15.e-1\nprm !p 2.e-1\nprm r 3.\nprm s 4.e-1`_1.e-2\n"
+        "LP_Factor(264.e-1)\nRs 2.e2\nbkg @ 1.e2 2.`_1.e0 3.\n"
+        "TCHZ_Peak_Type(pku, 1.e-3, !pkv, -2.e-3`_1.e-4, !pkw, 3., pkx, 0., "
+        "!pky, =1.e-3;, !pkz, 0)",
+        cell="a 39.e-1 min 3.e0 max 4.\n lam ymin_on_ymax 1.e-3 la 1.e0 lo 15.e-1 "
+             "lh 0.1 la 5.e-1 lo 16.e-1 lh 0.1",
+        occ="0.5 min 0. max 1.")
+    assert (model.r_wp, model.gof, model.lp_factor) == (8.0, 1.5, 26.4)
+    assert model.secondary_radii == [200.0]
+    assert model.background_terms == 3 and model.background_refined is True
+    assert {n: (r.value, r.vary) for n, r in model.symbols.items()
+            if n in ("p", "r", "s")} == {
+        "p": (0.2, False), "r": (3.0, True), "s": (0.4, True)}
+    assert model.tchz[0].values == (0.001, -0.002, 3.0, 0.0, 0.001, 0.0)
+    assert model.phases[0].cell["a"] == 3.9
+    assert model.phases[0].cell_limits["a"] == (3.0, 4.0)
+    assert [(ln.area, ln.wavelength) for ln in model.emission_lines] == [
+        (1.0, 1.5), (0.5, 1.6)]
+    assert model.wavelength == 1.5 and said == []
+
+
+def test_a_lattice_and_a_coordinate_macro_take_one(tmp_path):
+    model, _ = _said(tmp_path, "", cell="Cubic(@ 39.e-1`_1.e-4)")
+    assert model.phases[0].cell["b"] == 3.9 and model.phases[0].vary["b"] is True
+    text = _EQ_PHASE.format(cell="a 3.9", a="beq 0.45", b="beq 0.4", ox="0",
+                            occ="1").replace("x 0 ", "A1(!n, 25.e-2) ", 1)
+    site = read_topas_inp(_inp(tmp_path, "a1.inp", text)).phases[0].sites[0]
+    assert (site.x, site.vary["x"]) == (0.25, False)
+
+
+@pytest.mark.parametrize("card, value", [
+    ("scale 1.\n exclude 1 2", 1.0), ("scale 1.\n e1 2", 1.0),
+    ("scale 1.e", 1.0), ("scale 1.exclude 1 2", 1.0), ("scale 1. e-3", 1.0),
+    ("scale 2.beq 3", 2.0), ("scale 1.2.3", 1.2)])
+def test_a_point_takes_no_letter_after_it(tmp_path, card, value):
+    """An ``e`` is an exponent only where digits follow it with no space."""
+    model, _ = _said(tmp_path, "", cell="a 3.9\n " + card)
+    assert model.phases[0].scale == value
+
+
+def test_a_background_list_ends_at_the_keyword_after_a_point(tmp_path):
+    model, _ = _said(tmp_path, "bkg @ 1. 2.\nexclude 1 2")
+    assert model.background_terms == 2
+
+
+@pytest.mark.parametrize("expr, names", [
+    ("1.e-3 k", {"k"}), ("1.E5 + e", {"e"}), ("4.8e-5", set()), ("2.a", {"a"}),
+    ("2.e k", {"e", "k"}), ("e3 + 1.e3", {"e3"})])
+def test_an_exponent_is_no_name(expr, names):
+    """``prm e 7`` beside ``= 1.e-3;`` was a reference to ``e``."""
+    from rietx.io.projects.topas import _named
+
+    assert _named(expr) == names
+
+
+def test_a_parameter_called_e_is_not_found_in_a_number(tmp_path):
+    model, _ = _said(tmp_path, "prm e 0.5\nprm !w = 1.e-1;\nexisting_prm e = e + 1.e-1;",
+                     b="beq = 1.e-1 e;")
+    assert model.phases[0].sites[1].beq == pytest.approx(0.06, rel=1e-12)
+    assert model.symbols["w"].refs == ()
+
+
+def test_a_tie_through_a_bare_point_keeps_its_coefficient():
+    from rietx.io.projects.topas_ties import affine_of
+
+    assert affine_of("1.e-1 a1 + 2.") == ({"a1": 0.1}, 2.0)

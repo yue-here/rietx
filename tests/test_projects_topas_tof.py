@@ -154,6 +154,16 @@ def test_the_range_the_background_and_tof_lam_are_read(tmp_path):
     assert bank.extra_x == (40.0, 0.5)
 
 
+def test_a_number_needs_no_digit_after_its_point(tmp_path):
+    """``pv_lor 25.e-2`` read as 25, and a ``bkg`` list ended at ``1.e1``."""
+    head = _HEAD.replace("TOF_LAM(0.001)", "TOF_LAM(1.e-3)") + "  bkg @ 1.e1 -2.`_1.e-1 5.e-1\n"
+    _, bank = _bank(tmp_path, head=head)
+    assert bank.tof_lam == 0.001
+    assert [c.value for c in bank.background] == [10.0, -2.0, 0.5]
+    assert TT._keyword_values("pv_lor @ 25.e-2 pv_fwhm n 3.", "pv_lor") == ["25.e-2"]
+    assert TT._keyword_values("pv_lor @ 25.e-2 pv_fwhm n 3.", "pv_fwhm") == ["3."]
+
+
 # ----------------------------------------------------- what is refused, why
 
 @pytest.mark.parametrize("change, construct", [
