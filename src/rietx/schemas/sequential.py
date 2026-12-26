@@ -1802,7 +1802,8 @@ class SeriesResult(Base):
         but its place is blank.  Without it the pattern would read as one never
         measured.  So a series with failures has more rows than
         :attr:`entries`: key a row by its ``index``.  A pattern a cancelled run
-        never reached is in no list here and has no row.
+        never reached is in no list here and has no row:
+        ``SEQUENTIAL_CANCELLED``'s message names the first and the last.
 
         **A path is resolved by** :meth:`resolve_trajectory`, **the same one
         authority the plots and the GUI use** (WP-1310, issue #162), so a

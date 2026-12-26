@@ -389,6 +389,7 @@ A series with no coordinate has the `x_label` `"index"`, which is such a name.
 A pattern on which every attempt raised has a row whose `status` is `failed`.
 It holds the pattern's place, `SeriesFailure.x` being its coordinate, and no other number.
 A row is therefore found by its `index`, and never by its place among `SeriesResult.entries`.
+A pattern a cancelled series never reached has no row, and the message of [`SEQUENTIAL_CANCELLED`](diagnostics-series.md#sequential_cancelled) names the first and the last of those.
 
 ## Magnetic moment across a transition
 
@@ -608,5 +609,5 @@ Read `data` with `.get`, and "pattern k of N" off `fit_start`.
 Cancelling a series returns what completed rather than raising ([Cancellation](refinement.md#cancellation)).
 The pattern in flight is abandoned by `Refinement.fit` itself, with no node, no commit and its models restored.
 The patterns already walked are finished fits with committed nodes, and raising would throw them away.
-[`SEQUENTIAL_CANCELLED`](diagnostics-series.md#sequential_cancelled) says how many of how many patterns were reached.
+[`SEQUENTIAL_CANCELLED`](diagnostics-series.md#sequential_cancelled) says how many of how many patterns were reached, and names the first and the last that have no fit.
 A truncated series and a finished one are the same shape, so check for it before reading the last entry as the end of a ramp, or a slope over the entries as a slope over the experiment.

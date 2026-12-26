@@ -173,7 +173,8 @@ not the exception to WP-1006's rule but the rule applied one level up: a series
 is N *separate* refinements, so the pattern in flight is abandoned by
 ``Refinement.fit`` itself (no node, no commit, models restored) while patterns
 already walked are finished fits with committed nodes.  Raising would throw
-those away.  ``SEQUENTIAL_CANCELLED`` says how many of how many were reached, so
+those away.  ``SEQUENTIAL_CANCELLED`` says how many were reached and which were
+not, so
 a short ``entries`` list is never mistaken for a short series.
 
 Constraining a parameter to a functional form of T across the whole series —
@@ -2113,7 +2114,10 @@ class SequentialRefinement:
             diagnostics.append(self._wavelength_note)
         cancelled = cancel is not None and bool(cancel)
         if cancelled:
-            diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))
+            left = _unreached(names, entries, failures)
+            diagnostics.append(_cancelled_diagnostic(
+                left, names,
+                pass_name="backward" if direction == "backward" else "forward"))
             if record is not None:
                 record.stopped()    # no event says a stop between two patterns
         series = SeriesResult(
@@ -2160,7 +2164,8 @@ class SequentialRefinement:
             # nothing — and the result says it did not run, because an
             # absent comparison must not read as a clean one (WP-1333)
             diagnostics.append(_path_check_not_run(
-                f"the forward chain was cancelled after {len(entries)} of "
+                f"the forward chain was cancelled after "
+                f"{len(patterns) - len(left)} of "
                 f"{len(patterns)} patterns, so the backward chain was never "
                 "started"))
         elif direction == "both":
@@ -2208,9 +2213,9 @@ class SequentialRefinement:
             back.steps = _series_steps(back, relative, angles, dihedrals)
             back.code_counts = _code_counts(back)
             if cancel is not None and bool(cancel):
+                left = _unreached(names, back_entries, back_failures)
                 diagnostics.append(
-                    _cancelled_diagnostic(len(back_entries), len(patterns),
-                                          pass_name="backward"))
+                    _cancelled_diagnostic(left, names, pass_name="backward"))
                 if record is not None:
                     record.stopped()
                 in_flight = ("" if back_stop is None else
@@ -2218,7 +2223,7 @@ class SequentialRefinement:
                              f"({names[back_stop]})")
                 diagnostics.append(_path_check_not_run(
                     f"the backward chain was cancelled after "
-                    f"{len(back_entries)} of {len(patterns)} patterns"
+                    f"{len(patterns) - len(left)} of {len(patterns)} patterns"
                     f"{in_flight}"))
             else:
                 series.direction_gaps, coverage = _direction_gaps(
@@ -3360,20 +3365,43 @@ def _rerouted(entry: SeriesEntry, walk: Sequence[SeriesEntry]) -> str:
             f"{nxt.seeded_from}{label} instead.")
 
 
-def _cancelled_diagnostic(n_done: int, n_total: int, *,
+def _unreached(names: list[str], entries: list[SeriesEntry],
+               failures: list[SeriesFailure]) -> list[int]:
+    """The patterns a cancelled chain left with neither a fit nor a failure.
+
+    A failed pattern was reached: ``SERIES_PATTERN_FAILED`` is its row.
+    """
+    reached = {e.index for e in entries} | {f.index for f in failures}
+    return [k for k in range(len(names)) if k not in reached]
+
+
+def _cancelled_diagnostic(unreached: list[int], names: list[str], *,
                           pass_name: str = "forward") -> Diagnostic:
     """A short ``entries`` list, said out loud (WP-1016).
 
     Without it a cancelled series is indistinguishable from a shorter series that
     ran to completion — and every trajectory here is read as a curve over "the
     series", so silence would make the missing tail look like data that stops.
+
+    ``unreached`` is one unbroken stretch, since a chain walks the patterns in
+    order and a stop ends the walk, so its two ends name all of it.  ``where``
+    stays empty: the default view prints it whole, a long ramp's names with it.
     """
+    n_total = len(names)
+    ends = [f"{k} ({_pattern_name(k, names[k])})"
+            for k in dict.fromkeys(unreached[:1] + unreached[-1:])]
+    if not ends:
+        left = "Every pattern had been reached."
+    elif len(ends) == 1:
+        left = f"Pattern {ends[0]} has no fit."
+    else:
+        left = f"Patterns {ends[0]} to {ends[1]} have no fit."
     return Diagnostic(
         level="warning", code="SEQUENTIAL_CANCELLED", where=[],
-        message=(f"The {pass_name} chain was cancelled after {n_done} of "
-                 f"{n_total} patterns. The pattern in flight was abandoned "
-                 "(no node, no commit) and the rest were never started."),
-        suggestion="Re-run the series to extend the trajectory.",
+        message=(f"The {pass_name} chain was cancelled after "
+                 f"{n_total - len(unreached)} of {n_total} patterns. {left}"),
+        suggestion=("Re-run the series to extend the trajectory." if ends else
+                    "Read the trajectory as the whole series."),
     )
 
 

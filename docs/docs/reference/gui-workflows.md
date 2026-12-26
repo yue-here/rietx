@@ -237,7 +237,7 @@ the change in each value between neighbouring patterns, later minus earlier,
 with its size in esds, largest first. No step is called a jump, because what a
 jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
 the sample's history, which no pattern records. `Save table…` writes one row
-per pattern, a failed one included, with every value `Plot` lists, as File ›
+per pattern the run reached, a failed one included, with every value `Plot` lists, as File ›
 Export's series table does.
 
 A series is saved with its project as you edit it, and opening the project

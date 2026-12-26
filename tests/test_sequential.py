@@ -3787,7 +3787,10 @@ def test_a_cancelled_series_returns_what_it_completed():
     assert len(series) == 1
     assert len(runner.results_) == 1 and len(runner.trees_) == 1
     assert [d.code for d in series.diagnostics] == ["SEQUENTIAL_CANCELLED"]
-    assert "after 1 of 3 patterns" in series.diagnostics[0].message
+    # which patterns have no fit, since nothing else on the result names them
+    assert series.diagnostics[0].message == (
+        "The forward chain was cancelled after 1 of 3 patterns. "
+        "Patterns 1 (p001) to 2 (p002) have no fit.")
     # the completed pattern is a real fit with a real node
     assert series[0].node_id and series[0].statistics is not None
 

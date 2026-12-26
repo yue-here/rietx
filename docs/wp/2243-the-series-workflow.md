@@ -587,6 +587,30 @@ the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
 
+### 2026-12-26 — after the close: a stopped series names the patterns it left
+
+A series stopped part way now says which patterns have no fit. The message of
+`SEQUENTIAL_CANCELLED` gives the first and the last by number and name, and a chain walks in order,
+so the two ends name all of them. Done on branch `leftovers-1226`, by a ghostshift runner.
+
+*Reproduced.* A stopped series gave a count and no name, on the result and in its table.
+The Series tab was right already: it knows its own list, and shows `not fitted`. The count was wrong
+in two cases. A pattern that had failed was left out of "after 24 of 40" and called never started,
+and a chain asked to run backward was called forward.
+
+*Under `on_error="raise"`* there is no result to complete. The exception carries the failed pattern
+(`series_failed.index`), and the ones after it were not reached.
+
+*Settled by Claude, on a blind check's fallback.* The names are in the message and `where` stays empty.
+The check preferred every name in `where`, if the printed line could be bounded cheaply. It cannot:
+`schemas.results._one_line` prints `where` whole for every code, so a 500-pattern ramp stopped at 25
+would print 475 names, and a cap would change the line of every other code. A backward stop would also have
+marked a good point on the GUI's trace.
+
+*Left, for the maintainer.* The saved table still ends at the stop. A row for an unreached pattern needs its
+name and coordinate on the result, and that is a new stored field. Not taken: a row read back out of the
+diagnostic's text, which has no coordinate.
+
 ### 2026-12-25 — after the close: a failed pattern, the saved table and the second walk
 
 A series run both ways, or holding a file that will not fit, now says so everywhere it is

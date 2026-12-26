@@ -203,6 +203,41 @@ def test_the_table_has_a_row_for_a_failed_pattern(eight_patterns, fail_on_patter
     assert [row[2] for row in bare.to_table(paths=[])[1]] == [float(i) for i in range(N_PATTERNS)]
 
 
+def test_a_stop_counts_a_failed_pattern_as_reached(eight_patterns, fail_on_pattern):
+    """A failed pattern was reached, and the stop names only the ones after it.
+    The message counted the fits, so the failed one was "never started"."""
+    from rietx.optimize.cancel import CancelToken
+
+    token = CancelToken()
+    result = _series().fit(
+        eight_patterns, cancel=token, plan="mccusker_default",
+        on_result=lambda k, r: token.cancel() if k == FAIL_INDEX + 1 else None)
+    assert [e.index for e in result.entries] == [0, 1, 2, 3, 5]
+    [stop] = [d for d in result.diagnostics if d.code == "SEQUENTIAL_CANCELLED"]
+    assert stop.message == ("The forward chain was cancelled after 6 of 8 patterns. "
+                            "Patterns 6 (p006) to 7 (p007) have no fit.")
+
+
+@pytest.mark.parametrize(("unreached", "names", "pass_name", "said"), [
+    ([0, 1], ["a", "b", "c"], "backward",
+     "The backward chain was cancelled after 1 of 3 patterns. "
+     "Patterns 0 (a) to 1 (b) have no fit."),
+    ([2], ["a", "b", "c"], "forward",
+     "The forward chain was cancelled after 2 of 3 patterns. Pattern 2 (c) has no fit."),
+    ([], ["a", "b", "c"], "forward",
+     "The forward chain was cancelled after 3 of 3 patterns. "
+     "Every pattern had been reached."),
+])
+def test_a_stop_names_the_ends_of_what_it_left(unreached, names, pass_name, said):
+    from rietx.sequential import _cancelled_diagnostic
+
+    d = _cancelled_diagnostic(unreached, names, pass_name=pass_name)
+    assert d.message == said
+    # the default view prints ``where`` whole, and a stopped ramp can leave hundreds
+    assert d.where == []
+    assert ("Re-run" in d.suggestion) == bool(unreached)
+
+
 def test_skip_fits_the_next_pattern_cold(eight_patterns, fail_on_pattern):
     """"skip"'s documented difference from "carry": no warm start survives
     a pattern that never returned."""
