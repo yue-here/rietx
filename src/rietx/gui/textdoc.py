@@ -1210,13 +1210,16 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
 
 def _on_labels(parsed: ParsedDocument, phases) -> ParsedDocument:
     """A version 1 document read as this version: each atom's place in the live
-    model's list becomes its label (WP-2140)."""
+    model's list becomes its label (WP-2140).  Its ``plan none`` said that no
+    plan was chosen, which this version says beside the plan a run would use, so
+    it is no edit."""
     count = AtomNumbering([ph.atoms for ph in phases])
     rows = [replace(row, path=path, local=row.local if path == row.path else path,
                     annotations=respelled(row.annotations, count.text))
             for row in parsed.rows
             for path in (count.globs([row.path], places=True) or [row.path])]
     return replace(parsed, version=FORMAT_VERSION, rows=rows,
+                   plan_name=None if parsed.plan_name == "none" else parsed.plan_name,
                    stages=count.stages(parsed.stages, places=True))
 
 

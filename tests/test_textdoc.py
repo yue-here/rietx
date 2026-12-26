@@ -590,6 +590,19 @@ def test_plan_none_is_refused_by_name(project):
     assert any("unknown plan preset 'none'" in str(e) for e in errors)
 
 
+def test_plan_none_in_a_document_1_14_0_wrote_is_no_edit(tmp_path, pattern_file):
+    """1.14.0 wrote ``plan none`` for a project with no plan chosen."""
+    project = _project(tmp_path / "bare.rex", pattern_file, plan=None)
+    lines = td.render(project).splitlines()
+    at = next(i for i, line in enumerate(lines) if line.startswith("plan "))
+    end = next(i for i in range(at, len(lines)) if not lines[i])
+    text = "\n".join(["rxt 1", *lines[1:at],
+                      "plan none                         # nothing selected; a run would use mccusker_default",
+                      *lines[end:]])
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.is_empty()
+
+
 def test_a_project_with_no_plan_shows_the_one_a_run_uses(tmp_path, pattern_file):
     project = _project(tmp_path / "bare.rex", pattern_file, plan=None)
     assert project.doc.plan is None
@@ -862,6 +875,7 @@ def test_the_closing_line_says_auto_and_an_absent_line_means_it(project):
         assert delta.plan["plan"]["closing_window_tol"] == "auto" == \
             PlanSpec().closing_window_tol
 
+    project.doc.plan = project.doc.plan.model_copy(update={"closing_window_tol": "auto"})
     for bad in ("closing 0", "closing 1", "closing Auto", "closing many", "closing"):
         delta, errors = _changes(_edit(text, "closing", bad), project)
         assert errors and errors[0].where == "closing", bad

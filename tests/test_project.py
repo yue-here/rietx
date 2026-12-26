@@ -1134,6 +1134,32 @@ def test_a_project_one_1_13_wrote_keeps_the_null_it_stored(tmp_path, pattern_fil
     assert rx.Project.open(project.path).doc.plan.closing_window_tol == "auto"
 
 
+@pytest.mark.parametrize("name", ["mccusker_default", "mccusker_structural", "sample_refine",
+                                  "magnetic_width"])
+def test_a_preset_1_14_0_stored_keeps_its_name(tmp_path, pattern_file, name):
+    """1.14.0 stored ``null`` where a preset now stores ``"auto"``.  The two run
+    alike under every preset with no stage for a magnetic width, so the project
+    is still shown under the preset's name, and its plan still follows a change
+    of fit mode.  Under ``magnetic_width`` they differ, so there it is a plan of
+    its own."""
+    from rietx.gui.method import follow_plan
+    from rietx.schemas.plan import PlanSpec
+    from rietx.strategy.staged import resolve_plan
+
+    project = _create(tmp_path / "p.rex", pattern_file, plan=name)
+    kind = project.refinement.instrument.geometry.kind
+    spec = project.doc.plan.model_copy(update={"closing_window_tol": None})
+    if name == "magnetic_width":
+        assert spec.preset_name("rietveld", kind) is None
+        return
+    assert spec.preset_name("rietveld", kind) == name
+    edited = spec.model_copy(update={"correlation_guard": 0.5})
+    assert edited.preset_name("rietveld", kind) is None
+    project.doc.plan = spec
+    assert follow_plan(project.doc, "rietveld", "pawley", geometry_was=kind, geometry=kind)
+    assert project.doc.plan == PlanSpec.from_plan(resolve_plan("mccusker_default", "pawley", kind))
+
+
 def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
     """Every old file opens (WP-1947, the review of #1640).
 
