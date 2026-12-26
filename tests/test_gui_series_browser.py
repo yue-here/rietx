@@ -21,6 +21,7 @@ playwright = pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 from tests.test_gui_layout_browser import (  # noqa: E402
+    CUT,
     NEXT_LANDMARKS,
     SNAP,
     _frames,
@@ -675,6 +676,15 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.get_by_role("button", name="Run series").click()
     page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
     page.wait_for_function(drawn, arg=[False, *middle, unfit])
+
+    # a narrower window takes the room from the graphs, and the Map's five
+    # controls stay whole (WP-2368)
+    cut = {}
+    for width in (1440, 1366, 1280, 1024, 760):
+        page.set_viewport_size({"width": width, "height": 900})
+        _frames(page, 4)
+        cut[width] = page.evaluate(CUT)
+    assert not {k: v for k, v in cut.items() if v}
     assert not page.errors, page.errors
     page.close()
 

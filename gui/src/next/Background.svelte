@@ -713,7 +713,7 @@
     </div>
     <div class="gctl">
       {#if kind === "chebyshev" || kind === "pspline" || kind === "manual"}
-        <span class="vg">Type
+        <span class="vg type">Type
           <span class="segmented" role="group" aria-label="Type">
             <button class:on={kind === "chebyshev"} aria-pressed={kind === "chebyshev"}
               disabled={busy || pending} title="A Chebyshev polynomial, its terms refined"
@@ -855,10 +855,24 @@
     margin-left: 0;
   }
 
-  /* and the line keeps no room for a title, so beside a model panel as wide
-     as the atom table needs its controls stay inside the graph (WP-2388) */
+  /* and the line keeps room for a state alone ("No band yet" is the widest
+     that stays), so beside a model panel as wide as the atom table needs it is
+     still one row (WP-2388). The room is kept while no state shows, so a click
+     that brings one moves nothing. */
   .gtitle {
-    min-width: 0;
+    min-width: 5.6em;
+  }
+
+  /* Narrower than that, Type takes a row and the state stands beside Band,
+     which it is about. The width is what one row needs: the words in em, which
+     follow Density, and the buttons' padding in px, which does not (chromium
+     at the three stops, 2026-12-24). */
+  @container (width < calc(27.8em + 175px)) {
+    .type {
+      order: -1;
+      flex: 1 0 100%;
+      justify-content: flex-end;
+    }
   }
 
   .view {

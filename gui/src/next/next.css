@@ -495,12 +495,17 @@ input[type="checkbox"]:disabled {
    controls on the right. One drawing for the Pattern, Peaks and Background
    graphs, so the line is the same height and the title in the same place on
    each tab. */
-/* the title gives way first, with an ellipsis (B1, 2026-11-09) */
+/* the title gives way first, with an ellipsis (B1, 2026-11-09). Once it is at
+   its floor a control that has no room takes a second row, so none is cut
+   (WP-2368) */
 .ghead {
+  container-type: inline-size;
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  justify-content: flex-end;
+  gap: 4px 10px;
   min-height: var(--bar-h);
   padding: 2px 16px;
 }
@@ -508,6 +513,7 @@ input[type="checkbox"]:disabled {
 .gtitle {
   flex: 1 1 0;
   min-width: 9em;
+  margin-right: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -534,12 +540,14 @@ input[type="checkbox"]:disabled {
   color: var(--accent-ink);
 }
 
+/* no box of its own, so each control wraps by itself */
 .gctl {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: contents;
   color: var(--muted);
+}
+
+.gctl > * {
+  flex: none;
 }
 
 /* a control's label and its control, one group: the graphs' title lines
