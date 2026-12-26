@@ -1,6 +1,6 @@
 # WP-2115 — what the bounded suggestion gain still leaves open
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — items 1, 3 and 5 are done; item 2 needs reading, item 4 a name
+Milestone: unscheduled · Status: 🔄 2026-12-25 — the five items are done; the two timings and the `summary` sentence are left
 Track: What fires, and what stays silent
 Depends on: 1998 (closed 2026-12-22; its PR #1383 landed the bounded gain these questions are about)
 Priority: P3 2026-12-22 — WP-1998 closed, so nothing blocks it; no wrong suggestion in any case tested; each item is a way the score can differ from what a stage would do
@@ -63,12 +63,12 @@ families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
 ## Tasks
 
 - [x] A test for item 1: a floored partner collinear with a helpful parameter, showing whether the group's gain is short of a real stage's.
-- [ ] Item 2: read what practice charges a parameter at a bound, and rule whether a pinned member counts toward k.
+- [x] Item 2: read what practice charges a parameter at a bound, and rule whether a pinned member counts toward k.
 - [x] Item 3: one set of columns for the shortcut and the gain.
-- [ ] Item 4: construct the sign disagreement, then decide on a projected-gradient field.
+- [x] Item 4: construct the sign disagreement, then decide on a projected-gradient field.
 - [x] Item 5: `SuggestionResult.summary` counts the groups `top_n` cut.
 - [ ] The two efficiency points, each with a timing, and the `summary` sentence.
-- [ ] Skill: the `references/` row for `suggest` if `gradient`'s neighbour lands, or "none" and why.
+- [x] Skill: none. No neighbour landed, and no skill row reads `gradient`.
 
 ## Acceptance
 
@@ -82,6 +82,34 @@ families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
 - Issue #1392; WP-1998; Stark, P. B. & Parker, R. L. (1995). *Comput. Stat.* 10, 129-141 (BVLS).
 
 ## Handover log
+
+- **2026-12-25 (items 2 and 4)** — A tie is still charged for every member, and `gradient` now
+  points the way its own row's gain does. By a ghostshift runner, branch `leftovers-1225`. Both calls
+  are settled by Claude, with a blind check agreeing.
+
+  *Item 2, no change to the number.* A member its bound stops counts toward k. The ground is Rule 5,
+  Convention: the prediction is documented as comparable with `compare_freed`, which charges what the
+  fuller model states and says that this errs towards the restricted one. Leaving the member out
+  would make the prediction about ln N_eff (roughly 7) kinder than the refit it predicts. *Practice:*
+  lmfit charges every varied parameter, bounded or not (`minimizer.py`, read). lme4 takes the model's
+  own count (recall). Lai & Gao (2023, *Mathematics* 11, 2130) say the regular BIC picks under-fitted
+  mixed models where a variance is zero, and propose a fractional count from a chi-bar-squared
+  mixture. A tie is a list of alternatives, and each member carries its own ΔBIC at k = 1.
+
+  *Item 4, a change to the number and no new name.* After a fit no sign disagreed, over 15 to 26
+  candidates on three plans of the test fixture. With the scale then set 10 esd high, 9 of 21 did:
+  `lor_size`, stopped by its floor, had a `gradient` that said it wants to grow. All were under the
+  noise floor or absorbed. `gradient` is now the slope with the free parameters re-solved, as
+  every other number on the row is read. The premise that this goes to the maintainer is stale: since
+  2026-11-22 a change to a result field is settled in its PR, and only a new name is his. The
+  runner-up kept 2·Jᵀr and said so in the manual.
+
+  *Left alone.* A free parameter sitting on its bound is re-solved as if it could pass it. With
+  `lor_size` free on its floor and the peaks too broad, `instrument.profile.x` reads as absorbed.
+  A stage holds that width too (`INSTRUMENT_WIDTH_HELD`), so the answer matches what a stage does. No
+  other pair was tried.
+
+  *Next:* the two timings and the `summary` sentence.
 
 - **2026-12-25** — `suggest` now says how many groups it cut, and the gain of a tie no longer depends on
   the units of its members. The question about a parameter left out of a tie because it sits on its bound

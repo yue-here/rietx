@@ -56,6 +56,7 @@
   import type { RunState } from "../lib/stream";
   import { serverScript, type Say } from "./console";
   import { tip } from "../lib/keys";
+  import { escapeDrops } from "../lib/typedbox";
 
   let {
     step = 2,
@@ -571,7 +572,7 @@
         <div class="field">
           <span class="label"><Help for={searchHelp(field("max_volume"))}>Largest volume</Help></span>
           <input class="num" inputmode="decimal" placeholder="from data" disabled={busy}
-            aria-label="Largest cell volume" value={draft.search.max_volume ?? ""}
+            aria-label="Largest cell volume" use:escapeDrops value={draft.search.max_volume ?? ""}
             onchange={(ev) => setSearch("max_volume", numOrNull((ev.currentTarget as HTMLInputElement).value))}
             title="Search no cell larger than this volume" />
           <span class="u">Å³</span>
@@ -608,7 +609,7 @@
             <div class="field">
               <span class="label"><Help for={searchHelp(field(name))}>{label(name)}</Help></span>
               <input class="num" inputmode="decimal" disabled={busy} value={v ?? ""}
-                placeholder={field(name).optional ? "default" : undefined} aria-label={label(name)}
+                placeholder={field(name).optional ? "default" : undefined} aria-label={label(name)} use:escapeDrops
                 onchange={(ev) => setSearch(name, numOrNull((ev.currentTarget as HTMLInputElement).value)
                   ?? (field(name).optional ? null : v))} title="Set this limit. Empty uses the default." />
             </div>
@@ -631,14 +632,14 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("check_top"))}>{label("check_top")}</Help></span>
             <input class="num" inputmode="numeric" disabled={busy} placeholder="default"
-              aria-label={label("check_top")} value={draft.check_top ?? ""}
+              aria-label={label("check_top")} use:escapeDrops value={draft.check_top ?? ""}
               onchange={(ev) => { draft!.check_top = numOrNull((ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }} title="Set how many of the best cells to check" />
           </div>
           <div class="field">
             <span class="label"><Help for={searchHelp(field("formula"))}>{label("formula")}</Help></span>
             <input class="text" spellcheck="false" disabled={busy} placeholder="none"
-              aria-label="Formula" value={draft.formula ?? ""}
+              aria-label="Formula" use:escapeDrops value={draft.formula ?? ""}
               onchange={(ev) => { setFormula(draft!, (ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }}
                                   title="Give the sample's formula, to judge each cell's volume" />
@@ -646,7 +647,7 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("temperature"))}>{label("temperature")}</Help></span>
             <input class="num" inputmode="decimal" disabled={busy || draft.formula === null}
-              placeholder="default" aria-label={label("temperature")} value={draft.temperature ?? ""}
+              placeholder="default" aria-label={label("temperature")} use:escapeDrops value={draft.temperature ?? ""}
               onchange={(ev) => { draft!.temperature = numOrNull((ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }} title="Set the temperature the pattern was measured at" />
           </div>

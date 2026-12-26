@@ -690,8 +690,9 @@ def test_refit_restarts_under_the_fits_own_weights(pair):
 
 
 def test_refit_restarts_under_the_fits_own_limits(pair):
-    """In process the object keeps the limits; a saved result does not, so
-    ``refit(result=)`` refuses a range-limited pattern until they are passed."""
+    """In process the object keeps the limits, and a saved result records each
+    scan's, so either restart fits the channels the fit did.  The caller's own
+    limits win."""
     limits = [(4.0, 20.0), (8.0, 40.0)]
     ref = _ref()
     first = ref.fit(pair, plan=_plan(), two_theta_limits=limits, telemetry=False)
@@ -700,12 +701,39 @@ def test_refit_restarts_under_the_fits_own_limits(pair):
         len(h.two_theta) for h in first.patterns]
     assert _max_move(first, again) < 0.01
     saved = RefinementResult.model_validate_json(first.model_dump_json())
+    restarted = _ref().refit(pair, result=saved, telemetry=False)
+    assert [h.fit_range.limits_requested for h in restarted.patterns] == limits
+    assert _max_move(first, restarted) < 0.01
+    own = _ref().refit(pair, result=saved, two_theta_limits=[limits[0], None],
+                       telemetry=False)
+    assert [h.fit_range.limits_requested for h in own.patterns] == [limits[0], None]
+    # a result saved before the range was recorded still asks for it
+    for h in saved.patterns:
+        h.fit_range = None
     with pytest.raises(ValueError, match="pattern 0 on .* pass "
                                          "two_theta_limits as it was fitted with"):
         _ref().refit(pair, result=saved, telemetry=False)
-    restarted = _ref().refit(pair, result=saved, two_theta_limits=limits,
-                             telemetry=False)
-    assert _max_move(first, restarted) < 0.01
+
+
+def test_refit_names_the_excluded_regions_a_pattern_lacks(pair):
+    """Excluded regions are the pattern's own.  A scan read again without them
+    has more channels in the saved window, and the refusal asked for a window
+    the fit never had."""
+    cut = [pair[0].model_copy(update={"excluded_regions": [(10.0, 12.0)]}), pair[1]]
+    first = _ref().fit(cut, plan=_plan(), telemetry=False)
+    saved = RefinementResult.model_validate_json(first.model_dump_json())
+    assert _max_move(first, _ref().refit(cut, result=saved, telemetry=False)) < 0.01
+    ref = _ref()
+    before = {p: r.value for p, r in _rows(ref).items()}
+    with pytest.raises(ValueError, match=r"excluded_regions=\[\(10, 12\)\], which "
+                                         "this pattern does not"):
+        ref.refit(pair, result=saved, telemetry=False)
+    assert {p: r.value for p, r in _rows(ref).items()} == before
+    # the regions are there and the channels are not the fit's: another file
+    hist = saved.patterns[0]
+    hist.two_theta = hist.two_theta[::2]
+    with pytest.raises(ValueError, match="not the pattern the result was fitted to"):
+        ref.refit(cut, result=saved, telemetry=False)
 
 
 # --- the retired scope (WP-2305) --------------------------------------------

@@ -314,7 +314,10 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     for c in candidates:
         if c.path not in gains:
             continue
-        gradient = 2.0 * float(jac[:, c.index] @ resid)
+        # on the χ² the gain is read on, the free block re-solved, so the row
+        # names one direction (WP-2115); 0 where that block absorbs the column
+        gradient = (2.0 * float(proj[:, c.index] @ rt)
+                    if gains[c.path] > 0.0 else 0.0)
         gain_c = _bounded_single(proj, rt, c, gains[c.path])
         scored.append((c, ParameterCandidate(
             path=c.path, gain=gain_c, gain_unbounded=gains[c.path],

@@ -103,6 +103,24 @@ def test_the_diagnostic_names_the_cause_not_the_correlation(absent_phase_fit):
     assert any(".cell." in p for p in finding.where)
 
 
+def test_an_evaluation_carries_the_reading_and_no_finding():
+    """Nothing was held or refined, which is what the finding reports, and at
+    typed-in scales the reading is low for the phase that is there too."""
+    structure, ins = _absent_phase_inputs()
+    structure.phases[1].scale.value = 3e-4
+    result = Refinement(structure, ins, history=False).evaluate(synthesize())
+    assert "PHASE_UNCONSTRAINED" not in {d.code for d in result.diagnostics}
+    there, absent = (p.support_sigma for p in result.qpa.phases)
+    assert there < 3.0 and absent < 3.0
+    # no line in range is a fact of the range, so that finding stands
+    for n in "abc":
+        getattr(structure.phases[1].cell, n).value = 3.0
+    result = Refinement(structure, ins, history=False).evaluate(
+        synthesize(), two_theta_limits=(5.0, 6.5))
+    [d] = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert d.message.startswith("No reflection of phase 1")
+
+
 def test_a_trace_phase_that_is_really_there_does_not_fire_it(absent_phase_fit):
     """The false-positive side, on the same fit.
 

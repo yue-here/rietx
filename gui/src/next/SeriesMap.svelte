@@ -51,6 +51,7 @@
   import { axisParts, coordText } from "./seriesrun";
   import type { Against } from "./seriestrends";
   import { CURVE_WORDS } from "./words";
+  import { escapeDrops } from "../lib/typedbox";
 
   interface MapHeader {
     n_rows: number;
@@ -59,6 +60,8 @@
     x: (number | null)[];
     axis: string;
     fitted: boolean[];
+    /** the rows on which every attempt raised */
+    failed?: boolean[];
     rwp: (number | null)[];
     running: boolean;
     /** fits a saved series has still to recompute (WP-2376): asked again
@@ -446,7 +449,8 @@
       if (diff && !these.length) {
         ctx.fillStyle = tok("--muted");
         ctx.textAlign = "left";
-        ctx.fillText("Not fitted yet", Lm + 8, pT + 18);
+        ctx.fillText(averaged.length && averaged.every((i) => h.failed?.[i]) ? "Failed" : "Not fitted yet",
+                     Lm + 8, pT + 18);
       } else if (cells) {
         const per = these.map((i) => rowColumns(cells, i * m, cssRanges, diff));
         const lo = new Float64Array(w).fill(NaN), hi = new Float64Array(w).fill(NaN);
@@ -622,14 +626,17 @@
     // the colour key: in the corner the two profiles leave empty, else in a
     // strip under the map
     if (!wf) {
-      const kw = corner ? Math.min(Vw - 6, 150) : 130, kx = corner ? R + G : R - kw - 46;
+      const lo = diff ? `−${DIFF_LIMIT}` : "0", hi = diff ? `+${DIFF_LIMIT} esd` : countLabel(top);
+      const most = hi + (diff ? "" : " (log)");
+      // 46 px holds a short label, and a longer one moves the key left
+      const kw = corner ? Math.min(Vw - 6, 150) : 130;
+      const kx = corner ? R + G : Math.min(R - kw - 46, W - kw - 10 - Math.ceil(ctx.measureText(most).width));
       const ky = corner ? pB - 22 : H - 15;
       for (let k = 0; k < kw; k++) {
         const f = k / kw, rgb = diff ? diverging((f * 2 - 1) * DIFF_LIMIT, ground) : cividis(f);
         ctx.fillStyle = `rgb(${rgb.join(",")})`;
         ctx.fillRect(kx + k, ky, 1.2, 8);
       }
-      const lo = diff ? `−${DIFF_LIMIT}` : "0", hi = diff ? `+${DIFF_LIMIT} esd` : countLabel(top);
       ctx.fillStyle = tok("--muted");
       if (corner) {
         ctx.textAlign = "left";
@@ -642,7 +649,7 @@
         ctx.textAlign = "right";
         ctx.fillText(lo, kx - 6, ky + 8);
         ctx.textAlign = "left";
-        ctx.fillText(hi + (diff ? "" : " (log)"), kx + kw + 6, ky + 8);
+        ctx.fillText(most, kx + kw + 6, ky + 8);
       }
     }
   }
@@ -820,6 +827,8 @@
     }
     const rwp = h.rwp[row];
     if (rwp != null) items.push({ id: "rwp", label: "Rwp", value: `${(rwp * 100).toFixed(2)} %`, slot: 7 });
+    // the word the strip's readout gives it
+    if (h.failed?.[row]) items.push({ id: "marks", label: "Flagged", value: "failed", slot: 7, left: true });
     return { items, dropOrder: ["rwp", "x"] };
   }
 </script>
@@ -865,7 +874,7 @@
       {#if fieldAt && cuts && cut != null}
         <label class="width" style:left="{fieldAt.x}px" style:top="{fieldAt.y}px">mean over
           <input class="num" inputmode="decimal" aria-label="Cut width in degrees 2θ"
-            value={String(roundWidth(width, step))} onchange={typed}
+            value={String(roundWidth(width, step))} onchange={typed} use:escapeDrops
             title="Set how wide a strip of 2θ the cut averages" />°</label>
       {/if}
     </div>

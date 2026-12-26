@@ -104,6 +104,8 @@ prototype with the changed region boxed, on a private page.
 - **Question 2, 2026-11-21, the maintainer: both verbs.** Restore loads values as pending edits;
   Checkout moves the head at once and sits in the node's menu. The words a person reads are
   open (question 5).
+  *2026-12-25:* `48e453927b` changes what this answer settled: Restore goes back to the step whole, as Checkout does.
+  It is built and not approved, and it waits for Yue. Claude read it into the ruling of 2026-12-24 ([WP-2140](2140-every-atom-is-named-by-its-unique-label.md) § Handover log).
 - **Question 5, opened 2026-11-21 by the maintainer: the git words.** A person who has never
   used git may not know Checkout, Tag or Branch. Teach the words, or rename them in the window?
   Tooltips are the maintainer's first thought, with a link into the manual.

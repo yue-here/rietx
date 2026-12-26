@@ -707,6 +707,12 @@ the signature of a different libm and a different summation order, not of
 different code, and even the worst of it is ten orders of magnitude below the
 tightest physical bar in the tree.
 
+**Names re-spelled (2026-12-26, WP-2140), no capture**: `free_paths` alone, in the seven
+states with a free atom row (`nac`, `srm660c`, `toy_anomalous`, `toy_capillary`,
+`toy_restraints`, `toy_rich`, `toy_roughness`).  A dot-path names an atom by its label
+since schema 0.64, and the files numbered it.  Only that member of each file was
+rewritten, on Windows; `theta`, `y_calc`, `residual` and `jacobian` are the same bytes.
+
 **And the pin is to a machine image, not to a platform tuple.**  The same WP
 then ran the suite on a *hosted* macOS/arm64 runner reporting the same numpy
 2.5.1, the same scipy 1.18.0 and the same Accelerate BLAS as the capture

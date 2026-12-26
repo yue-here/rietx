@@ -168,11 +168,39 @@ def test_skip_returns_seven_results_and_one_recorded_failure(
     failure = result.failures[0]
     assert failure.index == FAIL_INDEX
     assert "SVD did not converge" in failure.exception
+    assert failure.x is None  # the series was given no coordinate
     # the failed index is simply absent, not present with a placeholder
     assert FAIL_INDEX not in [e.index for e in result.entries]
     assert seen == [0, 1, 2, 3, 5, 6, 7]
     assert len(series.results_) == N_PATTERNS - 1
     assert len(series.failures_) == 1
+
+
+def test_the_table_has_a_row_for_a_failed_pattern(eight_patterns, fail_on_pattern,
+                                                  tmp_path):
+    """``to_table`` promises one row per pattern and left the failed one out, so a
+    temperature that would not fit read as one never measured."""
+    result = _series().fit(eight_patterns, x=[300.0 + 10 * i for i in range(N_PATTERNS)],
+                           x_label="T (K)", plan="mccusker_default")
+    assert result.failures[0].x == 300.0 + 10 * FAIL_INDEX
+    header, rows = result.to_table(paths=["phases.0.cell.a"])
+    assert [row[0] for row in rows] == list(range(N_PATTERNS))
+    failed = dict(zip(header, rows[FAIL_INDEX], strict=True))
+    assert failed.pop("T (K)") == 300.0 + 10 * FAIL_INDEX
+    assert (failed.pop("index"), failed.pop("label"), failed.pop("status")) == (
+        FAIL_INDEX, result.failures[0].label, "failed")
+    assert set(failed.values()) == {None}
+    result.write_csv(tmp_path / "series.csv")
+    assert len((tmp_path / "series.csv").read_text(encoding="utf-8").splitlines()) == 1 + N_PATTERNS
+
+    # no coordinate: the index, as every other row; and an older document, whose
+    # failure lost the coordinate its entries kept, leaves the cell blank
+    bare = result.model_copy(deep=True)
+    bare.failures[0].x = None
+    assert bare.to_table(paths=[])[1][FAIL_INDEX][2] is None
+    for e in bare.entries:
+        e.x = None
+    assert [row[2] for row in bare.to_table(paths=[])[1]] == [float(i) for i in range(N_PATTERNS)]
 
 
 def test_skip_fits_the_next_pattern_cold(eight_patterns, fail_on_pattern):

@@ -83,7 +83,7 @@ describe("the runnable forms", () => {
   it("repeat a server's echo only on a bound receiver with nothing elided", () => {
     expect(serverScript("ref.set_values({'a': 1.0})")).toBeUndefined();
     expect(serverScript("p.doc.mode = 'lebail'")).toBeUndefined();
-    expect(serverScript("p.doc.plan = rx.PlanSpec(…3 stage(s))")).toBeNull();
+    expect(serverScript("p.doc.plan = rx.PlanSpec(stages=[...])")).toBeNull();
     expect(serverScript("session.move_peak(2, 31.4)")).toBeNull();
   });
 });
@@ -206,6 +206,10 @@ describe("a line's drawing", () => {
                    makeLine("comment", "# x"), makeLine("call", "ref.hold('a')")];
     expect(copyText(lines)).toBe("p.fit()\nref.hold('a')\n");
     expect(copyText([])).toBe("");
+    // `...` stands for a plan or a model, which the runnable form holds (WP-2140)
+    const shown = "p.fit(plan=rx.PlanSpec(stages=[...]))  # the ticked parameters";
+    const run = 'p.fit(plan=rx.PlanSpec.model_validate_json("{}"))';
+    expect(copyText([makeLine("call", shown, run)])).toBe(run + "\n");
   });
 });
 

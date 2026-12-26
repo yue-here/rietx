@@ -7,8 +7,8 @@ Refinement.summary: converged (rietveld)
   stage biso: converged (# evals, ftol=solver default)
   stage closing: converged (# evals, ftol=solver default), max|Δθ|/esd=#
   diagnostics under qpa: # warning, # errors, # info
-    warning[FLOOR_HIT]: phases.#atoms.#biso refined to its floor (ρ=#).
-      at: phases.#atoms.#biso
+    warning[FLOOR_HIT]: phases.#atoms.Ca.biso refined to its floor (ρ=#).
+      at: phases.#atoms.Ca.biso
       help: Quote an upper limit instead of a value, or remove the parameter if its phase or term is unsupported. For a displacement parameter, check absorption, species and occupancy.
     info: DISPERSION_NEGLECTED
     info: CAPILLARY_OFFSET_UNAVAILABLE at instrument.geometry.goniometer_radius_mm
@@ -22,7 +22,7 @@ Refinement.summary: converged (rietveld)
     region ##°: #% of χ², max|Δ|/σ=#
     serial correlation (DW): #, esds inflated ×#
   deliverable: qpa
-    background.absorption worst: phases.#atoms.#biso R²=#
+    background.absorption worst: phases.#atoms.Ca#biso R²=#
     #: # ± #
     CaF#: # ± #
   protocol:

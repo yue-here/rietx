@@ -314,9 +314,21 @@ def profile_fraction(refinement, data, phase: int | str, *,
                          "definition, and a result without QPA has none to profile")
     index = _phase_index(refinement.structure, phase)
     if result.qpa.phases[index].weight_fraction is None:
-        raise ValueError(f"phase {index} ({result.qpa.phases[index].name}) has no "
-                         "reflection in the fitted range, so it has no weight "
-                         "fraction to profile")
+        from ..optimize.qpa import unmeasured_reason
+
+        name = result.qpa.phases[index].name
+        raise ValueError(f"phase {index} ({name}) has no weight fraction to "
+                         f"profile: {unmeasured_reason(result.qpa, name)}")
+    # the rows are the fit's moving paths, so a scale tied to a refined one is
+    # here and passes: the fit moved it
+    scale = f"phases.{index}.scale"
+    if scale not in {p.path for p in result.parameters}:
+        raise ValueError(
+            f"the last fit did not refine {scale}, so there is no scale-width "
+            "ridge to profile: each refit reads the fraction off that fixed "
+            "scale, and the range would not test it.  Refine it and fit again (Refinement.unhold if you held "
+            f"it, set_vary({scale!r}, True) if you fixed it, or a plan with a "
+            "stage that frees 'phases.*.scale')")
     if axes is None:
         axes = _default_axes(refinement, index)
     else:

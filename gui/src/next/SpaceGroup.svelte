@@ -175,7 +175,7 @@
     error = "";
     try {
       await api.setSymmetry(phase, wanted);
-      say("call", `structure.phases[${phase}].space_group = "${wanted}"  # ref.edit(structure=…)`,
+      say("call", `structure.phases[${phase}].space_group = ${JSON.stringify(wanted)}  # ref.edit(structure=…)`,
           null);
       onchanged();
       onclose();

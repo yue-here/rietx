@@ -7,8 +7,8 @@
  * the toggle is task 6a). Two values
  * share a panel when they sit in one group, share a unit and their ranges
  * overlap, as b and c do (call 3). The second walk draws as rings over the
- * first walk's dots, and a panel names the largest gap between the walks on
- * it, which is the record's number (`Trajectory.n_sigma`, read off
+ * first walk's dots, wherever the record holds one, and a panel names the
+ * largest gap between the walks on it where its values have an esd, which is the record's number (`Trajectory.n_sigma`, read off
  * `SeriesResult.direction_gaps`), never recomputed here (call 4). A value
  * refined on only some patterns draws only its own points (call 22).
  *
@@ -38,10 +38,10 @@ export interface TrendsView {
 }
 
 /** One point of a value: its pattern's series index, the value, its esd,
- *  and the second walk's value there. */
+ *  and the second walk's value there. Either walk may have none. */
 export interface TrendPoint {
   index: number;
-  value: number;
+  value: number | null;
   esd: number | null;
   back: number | null;
 }
@@ -87,10 +87,14 @@ export function trendOf(a: SeriesAnswer, path: string, corpus: HelpCorpus | null
   const n = a.entries.length;
   const stat = STATS[path];
   if (stat) {
-    const points = a.entries.flatMap((e) => (e.statistics
-      ? [{ index: e.index, value: stat.read(e.statistics), esd: null, back: null }] : []));
+    const read = (list: SeriesAnswer["entries"]) =>
+      new Map(list.flatMap((e) => (e.statistics ? [[e.index, stat.read(e.statistics)] as const] : [])));
+    const first = read(a.entries), second = read(a.backEntries ?? []);
+    const at = [...new Set([...first.keys(), ...second.keys()])].sort((p, q) => p - q);
+    const points = at.map((index) =>
+      ({ index, value: first.get(index) ?? null, esd: null, back: second.get(index) ?? null }));
     return { path, name: stat.name, group: "#fit", groupTitle: "Fit", unit: stat.unit,
-             points, count: points.length, n, gap: null };
+             points, count: first.size, n, gap: null };
   }
   const t = a.trajectories.find((x) => x.path === path);
   if (!t) return null;
@@ -102,13 +106,16 @@ export function trendOf(a: SeriesAnswer, path: string, corpus: HelpCorpus | null
   t.labels.forEach((label, k) => {
     while (e < a.entries.length && a.entries[e].label !== label) e++;
     if (e >= a.entries.length) return;
-    const value = finite(t.value[k]);
-    if (value !== null) {
-      points.push({ index: a.entries[e].index, value, esd: finite(t.stderr[k]),
-                    back: finite(t.backward?.[k]) });
+    const value = finite(t.value[k]), back = finite(t.backward?.[k]);
+    if (value !== null || back !== null) {
+      points.push({ index: a.entries[e].index, value, esd: finite(t.stderr[k]), back });
     }
     e++;
   });
+  for (const p of t.backward_only ?? []) {
+    points.push({ index: p.index, value: null, esd: null, back: p.value });
+  }
+  points.sort((p, q) => p.index - q.index);
   const group = groupOfPath(path);
   return { path, name: leafOf(path), group, groupTitle: groupTitle(group, a),
            unit: unitOf(path, corpus), points, count: t.labels.length, n,
@@ -147,8 +154,10 @@ function reach(t: Trend): [number, number] {
   let lo = Infinity, hi = -Infinity;
   for (const p of t.points) {
     const e = p.esd ?? 0;
-    lo = Math.min(lo, p.value - e);
-    hi = Math.max(hi, p.value + e);
+    if (p.value !== null) {
+      lo = Math.min(lo, p.value - e);
+      hi = Math.max(hi, p.value + e);
+    }
     if (p.back !== null) {
       lo = Math.min(lo, p.back);
       hi = Math.max(hi, p.back);
@@ -194,9 +203,11 @@ export function spanOf(trends: readonly Trend[]): [number, number] | null {
   const vals: number[] = [], ends: number[] = [];
   for (const t of trends) {
     for (const p of t.points) {
-      vals.push(p.value);
-      const e = p.esd ?? 0;
-      ends.push(p.value - e, p.value + e);
+      if (p.value !== null) {
+        vals.push(p.value);
+        const e = p.esd ?? 0;
+        ends.push(p.value - e, p.value + e);
+      }
       if (p.back !== null) {
         vals.push(p.back);
         ends.push(p.back);
@@ -227,17 +238,24 @@ export function panelGap(p: Panel): number | null {
  *  pattern's place in the list. */
 export type Against = "x" | "n";
 
+/** Every pattern either walk fitted, in series order. */
+export function fittedPatterns(a: SeriesAnswer): SeriesAnswer["entries"] {
+  const first = new Set(a.entries.map((e) => e.index));
+  const more = (a.backEntries ?? []).filter((e) => !first.has(e.index));
+  return more.length ? [...a.entries, ...more].sort((p, q) => p.index - q.index) : a.entries;
+}
+
 /** Each pattern's place on the horizontal axis: its coordinate, or its
  *  number from 1. The coordinate needs one on every pattern, or the axis is
  *  the pattern number. */
 export function xValues(a: SeriesAnswer, against: Against): Map<number, number> {
   const useX = against === "x" && hasCoordinates(a);
-  return new Map(a.entries.map((e) => [e.index, useX ? e.x! : e.index + 1]));
+  return new Map(fittedPatterns(a).map((e) => [e.index, useX ? e.x! : e.index + 1]));
 }
 
 /** Whether every pattern carries a coordinate. */
 export const hasCoordinates = (a: SeriesAnswer) =>
-  a.entries.length > 0 && a.entries.every((e) => finite(e.x) !== null);
+  a.entries.length > 0 && fittedPatterns(a).every((e) => finite(e.x) !== null);
 
 /** Round ticks over `[lo, hi]`, about `n` of them: 1, 2, 2.5 or 5 times a
  *  power of ten. */

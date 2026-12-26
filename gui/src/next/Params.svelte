@@ -77,7 +77,7 @@
   import SymbolText from "../SpaceGroup.svelte";
   import { shortTitle, unitText } from "./words";
   import { put, unsent, unsentFields } from "../lib/pending";
-  import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
+  import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath, storedNames,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
   import { tip } from "../lib/keys";
@@ -242,6 +242,10 @@
 
   const glob = $derived(asGlob(query));
   const matched = $derived(new Set(matches(rows, glob).map((r) => r.path)));
+  /** the free ones of the rows the filter shows. With no filter it is the
+   *  server's own count, which leaves out what the run mode fixes. */
+  const shownFree = $derived(query.trim()
+    ? rows.filter((r) => matched.has(r.path) && r.vary && !r.mode_fixed).length : nFree);
   const AXES = ["x", "y", "z"] as const;
   const byPath = $derived(new Map(rows.map((r) => [r.path, r])));
   const bulk = $derived(selection(rows, glob));
@@ -595,6 +599,7 @@
    *  which is what "Apply and refine" waits on before it runs anything. */
   export async function apply(): Promise<boolean> {
     closeEditor(true);
+    if (editor) return false;   // it stayed open on what it refuses
     if (!touched) return true;
     if (invalid.length) return false;
     const { values } = valueState;
@@ -1719,6 +1724,7 @@
       return false;
     }
     const key = editor.keys[0];
+    text = inStoredNames(text);
     // a value made equal in this Apply and now typed over leaves its group
     dropEqual([key]);
     const ties = new Map(tieEdits);
@@ -1810,7 +1816,8 @@
   async function enterFormula() {
     if (!editor) return;
     const key = editor.keys[0];
-    const text = editorText.trim();
+    // the text too, since an offer below rewrites the names in it
+    const text = editorText = inStoredNames(editorText.trim());
     let answer: any;
     try {
       answer = await api.checkFormula(key, text, declaredVariables());
@@ -1960,9 +1967,14 @@
     if (!stored) dropPending((key) => key === path);
   }
 
+  /** Close the editor and its popover, which are one. With `save` they keep
+   *  what is typed in them: the popover's boxes are read here, since a key
+   *  that closes it comes before their `change`. A box that cannot be kept
+   *  leaves both open on the reason. Without it, the text still being typed
+   *  goes. */
   function closeEditor(save: boolean) {
     if (!editor) return;
-    if (save && !commit()) return;
+    if (save && !(takeBoxes() && commit())) return;
     editor = null;
     preFormula = null;
   }
@@ -2044,8 +2056,13 @@
   }
 
   function editorBlur(event: FocusEvent) {
-    const next = event.relatedTarget as Node | null;
-    if (next && document.getElementById("value-popover")?.contains(next)) return;
+    const next = event.relatedTarget as HTMLElement | null;
+    if (next && document.getElementById("value-popover")?.contains(next)) {
+      // going to one of the boxes keeps the value, as going to the next box
+      // keeps a limit: Escape there drops that box's text alone
+      if (editor && next.dataset.box && commit()) editor.opened = editorText.trim();
+      return;
+    }
     closeEditor(true);
   }
 
@@ -2107,6 +2124,13 @@
   /** what a formula's names resolve to here, as the server's reader does */
   const resolveCtx = $derived<ResolveContext>({ ...names, known: names.known! });
 
+  /** A typed formula in the names the server has. An atom's typed label waits
+   *  for Apply, and a formula may use it meanwhile. */
+  function inStoredNames(text: string): string {
+    return storedNames(text, new Map([...nameEdits].flatMap(([atom, { label }]) =>
+      label ? [[atom, label] as const] : [])), resolveCtx);
+  }
+
   /** The paths `path` follows once the pending edits land: a value made
    *  equal follows its source, a typed formula the paths it names, a
    *  stored user tie its own, and a released one nothing. */
@@ -2163,24 +2187,64 @@
     ? nameList(editorText, caret, allNames) : []);
   /** the values the formula being typed names, outlined (Excel colours the
    *  cells a formula refers to) */
-  const refs = $derived(editor && formulaOn ? namedPaths(editorText, resolveCtx) : new Set<string>());
+  const refs = $derived(editor && formulaOn ? namedPaths(inStoredNames(editorText), resolveCtx) : new Set<string>());
 
-  function setLimit(side: 0 | 1, text: string) {
-    if (!editRow) return;
-    const current = limitsOf(editRow);
-    const value = text.trim() === "" ? null : Number(text);
-    if (value !== null && !Number.isFinite(value)) {
-      // NaN would travel as JSON null, which the server reads as "no limit"
-      editor!.error = "A limit is a number, or empty for none.";
-      return;
+  const NOT_A_LIMIT = "A limit is a number, or empty for none.";
+  const LIMITS_CROSSED = "The lower limit is above the upper one.";
+
+  /** Two limit boxes as a pair, a box that holds no number keeping `current`'s. */
+  function typedLimits(texts: readonly string[], current: Limits): { pair: Limits; why: string } {
+    const typed = texts.map((t) => (t.trim() === "" ? null : Number(t)));
+    const bad = typed.map((v) => v !== null && !Number.isFinite(v));
+    // NaN would travel as JSON null, which the server reads as "no limit"
+    const pair: Limits = [bad[0] ? current[0] : typed[0], bad[1] ? current[1] : typed[1]];
+    return { pair, why: bad[0] || bad[1] ? NOT_A_LIMIT
+      : pair[0] !== null && pair[1] !== null && pair[0] > pair[1] ? LIMITS_CROSSED : "" };
+  }
+
+  /** The popover's boxes, read together into the pending edits: on a box's
+   *  own `change`, and as the popover closes (`closeEditor`). The two limits
+   *  are one pair, so a lower limit typed above the old upper one waits for
+   *  the new upper one. Returns whether they could all be kept, the reason
+   *  under them where not. */
+  function takeBoxes(): boolean {
+    const row = editRow;
+    if (!editor || !row) return true;
+    const text = (box: string) =>
+      document.querySelector<HTMLInputElement>(`#value-popover [data-box="${box}"]`)?.value;
+    const whys: string[] = [];
+    const lo = text("lo"), hi = text("hi");
+    if (lo !== undefined && hi !== undefined) {
+      const variable = row.path.startsWith("vars.");
+      const current = variable ? variableLimits(row) : limitsOf(row);
+      const { pair, why } = typedLimits([lo, hi], current);
+      if (pair[0] !== current[0] || pair[1] !== current[1]) {
+        if (!variable) setLimits(row, pair);
+        else if (!why) setVariableLimits(row, pair);
+      }
+      whys.push(why);
     }
-    const pair: Limits = side === 0 ? [value, current[1]] : [current[0], value];
-    const stored: Limits = [Number.isFinite(editRow.lo) ? editRow.lo : null,
-                            Number.isFinite(editRow.hi) ? editRow.hi : null];
-    limitEdits = put(limitEdits, editRow.path, pair,
+    const restraint = restraintOf(row.path);
+    const target = text("target"), sigma = text("sigma");
+    if (restraint && target !== undefined && sigma !== undefined) {
+      const t = Number(target), s = Number(sigma);
+      // an empty box is no number: `Number("")` would pull the value to zero
+      const noTarget = target.trim() === "" || !Number.isFinite(t);
+      const noSigma = !(Number.isFinite(s) && s > 0);
+      const next = { target: noTarget ? restraint.target : t, sigma: noSigma ? restraint.sigma : s };
+      if (next.target !== restraint.target || next.sigma !== restraint.sigma) setRestraint(row.path, next);
+      whys.push(noTarget ? "A target is a number. Untick Restrain to take the restraint away."
+        : noSigma ? "σ must be above zero." : "");
+    }
+    editor.error = whys.find(Boolean) ?? "";
+    return !editor.error;
+  }
+
+  function setLimits(row: ParamRow, pair: Limits) {
+    const stored: Limits = [Number.isFinite(row.lo) ? row.lo : null,
+                            Number.isFinite(row.hi) ? row.hi : null];
+    limitEdits = put(limitEdits, row.path, pair,
                      pair[0] === stored[0] && pair[1] === stored[1], sent?.limits);
-    editor!.error = pair[0] !== null && pair[1] !== null && pair[0] > pair[1]
-      ? "The lower limit is above the upper one." : "";
   }
 
   /** A user variable's limits as the next Apply leaves them. */
@@ -2190,27 +2254,14 @@
     return [Number.isFinite(row.lo) ? row.lo : null, Number.isFinite(row.hi) ? row.hi : null];
   }
 
-  /** A user variable's limit, typed. A variable this Apply declares carries
+  /** A user variable's limits, typed. A variable this Apply declares carries
    *  it in its declaration. A declared one's limits go as a declaration of
    *  the same name, which the server makes as `remove_variable` and
    *  `add_variable`, the ties that read it kept (`_redeclare_variable`:
    *  no verb sets a declared variable's bounds). */
-  function setVariableLimit(side: 0 | 1, text: string) {
-    if (!editRow || !editor) return;
-    const value = text.trim() === "" ? null : Number(text);
-    if (value !== null && !Number.isFinite(value)) {
-      editor.error = "A limit is a number, or empty for none.";
-      return;
-    }
-    const current = variableLimits(editRow);
-    const pair: Limits = side === 0 ? [value, current[1]] : [current[0], value];
-    if (pair[0] !== null && pair[1] !== null && pair[0] > pair[1]) {
-      editor.error = "The lower limit is above the upper one.";
-      return;
-    }
-    editor.error = "";
-    const name = editRow.path.slice(5);
-    const stored = served.find((r) => r.path === editRow!.path);
+  function setVariableLimits(row: ParamRow, pair: Limits) {
+    const name = row.path.slice(5);
+    const stored = served.find((r) => r.path === row.path);
     varEdits = !stored
       ? new Map(varEdits).set(name, { ...varEdits.get(name)!, min: pair[0], max: pair[1] })
       : put(varEdits, name, { value: stored.value, min: pair[0], max: pair[1] },
@@ -2245,6 +2296,8 @@
   }
 
   function toggleRestrain(row: ParamRow, on: boolean) {
+    // what a box refused was the restraint this replaces; a limit's is read again
+    if (editor) editor.error = "";
     if (!on) return setRestraint(row.path, null);
     const target = Number(row.value.toPrecision(4));
     const sigma = row.esd && row.esd > 0 ? Number(row.esd.toPrecision(2))
@@ -2252,36 +2305,34 @@
     setRestraint(row.path, { target, sigma });
   }
 
-  function editRestraint(row: ParamRow, field: "target" | "sigma", text: string) {
-    const current = restraintOf(row.path);
-    if (!current) return;
-    const value = Number(text);
-    if (!Number.isFinite(value) || (field === "sigma" && value <= 0)) {
-      editor!.error = field === "sigma" ? "σ must be above zero." : "Not a number.";
-      return;
-    }
-    editor!.error = "";
-    setRestraint(row.path, { ...current, [field]: value });
-  }
-
   /** Mouse-down inside the popover keeps focus in the editor, so pressing a
-   *  button or the Restrain word never commits first; its own fields still
-   *  take focus. */
+   *  button, or Restrain by its box or its word, never commits first; its own
+   *  fields still take focus. The click that follows still ticks the box. */
   function popoverDown(event: MouseEvent) {
     const target = event.target as HTMLElement;
     if (target instanceof HTMLInputElement && target.type !== "checkbox") return;
-    if (target.closest("label")) return;
     event.preventDefault();
   }
 
   function popoverKey(event: KeyboardEvent) {
-    if (event.key === "Enter") {
+    // on a button, Enter presses it
+    if (event.key === "Enter" && !(event.target as HTMLElement).closest("button")) {
       event.preventDefault();
       closeEditor(true);
     } else if (event.key === "Escape") {
       event.preventDefault();
       closeEditor(false);
     }
+  }
+
+  /** The focus left a box for something outside the editor: a click
+   *  elsewhere keeps what is typed, as it does from the value itself. Going
+   *  to another window is no click elsewhere. */
+  function popoverLeft(event: FocusEvent) {
+    const from = event.target as HTMLElement, to = event.relatedTarget as Node | null;
+    if (document.activeElement === from || (from as HTMLInputElement).disabled) return;
+    if (to && (to === editorInput || (event.currentTarget as HTMLElement).contains(to))) return;
+    closeEditor(true);
   }
 </script>
 
@@ -2604,6 +2655,11 @@
   </div>
 {/snippet}
 
+<!-- an editor that stayed open on a refusal, with the focus gone elsewhere -->
+<svelte:window onkeydown={(e) => {
+  if (e.key === "Escape" && editor && document.activeElement === document.body) closeEditor(false);
+}} />
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="params" class:fxmode={!!editor && formulaOn} onkeydown={panelKey}
   aria-label="parameters">
@@ -2612,7 +2668,7 @@
       <input id="param-filter" placeholder="Filter, for example biso or Ca1"
         bind:value={query} disabled={!rows.length}
         title={tip("Show only the parameters whose name matches", "filter")} />
-      <span class="muted count">{nFree} free of {rows.length}</span>
+      <span class="muted count">{shownFree} free of {matched.size}</span>
       <button class="ib" aria-label="Free or fix" aria-haspopup="menu"
         aria-expanded={menu?.kind === "filter"} disabled={!rows.length}
         title="Free or fix what the filter matches"
@@ -2760,7 +2816,7 @@
     style:left="{Math.max(8, Math.min(editor.left, window.innerWidth - popWidth - 8))}px"
     style:top={editor.below ? `${editor.top + editor.height + 4}px` : null}
     style:bottom={editor.below ? null : `${window.innerHeight - editor.top + 4}px`}
-    onmousedown={popoverDown} onkeydown={popoverKey}>
+    onmousedown={popoverDown} onkeydown={popoverKey} onfocusout={popoverLeft}>
     {#if editor.keys.length > 1}
       <div class="pp"><span class="muted">{editor.keys.length} values</span><span class="grow"></span>
         <button class="ghost" title="Make these values equal. The first in table order stays free. The others follow it."
@@ -2809,11 +2865,11 @@
           <div class="pp">
             <span class="pl">Limits</span>
             <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)}
+              data-box="lo" onchange={takeBoxes}
               title="Never let the value go below this" />
             <span class="muted">to</span>
             <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)}
+              data-box="hi" onchange={takeBoxes}
               title="Never let the value go above this" />
           </div>
           {@render followedBy(editRow.path)}
@@ -2839,11 +2895,11 @@
         <div class="pp">
           <span class="pl">Limits</span>
           <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)}
+            data-box="lo" onchange={takeBoxes}
             title="Never let the value go below this" />
           <span class="muted">to</span>
           <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)}
+            data-box="hi" onchange={takeBoxes}
             title="Never let the value go above this" />
           <span class="unit muted">{unitOf(editRow)}</span>
         </div>
@@ -2853,12 +2909,12 @@
             />Restrain</label>
           <input class="vi mono" aria-label="restraint target" disabled={restraint === null}
             value={restraint?.target ?? ""}
-            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)}
+            data-box="target" onchange={takeBoxes}
             title="Set the value the restraint pulls towards" />
           <span class="muted">±</span>
           <input class="vi mono" aria-label="restraint sigma" disabled={restraint === null}
             value={restraint?.sigma ?? ""}
-            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)}
+            data-box="sigma" onchange={takeBoxes}
             title="Set how far from the target the value may sit. Smaller pulls harder." />
         </div>
         {@render followedBy(editRow.path)}
@@ -3633,6 +3689,9 @@
   }
 
   label.pl {
+    /* Chromium drops a click on a label that can be selected while text is
+       selected, as the value in the editor is */
+    user-select: none;
     cursor: pointer;
   }
 

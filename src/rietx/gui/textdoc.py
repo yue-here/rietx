@@ -1584,7 +1584,7 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     :func:`changes` (indices, vocabulary, editable columns), so what remains is
     solving, which flags a failure on the peak rather than raising.
     """
-    from .session import rehearse
+    from .session import _plan_as_python, rehearse
 
     def verbs(ref) -> list[str]:
         out: list[str] = []
@@ -1617,14 +1617,13 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
                 if "preset" in delta.plan
                 else PlanSpec.model_validate(delta.plan["plan"]))
         project.doc.plan = spec
-        calls.append("p.doc.plan = rx.PlanSpec(…"
-                     f"{len(spec.stages)} stage(s))")
+        calls.append(f"p.doc.plan = {_plan_as_python(spec, (mode, geometry))}")
     else:
         # a stored preset follows the mode, as it does from the window (WP-2393)
         if method_mod.follow_plan(project.doc, was, mode, geometry_was=geometry,
                                   geometry=geometry):
-            calls.append("p.doc.plan = rx.PlanSpec(…"
-                         f"{len(project.doc.plan.stages)} stage(s))")
+            calls.append("p.doc.plan = "
+                         f"{_plan_as_python(project.doc.plan, (mode, geometry))}")
     settings = delta.settings
     if "mode" in settings:
         project.doc.mode = settings["mode"]

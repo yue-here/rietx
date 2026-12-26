@@ -25,7 +25,7 @@ cell.a at p004: 4.16491 vs 4.16491 (warm/warm)
 ```
 
 `series.backward` is the downward chain's own `SeriesResult`, and the entries of `series` are the upward one's.
-`series.direction_gaps` lists every parameter's gap at every pattern, largest first.
+`series.direction_gaps` lists the gap of every parameter and weight fraction at every pattern, largest first.
 Each row holds the two values, the gap in combined esds and the attempt each chain kept, here at 700 K.
 rietx calls no gap a verdict, because how many esds is far depends on the parameter.
 Read the two values beside the multiple of σ, because a parameter near zero with an esd near zero can show thousands of σ with no physical size.

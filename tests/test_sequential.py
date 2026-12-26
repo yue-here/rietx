@@ -4331,3 +4331,37 @@ def test_two_attempts_whose_sigma_differ_rank_under_the_patterns_own_sigma():
     widened.restraints = RestraintReport(rows=[], restraint_chi2=0.0, n_restraints=2,
                                          weight_scale=1.0)
     assert _better(widened, plain, data) is True
+
+
+def test_a_weight_fraction_has_a_gap_between_the_walks():
+    """The fraction is often the number wanted, and its two walks were compared
+    on the scales alone.  Its esd is the propagated one, in percent as its value.
+
+    Where the two fits left different phases out of the sum the two are not
+    fractions of one total, so the gap has no size.  An agreement index has no
+    esd in any fit and gets no row, and a fraction is never named as a path
+    nothing could judge.
+    """
+    forward, backward = _derived_series(), _derived_series()
+    backward.entries[0].qpa.phases[0].weight_fraction = 0.8
+    gaps, coverage = _direction_gaps(forward, backward)
+    rows = {(g.path, g.index): g for g in gaps if not g.path.startswith("phases.")}
+    # pattern 1 has no fraction in either walk; CaF2 only on pattern 0
+    assert set(rows) == {("qpa.LaB6", 0), ("qpa.LaB6", 2), ("qpa.CaF2", 0)}
+    top = rows["qpa.LaB6", 0]
+    assert (top.forward, top.backward) == (90.0, 80.0)
+    assert top.gap_esd == pytest.approx(10.0 / 2 ** 0.5)
+    assert rows["qpa.LaB6", 2].gap_esd is None  # no esd on that pattern
+    assert coverage == []
+
+    backward.entries[0].qpa.unmeasured_phases = ["CaF2"]
+    gaps, _ = _direction_gaps(forward, backward)
+    assert {g.gap_esd for g in gaps if g.path == "qpa.LaB6" and g.index == 0} == {None}
+
+    # one phase is 100 % in both by definition, which compares nothing
+    for series in (forward, backward):
+        for entry in series.entries:
+            if entry.qpa is not None:
+                entry.qpa.phases = [p for p in entry.qpa.phases if p.name == "LaB6"]
+    gaps, _ = _direction_gaps(forward, backward)
+    assert not [g for g in gaps if g.path.startswith("qpa.")]

@@ -369,7 +369,7 @@ Both are `None` in a document written before they existed, and `moved_paths` the
 
 ### Tables and CSV files
 
-`SeriesResult.to_table` returns `(header, rows)` in wide form, one row per pattern with a value and an esd per parameter.
+`SeriesResult.to_table` returns `(header, rows)` in wide form, one row per pattern attempted with a value and an esd per parameter.
 `SeriesResult.write_csv` writes it, with a tab delimiter for a `.tsv` or `.tab` suffix and a comma otherwise.
 The columns are `index`, `label`, the axis, `status`, `rung`, `rwp` and `gof`, then each path followed by its `_esd` column.
 `rung` travels beside `status`, because a point refitted from the starting models is a good fit whose start did not come from its neighbour.
@@ -385,6 +385,10 @@ Where a trajectory skips a pattern, the table still has a row for it and leaves 
 
 The axis column takes `SeriesResult.x_label`, unless that name is already one of the fixed columns, in which case it is `x`.
 A series with no coordinate has the `x_label` `"index"`, which is such a name.
+
+A pattern on which every attempt raised has a row whose `status` is `failed`.
+It holds the pattern's place, `SeriesFailure.x` being its coordinate, and no other number.
+A row is therefore found by its `index`, and never by its place among `SeriesResult.entries`.
 
 ## Magnetic moment across a transition
 
@@ -569,9 +573,12 @@ A pattern no attempt fits better than the background alone is stepped over the s
 `SeriesResult.entries` are the forward ones.
 `SeriesResult.direction_gaps` lists each path's gap at each pattern, one `DirectionGap` each, largest first ([How to check a series for path dependence](../guides/path.md)).
 `DirectionGap.path`, `DirectionGap.label` and `DirectionGap.index` name the parameter and the pattern.
+In a series of two phases or more a weight fraction has rows too, as a percentage under `qpa.<phase>`.
 `DirectionGap.forward` and `DirectionGap.backward` are the two values, and `DirectionGap.gap` is their signed difference.
 `DirectionGap.forward_rung` and `DirectionGap.backward_rung` are the rungs each chain kept.
 `DirectionGap.gap_esd` is the gap over the two esds combined in quadrature, 0 under the noise floor and `None` where either chain has no esd.
+It is `None` as well on a weight fraction whose two fits left different phases out of the sum, since the two are then fractions of different totals.
+An agreement index has no esd, so it has no row.
 No gap is called a verdict, and the summary line names the largest.
 
 It is the only check that separates a measured trajectory from an ordering artefact.

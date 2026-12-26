@@ -200,7 +200,8 @@ A shared target cannot follow a per-pattern source, which would give it a value 
 That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.
 A row held since the fit is left out of the stage, so it stays put and no `HOLD_BLOCKED_PLAN` names the stage `restart`, which the caller did not write.
 The restart runs under the fit's own `weights` and fit ranges unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
-`refit(result=)` takes the result's weights but not its ranges, so it raises for a pattern the result fitted on fewer channels than the pattern holds, until the range is passed.
+`refit(result=)` reads both from the result, which records no time-of-flight range: a cut bank raises until `tof_limits` or `d_limits` is passed.
+A scan read again without its excluded regions raises and names them.
 It raises too for a result of another pattern count, since a pattern the result lacks would restart with none of its rows freed.
 
 ## Two radiations

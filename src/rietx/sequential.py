@@ -2455,7 +2455,7 @@ class SequentialRefinement:
                 # Every rung the chain tried raised: the pattern never returned
                 # a fit at all — a different failure from a rejected one, which
                 # is a *result*, handled by the quarantine below with no policy.
-                failure = SeriesFailure(index=k, label=names[k],
+                failure = SeriesFailure(index=k, label=names[k], x=xs[k],
                                         exception=raised[tried[-1]])
                 if on_error == "raise":
                     last_raise.series_failed = failure
@@ -4318,9 +4318,17 @@ def _direction_gaps(forward: SeriesResult,
     ``angles`` paths are compared modulo a turn (:func:`_angle_difference`,
     #604), and ``dihedrals`` modulo 360° (WP-1814).
 
+    A weight fraction is compared as a parameter is, in percent, where the
+    series has two phases or more, since it is often the number wanted and
+    its esd is propagated through the whole covariance.  Where the two fits left different phases out of the sum
+    (``qpa.unmeasured_phases``) the two are fractions of different totals, and
+    the gap has no size.  An agreement index has no esd in any fit, so it has
+    no row.
+
     The second return is ``SEQUENTIAL_PATH_CHECK_INCOMPLETE`` at ``info``
     (:func:`_path_check_coverage`): the patterns one chain has no entry for,
-    and the paths some chain measured that no pattern could judge.
+    and the parameters some chain measured that no pattern could judge.  A
+    fraction is not among them: the scales it comes from are.
     """
     out: list[DirectionGap] = []
     # which patterns the comparison can reach at all: a pattern one chain
@@ -4333,10 +4341,17 @@ def _direction_gaps(forward: SeriesResult,
     missing = [(i, known[i], chain) for i in sorted(known)
                for chain in ("forward", "backward") if i not in fitted[chain]]
     unjudged: list[str] = []
-    for path in forward.paths(varied_only=False):
+    fractions = [f"qpa.{name}" for name in forward._qpa_phases()]
+    if len(fractions) < 2:  # one phase is 100 % by definition
+        fractions = []
+    for path in [*forward.paths(varied_only=False), *fractions]:
         if path in relative:
             continue
-        f, b = forward._points(path), backward._points(path)
+        derived = path in fractions
+        if derived:
+            f, b = forward.resolve_trajectory(path), backward.resolve_trajectory(path)
+        else:
+            f, b = forward._points(path), backward._points(path)
         first_in_b: dict[str, int] = {}
         for j, label in enumerate(b.labels):
             first_in_b.setdefault(label, j)
@@ -4348,7 +4363,8 @@ def _direction_gaps(forward: SeriesResult,
         # measurement in either, and its trajectory's absent esds already say so
         _, vf_all, sf_all = f.arrays()
         _, vb_all, sb_all = b.arrays()
-        measured = bool(np.isfinite(sf_all).any() or np.isfinite(sb_all).any())
+        measured = not derived and bool(
+            np.isfinite(sf_all).any() or np.isfinite(sb_all).any())
         if not pairs:
             if measured:
                 unjudged.append(path)
@@ -4358,6 +4374,9 @@ def _direction_gaps(forward: SeriesResult,
         vf, sf = vf_all[fi], sf_all[fi]
         vb, sb = vb_all[bj], sb_all[bj]
         comparable = np.isfinite(sf) & np.isfinite(sb)
+        if derived:
+            comparable &= np.asarray([set(f.unmeasured[i]) == set(b.unmeasured[j])
+                                      for i, j in pairs])
         combined = np.sqrt(np.nan_to_num(sf) ** 2 + np.nan_to_num(sb) ** 2)
         signed = (_angle_difference(vf - vb) if path in angles
                   else _angle_difference(vf - vb, 360.0) if path in dihedrals

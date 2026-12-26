@@ -221,10 +221,12 @@ joined no median.
 
 ### Results
 
-`Converged` counts the fits. `Largest walk gap` gives the largest disagreement
-between the two walks in esds (the two walks' esds combined), with the value and
-pattern it sits at, and `Largest step` the largest change between neighbours.
-`Plot` beside either draws it on `Trends`. The `Patterns` table gives each
+`Converged` counts the fits. A pattern on which every attempt stopped with an
+error is `failed`, and selecting it gives the reason where the others give their
+warnings. `not fitted` is one a stopped run never reached. `Largest walk gap`
+gives the largest disagreement between the two walks in esds (the two walks' esds
+combined), with the value and pattern it sits at, and `Largest step` the largest
+change between neighbours. `Plot` beside either draws it on `Trends`. The `Patterns` table gives each
 pattern's Rwp, GoF, start and warning count, and a row selects that pattern on
 every graph.
 
@@ -235,7 +237,8 @@ the change in each value between neighbouring patterns, later minus earlier,
 with its size in esds, largest first. No step is called a jump, because what a
 jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
 the sample's history, which no pattern records. `Save table…` writes one row
-per pattern, as File › Export's series table does.
+per pattern, a failed one included, with every value `Plot` lists, as File ›
+Export's series table does.
 
 A series is saved with its project as you edit it, and opening the project
 brings it back with its last run's answer. [Project and run
@@ -249,7 +252,8 @@ patterns together.
 
 `Trends` draws one small panel per value you plot, sharing the series axis, each
 point with its esd bar. With two walks, filled dots are the first walk and rings
-the second, and a panel's caption says how far the walks differ. The legend's
+the second. A panel's caption says how far the walks differ, in esds, where its
+values have an esd; Rwp, GoF and R<sub>Bragg</sub> have none. The legend's
 `First walk`, `Second walk` and `Lines` are switches. A value refined on only
 some patterns says so, as `7 of 17`, and has points only there. `Plot` adds a
 value, and `×` removes a panel. A click on a point selects its pattern.

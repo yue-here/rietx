@@ -7569,7 +7569,9 @@ class Refinement:
         more where χ² has several, all on a branch with ``telemetry=False``, so the
         working state and ``result_`` are untouched and the history's HEAD is
         put back where it stood.  Rietveld mode only, and
-        a fit must have run.  Why the axis is the width and not the scale is
+        a fit must have run and refined the phase's scale, or moved it through
+        a tie: at a scale you hold every refit returns the fraction that value
+        gives, so the call is refused.  Why the axis is the width and not the scale is
         :mod:`rietx.strategy.fraction_profile`'s docstring.
         """
         require_two_theta(data, "Refinement.profile_fraction()",

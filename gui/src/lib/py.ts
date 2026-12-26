@@ -42,3 +42,8 @@ export function warned(answer: unknown): string[] {
   const said = (answer as { warnings?: unknown } | null | undefined)?.warnings;
   return Array.isArray(said) ? said.map((m) => `warning: ${String(m)}`) : [];
 }
+
+/** Told each line of `warned`, by `api.ts` for every route, so an edit
+ *  cannot land with its warning on the server's stderr alone (WP-2140).
+ *  `patchParams` and `putSeries` are left out: their callers place the lines. */
+export const heard: { warning: ((line: string) => void) | null } = { warning: null };

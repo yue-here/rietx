@@ -80,10 +80,22 @@ The ratio in the tie is still yours, so two phases whose scales are tied to each
 No esd in the table carries an error for that value.
 On simulated LaB₆ and silicon, silicon reads 88.1 ± 0.1 wt% with its scale refined and 78.8 ± 0.6 wt% with its scale held at half the true value.
 `PhaseQuantity.support_sigma` on such a row reads the scale the data would give, so it can be high while the value you gave is wrong.
+It can also be near zero for a phase that is there, because it reads one phase at a time with the other scales as you gave them.
+On a simulated pattern of LaB₆, `Refinement.evaluate` from a start with LaB₆'s scale 1.8 times too high and a second, absent phase at a third of that value reads 0σ for both.
 It can be high for a phase that is not in the specimen, where that phase's lines lie on another's.
 On a simulated pattern of lanthanum alone, LaAg on nearly the same cell with its scale held at 5 wt% reads 12σ, and the fit's GoF is 1.00.
 `IdentifiabilityEvidence.exchanges` then lists the held scale with an `ExchangeFinding.r2` of 0.998: the refined parameters reproduce its effect almost entirely, so the pattern cannot check the value.
 Refining the scale need not settle it either, so fit once without the phase and compare.
+
+The same happens where a phase's peaks have broadened into a flat line, because the width then reproduces the scale.
+An absent LaB₆ with its scale held, on the 11-BM NAC pattern, reads 20 wt% with a `PhaseQuantity.support_sigma` of about 10¹⁰.
+Its `ExchangeFinding.r2` is 1.0, and its size in [`RefinementResult.microstructure`](derived.md#size-and-strain) is 0.0003 Å, far shorter than the lattice parameter.
+A refined scale has no such row, so read `Identifiability.background_absorption` at its path beside the size.
+On simulated mixtures with a broad hump the model lacked, 36 fits gave a phase of 0 to 30 wt% a fraction of 43 to 86 wt%, 15 to 31σ from zero.
+The background reproduced at least 0.93 of the scale's effect in each, and the size was under 10 Å.
+These numbers say what the pattern cannot check, and never that a phase is absent: a zincite that is in the specimen, broadened the same way, read an `ExchangeFinding.r2` of 0.9998.
+An ordinary reading does not confirm a fraction either.
+
 No scale is listed on a row with no fraction, or where only one phase has a fraction, since that phase is 100 % whatever its scale.
 Any other path you held yourself, such as a cell or an occupancy, is not listed, although the fraction depends on it.
 `Refinement.parameters` gives those, with the reason in `ParameterRow.held_because`.
@@ -189,7 +201,8 @@ One width term costs 12 to 20 refits on a phase with one answer, and can cost mo
 A grid you give in `fwhm=` is run as it stands.
 Every refit runs on a branch, so the working state and `Refinement.result_` are left as they were.
 The call runs in Rietveld mode only, after a fit.
-It refuses a phase name it does not know, a path that is not one of the phase's width terms, a tied width, an empty or non-finite grid, and a phase none of whose width terms was free.
+It refuses a phase name it does not know, a path that is not one of the phase's width terms, a tied width, an empty or non-finite grid, a phase none of whose width terms was free, and a phase whose scale the last fit did not refine.
+At a fixed scale every refit reads the fraction off the value you gave, which would pass for a confirmed esd.
 
 A refit at a pinned scale could reach the hump basin only by broadening the phase until the data cannot see it.
 At that point the stage holds the phase's structure ([Held parameters](refinement.md#held-parameters)), so a scan along the scale would stop short of the basin it is looking for.

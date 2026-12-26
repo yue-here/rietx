@@ -94,6 +94,10 @@ def test_every_pattern_is_a_point_in_index_order_a_failure_included():
                       "findings": []}
     # without the members' coordinates it still has its place, and no x
     assert trace(_series())["points"][2]["x"] is None
+    # the record's own coordinate, where it carries one, over the staged list's
+    series = _series()
+    series.failures[0].x = 321.5
+    assert trace(series, coordinates=[0.0] * 5)["points"][2]["x"] == 321.5
 
 
 def test_a_series_verdict_marks_the_pattern_its_where_names():

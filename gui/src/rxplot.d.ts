@@ -35,7 +35,7 @@ declare module "rxplot" {
     destroy(): void;
     /** The exports (D6), each on the figure as drawn now, at the reader's zoom. */
     inView(): [number, number];
-    image(): HTMLCanvasElement;
+    image(): HTMLCanvasElement | Promise<HTMLCanvasElement>;
     png(): Promise<Blob>;
     copyImage(): Promise<Blob>;
     svg(load: () => Promise<{ Context: any }>): Promise<string>;
