@@ -5117,7 +5117,7 @@ def test_a_run_that_ended_early_draws_the_stages_it_kept(blank, tmp_path, patter
             assert client.post("/api/history/checkout", {"node_id": root})[0] == 200
             assert client.get("/api/result")[1]["result"]["node_id"] == root
         nodes = len(project.history.nodes)
-        client.post("/api/run", {"kind": "fit", "restart": True})
+        client.post("/api/run", {"kind": "fit"})
         state = _wait_idle(client)
         assert state["run"]["status"] == {"stopped": "cancelled"}.get(ends, ends)
         head = ref._head_id
