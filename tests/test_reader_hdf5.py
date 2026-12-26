@@ -1782,6 +1782,17 @@ def test_a_focused_pattern_beside_raw_events_reads(tmp_path):
     assert len(rx.read_pattern(path).tof) == 400
 
 
+def test_an_undeclared_reel_beside_raw_events_still_reads(tmp_path):
+    """The search reads it with its warning, as it did before the refusal."""
+    tt = np.linspace(10.0, 60.0, 300)
+    path = write_raw_spallation(tmp_path / "bare.nxs", "events")
+    with h5py.File(path, "a") as f:
+        f["reduced/tth"], f["reduced/counts"] = tt, np.full((4, 300), 9)
+    data, found = _read(path, scan=0)
+    assert len(data.two_theta) == 300
+    assert "PATTERN_X_AXIS_ASSUMED" in [d.code for d in found]
+
+
 def test_a_fault_in_a_focused_pattern_is_the_one_named_beside_raw_events(tmp_path):
     """A d-spacing axis keeps its own refusal: the pattern is there, on the wrong axis."""
     x = np.linspace(0.5, 3.0, 400)

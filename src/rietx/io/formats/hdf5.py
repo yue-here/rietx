@@ -791,28 +791,22 @@ def _states_abscissa(f: Any, h5py: Any) -> bool:
 def _reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
     """The declared tier if the file has one, else the search tier.
 
-    A raw spallation run with no pattern beside its raw data is refused as
-    one (:func:`_raw_run`), before the search could take a pixel map for a
-    reel.  A file that states a known axis for a declared signal is judged on
-    that, whatever raw data it also holds.
+    Where neither finds a pattern and the file holds a raw spallation run
+    (:func:`_raw_run`), the refusal says that.  A pattern beside raw data still
+    reads, and a declared one with a known axis is refused for its own fault.
     """
-    refusal: ValueError | None = None
-    reel: _Reel | None = None
     try:
-        reel = _declared_tier(f, path=path, h5py=h5py)
-    except ValueError as exc:
-        refusal = exc
-    if reel is None or _classify(reel.axis, _attr(f[reel.axis], "units")) == (None, None):
+        return (_declared_tier(f, path=path, h5py=h5py)
+                or _found_reel(f, path=path, h5py=h5py))
+    except ValueError:
         raw = _raw_run(f, h5py)
-        if raw is not None and not _states_abscissa(f, h5py):
-            raise ValueError(
-                f"{path.name} holds raw detector data and no powder pattern: {raw}. "
-                f"{DIST_NAME} reads a pattern after reduction. For a time-of-flight "
-                "run, focus it with Mantid, save each bank with SaveGSS, and read "
-                "that file")
-    if refusal is not None:
-        raise refusal
-    return reel if reel is not None else _found_reel(f, path=path, h5py=h5py)
+        if raw is None or _states_abscissa(f, h5py):
+            raise
+        raise ValueError(
+            f"{path.name} holds raw detector data and no powder pattern: {raw}. "
+            f"{DIST_NAME} reads a pattern after reduction. For a time-of-flight "
+            "run, focus it with Mantid, save each bank with SaveGSS, and read "
+            "that file") from None
 
 
 def _declared_tier(f: Any, *, path: Path, h5py: Any) -> _Reel | None:

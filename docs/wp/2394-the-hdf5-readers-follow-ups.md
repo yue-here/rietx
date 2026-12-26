@@ -156,13 +156,15 @@ PR #2328): that PR carries Closes #1618.
 - **2026-12-26** — a raw spallation run is refused by name, by a ghostshift runner on `closing-1226`. No PR.
   *Done:* `hdf5._raw_run` finds an `NXevent_data` group, or an NXdetector or NXdata group whose counts have three
   or more dimensions beside a flight-time axis. The refusal names what it found and says to focus the run with
-  Mantid and read the bank `SaveGSS` writes. It runs before the search tier. It never hides a pattern: a group
-  that declares a signal and holds an axis the reader knows is read, or refused for its own fault. Links that
+  Mantid and read the bank `SaveGSS` writes. It comes only where both tiers found no pattern, so a file
+  that read before still reads. A group that declares a signal and holds an axis the reader knows is refused
+  for its own fault. Links that
   open nothing are passed over. Tests: three layouts and two controls, each file written by
   `writers_hdf5.write_raw_spallation` from the NeXus class definitions. No real raw file was at hand.
   *Settled by Claude:* the wording, from the draft of 2026-12-20, which had waited on Mike since. It says "raw
   detector data" where the draft said "raw time-of-flight data", because an `NXevent_data` group alone does not
-  say the source was pulsed. Mike may reword it.
+  say the source was pulsed. A blind check agreed on building it and on the
+  words, and asks that Mike be told on #1446. That comment is not posted.
   *Open:* the reader option for one of several groups and the metadata key, both names for the maintainer.
 
 - **2026-12-23** — a ghostshift lead, PR #2568. An axis whose unit is written `usec` or
