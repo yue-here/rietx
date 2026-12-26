@@ -3,6 +3,8 @@ and points counted for different times on one scale."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -10,6 +12,7 @@ import rietx as rx
 from rietx.io.formats.base import is_count_per_s, sigma_by_arithmetic
 from tests.test_readers import _write_pdcif, write_brml, write_ras, write_rasx, write_xrdml
 
+DATA = Path(__file__).parent / "data"
 N = 400
 TT = np.round(20.0 + 0.01 * np.arange(N), 4)
 COUNTS = np.random.default_rng(1226).poisson(90.0, N).astype(float)
@@ -244,3 +247,122 @@ def test_a_uxd_value_carried_on_to_a_second_line_reads(tmp_path):
                  "_DRIVE='COUPLED'\n_STEPTIME=1.0\n_STEPSIZE=0.02\n_START=10.0\n"
                  "_COUNTS\n 47 37 49 43\n 45 33 47 44\n", encoding="utf-8")
     assert len(rx.read_pattern(p).intensity) == 8
+
+
+# ------------------------------------------------- a monitor beside each point
+#
+# A scan with a position-sensitive detector sums its frames onto one 2θ grid.
+# The angles near both ends are reached by fewer detector positions, so both the
+# counts and the monitor fall off there.
+FRAMES = np.minimum(np.minimum(np.arange(N) + 1, N - np.arange(N)), 80).astype(float)
+MONITOR = 25_000.0 * FRAMES
+SUMMED = np.random.default_rng(2418).poisson(4.0 * FRAMES).astype(float)
+
+
+def _psd(tmp_path, **columns):
+    """One data block as the pdCIF dictionary defines its items, DDL1 names."""
+    found: list = []
+    path = _write_pdcif(tmp_path / "psd.cif", {
+        "_pd_meas_2theta_scan": list(TT),
+        **{f"_pd_meas_{k}": list(v) for k, v in columns.items()}})
+    return rx.read_pattern(path, diagnostics=found), found
+
+
+def test_every_monitor_item_read_is_the_dictionary_s():
+    from rietx.io.formats.pdcif import _PDCIF_MONITOR
+
+    text = (DATA / "cif_dictionaries" / "cif_pd.dic").read_text(encoding="utf-8")
+    for tag in _PDCIF_MONITOR:
+        assert f"'{tag}'" in text
+
+
+def test_pdcif_counts_beside_a_monitor_that_changes_are_kept_and_said(tmp_path):
+    """The counts stay the file's, with the Poisson σ of a count."""
+    pat, found = _psd(tmp_path, counts_total=SUMMED, counts_monitor=MONITOR)
+    assert pat.intensity == list(SUMMED) and pat.sigma is None
+    assert np.asarray(pat.sig()) == pytest.approx(np.sqrt(np.maximum(SUMMED, 1.0)))
+    (said,) = found
+    assert (said.code, said.level) == ("PATTERN_INTENSITY_SCALED", "warning")
+    assert "_pd_meas_counts_monitor), from 25000 to 2e+06." in said.message
+    # the suggestion, done, puts the points on one scale
+    k = np.median(MONITOR) / MONITOR
+    y, s = SUMMED * k, np.sqrt(np.maximum(SUMMED, 1.0)) * k
+    assert abs(np.mean(((y - 320.0) / s)[FRAMES > 5])) < 0.3
+
+
+@pytest.mark.parametrize("column", ["counts_monitor", "intensity_monitor"])
+def test_a_monitor_that_only_counts_its_own_noise_is_not_said(column, tmp_path):
+    steady = np.random.default_rng(7).poisson(1e6, N).astype(float)
+    pat, found = _psd(tmp_path, counts_total=COUNTS, **{column: steady})
+    assert found == [] and pat.intensity == list(COUNTS)
+    assert _psd(tmp_path, counts_total=COUNTS, **{column: np.zeros(N)})[1] == []
+
+
+def test_a_monitor_that_follows_the_counting_time_is_taken_out_with_it(tmp_path):
+    pat, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
+                      counts_monitor=1e6 * TIMES)
+    assert [d.code for d in found] == ["PATTERN_COUNT_TIME_APPLIED"]
+    assert pat.intensity == pytest.approx(list(COUNTS / TIMES))
+    # a beam that decayed besides is said, per second
+    decay = np.linspace(1.0, 0.5, N)
+    _, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
+                    counts_monitor=1e6 * TIMES * decay)
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_COUNT_TIME_APPLIED"]
+    assert "from 500000 to 1e+06 counts per second" in found[0].message
+
+
+def test_one_correction_is_asked_for_where_the_time_changes_too(tmp_path):
+    """The monitor counted for as long as the detector did, so dividing by it
+    and by the time as well would correct twice."""
+    beam = 1e6 * TIMES * np.linspace(1.0, 0.5, N)
+    _, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
+                    counts_total_su=np.sqrt(COUNTS), counts_monitor=beam)
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+    assert "beam monitor" in found[0].message
+    # a rate is compared with the monitor per second: a steady beam is silent
+    for beam, codes in ((1e6 * TIMES, []), (beam, ["PATTERN_INTENSITY_SCALED"])):
+        _, found = _psd(tmp_path, intensity_total=COUNTS / TIMES,
+                        step_count_time=TIMES, counts_monitor=beam)
+        assert [d.code for d in found] == codes
+    assert "divide each intensity and its σ by its monitor count per second" in (
+        found[0].suggestion)
+
+
+def test_a_point_with_no_monitor_count_is_said(tmp_path):
+    steady = np.full(N, 1e6)
+    steady[-3:] = 0.0
+    pat, found = _psd(tmp_path, counts_total=COUNTS, counts_monitor=steady)
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+    assert "none at 3 of 400 points" in found[0].message
+    assert pat.intensity == list(COUNTS)
+
+
+def test_a_processed_intensity_answers_to_no_monitor(tmp_path):
+    found: list = []
+    rx.read_pattern(_write_pdcif(tmp_path / "p.cif", {
+        "_pd_meas_2theta_scan": list(TT), "_pd_meas_counts_total": list(SUMMED),
+        "_pd_meas_counts_monitor": list(MONITOR),
+        "_pd_proc_intensity_total": list(SUMMED / FRAMES)}), diagnostics=found)
+    assert found == []
+
+
+@pytest.mark.parametrize("tag,name", [
+    ("_pd_meas_position", "distances along the detector"),
+    ("_pd_meas_channel", "channel numbers")])
+def test_a_detector_s_own_coordinate_is_refused_by_name(tag, name, tmp_path):
+    """Turning either into 2θ takes a calibration, which rietx does not apply."""
+    path = _write_pdcif(tmp_path / "c.cif", {
+        tag: list(range(N)), "_pd_meas_counts_total": list(COUNTS)})
+    with pytest.raises(ValueError, match=f"positions as {name}"):
+        rx.read_pattern(path)
+
+
+def test_two_detectors_in_one_loop_are_refused(tmp_path):
+    """Their 2θ ranges overlap, and which to read is the caller's to say."""
+    path = _write_pdcif(tmp_path / "d.cif", {
+        "_pd_meas_detector_id": ["A"] * 200 + ["B"] * 200,
+        "_pd_meas_2theta_scan": list(TT[:200]) + list(TT[100:300]),
+        "_pd_meas_counts_total": list(COUNTS)})
+    with pytest.raises(ValueError, match="d.cif"):
+        rx.read_pattern(path)

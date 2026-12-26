@@ -39,6 +39,7 @@ from .base import (
     pattern_data,
     per_second,
     report_missing_points,
+    report_varying_monitor,
     report_varying_time,
     sigma_by_arithmetic,
     varies,
@@ -61,6 +62,8 @@ _OTHER_POSITIONS = {
     "_pd_proc_energy_incident": "energies",
     "_pd_proc_energy_detection": "energies",
     "_pd_proc_wavelength": "wavelengths",
+    "_pd_meas_position": "distances along the detector",
+    "_pd_meas_channel": "channel numbers",
 }
 #: ``_pd_proc_intensity_net`` is **last**, so a file stating a total column
 #: beside it reads as it always did; a file stating only a net column (COD
@@ -73,6 +76,9 @@ _PDCIF_MEAS = "_pd_meas_intensity_total"
 #: The measured column the dictionary defines as raw counts, which may stand
 #: beside a counting time of its own for each point.
 _PDCIF_COUNTS = "_pd_meas_counts_total"
+#: The incident beam recorded with each point, "to calibrate the flux on the
+#: specimen" (dictionary).
+_PDCIF_MONITOR = ("_pd_meas_counts_monitor", "_pd_meas_intensity_monitor")
 _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
 #: A net column whose every point stands at least this many σ above zero is
 #: reported as carrying a background.  The pdCIF dictionary defines the item as
@@ -161,6 +167,15 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     by definition, and the dictionary has a counting time that varies stand
     beside it as ``_pd_meas_step_count_time``: with no σ, each point is then
     divided by its own (:func:`base.per_second`).
+
+    A beam monitor listed beside a ``_pd_meas_*`` intensity
+    (``_pd_meas_counts_monitor``) is compared and **reported, never divided
+    by**: the dictionary has neither column corrected for the other, so where
+    the monitor changes along the scan the points are on different scales, and
+    ``PATTERN_INTENSITY_SCALED`` says so (:func:`base.report_varying_monitor`).
+    A scan with a position-sensitive detector does this at both ends, where
+    fewer detector positions reach each angle.  A ``_pd_proc_*`` intensity is
+    the depositor's corrected one and is asked nothing.
 
     A weight of **0** is the dictionary's mark of "a data point not used for
     refinement" (``_pd_proc.ls_weight``), so it excludes that point and only
@@ -261,27 +276,38 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                              f"The Poisson σ = √max(y, 1) is used instead."),
                     value=float(n_neg + n_null), where=["_pd_proc_ls_weight"]))
 
-    if y_tag == _PDCIF_COUNTS and varies(time := _count_times(chosen, len(y))):
-        if sigma is None:
+    time = _count_times(chosen, len(y)) if y_tag.startswith("_pd_meas") else None
+    unit = _single(chosen, "_pd_meas_units_of_intensity")
+    unit = "" if unit is None else gemmi.cif.as_string(unit)
+    if y_tag == _PDCIF_COUNTS:
+        # a time about to be divided out takes that much of the monitor's change
+        # with it; where it is not, the monitor counted for as long as the
+        # detector, so its correction is the time's too and one of them is said
+        divides = varies(time) and sigma is None
+        said = _monitor_varies(p, chosen, y, time if divides else None, diagnostics)
+        if divides:
             y, sigma = per_second(y, sigma, time, tt, path=p,
                                   field="_pd_meas_step_count_time",
                                   diagnostics=diagnostics)
-        else:
+        elif varies(time) and not said:
             # the column that gave σ describes another profile in the block, so
             # neither is divided by a time only the counts are known to need
             report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
                                 diagnostics=diagnostics)
-    if sigma is None and y_tag == _PDCIF_MEAS:
-        unit = _single(chosen, "_pd_meas_units_of_intensity")
-        unit = "" if unit is None else gemmi.cif.as_string(unit)
-        time = _count_times(chosen, len(y))
-        if time is not None or is_count_per_s(unit):
+    if y_tag == _PDCIF_MEAS:
+        rate = is_count_per_s(unit)
+        ask = sigma is None and (time is not None or rate)
+        if ask:
             sigma = sigma_by_arithmetic(
                 y, time, unit, path=p, diagnostics=diagnostics,
                 no_time="the block states no _pd_meas_step_count_time")
-            if sigma is None and varies(time) and integral(y):
-                report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
-                                    diagnostics=diagnostics)
+            rate = rate or sigma is not None
+        said = (_monitor_varies(p, chosen, y, None, diagnostics)
+                if time is None or not rate else
+                _monitor_varies(p, chosen, y * time, time, diagnostics))
+        if ask and sigma is None and varies(time) and integral(y) and not said:
+            report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
+                                diagnostics=diagnostics)
 
     # σ = +∞ is the zero-weight marker above, so the finite-row check keeps it
     tt, y, sigma = ascending(tt, y, sigma, path=p, fmt=PDCIF,
@@ -523,6 +549,16 @@ def _stated_count(b, family: str) -> int | None:
     value = _single(b, f"{family}_number_of_points")
     n = math.nan if value is None else gemmi.cif.as_number(value)
     return int(n) if n > 0 and n == int(n) else None
+
+
+def _monitor_varies(p: Path, b, counts: np.ndarray, time: np.ndarray | None,
+                    diagnostics: list[Diagnostic] | None) -> bool:
+    """Whether the block's beam monitor changes along the scan, reported.
+    ``time`` is given where the intensities are, or become, a rate."""
+    tag = next((t for t in _PDCIF_MONITOR if len(b.find_loop(t))), None)
+    return tag is not None and report_varying_monitor(
+        counts, _first_loop(b, (tag,)), time, path=p, field=tag,
+        diagnostics=diagnostics)
 
 
 def _ranges(b) -> dict[str, tuple[str, str, str]]:
