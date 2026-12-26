@@ -18,7 +18,8 @@ The pattern here is a lithium manganese oxide cathode with a Li₄MgWO₆ second
 :end-before: "# guide: end"
 ```
 
-[How to calibrate an instrument on a standard and reuse it](calibrate.md) covers the checks to make before you save the profile.
+On a laboratory diffractometer, build the instrument with `rx.Instrument.bragg_brentano` as [How to calibrate an instrument on a standard and reuse it](calibrate.md) shows.
+That guide also covers the checks to make before you save the profile.
 Without a standard you can fit the pattern, and you cannot report a size or a strain from it.
 A profile from the instrument's supplier or beamline is a substitute only as far as [the last check](#check-the-profile-against-a-standard) shows.
 
@@ -54,15 +55,16 @@ K changes with the crystallite's shape and with the measure of width, so state i
 Programs differ: for a Lorentzian peak FullProf's size from the integral breadth is not on the scale of rietx's size from the full width at half maximum ([Size and strain](../reference/derived.md#size-and-strain)).
 The number is a coherent domain size, the length over which the lattice diffracts in phase.
 A particle in a micrograph can hold many domains, so call it a crystallite or domain size.
-Quote it to one or two figures.
+Quote it to two figures at most, even where the esd is smaller, because K alone is uncertain by more.
 
 A term within its uncertainty of zero prints as a 95 % limit, such as "over 100 Å", with no value.
 Report the limit as it stands.
+Where the Lorentzian term has a value and the Gaussian term of the same kind is a limit, the broadening is Lorentzian, so quote the Lorentzian value and add the limit.
 [A width the data cannot tell from zero](../theory/microstructure.md#a-width-the-data-cannot-tell-from-zero) gives the rule.
 
 ## Decide between size and strain
 
-All four terms of the oxide are limits, although its peaks are much wider than the standard's.
+All four terms of the oxide are limits, although its peaks are wider than the standard's.
 The width is measured and its division between size and strain is not.
 Refine each explanation alone to see the range:
 
@@ -86,7 +88,7 @@ Keep all four terms free when you read `separable`.
 None makes no claim, and then the esds of the free terms are the evidence, because they already include the correlation between size and strain.
 
 To separate the two, measure to a higher angle, where tan θ grows faster than 1/cos θ.
-Outside evidence also decides: a micrograph with 1 µm single crystals leaves strain, and an annealed sample whose peaks narrow at every angle by the same 1/cos θ factor had small domains.
+Outside evidence also helps: a micrograph that shows single crystals of 1 µm rules out a domain size of 360 Å.
 
 ## Look for a width that depends on direction
 
@@ -117,16 +119,18 @@ s004 91000(76000)
 ```
 
 The dependence on direction is certain and no coefficient is measured, since each is within two esds of zero.
-Keep the block, because the peaks fit better and the cell and the fractions gain from that.
+Keep the block, because the peaks fit better with it.
 Report which reflections are broadest, and leave the coefficients out.
 The block describes strain.
-Where the broad reflections share a stacking direction, a fault model explains them better.
+Where the broad reflections share a stacking direction, a stacking-fault model may explain them better.
 [Stephens anisotropic strain](../theory/microstructure.md#stephens-anisotropic-strain) gives the model and its limits.
 
 ## Check the profile against a standard
 
 A width close to the instrument's own is the least certain, because a small error in the profile becomes a size or a strain.
-Refine a standard as if it were a sample, or mix one into the sample.
+Measure the standard again beside your samples and refine that second scan as if it were a sample, or mix the standard into the sample.
+The scan you calibrated on cannot make this check, because the profile was fitted to it.
+Build the standard for the check with `rx.Structure.from_standard(name, own_width=False)`, which leaves its broadening terms free.
 What it reads beyond its certificate is the error to expect on every sample measured then.
 
 Beamline 11-BM supplies an instrument file with each scan.
@@ -156,7 +160,8 @@ cBN            gauss_strain  under 2.8e-04
 ```
 
 The CuCr₂O₄ strain of 2.0(3) × 10⁻⁴ is seven esds from zero, and the LaB₆ standard reads the same strain with the same profile.
-So that number may belong to the instrument, and the honest statement is a strain below about 2 × 10⁻⁴.
+So that number may belong to the instrument.
+Report it as a limit: a strain of no more than about 2.5 × 10⁻⁴.
 The boron nitride reads 6.5(5) × 10⁻⁴, well above the standard beside it, so most of that is the sample's.
 
 ## Report the result

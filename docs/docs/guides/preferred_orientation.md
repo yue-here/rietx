@@ -11,7 +11,9 @@ Suspect it where the misfit follows the indices, such as every 00l too strong an
 
 The pattern here is brucite, Mg(OH)₂, from the IUCr quantitative phase analysis round robin {cite}`madsen2001`.
 Its crystals are plates.
-`_round_robin.py` beside the script holds the published structures and the instrument.
+`_round_robin.py` beside the script holds the published structures.
+For your own phase, `rx.Structure.from_cif` reads a CIF, and its `phases[0]` takes the place of `brucite()`.
+Leave `monochromator_two_theta` out where the beam has no monochromator.
 
 ```{literalinclude} ../../../examples/guides/preferred_orientation.py
 :language: python
@@ -82,6 +84,9 @@ The habit is where to start and does not decide alone: some materials orient on 
 
 The candidates above trail (0 0 1) by less than 10, where the evidence against an axis is not yet very strong.
 The report therefore names no axis, and the plate habit picks (0 0 1).
+Where several axes fit alike and no habit is known, the texture is real and its axis is not measured.
+The round robin's zircon pattern is such a case, with six axes within 5 of the best one.
+Correct with the axis the habit makes likely, say in the report that the data did not choose it, and do not discuss r.
 When one axis leads by more than 10, `best_axis` names it.
 A sintered corundum plate, NIST SRM 1976a, names (0 0 1) with r 0.49 and the next axis 16 behind.
 
@@ -115,6 +120,7 @@ The finding [`BISO_UNUSUALLY_LARGE`](../reference/diagnostics-refinement.md#biso
 r = 1 is a random powder.
 Where r is below 1, the reflections from planes normal to the axis are stronger than in a random powder, and above 1 they are weaker.
 That holds in every geometry.
+The factor on a reflection from those planes is r⁻³, so the brucite's r of 0.71 makes 00l about 2.8 times as strong as in a random powder, and an r of 1.13 makes it 0.7 times as strong.
 The habit behind it depends on where the scattering vector points in the specimen: along the normal of a plate in reflection, in the plane of a plate in transmission, and across the axis of a capillary.
 
 | Mount | Crystals | Axis | r |
@@ -160,8 +166,10 @@ A negative Biso is a sign of an order set too low.
 
 In a hexagonal or tetragonal cell the terms ending in `_0` describe a texture around c alone.
 All the others are within two esds of zero here, so one axis is enough and March-Dollase says the same with one parameter.
+Where another term is clear of zero, one axis is not the whole texture.
+Keep the harmonics then if they change the quantity you want by more than its esd.
 Declare one of the two on a phase.
-The finding [`TEXTURE_NOT_POSITIVE`](../reference/diagnostics-structures.md#texture_not_positive) means the sum gives some direction a negative share of crystals, and that fit is not usable.
+The finding [`TEXTURE_NOT_POSITIVE`](../reference/diagnostics-corrections.md#texture_not_positive) means the sum gives some direction a negative share of crystals, and that fit is not usable.
 
 ## Check what it does to a phase fraction
 

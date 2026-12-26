@@ -7,7 +7,7 @@ Scarlett et al. 2002).  The scans are in the repository's `tests/data/qarr/`
 
 Structures: corundum, Lewis et al. (1982) Acta Cryst. A38, 733; zincite, Kihara &
 Donnay (1985) Can. Mineral. 23, 647; brucite, Zigan & Rothbauer (1967)
-Z. Kristallogr. 125, 425.
+Z. Kristallogr. 125, 425; zircon, Hazen & Finger (1979) Am. Mineral. 64, 196.
 """
 
 from pathlib import Path
@@ -18,11 +18,11 @@ QARR = Path(__file__).resolve().parents[2] / "tests" / "data" / "qarr"
 WEIGHED = {"corundum": 21.27, "zincite": 19.94, "fluorite": 22.53, "brucite": 36.26}  # wt %
 
 
-def _phase(name, space_group, a, c, sites):
+def _phase(name, space_group, a, c, sites, gamma=120):
     p = rx.Parameter
     cell = (rx.Cell.cubic(a) if c is None else
             rx.Cell(a=p(value=a), b=p(value=a), c=p(value=c),
-                    alpha=p(value=90), beta=p(value=90), gamma=p(value=120)))
+                    alpha=p(value=90), beta=p(value=90), gamma=p(value=gamma)))
     return rx.Phase(name=name, space_group=space_group, cell=cell, atoms=[
         rx.Atom(label=element, species=element, x=p(value=x), y=p(value=y), z=p(value=z),
                 biso=p(value=biso)) for element, x, y, z, biso in sites])
@@ -38,6 +38,13 @@ def zincite():
                   [("Zn", 1 / 3, 2 / 3, 0, 0.55), ("O", 1 / 3, 2 / 3, 0.3826, 0.55)])
 
 
+def zircon():
+    """A single-phase scan of the same round robin, not in sample 2."""
+    return _phase("zircon", "I 41/a m d:2", 6.6042, 5.9796, [
+        ("Zr", 0, 0.75, 0.125, 0.35), ("Si", 0, 0.25, 0.375, 0.35),
+        ("O", 0, 0.0660, 0.1951, 0.55)], gamma=90)
+
+
 def sample2():
     return [
         _phase("corundum", "R -3 c:H", 4.7593, 12.9917,
@@ -46,10 +53,3 @@ def sample2():
         _phase("fluorite", "F m -3 m", 5.4631, None,
                [("Ca", 0, 0, 0, 0.55), ("F", 0.25, 0.25, 0.25, 0.75)]),
         brucite()]
-
-
-def lab_instrument():
-    """The round robin's diffractometer: Cu Kα, flat plate, graphite after the sample."""
-    instrument = rx.Instrument.bragg_brentano(radiation="CuKa", monochromator_two_theta=26.6)
-    instrument.background = rx.BackgroundChebyshev.with_terms(8)
-    return instrument

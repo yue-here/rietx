@@ -10,13 +10,19 @@ from `_round_robin.py` beside this script.
 
 # guide: start
 
-from _round_robin import QARR, WEIGHED, brucite, lab_instrument, sample2, zincite
+from _round_robin import QARR, WEIGHED, brucite, sample2, zincite, zircon
 
 import rietx as rx
-from rietx.schemas.structure import SphericalHarmonicTexture
 
 LIMITS = (15, 150)
 scan = rx.read_pattern(QARR / "brucite.prn")
+
+
+def lab_instrument():  # flat plate, graphite monochromator after the sample
+    instrument = rx.Instrument.bragg_brentano(radiation="CuKa", monochromator_two_theta=26.6)
+    instrument.background = rx.BackgroundChebyshev.with_terms(8)
+    return instrument
+
 
 plain = rx.Refinement(rx.Structure(phases=[brucite()]), lab_instrument())
 result = plain.fit(scan, plan="mccusker_default", two_theta_limits=LIMITS)
@@ -50,7 +56,7 @@ def refine(axis=None, order=None):
     if axis:
         phase.preferred_orientation = rx.PreferredOrientation(axis=axis)
     if order:
-        phase.texture = SphericalHarmonicTexture(order=order)
+        phase.texture = rx.SphericalHarmonicTexture(order=order)
     ref = rx.Refinement(rx.Structure(phases=[phase]), lab_instrument())
     ref.hold("phases.0.atoms.H.biso")  # X-rays barely see hydrogen
     return ref.fit(scan, plan=texture_first(), two_theta_limits=LIMITS)
@@ -85,7 +91,7 @@ def quantify(axis=None, order=None):
     if axis:
         phases[3].preferred_orientation = rx.PreferredOrientation(axis=axis)
     if order:
-        phases[3].texture = SphericalHarmonicTexture(order=order)
+        phases[3].texture = rx.SphericalHarmonicTexture(order=order)
     ref = rx.Refinement(rx.Structure(phases=phases), lab_instrument())
     ref.hold("phases.3.atoms.H.biso")
     fit = ref.fit(mixture, plan=texture_first(), two_theta_limits=LIMITS)
@@ -125,7 +131,7 @@ flexible = zincite()
 flexible.atoms[0].species = "Mg"
 for order, rwp in ((None, 0.163), (8, 0.123)):
     if order:
-        flexible.texture = SphericalHarmonicTexture(order=order)
+        flexible.texture = rx.SphericalHarmonicTexture(order=order)
     ref = rx.Refinement(rx.Structure(phases=[flexible.model_copy(deep=True)]), lab_instrument())
     near(ref.fit(rx.read_pattern(QARR / "zincite.prn"), plan=texture_first(),
                  two_theta_limits=LIMITS).statistics.rwp, rwp, 0.003)
@@ -157,6 +163,10 @@ for label, wt in [("no correction", 46.5), ("March-Dollase (0 0 1)", 35.67),
                   ("March-Dollase (2 1 0)", 32.57), ("March-Dollase (1 0 0)", 37.97),
                   ("harmonics, order 2", 37.15), ("harmonics, order 6", 33.75)]:
     near(mixtures[label][1], wt, 0.3)
+# The page: on zircon, several axes fit about as well.
+alike = screen(zircon(), lab_instrument(), rx.read_pattern(QARR / "zircon.prn"), LIMITS)
+assert alike.detected and alike.best_axis is None
+assert sum(c.delta_bic < 5 for c in alike.candidates) == 6, alike.candidates
 # The page's second specimen: a sintered corundum plate, whose axis the report names.
 plate = rx.Instrument.bragg_brentano(radiation="CuKa")
 plate.background = rx.BackgroundChebyshev.with_terms(12)
@@ -167,7 +177,7 @@ near(sintered.candidates[1].delta_bic, 16.2, 1.0)
 # Its order 8 texture still holds a term over three esds; its order 2 gives negative Biso.
 for order in (2, 8):
     phase = sample2()[0]
-    phase.texture = SphericalHarmonicTexture(order=order)
+    phase.texture = rx.SphericalHarmonicTexture(order=order)
     fit = rx.Refinement(rx.Structure(phases=[phase]), plate.model_copy(deep=True)).fit(
         rx.read_pattern(CORUNDUM), plan=texture_first(), two_theta_limits=(20, 118))
     if order == 2:
