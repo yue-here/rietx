@@ -8915,6 +8915,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("Sparrow's criterion is whether a dip exists; 1e-6 only keeps a rounding "
                   "ripple on a flat top from counting as one, a numerical floor. No test pins "
                   "it")),
+    Row("rietx.indexing.peakfit.TRF_EVALUATIONS", "constant", tier=1, value=100,
+        evidence=("A cost setting: where one solver hands its point to another, both "
+                  "stopping at the same tolerance. Of 1 897 solves behind eleven public "
+                  "patterns, the 22 TRF converged later than this land within 0.05 esd of "
+                  "its answer (WP-2347); at 50 two of them do not")),
+    Row("rietx.indexing.peakfit._SOLVE_TOL", "constant", tier=1, value=1e-12,
+        evidence=("A numerical stop near rounding on the relative change in the sum of "
+                  "squares, passed to scipy as xtol, ftol and gtol since WP-1018 and named "
+                  "by WP-2347: no peak list reads it")),
     Row("rietx.indexing.peaks.MIN_GROUP_POINTS", "constant", value=8),
     Row("rietx.indexing.peaks.TRIAL_GAP_STEPS", "constant", tier="invariant", value=3.0,
         evidence=("a misread step adds its own width over a FWHM to a look-elsewhere count of "

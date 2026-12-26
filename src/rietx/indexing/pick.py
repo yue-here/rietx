@@ -207,7 +207,8 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     peaks: list[ObservedPeak] = []
     for gi, group in enumerate(groups):
         fit = fit_group_at(det, group, instrument, group.seed_two_theta)
-        crowded = reseed_candidate(det, group, instrument, fit) is not None
+        crowded = reseed_candidate(det, group, instrument, fit,
+                                   finish=True) is not None
         for peak in peaks_of_group(fit, gi, lam0):
             peak.origin = "manual"
             if crowded:

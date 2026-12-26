@@ -30,6 +30,7 @@ from hypothesis import strategies as st
 import rietx as rx
 from rietx import Instrument, PatternData, fit_peaks, pick_peaks
 from rietx.crystallography.lattice import d_spacings
+from rietx.indexing import peakfit
 from rietx.indexing.diagnostics import peak_diagnostics
 from rietx.indexing.peakfit import GroupFit, _fit_at, _GroupModel, fit_group
 from rietx.indexing.peaks import (
@@ -42,6 +43,7 @@ from rietx.indexing.peaks import (
     predicted_fwhm,
 )
 from rietx.indexing.pick import _not_separable
+from rietx.model import compiled
 from rietx.model.corrections import lorentz_polarization
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
@@ -312,6 +314,88 @@ def test_group_jacobian_matches_finite_differences(label, instrument, positions)
     scale = np.maximum(np.abs(fd).max(axis=0), 1e-12)
     err = np.abs(ana - fd).max(axis=0) / scale
     assert err.max() < 5e-5, f"{label}: worst column {err.argmax()} off {err.max():.2e}"
+
+
+@pytest.mark.skipif(not compiled.available(), reason="no rietx-kernels wheel")
+@pytest.mark.parametrize("axial", [(0.0, 0.0), (0.02, 0.02), (0.03, 0.01)])
+def test_the_kernels_draw_the_shapes_the_numpy_loop_draws(axial):
+    """Two lines, two components, and a second emission line past 180° in one
+    of them; the loop over :meth:`_GroupModel._shape_terms` is the oracle."""
+    instrument = _instrument(axial=axial)
+    top = 2 * np.degrees(np.arcsin(instrument.source.lines[0].wavelength.value
+                                   / instrument.source.lines[1].wavelength.value))
+    for positions in ([30.0, 30.1], [top - 0.1, top + 0.05]):
+        *_, m, p = _toy_group(instrument, positions)
+        gg, gl, pos, _inten = m.unpack(p * 1.0002)
+        w1, w2 = m._widths(gg, gl)
+        planes = m._compiled_shapes(pos, w1, w2)
+        loop = [m._shape_terms(j, il, float(pos[j]), w1, w2)
+                for j in range(m.n) for il in range(len(m.lam))]
+        for got, want in zip(planes, zip(*loop, strict=True), strict=True):
+            want = np.array(want)
+            # the node vectors' own difference over 1e-5 deg carries the
+            # position column's rounding, so its bound is the larger
+            np.testing.assert_allclose(got, want, rtol=0,
+                                       atol=1e-8 * np.abs(want).max())
+        assert np.any(loop[0][0])
+
+
+# ----------------------------------------------------------------------
+# A caller's own positions are solved to the end; detection's proposals are not
+# ----------------------------------------------------------------------
+def _three_seeds_on_one_line():
+    """One noisy line under three seeds: a valley TRF crawls along."""
+    instrument = _instrument(axial=(0.02, 0.02))
+    det, grp, *_ = _toy_group(instrument, [40.0])
+    det.intensity[:] += (np.sqrt(det.intensity)
+                         * np.random.default_rng(4).standard_normal(len(det.sigma)))
+    return det, grp, instrument, np.array([39.95, 40.0, 40.05])
+
+
+def test_a_callers_positions_are_finished_by_the_second_driver(monkeypatch):
+    """The LM driver takes over from TRF's point and lands on TRF's own answer."""
+    det, grp, instrument, seeds = _three_seeds_on_one_line()
+    calls = []
+    real = peakfit.minimize
+    monkeypatch.setattr(peakfit, "minimize",
+                        lambda *a, **k: calls.append(1) or real(*a, **k))
+    slow = _fit_at(det, grp, instrument, seeds)
+    assert not calls and slow.converged
+    quick = peakfit.fit_group_at(det, grp, instrument, seeds)
+    assert calls and quick.converged
+    assert quick.chi2_red == pytest.approx(slow.chi2_red, rel=1e-8)
+    for name in ("two_theta", "intensity"):
+        moved = np.abs(getattr(quick, name) - getattr(slow, name))
+        assert np.all(moved < 0.05 * getattr(slow, name + "_esd")), name
+    np.testing.assert_allclose(quick.two_theta_esd, slow.two_theta_esd, rtol=0.05)
+
+
+def test_a_solve_the_first_driver_ends_never_meets_the_second(monkeypatch):
+    det, grp, instrument, _seeds = _three_seeds_on_one_line()
+    monkeypatch.setattr(peakfit, "minimize",
+                        lambda *a, **k: pytest.fail("TRF had converged"))
+    assert peakfit.fit_group_at(det, grp, instrument, np.array([40.01])).converged
+
+
+def test_detection_keeps_the_one_driver(monkeypatch):
+    """A finished trial can earn a component a budget-bound one did not."""
+    det, grp, instrument, seeds = _three_seeds_on_one_line()
+    grp.seed_two_theta, grp.from_shoulder = seeds, np.zeros(3, dtype=bool)
+    monkeypatch.setattr(peakfit, "minimize",
+                        lambda *a, **k: pytest.fail("detection finished a solve"))
+    monkeypatch.setattr(peakfit, "TRF_EVALUATIONS", 1)
+    assert peakfit.fit_group(det, grp, instrument).n >= 1
+
+
+def test_two_components_on_one_position_are_unmeasured():
+    """At one position they are one line, and no split of it is a measurement."""
+    instrument = _instrument()
+    det, grp, *_ = _toy_group(instrument, [40.0])
+    seeds = np.array([40.0, 40.0 + 1e-12])
+    fit = peakfit.fit_group_at(det, grp, instrument, seeds)
+    assert abs(np.diff(fit.two_theta)[0]) < 1e-9
+    assert np.all(np.isinf(fit.two_theta_esd)) and np.all(np.isinf(fit.intensity_esd))
+    assert fit.intensity.sum() == pytest.approx(2.0e4, rel=1e-3)
 
 
 def test_recovered_positions_and_esds_on_a_clean_group():

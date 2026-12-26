@@ -12,9 +12,10 @@ import pytest
 
 import rietx as rx
 from rietx.backend import get_backend
+from rietx.background import estimators
 from rietx.history.tree import RefinementTree
 from rietx.indexing.peakfit import _GroupModel
-from rietx.model import forward, geometry
+from rietx.model import compiled, forward, geometry
 from rietx.model.forward import compile_model
 from rietx.optimize import lapack, lm
 from rietx.params.vector import ParameterTable
@@ -93,26 +94,45 @@ def test_the_bond_search_reads_the_same_in_blocks(monkeypatch):
 # --- the peak fit -----------------------------------------------------------
 
 
-def test_the_jacobian_at_a_drawn_point_draws_nothing(monkeypatch):
+@pytest.mark.parametrize("drawer, kernels", [("_shape_terms", False),
+                                             ("_compiled_shapes", True)])
+def test_the_jacobian_at_a_drawn_point_draws_nothing(monkeypatch, drawer, kernels):
     """The solver asks for the residual at a point, then the Jacobian there."""
-    *_, m, p = _toy_group(_instrument(axial=(0.03, 0.01)), [40.0, 40.06])
-    drawn = []
-    real = _GroupModel._shape_terms
-    monkeypatch.setattr(_GroupModel, "_shape_terms",
-                        lambda self, *a: drawn.append(1) or real(self, *a))
-    q = p * 1.001
-    m.residual(q)
-    once = len(drawn)
-    held = m.jacobian(q)
-    assert once == m.n * len(m.lam) and len(drawn) == once
-    m._drawn = None
-    assert np.array_equal(m.jacobian(q), held)
-    # another point, or the same one after a new node count, is drawn
-    m.residual(p)
-    assert len(drawn) == 3 * once
-    m.freeze(p[2:2 + 2 * m.n:2])
-    m.residual(p)
-    assert len(drawn) == 4 * once
+    if kernels and not compiled.available():
+        pytest.skip("no rietx-kernels wheel")
+    was = compiled.set_enabled(kernels)
+    try:
+        *_, m, p = _toy_group(_instrument(axial=(0.03, 0.01)), [40.0, 40.06])
+        drawn = []
+        real = getattr(_GroupModel, drawer)
+        monkeypatch.setattr(_GroupModel, drawer,
+                            lambda self, *a: drawn.append(1) or real(self, *a))
+        q = p * 1.001
+        m.residual(q)
+        once = len(drawn)
+        held = m.jacobian(q)
+        assert once == (1 if kernels else m.n * len(m.lam)) and len(drawn) == once
+        m._drawn = None
+        assert np.array_equal(m.jacobian(q), held)
+        # another point, or the same one after a new node count, is drawn
+        m.residual(p)
+        assert len(drawn) == 3 * once
+        m.freeze(p[2:2 + 2 * m.n:2])
+        m.residual(p)
+        assert len(drawn) == 4 * once
+    finally:
+        compiled.set_enabled(was)
+
+
+def test_arpls_builds_its_constant_penalty_once(monkeypatch):
+    built = []
+    real = estimators._second_difference_penalty_banded
+    monkeypatch.setattr(estimators, "_second_difference_penalty_banded",
+                        lambda *a: built.append(1) or real(*a))
+    y = 100.0 + np.random.default_rng(0).normal(0, 3, 400)
+    y[200:210] += 500.0
+    estimators.arpls(y)
+    assert len(built) == 1
 
 
 # --- the observed intensities ----------------------------------------------
