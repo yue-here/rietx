@@ -80,10 +80,10 @@ def test_ru_is_one_on_a_linear_model(monkeypatch):
     seen: list[float] = []
     real = lm._next_lambda
 
-    def spy(lam, r_u, q):
+    def spy(lam, r_u):
         if r_u is not None:
             seen.append(r_u)
-        return real(lam, r_u, q)
+        return real(lam, r_u)
 
     monkeypatch.setattr(lm, "_next_lambda", spy)
 
@@ -99,20 +99,18 @@ def test_ru_is_one_on_a_linear_model(monkeypatch):
 
 
 def test_lambda_schedule_branches():
-    """Coelho (2018) equation (9), branch by branch."""
+    """Coelho (2018) equation (9), branch by branch; (ii) is left out."""
     # (i) failed step: 10·max(λ, 0.1)
-    assert lm._next_lambda(0.0, None, 0.0) == pytest.approx(1.0)
-    assert lm._next_lambda(5.0, None, 0.0) == pytest.approx(50.0)
+    assert lm._next_lambda(0.0, None) == pytest.approx(1.0)
+    assert lm._next_lambda(5.0, None) == pytest.approx(50.0)
     # (iii) good step at or under the quadratic prediction: m_u·λ/2
-    assert lm._next_lambda(2.0, 1.0, 0.0) == pytest.approx(1.0)
-    assert lm._next_lambda(2.0, 0.1, 0.0) == pytest.approx(0.4)   # m_u floored at 0.4
+    assert lm._next_lambda(2.0, 1.0) == pytest.approx(1.0)
+    assert lm._next_lambda(2.0, 0.1) == pytest.approx(0.4)   # m_u floored at 0.4
     # (iv) good step that overshoots: m_u(λ + ½) − ½ — damping although S fell
-    assert lm._next_lambda(0.0, 2.0, 0.0) == pytest.approx(0.5)
-    assert lm._next_lambda(1.0, 3.0, 0.0) == pytest.approx(4.0)
+    assert lm._next_lambda(0.0, 2.0) == pytest.approx(0.5)
+    assert lm._next_lambda(1.0, 3.0) == pytest.approx(4.0)
     # m_u capped at 10
-    assert lm._next_lambda(0.0, 1e6, 0.0) == pytest.approx(4.5)
-    # (ii) the rare Q_u > 5 branch: λ/10 even though the step was good
-    assert lm._next_lambda(20.0, 3.0, 6.0) == pytest.approx(2.0)
+    assert lm._next_lambda(0.0, 1e6) == pytest.approx(4.5)
 
 
 def test_overshoot_damps_even_though_the_step_lowered_s():
@@ -122,7 +120,7 @@ def test_overshoot_damps_even_though_the_step_lowered_s():
     than the step delivered — the step went too far.  λ_std would only ever cut
     λ here, so the shorter step it needs never happens.
     """
-    assert lm._next_lambda(0.0, 5.0, 0.0) > 0.0
+    assert lm._next_lambda(0.0, 5.0) > 0.0
 
 
 # ----------------------------------------------------------------------
@@ -1814,9 +1812,9 @@ def _cusp_fit(power, start, max_nfev=2000):
     """Y_o = |x|^n against Y_c = |x − a|^n on x = −10..10; the minimum is a = 0.
 
     Ordinary fits barely read these constants (WP-2017 group A).  This problem
-    does, so the audit rows of ``_M_HI``, ``_LAMBDA_FAIL_FACTOR``,
-    ``_LAMBDA_FAIL_FLOOR``, ``_Q_TRIGGER`` and ``_Q_WINDOW`` close on it.
-    Returns the outcome, the largest r_u and how many steps took branch (ii).
+    does, so the audit rows of ``_M_HI``, ``_LAMBDA_FAIL_FACTOR``
+    and ``_LAMBDA_FAIL_FLOOR`` close on it.  Returns the outcome and the
+    largest r_u.
     """
     x = np.arange(-10.0, 11.0)
     y_obs = np.abs(x) ** power
@@ -1830,14 +1828,13 @@ def _cusp_fit(power, start, max_nfev=2000):
         safe = np.where(size > 0.0, size, np.inf)
         return (power * safe ** (power - 1.0) * np.sign(u))[:, None]
 
-    seen = {"largest_r_u": 0.0, "fired": 0}
+    seen = {"largest_r_u": 0.0}
     real = lm._next_lambda
 
-    def spy(lam, r_u, q):
+    def spy(lam, r_u):
         if r_u is not None:
             seen["largest_r_u"] = max(seen["largest_r_u"], r_u)
-            seen["fired"] += int(q > lm._Q_TRIGGER)
-        return real(lam, r_u, q)
+        return real(lam, r_u)
 
     lm._next_lambda = spy
     try:
@@ -1845,7 +1842,7 @@ def _cusp_fit(power, start, max_nfev=2000):
                           hi=np.array([np.inf]), max_nfev=max_nfev)
     finally:
         lm._next_lambda = real
-    return out, seen["largest_r_u"], seen["fired"]
+    return out, seen["largest_r_u"]
 
 
 @pytest.mark.parametrize("name, below, above", [("_M_HI", 5.0, 20.0),
@@ -1853,39 +1850,26 @@ def _cusp_fit(power, start, max_nfev=2000):
                                                 ("_LAMBDA_FAIL_FLOOR", 0.01, 1.0)])
 def test_a_schedule_constant_the_cusp_reaches_gives_one_answer(monkeypatch, name, below, above):
     """Either side of the value changes the path and never the answer."""
-    shipped, largest_r_u, _ = _cusp_fit(0.1, 0.25)
+    shipped, largest_r_u = _cusp_fit(0.1, 0.25)
     assert largest_r_u > 20.0                   # past every cap tried, so ``_M_HI`` is read
     assert abs(shipped.x[0]) < 1e-3
     for value in (below, above):
         monkeypatch.setattr(lm, name, value)
-        moved, _, _ = _cusp_fit(0.1, 0.25)
+        moved, _ = _cusp_fit(0.1, 0.25)
         assert abs(moved.x[0]) < 1e-3
         assert moved.nfev != shipped.nfev or moved.x[0] != shipped.x[0]
 
 
-def test_the_overshoot_branch_stalls_on_the_cusp(monkeypatch):
-    """A known failing case of equation (9)'s branch (ii), pinned and not wanted.
+@pytest.mark.parametrize("start", [0.2375, 0.24, 0.243])
+def test_a_run_of_overshoots_still_damps(start):
+    """Equation (9)'s condition (ii), λ/10 after a run of overshoots, is left out.
 
-    From a = 0.2375 to 0.243 at n = 0.5 every step overshoots, so Q stays at
-    10 and branch (ii) takes λ to exactly 0.  Branch (iv), the damper, is never
-    reached, so a zigzags across the minimum, shrinking 0.04 % a step, to the
-    budget.  This is the zigzag the paper built the schedule to remove.  No
-    diffraction start has fired the branch (WP-2017 group A), so it stays as
-    the paper prints it.  A change that cures the stall fails this test on
-    purpose: rewrite it, and the ``_Q_TRIGGER`` row that names it.
-    """
-    stuck, _, fired = _cusp_fit(0.5, 0.24, max_nfev=300)
-    assert stuck.termination == "max_nfev"
-    assert fired > 250
-    assert abs(stuck.x[0]) > 1e-5
-
-    for name, value in (("_Q_TRIGGER", 7), ("_Q_WINDOW", 5)):   # sums to 5 at most: off
-        with monkeypatch.context() as patch:
-            patch.setattr(lm, name, value)
-            free, _, fired = _cusp_fit(0.5, 0.24, max_nfev=300)
-        assert fired == 0
-        assert free.nfev < 50
-        assert abs(free.x[0]) < 1e-9
+    From these starts at n = 0.5 every step overshoots.  With that condition
+    λ fell to exactly 0, so the damper, condition (iv), was never reached and
+    a zigzagged across the minimum to the evaluation limit."""
+    out, _ = _cusp_fit(0.5, start, max_nfev=300)
+    assert out.nfev < 50
+    assert abs(out.x[0]) < 1e-9
 
 
 # ----------------------------------------------------------------------

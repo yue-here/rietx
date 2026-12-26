@@ -6,20 +6,21 @@ The rule is ``optimize.lm.SLOW_DESCENT_ESD``'s.  A stage the rule stops ends
 the info code ``STAGE_SLOW_DESCENT`` names it.  ``STAGE_MAX_ITER`` stays the
 budget's alone.
 
-The crawls here are made by handing the driver a Jacobian ``f`` times too
-large, so every Gauss-Newton step is ``1/f`` of the true one and the cost
-falls at a steady, slow rate.  A floor of 1000 constant residual rows sets
-χ²_red near 1, so the rule's threshold is about one unit of S.  Two shapes:
+The crawls here are made by handing the driver a JᵀJ ``f`` times too large
+beside the true gradient, so every Gauss-Newton step is ``1/f`` of the true
+one and the cost falls at a steady, slow rate.  A floor of 1000 constant
+residual rows sets χ²_red near 1, so the rule's threshold is about one unit of
+S.  Two shapes:
 
 - **for nothing**: a gap of 10 above the floor at ``f`` = 3e4.  Run to its
-  budget, it ends at S = 1042.4 and is still crawling; the rule stops it at
+  budget, it ends at S = 1042.3 and is still crawling; the rule stops it at
   its first reading, 101 evaluations, at 1043.2, giving up 0.85 against a
-  χ²_red of 1.04.
+  χ²_red of 0.99.
 - **a rescue**: a gap of 1e4 at ``f`` = 1e3.  It halves S over its
   budget, so every window lowers S by far more than χ²_red, and it runs to
   the budget as before.
 
-Measured on 2026-11-03 (macOS arm64, worktree ``[dev]`` venv).
+Measured on 2026-12-26 (Windows x86-64, worktree ``[dev]`` venv).
 """
 
 from __future__ import annotations
@@ -45,11 +46,15 @@ def _crawl(f: float, gap: float):
 
     def jacobian(x):
         J = np.zeros((t.size + FLOOR_ROWS, 2))
-        J[: t.size, 0] = w * t * f
-        J[: t.size, 1] = w * f
+        J[: t.size, 0] = w * t
+        J[: t.size, 1] = w
         return J
 
-    return residual, jacobian
+    def normal_equations(J, r):
+        A, b = lm._normal_equations(J, r)
+        return f * A, b
+
+    return residual, {"jacobian": jacobian, "normal_equations": normal_equations}
 
 
 @pytest.mark.parametrize("ceiling, reached", [(990.0, False), (1200.0, True)])
@@ -59,8 +64,8 @@ def test_a_profile_refit_stops_once_the_cut_is_out_of_reach(ceiling, reached, mo
     a ceiling it already meets, it is stopped by its other tests alone."""
     # the slow-descent rule reads the same window and would end this crawl too
     monkeypatch.setattr(lm, "SLOW_DESCENT_ESD", None)
-    residual, jacobian = _crawl(3e4, 10.0)
-    out = lm.minimize(residual, jacobian, np.zeros(2), lo=np.full(2, -np.inf),
+    residual, forged = _crawl(3e4, 10.0)
+    out = lm.minimize(residual, x0=np.zeros(2), **forged, lo=np.full(2, -np.inf),
                       hi=np.full(2, np.inf), max_nfev=400,
                       profile_stop=lm.ProfileStop(tol=0.0, ceiling=ceiling))
     if reached:
@@ -74,18 +79,18 @@ def test_a_profile_refit_stops_once_the_cut_is_out_of_reach(ceiling, reached, mo
 
 def test_a_falling_profile_refit_is_not_out_of_reach():
     """A rescue whose rate reaches the ceiling inside its budget goes on."""
-    residual, jacobian = _crawl(1e3, 1e4)
+    residual, forged = _crawl(1e3, 1e4)
     r0 = residual(np.zeros(2))
     stop = lm.ProfileStop(tol=0.0, ceiling=0.9 * float(r0 @ r0))
-    out = lm.minimize(residual, jacobian, np.zeros(2), lo=np.full(2, -np.inf),
+    out = lm.minimize(residual, x0=np.zeros(2), **forged, lo=np.full(2, -np.inf),
                       hi=np.full(2, np.inf), max_nfev=400, profile_stop=stop)
     assert 2.0 * out.cost < stop.ceiling
 
 
 def _solve(f, gap, esd, monkeypatch, max_nfev=400):
     monkeypatch.setattr(lm, "SLOW_DESCENT_ESD", esd)
-    residual, jacobian = _crawl(f, gap)
-    return lm.minimize(residual, jacobian, np.zeros(2), lo=np.full(2, -np.inf),
+    residual, forged = _crawl(f, gap)
+    return lm.minimize(residual, x0=np.zeros(2), **forged, lo=np.full(2, -np.inf),
                        hi=np.full(2, np.inf), max_nfev=max_nfev)
 
 

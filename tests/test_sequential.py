@@ -1862,19 +1862,23 @@ def _crawl_the_closing_stage(runner, label, monkeypatch):
     """Make ``label``'s closing stage crawl for nothing, in the real driver.
 
     The start is moved by 1e-5 of each parameter, and the driver is handed a
-    Jacobian 100 times too large, the device of ``test_slow_descent.py``.  The
-    stage then recovers the small gap so slowly that the rule stops it at 204
-    evaluations, Rwp 0.543699 against 0.543697 for the unforged stage (macOS
-    arm64, ``[dev]`` venv, 2026-11-05).  At a factor of 300 it stops at 342,
-    18 short of the cap the test sets.
+    JᵀJ 100 times too large, the device of ``test_slow_descent.py``.  The
+    stage then recovers the small gap so slowly that the rule stops it at 198
+    evaluations, Rwp 0.543699 against 0.543697 for the unforged stage
+    (Windows x86-64, ``[dev]`` venv, 2026-12-26).  At a factor of 300 it stops
+    at 339, 21 short of the cap the test sets.
 
     ``monkeypatch`` holds one forgery.  A second over it would call the first,
     whose own label is stale, so a chain takes a fresh one.
     """
-    from rietx.optimize import least_squares
+    from rietx.optimize import least_squares, lm
 
     current = {"label": None}
     real_fit, real_outcome = runner._fit_one, least_squares._lm_outcome
+
+    def normal_equations(J, r):
+        A, b = lm._normal_equations(J, r)
+        return 100.0 * A, b
 
     def fit_one(*args, **kw):
         current["label"] = args[1]
@@ -1882,8 +1886,9 @@ def _crawl_the_closing_stage(runner, label, monkeypatch):
 
     def outcome(residual, jacobian, x0, lo, hi, *, stage, **kw):
         if current["label"] == label and stage == staged.CLOSING_STAGE_NAME:
-            return real_outcome(residual, lambda x: 100.0 * jacobian(x),
-                                x0 * (1.0 + 1e-5), lo, hi, stage=stage, **kw)
+            kw["normal_equations"] = normal_equations
+            return real_outcome(residual, jacobian, x0 * (1.0 + 1e-5), lo, hi,
+                                stage=stage, **kw)
         return real_outcome(residual, jacobian, x0, lo, hi, stage=stage, **kw)
 
     runner._fit_one = fit_one
@@ -1902,7 +1907,7 @@ def test_a_slow_descent_stop_below_the_bound_truncates_nothing(thermal_patterns,
     bit for bit as the chain without it.
 
     The rung joins the bound's sample at its dearest stage, as any converged
-    first rung does (:func:`_first_rung_budget`).  Here 40 × 204 is past the
+    first rung does (:func:`_first_rung_budget`).  Here 40 × 198 is past the
     plan's budget, so p005 runs uncapped where a sample of 9-evaluation
     stages would cap it.
     """

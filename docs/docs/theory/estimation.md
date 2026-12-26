@@ -179,7 +179,10 @@ Reflective, the previous default, stays available as `solver="trf"`. The
 Levenberg-Marquardt driver implements Coelho's adaptive Marquardt
 constant {cite}`coelho2018`, with the system diagonally pre-conditioned. That
 pre-conditioning makes λ dimensionless and lets the published constants
-transfer. Each damped step solves
+transfer. One of the paper's rules is left out: it divides λ by ten where most
+of the last ten steps went past the minimum. On the paper's own cusp problem
+that rule takes λ to zero, and the fit zigzags across the minimum until its
+evaluation limit. Each damped step solves
 
 ```{math}
 :label: est-lm-step

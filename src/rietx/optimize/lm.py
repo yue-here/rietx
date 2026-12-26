@@ -144,8 +144,6 @@ from .blocked import BlockJacobian
 _LAMBDA_FAIL_FLOOR = 0.1     # failed step → λ ← 10·max(λ, 0.1)
 _LAMBDA_FAIL_FACTOR = 10.0
 _M_LO, _M_HI = 0.4, 10.0     # m_u = Limit(r_u, 0.4, 10)
-_Q_WINDOW = 10               # Q_u sums the last ten overshoot signs …
-_Q_TRIGGER = 5               # … and λ/10 fires only above this
 
 #: inner (Levenberg-Marquardt) iterations per outer iteration before giving up.
 #: A failure sets λ ← 10·max(λ, 0.1), so from λ = 0 the 18th trial would run
@@ -610,18 +608,30 @@ def _clip_to_bounds(x: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray
     return np.clip(x, lo, hi)
 
 
-def _next_lambda(lam: float, r_u: float | None, q: float) -> float:
-    """Coelho (2018) equation (9).
+def _next_lambda(lam: float, r_u: float | None) -> float:
+    """Coelho (2018) equation (9), without its condition (ii).
 
-    ``r_u is None`` marks a failed step (ΔS ≥ 0), condition (i).  The three
-    remaining branches all apply to steps that *lowered* S, and the novelty is
+    ``r_u is None`` marks a failed step (ΔS ≥ 0), condition (i).  The two
+    remaining branches apply to steps that *lowered* S, and the novelty is
     condition (iv): damping although S dropped, because a step that overshoots
     the minimum still lowers S while wasting most of its length.
+
+    Condition (ii) divides λ by ten where most of the last ten steps
+    overshot.  On the paper's own cusp, equation (12), at n = 0.5 from
+    a = 0.2375, every step overshoots, so it took λ to exactly 0 and (iv)
+    never ran: the fit zigzagged to its evaluation limit, where without it 13
+    evaluations reach the minimum
+    (``tests/test_lm_solver.py::test_a_run_of_overshoots_still_damps``).
+
+    What (ii) also did was hold λ down where the gradient itself is more than
+    twice too large.  There ΔS_t/ΔS stays above 1 at every λ, so (iv) raises λ
+    without end and the fit ends ``ftol_runs`` above the minimum.  A line fit
+    handed a Jacobian three times too large ends at S = 3208 where the minimum
+    is 1000, and with (ii) it reached 1000.  At 1.9 times too large it still
+    reaches 1000.
     """
     if r_u is None:                                     # (i) ΔS ≥ 0
         return _LAMBDA_FAIL_FACTOR * max(lam, _LAMBDA_FAIL_FLOOR)
-    if q > _Q_TRIGGER:                                  # (ii) rare: mostly overshoots
-        return lam / _LAMBDA_FAIL_FACTOR
     m_u = min(max(r_u, _M_LO), _M_HI)
     if m_u <= 1.0:                                      # (iii) at or under prediction
         return 0.5 * m_u * lam
@@ -767,7 +777,6 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     # for the slow-descent rule's window (:func:`_descent_too_slow`)
     accepted_at, accepted_s = [1], [s]
     lam = 0.0
-    signs: list[int] = []
     small_runs = 0
     n_truncated = 0
     truncated_by: dict[str, int] = {}
@@ -885,7 +894,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                 # could before WP-1937 (measured on brucite: ‖Δ‖ ≈ 2e10
                 # promising +1.7e5).  Either is what λ exists for: damp and
                 # retry.
-                lam = _next_lambda(lam, None, 0.0)
+                lam = _next_lambda(lam, None)
                 continue
             if promise > floor:
                 # a genuine descent direction, but promising less than fp64 can
@@ -907,9 +916,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                 # ΔS_t = −Δθᵀb (see module docstring — the paper drops this sign)
                 ds_t = -float(step @ b)
                 r_u = ds_t / ds
-                signs.append(1 if r_u > 1.0 else -1)
-                q = min(max(sum(signs[-_Q_WINDOW:]), 0), 10)
-                lam = _next_lambda(lam, r_u, q)
+                lam = _next_lambda(lam, r_u)
                 rel = -ds / max(abs(s), 1e-300)
                 x, r, s = x_try, r_try, s_try
                 accepted = True
@@ -919,7 +926,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                     callback(x, 0.5 * s)
                 small_runs = small_runs + 1 if rel < ftol else 0
                 break
-            lam = _next_lambda(lam, None, 0.0)
+            lam = _next_lambda(lam, None)
             if lam >= _CURVATURE_GATE:
                 # a crawl has begun: the coordinate the rejected trial moved
                 # furthest may be one Gauss-Newton cannot see curve
