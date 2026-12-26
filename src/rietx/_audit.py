@@ -2069,8 +2069,12 @@ ROWS: tuple[Row, ...] = (
                   "out reads 0.13(1); a Ge (111) beam at 0.5 reads 0.12(1). On NIST SRM 660c, "
                   "whose header states graphite at 26.6°, La B is 0.49(10) with K set and "
                   "0.26 without over 20-100°. Silent on a refined K, on any other typed K, on "
-                  "Le Bail and Pawley, on a declared filter or mirror, and at Mo and Ag, where "
-                  "a crystal moves K by 0.012 at most (tests/test_stated_facts.py)"),
+                  "Le Bail and Pawley, on a declared filter or mirror, and at Mo and Ag with K = 0.5 "
+                  "and no stated angle, where graphite (002) and Ge (111) move K by 0.012 at "
+                  "most. The K named is a mosaic crystal's; a perfect Ge (111) gives 0.529 at Cu, "
+                  "and help.py gives both. A synchrotron tuned to a tube's line is warned too, "
+                  "since a typed 0.99 and a supplied one read alike, and the message says it "
+                  "needs no change (tests/test_stated_facts.py; the fits are in WP-2425)"),
         grounds=("The polarisation factor and the crystal's K are physics (International "
                  "Tables C § 6.2; Azaroff 1955). Which instrument made the beam is outside "
                  "the pattern, so the package names the contradiction and sets nothing: "
@@ -3511,7 +3515,8 @@ ROWS: tuple[Row, ...] = (
     Row("WAVELENGTH_DIFFERS_FROM_FILE", "code", tier=1, ambiguity=3,
         evidence=("warning; the wavelength the pattern file states, or its anode's Kα1 where it "
                   "states none, is further from every source line than WAVELENGTH_FILE_RTOL and "
-                  "than its own last printed digit (refine._wavelength_file_diagnostics, "
+                  "than half a unit of its last printed digit, and one of the two is a tube's "
+                  "line. A mismatch under 1 % and two tuned beams are silent (refine._wavelength_file_diagnostics, "
                   "WP-2425). A synthetic Co Kα pattern under the Cu preset stops at Rwp 0.80 "
                   "with nothing naming the wavelength. Bragg's law fixes d/λ alone, so a wrong "
                   "wavelength with a cell to match fits as well"),
@@ -3524,7 +3529,7 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_FIXED_INCIDENCE", "code", tier=1, ambiguity=3,
         evidence=("warning; the file states a scan of 2θ alone: .xrdml scanAxis 2Theta (the "
                   "schema: omega and other axes remain in a fixed position), .ras and .rasx "
-                  "TwoTheta, .uxd _DRIVE 2THETA, .raw detector scan, .brml ScanAxes without "
+                  "TwoTheta, .uxd _DRIVE 2THETA, .raw detector scan, .brml data with no stepped "
                   "Theta (io.formats.base.fixed_incidence, WP-2425). No number is weighed. "
                   "Whether the specimen was a plate or a capillary the scan does not say, so "
                   "the message is conditional, nothing is corrected, and a fit with a "
@@ -11857,16 +11862,23 @@ ROWS: tuple[Row, ...] = (
                   "writes the special position's own value, and separates from it only the "
                   "last bits of a rotation's sum (WP-1990)")),
     Row("rietx.refine.WAVELENGTH_FILE_RTOL", "constant", tier=1, value=0.01,
-        evidence=("decides whether two stated wavelengths are one. The closest two anodes held, "
-                  "Co and Fe, are 8 % apart, and a two-decimal header (1.54 for 1.5418, 0.41 "
-                  "for 0.4128) is within 0.7 %, so any value between splits alike "
+        evidence=("decides whether a tube's line and the other stated wavelength are one beam. "
+                  "The closest two anodes held, Co and Fe, are 8 % apart, so any value up to that "
+                  "splits the anodes alike, and two tuned beams are never compared. A beam tuned "
+                  "within 1 % of a tube's line passes in silence, a known miss "
                   "(tests/test_stated_facts.py::test_the_files_wavelength_is_compared)")),
     Row("rietx.refine.POLARIZATION_SHIFT_MIN", "constant", tier=1, value=0.03,
-        evidence=("decides only whether a stated crystal is worth naming. Bragg's law puts K "
-                  "behind graphite (002) or Ge (111) at 0.508 to 0.512 for Ag and Mo Kα and at "
-                  "0.555 to 0.637 for Cu, Co, Fe and Cr Kα, so any value from 0.013 to 0.055 "
-                  "splits the six anodes alike "
+        evidence=("decides only whether the two example crystals are worth naming; an angle the "
+                  "file states is reported whatever it gives. Bragg's law puts K behind graphite "
+                  "(002) or Ge (111) at 0.507 to 0.512 for Ag and Mo Kα and at 0.555 to 0.637 for "
+                  "Cu, Co, Fe and Cr Kα, so any value from 0.013 to 0.055 splits the six anodes "
+                  "alike "
                   "(tests/test_stated_facts.py::test_the_two_polarisation_numbers_sit_in_their_gaps)")),
+    Row("rietx.refine._CRYSTAL_D", "constant", tier=1,
+        value={"graphite (002)": 3.354, "Ge (111)": 3.2665900880479835},
+        evidence=("lattice spacings, Å: half graphite's c = 6.708, and germanium's a = 5.6579 "
+                  "over the square root of 3. Each names one example in a suggestion, and 0.1 % "
+                  "in d moves that K by less than 0.0002")),
     Row("rietx.refine._SUPPLIED_POLARIZATION", "constant", tier=1, value=(0.5, 0.99),
         evidence=("arithmetic: the two polarisation values the package's presets and the "
                   "Source default supply (0.5, the unpolarised beam; "
@@ -12965,11 +12977,17 @@ ROWS: tuple[Row, ...] = (
         grounds=("The goniometer radius is a fact about the caller's instrument, outside the "
                  "pattern; kept as the preset's default (B9, ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.schemas.instrument.GRAPHITE_002_D", "constant", tier=1, value=3.354,
+        evidence=("the (002) spacing of graphite, Å, half its c = 6.708. A crystal an .xrdml "
+                  "names as graphite (00l) is set at the Bragg angle this gives, 26.55° at "
+                  "Cu Kα1 for (002), against the 26.6° NIST SRM 660c's header states")),
     Row("rietx.schemas.instrument.TUBE_LINE_RTOL", "constant", tier=1, value=1e-4,
         evidence=("decides whether a typed wavelength is a tube's Kα1 or doublet mean. It spans "
                   "the values in print (Bearden 1967 is 26 ppm from the Deslattes 2003 table "
                   "used here; four decimals are within 70 ppm: 1.5406, 1.5418, 0.7093, 0.7107), "
-                  "and a calibrated synchrotron wavelength such as 1.5401 Å is 320 ppm away "
+                  "and a calibrated synchrotron wavelength such as 1.5401 Å is 320 ppm away. A "
+                  "typed 1.54 is 385 ppm away and is missed, and a beam tuned inside the band "
+                  "reads as the tube's, which the message allows for "
                   "(tests/test_stated_facts.py::test_the_two_polarisation_numbers_sit_in_their_gaps)")),
     Row("rietx.schemas.instrument.DEBYE_SCHERRER_POLARIZATION", "constant", tier=3, value=0.99,
         evidence=("APS 11-BM instrument-parameter files (docstring, GSAS POLA convention), one "
@@ -15610,7 +15628,7 @@ ROWS: tuple[Row, ...] = (
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
                   'signed group), to_instrument names tie with both for two background heights, and to_joint names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
-    Row("POLARIZATION_DEFAULT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("POLARIZATION_DEFAULT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the field, the formula K = 1/(1 + cos^2 2θm) of "
                   "International Tables C § 6.2 and its value at the fit's own wavelength, at "
                   "the angle the file states or for graphite (002) or Ge (111) as an example; "

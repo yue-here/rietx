@@ -480,7 +480,7 @@ def read_brml(path: str | Path, *, scan: int | None = None,
         wavelength=_value(raw_data, "WaveLength"),
         **_divergence_slit(raw_data, path=p, diagnostics=diagnostics),
         **fixed_incidence(not {a.lower() for a in columns.stepped} & {"theta", "omega"},
-                          path=p, field="ScanAxes lists no Theta",
+                          path=p, field="its data hold no stepped Theta",
                           diagnostics=diagnostics),
         intensity_unit=columns.unit or None,
         count_time_s=(float(count_time[0])

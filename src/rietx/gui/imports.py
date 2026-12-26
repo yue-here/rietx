@@ -735,7 +735,9 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     listed = found[0] if len(found) == 1 else f"{', '.join(found[:-1])} and {found[-1]}"
     spec["why"] = f"The header gives {listed}."
     if mode == "capillary":
-        spec["why"] += " It says the specimen was a capillary, so change the geometry."
+        spec["why"] += (" It says the specimen was a capillary. That geometry "
+                        "takes one wavelength here, and a tube's polarization "
+                        "is 0.5 there.")
     elif found[-1] != "the geometry":
         spec["why"] += " The geometry is assumed."
     return spec

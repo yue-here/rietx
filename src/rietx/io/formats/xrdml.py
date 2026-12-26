@@ -208,6 +208,8 @@ def _graphite_two_theta(measurement: ET.Element) -> float | None:
     angle is Bragg's law at the file's own Kα1.  Any other crystal is left
     unsaid: graphite is the one whose spacing this package holds.
     """
+    if _kid(measurement, "incidentBeamPath", "monochromator") is not None:
+        return None                      # two crystals have no single K
     crystal = _kid(measurement, "diffractedBeamPath", "monochromator")
     lam = _number(_kid(measurement, "usedWavelength", "kAlpha1"))
     if crystal is None or not lam or (
@@ -497,7 +499,8 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
     meta: dict[str, Any] = dict(
         **_divergence_slit(measurement, points, path=path, diagnostics=diagnostics),
         # "omega and other axes remain in a fixed position" (scanAxisType)
-        **fixed_incidence((axis or "").lower() == "2theta", path=path,
+        **fixed_incidence((axis or "").lower() == "2theta"
+                          and measurement.get("sampleMode") != "Capillary", path=path,
                           field=f"scanAxis {axis}",
                           angle_deg=_at_one(_positions(points, "Omega", n, path=path)),
                           diagnostics=diagnostics),

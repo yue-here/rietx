@@ -14957,22 +14957,28 @@ def _polarization_diagnostics(model: CompiledModel,
     lam = model.line_wavelengths[0]
     line = tube_line(lam)
     formula = "K = 1/(1 + cos²2θm) for a mosaic crystal set at 2θm"
+    after = "monochromator" in model.file_states.get("diffracted_beam_optics", "")
+    listed = after or "monochromator" in model.file_states.get("beam_optics", "")
+    alone = (len(model.line_wavelengths) == 1 and line is not None
+             and line.endswith("Kα1"))
+    crystal = "graphite (002)" if after or not alone else "Ge (111)"
+    stated = model.file_states.get("monochromator_two_theta_deg")
+    if stated is not None:
+        behind = mosaic_crystal_polarization(float(stated))
+        number = (f"{behind:.3f}, which is {formula}, at the "
+                  f"{float(stated):.4g}° the file gives")
+    else:
+        behind = mosaic_crystal_polarization(crystal_two_theta(_CRYSTAL_D[crystal], lam))
+        number = f"{formula} ({_crystal_example(crystal, lam)})"
     if held == DEBYE_SCHERRER_POLARIZATION:
         if line is None:
             return []
         fact = (f"at K = {held:g}, a synchrotron's, and the wavelength "
-                f"{lam:.6g} Å is {line}. A tube's beam is unpolarised, K = 0.5")
-        remedy = (f"If a tube made the beam, build the instrument with "
-                  f"radiation={line.replace(' ', '').replace('α', 'a')!r}, or set "
-                  f"{_K_FIELD} to 0.5, or behind a "
-                  f"crystal to {formula} ({_crystal_example('Ge (111)', lam)}). A "
-                  "synchrotron beam needs no change.")
-        expected = 0.5
+                f"{lam:.6g} Å is {line}. A tube's own beam has K = 0.5")
+        remedy = (f"If a tube made the beam, set {_K_FIELD} to {number}, or to 0.5 "
+                  "where no crystal stands in it. A synchrotron beam needs no "
+                  "change.")
     else:
-        after = "monochromator" in model.file_states.get("diffracted_beam_optics", "")
-        listed = after or "monochromator" in model.file_states.get("beam_optics", "")
-        alone = (len(model.line_wavelengths) == 1 and line is not None
-                 and line.endswith("Kα1"))
         if model.source_kbeta == "monochromator":
             fact = "the source declares a monochromator"
         elif model.source_kbeta is not None:
@@ -14985,23 +14991,15 @@ def _polarization_diagnostics(model: CompiledModel,
                     "specimen selects")
         else:
             return []
+        # an angle the file states is a number to type; the two crystals
+        # above are examples, worth naming only where they move K
+        if stated is None and behind - held < POLARIZATION_SHIFT_MIN:
+            return []
         fact = f"at K = 0.5, an unpolarised beam, and {fact}. A crystal polarises the beam"
-        stated = model.file_states.get("monochromator_two_theta_deg")
-        crystal = "graphite (002)" if after or not alone else "Ge (111)"
-        if stated is not None:
-            expected = mosaic_crystal_polarization(float(stated))
-            remedy = (f"Set {_K_FIELD} to {expected:.3f}, which is {formula}, at "
-                      f"the {float(stated):.4g}° the file gives.")
-        else:
-            expected = mosaic_crystal_polarization(crystal_two_theta(_CRYSTAL_D[crystal], lam))
-            remedy = (f"Set {_K_FIELD} to {formula} "
-                      f"({_crystal_example(crystal, lam)}).")
+        remedy = f"Set {_K_FIELD} to {number}."
         if alone and not listed and model.source_kbeta is None:
-            remedy += (" If the Kα2 line was removed by software instead, declare "
-                       "what stood in the beam, source.kbeta = 'filter' or "
-                       "'mirror'.")
-    if abs(expected - held) < POLARIZATION_SHIFT_MIN:
-        return []
+            remedy += (" If no crystal stands in the beam, declare what does, "
+                       "source.kbeta = 'filter' or 'mirror'.")
     return [Diagnostic(
         level="warning", code="POLARIZATION_DEFAULT_CONTRADICTED", where=[path],
         value=float(held),
@@ -15010,40 +15008,43 @@ def _polarization_diagnostics(model: CompiledModel,
         suggestion=(f"{remedy} The formula is International Tables C, § 6.2."))]
 
 
-#: How far the file's wavelength and the instrument's may differ, relative,
-#: before the fit says so.  A calibration moves a wavelength by parts in a
-#: thousand at most, and the closest two anodes are 8 % apart.
+#: How far a tube's line and the other wavelength may differ, relative, before
+#: the fit says they are not one beam.  The closest two anodes are 8 % apart.
 WAVELENGTH_FILE_RTOL = 0.01
 
 
 def _wavelength_file_diagnostics(model: CompiledModel) -> list[Diagnostic]:
-    """Say so where the file's wavelength is none of the instrument's (WP-2425).
+    """Say so where the file names one X-ray beam and the fit used another (WP-2425).
 
-    The file's own number decides, and its anode's Kα1 where it states no
-    number.  A number counts to its last printed digit, so a header's ``0.7``
-    does not contradict 0.7093.  Every line of the source is compared, and an
-    anode this package holds no wavelength for is not.
+    A tube's line is a constant of its anode, so the comparison is made where
+    the file names one, by its number or its anode, or the instrument is one.
+    Two tuned beams are left alone, since a calibration moves the one away from
+    the header.  The file's number decides over its anode, every line of the
+    source is compared, and a number reaches half a unit of its last printed
+    digit: a header's ``0.7`` does not contradict 0.7093.
     """
-    if model.source_kind not in ("xray_cw", "neutron_cw"):
+    if model.source_kind != "xray_cw":
         return []
     stated = (model.file_states.get("wavelength") or "").strip()
     anode = (model.file_states.get("anode") or "").strip()
-    lines = _KA_DOUBLETS.get(f"{anode.capitalize()}Ka")
+    doublet = _KA_DOUBLETS.get(f"{anode.capitalize()}Ka")
+    used = model.line_wavelengths[0]
     try:
-        lam, reach = float(stated), 0.0
-        if "e" not in stated.lower():
-            reach = 0.5 * 10.0 ** -len(stated.partition(".")[2])
+        lam = float(stated)
     except ValueError:
-        if lines is None or model.source_kind != "xray_cw":
+        lam = 0.0
+    if np.isfinite(lam) and lam > 0.0:
+        if doublet is None and tube_line(lam) is None and tube_line(used) is None:
             return []
-        lam, reach = lines[0], 0.0
+        reach = 0.0 if "e" in stated.lower() else 0.5 * 10.0 ** -len(stated.partition(".")[2])
+        said = f"The file states {stated} Å"
+    elif doublet is not None:
+        lam, reach = doublet[0], 0.0
         said = f"The file names a {anode} anode, whose Kα1 is {lam:.6g} Å"
     else:
-        said = f"The file states {stated} Å"
-    if not (np.isfinite(lam) and lam > 0.0):
         return []
-    used = model.line_wavelengths[0]
-    if min(abs(line - lam) for line in model.line_wavelengths) <= max(WAVELENGTH_FILE_RTOL * lam, reach):
+    if min(abs(line - lam) for line in model.line_wavelengths) <= max(
+            WAVELENGTH_FILE_RTOL * lam, reach):
         return []
     return [Diagnostic(
         level="warning", code="WAVELENGTH_DIFFERS_FROM_FILE",

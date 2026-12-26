@@ -4822,11 +4822,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "WAVELENGTH_DIFFERS_FROM_FILE": HelpEntry(
         title="The pattern file states another wavelength than the fit used",
         description=(
-            "The pattern file states a wavelength, or an anode, that is more than 1 % "
-            "from every line of the instrument. Peak positions fix d/λ alone, so every "
-            "cell length is wrong in proportion if the instrument is the wrong one. A "
-            "calibrated wavelength moves by far less than 1 %, and the closest two "
-            "anodes are 8 % apart. The fit used the instrument's."
+            "One of the two is a laboratory tube's line, and the pattern file's wavelength "
+            "or anode is more than 1 % from every line of the instrument. Peak positions fix d/λ alone, so every "
+            "cell length is wrong in proportion if the instrument is the wrong one. The "
+            "closest two anodes are 8 % apart. Two synchrotron wavelengths are not "
+            "compared, since a calibration moves one from the header's. The fit used the "
+            "instrument's."
         ),
     ),
     "PATTERN_FIXED_INCIDENCE": HelpEntry(

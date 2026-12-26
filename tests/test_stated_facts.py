@@ -23,7 +23,7 @@ from rietx.schemas.instrument import (
     mosaic_crystal_polarization,
     tube_line,
 )
-from tests.test_readers import _write_pdcif, write_xrdml
+from tests.test_readers import _write_pdcif, write_brml, write_ras, write_xrdml
 
 _K = "POLARIZATION_DEFAULT_CONTRADICTED"
 _TT = np.arange(25.0, 70.0, 0.05)
@@ -65,7 +65,8 @@ def _said(result) -> list:
 def test_a_tube_wavelength_at_a_synchrotrons_k_is_named():
     (d,) = _said(fitted(1.5406))
     assert "Cu Kα1" in d.message and "0.99" in d.message
-    assert "0.5" in d.suggestion and "0.559" in d.suggestion
+    assert "0.5 where no crystal" in d.suggestion and "0.559" in d.suggestion
+    assert not _said(fitted(1.5406, polarization=0.559))     # typed as told, it is quiet
     assert d.where == ["instrument.polarization"] and d.level == "warning"
     assert not _said(fitted(1.5406, polarization=0.5 + 0.059))
     assert not _said(fitted(0.7))            # a synchrotron at its own K
@@ -78,6 +79,9 @@ def test_a_monochromator_the_file_lists_is_named_with_the_k_to_type():
     assert "0.556" in d.suggestion           # graphite (002) at Cu Kα
     (d,) = _said(fitted("CuKa", metadata={**after, "monochromator_two_theta_deg": "31.0"}))
     assert f"{mosaic_crystal_polarization(31.0):.3f}, which is" in d.suggestion
+    # Mo behind graphite moves K by 0.011, and the file's angle still names it
+    assert not _said(fitted("MoKa", metadata=after))
+    assert _said(fitted("MoKa", metadata={**after, "monochromator_two_theta_deg": "12.1"}))
     assert not _said(fitted("CuKa", metadata=after, polarization=0.556))
     # the caller's own word that a filter or a mirror stands there outranks it
     assert not _said(fitted("CuKa", metadata=after, kbeta="filter"))
@@ -119,6 +123,12 @@ def test_an_xrdml_graphite_reflection_gives_its_angle(crystal, l_index, angle, t
     found = rx.read_pattern(p).metadata
     assert found["diffracted_beam_optics"] == "monochromator"
     assert found.get("monochromator_two_theta_deg") == angle
+
+
+def test_two_crystals_give_no_single_angle(tmp_path):
+    crystal = GRAPHITE.format("Graphite", 2)
+    p = write_xrdml(tmp_path / "g.xrdml", incident=crystal, diffracted=crystal)
+    assert "monochromator_two_theta_deg" not in rx.read_pattern(p).metadata
 
 
 def test_nists_own_file_states_its_graphite():
@@ -184,6 +194,11 @@ def test_an_xrdml_scan_of_two_theta_alone_is_named(axis, omega, said, tmp_path):
             None if omega is None else "3.0")
 
 
+def test_a_file_that_says_capillary_is_not_asked(tmp_path):
+    assert not _incidence(write_xrdml(tmp_path / "s.xrdml", scan_axis="2Theta",
+                                      sample_mode="Capillary"))[1]
+
+
 def test_the_other_formats_name_it_too(tmp_path):
     data = pathlib.Path(__file__).parent / "data"
     pattern, notes = _incidence(data / "rigaku_powder.rasx")
@@ -198,6 +213,22 @@ def test_the_other_formats_name_it_too(tmp_path):
         assert len(_incidence(p)[1]) == count, drive
 
 
+def test_a_raw_a_ras_and_a_brml_detector_scan_are_named(tmp_path):
+    data = pathlib.Path(__file__).parent / "data"
+    ras = write_ras(tmp_path / "s.ras", [(10.0, 5.0), (10.1, 6.0), (10.2, 7.0)],
+                    axis="TwoTheta")
+    rows = [(1.0, 1, 10 + 0.02 * i, 40 + i % 3) for i in range(9)]
+    brml = write_brml(tmp_path / "s.brml", [dict(rows=rows, axes=("TwoTheta",))])
+    raw = tmp_path / "s.raw"
+    coupled, alone = (f"{s:\0<24}".encode() for s in ("Locked Coupled", "Detector Scan"))
+    whole = (data / "bruker_raw4_scrambled.raw").read_bytes()
+    assert coupled in whole
+    raw.write_bytes(whole.replace(coupled, alone))
+    for path in (ras, brml, raw):
+        assert len(_incidence(path)[1]) == 1, path.name
+    assert len(_incidence(data / "panalytical_mesh.xrdml", scan=0)[1]) == 1
+
+
 def test_a_capillary_settles_the_fixed_incidence_note(tmp_path):
     counts = [50 + (900 if 40 <= i < 46 else 0) for i in range(600)]
     pattern = rx.read_pattern(write_xrdml(tmp_path / "s.xrdml", scan_axis="2Theta",
@@ -210,6 +241,16 @@ def test_a_capillary_settles_the_fixed_incidence_note(tmp_path):
 
 
 # ---------------------------------------------------------------- the file's own facts
+def test_two_tuned_beams_are_not_compared():
+    code = "WAVELENGTH_DIFFERS_FROM_FILE"
+    for used, stated, count in ((0.4139, "0.4128", 0), (0.4139, "0.4590", 0),
+                                (0.4139, "1.5406", 1), (1.5401, "1.5406", 0)):
+        found = fitted(used, metadata={"wavelength": stated}).diagnostics
+        assert [d.code for d in found].count(code) == count, (used, stated)
+    # the gap the 1 % sits in: Co against Fe, the closest two anodes
+    assert abs(_KA_DOUBLETS["FeKa"][0] / _KA_DOUBLETS["CoKa"][1] - 1) > 0.07
+
+
 @pytest.mark.parametrize("metadata, said", [
     ({"wavelength": "1.78901"}, "The file states 1.78901 Å"),
     ({"anode": "Co"}, "names a Co anode"),
@@ -253,7 +294,10 @@ def test_a_pdcif_temperature_is_read(tmp_path):
             (f"{first}\n{line.format('294.0(5)')}{rest}", "294.0"),
             (f"{base}\ndata_b\n{line.format('100')}", "100.0"),
             (f"{base}\ndata_b\n{line.format('100')}data_c\n{line.format('200')}", None),
-            (f"{first}\n{line.format('0')}{rest}", None)):
+            (f"{first}\n{line.format('0')}{rest}", None),
+            # a second pattern, so the third block's temperature may be either's
+            (f"{base}\ndata_b\nloop_\n_pd_meas_2theta_scan\n_pd_meas_counts_total\n"
+             f"10 4\n11 5\ndata_c\n{line.format('100')}", None)):
         p = tmp_path / "one.cif"
         p.write_text(text, encoding="utf-8")
         assert rx.read_pattern(p).metadata.get("temperature_k") == kelvin

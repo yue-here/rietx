@@ -444,15 +444,18 @@ def _of_the_file(doc, chosen, *tags: str) -> str | None:
     one other block that states it gives.
 
     A pdCIF may keep the instrument in a block of its own (NIST SRM 660c does).
-    Where two other blocks state the tag, which of them the pattern belongs to
-    is a question of block links this reader does not follow, so neither is
-    taken.
+    Where two other blocks state the tag, or the file holds two patterns, which
+    of them it belongs to is a question of block links this reader does not
+    follow, so none is taken.  Patterns of one length are one pattern: a
+    ``_meas`` block and its ``_calc`` twin are.
     """
     import gemmi
 
     for tag in tags:
         if (own := _single(chosen, tag)) is not None:
             return gemmi.cif.as_string(own).strip()
+    if len({len(y) for b in doc if (y := _first_loop(b, _PDCIF_Y)) is not None}) > 1:
+        return None
     for tag in tags:
         others = [v for b in doc if (v := _single(b, tag)) is not None]
         if len(others) == 1:
@@ -490,7 +493,8 @@ def _monochromators(doc, chosen) -> dict[str, str | None]:
     return dict(
         beam_optics="monochromator" if any(found.values()) else None,
         diffracted_beam_optics="monochromator" if found["post"] else None,
-        monochromator_two_theta_deg=f"{angle:g}" if angle else None)
+        # two crystals have no single K
+        monochromator_two_theta_deg=f"{angle:g}" if angle and not found["pre"] else None)
 
 
 def _single(b, tag: str) -> str | None:
