@@ -108,7 +108,7 @@ def test_diagnostics_cut_their_numbers_and_say_which_checks_did_not_run(fap):
         assert rows[name] == "not checked (no measured σ)", name
     assert rows["contamination"] == "none", "the screen ran and found nothing"
     assert d.contamination_searches == ["kbeta", "tungsten_la"]
-    assert rows["steps_per_fwhm"] == "4.65" and rows["baseline_lambda"] == "10000"
+    assert rows["steps_per_fwhm"] == "4.65"
     assert rows["peak_density_per_deg"] == "0.843"
 
     blind = rx.diagnose(fap["data"])

@@ -1858,15 +1858,16 @@ def test_identifiability_carries_the_quiet_measurements_too():
         ident.background_absorption
 
 
-def test_a_record_that_names_the_ends_of_the_range_still_opens():
-    """``signal_cutoffs`` was a field until WP-2004: a refiner chooses the range
-    from the plot, and a record stored with it opens without it."""
+def test_a_record_that_holds_a_removed_field_still_opens():
+    """``signal_cutoffs`` was a field until WP-2004, since a refiner chooses the
+    range from the plot, and ``baseline_lambda`` through 1.14, since nothing
+    read it.  A record stored with them opens without them."""
     from rietx.background.diagnostics import PatternDiagnostics, diagnose
 
     stored = diagnose(_peaky_pattern(background=_flat_bkg)).model_dump(mode="json")
     old = {**stored, "signal_cutoffs": [
         {"edge": "high", "two_theta": 130.0, "floor_fraction": 0.02, "n_channels": 400,
-         "relative_error_ratio": None}]}
+         "relative_error_ratio": None}], "baseline_lambda": 10000.0}
     assert PatternDiagnostics.model_validate(old).model_dump(mode="json") == stored
 
 

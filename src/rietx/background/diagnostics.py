@@ -537,8 +537,8 @@ class PatternDiagnostics(Base):
     the window its owner refined in TOPAS: the dead tail inflates
     ``amorphous_hump_score`` nearly twofold, **hides** the low-angle air-scatter
     rise altogether (``air_scatter_gain`` understated by more than an order of
-    magnitude), and moves ``baseline_lambda`` by two decades.  So plot the
-    pattern, choose the range from the plot, and ask again on that range.
+    magnitude).  So plot the pattern, choose the range from the plot, and ask
+    again on that range.
 
     * ``peak_fraction`` — fraction of channels more than 3σ above the
       envelope.  **Read it as the σ-relative statement it is, not as how much
@@ -578,11 +578,6 @@ class PatternDiagnostics(Base):
       carries neither line (:func:`ghost_searches`), or too few strong lines
       in range.  ``None`` is an object written before the field existed
       (WP-2039), which cannot say.
-    * ``baseline_lambda`` — the arPLS stiffness the whiteness rule selects
-      for this pattern (:func:`rietx.background.select_arpls_lambda`).
-      Where no candidate reaches the rule's floor it is the grid's most
-      flexible end, and the scan's ``BACKGROUND_SMOOTHING_AT_FLEXIBLE_END`` is
-      not carried here: call the selector to read it.
     * ``steps_per_fwhm`` / ``n_peaks_measured`` — how finely the peaks were
       sampled, and over how many of them
       (:func:`sampling_steps_per_fwhm`).  ``None`` when no peak was
@@ -612,7 +607,6 @@ class PatternDiagnostics(Base):
     n_points: int
     two_theta_min: float
     two_theta_max: float
-    baseline_lambda: float
     noise_sigma_median: float
     peak_fraction: float
     n_peaks: int
@@ -630,11 +624,13 @@ class PatternDiagnostics(Base):
 
     @model_validator(mode="before")
     @classmethod
-    def _drop_signal_cutoffs(cls, value: Any) -> Any:
-        """Open a record stored while the ends of the range had a field here
-        (before WP-2004)."""
+    def _drop_removed_fields(cls, value: Any) -> Any:
+        """Open a record stored while the ends of the range (before WP-2004) or
+        an arPLS stiffness (``baseline_lambda``, 1.14 and earlier) had a field
+        here."""
         if isinstance(value, dict):
-            value = {k: v for k, v in value.items() if k != "signal_cutoffs"}
+            value = {k: v for k, v in value.items()
+                     if k not in ("signal_cutoffs", "baseline_lambda")}
         return value
 
     #: The headings ``print`` shows the fields under, in reading order
@@ -650,8 +646,7 @@ class PatternDiagnostics(Base):
          ("dead_channels", "coverage_plateau", "coverage_regions", "air_scatter_gain",
           "amorphous_hump_score")),
         ("rietx's own measurements",
-         ("baseline_lambda", "noise_sigma_median", "peak_fraction", "n_peaks",
-          "peak_density_per_deg")),
+         ("noise_sigma_median", "peak_fraction", "n_peaks", "peak_density_per_deg")),
     )
 
     def __str__(self) -> str:
@@ -1265,7 +1260,6 @@ def counting_coverage(
 
 
 def diagnose(data: PatternData, *, wavelength: float | None = None,
-             baseline_lambda: float | None = None,
              source: object | None = None) -> PatternDiagnostics:
     """:class:`PatternDiagnostics` of a raw pattern.
 
@@ -1280,7 +1274,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     rather than silently relabelled.
     """
     require_two_theta(data, "background.diagnose()")
-    from .select import select_arpls_lambda
 
     mask = data.in_range_mask()
     tt = data.tt()[mask]
@@ -1374,9 +1367,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
         flags, searches = _contamination_flags(tt, net, sigma, ghost_idx, wavelength,
                                                source=source)
 
-    lam = (select_arpls_lambda(data).selected if baseline_lambda is None
-           else baseline_lambda)
-
     # the same envelope and net signal this function already computed, so the
     # sampling number is measured on exactly the pattern reported above
     steps, n_measured = _median_steps_per_fwhm(net, sigma)
@@ -1391,7 +1381,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     return PatternDiagnostics(
         n_points=len(tt),
         two_theta_min=float(tt[0]), two_theta_max=float(tt[-1]),
-        baseline_lambda=float(lam),
         noise_sigma_median=float(np.median(sigma)),
         peak_fraction=float(np.mean(peak_channels)),
         n_peaks=int(len(idx)),
