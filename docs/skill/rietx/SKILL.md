@@ -80,7 +80,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | `sample_refine` | a specimen after `rx.load_instrument_profile`: only here are size and strain the sample's |
 | `pawley_default` | `mode="pawley"`: cell, zero, widths; one free intensity per reflection |
 
-**Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). Le Bail needs a cell and widths near the answer, or stops far off with `usable` True.
+**Pawley** (`mode="pawley"`) fits the profile without a structure, so structure errors cannot reach the widths. It also gives a cell, or intensities to solve from. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`), which needs a cell and widths near the answer (Le Bail 2005, *Powder Diffr.* 20), or stops far off, `usable` True.
 
 4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**: `ref.use_preset("mccusker_structural")`, `ref.fit(data, mode="pawley")`, `ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
 

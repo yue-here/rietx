@@ -937,7 +937,20 @@ WP-2369). a in ppm from the certified, planted or with-axial value, displacement
   points there and to a calibrated instrument. `lab_bragg_brentano` and `instrument_calibrate`
   are the presets with the stage.
 
-*Gates.* Written at the end of the session, below.
+*Tests.* Seven files pinned one run of the plan without saying so and now declare
+`lebail_passes=1`; `test_placed_limits.py` switches the background stop off for its own count.
+
+*Gates* (Windows x86-64, `[dev]`, three workers). The 111 files that name Le Bail, fast rows: 11
+failures, each repaired and its file re-run green. Slow rows of the Le Bail, Pawley, width and
+cross-backend files: 151 passed, 13 skipped, 11 xfailed. `[jax,torch]` rows skipped. Slow indexing
+rows not run, since the indexer validates by Pawley. Sphinx `-E -W`, ruff, Vale, the skill caps,
+the audit delta and the rulebook limits pass. `tests.reader_output` reads unchanged. The full suite
+was not run. One failure is the base's: `test_tutorials.py::test_committed_notebooks_are_their_sources`,
+where notebooks 02 and 02b still name atoms by index (`atoms.6`) and their scripts by label.
+
+*Open.* The maintainer decides whether `PhaseMicrostructure.separable` is removed, redefined or
+kept. The guides `cell_without_structure.md` and `size_strain.md` on `stack/2026-12-26-c4aacd-24`
+speak of Le Bail and of `separable`, and want aligning with this branch when both are merged.
 
 ### 2026-12-25 (20th session) — a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives (#2648)
 
