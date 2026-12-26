@@ -404,6 +404,7 @@ def test_a_line_beside_an_empty_component_never_reads_as_measured():
     The empty component's column makes the normal matrix singular to rounding.
     Whether the inverse keeps or cuts that direction is chance, start by start.
     """
+    from tests.test_acceptance_qpa_roundrobin import DATA as QARR
     from tests.test_acceptance_qpa_roundrobin import qarr_instrument
 
     path = QARR / "zircon.prn"
