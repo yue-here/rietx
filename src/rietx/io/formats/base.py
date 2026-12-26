@@ -741,7 +741,7 @@ def ascending(x: Any, intensity: Any, sigma: Any = None, *,
 #: What an axis **label** says when it is not 2θ in degrees, in the order the
 #: rows are asked (:func:`axis_label`).  The vocabulary is the labels the
 #: integration programs write.  pyFAI heads its columns with the unit's own name
-#: (``pyFAI/units.py``, ``register_radial_unit``: ``r_mm``, ``r_m``,
+#: (``pyFAI.units``, ``register_radial_unit``: ``r_mm``, ``r_m``,
 #: ``2th_deg``, ``2th_rad``, ``q_nm^-1``, ``q_A^-1``, ``d_m``, ``d_nm``,
 #: ``d_A``, ``d*2_A^-2``, ``d*2_nm^-2``, ``log10(q.m)_None`` and four more
 #: functions of q; ``chi_deg`` and ``chi_rad`` are its azimuths).  Dioptas

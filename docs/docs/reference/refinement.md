@@ -425,7 +425,7 @@ It is a diagnostic and not an exception, because one plan runs every pattern of 
 The built-in plans name widths and a zero that only a constant-wavelength pattern has.
 On a time-of-flight bank one row lists them together and says where the bank keeps its own.
 A pattern that picks a phase or an atom the model lacks is reported the same way.
-Examples are `phases.0.atoms.O5.dof.*` after O5 was renamed, `phases.*.atoms.Zr*.biso` with no such label, and `phases.1.cell.*` on a model of one phase.
+Examples are `phases.0.atoms.O5.dof.*` after O5 was renamed, and `phases.1.cell.*` on a model of one phase.
 A wrongly spelt family name inside a pattern looks like one that correctly matched nothing, so no rule can report it, and `freed` is the place to look.
 
 A pattern under a spelling a release retired is reported too.

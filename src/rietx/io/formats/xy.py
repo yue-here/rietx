@@ -36,7 +36,7 @@ columns heads them with the axis and its unit, in the line above the data:
     ``#       q_nm^-1              I          sigma``    pyFAI, and Dioptas
 
 pyFAI's ``save1D`` writes the unit's own name there
-(``pyFAI/io/integration_writer/default.py``), and Q in nm⁻¹ is the default of
+(its ``integration_writer`` module), and Q in nm⁻¹ is the default of
 ``integrate1d``, so a file of Q was read as 2θ in silence.  Its 2025.12 release
 and later write the heading's format string in place of the names where the file
 has a σ column; such a file states no unit, and the reader says so.  The heading
@@ -46,7 +46,7 @@ other label is read as 2θ **and says so**.  Three programs state nothing here,
 and their files are read as before: DAWN's text export writes no heading (its
 ``ExportAsText1DOperation`` sets none), GSAS-II's ``.xye`` export writes the
 histogram's name between ``/*`` and ``*/``, and its ``.csv`` export names the
-column ``x`` (``GSASII/exports/G2export_pwdr.py``, ``G2export_csv.py``).  MAUD
+column ``x`` (``G2export_pwdr.py``, ``G2export_csv.py``).  MAUD
 exports a powder CIF.  All were read on GitHub in December 2026.
 
 **The same header states the *y* unit, and that one settles the intensity
