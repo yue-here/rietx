@@ -2124,6 +2124,51 @@ def _bare_moment_sites_refusal(path, unstated: dict[str, str],
             f"site's type symbol is the ion it scatters with. {reasons}{fix}{g_note}")
 
 
+def _name_left_out(block, path, atoms, diagnostics: list[Diagnostic]) -> None:
+    """Name what the block states of the model and the structure does not hold
+    (WP-1911).
+
+    ``_atom_site_attached_hydrogens`` counts the hydrogens with no coordinates
+    of their own, so the structure's intensities lack them.  A preferred
+    orientation and an extinction belong to the specimen the file's authors
+    measured, and are named as settings.
+    """
+    from ..io.projects.import_loss import hydrogens_left_out, settings_left_out
+
+    def column(*tags: str) -> list[str]:
+        return next((list(found) for tag in tags
+                     if len(found := block.find_values(tag))), [])
+
+    labels = column("_atom_site_label", "_atom_site.label")
+    counts = column("_atom_site_attached_hydrogens", "_atom_site.attached_hydrogens")
+    held = {}
+    for label, count in zip(labels, counts):
+        number = gemmi.cif.as_number(count)
+        if number == number and number > 0:       # "." and "?" read as NaN
+            held[gemmi.cif.as_string(label)] = int(number)
+    if held:
+        hydrogens_left_out(diagnostics, str(path), held,
+                           [_atom_paths.base(0, atoms, k)
+                            for k, a in enumerate(atoms) if a.label in held])
+    settings = []
+    for words, path_, tags in (
+            ("a preferred orientation", "phases.0.preferred_orientation",
+             ("_pd_proc_ls_pref_orient_corr", "_pd_proc_ls.pref_orient_corr",
+              "_pd_pref_orient_special_details", "_pd_pref_orient.special_details",
+              "_pd_pref_orient_March_Dollase.r")),
+            ("an extinction coefficient", "phases.0.extinction",
+             ("_refine_ls_extinction_coef", "_refine_ls.extinction_coef"))):
+        for value in column(*tags)[:1]:
+            text = " ".join(gemmi.cif.as_string(value).split())
+            if (gemmi.cif.is_null(value) or text.lower() in ("", "none", "no")
+                    or gemmi.cif.as_number(value) == 0):
+                continue
+            settings.append((f"{words} ({text[:80]})", path_, ""))
+    settings_left_out(diagnostics, str(path), settings,
+                      held="Each belongs to the specimen the file's authors "
+                           "measured.")
+
+
 def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None = None,
                        aniso: bool = False,
                        moment_ions: dict[str, str] | None = None,
@@ -2669,6 +2714,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                          f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
                          f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}."),
                 where=[f"{_atom_paths.base(0, atoms, k)}.biso" for k in kept]))
+
+        _name_left_out(source, path, atoms, diagnostics)
 
     phase = Phase(
         # gemmi names a bare `data_` block " ", which is no name

@@ -208,7 +208,8 @@ def topas_page(out: Path) -> None:
     assert not model.diagnostics
     # topas.md quotes this line.
     assert model.stated.coverage.summary() == (
-        "peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite]")
+        "peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite]; "
+        "2θ corrections (th2_offset); weighting (weighting)")
 
 
 def gsas_exp_page() -> None:

@@ -128,6 +128,18 @@ Pass a list to both calls to collect either half without knowing which format cl
 The read's half is also on `ProjectModel.diagnostics`, list or no list.
 For a format that reports only at build, that tuple is always empty and says nothing either way.
 
+### What a structure leaves out
+
+A project file states a whole experiment, and `to_structure` builds the phases.
+Two codes name what you would otherwise miss, with the file's own values:
+
+- [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried), a warning. The file's fit used a term that changes the intensities, such as a March–Dollase ratio, an extinction or an absorption. The structure built here has none, so rietx computes other intensities until you declare the term. A `.gpx` carries a March-Dollase ratio, an extinction and a texture [where one conversion holds](foreign-models.md#march-dollase-extinction-and-stephens-strain). A CIF that counts attached hydrogens without giving their positions is named here too.
+- [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried), an info. The file departs from the usual refinement, for example with an excluded region, an anisotropic broadening or a phase the fit did not use. It also names every record or key the reader does not know.
+
+A term at its off state, such as a ratio of 1, is not named.
+Neither is what most files state: the wavelength, the peak widths, the zero, the fitted range, the scale and the refine flags.
+A structure holds none of these. Read them on the parsed model, and set up your own instrument and stages.
+
 ### The registry entry
 
 `ProjectFormat` is the registry entry the arm is built from.
@@ -210,14 +222,15 @@ The types live in `rietx.io.projects.coverage`.
 | `Feature.changes_numbers` | for a reported construct, whether losing it changes a number of the built structure, and so raises a warning. `None` on every other stance |
 | `Hit.feature`, `Hit.keywords`, `Hit.phases` | one construct met in a file, the keywords and macros the file actually wrote, and the phases that stated it |
 | `Coverage.reported`, `Coverage.refused` | the hits of each kind |
-| `Coverage.partial` | whether the file states anything about the model this import does not carry: a reported or refused hit, or an unread call |
+| `Coverage.partial` | whether the file states anything about the model this import does not carry: a reported or refused hit, an unread call, or a word with no row |
 | `Coverage.unread_calls` | names the file calls as `name(…)` without defining them, for which the reader has no row and which the TOPAS Technical Reference does not list as an equation function or a standard macro: a macro from an include the reader has not seen, or one spelt wrongly |
 | `Coverage.summary`, `Coverage.summary_of` | the reported and refused hits in one line, and the same line for any list of hits |
 
-A bare keyword spelt wrongly, such as `lor_fwhmm 0.1`, is not caught by `Coverage.unread_calls`.
+A bare keyword spelt wrongly, such as `lor_fwhmm 0.1`, is not in `Coverage.unread_calls`.
+Where it opens a line, `to_structure` names it in [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried).
 
 The read warns with [`TOPAS_FEATURES_NOT_IMPORTED`](diagnostics-projects.md#topas_features_not_imported) of each unread call, and of each reported construct whose loss changes the calculated intensities or the refined structure: a texture, a specimen correction, a restraint, a reflection control, a scattering-factor override, a scale modifier.
-A peak shape, a width, a 2θ correction or an emission profile is on `Coverage.reported` alone, because rietx fits its own.
+A peak shape, a width, a 2θ correction or an emission profile is on `Coverage.reported` alone, because rietx fits its own. The list holds those stated outside a phase too.
 It names a refused one in [`TOPAS_FEATURE_REFUSED`](diagnostics-projects.md#topas_feature_refused) and returns the model, so the numbers stay readable on `TopasModel.phases`.
 `to_structure` then raises, naming the file and the construct, for any phase being built that states it.
 The constructs this build refuses are a rigid body, merged occupancies (`occ_merge`), a scaled occupancy (`scale_occ`), stacking faults and a magnetic-only phase (`mag_only`), because each would read back as numbers that describe another model.
@@ -251,6 +264,7 @@ In both cases, and for that `weight_percent`, [`TOPAS_VALUE_UNSETTLED`](diagnost
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).
+A build without `constraints=` counts them in [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried) and applies none.
 `to_structure(constraints=TopasConstraints())` reads them as rietx ties, and `apply_ties` declares them on a `Refinement`:
 
 ```python

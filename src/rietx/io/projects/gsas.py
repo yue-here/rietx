@@ -84,6 +84,7 @@ from __future__ import annotations
 import contextvars
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -93,6 +94,13 @@ from ...crystallography.symmetry import setting_diagnostics
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
+from .coverage import Stance
+from .import_loss import (
+    Item,
+    corrections_left_out,
+    listed,
+    settings_left_out,
+)
 
 if TYPE_CHECKING:
     from ...schemas import Structure
@@ -523,6 +531,12 @@ class GsasHap:
     #: therefore reads its flag as ``False`` (column 53 falls inside its second
     #: ``I5``).  Which quantity the first letter and first integer are is not
     #: established by any file here, and nothing downstream reads either.
+    #: **So the ratio is named at the build and not carried** (WP-1911).  LAUR
+    #: 86-748 p. 136 prints the correction as rietx computes it, then a second
+    #: form for an axis along the beam and a sum over several axes.  One field
+    #: chooses between the forms, and no public file with a ratio other than 1
+    #: and a computed pattern says which.  GSAS-II's importer of an ``.EXP``
+    #: (``ReadEXPPhase``) reads the harmonic records alone.
     preferred_orientation: tuple[tuple[float, tuple[float, float, float], bool, int], ...] = ()
     extinction: float | None = None
     refine_extinction: bool = False
@@ -1094,6 +1108,96 @@ def _read_histogram(number: int, block: dict[str, str], kind: str,
         rwp=_num(rpowd, 0, 10), rp=_num(rpowd, 10, 10))
 
 
+#: What this reader does with each kind of ``.EXP`` record (WP-1911), as a
+#: pattern over the 12-character key: ``coverage.py``'s rule and vocabulary.
+#: A key is matched after its trailing blanks are cut, with every phase, atom,
+#: histogram and continuation number written ``#``.  READ reaches
+#: :class:`GsasModel`.  IGNORED carries the argument for the silence.  REPORTED
+#: is named at read, where its first number is not zero.  A key no row matches
+#: is named too, since a meaning nobody established is never guessed.
+RECORD_STANCES: tuple[tuple[str, Stance, str], ...] = (
+    (r"VERSION|DESCR|EXPR  HTYP#+|EXPR NPHAS|REFN (GDNFT|RPOWD|STATS)",
+     Stance.READ, "the title, the phase and histogram types and the figures"),
+    (r"CRS# *(PNAM|ABC|ANGLES|ABCSIG|ANGSIG|CELVOL|SG SYM|CHMF ?#+|AT ?.*[AB])",
+     Stance.READ, "a phase: name, cell, symmetry and sites"),
+    (r"HST *#+ *(ICONS|EXC ?.*|CHANS|TRNGE|RPOWD|HSCALE|BAKGD ?#*|PRCF.*|IRAD"
+     r"|HFIL|IFIL|BANK)", Stance.READ, "a histogram and its instrument"),
+    (r"HAP# ?#+ ?(PRCF ?#*|PHSFR|EXTPOW|PREFO ?#+)", Stance.READ,
+     "a phase in a histogram: widths, fraction, extinction and orientation"),
+
+    (r"HSTRY *#+|GNLS .*|REFN .*|EXPR *(NHST|NATYP)|DSGL CDAT ?#+",
+     Stance.IGNORED, "the run's own log and counters, cycles and print options"),
+    (r"EXPR ATYP ?#+", Stance.IGNORED,
+     "the count, radii and colour of each atom type, for the program's tables "
+     "and drawings"),
+    (r"AFAC .*", Stance.IGNORED,
+     "the program's copy of its scattering-factor table, written for every "
+     "atom type; settings_left_out says rietx uses its own"),
+    (r"CRS# *(NATOM|SPAXIS)", Stance.IGNORED,
+     "a count of the AT records, and the axis a drawing or a magnetic phase "
+     "takes"),
+    (r"HAP# ?#+ ?(NAXIS|ZONE)", Stance.IGNORED,
+     "a count of the PREFO records, and a selection for a printed list"),
+    (r"HST *#+ *(HNAM|I HEAD|I ITYP|ICONR|EPHAS|NPHAS|NEXC|NFOBS|NREF|MAXRF"
+     r"|MNREF|BIGFO|R-FAC|WREXP|EXMNMX|ODMNMX|TRMNMX|RSP.*)", Stance.IGNORED,
+     "a title, a count, a residual, or the instrument file's starting value of "
+     "a record that is read"),
+    (r"HST *#+ *(CHI|OMEGA|PHI|DETAZM)", Stance.IGNORED,
+     "a specimen or detector angle, which only a texture's ODF reads, and an "
+     "ODF record is named"),
+
+    (r"HST *#+ *ABSCOR", Stance.REPORTED, "an absorption or roughness correction"),
+    (r"HAP# ?#+ ?RADDAM", Stance.REPORTED, "a radiation-damage correction"),
+)
+
+
+def record_stance(key: str) -> tuple[Stance, str] | None:
+    """This reader's stance on a 12-character record key, or ``None``."""
+    shape = re.sub(r"\d", "#", key.rstrip()).lstrip()
+    for pattern, stance, words in RECORD_STANCES:
+        if re.fullmatch(pattern, shape):
+            return stance, words
+    return None
+
+
+def _unread_records(records: list[tuple[str, str]], named: str,
+                    ) -> tuple[list[str], list[Diagnostic]]:
+    """The records this reader does not carry: lines for ``unsupported``, and
+    their diagnostics."""
+    corrections: dict[str, list[str]] = {}
+    unknown: list[str] = []
+    for key, payload in records:
+        if key == TERMINATOR or not key.strip():
+            continue
+        known = record_stance(key)
+        if known is None:
+            unknown.append(" ".join(key.split()))
+        elif known[0] is Stance.REPORTED:
+            values = [t for t in payload.split()[:2] if _nonzero(t)]
+            if values:
+                corrections.setdefault(known[1], []).append(
+                    f"{' '.join(key.split())} = {' '.join(values)}")
+    notes: list[Diagnostic] = []
+    lines = [f"{words} ({', '.join(where)})"
+             for words, where in corrections.items()]
+    corrections_left_out(notes, named, [(line, "", "") for line in lines],
+                         held="The records are in the file only.")
+    if unknown:
+        text = ("records this reader does not know: "
+                + listed(sorted(set(unknown)), 20))
+        lines.append(text)
+        settings_left_out(notes, named, [(text, "", "")],
+                          held="The records are in the file only.")
+    return lines, notes
+
+
+def _nonzero(token: str) -> bool:
+    try:
+        return float(token) != 0.0
+    except ValueError:
+        return False
+
+
 @_naming_the_file(GsasExpError)
 def read_gsas_exp(path: str | Path, *,
                   diagnostics: list[Diagnostic] | None = None) -> GsasModel:
@@ -1235,6 +1339,7 @@ def read_gsas_exp(path: str | Path, *,
 
     rpowd = overall.get("REFN RPOWD", "")
     gdnft = overall.get("REFN GDNFT", "")
+    unread, notes = _unread_records(records, str(p))
     model = GsasModel(
         title=_text(overall.get("DESCR", "")),
         version=_int(overall.get("VERSION", ""), 0, 5),
@@ -1248,10 +1353,11 @@ def read_gsas_exp(path: str | Path, *,
         # a reader returns a plausible wrong number (``io/CLAUDE.md``).
         n_observations=_n_observations(overall.get("REFN STATS", "")),
         path=str(p),
-        unsupported=tuple(reported))
+        unsupported=(*reported, *unread))
 
     if diagnostics is not None:
-        _report(model, diagnostics)
+        _report(model, diagnostics, unread)
+        diagnostics.extend(notes)
     return model
 
 
@@ -1304,15 +1410,22 @@ def _n_observations(record: str) -> int | None:
     return None
 
 
-def _report(model: GsasModel, diagnostics: list[Diagnostic]) -> None:
+def _report(model: GsasModel, diagnostics: list[Diagnostic],
+            unread: Iterable[str] = ()) -> None:
     """Append one diagnostic per thing the read could not carry across.
+
+    ``unread`` holds the lines of ``model.unsupported`` about records, which
+    :func:`_unread_records` reports.
 
     Every message names the construct rather than describing it generally, so
     a caller learns *what* is missing from their model and not merely that
     something is.
     """
     named = model.path or "<model>"
+    unread = set(unread)
     for text in model.unsupported:
+        if text in unread:
+            continue
         diagnostics.append(Diagnostic(
             level="info", code="GSAS_EXP_HISTOGRAM_NOT_READ",
             message=f"{named}: {text}"))
@@ -1362,6 +1475,55 @@ def _report(model: GsasModel, diagnostics: list[Diagnostic]) -> None:
                 # with the file's name on it; listing what a read could not
                 # carry must not raise
                 pass
+
+
+#: The coefficients of an anisotropic broadening, zero in an isotropic fit.
+_ANISOTROPIC_TERMS = frozenset({"stec", "ptec", "L11", "L22", "L33", "L12", "L13",
+                                "L23"})
+
+
+def _left_out(model: GsasModel, chosen: GsasPhase,
+              diagnostics: list[Diagnostic]) -> None:
+    """Name what the file states of ``chosen`` and its histograms beyond the
+    structure (WP-1911), by :mod:`.import_loss`'s rule."""
+    named = model.path or "<model>"
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    for (ph, hs), hap in sorted(model.hap.items()):
+        if ph != chosen.number:
+            continue
+        at = f"histogram {hs}"
+        for ratio, axis, _, _ in hap.preferred_orientation:
+            if ratio != 1.0:
+                corrections.append((
+                    f"a March-Dollase ratio of {ratio:g} along "
+                    f"({' '.join(f'{v:g}' for v in axis)}) "
+                    "(GSAS's manual prints rietx's formula and a second one, for "
+                    "an axis along the beam, and which this record uses is not "
+                    "established)",
+                    "phases.0.preferred_orientation", at))
+        if hap.extinction:
+            corrections.append((f"an extinction parameter of {hap.extinction:g}",
+                                "phases.0.extinction", at))
+        terms = [f"{t.name} {t.value:g}" for t in (hap.profile.terms if hap.profile
+                                                   else ())
+                 if t.name in _ANISOTROPIC_TERMS and t.value]
+        if terms:
+            settings.append((f"an anisotropic broadening ({', '.join(terms)})",
+                             "phases.0.microstrain", at))
+    for hist in model.histograms:
+        # GSAS writes the end of the fitted range as a region too (to 1000)
+        first, last = hist.two_theta_range or (float("-inf"), float("inf"))
+        inside = [(lo, hi) for lo, hi in hist.excluded_regions
+                  if lo > first and hi < last]
+        if inside:
+            settings.append(("excluded regions "
+                             + ", ".join(f"{lo:g} to {hi:g}" for lo, hi in inside),
+                             "", f"histogram {hist.number}"))
+    corrections_left_out(diagnostics, named, corrections,
+                         held="The numbers are on model.hap[...].")
+    settings_left_out(diagnostics, named, settings,
+                      held="The numbers are on model.histograms and model.hap.")
 
 
 #: Uiso (Å²) → Biso (Å²).  GSAS stores U on the ``ATmmmB`` record and rietx's
@@ -1663,6 +1825,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                     f"flag but sit on fully fixed special positions "
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
                 where=[f"{_atom_paths.base(0, labels, i)}.x" for i in frozen]))
+        _left_out(model, chosen, diagnostics)
     return structure
 
 

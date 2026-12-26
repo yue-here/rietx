@@ -99,6 +99,7 @@ from typing import TYPE_CHECKING
 
 from ... import _atom_paths
 from ...schemas.common import Diagnostic
+from .import_loss import Item, corrections_left_out, settings_left_out
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -301,6 +302,8 @@ class JanaModel:
     phases: list[JanaPhase] = field(default_factory=list)
     autkeys: int | None = None
     constraints: list[str] = field(default_factory=list)
+    #: every other line of the REFINE section, as written (cycles, damping …)
+    refine_commands: list[str] = field(default_factory=list)
     sections: list[str] = field(default_factory=list)
     scale: Keyed | None = None
     overall_temperature: float | None = None
@@ -687,6 +690,8 @@ def _read_control_sections(lines: list[str], model: JanaModel, where: str, *,
                                     f"an integer") from exc
         if _states_constraint(text):
             model.constraints.append(text)
+        elif not (len(tokens) == 2 and _names(tokens[0].lower(), "autkeys")):
+            model.refine_commands.append(text)
     if current is not None:
         raise JanaError(f"{where}: the program section opened at line {opened} "
                         f"has no 'end', so the file may be cut short")
@@ -1324,7 +1329,49 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
             diagnostics.append(labels_renamed(named, label, renames, labels))
         _report_build(model, chosen, label, labels, diagnostics, not_carried=not_carried,
                       frozen=frozen, snapped=snapped, moved=moved)
+        _left_out(model, m41, diagnostics)
     return structure
+
+
+#: Words of a ``.m41`` section title that name an intensity term, and words that
+#: name what every set states: the axis, the background and the peak shape.  The
+#: manuals in reach list no closed set of titles, so a section is sorted by its
+#: own title, and one with none of these words is named with its values.
+_INTENSITY_TITLES = ("orientation", "texture", "absorption", "roughness",
+                     "extinction")
+_USUAL_TITLES = ("shift", "background", "gaussian", "lorentzian", "asymmetry")
+
+#: REFINE commands that say how the run iterates.
+_ITERATION_COMMANDS = ("cycles", "damp")
+
+
+def _left_out(model: JanaModel, m41: dict[str, Keyed],
+              diagnostics: list[Diagnostic]) -> None:
+    """Name what the set states beyond the structure (WP-1911), by
+    :mod:`.import_loss`'s rule."""
+    named = model.path
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    # a single-phase file may keep its phase sections in the common part
+    for title, keyed in {**model.m41_common, **m41}.items():
+        key = _title_key(title)
+        if key == CELL_TITLE or not any(keyed.values):
+            continue
+        stated = f"{title!r} = " + " ".join(f"{v:g}" for v in keyed.values)
+        if any(word in key for word in _INTENSITY_TITLES):
+            corrections.append((stated, "", ""))
+        elif not any(word in key for word in _USUAL_TITLES):
+            settings.append((f"the .m41 section {stated}, which this reader does "
+                             f"not know and which may change intensities", "", ""))
+    commands = [c for c in model.refine_commands
+                if not c.lower().startswith(_ITERATION_COMMANDS)]
+    if commands:
+        settings.append(("the REFINE commands " + "; ".join(commands), "", ""))
+    corrections_left_out(diagnostics, named, corrections,
+                         held="The numbers are on model.m41_common and "
+                              "model.m41_phases.")
+    settings_left_out(diagnostics, named, settings,
+                      held="They are on the model read_jana returned.")
 
 
 def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[str],

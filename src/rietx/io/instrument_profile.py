@@ -448,6 +448,30 @@ def _ins_records(text: str) -> list[tuple[str, str]]:
     return records
 
 
+#: The bank records this reader reads or names one by one, and the ones it
+#: passes over with the reason (WP-1911).  Any other record is named in
+#: ``GSAS_PRM_FIELD_DROPPED``, because nobody has said what it holds.
+_PRM_RECORDS_KNOWN = re.compile(r"BANK|HTYPE|ICONS|PRCF ?\d ?\d*|IRAD|I ITYP")
+_PRM_RECORDS_SILENT: dict[str, str] = {
+    "I HEAD": "the file's title",
+    "INAME": "the instrument's name",
+    "DTYPE": "the detector's name",
+}
+
+
+def _unknown_prm_records(records: list[tuple[str, str]]) -> dict[str, str]:
+    """``{record name: payload}`` of what this reader does not know, less a
+    detector azimuth of zero."""
+    unknown = {}
+    for name, payload in records:
+        if _PRM_RECORDS_KNOWN.fullmatch(name) or name in _PRM_RECORDS_SILENT:
+            continue
+        if name == "DETAZM" and not payload.strip(" 0."):
+            continue
+        unknown.setdefault(name, " ".join(payload.split()))
+    return unknown
+
+
 def _payloads(records: list[tuple[str, str]], name: str) -> list[str]:
     """Every payload under this record name, in file order."""
     return [payload for got, payload in records if got == name]
@@ -574,7 +598,8 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
     that the file said something the ``Instrument`` does not carry.  Pass a
     list to collect them; the codes are
 
-    * ``GSAS_PRM_FIELD_DROPPED`` — once per record that carried a field this
+    * ``GSAS_PRM_FIELD_DROPPED`` — once per record that this reader does not
+      know, and once per record that carried a field this
       reader does not map: ``ICONS``, ``PRCF`` (``GP`` and every coefficient
       past position 8, all at 0), and ``IRAD``/``ITYP``, which are ignored by
       design.  The ``ICONS`` row names ``IPOLA``, the refine flags and
@@ -788,6 +813,9 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
                 ("IRAD/ITYP", "read and not kept. The wavelength comes from "
                               "ICONS, and an angular range belongs to the "
                               "pattern."))
+        for name, payload in _unknown_prm_records(records).items():
+            dropped.append((name, f"{payload or 'blank'}, not read. This "
+                                  f"reader does not know the record."))
         for record, what in dropped:
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS_PRM_FIELD_DROPPED",

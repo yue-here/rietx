@@ -3245,8 +3245,11 @@ def test_for_xdds_takes_a_range_and_its_own_text_goes_to_each_dataset(tmp_path):
                '  for strs { site X1 x 0.5 y 0.5 z 0.5 occ O 1 beq 1 }\n}\n')
     model = read_topas_inp(inp)
     assert [len(ph.sites) for ph in model.phases] == [1, 2, 2]
-    # `scale_pks` reached datasets 2 and 3 at dataset level, not as a phase card
-    assert not any("scale_pks" in h.keywords for h in model.coverage.reported)
+    # `scale_pks` reached datasets 2 and 3 at dataset level, not as a phase card.
+    # It is reported there (WP-1911) and belongs to no phase.
+    (hit,) = [h for h in model.coverage.reported if "scale_pks" in h.keywords]
+    assert hit.phases == ()
+    assert [(s.phase, s.dataset) for s in model._found.statements] == [("", 1), ("", 2)]
 
 
 @pytest.mark.parametrize("text, needle", [

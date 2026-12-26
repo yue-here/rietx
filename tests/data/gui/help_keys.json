@@ -164,6 +164,8 @@
   "diagnostics:HISTORY_OTHER_CHANNELS",
   "diagnostics:HOLD_BLOCKED_PLAN",
   "diagnostics:HUMP_TOO_NARROW",
+  "diagnostics:IMPORT_CORRECTION_NOT_CARRIED",
+  "diagnostics:IMPORT_SETTING_NOT_CARRIED",
   "diagnostics:INDEX_ABSTAINED",
   "diagnostics:INDEX_BRAVAIS_AMBIGUOUS",
   "diagnostics:INDEX_BUDGET_EXHAUSTED",

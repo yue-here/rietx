@@ -3154,6 +3154,28 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "GUI's export does."
         ),
     ),
+    "IMPORT_CORRECTION_NOT_CARRIED": HelpEntry(
+        title="A term of the file's intensities is not in the structure",
+        description=(
+            "The other program's fit used a term that changes the peak intensities, "
+            "such as a preferred orientation, an extinction or an absorption. The "
+            "reader does not carry it, so the structure has none. The message gives "
+            "each term with its value. rietx computes other intensities from the "
+            "same atoms until you declare it. Biso and the scale take up the difference. "
+            "A CIF that counts hydrogens without their positions is named here too."
+        ),
+    ),
+    "IMPORT_SETTING_NOT_CARRIED": HelpEntry(
+        title="The file departs from the usual refinement",
+        description=(
+            "The file states something unusual that this structure does not hold, such as an "
+            "excluded region, an anisotropic broadening or a phase the fit did not use. "
+            "The message gives each with its value. A record or key that the reader does "
+            "not know is named here too. The wavelength, the peak widths and the refine "
+            "flags are in nearly every file, so they are not named. They stay on the "
+            "model the reader returns."
+        ),
+    ),
     "EXPORT_FIELD_NOT_WRITTEN": HelpEntry(
         title="Part of the model is not in the other program's file",
         description=(
@@ -3391,7 +3413,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "applies none of them. It has more free parameters than the GSAS-II "
             "refinement had. An equivalence can be restored with one tie on the "
             "refinement. A constraint equation or a new variable has no single call that "
-            "restores it, so read it and match your free set by hand."
+            "restores it, so read it and match your free set by hand. A rigid body is "
+            "named here too. Its atoms are read where the file lists them."
         ),
     ),
     "GSAS2_GPX_COORDINATES_SYMMETRY_FIXED": HelpEntry(

@@ -1257,7 +1257,8 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
     cannot carry: a coefficient the file refines through a macro's arguments
     or an expression (``TOF_PV``'s width, say) has no one declaration whose
     flag it is, so it arrives held, and ``TOPAS_TOF_FLAG_HELD`` names each at
-    ``warning`` with what it costs (:attr:`TopasTOFBank.held`).
+    ``warning`` with what it costs (:attr:`TopasTOFBank.held`).  The list gets
+    :func:`~.topas.to_structure`'s own reports as well.
     """
     from ...schemas.common import Diagnostic
     from ...schemas.instrument import BackgroundChebyshev, Instrument, ProfileTOF
@@ -1351,7 +1352,7 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
             coefficients=list(bank.background))})
     factor = BARN_PER_FM2 / math.sin(math.radians(two_theta_bank_deg / 2.0))
     flat = replace(model, time_of_flight={})
-    structure = _topas.to_structure(flat, dataset=dataset)
+    structure = _topas.to_structure(flat, dataset=dataset, diagnostics=diagnostics)
     phases = []
     for ph in structure.phases:
         s = ph.scale

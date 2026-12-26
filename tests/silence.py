@@ -2394,6 +2394,19 @@ def _export_changed_silent() -> list:
     return out
 
 
+def _import_correction(ratio: float) -> list:
+    """A .EXP whose March-Dollase ratio is ``ratio``; 1 is no orientation at all."""
+    from rietx.io.projects import gsas
+
+    model = gsas.read_gsas_exp(pathlib.Path(__file__).parent / "data" / "FAP.EXP")
+    [(key, hap)] = model.hap.items()
+    hap = dataclasses.replace(
+        hap, preferred_orientation=((ratio, (0.0, 0.0, 1.0), False, 0),))
+    out: list = []
+    gsas.to_structure(dataclasses.replace(model, hap={key: hap}), diagnostics=out)
+    return out
+
+
 def _export_not_written_fires() -> list:
     """A default (Chebyshev) background, which the .pcr replaces by a flat one."""
     from rietx.io.projects.fullprof import from_structure
@@ -3381,6 +3394,9 @@ SILENCE: dict[str, Pair] = {
         "tests/test_export_loss.py"),
     "EXPORT_SETTING_CHANGED": Pair(
         _export_changed_fires, _export_changed_silent, "tests/test_export_loss.py"),
+    "IMPORT_CORRECTION_NOT_CARRIED": Pair(
+        functools.partial(_import_correction, 0.7), functools.partial(_import_correction, 1.0),
+        "tests/test_import_loss.py"),
     "EXTINCTION_SCREEN_UNRELIABLE": Pair(
         _screen_unreliable_fires, _screen_unreliable_silent,
         "tests/test_extinction_gate.py (stub screens: the gate's fits are 20 s each)"),
