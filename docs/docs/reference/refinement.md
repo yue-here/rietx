@@ -545,7 +545,7 @@ instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=-0.997)
 | `GuardFinding.message` | the rendered finding; `str(finding)` returns it |
 | `GuardFinding.detail` | a clause a bound finding adds to its diagnostic, empty on every other kind |
 | `GuardFinding.limit` | the bound that held the parameter, such as `("lower", 0.0)`, on a bound finding only |
-| `GuardFinding.bank` | on a hump finding, `True` when it is stated in a time-of-flight bank's unit, µs, and `False` on a constant-wavelength pattern; `None` on every other kind, which is no hump finding |
+| `GuardFinding.bank` | `True` on a hump finding, which only a time-of-flight bank gives and which is stated in µs; `None` on every other kind |
 
 A program reads `paths` to offer a link and `value` to sort, so nothing has to take a string apart.
 Each kind has one constructor, so each format string is written once:
@@ -562,7 +562,7 @@ Each kind has one constructor, so each format string is written once:
 | `GuardFinding.nonpositive_texture` | `TEXTURE_NOT_POSITIVE` | a spherical-harmonics texture gives a negative pole density somewhere on the sphere | the lowest value on the sphere |
 | `GuardFinding.nonpositive_resolution` | `RESOLUTION_NOT_POSITIVE` | an instrument width, Γ<sub>G</sub>² or Γ<sub>L</sub>, goes below zero in the fitted range; the model clamps Γ<sub>G</sub> to a floor | the worst Γ<sub>G</sub>² or Γ<sub>L</sub> |
 | `GuardFinding.unsupported_resolution` | `RESOLUTION_UNCONSTRAINED` | the Gaussian resolution terms were refined on a pattern whose peaks are mostly Lorentzian | the Gaussian share of the width |
-| `GuardFinding.narrow_hump` | `HUMP_TOO_NARROW` | a declared hump has narrowed below four times the instrumental width, where it is a reflection rather than a background feature | its width over the instrumental width |
+| `GuardFinding.narrow_hump` | `HUMP_TOO_NARROW` | on a time-of-flight bank, a declared hump is narrower than four instrumental widths, as a reflection is | its width over the instrumental width |
 | `GuardFinding.large_biso` | `BISO_UNUSUALLY_LARGE` | an isotropic displacement parameter is past the Lindemann melting bound computed from its phase's cell | B |
 | `GuardFinding.negative_biso` | `BISO_NEGATIVE` | an isotropic displacement parameter is below zero; `Atom.biso` has no default bound | B |
 

@@ -148,7 +148,7 @@ A threshold compared across two `report_thresholds_version` values compares two 
 ### Events of a structure solution
 
 Event version 4 added three kinds, with the `data` keys below ([Events](refinement.md#events) has the rest of the ladder).
-A solve's units (a race round, a seed, a control seed, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
+A solve's units (a race round, a seed, a control seed, a `score` unit for a placement with no free parameter, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
 
 | Kind | `data` keys in this version |
 |---|---|
@@ -175,7 +175,7 @@ A solve's units (a race round, a seed, a control seed, a per-group consensus) ar
 | `Capabilities.indexing_engines` | one `EngineCapability` per indexing engine |
 | `Capabilities.solve_engines` | one `EngineCapability` per structure-solution engine (provisional; the entry point is not exported yet) |
 | `Capabilities.crystal_systems` | the crystal systems in the order an indexing search enters them, from cubic to triclinic. Each system takes longer to search than the one before it |
-| `Capabilities.centrings` | for each crystal system, the Bravais centring letters it admits |
+| `Capabilities.centrings` | for each crystal system, the Bravais centring letters a search tries by default |
 | `Capabilities.shift_templates` | the systematic-shift models the indexing screen can fit |
 | `Capabilities.features` | feature flags, name to true or false |
 | `Capabilities.compiled_kernels_unavailable` | why the compiled kernels did not load, or `None` where they did |

@@ -628,10 +628,10 @@ def two_site_solution():
     starts = []
     real = _magnetic_module._best_start
 
-    def spy(found):
+    def spy(found, *phase):
         found = list(found)
         starts.append(found)
-        return real(found)
+        return real(found, *phase)
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(_magnetic_module, "_best_start", spy)
@@ -1856,7 +1856,7 @@ def test_no_internal_fit_records_itself_as_a_run(monkeypatch):
 
     plan = rx.RefinementPlan(stages=[rx.Stage("m", ["phases.*.scale"])])
     monkeypatch.setattr(refine_module, "Refinement", _Stub)
-    _ref, result = _magnetic_module._fit(object(), _Instrument(), None, plan)
+    _ref, result = _magnetic_module._fit(rx.Structure(phases=[perovskite()]), _Instrument(), None, plan)
     assert result.status == "converged"
     assert len(calls) == 3                       # one fit and two continuations
     assert [c.get("telemetry", "unset") for c in calls] == [False] * 3
@@ -2324,7 +2324,7 @@ def test_a_modulus_with_no_esd_keeps_none_on_its_row(monkeypatch):
                         lambda *a, **k: [untested])
     monkeypatch.setattr(_magnetic_module, "_values_of", lambda ref: {})
     monkeypatch.setattr(_magnetic_module, "_moment_correlations",
-                        lambda ref, result: [])
+                        lambda *a: [])
     monkeypatch.setattr(_magnetic_module, "_live_covariance",
                         lambda ref, result: None)
 
@@ -2520,7 +2520,8 @@ def test_a_class_the_plan_check_cannot_read_is_left_to_its_trial(monkeypatch):
     monkeypatch.setattr(_magnetic_module, "_fit",
                         lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("stop")))
     solution = _solve_with_plan(perovskite(), _plan(PACKAGE_MOMENTS))
-    assert len(solution.trials) == 4 and len(ran) == 4
+    assert len(solution.trials) == 4
+    assert len(ran) == 8                  # the plan check and the reference, once a class
 
 
 def test_a_site_that_allows_no_moment_keeps_its_own_answer(monkeypatch):

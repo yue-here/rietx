@@ -142,8 +142,8 @@ class RefinedParameter(Base):
     ``None`` says the question was not asked of this row, which happens three
     ways: the result was assembled without a guard report (``refine.replay``,
     which is evaluate-only, and any hand-built result); a history step the GUI
-    draws again, which reads its own recorded findings, cannot say whether an
-    inequality held a width (as Γ_G² ≥ 0 holds U, V and W; WP-1990); and a **tied** row,
+    draws again reads its own recorded findings, and where none names a width an
+    inequality held (as Γ_G² ≥ 0 holds U, V and W; WP-1990), it does not know; and a **tied** row,
     which is not in the free vector and so is never tested — its value
     follows its sources, and it can sit on its own declared bound while every
     source is interior.  A free scale or width on its floor of 0 is tested
@@ -248,12 +248,28 @@ class Statistics(Base):
 
     Per-fit only: ``n_iterations`` is on :class:`~rietx.schemas.sequential.SeriesEntry`
     (a series has one count per pattern, not one pooled figure here), and an
-    unmatched-peak count is the report's — ``FitReport.unmatched`` (rows) or
-    ``StageReport.n_unmatched_obs``/``n_unmatched_calc`` (counts), never here.
+    residual-peak count is the report's — ``FitReport.residual_peaks`` (rows) or
+    ``StageReport.n_positive_residual_peaks`` (a count), never here.
 
     ``rwp_background_subtracted`` re-evaluates Rwp with the background removed
     from both y_obs and y_calc, which Toby recommends as the more meaningful
     number when the background is a large fraction of the signal.
+
+    ``rwp_without_phases`` is the Rwp the declared background reaches with
+    no phase in the model (WP-2005): the reference a fit's own ``rwp`` is read
+    against, since a background-only fit "can give relatively small χ² or Rwp
+    values" (Toby 2006).  A ``rwp`` no lower says the phases explain nothing
+    of the pattern.  The two are over the same channels and σ, so
+    ``1 - (rwp/rwp_without_phases)**2`` is the share of the background-only
+    χ² the phases removed.  The background is refitted from scratch, a
+    coefficient the fit held staying held and a bounded one inside its limits;
+    declared humps and sharp peaks (``Instrument.extra_components``) stay at
+    the fit's values and count with the background.  It is a number
+    with no threshold and no finding, printed beside every Rwp a result prints.  Two writers, ``refine._build_result``
+    and ``JointRefinement`` per pattern, both through
+    ``refine._rwp_without_phases``.  ``None`` where it was not computed: a
+    joint fit's pooled statistics (each :class:`PatternResult` has its own), a
+    history node, a preview, and a result stored before the field.
 
     ``esd_inflation`` is the Bérar-Lelann serial-correlation factor, their
     homogeneous correction (Bérar & Lelann, 1991, J. Appl. Cryst. 24, 1,
@@ -298,6 +314,7 @@ class Statistics(Base):
     chi2: float
     gof: float
     rwp_background_subtracted: float | None = None
+    rwp_without_phases: float | None = None
     durbin_watson: float | None = None
     esd_inflation: float | None = None
     n_points: int
@@ -717,17 +734,29 @@ class PhaseQuantity(Base):
     #: over the histograms, so one row may read low while no finding fires.
     #: A history step drawn again gives the threshold itself for a phase its fit
     #: held as unseen on a reading no node keeps, since it was under that.
+    #: Where the answer did not refine the scale (``conditional_on`` names it),
+    #: this reads the scale the data would give, never the value the fraction
+    #: is formed from (WP-2320), so a high reading says nothing for that value.
     #: ``None`` where no fit measured it (``Refinement.qpa``).
     support_sigma: float | None = None
     #: The phase's paths its fraction is conditional on at the answer: held at a
     #: handed-in value by the answer stage (``StageResult.held``, including the
     #: scale–B hold's columns) or on a bound (``BOUND_HIT``; not
     #: ``FLOOR_HIT``, a width on its zero floor being the correction off).
-    #: The phase's own ``scale`` is not listed (a held scale leaves no
-    #: fraction).  ``[]`` is a measurement: nothing was held and nothing was on
-    #: a bound; ``None`` is none made (``Refinement.qpa``, a replay with neither
-    #: a guard nor a stage record, or a history step drawn again where a free
-    #: column has no esd and nothing says why, WP-1990).
+    #: The phase's own ``scale`` is listed wherever the answer did not refine
+    #: it: a user's hold, ``vary=False``, or a plan that never freed it or turned
+    #: it off again.  A scale tied to a refined one is not listed, since the fit
+    #: moved it; the ratio is the tie's own.  An unrefined scale enters
+    #: every phase's fraction, since they sum to one, and no fraction's esd
+    #: carries an error for it; it is named on its own phase's row alone.  No
+    #: scale is listed on a row with no fraction, nor for the only phase
+    #: quoted one, which is 100 % whatever its scale.  Another path the caller
+    #: held (a cell, an occupancy) is not listed: it is on the parameter table.
+    #: ``[]`` is a measurement: the stage held none of the phase's paths, none
+    #: was on a bound, and no scale is one to list.  ``None`` is none made
+    #: (``Refinement.qpa``, a replay with neither a guard nor a stage record, or
+    #: a history step drawn again where a free column has no esd and nothing says
+    #: why, WP-1990).
     conditional_on: list[str] | None = None
 
 
@@ -2195,6 +2224,30 @@ class LowAngleResidual(Base):
     chi2_ratio: float
 
 
+class OverlapGroup(Base):
+    """Reflections of a Pawley fit too close together to be measured apart.
+
+    One group of :meth:`rietx.model.forward.PawleyBlock.overlap_groups`:
+    neighbours whose centres are within
+    :data:`~rietx.model.forward.PAWLEY_OVERLAP_FWHM_FRAC` of their mean FWHM,
+    of one phase or of several.  ``intensity`` is their summed intensity, in
+    ``ReflectionState.intensity``'s units, and ``stderr`` its esd through the
+    members' covariance (#1852).  The members are negatively correlated, so
+    their own esds added in quadrature overstate it.  ``None`` where the data
+    do not determine the sum, and on every row where no covariance was
+    computed.
+
+    ``hkl`` and ``phase_index`` pair by index, one entry a reflection.  A
+    satellite's row is ``[h, k, l, m]``, :attr:`RefinementResult.tick_hkl`'s
+    spelling.  A group of two phases has a sum that belongs to neither alone.
+    """
+
+    hkl: list[list[int]]
+    phase_index: list[int]
+    intensity: float
+    stderr: float | None = None
+
+
 class PatternResult(Base):
     """One pattern's slice of a joint refinement.
 
@@ -2261,9 +2314,15 @@ class PatternResult(Base):
     air_scatter_chi2_share: float | None = None
     #: this pattern's own :attr:`RefinementResult.roughness_intensity_decrease`
     roughness_intensity_decrease: float | None = None
+    #: this pattern's own :attr:`RefinementResult.hump_width_ratios`, against
+    #: its own instrument (WP-2004); ``for_pattern`` swaps it in.
+    hump_width_ratios: dict[str, float | None] | None = None
     #: this pattern's own :attr:`RefinementResult.low_angle_residual`
     #: (WP-2005); ``for_pattern`` swaps it in.
     low_angle_residual: "LowAngleResidual | None" = None
+    #: this pattern's own :attr:`RefinementResult.overlap_groups`, since each
+    #: pattern has its own Pawley intensities; ``for_pattern`` swaps it in.
+    overlap_groups: list[OverlapGroup] | None = None
     restraints: "RestraintReport | None" = None
     #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
@@ -2846,9 +2905,19 @@ def _provenance_line(provenance: Provenance) -> str:
             f"backend={provenance.backend}, solver={provenance.solver}")
 
 
+def _background_alone(stats: Statistics) -> str:
+    """``rwp_without_phases`` as the words that follow a printed Rwp, empty
+    where it was not computed.  It prints beside every Rwp a result prints by
+    default (WP-2005): two equal numbers on one line are how a
+    reader learns that the phases explain nothing."""
+    alone = stats.rwp_without_phases
+    return "" if alone is None else f" (background alone {alone:.4f})"
+
+
 def _agreement_line(stats: Statistics) -> str:
-    """Section 5: agreement indices last, Rwp beside Rexp — their ratio is GoF."""
-    line = (f"  Rwp {stats.rwp:.4f} / Rexp {stats.rexp:.4f} (GoF {stats.gof:.2f}), "
+    """Section 5: agreement indices last, Rwp beside the background's own and
+    Rexp — Rwp/Rexp is GoF."""
+    line = (f"  Rwp {stats.rwp:.4f}{_background_alone(stats)} / Rexp {stats.rexp:.4f} (GoF {stats.gof:.2f}), "
             f"Rp {stats.rp:.4f}, χ² {stats.chi2:.1f}")
     if stats.durbin_watson is not None:
         line += f", DW {stats.durbin_watson:.2f}"
@@ -3089,18 +3158,19 @@ class RefinementResult(Base):
     says the solver met its stopping test; it makes **no claim that the fit is
     any good**, and a model that matches nothing can converge — driving a
     phase scale to zero *is* a minimum (issue #243: ``converged`` at Rwp
-    84–235 % beside ``MODEL_FAR_FROM_DATA``).  The vocabulary is
+    84–235 %).  ``Statistics.rwp_without_phases`` is the number that says so:
+    it reads the Rwp with no phase at all.  The vocabulary is
     :class:`StageResult`'s three solver terminations, for the reason its
     docstring gives, which is why a fourth member such as
     ``"converged_with_findings"`` is not how this is said.
 
     **Quality is** :attr:`diagnostics`' **channel.**  Branch on the codes; a
     ``"warning"`` is a finding to answer before quoting what it names, and an
-    ``"error"`` means the parameter values and esds are not a refinement of
-    this model.  :attr:`usable` is the one-line reading of both channels a
-    batch driver wants: ``status == "converged"`` and no diagnostic at level
-    ``"error"``.  It is a gate against the unusable, not a certificate of the
-    rest — a ``True`` fit still owes an answer to each of its warnings.
+    ``"error"`` means the parameter values and esds are not to be read.
+    :attr:`usable` reads both channels: ``status == "converged"`` and no
+    diagnostic at level ``"error"``.  Since WP-2005 a refinement raises no
+    diagnostic at that level, so on a fit made today it equals
+    ``status == "converged"`` and says nothing about the match to the data.
     """
 
     #: ``result.rwp`` is the single most expensive miss in WP-1110's evidence,
@@ -3263,6 +3333,18 @@ class RefinementResult(Base):
     #: where no roughness model is declared
     roughness_intensity_decrease: float | None = None
 
+    #: Each declared hump's FWHM over the instrument's FWHM at its position,
+    #: keyed by the hump's ``fwhm`` path (``refine._hump_width_ratios``).  Near
+    #: 1 the hump is as sharp as a reflection.  No threshold reads it: it
+    #: replaces what ``HUMP_TOO_NARROW`` said of an angle-scanned pattern
+    #: (WP-2004, DESIGN-RULES Rule 1).  An entry is ``None`` where the
+    #: instrument's width is not evaluable at that angle, and ``{}`` is no hump
+    #: declared.  ``None`` is "not asked here": a time-of-flight bank, which
+    #: keeps that code, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.hump_width_ratios`), or a result recorded before
+    #: the field.  One writer: ``refine._build_result``.
+    hump_width_ratios: dict[str, float | None] | None = None
+
     #: The fit's residual over the channels below its first reflection
     #: (:class:`LowAngleResidual`).  No threshold reads it and it asserts no
     #: verdict: it replaces the removed ``LOW_ANGLE_UNMODELLED`` code's number
@@ -3272,6 +3354,19 @@ class RefinementResult(Base):
     #: :attr:`PatternResult.low_angle_residual`), or a result recorded before
     #: the field.  One writer: ``refine._build_result``.
     low_angle_residual: LowAngleResidual | None = None
+
+    #: Every group of overlapping reflections of a Pawley fit
+    #: (:class:`OverlapGroup`), with its summed intensity and the sum's esd.
+    #: No limit chooses among them and none is called unresolved: it replaces
+    #: the removed ``PAWLEY_OVERLAP_UNRESOLVED`` code (WP-2004, DESIGN-RULES
+    #: Rule 1).  Reflections whose d-spacings agree in *every* cell of the
+    #: space group are refined as one intensity and are
+    #: ``ReflectionState.merged_groups``; one is here only beside a neighbour.
+    #: ``[]`` is a Pawley fit whose reflections all stand apart.  ``None`` is
+    #: "not asked here": another mode, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.overlap_groups`), or a result recorded before the
+    #: field.  One writer: ``refine._build_result``.
+    overlap_groups: list[OverlapGroup] | None = None
 
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
@@ -3460,8 +3555,15 @@ class RefinementResult(Base):
         An expression over :attr:`Diagnostic.level`, never a list of codes
         (WP-1037's rule for a derived flag): an error-level code added later is
         counted the day it is written, with nothing here to edit.  ``False``
-        means do not read the values; ``True`` is not a pass — the warnings
-        still name what each number may not be quoted as (class docstring).
+        means do not read the values.
+
+        **A refinement raises no diagnostic at ``"error"`` today** (WP-2005),
+        so on a new fit this equals ``status == "converged"``.  A fit whose
+        phases explain nothing of the pattern converges and reads ``True``.
+        To check for that, compare ``statistics.rwp`` with
+        ``statistics.rwp_without_phases``: equal means the phases explain
+        nothing.  The warnings still name what each number may not be quoted
+        as (class docstring).
 
         It reads nothing but the result, so a stored result answers the same
         on every machine, and the package's own readers (the structure
@@ -3637,8 +3739,12 @@ class RefinementResult(Base):
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.air_scatter_chi2_share = hr.air_scatter_chi2_share
         view.roughness_intensity_decrease = hr.roughness_intensity_decrease
+        view.hump_width_ratios = (None if hr.hump_width_ratios is None else
+                                  dict(hr.hump_width_ratios))
         view.low_angle_residual = (hr.low_angle_residual.model_copy()
                                    if hr.low_angle_residual is not None else None)
+        view.overlap_groups = (None if hr.overlap_groups is None else
+                               [g.model_copy(deep=True) for g in hr.overlap_groups])
         view.absorption = (hr.absorption.model_copy(deep=True)
                            if hr.absorption is not None else None)
         view.restraints = (hr.restraints.model_copy(deep=True)

@@ -64,6 +64,7 @@ from rietx.crystallography.scattering import (
 from rietx.refine import SPECIES_FALLBACK_MIN_DELTA_FRAC, _species_fallback_diagnostics
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import Geometry, NeutronSource
+from rietx.schemas.results import level_under
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
 
 
@@ -281,6 +282,9 @@ def test_diagnostics_fires_for_an_untabulated_ion():
     assert d.where == ["phases.0.atoms.0.species"]
     assert d.value == pytest.approx(0.0996, abs=1e-3)
     assert "As3+" in d.message and "As" in d.message
+    # a weight fraction reads the site's scattering, a cell does not
+    assert level_under(d, "qpa") == level_under(d, "structure") == "warning"
+    assert level_under(d, "cell") == "info"
 
 
 @pytest.mark.parametrize("species, nearer", [

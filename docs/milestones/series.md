@@ -105,6 +105,9 @@ which. "Accepted" records the maintainer's answer in chat on 2026-11-16.
    a failed fit, and the series does not retry it on a goodness-of-fit comparison. The
    ratio is a field under rule 5 (WP-2080, option A, "Yes, field only"). DESIGN Rule 1,
    protecting work already done.
+   *Extended 2026-12-24 (WP-2005), approved by Yue, "Option 1 for the series":* a frame whose
+   fit is no better than its background alone is retried, and then starts no other frame. It is
+   not called failed. `SeriesEntry.carried` records it; the name is Claude's pick.
 
 ## Ruled after the open
 

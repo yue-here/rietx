@@ -1079,17 +1079,30 @@ def test_le_bail_validation_separates_the_failure_modes(lab6_pattern, factor,
         validation.predicted_but_absent
 
 
-def test_the_validation_counts_unmatched_peaks_by_height_alone(lab6_pattern, monkeypatch):
-    """The report also asks a residual peak to stand clear of the residual
-    beside it (WP-2004); the validation's count does not."""
-    from rietx.report import layer0
+def test_the_validation_counts_unmatched_peaks_by_its_own_rule(monkeypatch):
+    """The count is a peak's height alone and no tick within 0.08°, on every
+    tick a declared extra peak's included.  The report's list asks a peak to
+    stand clear of the residual beside it too, and matches nothing (WP-2004)."""
+    from types import SimpleNamespace
 
-    seen = []
-    real = layer0.build_layer0
-    monkeypatch.setattr(layer0, "build_layer0",
-                        lambda result, **k: seen.append(k) or real(result, **k))
-    validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument())
-    assert seen == [{"stands_clear": False}]
+    from rietx.indexing.workflow import _unmatched_observed
+
+    tt = np.arange(20.0, 30.0, 0.01)
+    resid = np.zeros(tt.size)
+    for at, height in ((22.00, 9.0), (22.08, 9.0), (24.05, 20.0), (26.1, 4.9),
+                       (28.0, -30.0), (29.0, 12.0)):
+        resid[int(np.argmin(np.abs(tt - at)))] = height
+    # the pair at 22° shares a 4.5σ saddle: two peaks by height, one standing clear
+    resid[(tt > 22.005) & (tt < 22.075)] = 4.5
+    result = SimpleNamespace(
+        two_theta=tt.tolist(), y_obs=(100.0 + resid).tolist(),
+        y_calc=[100.0] * tt.size, ticks={"a": [24.0], "(extra)": [29.0]},
+        sig=lambda: np.ones(tt.size))
+    np.testing.assert_allclose(_unmatched_observed(result), [22.00, 22.08])
+    # and the window is Layer 0's name, not a second number
+    from rietx.report import layer0
+    monkeypatch.setattr(layer0, "LAYER0_MATCH_TOL_DEG", 0.03)
+    np.testing.assert_allclose(_unmatched_observed(result), [22.00, 22.08, 24.05])
 
 
 def test_the_validation_fits_a_supercell_as_well_as_its_parent(lab6_pattern):
@@ -1229,7 +1242,8 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
     matplotlib.use("Agg")
     fig = plot_validation(failed)
     ax = fig.axes[0]
-    assert "absences not checked" in ax.get_title() and "Rwp" not in ax.get_title()
+    title = " ".join(ax.get_title().split())       # the line wraps to its page
+    assert "absences not checked" in title and "Rwp" not in title
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
@@ -1243,7 +1257,7 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                               provenance=Provenance(package_version="t")))
     assert "Pawley check failed" in text and "reflections absent" not in text
     ax = plot_validation(legacy).axes[0]
-    assert "absences not checked" in ax.get_title()
+    assert "absences not checked" in " ".join(ax.get_title().split())
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
@@ -1258,17 +1272,17 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                          n_reflections=28, predicted_but_absent_hkl=[(1, 0, 0)])
 
 
-def test_layer0_unmatched_calc_cannot_serve_as_the_absent_detector(lab6_pattern):
+def test_negative_residual_peaks_cannot_serve_as_the_absent_detector(lab6_pattern):
     """The plan's own mechanism, measured false and pinned so it is not retried.
 
     Le Bail extraction sets each intensity from ``max(y_obs − y_bkg, 0)``, so a
     reflection predicted where there is nothing gets nothing and leaves **no
-    negative residual to detect**; what Layer 0 finds instead is 5σ noise
-    excursions near a tick.  It fires on the majority of the *certified* cell's
-    reflections, which is the whole content of this test.
+    negative residual to detect**; what lies below the curve by 5σ within
+    0.08° of a tick is noise and shape misfit.  It does so at many of the
+    *certified* cell's reflections, which is the whole content of this test.
     """
     from rietx.refine import Refinement
-    from rietx.report.layer0 import build_layer0
+    from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG
 
     cand = _candidate(TRUE_A)
     ref = Refinement(structure_from_candidate(cand), _instrument(), history=False)
@@ -1278,8 +1292,10 @@ def test_layer0_unmatched_calc_cannot_serve_as_the_absent_detector(lab6_pattern)
                      plan=validation_plan(cand, _instrument(),
                                           two_theta_max=float(
                                               max(lab6_pattern.two_theta))))
-    layer0 = build_layer0(result)
-    n_calc = len([u for u in layer0.unmatched if u.kind == "unmatched_calc"])
+    tt = np.asarray(result.two_theta)
+    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
+    n_calc = sum(np.min(resid[np.abs(tt - t) <= LAYER0_MATCH_TOL_DEG]) <= -5.0
+                 for ticks in result.ticks.values() for t in ticks)
     n_refl = len([r for r in ref.reflection_table() if r.line == 0])
     assert n_calc > 0.4 * n_refl, (
         "if this ever separates a correct cell from an oversized one, "

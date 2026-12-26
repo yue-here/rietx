@@ -20,7 +20,8 @@ the ``consensus:<space group>`` unit the run streams, never forked
 (``schemas.indexing.candidate_evidence``'s rule).
 
 **Records beside candidates.**  :attr:`SolutionResult.records` holds what
-every unit did — the race rounds, the seeds and the prior-off control seeds —
+every unit did — the race rounds, the seeds, the prior-off control seeds and
+the ``score`` units (a placement with no free parameter, scored once) —
 and the polished states each seed contributed, so the consensus can be taken
 again from the records alone (:func:`~rietx.solve.workflow.merge_seed_results`,
 seeds run as separate processes).  Wall-clock time is not a record: it rides
