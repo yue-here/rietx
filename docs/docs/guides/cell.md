@@ -18,10 +18,10 @@ This runs `mccusker_structural` on the fluorapatite pattern that ships with riet
 
 <!-- output of examples/guides/cell.py -->
 ```text
-phases.0.cell.a  9.370962(82)  free True
-phases.0.cell.b  9.370962(82)  free False
-phases.0.cell.c  6.885326(79)  free True
-V = 523.629(12) Å³
+phases.0.cell.a  9.372323(76)  free True
+phases.0.cell.b  9.372323(76)  free False
+phases.0.cell.c  6.886330(77)  free True
+V = 523.857(11) Å³
 ```
 
 In a hexagonal cell b is tied to a, so its row has `vary` set to `False` and carries a's esd.
@@ -29,7 +29,7 @@ The angles are fixed by symmetry, so they have no rows in the result and no esds
 `rx.format_su` gives the esd two significant figures and rounds the value to match.
 
 The volume's esd is propagated through the full covariance of the cell parameters, so the correlation between a and c is included.
-`CellVolume.stderr_diagonal` is the same esd with that correlation left out, 0.011 Å³ here.
+`CellVolume.stderr_diagonal` is the same esd with that correlation left out, 0.010 Å³ here.
 Quote `stderr`.
 
 ## Quote the esd as it is
@@ -44,7 +44,7 @@ Quote `stderr`.
 
 <!-- output of examples/guides/cell.py -->
 ```text
-Bérar-Lelann factor 2.16
+Bérar-Lelann factor 2.21
 ```
 
 Neighbouring points of a step scan have correlated residuals, so they carry less independent information than their number suggests.
@@ -67,39 +67,42 @@ Refining again with only the tutorial's wavelengths:
 
 <!-- output of examples/guides/cell.py -->
 ```text
-a with rietx's Cu Ka      9.370962(82)
-a with the tutorial's     9.370341(82)
-difference 66 ppm, 7.5 esd
+a with rietx's Cu Ka      9.372323(76)
+a with the tutorial's     9.371703(74)
+difference 66 ppm, 8.2 esd
 ```
 
-A 60 ppm change in the declared wavelength moves a by 7.5 esd, and the esd itself does not change.
-GSAS's own refinement of this pattern, at the tutorial's wavelengths, gives a = 9.371724(36) Å, 148 ppm above the second fit.
-That difference is the peak-position correction.
+A 60 ppm change in the declared wavelength moves a by 8.2 esd, and the esd itself hardly changes.
+The esd leaves out the choice of peak-position correction too.
 On a flat plate the zero shift and the specimen displacement move the peaks almost alike, so a fit can refine one of them.
-`mccusker_structural` refines the zero shift, and GSAS's file refines the displacement.
-This fits the pattern again with the displacement:
+On a Bragg-Brentano instrument `mccusker_structural` refines the displacement and holds the zero shift.
+This fits the pattern again with the zero shift instead:
 
 ```{literalinclude} ../../../examples/guides/cell.py
 :language: python
-:start-after: "# guide: displacement start"
-:end-before: "# guide: displacement end"
+:start-after: "# guide: zero start"
+:end-before: "# guide: zero end"
 ```
 
 <!-- output of examples/guides/cell.py -->
 ```text
-zero shift    a 9.370341(82)  Rwp 0.0948
 displacement  a 9.371703(74)  Rwp 0.0955
+zero shift    a 9.370341(82)  Rwp 0.0948
 ```
 
-The displacement brings a within 2 ppm of GSAS's.
 The choice moves a by 17 esd, and the zero shift has the lower Rwp here, so Rwp is no guide to it.
+GSAS's own refinement of this pattern, at the tutorial's wavelengths, gives a = 9.371724(36) Å, 2 ppm above the fit with the displacement.
+GSAS's file refines the displacement too, so that agreement does not say which choice is right.
 Make it from the instrument.
-If a standard has given you the zero shift, fix it at that value and refine the displacement, because each specimen sits at its own height.
+Each specimen sits at its own height, and an aligned goniometer keeps its zero.
+If a standard has given you the zero shift, fix it at that value and refine the displacement.
 
 To quote an accurate cell, state the wavelength you used.
 On a laboratory instrument, measure a certified standard such as NIST SRM 660c LaB₆ on the same setup, and compare its refined cell with the certificate before you trust a sample's.
 Expect it to miss by more than its esd.
-On SRM 660c the recipe on this page gives a cell 51 ppm short, 8 esds.
+On SRM 660c the recipe on this page gives a cell 100 ppm short, 21 esds.
+Most of that is the axial divergence, which the recipe leaves at 0.
+With S/L and H/L stated as 0.025, the cell is 23 ppm short.
 That miss is the accuracy of your setup and model, so quote it beside a sample's esd.
 To reduce it, [calibrate on the standard with its cell held](calibrate.md) and refine the sample with `sample_refine`.
 At a synchrotron, use the wavelength the beamline calibrated for your run.

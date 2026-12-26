@@ -9163,10 +9163,10 @@ class Refinement:
             open, such as nothing set or an undecided background. A preset from the
             [plan presets](plans.md), a ``RefinementPlan`` or its ``PlanSpec`` names
             the stages instead, and leaves a fixed parameter fixed.
-            ``"mccusker_default"`` is read for the mode and the geometry: it runs
-            ``profile_only`` under Le Bail and ``pawley_default`` under Pawley, and on
-            a Bragg-Brentano instrument it frees the specimen displacement in place of
-            the zero shift.
+            ``"mccusker_default"`` runs ``profile_only`` under Le Bail and
+            ``pawley_default`` under Pawley. On a Bragg-Brentano instrument those three
+            and ``mccusker_structural`` free the specimen displacement in place of the
+            zero shift.
         two_theta_limits
             ``(low, high)`` in degrees 2θ, for a scan: only the channels between them
             are fitted. With all three limits ``None`` the whole pattern is.
@@ -20543,10 +20543,10 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         stages, and is refused while that leaves a choice open, such as nothing set or
         an undecided background. A preset from the [plan presets](plans.md), a
         ``RefinementPlan`` or its ``PlanSpec`` names the stages instead, and leaves a
-        fixed parameter fixed. ``"mccusker_default"`` is read for the mode and the
-        geometry: it runs ``profile_only`` under Le Bail and ``pawley_default`` under
-        Pawley, and on a Bragg-Brentano instrument it frees the specimen displacement
-        in place of the zero shift.
+        fixed parameter fixed. ``"mccusker_default"`` runs ``profile_only`` under Le
+        Bail and ``pawley_default`` under Pawley. On a Bragg-Brentano instrument those
+        three and ``mccusker_structural`` free the specimen displacement in place of
+        the zero shift.
     two_theta_limits
         ``(low, high)`` in degrees 2θ, for a scan: only the channels between them are
         fitted. With all three limits ``None`` the whole pattern is.

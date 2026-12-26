@@ -35,7 +35,7 @@ This is the shift rietx applies to a phase's reflections, so the formula gives t
 A formula reads only variables declared with `add_variable`.
 So the zero shift and the specimen's displacement are tied to the variables `zero` and `height`, and the formula names those.
 
-`mccusker_structural` frees neither variables nor the specimen displacement.
+`RefinementPlan.mccusker_structural()`, called as here, frees the zero shift, and neither variables nor the specimen displacement.
 The plan above replaces its `zero` stage with one freeing `vars.zero` and `vars.height`.
 It also renames the `extra_components` stage `holder`, adds the holder's two variables to it, and moves it to second place, after the scale and background.
 The holder's lines then carry their counts before the zero shift and the cell refine.

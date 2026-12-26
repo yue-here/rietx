@@ -41,14 +41,14 @@ This fit refines the GSAS-II tutorial fluorapatite pattern twice under one plan,
 
 <!-- output of examples/guides/tie.py -->
 ```text
-34 0.0893
-  phases.0.atoms.O5.biso  0.264 ± 0.149
-  phases.0.atoms.O6.biso  0.467 ± 0.157
-  phases.0.atoms.O7.biso  0.385 ± 0.109
-32 0.0894
-  phases.0.atoms.O5.biso  0.376 ± 0.076
-  phases.0.atoms.O6.biso  0.376 ± 0.076
-  phases.0.atoms.O7.biso  0.376 ± 0.076
+34 0.0896
+  phases.0.atoms.O5.biso  0.267 ± 0.149
+  phases.0.atoms.O6.biso  0.469 ± 0.157
+  phases.0.atoms.O7.biso  0.385 ± 0.108
+32 0.0897
+  phases.0.atoms.O5.biso  0.378 ± 0.076
+  phases.0.atoms.O6.biso  0.378 ± 0.076
+  phases.0.atoms.O7.biso  0.378 ± 0.076
 ```
 
 For each pair of free values, divide their difference by their combined esd, the square root of the sum of the two squared esds.
@@ -56,7 +56,7 @@ The script prints the three ratios:
 
 <!-- output of examples/guides/tie.py -->
 ```text
-pair gaps: 0.94, 0.66, 0.43
+pair gaps: 0.94, 0.65, 0.44
 ```
 
 All three are under 2, so the free fit does not contradict the claim that the three oxygens share one displacement parameter.

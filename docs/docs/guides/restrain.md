@@ -72,7 +72,7 @@ It refines the GSAS-II tutorial pattern that ships with rietx.
 bond ['P3', 'O5'] 1.552 +1.2
 bond ['P3', 'O6'] 1.573 +3.3
 bond ['P3', 'O7'] 1.526 -1.4
-angle ['O5', 'P3', 'O6'] 110.834 +1.4
+angle ['O5', 'P3', 'O6'] 110.833 +1.4
 ```
 
 `RefinementResult.restraints.rows` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.

@@ -94,7 +94,7 @@ Each class's representative, the member whose reflections are generated, is the 
 
 ### The cell it is screened at
 
-By default the screen refines the cell before it screens anything: a `pawley_default` Pawley fit of the lattice group with the cell free, from a seeded background when the instrument's is the preset's all-zero start (`ExtinctionScreen.prefit_rwp` is its Rwp).
+By default the screen refines the cell before it screens anything: a `pawley_default` Pawley fit of the lattice group with the zero shift and the cell free on every geometry, from a seeded background when the instrument's is the preset's all-zero start (`ExtinctionScreen.prefit_rwp` is its Rwp).
 Every class is then screened at that cell, and the classes still differ only in their reflection sets.
 A held cell has to be good.
 With `refine_cell=False` a cell off by a few parts in 10⁴ leaves a tan θ position error that the shared fit's one shift cannot absorb, and a line the true class forbids then shows intensity at its position.

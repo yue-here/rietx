@@ -63,7 +63,7 @@ Set `instrument.zero_shift` to the value your last calibration gave.
 Without one it stays at 0, and the report should say so.
 
 Use the zero shift on a capillary or a transmission plate at a synchrotron, where the goniometer radius is long and the offset of the specimen is small.
-`pawley_default` refines it as it stands.
+Called by its name, `pawley_default` makes the same choice from the geometry the instrument states.
 
 Do not refine both on a sample alone.
 They vary with angle in much the same way, so a can drift with the pair.
