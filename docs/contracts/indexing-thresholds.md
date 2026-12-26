@@ -293,3 +293,30 @@ peak to a line within min(0.08°, max(0.08°·λ/1.5405 Å, FWHM/2)), FWHM the n
 line's fitted width.  It was 0.08° at every wavelength.  Cu Kα and longer are
 unchanged.  At a shorter wavelength the count and its positions can only grow, and
 no caveat, grade or rank reads them.
+
+Also 1.15 (#1059, Mike's answers of 2026-12-26).  No default verdict was made
+stricter or looser on purpose; the acceptance suite's ranks are compared before and
+after in the change's WP entry (WP-2007).
+The picker has no smallest separation between two maxima
+(``PEAK_DETECT_SEPARATION_FWHM_FRAC``) and no bounds on its width scale
+(``PEAK_WIDTH_SCALE_BOUNDS``).  ``PEAK_WIDTH_FLOOR_FACTOR`` (1e-4) names the
+numerical floor that was the lower half of ``PEAK_WIDTH_BOUND_FACTORS``.
+A window a caller draws needs as many channels as the fit has parameters, where
+it needed 8 (``MIN_GROUP_POINTS``).
+``PEAK_LIST_TOO_SHORT`` is the one code for a short list; ``INDEX_PANEL_REDUCED``
+said the same thing at the same number and is withdrawn.
+``width_allowance`` is the median FWHM of the list, where it was the lower
+quartile (``WIDTH_ALLOWANCE_QUANTILE``).
+The pair screen detects on z alone (``PAIR_MAX_P`` is withdrawn), and
+``ReflectionPairScreen.refuted_templates`` becomes ``n_clustered_by_template``,
+each shift law's own pair count; an older document's field is dropped at read.
+``PAIR_REFUTE_K_FRACTION`` still decides whether a law is adopted.
+spglib is asked at one esd (``BRAVAIS_SYMPREC_SIGMAS`` was 1, 3 and 10);
+``BravaisOpinion`` gains ``obliquity_deg``, ``None`` on an older document, and
+``INDEX_BRAVAIS_AMBIGUOUS`` prints it.
+The validation fit's position window is no longer clipped to 0.3-6°
+(``VALIDATION_SLACK_BOUNDS_DEG``); ``VALIDATION_SLACK_NO_RANGE_DEG`` (6°) is the
+width where the upper angle is not known.
+A time budget of 0 is refused where it meant no limit.
+``IndexingResult.engine_stats`` gains counts for trials a size cap dropped, and
+``Provenance.notes`` gains ``max_ambiguity_index``.

@@ -12,9 +12,8 @@ are read on the peak list, not on a `RefinementResult`.
 
 | Code | What it means you must not do |
 |---|---|
-| `PEAK_LIST_TOO_SHORT` | Read the answer as *scored*, or compare it to a published threshold. The search ranks on the reduced panel. |
+| `PEAK_LIST_TOO_SHORT` | Read the answer as *scored*, treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. The search ranks on the reduced panel. On an indexing result each absent member is named with its reason on `quality.fom_undefined`, and the `fom_panel_reduced` caveat (capping) carries the confidence cap. |
 | `INDEX_DATA_INSUFFICIENT` | Search again on the same list: under four usable lines, no engine runs. |
-| `INDEX_PANEL_REDUCED` | Treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. Each absent member is named with its reason on `quality.fom_undefined`. The `fom_panel_reduced` caveat (capping) is what carries the confidence cap. |
 | `PEAK_SIGMA_ASSUMED` | Quote a cell esd as measured, or weight lines by 1/σ²: rietx did not measure the σ this list carries. Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q cap does not apply to such a list. |
 | `PEAK_NOT_SEPARABLE` | Treat the flagged component as a line, as noise, or remove it from the model (that displaces the real line beside it). It is excluded from `usable()`. If many fire, suspect a **mis-declared instrument profile** (undeclared axial divergence reproduces it). |
 | `PEAK_POSITION_PRECISION` | Choose between close cells: the fitted positions are too coarse, and every candidate is capped (`position_precision_low`). Declare the instrument and re-pick. |
@@ -34,7 +33,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `INDEX_SEARCH_INCOMPLETE` | Read "no cell found" as "no cell exists". `search_complete[system]` says which systems it covered. Raise `budget_seconds` only when the message says "within … s per system" (Measured: WP-1449). |
 | `INDEX_DOMINANT_ZONE` | Conclude the pattern cannot be indexed. |
 | `INDEX_SHIFT_ALLOWANCE` | (info) Quote the winning cell as it stands (Measured: +1400 ppm on a certified pattern). Re-fit with `shift_template` and quote that cell. |
-| `INDEX_SHIFT_FROM_PAIRS` | (info) Read the reported amplitude as naming a *cause*: `constant` and `cos_theta` are collinear over an ordinary range, so `best` is not an attribution. Read `pairs.refuted_templates` for what the data *do* reject. |
+| `INDEX_SHIFT_FROM_PAIRS` | (info) Read the reported amplitude as naming a *cause*: `constant` and `cos_theta` are collinear over an ordinary range, so `best` is not an attribution. `pairs.n_clustered_by_template` has the pairs agreeing under each cause. |
 
 ### Peaks you name (`rx.fit_peaks`)
 
