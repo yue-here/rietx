@@ -118,7 +118,8 @@ jobs:
     if: ${{ !inputs.scope || inputs.scope == 'all' }}
     runs-on: ubuntu-latest
     # Raised from 60 (2026-12-26): one tree took 59 min on one runner and was
-    # cancelled at 88 % on the other, where the tree before took 35 to 44
+    # cancelled at 88 % on the other, where the tree before took 35 to 44.
+    # The suite had not slowed: CPU time was within 2 %
     timeout-minutes: 90
     strategy:
       fail-fast: false
