@@ -102,6 +102,11 @@ Claude, and listed under **Settled for you**.
 - **2026-11-22, Yue.** A row settled by Claude under an explicit delegation of his counts as
   his approval: `approved_by` stays `"maintainer"` and its date is the settlement's.
   [WP-2238](wp/2238-the-decision-funnel.md).
+- **2026-12-26, Yue.** Which values a TOPAS `.inp` states that rietx refuses when it cannot
+  read them: "Use your best judgment based on anticipating what callers would need." Settled by
+  Claude under it: a stated value the model uses is refused in any form, and one error lists
+  all of a file's. A value no model uses warns. Source:
+  [WP-1455](wp/1455-a-topas-tchz-profile-reads-in.md).
 - **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
   his. (recorded here)
 
@@ -208,6 +213,12 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-26, Yue.** The refusal of a tilted linear body, accepted on 2026-11-17 (#1386), goes:
+  "remove it". PR #2627 for [WP-1816](wp/1816-a-body-keeps-its-declared-bonds.md) removes it.
+  (recorded here)
+- **2026-12-26, Yue.** The look of the phase header in PR #2625 is approved: "Sounds good". It
+  is for [WP-2221](wp/2221-a-group-with-no-tabulated-type-reaches-the-report.md).
+  (recorded here)
 - **2026-12-22, Yue.** "the agent should use its judgement, including reading/searching when
   needed, to resolve questions like this", thinking through the experiment. Source:
   [WP-2003](wp/2003-the-chain-actions.md).

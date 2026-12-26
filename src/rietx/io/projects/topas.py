@@ -500,7 +500,8 @@ class TopasModel:
     #: The profile's **reference** wavelength — the ``lo`` of the ``lo_ref``
     #: line, else of the line with the largest ``la`` (the reference's own rule
     #: for what ``Lam`` takes), and ``None`` where the file states no
-    #: ``la``/``lo`` profile at all. Not the first line written.
+    #: ``la``/``lo`` profile at all, or where that line turns on an ``la`` or
+    #: ``lo`` this reader cannot read. Not the first line written.
     wavelength: float | None = None
     #: Every emission line the file states, in file order — the grammar makes
     #: ``la``/``lo`` an array, and a doublet is two of them.
@@ -4253,16 +4254,17 @@ def read_topas_inp(path: str | Path, *,
     (:func:`_symmetry_reproduces`). A value read from a parameter an
     ``existing_prm`` changes in a way this reader could not follow, or from one
     the file gives several values, appends one ``TOPAS_VALUE_UNSETTLED`` quoting
-    the statement. So does a ``weight_percent`` or a cell limit whose equation
-    this reader cannot evaluate, and a scale, occupancy or emission line that
-    holds neither a number nor a complete equation; each is read as absent. All of this
+    the statement. So does a ``weight_percent``, a cell limit or an emission
+    line this reader cannot read, each read as absent, and an occupancy that may
+    or may not be stated (:func:`_occupancy_stated`), read as 1. All of this
     happens whether or not a list is passed — the model is the same — so
     ``diagnostics`` makes it *visible*, it does not change what is built.
 
     The channel is the **report** arm of "report or refuse, never drop", not a
     way to turn a refusal into a silent drop. A stated-but-unreadable key still
-    **refuses** here where the model uses it, a bare ``: 0`` after an equation
-    being no value (:func:`_read_tail`), and :func:`to_structure` still refuses to build a
+    **refuses** here where the model uses it, whatever its form, a bare ``: 0``
+    after an equation being no value (:func:`_read_tail`). One error names every
+    such value of the file (:func:`_refuse_unreadable`). And :func:`to_structure` still refuses to build a
     ``Structure`` that omits a cell-bearing skipped block while other phases build
     (the weight fractions would no longer sum) — that refusal must hold whether
     or not a caller passed a list, so it is not routed through the channel.

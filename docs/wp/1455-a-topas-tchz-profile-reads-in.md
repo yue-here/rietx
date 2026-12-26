@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), and a name in an equation is never read as a keyword (PR #2630); open for two `### Inherited` items for Yue, a cell line absent from an `.inp` and values in a form the reader cannot read; what is left to measure is issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-26 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), a name in an equation is never read as a keyword (PR #2630), and a stated value the reader cannot read is refused, all of a file's in one error (PR #2631); open for one `### Inherited` item for Yue, a cell line absent from an `.inp`; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -104,24 +104,6 @@ macro, with the fragment left to the caller and the help entries.
   (`docs/rulings.md`). He gave it for a CIF. Carrying it to an `.inp`, and refusing a file main reads
   today (`P21/c` with no `be`), are both his.
 
-- **2026-12-24, from this WP's fourth session: values the file states and the reader cannot read,
-  for Yue.** He was asked whether to refuse the first two, and there was no answer when the session closed. Refusing a
-  file main reads is his (`docs/rulings.md`), and his "Topas: refuse" of that day was about `: 0`. A
-  draft, PR #2631, holds the refusals for (a) and (b). Main's value stands in all of them until he rules, and
-  (a), (c) and (d) are now said in `TOPAS_VALUE_UNSETTLED`.
-  (a) `la` or `lo` as an equation the reader cannot evaluate, with no `: 0`: read as absent. An absent
-  `la` makes the other line of a doublet the reference wavelength on `TopasModel`. No rietx code builds from
-  that number, so it reaches a pattern only through a caller who copies it.
-  (b) A skipped `str` block with no sites whose cell is such an equation: `to_structure` leaves the
-  phase out, so weight fractions are over the phases left.
-  (c) `scale Foo(3)`, `lo Foo(3)`, `occ Ni Half(1)`: absent, and 1.0 for the occupancy.
-  (d) `scale = 0.5` with no `;`, and the same for an occupancy or `la`.
-  (e) The skipped block of (b) with a readable macro (`Cubic(4.15)`) or an edge that is no number
-  (`a Foo(3)`): left out as in (b), where the same block written `a 4.15` is refused.
-  `TOPAS_BLOCK_SKIPPED` fires for (b) and (e) and names no cell. The blind check and Claude both recommend refusing all
-  five, as `beq`, a coordinate and a cell key already do. (a) is the weakest: a reader who wants only
-  the structure loses the file.
-
 ## Non-goals
 
 - Fundamental parameters beyond one radius (`Rp`, TOPAS's full axial model).
@@ -200,6 +182,11 @@ macro, with the fragment left to the caller and the help entries.
 - [x] Never read a name inside an equation as a keyword.
       *Done 2026-12-24: keywords are located on a mask with every equation blank,
       and the value is read off the file's text at that offset.*
+- [x] Refuse every value the file states, the model uses and the reader cannot
+      read, in one error. Yue, 2026-12-26: "Use your best judgment based on
+      anticipating what callers would need."
+      *Done 2026-12-26: occupancy, B, coordinate, scale and cell, whatever the
+      form. A wavelength line warns and never refuses without a `: 0`.*
 
 ## Acceptance
 

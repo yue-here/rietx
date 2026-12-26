@@ -4700,16 +4700,16 @@ ROWS: tuple[Row, ...] = (
                   'each a sentence quoting the statement and the number used: an existing_prm '
                   'it does not apply (_unapplied_edits, and one whose equation does not '
                   'evaluate), a parameter with several values (_declarations), a '
-                  'weight_percent (which no conversion builds from) or a cell limit (a search '
-                  'window) whose equation does not evaluate, read as absent, and a scale, '
-                  'occupancy or emission line that states no number and no '
-                  'complete equation (_no_value), read as absent. The first '
+                  'weight_percent or an emission line (which no conversion builds from) or a '
+                  'cell limit (a search window) that does not read, read as absent, and an '
+                  'occupancy that may or may not be stated (_occupancy_stated: a name nothing '
+                  'declares, or a parameter spelled like a keyword of the site), read as 1. The first '
                   'two are said only where a slot rests on one (_Symbols.said), the rest where '
                   'they stand. Every other equation is '
                   'evaluated and every other edit applied, checked against the reference\'s own '
                   'worked examples (tests/test_projects_topas.py, the section on what a number '
-                  'after `;:` means). In a slot the structure is built from, an equation it cannot '
-                  'evaluate is refused and never reported here'),
+                  'after `;:` means). In a slot the structure is built from, a stated value it cannot '
+                  'read in any form is refused and never reported here (_refuse_unreadable)'),
         responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name "
                   "(a path ending in min or max names a limit that is missing, and its edge "
                   "stands), "
@@ -4719,7 +4719,8 @@ ROWS: tuple[Row, ...] = (
                  "by the value at the next run (2.9). In each cause the value read may differ "
                  "from the one TOPAS uses, because this reader has no loop to run the edit in, "
                  "no evaluator for the equation, one table where TOPAS keeps a scope per "
-                 "phase, no body for the macro, or no `;` to end the equation at.")),
+                 "phase, no body for the macro, no `;` to end the equation at, or two "
+                 "readings of one line.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no value the named variable sets, nor the variable itself: it "

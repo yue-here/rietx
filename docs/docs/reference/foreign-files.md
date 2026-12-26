@@ -197,15 +197,20 @@ Neither is one that names a parameter edited further down.
 A `: 0` after an equation is no value.
 It asks TOPAS to write one there, and TOPAS replaces it at the next run (§ 2.9).
 Where the reader cannot evaluate the equation, with a `: 0` after it or with nothing, it refuses the file and names the line, the equation and what stopped it.
-`TopasInpError` is raised at the read for an occupancy, B, a coordinate, an anisotropic displacement, a moment, a cell, a scale or an emission line.
+`TopasInpError` is raised at the read for an occupancy, B, a coordinate, an anisotropic displacement, a moment, a cell or a scale, and for an emission line with a `: 0`.
+Any other form the reader cannot read is refused there too, such as `occ Ni Half(1)`, `beq Foo(3)` or `scale = 0.5` with no `;`.
+So is a call of a macro the file defines, where the macro states one of these or a `site` and the phase does not.
+The error lists every such value of the file, each with its line, what stopped it and what to type.
 A profile, a radius or a time-of-flight term is refused by `to_instrument` or `to_tof_refinement`, and the structure still reads.
-A block the reader skips keeps the cell it states, so `to_structure` refuses to leave it out even where that cell is such an equation.
+A block the reader skips keeps the cell it states, so `to_structure` refuses to leave it out, whatever form the cell is written in.
 A `weight_percent` is read as no value, because no rietx model is built from it, and a cell's `min` or `max` as no limit.
 A limit over `Val`, TOPAS's name for the value of the moment, moves with every iteration, so it is read as no limit without a warning unless it stands in a function such as `Max(3.8, Val - 0.1)`.
-Run the file in TOPAS and read the output file, or write the value in place of the equation.
+Run the file in TOPAS with `: 0` after the equation and read the output file, or write the value in place of the equation, which drops the relation it states.
 
 A value resting on an edit left out, or on a parameter with several values, is still read.
-A scale or an emission line that holds no number and no complete equation, such as `scale Foo(3)`, is read as absent, and an occupancy as 1.
+An emission line's `la` or `lo` that the reader cannot read, with no `: 0`, is read as absent.
+`TopasModel.wavelength` is then `None` where the reference wavelength depends on it, and never the other line of a doublet.
+`occ Ni n` with `n` declared nowhere, and `occ Ni q 0.5` where `q` is both a parameter and a keyword of a site, are read as an occupancy of 1.
 In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
 
 ## TOPAS constraints as ties
