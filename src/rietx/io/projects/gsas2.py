@@ -91,6 +91,13 @@ from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_l
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 from .coverage import Stance
+from .import_loss import (
+    Item,
+    corrections_left_out,
+    listed,
+    settings_left_out,
+    site_flags,
+)
 
 #: Which description of the format this reader was written against.  Stated
 #: rather than implied, so extending it to another edition is declared work.
@@ -1454,6 +1461,16 @@ def read_gsas2_gpx(path: str | Path, *,
         if isinstance(data, dict) and isinstance(data.get("ranId"), int):
             ran_histograms[data["ranId"]] = data.get("hId", "?")
 
+    # each on the model too, for ``unsupported``'s reason
+    for left_out, items_ in zip((corrections_left_out, settings_left_out),
+                                _unread_keys(items)):
+        notes: list[Diagnostic] = []
+        left_out(notes, str(p), items_, held="The keys are in the file only.")
+        for note in notes:
+            line = "the file states " + "; ".join(text for text, _, _ in items_)
+            reported.append(line)
+            own[line] = note
+
     rvals = covariance.get("Rvals", {}) if isinstance(covariance, dict) else {}
     model = Gsas2Model(
         phases=tuple(phases),
@@ -1554,6 +1571,164 @@ def _restraint_counts(payload: Any) -> list[str]:
     return out
 
 
+def _off_unless_order(value: Any) -> bool:
+    """``General['SH Texture']`` holds no texture below order 2 or with every
+    coefficient zero."""
+    if not isinstance(value, dict):
+        return not _states(value)
+    row = value.get("SH Coeff", [False, {}])
+    terms = row[1] if isinstance(row, (list, tuple)) and len(row) > 1 else {}
+    return (_float(value.get("Order")) or 0) < 2 or not _states(terms)
+
+
+def _states(value: Any) -> bool:
+    """Whether a value says anything: a number that is not zero, ``True``, a
+    string that is not blank, at any depth."""
+    if isinstance(value, dict):
+        return any(_states(v) for v in value.values())
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return any(_states(v) for v in value)
+    if isinstance(value, str):
+        return bool(value.strip())
+    return value is not None and bool(value)
+
+
+_READ = (Stance.READ, "")
+_PROGRAM = (Stance.IGNORED, "the program's own drawing, table or bookkeeping")
+_FIGURE = (Stance.IGNORED, "a figure of the run, or an input to its plot")
+
+#: What this reader does with each key of the dictionaries it opens, one level
+#: down from :data:`TREE_ITEM_STANCE` (WP-1911).  A REPORTED key is named where
+#: its value is not at the off state; the third element, where present, is the
+#: test for that state, and ``_states`` is the default.  A key with no row is
+#: named as unknown, because a meaning nobody established is never guessed.
+#: ``Pawley ref`` and ``Peak List`` are single-peak and Pawley results, and a
+#: Pawley phase is refused by name.
+KEY_STANCES: dict[str, dict[str, tuple]] = {
+    "phase": {
+        **dict.fromkeys(("General", "Atoms", "Histograms", "pId", "magPhases"), _READ),
+        **dict.fromkeys(("Drawing", "Draw Atoms", "ranId", "MCSA", "RMC",
+                         "Pawley ref", "ISODISTORT"), _PROGRAM),
+        "RBModels": (Stance.REPORTED, "rigid bodies that place its atoms"),
+    },
+    "General": {
+        **dict.fromkeys(("Name", "Type", "Cell", "SGData", "AtomPtrs", "Isotope",
+                         "doPawley"), _READ),
+        **dict.fromkeys(("F000X", "F000N", "Mydir", "MCSA controls", "BondRadii",
+                         "AngleRadii", "vdWRadii", "Color", "Map", "Flip",
+                         "NoAtoms", "HydIds", "Isotopes", "3Dproj", "Mass", "Z",
+                         "AtomTypes", "AtomMass", "Data plot type", "POhkl",
+                         "Pawley neg wt", "Pawley dmin", "Pawley dmax",
+                         "MagDmin", "Lande g", "doDysnomia", "Compare",
+                         "DisAglCtls"), _PROGRAM),
+        "Super": (Stance.REPORTED, "a superspace (modulated) structure"),
+        "Modulated": (Stance.REPORTED, "a modulated structure"),
+        "SH Texture": (Stance.REPORTED, "a spherical-harmonics texture fitted "
+                       "to all its histograms", _off_unless_order),
+    },
+    "HAP": {
+        **dict.fromkeys(("Scale", "Size", "Mustrain", "HStrain", "Pref.Ori.",
+                         "Extinction", "LeBail", "Use"), _READ),
+        **dict.fromkeys(("Histogram", "Show", "newLeBail", "Fix FXU",
+                         "FixedSeqVars"), _PROGRAM),
+        "Babinet": (Stance.REPORTED, "a Babinet solvent correction"),
+        "Layer Disp": (Stance.REPORTED, "a layer displacement"),
+        "Flack": (Stance.REPORTED, "a Flack parameter"),
+        # the first row is the untwinned crystal
+        "Twins": (Stance.REPORTED, "twin laws", lambda rows: len(rows) < 2),
+    },
+    "Sample Parameters": {
+        **dict.fromkeys(("Scale", "Absorption", "DisplaceX", "DisplaceY", "Shift",
+                         "Transparency", "SurfRoughA", "SurfRoughB", "Layer Disp",
+                         "Type", "Gonio. radius", "Temperature"), _READ),
+        **dict.fromkeys(("Chi", "Phi", "Omega", "Azimuth"), (
+            Stance.IGNORED, "a goniometer angle, which only a texture reads")),
+        **dict.fromkeys(("Pressure", "Time", "FreePrm1", "FreePrm2", "FreePrm3"), (
+            Stance.IGNORED, "a condition of the measurement; no intensity reads it")),
+        **dict.fromkeys(("Contrast", "Trans", "SlitLen", "Thick", "Materials",
+                         "Diffuse"), (Stance.IGNORED, "small-angle scattering's")),
+        **dict.fromkeys(("ranId", "InstrName"), _PROGRAM),
+    },
+    "histogram": {
+        **dict.fromkeys(("Instrument Parameters", "Sample Parameters", "Limits",
+                         "Background"), _READ),
+        **dict.fromkeys(("Comments", "Peak List", "Index Peak List",
+                         "Unit Cells List", "Reflection Lists"), _FIGURE),
+    },
+    "histogram data": {
+        "hId": _READ,
+        **dict.fromkeys(("Yminmax", "Magnification", "Rb", "ranId", "sumwYo",
+                         "refDelt", "histTitle", "Nobs", "Offset", "wRmin", "Dummy",
+                         "wRb", "R", "delOffset", "Durbin-Watson", "wR",
+                         "refOffset", "ValidatedRange"), _FIGURE),
+        "wtFactor": (Stance.REPORTED, "a weight factor",
+                     lambda value: _float(value) == 1.0),
+        "BackFile": (Stance.REPORTED, "a measured background subtracted from it",
+                     lambda row: not (isinstance(row, (list, tuple)) and row
+                                      and str(row[0]).strip())),
+    },
+}
+
+#: The REPORTED keys that change the intensities the file computed.
+_KEYS_OF_INTENSITY = frozenset({"RBModels", "Super", "Modulated", "SH Texture",
+                                "Babinet", "Flack", "Twins", "BackFile"})
+
+
+def _unread_keys(items: list[list]) -> tuple[list[Item], list[Item]]:
+    """What the dictionaries of the tree state under a key this reader does not
+    carry: the corrections, and the settings with the unknown keys last."""
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    unknown: set[str] = set()
+
+    def ask(level: str, held: Any, owner: str) -> None:
+        if not isinstance(held, dict):
+            return
+        for key, value in held.items():
+            key = str(key)
+            if level == "histogram data" and key.count(":") == 2:
+                continue          # ``p:h:Rf``: a figure per phase
+            row = KEY_STANCES[level].get(key)
+            if row is None:
+                unknown.add(f"{level} {key!r}")
+                continue
+            if row[0] is not Stance.REPORTED:
+                continue
+            off = row[2](value) if len(row) > 2 else not _states(value)
+            if not off:
+                (corrections if key in _KEYS_OF_INTENSITY else settings).append(
+                    (f"{row[1]} ({key!r}) on {owner}", "", ""))
+
+    for item in items:
+        labelled = _labelled(item)
+        if labelled is None:
+            continue
+        label, payload = labelled
+        kids = [c for c in item[1:] if isinstance(c, (list, tuple)) and len(c) == 2]
+        if item_kind(label) == "Phases":
+            for name, data in kids:
+                if not isinstance(data, dict):
+                    continue
+                owner = f"phase {str(name)!r}"
+                ask("phase", data, owner)
+                ask("General", data.get("General"), owner)
+                pairs = data.get("Histograms")
+                for hist, hap in (pairs.items() if isinstance(pairs, dict) else ()):
+                    ask("HAP", hap, f"{owner} in {str(hist)!r}")
+        elif item_kind(label) == "PWDR":
+            owner = f"histogram {label!r}"
+            ask("histogram", dict((str(k), v) for k, v in kids), owner)
+            if isinstance(payload, (list, tuple)) and payload:
+                ask("histogram data", payload[0], owner)
+            for name, data in kids:
+                if name == "Sample Parameters":
+                    ask("Sample Parameters", data, owner)
+    if unknown:
+        settings.append(("keys this reader does not know: "
+                         + listed(sorted(unknown), 20), "", ""))
+    return corrections, settings
+
+
 def _report(model: Gsas2Model, diagnostics: list[Diagnostic],
             own: dict[str, Diagnostic]) -> None:
     """Append one diagnostic per kind of thing the read could not carry across.
@@ -1639,6 +1814,131 @@ def _report(model: Gsas2Model, diagnostics: list[Diagnostic],
             suggestion="Restore each equivalence with Refinement.tie_equal "
                        "and match the other constraints by hand.",
             where=["constraints"]))
+
+
+def _left_out(model: Gsas2Model, chosen: Gsas2Phase,
+              diagnostics: list[Diagnostic]) -> None:
+    """Name what the file states of ``chosen`` and its histograms beyond the
+    structure (WP-1911).  A term at its off state is not named."""
+    named = model.path or "<model>"
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    fitted = []
+    for (owner, hist), hap in model.hap.items():
+        if owner != chosen.name:
+            continue
+        at = f"histogram {hist!r}"
+        if not hap.used:
+            settings.append(("that the phase is not used", "", at))
+            continue
+        fitted.append(hist)
+        if hap.lebail:
+            settings.append(("that its intensities are extracted (Le Bail)", "", at))
+        if (po := hap.preferred_orientation) is not None and po[1] != 1.0:
+            corrections.append((
+                f"a March-Dollase ratio of {po[1]:g} along "
+                f"({' '.join(str(v) for v in po[3])})",
+                "phases.0.preferred_orientation", at))
+        if hap.extinction is not None and hap.extinction.value:
+            corrections.append((f"an extinction of {hap.extinction.value:g}",
+                                "phases.0.extinction", at))
+        if hap.scale is not None:
+            settings.append((f"a phase fraction of {hap.scale.value:g}",
+                             "phases.0.scale", at))
+        for words, row, unit, path in (
+                ("size", hap.size, "µm", "phases.0.lor_size"),
+                ("microstrain", hap.mustrain, "×10⁻⁶", "phases.0.lor_strain")):
+            if row is not None:
+                settings.append((f"{words} {_broadening_phrase(row)} {unit}",
+                                 path, at))
+        if any(v.value for v in hap.hstrain):
+            settings.append((
+                "a lattice strain of " + ", ".join(f"{v.value:g}" for v in hap.hstrain)
+                + ", which moves the cell away from the one read",
+                "phases.0.cell", at))
+        free = [words for words, flag in (
+            ("the phase fraction", hap.scale and hap.scale.refined),
+            ("the size", hap.size and _any_free(hap.size)),
+            ("the microstrain", hap.mustrain and _any_free(hap.mustrain)),
+            ("the lattice strain", any(v.refined for v in hap.hstrain)),
+            ("the March-Dollase ratio", po is not None and po[2]),
+            ("the texture", hap.texture is not None and hap.texture.refined),
+            ("the extinction", hap.extinction and hap.extinction.refined)) if flag]
+        if free:
+            settings.append((f"refine flags on {', '.join(free)}", "", at))
+    for hist in model.histograms:
+        if model.hap and hist.name not in fitted:
+            continue
+        at = f"histogram {hist.name!r}"
+        for name, words, path in _SAMPLE_CORRECTIONS:
+            entry = hist.sample.get(name)
+            if entry is not None and entry.value:
+                corrections.append((f"{words} of {entry.value:g} ({name})", path, at))
+        stated = [f"{n} {hist.sample[n].value:g}" for n in _SAMPLE_SETTINGS
+                  if n in hist.sample and hist.sample[n].value]
+        if stated:
+            settings.append((f"the sample parameters {', '.join(stated)}",
+                             "instrument.geometry", at))
+        terms = [f"{t.name} {t.value:g}" for t in hist.terms if t.value]
+        if terms:
+            settings.append((f"the {hist.kind} instrument parameters "
+                             f"{', '.join(terms)}", "instrument", at))
+        if hist.geometry:
+            settings.append((f"the {hist.geometry} geometry"
+                             + (f" with a {hist.gonio_radius:g} mm radius"
+                                if hist.gonio_radius else ""),
+                             "instrument.geometry", at))
+        if hist.limits:
+            settings.append(("a fitted range of {:g} to {:g}".format(*hist.limits)
+                            , "", at))
+        if hist.excluded_regions:
+            settings.append(("excluded regions " + ", ".join(
+                f"{lo:g} to {hi:g}" for lo, hi in hist.excluded_regions), "", at))
+        free = [t.name for t in hist.terms if t.refined]
+        free += [n for n, v in hist.sample.items() if v.refined]
+        if hist.background is not None and hist.background.refined:
+            free.append("the background")
+        if free:
+            settings.append((f"refine flags on {', '.join(free)}", "", at))
+    if free := site_flags(chosen.refine_cell, chosen.atoms,
+                          coordinates="refine_xyz", displacement="refine_u",
+                          occupancy="refine_occupancy", moment="refine_moment"):
+        settings.append((free, "", ""))
+    corrections_left_out(diagnostics, named, corrections,
+                         held="The numbers are on model.hap[...] and "
+                              "model.histograms[...].sample.")
+    settings_left_out(diagnostics, named, settings,
+                      held="The numbers are on model.phases, model.histograms "
+                           "and model.hap.")
+
+
+#: The sample parameters that change an intensity, and the ones that do not:
+#: the scale and the shifts of the 2θ axis.
+_SAMPLE_CORRECTIONS = (
+    ("Absorption", "an absorption", "instrument.geometry"),
+    ("SurfRoughA", "a surface roughness", "instrument.geometry.surface_roughness"),
+    ("SurfRoughB", "a surface roughness", "instrument.geometry.surface_roughness"),
+)
+_SAMPLE_SETTINGS = ("Scale", "DisplaceX", "DisplaceY", "Shift", "Transparency",
+                    "Layer Disp")
+
+
+def _rows(row: Gsas2Broadening) -> tuple[Gsas2Value, ...]:
+    """The numbers ``row.kind`` uses; the format writes both rows always."""
+    if row.kind == "generalized":
+        return row.terms
+    return row.values[:1] if row.kind == "isotropic" else row.values
+
+
+def _any_free(row: Gsas2Broadening) -> bool:
+    return any(v.refined for v in _rows(row))
+
+
+def _broadening_phrase(row: Gsas2Broadening) -> str:
+    axis = (f" along ({' '.join(str(v) for v in row.axis)})"
+            if row.kind == "uniaxial" else "")
+    return (f"{row.kind}{axis} "
+            f"{'/'.join(f'{v.value:g}' for v in _rows(row))}")
 
 
 #: Uiso (Å²) → Biso (Å²).  GSAS-II stores U on the atom record and rietx's
@@ -2053,6 +2353,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
                 where=[f"{_atom_paths.base(0, labels, i)}.x" for i in frozen]))
         diagnostics.extend(texture_notes)
+        _left_out(model, chosen, diagnostics)
     return structure
 
 

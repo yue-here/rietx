@@ -1,0 +1,531 @@
+"""What each project reader does with everything the file states (WP-1911).
+
+``test_export_loss.py`` asks this of the writers.  Two checks here, and each
+fails where a term could be read or skipped in silence:
+
+* **The records.**  Every record or key in the repository's own files has a row
+  in the reader's stance table, and one no row matches is named at read.
+* **The fields.**  Every field a reader parses has a row below: ``carried``
+  (the structure or the instrument built moves with it), ``named`` (a
+  diagnostic does), ``refused``, or a sentence saying why it is silent.  Each
+  row is measured by planting another value, so none can go stale.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+
+import pytest
+
+from rietx.io.projects import gsas, gsas2
+from rietx.io.projects.import_loss import CODE_INTENSITY, CODE_SETTING
+from tests.test_projects_gsas import _MINIMAL, _card, _exp
+
+DATA = Path(__file__).parent / "data"
+
+# --- planting ---------------------------------------------------------------
+
+
+def _first_paths(node, classes, path=()):
+    """``{(class, field): path to the first instance}`` over a parsed model."""
+    found = {}
+    if dataclasses.is_dataclass(node) and type(node).__name__ in classes:
+        for f in dataclasses.fields(node):
+            found.setdefault((type(node).__name__, f.name), (*path, f.name))
+            for k, v in _first_paths(getattr(node, f.name), classes,
+                                     (*path, f.name)).items():
+                found.setdefault(k, v)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            for k, v in _first_paths(value, classes, (*path, ("key", key))).items():
+                found.setdefault(k, v)
+    elif isinstance(node, (list, tuple)):
+        for i, value in enumerate(node):
+            for k, v in _first_paths(value, classes, (*path, i)).items():
+                found.setdefault(k, v)
+    return found
+
+
+def _replaced(node, path, value):
+    """``node`` with the value at ``path`` changed, copying as it goes."""
+    if not path:
+        return value(node) if callable(value) else value
+    step, rest = path[0], path[1:]
+    if isinstance(step, tuple):
+        return {k: _replaced(v, rest, value) if k == step[1] else v
+                for k, v in node.items()}
+    if isinstance(step, int):
+        out = [_replaced(v, rest, value) if i == step else v
+               for i, v in enumerate(node)]
+        return type(node)(out)
+    return dataclasses.replace(node, **{step: _replaced(getattr(node, step), rest, value)})
+
+
+def _other(value):
+    """Another value of the same kind, for a field whose kind says what to write."""
+    if isinstance(value, bool):
+        return not value
+    if isinstance(value, (int, float)):
+        return value + 1
+    if isinstance(value, str):
+        return value + "9"
+    raise AssertionError(f"say what to plant in place of {value!r}")
+
+
+def _outcome(build, model):
+    """What a caller has: the built objects, the notes, or the refusal."""
+    notes = []
+    try:
+        built = build(model, notes)
+    except ValueError as exc:
+        return None, [], str(exc)
+    return built, [(n.level, n.code, n.message) for n in notes], None
+
+
+def _measure(build, model, path, plant):
+    before, after = _outcome(build, model), _outcome(build, _replaced(model, path, plant))
+    if after[2] is not None:
+        return "refused"
+    if after[0] != before[0]:
+        return "carried"
+    return "named" if after[1] != before[1] else "silent"
+
+
+def _check(fate, measured):
+    if fate in ("carried", "named", "refused"):
+        assert measured == fate
+    else:
+        assert measured == "silent" and len(fate) > 20, (fate, measured)
+
+
+def _classes(module, prefix, *leave):
+    """The reader's parsed records, off the module, so a new one is met."""
+    return {n for n, c in vars(module).items()
+            if n.startswith(prefix) and dataclasses.is_dataclass(c)} - set(leave)
+
+
+def _dumped(structure):
+    return structure.model_dump(mode="json")
+
+
+_FIGURE = "a figure of the run that wrote the file, not a term of its model"
+_LABEL = "the file's own number for the block, which finds it and says nothing else"
+_ESD = "an esd of the other program's fit; rietx's own fit gives its own"
+_COUNT = "a count the reader does not need, since it reads the rows themselves"
+_DAMPING = "a damping of the other program's steps; no pattern depends on it"
+
+# --- GSAS .EXP ----------------------------------------------------------------
+
+_EXP_CARDS = (
+    *_MINIMAL,
+    _card("CRS1  CHMF 1", "  NA            1.00"),
+    _card(" EXPR  HTYP1", "  PXC"),
+    _card("HST  1 ICONS", "  1.540500  1.544300       0.0         0"
+                          "       0.5    0       0.5"),
+    _card("HST  1 IRAD ", "    3"),
+    _card("HST  1 TRNGE", "  15.00000 129.98000"),
+    _card("HST  1BAKGD ", "    1    1    Y    0    Y"),
+    _card("HST  1BAKGD1", "   0.418073E+02"),
+    _card("HAP1 1PHSFR ", "         1.0000    N    0"),
+    _card("HAP1 1EXTPOW", "    0.00000E+00    N    0"),
+    _card("HAP1 1PRCF  ", "    2   18   0.01000    0NNNYYNNYNNNNNNNNNNNNNNN"),
+    *(_card(f"HAP1 1PRCF {i}", "   0.200000E+01" * 4) for i in range(1, 6)),
+    _card("HAP1 1PREFO1", "  1.000000  0.000000  0.000000  1.000000    1.0000"
+                          "   NN    0    0"),
+)
+
+
+def _gsas_model(tmp_path):
+    return gsas.read_gsas_exp(_exp(tmp_path, "one.EXP", *_EXP_CARDS))
+
+
+def _gsas_build(model, notes):
+    gsas._report(model, notes)
+    return _dumped(gsas.to_structure(model, phase=1, diagnostics=notes))
+
+
+_GSAS_PLANTS = {
+    "GsasPhase.kind": 2,
+    "GsasPhase.space_group": "P 4 3 2",
+    "GsasPhase.formula": (("NA", 2.0),),
+    "GsasPhase.atoms": lambda atoms: atoms * 2,
+    "GsasPhase.cell": lambda c: dataclasses.replace(c, a=5.0, b=5.0, c=5.0),
+    "GsasAtom.species": "K",
+    "GsasAtom.uij": (0.01,) * 6,
+    "GsasAtom.damping": (1, 1, 1),
+    "GsasCell.esd_a": 0.1, "GsasCell.esd_b": 0.1, "GsasCell.esd_c": 0.1,
+    "GsasCell.esd_alpha": 0.1, "GsasCell.esd_beta": 0.1, "GsasCell.esd_gamma": 0.1,
+    "GsasCell.volume": 70.0, "GsasCell.volume_esd": 0.1,
+    "GsasHistogram.data_file": "a.xra", "GsasHistogram.instrument_file": "a.prm",
+    "GsasHistogram.bank": 2, "GsasHistogram.wavelengths": (0.7,),
+    "GsasHistogram.excluded_regions": ((20.0, 21.0),),
+    "GsasHistogram.two_theta_range": (20.0, 90.0),
+    "GsasHistogram.n_channels_total": 9, "GsasHistogram.n_channels_used": 9,
+    "GsasHistogram.scale": 5.0, "GsasHistogram.default_profiles": (),
+    "GsasHistogram.background": None,
+    "GsasHistogram.rwp": 0.1, "GsasHistogram.rp": 0.1,
+    "GsasBackground.coefficients": (1.0,),
+    "GsasProfile.terms": lambda t: t[:1],
+    "GsasProfileTerm.degrees": 9.0,
+    "GsasHap.preferred_orientation": ((0.7, (0.0, 0.0, 1.0), False, 0),),
+    "GsasHap.profile": None,
+    "GsasModel.phases": (), "GsasModel.histograms": (), "GsasModel.hap": {},
+    "GsasModel.rwp": 0.1, "GsasModel.rp": 0.1, "GsasModel.reduced_chi2": 2.0,
+    "GsasModel.n_variables": 3, "GsasModel.n_observations": 3,
+    "GsasModel.unsupported": ("something",),
+}
+
+_GSAS_FATES = {
+    "GsasModel": {
+        "title": "the experiment's title; the phase carries its own name",
+        "version": "the version of the program that wrote it",
+        "phases": "refused", "histograms": "named", "hap": "named",
+        **dict.fromkeys(("rwp", "rp", "reduced_chi2", "n_variables",
+                         "n_observations"), _FIGURE),
+        "path": "named", "unsupported": "named",
+    },
+    "GsasPhase": {
+        "number": "refused", "name": "carried", "space_group": "carried",
+        "cell": "carried", "atoms": "carried", "kind": "refused",
+        "formula": "the cell contents, which the sites and their occupancies state",
+    },
+    "GsasCell": {
+        # a cubic symbol ties the lengths, so moving one alone contradicts it
+        **dict.fromkeys(("a", "b", "c"), "refused"),
+        **dict.fromkeys(("alpha", "beta", "gamma"), "carried"),
+        "refined": "named", "damping": _DAMPING,
+        **dict.fromkeys(("esd_a", "esd_b", "esd_c", "esd_alpha", "esd_beta",
+                         "esd_gamma"), _ESD),
+        **dict.fromkeys(("volume", "volume_esd"), "the volume of the cell already read"),
+    },
+    "GsasAtom": {
+        **dict.fromkeys(("label", "species", "x", "y", "z", "occupancy", "uiso"),
+                        "carried"),
+        "multiplicity": "rietx takes it from the space group and the position",
+        "uij": "refused",
+        **dict.fromkeys(("refine_occupancy", "refine_xyz", "refine_u"), "named"),
+        "damping": _DAMPING,
+    },
+    "GsasHistogram": {
+        **dict.fromkeys(("data_file", "instrument_file", "wavelengths", "zero",
+                         "refine_zero", "polarization", "polarization_type",
+                         "ka2_ratio", "anode", "excluded_regions",
+                         "two_theta_range", "scale", "refine_scale",
+                         "background"), "named"),
+        "number": "named",
+        "kind": "the reader names a type it cannot read at read, from the record",
+        "bank": "which bank of the data file, which read_pattern asks for itself",
+        "n_channels_total": _COUNT, "n_channels_used": _COUNT,
+        "default_profiles": "the instrument file's start values, which "
+                            "read_gsas_prm reads; the refined set is named",
+        "rwp": _FIGURE, "rp": _FIGURE,
+    },
+    "GsasBackground": {
+        "function": "named", "n_coefficients": "named", "refined": "named",
+        "coefficients": "the note names the function and the number of terms, "
+                        "and says where the coefficients are",
+        "damping": _DAMPING,
+    },
+    "GsasProfile": {
+        "function": "named", "terms": "named", "n_coefficients": _COUNT,
+        "cutoff": "how far the other program computes a peak; rietx has its own "
+                  "window tolerance",
+        "damping": _DAMPING,
+    },
+    "GsasProfileTerm": {
+        "name": "named", "value": "named", "refined": "named", "index": _LABEL,
+        "degrees": "the same number in degrees, which the note gives in the "
+                   "file's own unit",
+    },
+    "GsasHap": {
+        **dict.fromkeys(("phase_fraction", "refine_phase_fraction", "profile",
+                         "preferred_orientation", "extinction",
+                         "refine_extinction"), "named"),
+        "phase": _LABEL, "histogram": _LABEL,
+    },
+}
+
+# --- GSAS-II .gpx -------------------------------------------------------------
+
+def _gsas2_model(tmp_path):
+    """The repository's PbSO4 project with its X-ray histogram alone, a texture
+    that converts, and one constraint."""
+    parsed = gsas2.read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")
+    [hist] = [h for h in parsed.histograms if "Bragg" in h.geometry]
+    [(key, hap)] = [(k, v) for k, v in parsed.hap.items() if k[1] == hist.name]
+    return dataclasses.replace(
+        parsed, histograms=(hist,), hap={key: dataclasses.replace(
+            hap, texture=gsas2.Gsas2Texture(order=2, coefficients={"C(2,0)": 0.3}))},
+        constraints=(gsas2.Gsas2Constraint("e", "Global", ((1.0, "0::A0"),)),))
+
+
+def _gsas2_build(model, notes):
+    gsas2._report(model, notes, {})
+    return _dumped(gsas2.to_structure(model, diagnostics=notes))
+
+
+_V = gsas2.Gsas2Value
+_GSAS2_PLANTS = {
+    "Gsas2Phase.space_group": "P 21 21 21",
+    "Gsas2Phase.kind": "magnetic",
+    "Gsas2Phase.space_group_from_operators": "P 21 21 21",
+    "Gsas2Phase.cell": (8.5, 5.4, 7.0, 90.0, 90.0, 90.0),
+    "Gsas2Phase.atoms": lambda atoms: atoms[:1],
+    "Gsas2Phase.magnetic_partner": "PWDR other",
+    "Gsas2Phase.isotope": {"O": "18"},
+    "Gsas2Phase.number": 4, "Gsas2Phase.volume": 5.0,
+    "Gsas2Atom.species": "K", "Gsas2Atom.refine_flags": "XUF", "Gsas2Atom.adp": "A",
+    "Gsas2Atom.uij": (0.01,) * 6,
+    "Gsas2Histogram.kind": "PNC", "Gsas2Histogram.terms": lambda t: t[1:],
+    "Gsas2Histogram.limits": (20.0, 90.0), "Gsas2Histogram.measured_limits": (1.0, 9.0),
+    "Gsas2Histogram.excluded_regions": ((20.0, 21.0),),
+    "Gsas2Histogram.background": None, "Gsas2Histogram.geometry": "Bragg-Brentano2",
+    "Gsas2Histogram.sample": lambda s: {**s, "Absorption": _V(0.4, False)},
+    "Gsas2Histogram.name": lambda name: name,
+    "Gsas2Histogram.n_points": 5,
+    "Gsas2Term.degrees": 9.0,
+    "Gsas2Background.coefficients": (1.0,),
+    "Gsas2Hap.preferred_orientation": ("MD", 0.7, False, (0, 0, 1)),
+    "Gsas2Hap.extinction": _V(0.1, False), "Gsas2Hap.scale": _V(0.5, False),
+    "Gsas2Hap.size": None, "Gsas2Hap.mustrain": None,
+    "Gsas2Hap.hstrain": (_V(1e-5, False),), "Gsas2Hap.texture": None,
+    "Gsas2Broadening.kind": "uniaxial",
+    "Gsas2Broadening.values": (_V(0.9, False),) * 3,
+    "Gsas2Broadening.axis": (1, 1, 1), "Gsas2Broadening.terms": (_V(0.9, False),) * 6,
+    "Gsas2Texture.order": 4, "Gsas2Texture.coefficients": {"C(2,0)": 0.5},
+    "Gsas2Constraint.kind": "h", "Gsas2Constraint.terms": (),
+    "Gsas2Constraint.value": 1.0, "Gsas2Constraint.vary": True,
+    "Gsas2Model.phases": (), "Gsas2Model.histograms": (), "Gsas2Model.hap": {},
+    "Gsas2Model.constraints": (), "Gsas2Model.vary_list": ("0::A0",),
+    "Gsas2Model.esds": (0.1,), "Gsas2Model.converged": False,
+    "Gsas2Model.unsupported": ("something",),
+}
+
+_GSAS2_FATES = {
+    "Gsas2Model": {
+        "phases": "refused", "histograms": "carried", "hap": "carried",
+        "constraints": "named",
+        "vary_list": "the other program's names for the flags, which the note "
+                     "lists off the phase, the histogram and the pair",
+        "esds": _ESD,
+        **dict.fromkeys(("rwp", "gof", "chi2", "n_observations", "n_variables",
+                         "converged"), _FIGURE),
+        "version": "the version of the program that wrote it",
+        "saved_as": "where the file was saved last, which is not where it is now",
+        "path": "named", "unsupported": "named",
+    },
+    "Gsas2Phase": {
+        # the pair is keyed on the phase's name, so another name loses its texture
+        "name": "carried", "cell": "carried", "atoms": "carried",
+        "isotope": "carried", "space_group_from_operators": "carried",
+        "space_group": "carried", "kind": "refused", "pawley": "refused",
+        "refine_cell": "named", "magnetic_partner": "named",
+        "volume": "the volume of the cell already read",
+        "number": _LABEL,
+    },
+    "Gsas2Atom": {
+        **dict.fromkeys(("label", "species", "x", "y", "z", "occupancy", "uiso"),
+                        "carried"),
+        "refine_flags": "named", "adp": "refused",
+        "uij": "an isotropic site writes it unused; an anisotropic one is refused",
+        "site_symmetry": "rietx takes it from the space group and the position",
+        "multiplicity": "rietx takes it from the space group and the position",
+    },
+    "Gsas2Histogram": {
+        # a texture's angle needs a constant wavelength and the geometry
+        **dict.fromkeys(("kind", "terms", "limits", "excluded_regions", "background",
+                         "sample", "geometry", "gonio_radius"), "named"),
+        "name": "the key the pair is found by, and the name in every note",
+        "number": _LABEL,
+        "measured_limits": "the range the data were loaded with; the fitted one is named",
+        "temperature": "a condition of the measurement; no intensity reads it",
+        "n_points": _COUNT,
+    },
+    "Gsas2Term": {
+        "name": "named", "value": "named", "refined": "named",
+        "initial": "the start value of a coefficient whose last value is named",
+        "degrees": "the same number in degrees, which the note gives in the "
+                   "file's own unit",
+    },
+    "Gsas2Background": {
+        **dict.fromkeys(("function", "refined", "coefficients", "n_debye", "n_peaks"),
+                        "named"),
+    },
+    "Gsas2Hap": {
+        **dict.fromkeys(("scale", "size", "mustrain", "hstrain",
+                         "preferred_orientation", "extinction"), "named"),
+        # the texture is carried from the histograms the phase was fitted in
+        **dict.fromkeys(("texture", "lebail", "used"), "carried"),
+        "phase": _LABEL, "histogram": _LABEL,
+    },
+    "Gsas2Broadening": {
+        "kind": "named", "values": "named",
+        "axis": "an isotropic row has no axis; a uniaxial one's is named",
+        "terms": "an isotropic row writes them unused; a generalized one's are named",
+    },
+    "Gsas2Texture": {
+        "order": "carried", "coefficients": "carried", "refined": "named",
+    },
+    "Gsas2Constraint": {
+        "kind": "named",
+        **dict.fromkeys(("group", "terms", "value", "vary"),
+                        "the note counts the constraints and says where they are"),
+    },
+    "Gsas2Value": {"value": "named", "refined": "named"},
+}
+
+# --- the harness, over every program --------------------------------------------
+
+#: program -> (module, class prefix, fates, plants, model, build)
+_PROGRAMS = {
+    "gsas": (gsas, "Gsas", ("GsasIcons", "GsasPrcfHeader"), _GSAS_FATES,
+             _GSAS_PLANTS, _gsas_model, _gsas_build),
+    "gsas2": (gsas2, "Gsas2", ("Gsas2Arrays",), _GSAS2_FATES, _GSAS2_PLANTS,
+              _gsas2_model, _gsas2_build),
+}
+
+
+@pytest.mark.parametrize("program", sorted(_PROGRAMS))
+def test_every_field_a_reader_parses_is_sorted(program):
+    """A new record or field fails here until somebody decides where it goes."""
+    module, prefix, leave, fates, *_ = _PROGRAMS[program]
+    classes = _classes(module, prefix, *leave)
+    assert set(fates) == classes
+    for name in classes:
+        fields = {f.name for f in dataclasses.fields(getattr(module, name))}
+        assert set(fates[name]) == fields, name
+
+
+@pytest.mark.parametrize(("program", "row"), [
+    (program, f"{name}.{field}")
+    for program, (_, _, _, fates, *_) in sorted(_PROGRAMS.items())
+    for name, rows in fates.items() for field in rows])
+def test_a_reader_does_with_each_field_what_the_table_says(tmp_path, program, row):
+    """Measured on the built objects and the notes, so no row can go stale."""
+    _, _, _, fates, plants, model, build = _PROGRAMS[program]
+    name, field = row.split(".")
+    parsed = model(tmp_path)
+    paths = _first_paths(parsed, set(fates))
+    assert (name, field) in paths, f"the test's own file holds no {name}"
+    assert _outcome(build, parsed)[2] is None
+    _check(fates[name][field],
+           _measure(build, parsed, paths[name, field], plants.get(row, _other)))
+
+
+# --- the records of the repository's files -------------------------------------
+
+@pytest.mark.parametrize("path", [
+    DATA / "FAP.EXP",
+    Path(gsas.__file__).parents[2] / "data" / "examples" / "FAP.EXP"],
+    ids=["tests", "examples"])
+def test_every_record_of_a_gsas_file_is_sorted(path):
+    keys = {key for key, _ in gsas._records(path) if key != gsas.TERMINATOR}
+    assert not [k for k in sorted(keys) if gsas.record_stance(k) is None]
+
+
+@pytest.mark.parametrize("name", ["gsas2_lacamno3_magnetic", "gsas2_mn3o4_setting",
+                                  "gsas2_pbso4"])
+def test_every_key_of_a_gsas2_project_is_sorted(name):
+    """``_unread_keys`` names an unknown key in a note, and none is left here."""
+    items = gsas2._read_tree(DATA / f"{name}.gpx")
+    corrections, settings = gsas2._unread_keys(items)
+    assert not corrections and not settings
+    kinds = {gsas2.item_kind(gsas2._labelled(item)[0]) for item in items}
+    assert kinds <= set(gsas2.TREE_ITEM_STANCE)
+
+
+def _planted_project(where, key, value):
+    items = gsas2._read_tree(DATA / "gsas2_pbso4.gpx")
+    [phases] = [i for i in items if i[0][0] == "Phases"]
+    data = phases[1][1]
+    pwdr = next(i for i in items if str(i[0][0]).startswith("PWDR"))
+    held = {"phase": data, "General": data["General"],
+            "HAP": next(iter(data["Histograms"].values())),
+            "histogram data": pwdr[0][1][0],
+            "Sample Parameters": dict((str(k), v) for k, v in pwdr[1:])[
+                "Sample Parameters"]}[where]
+    held[key] = value
+    return gsas2._unread_keys(items)
+
+
+@pytest.mark.parametrize(("where", "key", "value", "kind"), [
+    ("phase", "RBModels", {"Residue": [{"RBId": 1}]}, "correction"),
+    ("General", "Modulated", True, "correction"),
+    ("General", "Super", 1, "correction"),
+    ("General", "SH Texture", {"Order": 4, "SH Coeff": [False, {"C(4,1,1)": 0.2}]},
+     "correction"),
+    ("HAP", "Babinet", {"BabA": [0.4, False], "BabU": [0.0, False]}, "correction"),
+    ("HAP", "Flack", [0.3, False], "correction"),
+    ("HAP", "Twins", [[[[1]], [0.6, False]], [[[2]], [0.4, False]]], "correction"),
+    ("HAP", "Layer Disp", [0.1, False], "setting"),
+    ("histogram data", "wtFactor", 2.0, "setting"),
+    ("histogram data", "BackFile", ["empty.xye", -1.0], "correction"),
+    ("HAP", "Not A Key", 0, "setting"),
+    ("Sample Parameters", "Not A Key", 0, "setting"),
+])
+def test_a_gsas2_key_the_reader_does_not_carry_is_named(where, key, value, kind):
+    corrections, settings = _planted_project(where, key, value)
+    [(text, _, _)] = corrections if kind == "correction" else settings
+    assert repr(key) in text
+    assert not (settings if kind == "correction" else corrections)
+
+
+def test_a_gsas2_broadening_is_named_by_the_row_its_model_uses():
+    """GSAS-II writes every row whatever the model, so the unused ones stay out."""
+    row = gsas2.Gsas2Broadening(
+        kind="uniaxial", values=(_V(0.5, False), _V(0.7, True), _V(1.0, False)),
+        axis=(1, 0, 1), terms=(_V(9.0, True),))
+    assert gsas2._broadening_phrase(row) == "uniaxial along (1 0 1) 0.5/0.7/1"
+    row = dataclasses.replace(row, kind="generalized")
+    assert gsas2._broadening_phrase(row) == "generalized 9"
+    assert gsas2._any_free(row)
+    assert not gsas2._any_free(dataclasses.replace(row, kind="isotropic"))
+
+
+def test_every_reported_key_of_a_gsas2_project_has_a_case():
+    """The rows above are the REPORTED ones, so a new row needs a case."""
+    reported = {(level, key) for level, rows in gsas2.KEY_STANCES.items()
+                for key, row in rows.items() if row[0] is gsas2.Stance.REPORTED}
+    mark, = test_a_gsas2_key_the_reader_does_not_carry_is_named.pytestmark
+    assert reported == {(w, k) for w, k, *_ in mark.args[1] if k != "Not A Key"}
+
+
+def test_an_exp_record_nobody_sorted_is_named(tmp_path):
+    notes = []
+    model = gsas.read_gsas_exp(_exp(tmp_path, "one.EXP", *_EXP_CARDS, _card(
+        "HAP1 1  ODF ", "    4    1")), diagnostics=notes)
+    [note] = [n for n in notes if n.code == CODE_SETTING]
+    assert "HAP1 1 ODF" in note.message and note.level == "info"
+    assert any("ODF" in line for line in model.unsupported)
+
+
+@pytest.mark.parametrize(("card", "words"), [
+    (_card("HST  1ABSCOR", "   0.120000E+01   0.000000E+00    N    0"), "absorption"),
+    (_card("HAP1 1RADDAM", "    0.20000E+00    N    0      0.00"), "radiation-damage"),
+])
+def test_an_exp_correction_the_reader_does_not_parse_is_named(tmp_path, card, words):
+    """Zero is the off state, as in every file GSAS writes, and says nothing."""
+    notes = []
+    gsas.read_gsas_exp(_exp(tmp_path, "one.EXP", *_EXP_CARDS, card), diagnostics=notes)
+    [note] = [n for n in notes if n.code == CODE_INTENSITY]
+    assert words in note.message and note.level == "warning"
+    notes = []
+    gsas.read_gsas_exp(DATA / "FAP.EXP", diagnostics=notes)
+    assert not [n for n in notes if n.code in (CODE_INTENSITY, CODE_SETTING)]
+
+
+def test_a_gsas_preferred_orientation_is_a_warning_naming_the_file(tmp_path):
+    """The build has none, so its intensities are not the file's."""
+    model = _gsas_model(tmp_path)
+    planted = _replaced(model, ("hap", ("key", (1, 1)), "preferred_orientation"),
+                        ((0.7, (0.0, 0.0, 1.0), False, 0),))
+    notes = []
+    gsas.to_structure(planted, diagnostics=notes)
+    [note] = [n for n in notes if n.code == CODE_INTENSITY]
+    assert note.level == "warning"
+    assert note.where == ["phases.0.preferred_orientation"]
+    assert "0.7 along (0 0 1)" in note.message and "histogram 1" in note.message
+    notes = []
+    gsas.to_structure(model, diagnostics=notes)
+    assert not [n for n in notes if n.code == CODE_INTENSITY]
