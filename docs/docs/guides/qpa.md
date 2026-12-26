@@ -68,6 +68,13 @@ A Biso on its floor lowered Rwp, so Rwp cannot choose between the two fits.
 The fit reports the holds as `HOLD_BLOCKED_PLAN`, because the plan tried to free paths you held.
 [How to keep a parameter fixed whatever the plan frees](hold.md) explains holds.
 
+Then check how far each cell moved.
+A weak phase's cell can move onto another phase's lines, and its fraction is then wrong while the fit looks good.
+Compare each cell row's `RefinedParameter.value` with its `RefinedParameter.start`, the value the row had when the call began.
+A change larger than your starting cell could be wrong by is the sign.
+On a re-fit `start` is the last answer, so compare them on the first fit.
+It is `None` on a replayed node, a stage report and a result from before 1.15.
+
 ## Declare extinction only where the data can measure it
 
 Extinction is opt-in, so the plan freed none here.

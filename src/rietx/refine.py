@@ -9990,6 +9990,7 @@ class Refinement:
         table = self._prepare_table(restore=False)
         table.reopen_limits(self._opened_limits)
         plan = plan._settled_for(table.would_free(plan._stage_globs()))
+        start = table.decode(table.x0())
         # state summary() reads for the "protocol actually run" section —
         # nothing computes from these, they are only ever printed back
         self._last_plan = plan
@@ -10137,6 +10138,7 @@ class Refinement:
                 mu_r_source=self._mu_r_source, mu_r_skipped=self._mu_r_skipped,
                 guard=guard, max_shift_over_esd=outcome.max_shift_over_esd,
                 declared_wavelengths=declared_wavelengths,
+                start=start,
                 cell_runaway=answer_runaway,
                 significance=answer_significance,
                 phase_support_sigma=plan.phase_support_sigma, curves=curves,
@@ -10882,6 +10884,7 @@ class Refinement:
             # construction fact whatever a reader does with the list it is handed.
             declared_wavelengths = list(self._declared_wavelengths)
             order = _declined_path_diagnostics([stage], table, self._ties)
+            start = table.decode(table.x0())
             was_free = list(table.free_paths)
             try:
                 with self._abandon_on_cancel(cancel, stage.name, [], stream):
@@ -11042,6 +11045,7 @@ class Refinement:
                     mu_r_source=self._mu_r_source, mu_r_skipped=self._mu_r_skipped,
                     guard=guard, max_shift_over_esd=outcome.max_shift_over_esd,
                     declared_wavelengths=declared_wavelengths,
+                    start=start,
                     significance=hold.significance,
                     phase_support_sigma=phase_support_sigma, curves=curves)
                 self.result_.fit_range = _fit_range(
@@ -15628,6 +15632,7 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
                   diagnostics: list[Diagnostic], stderr_internal, correlation,
                   discarded, esd_inflation: float | None,
                   cell_runaway: Sequence[Diagnostic] | None,
+                  start: dict[str, float] | None = None,
                   ) -> tuple[list[RefinedParameter], dict[str, float]]:
     """``RefinementResult.parameters``, and the physical esds behind them.
 
@@ -15688,7 +15693,7 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
                 stderr_uncorrected=_uncorrected(stderr, esd_inflation),
                 at_bound=(e.path in on_bound) if e.path in tested else None,
                 # a single fit declares no parametric equation (WP-1325)
-                equations=[],
+                equations=[], start=(start or {}).get(e.path),
             ))
     return params, stderr_phys
 
@@ -15728,6 +15733,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   curves: tuple[np.ndarray, np.ndarray] | None = None,
                   background_esd: np.ndarray | None = None,
                   evaluated_free: Sequence[str] = (),
+                  start: dict[str, float] | None = None,
                   ) -> RefinementResult:
     values = table.decode(theta)
     stats, y_calc, y_bkg = _answer_statistics(model, table, values, curves,
@@ -15736,7 +15742,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         table, theta, guard=guard, diagnostics=diagnostics,
         stderr_internal=stderr_internal, correlation=correlation,
         discarded=discarded, esd_inflation=esd_inflation,
-        cell_runaway=cell_runaway)
+        cell_runaway=cell_runaway, start=start)
     # the FLOOR_HIT half of the bound findings ``at_bound`` projects (in
     # ``_refined_rows``), read by the microstructure block (WP-1914) and the
     # declared-peak diagnostics (WP-2141) below.  With no guard (``replay``)

@@ -1532,3 +1532,7 @@ Also in 0.64 (WP-2426): ``StageSpec.one_phase_first`` and ``NodeAction.one_phase
 frees the cells, bar ``pawley_default``, sets the first on that stage, so a preset named today can end a mixture elsewhere
 than it did.  A stored plan without the key runs as it was written.  An older build refuses a
 document holding a key.
+
+Also in 0.64 (WP-2426): ``RefinedParameter.start`` is new, the value the row had when the call
+began.  It is ``None`` on a replayed node, a stage report, and in a document stored before the
+field.  An older build refuses a document holding the key.

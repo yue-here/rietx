@@ -3060,6 +3060,7 @@ class JointRefinement:
         if recorder is not None and stream is None:
             stream = recorder
         cancel = runs.attach_cancel(runs.recorder_of(stream), cancel)
+        start = self.mtable.decode(self.mtable.x0())
         try:
             if stream is not None:
                 from .project import fitted_mask
@@ -3096,7 +3097,7 @@ class JointRefinement:
                                                answer_runaway, opening_diags,
                                                plan.phase_support_sigma,
                                                significance=significance,
-                                               curves=curves)
+                                               curves=curves, start=start)
             # each pattern's own, as the single fit's: here, where the whole
             # pattern is at hand (#1481)
             for h, (hr, theta) in enumerate(zip(
@@ -4176,7 +4177,8 @@ class JointRefinement:
                       answer_runaway=(), opening_diags=(),
                       phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                       significance: list[np.ndarray] | None = None,
-                      curves: list[tuple[np.ndarray, np.ndarray]] | None = None
+                      curves: list[tuple[np.ndarray, np.ndarray]] | None = None,
+                      start: list[dict[str, float]] | None = None
                       ) -> RefinementResult:
         mt = self.mtable
         # the threshold PHASE_UNCONSTRAINED and the parametric screen report
@@ -4480,7 +4482,7 @@ class JointRefinement:
         active_rows = row_findings(outcome, mt.free_paths)
         parameters = self._parameters([*at_bounds, *active_rows], per_esds,
                                       answer_runaway, outcome.esd_inflation,
-                                      undetermined)
+                                      undetermined, start)
         diagnostics = list(opening_diags) + self._top_diagnostics(
             outcome, correlation_guard, at_bounds, models)
         # which bank determined what, and whether the banks agree (T-5, FIT)
@@ -4795,7 +4797,8 @@ class JointRefinement:
         return rows
 
     def _parameters(self, at_bounds, per_esds, answer_runaway=(),
-                    esd_inflation=None, undetermined=()) -> list[RefinedParameter]:
+                    esd_inflation=None, undetermined=(),
+                    start=None) -> list[RefinedParameter]:
         """The result's rows; ``per_esds[h]`` is pattern ``h``'s
         :meth:`~rietx.params.vector.ParameterTable.stderr_physical` map, built
         once by the caller (a dense build per pattern with a correlation)."""
@@ -4845,7 +4848,8 @@ class JointRefinement:
                     path=e.path, value=e.value / s0, vary=e.vary, stderr=sd,
                     stderr_uncorrected=_uncorrected(sd, esd_inflation),
                     at_bound=(e.path in on_bound) if e.path in tested else None,
-                    equations=equations.get(e.path, [])))
+                    equations=equations.get(e.path, []),
+                    start=None if start is None else start[0][e.path] / s0))
         for h, table in enumerate(mt.tables):
             esd = per_esds[h] if per_esds else {}
             for e in table.entries:
@@ -4856,7 +4860,8 @@ class JointRefinement:
                         path=row, value=e.value, vary=e.vary, stderr=sd,
                         stderr_uncorrected=_uncorrected(sd, esd_inflation),
                         at_bound=(row in on_bound) if row in tested else None,
-                        equations=equations.get(row, [])))
+                        equations=equations.get(row, []),
+                        start=None if start is None else start[h].get(e.path)))
         return params
 
     def _leave_one_out(self, data, limits, weights, stream,

@@ -27,7 +27,7 @@ A warm refit collapses to one stage (WP-2002), so a series past its first patter
 
 - [x] `Stage.one_phase_first`, on the `cell` stage of every preset but `pawley_default`.
       `StageResult.first_phase` records the phase.
-- [ ] `RefinedParameter.start`, a field that prints nowhere.
+- [x] `RefinedParameter.start`, a field that prints nowhere.
 - [ ] The maintainer rules on the default. Then `approved=` goes on the audit row of
       `StageResult.first_phase`; `tests/test_audit_table.py` is red until it does.
 - [ ] The maintainer rules on the names `one_phase_first`, `first_phase` and `start`.
@@ -158,4 +158,4 @@ A built and measured on `ahead-major-first`, on top of stack 23, then replaced b
 the audit row has a date.
 The 33 strategy, preset, series, joint and acceptance files pass with their slow rows (2 147 passed,
 4 xfailed, `[dev]`, Windows x86-64), and no acceptance number moved. The history test the first
-round had to change is back to its text on `main`. The printed output is unchanged.
+round had to change is back to its text on the base branch. The printed output is unchanged.

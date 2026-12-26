@@ -117,7 +117,7 @@ The run that ends at the lower χ² is kept, on the same data, channels and free
 Without the second run, a weak phase whose cell is free can move onto the lines of a strong phase whose cell is still off, and stay there.
 `StageResult.first_phase` names the phase where the second run was kept.
 The lower χ² at this stage is not proof: with a strong phase's cell 1 % off, both runs can end wrong.
-Compare each cell with where it started, and start again from a better cell where one moved too far.
+Compare each cell with where it started (`RefinedParameter.start`), and start again from a better cell where one moved too far.
 
 `mccusker_structural` departs from the guidelines in one place.
 The guidelines suggest refining the heavier atoms' positions before the lighter ones, and `mccusker_structural` frees every coordinate in one `coordinates` stage.
