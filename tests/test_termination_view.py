@@ -8,6 +8,8 @@ covered where they are computed (statistics, the report, data_support).
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
@@ -355,7 +357,21 @@ def test_series_summary_truncates_a_long_series():
     text = res.summary(max_entries=2)
     assert "[1/8]" in text and "[8/8]" in text
     assert "[4/8]" not in text
-    assert "4 more" in text
+    # the hidden middle keeps its Rwp range, and no pattern is named or ranked
+    hidden = sorted(f"{e.statistics.rwp:.4f}" for e in res.entries[2:6])
+    assert f"    … 4 more, Rwp {hidden[0]} to {hidden[-1]} …" in text.splitlines()
+
+    def line(*rwps):
+        entries = [e.model_copy(update={"statistics": None if r is None else
+                                        e.statistics.model_copy(update={"rwp": r})})
+                   for e, r in zip(res.entries, (0.9, 0.9, *rwps, 0.9, 0.9), strict=True)]
+        shown = res.model_copy(update={"entries": entries}).summary(max_entries=2)
+        return next(ln.strip() for ln in shown.splitlines() if "more" in ln)
+
+    assert line(0.07, 0.05, 0.06, 0.0525) == "… 4 more, Rwp 0.0500 to 0.0700 …"
+    assert line(0.07, None, 0.06, None) == "… 4 more, Rwp 0.0600 to 0.0700, 2 with no Rwp …"
+    assert line(0.06, 0.06001, None, math.nan) == "… 4 more, Rwp 0.0600, 2 with no Rwp …"
+    assert line(None, None, None, None) == "… 4 more, 4 with no Rwp …"
 
 
 def test_series_str_is_summary():

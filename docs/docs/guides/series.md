@@ -59,6 +59,10 @@ SeriesResult: 7 pattern(s), rietveld, direction=forward
     [7/7] p006 x=900 converged Rwp=0.0404 (background alone 0.9641)
 ```
 
+A series of more than ten patterns prints its first five and last five rows.
+The line between them counts the others and gives the range of their Rwp, as in `… 51 more, Rwp 0.0529 to 0.0701 …`.
+`series.summary(max_entries=30)` prints up to 60 rows.
+
 `labels=` names the patterns, and without it they are `p000` to `p006`.
 `two_theta_limits=` applies one fit range to every pattern.
 

@@ -432,6 +432,14 @@ summary).
 
 ## Handover log
 
+### 2026-12-26 — the printed series says what Rwp its hidden rows have (ghostshift runner, branch `stack/2026-12-26-c4aacd-27`)
+
+A series of more than ten patterns prints its first and last five, and the line between read `… 51 more …`. It now reads
+`… 51 more, Rwp 0.0529 to 0.0701 …`, and adds `2 with no Rwp` where a hidden pattern has none.
+
+*Settled by Claude* under Yue's delegation of 2026-11-22 for what a reader receives, on the blind checker's own proposal. The line
+names no pattern, ranks nothing and has no threshold, so his ruling of 2026-11-03 stands. The alternative was the count alone.
+
 ### 2026-12-26 (hunt 9) — the series guides name the plan and the pattern to calibrate on (ghostshift runner, branch `hunt89-fixes`)
 
 "Leave out `plan=`" raised, so both pages name `mccusker_default`. With no standard, the calibration goes on the

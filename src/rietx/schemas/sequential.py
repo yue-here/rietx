@@ -1903,7 +1903,8 @@ class SeriesResult(Base):
                 parametric: RefinementResult | None = None,
                 levels: dict[str, str] | None = None) -> str:
         """The series termination view (WP-1302): the trajectory table, the
-        ``SEQUENTIAL_*`` rows, first and last ``max_entries`` with the count.
+        ``SEQUENTIAL_*`` rows, first and last ``max_entries``.  The line in
+        their place counts the rest and gives the range of their Rwp.
 
         A per-entry ``RefinementResult.__str__`` is not repeated here — a
         60-pattern series printing 60 nested reports is not a summary — so
@@ -2001,7 +2002,17 @@ class SeriesResult(Base):
                 [*range(max_entries), None, *range(n - max_entries, n)])
         for i in shown:
             if i is None:
-                lines.append(f"    … {n - 2 * max_entries} more …")
+                hidden = [e.statistics.rwp if e.statistics else math.nan
+                          for e in self.entries[max_entries:n - max_entries]]
+                rwps = [r for r in hidden if math.isfinite(r)]
+                # as printed, so one number stands where the ends round alike
+                ends = list(dict.fromkeys(f"{r:.4f}" for r in (
+                    min(rwps), max(rwps)))) if rwps else []
+                lost = len(hidden) - len(rwps)
+                lines.append(", ".join([
+                    f"    … {len(hidden)} more",
+                    *([f"Rwp {' to '.join(ends)}"] if ends else []),
+                    *([f"{lost} with no Rwp"] if lost else [])]) + " …")
                 continue
             e = self.entries[i]
             rwp = (f"{e.statistics.rwp:.4f}{_background_alone(e.statistics)}"
