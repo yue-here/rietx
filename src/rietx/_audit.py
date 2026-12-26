@@ -4223,11 +4223,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("de Wolff (1968), J. Appl. Cryst. 1, 108, defines M20 on the first twenty lines, and "
                   "DICVOL and TREOR search twenty by default (docs/practice.md, The search domain an "
                   "indexing program starts from). The message moves nothing. Two things happen in the "
-                  "same state and have their own rows: the search keeps to the systems with "
-                  "MIN_LINES_PER_DOF lines per parameter, and the caveat fom_panel_reduced caps the "
-                  "grade. The picker raises it on every list under twenty usable lines; assess_peak_list "
-                  "raises it where the list can still be searched, with the absent figures and the "
-                  "systems the count supports (INDEX_PANEL_REDUCED until #1059, 2026-12-26)")),
+                  "same state: the search keeps to the systems with MIN_LINES_PER_DOF lines per parameter "
+                  "(its own row), and the caveat fom_panel_reduced caps the grade at medium under FOM_N "
+                  "lines (the threshold has a row, the caveat has none). The picker raises it on every "
+                  "list under twenty usable lines; assess_peak_list raises it where the list can still be "
+                  "searched, with the absent figures and the systems the count supports "
+                  "(INDEX_PANEL_REDUCED until #1059, 2026-12-26)")),
     Row("PEAK_NOT_SEPARABLE", "code",
         evidence=("states what was found on named lines. Fires on 8 of eleven measured patterns (#1059's "
                   "comment of 26 December). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
