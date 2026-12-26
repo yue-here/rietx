@@ -40,7 +40,7 @@ is stored once per distinct sha256.
 
 **An older rietx opens the project.**  ``Project.open`` never looks in
 ``series/``, so the single-pattern work opens and the series is not shown.  A
-build meeting a ``series.json`` of another major version reads the rest of the
+build meeting a ``series.json`` of a major version it does not read opens the rest of the
 project, refuses the series naming both versions, and refuses to write over it
 (:class:`StoredSeriesRefused`'s ``foreign``).
 """
@@ -79,7 +79,13 @@ _OLD = ANSWER_DIR + ".old"
 #: its note here says what changed (WP-1117).  A build refuses a stored
 #: series of another major version and leaves it on disk untouched.
 #: "1": WP-2376's layout, as the maintainer ruled it on 2026-12-17.
-SERIES_FORMAT_VERSION = "1"
+#: "2": a carried or held path, and one in the plan of ``run.json``, names its
+#: atom by label (WP-2140).  Major, since a build before labels would carry
+#: nothing.  A "1" document is still read, its ``format_version`` as stored, and
+#: the session reads its paths onto labels (``GuiSession._series_restore``).
+SERIES_FORMAT_VERSION = "2"
+#: The major version whose paths count atoms by their place.
+COUNTING = "1"
 
 
 class StoredSeriesRefused(ValueError):
@@ -167,7 +173,7 @@ def _load(path: Path, model: type[Base]):
         raise StoredSeriesRefused(f"Its file {path.name} is damaged.") from None
     version = str(raw.get("format_version", "")) if isinstance(raw, dict) else ""
     major, ours = version.split(".")[0], SERIES_FORMAT_VERSION.split(".")[0]
-    if major != ours:
+    if major not in (COUNTING, ours):
         # each case in its own words, and no format number on screen (Yue,
         # 2026-12-17); a missing or unparsable version is a damaged file
         newer = major.isdigit() and int(major) > int(ours)

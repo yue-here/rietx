@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — atom paths, stored files, manual and GUI name atoms by label, and the renumbering code that made dead is gone; an edit that moves a tie or a restraint to a new path says so; next are the version steps of saved plans and series, which wait on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-26 — atom paths, stored files, manual and GUI name atoms by label, and the renumbering code that made dead is gone; an edit that moves a tie or a restraint to a new path says so; saved plans and saved series are read onto labels too
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -375,16 +375,15 @@ without the picks and chose the same option on all six.
    whose text gains the case. It does not stop a fit. Alternative: `index 7`, which a `.rxt` row
    splits on its space.
 
-**Waits on Yue: two formats the 2026-12-11 approval did not name.** It covered the history,
+**Two formats the 2026-12-11 approval did not name.** Approved 2026-12-26: Yue, "15. yes", to "May the
+files that hold saved plans and saved series get a new format version?" The 2026-12-11 approval covered the history,
 project, `.rxt` and GUI-recovery formats. The saved plans (`plans.json`) and a saved series
 (`series.json` and `run.json`, whose `carry`, `held` and `plan` hold globs) came later.
 
-The last commit of leg 2's branch builds both, and it stands alone so that it can be dropped.
 Each format goes from `"1"` to `"2"`, and a `"1"` file is still read. An entry of `plans.json`
 gains `counts_atoms`, true for one a `"1"` file held, since only the project it is loaded into
 says which atom a place is. `series.json` is read against the project's head and `run.json`
-against the models that run fitted. Without that commit, loading such a plan is refused and
-such a series says that its paths count atoms. Neither format is in a release.
+against the models that run fitted. Neither format is in a release.
 
 **Found while building leg 2** (2026-12-25), each fixed there.
 
@@ -453,10 +452,10 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       (2026-12-25: histories and structure documents whose geometric restraints hold integers,
       `Phase._restraints_by_label`. Then every path: `schemas.migrate.AtomNumbering`, and
       `tests/test_stored_atom_places.py` opens a project 1.14.0 wrote.)
-- [ ] **Stored-format version bump** on each format touched, with the bump comment that is the
+- [x] **Stored-format version bump** on each format touched, with the bump comment that is the
       changelog, and the change staged in the release record and notes on the day it lands.
-      (2026-12-25: history, project 1.8, `.rxt` 2 and GUI recovery 2. Saved plans and saved
-      series wait on Yue, § Design.)
+      (2026-12-25: history, project 1.8, `.rxt` 2 and GUI recovery 2. 2026-12-26: saved plans
+      and saved series, § Design.)
 - [x] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
       (2026-12-25: a phase keeps its index. An edit that removes phase 0 carries a tie on phase 1
       to `phases.0` without a word. A renamed atom's tie follows it in silence too.)
@@ -524,7 +523,7 @@ npm --prefix gui test
   restraint and a restraint on a renamed atom, and the GUI shows those sentences. A new code would need a name
   from Yue and says nothing more. (2) A fix is not listed. Since WP-2341 it is the parameter's own setting and
   needs no renumbering, and a model can hold dozens.
-  *Open:* the version steps of saved plans and saved series, which wait on Yue.
+  *Open then:* the version steps of saved plans and saved series, approved later that day.
 
 - **2026-12-26** — stack 21: five branches of fixes joined on the label paths, by a ghostshift runner on
   `stack/2026-12-26-c4aacd-21`. No PR. Each branch's own entry is in the WP it worked on (1131, 1933, 1947, 2003 to 2006, 2008, 2073, 2103,
