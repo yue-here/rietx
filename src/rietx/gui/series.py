@@ -514,7 +514,7 @@ def trace(series: SeriesResult,
           coordinates: list[float | None] | None = None) -> dict:
     """The series on its own axis: one point per pattern, with its marks.
 
-    Every pattern the chain was given is a point, a failed one included, in
+    Every pattern the chain reached is a point, a failed one included, in
     index order — the order the chain is numbered in, which is the scrubber's
     axis.  ``x`` is the pattern's series coordinate, the entry's own
     (``SeriesEntry.x``, or ``SeriesFailure.x`` for one that failed).  A failure

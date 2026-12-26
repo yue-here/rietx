@@ -3083,8 +3083,11 @@ class OutsideSpan(Base):
       ``reflections_searched`` is the part of the span the model's reflection
       list covers, approximately (the generation window is a Bragg angle at
       the shortest line): every interior band, but past a range end only the
-      model's generation margin, so an empty list beyond it says nothing about
-      reflections further out.
+      model's generation margin, about half a degree.  So past a range end the
+      list says which reflections the cut touches, and its length is no count
+      of the reflections the cut left out.  On a Rietveld fit
+      ``Refinement.reflection_table(two_theta_limits=(lo, hi))`` lists every
+      reflection of any range.
 
     A fact the span cannot give is ``None``: a window holding fewer than two
     channels, or a fit with no compiled model behind it (``reflections`` and

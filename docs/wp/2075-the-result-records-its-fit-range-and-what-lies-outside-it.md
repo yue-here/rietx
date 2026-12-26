@@ -1,6 +1,6 @@
 # WP-2075 — The result records its fit range, and what lies outside it
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — one task left to build: the reflections past a range end are listed over the whole span; task 5, DW and the esd factor per fitted run, waits for a ruling
+Milestone: unscheduled · Status: 🔄 2026-12-26 — nothing is left to build unless ruled: DW and the esd factor per fitted run, whose numbers are on #1481 (item 5)
 Track: What fires, and what stays silent
 Depends on: — (2005 soft: `LOW_ANGLE_UNMODELLED`'s retext points at this field)
 Priority: P3 2026-10-31 — a fact the result says less about than it could: the caller chose the cut, but after it nothing in the result says a cut happened or what it removed (42 % of the counts on the issue's planted case, 22.5 % on SRM 1976a)
@@ -215,9 +215,10 @@ as before.
 - [x] The pdCIF writer reads the range from the result when no pattern is handed.
       (2026-11-09: `io/cif/powder.py`, the measured count and range and the unfitted
       stretches from `fit_range`; no `_inc`, the grid not being at hand.)
-- [ ] The reflections past a range end are listed over the whole span (#1481 item 2). Today
-      `OutsideSpan.reflections` stops at the model's generation margin (`REFLECTION_MARGIN_DEG`):
-      2 listed on 11-BM LaB6 660a above 60°, where about 40 lie.
+- [x] The reflections past a range end (#1481 item 2). `OutsideSpan.reflections` stops at the model's
+      generation margin (`REFLECTION_MARGIN_DEG`): 2 listed on 11-BM LaB6 660a above 60°, where 40 lie.
+      (2026-12-26: the list stays, its three descriptions say what its length is not, and they name
+      `reflection_table(two_theta_limits=)`, which lists them all.)
 - [ ] Optional, only if ruled: DW and the Bérar–Lelann factor per contiguous fitted run, as
       `_pooled_durbin_watson` already does; goldens re-pinned under the root rule.
 - [x] Tests: the issue's C7 cut at 22° and C8 limit at the (420) centre; a fit with no limits
@@ -252,6 +253,22 @@ pdCIF dictionary (`_pd_meas_2theta_range_*`, `_pd_proc_2theta_range_*`,
 Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
+
+- **2026-12-26 (the reflections past a range end)** — The result still lists only the reflections a cut
+  touches, and now says so. A ghostshift runner, branch `leftovers-1226`.
+  - *What a reader took.* Nothing prints the list, so only a reader of the object sees it. The manual warned
+    about an empty list and not about a short one, and the help entry named no reach at all, so 2 read as the
+    number of lines above 60°. `reflections_searched` beside it did say 60.0 to 60.5°.
+  - *Settled by Claude, on a blind check's pick.* The docstring, the manual and the help entry say the length is
+    no count, and name the call that lists the whole stretch with intensities:
+    `ref.reflection_table(two_theta_limits=(lo, hi))`, held by a test. The other choice was to list the
+    stretch in every result. It needs a second compile over the file on every cut fit (54 to 141 ms, on fits of
+    1.8 to 10.6 s, other runners on the machine), which can refuse where a table ends before the file does. On lab
+    fluorapatite fitted 20-60° of 15-130° it lists 542 where 4 are listed, 86 kB on a result of 248 kB, and nearly
+    every row says that all of the line is outside.
+  - #1481 item 2 can be answered with that call. The comment is not posted.
+  - *Gates:* in WP-2115's entry of the same day.
+  *Next:* task 5 only if ruled.
 
 - **2026-12-26** — looked at for closing and kept open, docs only, by a ghostshift runner on `closing-1226`. The entry
   below names #1481 item 2 as next, and no box held it, so it is a task now. `signal_cutoffs` (item 1) needs a design

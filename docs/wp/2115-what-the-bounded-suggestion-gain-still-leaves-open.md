@@ -1,9 +1,8 @@
 # WP-2115 — what the bounded suggestion gain still leaves open
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — the five items are done; the two timings and the `summary` sentence are left
+Milestone: unscheduled · Status: ✅ 2026-12-26 — the five items, the two timings and the `summary` sentence are settled; closes issue #1392
 Track: What fires, and what stays silent
 Depends on: 1998 (closed 2026-12-22; its PR #1383 landed the bounded gain these questions are about)
-Priority: P3 2026-12-22 — WP-1998 closed, so nothing blocks it; no wrong suggestion in any case tested; each item is a way the score can differ from what a stage would do
 
 ## Goal
 
@@ -67,7 +66,8 @@ families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
 - [x] Item 3: one set of columns for the shortcut and the gain.
 - [x] Item 4: construct the sign disagreement, then decide on a projected-gradient field.
 - [x] Item 5: `SuggestionResult.summary` counts the groups `top_n` cut.
-- [ ] The two efficiency points, each with a timing, and the `summary` sentence.
+- [x] The two efficiency points, each with a timing, and the `summary` sentence. (2026-12-26: one QR of the
+      free block; one function for the scaled column; no sentence added.)
 - [x] Skill: none. No neighbour landed, and no skill row reads `gradient`.
 
 ## Acceptance
@@ -82,6 +82,36 @@ families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
 - Issue #1392; WP-1998; Stark, P. B. & Parker, R. L. (1995). *Comput. Stat.* 10, 129-141 (BVLS).
 
 ## Handover log
+
+- **2026-12-26 (closed)** — `suggest` factors the free parameters' columns once. Its sentence stays as it
+  is. By a ghostshift runner, branch `leftovers-1226`.
+
+  *The QR.* `build_suggestion` factored the free block for the gains, for the absorption, for itself and
+  again for each tie. `one_parameter_gains` and `block_projection_r2` now take that basis (`basis=`), and no
+  number moves by a bit (`test_build_factors_the_free_block_once`). *Measured* (Windows 11, Ryzen 3900X, Python
+  3.12, `[dev]`, seven calls each, the machine at 93-100 % load with three other runners, so read the ranges):
+
+  | Fit | Rows × columns, free | `suggest` before → after | scoring part before → after |
+  |---|---|---|---|
+  | fluorapatite, lab | 5 751 × 51, 34 | 349-423 → 229-351 ms | 98-127 → 32-64 ms |
+  | LaB₆, 11-BM | 116 001 × 28, 18 | 6.6-7.6 → 6.0-7.3 s | 1.19-1.76 → 0.59-1.10 s |
+
+  The rest of a call is the Jacobian. *`_scaled`* took 0.6 to 1.0 ms on the first fit and 7 to 23 ms on the
+  second, so it is no cost. It is now `statistics._scaled_column`, and `_column_in_range` reads it.
+
+  *The sentence: nothing added.* Settled by Claude, and a blind check picked the same. The line of
+  `Refinement.summary()` that it was compared with is gone, by the maintainer's rulings on WP-2350.
+  The sentence is true as printed: it speaks of the leader alone. `groups` lists every lower group with its
+  own `delta_bic`, and the manual says such a group is not promoted. The other choice was to append a count of the
+  lower groups ΔBIC admits. The ruling of 2026-12-22 was given on `Refinement.summary()`, so it is support
+  here and not the ground.
+
+  *Gates* (branch `leftovers-1226`, three changes together; Windows, Python 3.12, `[dev]`, other runners on the
+  machine): the touched files, all rows, with the docs, manual, skill and audit files: 562 passed, 1 skipped, and 840
+  passed, 2 skipped, 24 xfailed. ruff and Vale: 0 errors. `tests.reader_output` prints the same as the base
+  `575ae43a26`. No full suite ran.
+
+  *Next:* none.
 
 - **2026-12-25 (items 2 and 4)** — A tie is still charged for every member, and `gradient` now
   points the way its own row's gain does. By a ghostshift runner, branch `leftovers-1225`. Both calls
