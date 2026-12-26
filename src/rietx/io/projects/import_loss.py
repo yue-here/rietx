@@ -44,10 +44,6 @@ CODE_SETTING = "IMPORT_SETTING_NOT_CARRIED"
 #: whole file".
 Item = tuple[str, str, str]
 
-#: What a named March-Dollase ratio says of itself.  No output of GSAS or GSAS-II
-#: in the repository measures which way their ratio runs.
-RATIO_UNMEASURED = "rietx's r may be this or its inverse, which has not been measured"
-
 #: How many owners a message spells out before it counts the rest.
 _MOST_OWNERS = 3
 

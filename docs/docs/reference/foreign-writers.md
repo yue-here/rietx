@@ -410,6 +410,7 @@ No phase CIF states the refine flags, the phase scale or the sample broadening, 
 [`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what else the structure carries and the CIF cannot state: a Stephens block, a preferred orientation, a texture, extinction, restraints, a rigid body or a peak equation.
 It also names a phase whose `Phase.intensities` is `"pawley"` or `"extracted"`, since GSAS-II computes the peak intensities from the atoms in the file.
 A structure with none of these, or with each at the value that changes nothing, writes without it.
+GSAS-II takes those by hand, on the phase's Data tab: a March-Dollase r and an extinction unchanged, and a Stephens coefficient [divided by its integer](foreign-models.md#march-dollase-extinction-and-stephens-strain).
 
 GSAS-II keeps an isotope as a per-type choice in the phase's General data, which no CIF tag reaches, and its importer reads `7Li` as hydrogen and says so only on its console.
 So an isotope other than deuterium is refused by name: write the element, then choose the isotope in GSAS-II.

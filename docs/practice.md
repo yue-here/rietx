@@ -527,6 +527,22 @@ SRM 660c fixture, ignoring two holder lines moves the cell 0.4 ppm and reports a
 the clean fit's. Rwp rises 4.4× in the same arm, and an esd scales with √χ², so the larger
 esd reports the worse fit; it does not measure the bias.
 
+## What GSAS-II's March-Dollase, extinction and Stephens numbers mean
+
+Read and run 2026-12-26 for WP-1911, GSAS-II 5.12.0 (source, and its functions evaluated by
+`tests/data/make_gsas2_corrections.py` on sixteen Laue settings).
+
+| Term | GSAS-II | rietx | Same number |
+|---|---|---|---|
+| March-Dollase | `GSASIIstrMath.GetPrefOri` (`:3024`): the orbit mean of [(r·cos α)² + sin²α/r]^(−3/2), the axis a reciprocal-lattice vector | the same | yes |
+| Extinction | `GetPwdrExt` (`:3079`): Sabine's, with x = E·F²·(λ/V)², an X-ray x times 0.079411·(1 + cos²2θ)/2, F in electrons or 10⁻¹² cm | the same x, the Laue part in closed form | yes |
+| Stephens strain | `GSASIIspc.MustrainCoeff` (`:3317`): each monomial carries 1, 2, 3 or 4; a mixing number splits the width | bare monomials, all Lorentzian | after that integer |
+| Surface roughness | `GSASIIpwd.SurfaceRough` (`:129`): Suortti's a and b, Bragg-Brentano only | the same | yes |
+| Cylinder absorption | `GSASIIpwd.Absorb` (`:158`): µR by Lobanov & Alte da Veiga's fit, Debye-Scherrer only | µR by Rouse (1970) | yes, to 1.6 % of A at µR ≤ 1 |
+
+GSAS (LAUR 86-748, p. 136) prints the same March-Dollase function, then a second form for an axis along
+the beam and a sum over several axes. Which record field chooses the form was not established.
+
 ## Which axis a March-Dollase texture has
 
 Surveyed 2026-12-24 for WP-2004, on when the report may name an axis.

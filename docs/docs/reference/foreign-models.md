@@ -296,7 +296,7 @@ Size and microstrain are each a `Gsas2Broadening`.
 
 | Field | Holds |
 |---|---|
-| `Gsas2Broadening.kind` | `isotropic`, `uniaxial` or `generalized`. Read this first |
+| `Gsas2Broadening.kind` | `isotropic`, `uniaxial`, `generalized` (a microstrain) or `ellipsoidal` (a size). Read this first |
 | `Gsas2Broadening.values` | the direct numbers with their flags: a size in µm, a microstrain in units of 10⁻⁶ |
 | `Gsas2Broadening.axis` | the unique axis a uniaxial model uses |
 | `Gsas2Broadening.terms` | the hkl-dependent coefficients. The format writes this row whatever the model, so on an isotropic one it is the unused default |
@@ -372,4 +372,34 @@ The phase builds without the texture in four cases, and [`GSAS2_GPX_TEXTURE_NOT_
 - a name no term of the class matches.
 
 A texture that is 1 at every reflection loses nothing and raises nothing: every coefficient zero, or a cubic phase at order 2, which has no term.
-A March-Dollase entry stays on `Gsas2Hap.preferred_orientation` and is not carried.
+
+### March-Dollase, extinction and Stephens strain
+
+GSAS-II keeps these per phase and histogram too, and a phase here has one of each.
+`to_structure` carries a term where every histogram the phase was fitted in states the same number.
+GSAS-II's own functions were run beside rietx's on sixteen Laue settings, at version 5.12.0.
+
+| GSAS-II | Goes to | Conversion | Agreement |
+|---|---|---|---|
+| `Pref.Ori.` of kind `MD` | `Phase.preferred_orientation` | none. The ratio is rietx's r and the axis is its axis | 10<sup>−12</sup> |
+| `Extinction` | `Phase.extinction` | none. Both are a squared block size in µm² | 2×10<sup>−8</sup> below x = 0.25 |
+| `Mustrain` of kind `generalized` | `Phase.microstrain` | each coefficient times 1, 2, 3 or 4 | 10<sup>−12</sup> |
+
+- **Extinction** is one model evaluated two ways. GSAS-II sums a truncated series and rietx uses the closed form ([Extinction](../theory/corrections.md)). The two factors differ by at most 1.2 % in the runs, near x = 2, where x is the correction's own variable.
+- **Stephens strain** is multiplied because GSAS-II writes an integer in front of each monomial. The integer is 1 for S<sub>400</sub>, 2 for S<sub>310</sub>, 3 for S<sub>220</sub> and 4 for S<sub>211</sub>, and the same for their permutations. To enter rietx's numbers in GSAS-II, divide by it.
+
+A term that is not carried is named with its reason in [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) or [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried):
+
+- histograms that state different values, including one that states none;
+- a time-of-flight histogram. rietx fits no March-Dollase factor or Stephens strain there, and the extinction was not measured there. GSAS-II's strain coefficients also mean twice the spread in d on a time-of-flight bank;
+- a strain with a Lorentzian share other than 1, since rietx's is all Lorentzian;
+- a non-zero S<sub>310</sub> on rhombohedral axes, or a non-zero S<sub>301</sub> in −31m. GSAS-II's own term is not the same for equivalent reflections there ([Microstructure](../theory/microstructure.md));
+- a negative extinction or ratio.
+
+A phase-wide `SH Texture` of order above 0 replaces every `Pref.Ori.` entry in GSAS-II, so none is built or named under one.
+`Gsas2Phase.phase_texture_order` holds that order.
+
+An absorption or a surface roughness belongs to an instrument, and `to_structure` builds none.
+The warning gives the number and its place.
+GSAS-II's `Absorption` is µR, which is `Geometry.mu_r`, and its `SurfRoughA` and `SurfRoughB` are the a and b of `RoughnessSuortti`.
+The two programs compute a cylinder's absorption from different fits, which differ by up to 1.6 % at µR ≤ 1.

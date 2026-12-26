@@ -673,6 +673,42 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-26, third entry** (ghostshift runner, branch `gsas-corrections-1226`) — a structure built
+  from a `.gpx` carries its March-Dollase ratio, extinction and Stephens strain.
+  **What it means:** someone who opens a GSAS-II refinement of a textured or strained sample starts from
+  the intensities and widths GSAS-II computed, where they had a warning and three numbers to type in.
+  - *The measurement.* GSAS-II 5.12.0's functions were run on sixteen Laue settings with 62
+    reflections each (`tests/data/make_gsas2_corrections.py`, golden `gsas2_corrections.json`).
+    March-Dollase agrees to 1.5e-14 at r = 0.4 and 2.5, with the same r. Stephens strain agrees to 9e-16
+    once each coefficient is multiplied by GSAS-II's integer. The extinction coefficient is the same
+    number. The factor agrees to 2e-8 below x = 0.25 and differs by up to 1.2 % near x = 2, because
+    GSAS-II truncates the Laue series (WP-2044).
+  - *Not measured on a real project.* No public tutorial `.gpx` has a ratio other than 1, an extinction
+    or a generalized strain, so the evidence is the functions and not a fit.
+  - *Not carried, and named with the reason:* values that differ between histograms, a time-of-flight
+    pair, a strain whose Lorentzian share is not 1, and the two defective terms below. Absorption and
+    roughness are the same numbers as `Geometry.mu_r` and `RoughnessSuortti`, and a `Structure` has no
+    place for them. rietx's cylinder absorption is another fit (up to 1.6 % at µR ≤ 1).
+  - *Defects found in GSAS-II, recorded here and in the manual only.* `GSASIIspc.MustrainCoeff` writes
+    `l*k**3` twice and leaves out `h*k**3` in S310 on rhombohedral axes. Its S301 for −31m is `4*l*h**3`
+    alone. Neither is the same for equivalent reflections. Its strain coefficients also mean twice the
+    spread in d on a time-of-flight bank as on a constant-wavelength one.
+  - *Two defects of ours, fixed.* The warning named an absorption on a Bragg-Brentano histogram and a
+    roughness on a Debye-Scherrer one, where GSAS-II applies neither. A pair's harmonic texture was built
+    under a phase-wide `SH Texture`, where GSAS-II reads no pair's entry.
+  - *The writers are unchanged.* GSAS-II's CIF importer reads no preferred orientation, extinction or
+    strain, and an `.instprm` holds no absorption or roughness. The manual says what to type.
+  - *The `.EXP` warning stays.* LAUR 86-748 p. 136 prints rietx's function, then a second form for an axis
+    along the beam. Which record field chooses is not established. GSAS-II's `.EXP` importer reads only
+    the harmonic records. Every public `.EXP` found has a ratio of 1. One `.EXP` with another ratio and its
+    computed pattern would settle it.
+  - *Settled by Claude, checked by a blind decision-check:* the rules above. The check asked for an info
+    that the strain coefficients were converted, as the texture has. None was added, because the
+    conversion is exact in every geometry rietx carries it to, as Uiso to B is. The texture's holds under
+    one geometry only.
+  - *For Mike:* whether a time-of-flight pair's extinction and strain should be carried. Both are named,
+    as before.
+
 - **2026-12-26** (ghostshift runner, branch `import-loss-1226`) — each project reader and the CIF
   reader now name what the built structure lacks.
   **What it means:** someone who opens a GSAS, GSAS-II, FullProf, TOPAS or Jana refinement is

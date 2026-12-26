@@ -263,24 +263,29 @@ _V = gsas2.Gsas2Value
 
 def _gsas2_model(tmp_path):
     """The repository's PbSO4 project with its X-ray histogram alone, a texture
-    that converts, one constraint, an absorption and two anisotropic broadenings."""
+    that converts, one constraint, a surface roughness and two anisotropic broadenings."""
     parsed = gsas2.read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")
     [hist] = [h for h in parsed.histograms if "Bragg" in h.geometry]
     [(key, hap)] = [(k, v) for k, v in parsed.hap.items() if k[1] == hist.name]
-    hist = dataclasses.replace(hist, sample={"Absorption": _V(0.4, False),
-                                             **{k: v for k, v in hist.sample.items()
-                                                if k != "Absorption"}})
+    hist = dataclasses.replace(hist, sample={
+        "SurfRoughA": _V(0.4, False), "SurfRoughB": _V(0.2, False),
+        **{k: v for k, v in hist.sample.items() if not k.startswith("SurfRough")}})
     row = gsas2.Gsas2Broadening(kind="uniaxial", values=(_V(0.5, False),) * 3,
                                 axis=(0, 0, 1), terms=(_V(9.0, False),) * 6)
     return dataclasses.replace(
         parsed, histograms=(hist,), hap={key: dataclasses.replace(
-            hap, size=row, mustrain=dataclasses.replace(row, kind="generalized"),
+            hap, size=row, mustrain=dataclasses.replace(
+                row, kind="generalized", values=(_V(0.5, False),) * 2 + (_V(1.0, False),)),
             texture=gsas2.Gsas2Texture(order=2, coefficients={"C(2,0)": 0.3}))},
         constraints=(gsas2.Gsas2Constraint("e", "Global", ((1.0, "0::A0"),)),))
 
 
 def _gsas2_build(model, notes):
     gsas2._report(model, notes, {})
+    # a pair's Pref.Ori. entry is one kind, so a planted ratio replaces the texture
+    model = dataclasses.replace(model, hap={
+        k: h if h.preferred_orientation[1] == 1.0 else dataclasses.replace(h, texture=None)
+        for k, h in model.hap.items()})
     return _dumped(gsas2.to_structure(model, diagnostics=notes))
 
 
@@ -293,13 +298,14 @@ _GSAS2_PLANTS = {
     "Gsas2Phase.magnetic_partner": "PWDR other",
     "Gsas2Phase.isotope": {"O": "18"},
     "Gsas2Phase.number": 4, "Gsas2Phase.volume": 5.0,
+    "Gsas2Phase.phase_texture_order": 4,
     "Gsas2Atom.species": "K", "Gsas2Atom.refine_flags": "XUF", "Gsas2Atom.adp": "A",
     "Gsas2Atom.uij": (0.01,) * 6,
     "Gsas2Histogram.kind": "PNC", "Gsas2Histogram.terms": lambda t: t[1:],
     "Gsas2Histogram.limits": (20.0, 90.0), "Gsas2Histogram.measured_limits": (1.0, 9.0),
     "Gsas2Histogram.excluded_regions": ((20.0, 21.0),),
     "Gsas2Histogram.background": None, "Gsas2Histogram.geometry": "Bragg-Brentano2",
-    "Gsas2Histogram.sample": lambda s: {**s, "Absorption": _V(0.9, False)},
+    "Gsas2Histogram.sample": lambda s: {**s, "SurfRoughB": _V(0.9, False)},
     "Gsas2Histogram.name": lambda name: name,
     "Gsas2Histogram.n_points": 5,
     "Gsas2Term.degrees": 9.0,
@@ -341,6 +347,8 @@ _GSAS2_FATES = {
         "refine_cell": _FLAG, "magnetic_partner": "named",
         "volume": "the volume of the cell already read",
         "number": _LABEL,
+        # above 0 GSAS-II reads no pair's Pref.Ori. entry, so none is built
+        "phase_texture_order": "carried",
     },
     "Gsas2Atom": {
         **dict.fromkeys(("label", "species", "x", "y", "z", "occupancy", "uiso"),
@@ -370,11 +378,11 @@ _GSAS2_FATES = {
         "refined": _FLAG,
     },
     "Gsas2Hap": {
-        **dict.fromkeys(("size", "mustrain", "hstrain",
-                         "preferred_orientation", "extinction"), "named"),
+        **dict.fromkeys(("size", "hstrain"), "named"),
         "scale": _USUAL,
-        # the texture is carried from the histograms the phase was fitted in
-        **dict.fromkeys(("texture", "lebail", "used"), "carried"),
+        # carried from the histograms the phase was fitted in, where they agree
+        **dict.fromkeys(("texture", "preferred_orientation", "extinction", "mustrain",
+                         "lebail", "used"), "carried"),
         "phase": _LABEL, "histogram": _LABEL,
     },
     "Gsas2Broadening": {

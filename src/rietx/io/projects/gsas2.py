@@ -92,7 +92,6 @@ from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 from .coverage import Stance
 from .import_loss import (
-    RATIO_UNMEASURED,
     Item,
     corrections_left_out,
     listed,
@@ -547,6 +546,10 @@ class Gsas2Phase:
     #: data-object docs — so a site's scatterer is its type *and* this choice
     #: (issue #554)
     isotope: dict[str, str] = field(default_factory=dict)
+    #: the order of the file's ``General['SH Texture']``.  Above 0 GSAS-II
+    #: applies that texture in every histogram and reads no ``Pref.Ori.`` entry
+    #: (``GSASIIstrMath.GetIntensityCorr``)
+    phase_texture_order: int = 0
 
     @property
     def magnetic(self) -> bool:
@@ -660,9 +663,12 @@ class Gsas2Hap:
     mustrain: Gsas2Broadening | None = None
     hstrain: tuple[Gsas2Value, ...] = ()
     #: ``(model, value, refined, axis)`` of a March-Dollase entry, whose model
-    #: is ``MD``.  An ``SH`` entry is :attr:`texture` instead, and this is ``None``
+    #: is ``MD``: rietx's r and its axis, unchanged.  An ``SH`` entry is
+    #: :attr:`texture` instead, and this is ``None``
     preferred_orientation: tuple[str, float, bool, tuple[int, int, int]] | None = None
     texture: Gsas2Texture | None = None
+    #: the powder extinction coefficient, a squared block size in µm² as
+    #: ``Phase.extinction`` is
     extinction: Gsas2Value | None = None
     #: whether this pair's intensities were extracted rather than calculated
     lebail: bool = False
@@ -1027,7 +1033,13 @@ def _phase(name: str, data: dict) -> Gsas2Phase:
         number=data.get("pId") if isinstance(data.get("pId"), int) else None,
         magnetic_partner=(str(data["magPhases"])
                           if data.get("magPhases") else None),
-        isotope={str(k): str(v) for k, v in isotope.items()})
+        isotope={str(k): str(v) for k, v in isotope.items()},
+        phase_texture_order=_texture_order(general.get("SH Texture")))
+
+
+def _texture_order(entry: Any) -> int:
+    order = _float(entry.get("Order")) if isinstance(entry, dict) else None
+    return int(order) if order else 0
 
 
 #: The sample parameters GSAS-II stores as ``[value, flag]``, which is the set a
@@ -1833,13 +1845,13 @@ def _report(model: Gsas2Model, diagnostics: list[Diagnostic],
             where=["constraints"]))
 
 
-def _left_out(model: Gsas2Model, chosen: Gsas2Phase,
+def _left_out(model: Gsas2Model, chosen: Gsas2Phase, terms: _Terms,
               diagnostics: list[Diagnostic]) -> None:
     """Name what the file states of ``chosen`` and its histograms beyond the
     structure (WP-1911), by :mod:`.import_loss`'s rule."""
     named = model.path or "<model>"
-    corrections: list[Item] = []
-    settings: list[Item] = []
+    corrections = list(terms.corrections)
+    settings = list(terms.settings)
     fitted = []
     for (owner, hist), hap in model.hap.items():
         if owner != chosen.name:
@@ -1851,18 +1863,11 @@ def _left_out(model: Gsas2Model, chosen: Gsas2Phase,
         fitted.append(hist)
         if hap.lebail:
             settings.append(("that its intensities are extracted (Le Bail)", "", at))
-        if (po := hap.preferred_orientation) is not None and po[1] != 1.0:
-            corrections.append((
-                f"a March-Dollase ratio of {po[1]:g} along "
-                f"({' '.join(str(v) for v in po[3])}) ({RATIO_UNMEASURED})",
-                "phases.0.preferred_orientation", at))
-        if hap.extinction is not None and hap.extinction.value:
-            corrections.append((f"an extinction of {hap.extinction.value:g}",
-                                "phases.0.extinction", at))
         for words, row, unit, path in (
                 ("size", hap.size, "µm", ""),
                 ("microstrain", hap.mustrain, "×10⁻⁶", "phases.0.microstrain")):
-            if row is not None and row.kind != "isotropic":
+            # a generalized microstrain is Stephens', which _pair_terms sorts
+            if row is not None and row.kind not in ("isotropic", "generalized"):
                 settings.append((f"an anisotropic {words}: "
                                  f"{_broadening_phrase(row)} {unit}", path, at))
         if any(v.value for v in hap.hstrain):
@@ -1874,10 +1879,7 @@ def _left_out(model: Gsas2Model, chosen: Gsas2Phase,
         if model.hap and hist.name not in fitted:
             continue
         at = f"histogram {hist.name!r}"
-        for name, words, path in _SAMPLE_CORRECTIONS:
-            entry = hist.sample.get(name)
-            if entry is not None and entry.value:
-                corrections.append((f"{words} of {entry.value:g} ({name})", path, at))
+        corrections += _specimen_corrections(hist, at)
         if hist.excluded_regions:
             settings.append(("excluded regions " + ", ".join(
                 f"{lo:g} to {hi:g}" for lo, hi in hist.excluded_regions), "", at))
@@ -1888,17 +1890,36 @@ def _left_out(model: Gsas2Model, chosen: Gsas2Phase,
                       held="The numbers are on model.histograms and model.hap.")
 
 
-#: The sample parameters that change an intensity.
-_SAMPLE_CORRECTIONS = (
-    ("Absorption", "an absorption", "instrument.geometry"),
-    ("SurfRoughA", "a surface roughness", "instrument.geometry.surface_roughness"),
-    ("SurfRoughB", "a surface roughness", "instrument.geometry.surface_roughness"),
-)
+def _specimen_corrections(hist: Gsas2Histogram, at: str) -> list[Item]:
+    """The absorption or the surface roughness GSAS-II applied to ``hist``.
+
+    ``GSASIIstrMath.GetAbsorb`` reads ``Absorption`` in a Debye-Scherrer
+    histogram alone and the roughness pair in any other, so a value the
+    histogram's geometry never reads is not named.  Both belong to an
+    ``Instrument``, and none is built from a ``.gpx``.
+    """
+    def value(name: str) -> float:
+        entry = hist.sample.get(name)
+        return entry.value if entry is not None else 0.0
+
+    # a file that states no geometry leaves open which was read, so both are named
+    items: list[Item] = []
+    if value("Absorption") and "Bragg" not in hist.geometry:
+        what = ("a µR, which is Geometry.mu_r" if hist.constant_wavelength
+                else "µR per Å of wavelength")
+        items.append((f"an absorption of {value('Absorption'):g} ({what})",
+                      "instrument.geometry.mu_r", at))
+    # at B = 0 the roughness is 1 whatever A
+    if value("SurfRoughB") and "Debye" not in hist.geometry:
+        items.append((f"a surface roughness of A {value('SurfRoughA'):g} and B "
+                      f"{value('SurfRoughB'):g} (the a and b of RoughnessSuortti)",
+                      "instrument.geometry.surface_roughness", at))
+    return items
 
 
 def _rows(row: Gsas2Broadening) -> tuple[Gsas2Value, ...]:
     """The numbers ``row.kind`` uses; the format writes both rows always."""
-    if row.kind == "generalized":
+    if row.kind in ("generalized", "ellipsoidal"):
         return row.terms
     return row.values[:1] if row.kind == "isotropic" else row.values
 
@@ -1982,8 +2003,7 @@ def _gsas2_texture_defect(sg, n: int) -> str | None:
             "so on an oblique cell it is not an angle about the polar axis")
     if system == "trigonal" and sg.ext == "R":
         return "it puts the polar axis on c* rather than on [111] on rhombohedral axes"
-    parts = sg.hm.split()
-    if system == "trigonal" and len(parts) == 4 and parts[2] == "1" and n % 6 == 3:
+    if _is_31m(sg) and n % 6 == 3:
         return ("it gives -31m the sin 3β function of -3m1, which -31m's "
                 "operators do not leave invariant")
     return None
@@ -2009,7 +2029,7 @@ def _gsas2_texture(model: Gsas2Model, chosen: Gsas2Phase, sg,
     fitted = [(hist, hap.texture) for (owner, hist), hap in model.hap.items()
               if owner == chosen.name and hap.used and not hap.lebail]
     entries = [(hist, t) for hist, t in fitted if t is not None and t.order >= 2]
-    if not entries:
+    if not entries or chosen.phase_texture_order:
         return None, []
     texture = entries[0][1]
     hists = ", ".join(repr(h) for h, _ in entries)
@@ -2099,6 +2119,172 @@ def _gsas2_texture(model: Gsas2Model, chosen: Gsas2Phase, sg,
     return (texture.order, values, any(t.refined for _, t in entries)), notes
 
 
+@dataclass(frozen=True)
+class _Terms:
+    """The terms of a phase's pairs that its structure takes, and the rest."""
+
+    march: tuple[float, tuple[int, int, int]] | None = None
+    extinction: float | None = None
+    #: the fifteen coefficients in ``crystallography.stephens.S_NAMES`` order
+    strain: tuple[float, ...] | None = None
+    corrections: tuple[Item, ...] = ()
+    settings: tuple[Item, ...] = ()
+
+
+def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
+    """March-Dollase, extinction and Stephens strain, as rietx takes them.
+
+    GSAS-II keeps each per phase and histogram and a phase here has one, so a
+    term is carried where every histogram the phase was fitted in states the
+    same number, the texture's rule.  Anything else is named with the reason.
+    GSAS-II's own functions give rietx's values (``tests/test_gsas2_corrections.py``):
+
+    * the March-Dollase ratio and its axis are rietx's unchanged;
+    * the extinction coefficient is rietx's, a squared block size in µm², for
+      constant-wavelength X-rays and neutrons.  GSAS-II evaluates the Laue part by a truncated
+      series and rietx by its closed form (:mod:`rietx.model.extinction`);
+    * the Stephens coefficients are converted by :func:`_stephens`.
+    """
+    kinds = {h.name: h.kind for h in model.histograms}
+    pairs = [(hist, hap) for (owner, hist), hap in model.hap.items()
+             if owner == chosen.name and hap.used
+             # a single-crystal pair's extinction is another model, not a powder's
+             and not hist.startswith("HKLF")]
+    corrections: list[Item] = []
+    settings: list[Item] = []
+
+    def agreed(stated: list[tuple[str, Any]], off: Any, why_not, into: list[Item],
+               path: str, words) -> Any:
+        """The one value every histogram states, or ``None`` with each named."""
+        if all(v == off for _, v in stated):
+            return None
+        values = [v for _, v in stated]
+        why = ("its histograms state different ones"
+               if any(v != values[0] for v in values[1:])
+               else next((w for hist, v in stated if (w := why_not(hist, v))), None))
+        if why is None:
+            return values[0]
+        into += [(f"{words(v)} (not carried: {why})", path, f"histogram {hist!r}")
+                 for hist, v in stated if v != off]
+        return None
+
+    def not_cw(hist: str, what: str) -> str | None:
+        kind = kinds.get(hist, "")
+        return None if kind in CW_TYPES else (
+            f"rietx has no {what} for a histogram of type {kind or 'unknown'}")
+
+    fitted = [(hist, hap) for hist, hap in pairs if not hap.lebail]
+    march = agreed(
+        [(hist, None if (po := hap.preferred_orientation) is None or po[1] == 1.0
+          else (po[1], po[3])) for hist, hap in fitted],
+        None,
+        lambda hist, v: (not_cw(hist, "March-Dollase correction")
+                         or (None if v[0] > 0.0 and any(v[1])
+                             else "it has no meaning as a ratio and a direction")),
+        corrections, "phases.0.preferred_orientation",
+        lambda v: f"a March-Dollase ratio of {v[0]:g} along "
+                  f"({' '.join(str(h) for h in v[1])})",
+    ) if not chosen.phase_texture_order else None
+    extinction = agreed(
+        [(hist, hap.extinction.value if hap.extinction is not None else 0.0)
+         for hist, hap in fitted],
+        0.0,
+        lambda hist, v: (not_cw(hist, "measured extinction convention")
+                         or ("a squared block size cannot be negative" if v < 0.0
+                             else None)),
+        corrections, "phases.0.extinction", lambda v: f"an extinction of {v:g} µm²")
+
+    def strain_why(hist: str, v) -> str | None:
+        return not_cw(hist, "Stephens strain") or _stephens(sg, *v)[1]
+
+    # a Le Bail pair's widths are fitted too, so its strain counts
+    strain = agreed(
+        [(hist, None if (row := hap.mustrain) is None or row.kind != "generalized"
+          or not any(t.value for t in row.terms)
+          else (tuple(t.value for t in row.terms),
+                row.values[2].value if len(row.values) > 2 else 1.0))
+         for hist, hap in pairs],
+        None, strain_why, settings, "phases.0.microstrain",
+        lambda v: "an anisotropic microstrain: generalized "
+                  f"{'/'.join(f'{t:g}' for t in v[0])} ×10⁻⁶")
+    return _Terms(march=march, extinction=extinction,
+                  strain=None if strain is None else _stephens(sg, *strain)[0],
+                  corrections=tuple(corrections), settings=tuple(settings))
+
+
+#: GSAS-II's names for the Stephens coefficients it refines, in its order, by
+#: gemmi's Laue class (``GSASIIspc.MustrainNames``, 5.12.0).  The monoclinic and
+#: trigonal rows depend on the setting, so :func:`_stephens` finishes them.
+_STEPHENS_NAMES: dict[str, str] = {
+    "-1": "400 040 004 220 202 022 310 103 031 130 301 013 211 121 112",
+    "2/m": "400 040 004 220 202 022",
+    "mmm": "400 040 004 220 202 022",
+    "4/m": "400 004 220 022", "4/mmm": "400 004 220 022",
+    "-3": "400 004 202", "-3m": "400 004 202",
+    "6/m": "400 004 202", "6/mmm": "400 004 202",
+    "m-3": "400 220", "m-3m": "400 220",
+}
+_STEPHENS_MONOCLINIC = {"a": " 013 031 211", "b": " 301 103 121", "c": " 130 310 112"}
+
+#: The integer GSAS-II writes in front of a monomial, by its sorted exponents
+#: (``GSASIIspc.MustrainCoeff``).  rietx's coefficients multiply the bare
+#: monomials, so each is GSAS-II's number times this.
+_STEPHENS_FACTOR = {(4, 0, 0): 1.0, (3, 1, 0): 2.0, (2, 2, 0): 3.0, (2, 1, 1): 4.0}
+
+
+def _stephens(sg, terms: tuple[float, ...], mix: float
+              ) -> tuple[tuple[float, ...] | None, str | None]:
+    """GSAS-II's generalized microstrain as rietx's fifteen S_HKL, or why not.
+
+    Both programs give the constant-wavelength width as
+    (180/π)·10⁻⁶·d²·√(Σ S·monomials)·tanθ (Stephens 1999, eq. 4), so one factor
+    per monomial converts.  GSAS-II splits the width by a mixing number, whose
+    1 is all Lorentzian and rietx's one shape.  Two of its terms take several
+    values on one set of equivalent reflections, measured on GSAS-II's own
+    function (``tests/data/gsas2_corrections.json``'s ``noninvariant``), so no
+    strain the symmetry allows reproduces them.
+    """
+    from ...crystallography.stephens import S_NAMES, stephens_basis
+    laue = sg.laue_str()
+    rhombohedral = laue in ("-3", "-3m") and sg.ext == "R"
+    names = ("400 220 310 211" if rhombohedral
+             else _STEPHENS_NAMES.get(laue, "")
+             + (_STEPHENS_MONOCLINIC.get(sg.monoclinic_unique_axis(), "")
+                if laue == "2/m" else "")
+             + (" 301" if _is_31m(sg) else "")).split()
+    if len(names) != len(terms):
+        return None, (f"GSAS-II refines {len(names)} coefficients in Laue class "
+                      f"{laue} and the file states {len(terms)}")
+    if mix != 1.0:
+        return None, (f"its Lorentzian share is {mix:g}, and rietx's Stephens "
+                      f"width is all Lorentzian")
+    stated = dict(zip(names, terms, strict=True))
+    if rhombohedral and stated["310"]:
+        return None, ("GSAS-II's S310 term on rhombohedral axes writes one of its "
+                      "six monomials twice and leaves one out")
+    if not rhombohedral and laue == "-3m" and stated.get("301"):
+        return None, ("GSAS-II's S301 term for -31m is one monomial, which the "
+                      "class's operators do not leave invariant")
+    basis = stephens_basis(sg)
+    out = np.zeros(len(S_NAMES))
+    for name, value in stated.items():
+        if not value:       # a term the class forbids has no row to look up
+            continue
+        column = S_NAMES.index(f"s{name}")
+        # one row holds each monomial, with the others its operators make of it
+        row = basis[np.flatnonzero(basis[:, column])[0]]
+        factor = _STEPHENS_FACTOR[tuple(sorted(map(int, name), reverse=True))]
+        out += value * factor * row / row[column]
+    return tuple(float(v) for v in out), None
+
+
+def _is_31m(sg) -> bool:
+    """Laue class -31m, on hexagonal axes with the mirror off the axes."""
+    parts = sg.hm.split()
+    return (sg.crystal_system_str() == "trigonal" and len(parts) == 4
+            and parts[2] == "1")
+
+
 def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                  diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.gpx``.
@@ -2121,6 +2307,10 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     its scale between ``model.histograms[...].sample['Scale']`` and
     ``model.hap[...].scale`` on a normalisation of its own, so neither is
     copied.
+
+    **March-Dollase, extinction, Stephens strain and texture are carried**
+    where every histogram of the phase states the same numbers, in rietx's
+    convention (:func:`_pair_terms`, :func:`_gsas2_texture`).
 
     ``phase`` picks one of a multi-phase file by name or by GSAS-II's own phase
     number; with several phases and none named this raises rather than taking
@@ -2157,6 +2347,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     import rietx as rx
 
     from ...crystallography.wyckoff import coordinate_basis, stabilizer_rotations
+    from ...schemas.structure import MARCH_R_MIN, StephensStrain
     named = model.path or "<model>"
     if not model.phases:
         raise Gsas2GpxError(
@@ -2221,6 +2412,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
             f"{chosen.space_group!r}, which is not one this build resolves "
             f"({exc}).  The cell and sites are on `model.phases`") from exc
     carried, texture_notes = _gsas2_texture(model, chosen, sg, named)
+    terms = _pair_terms(model, chosen, sg)
 
     rewrites: dict[str, tuple[str, list[int]]] = {}
     frozen: list[int] = []
@@ -2285,6 +2477,13 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                 order=carried[0],
                 coefficients={name: rx.Parameter(value=c)
                               for name, c in carried[1].items()}),
+            preferred_orientation=None if terms.march is None
+            else rx.PreferredOrientation(
+                axis=terms.march[1],
+                r=rx.Parameter(value=terms.march[0], min=MARCH_R_MIN)),
+            extinction=terms.extinction,
+            microstrain=None if terms.strain is None
+            else StephensStrain.from_values(terms.strain),
             scale=rx.Parameter(value=1e-3, min=0.0))])
     except ValueError as exc:
         raise Gsas2GpxError(
@@ -2322,7 +2521,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
                 where=[f"{_atom_paths.base(0, labels, i)}.x" for i in frozen]))
         diagnostics.extend(texture_notes)
-        _left_out(model, chosen, diagnostics)
+        _left_out(model, chosen, terms, diagnostics)
     return structure
 
 

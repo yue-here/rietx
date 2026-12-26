@@ -96,7 +96,6 @@ from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 from .coverage import Stance
 from .import_loss import (
-    RATIO_UNMEASURED,
     Item,
     corrections_left_out,
     listed,
@@ -532,6 +531,12 @@ class GsasHap:
     #: therefore reads its flag as ``False`` (column 53 falls inside its second
     #: ``I5``).  Which quantity the first letter and first integer are is not
     #: established by any file here, and nothing downstream reads either.
+    #: **So the ratio is named at the build and not carried** (WP-1911).  LAUR
+    #: 86-748 p. 136 prints the correction as rietx computes it, then a second
+    #: form for an axis along the beam and a sum over several axes.  One field
+    #: chooses between the forms, and no public file with a ratio other than 1
+    #: and a computed pattern says which.  GSAS-II's importer of an ``.EXP``
+    #: (``imports/G2phase.py``) reads the harmonic records alone.
     preferred_orientation: tuple[tuple[float, tuple[float, float, float], bool, int], ...] = ()
     extinction: float | None = None
     refine_extinction: bool = False
@@ -1492,7 +1497,10 @@ def _left_out(model: GsasModel, chosen: GsasPhase,
             if ratio != 1.0:
                 corrections.append((
                     f"a March-Dollase ratio of {ratio:g} along "
-                    f"({' '.join(f'{v:g}' for v in axis)}) ({RATIO_UNMEASURED})",
+                    f"({' '.join(f'{v:g}' for v in axis)}) "
+                    "(GSAS's manual prints rietx's formula and a second one, for "
+                    "an axis along the beam, and which this record uses is not "
+                    "established)",
                     "phases.0.preferred_orientation", at))
         if hap.extinction:
             corrections.append((f"an extinction parameter of {hap.extinction:g}",

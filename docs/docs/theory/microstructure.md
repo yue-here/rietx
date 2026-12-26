@@ -369,6 +369,17 @@ examples refined $\zeta$ to 0.40 and 0.56. TOPAS's Stephens macros carry the
 same split as `eta`, and GSAS-II as `Mustrain;mx`. rietx fixes $\zeta = 1$,
 so a protocol that refines the split cannot be mirrored here.
 
+```{warning}
+GSAS-II writes an integer in front of each monomial: 1 for $h^4$, 2 for
+$h^3k$, 3 for $h^2k^2$ and 4 for $h^2kl$. The $S_{HKL}$ here multiply the bare
+monomials, so each is GSAS-II's coefficient times that integer.
+
+Two of GSAS-II 5.12.0's terms are not invariant under their Laue group. On
+rhombohedral axes its $S_{310}$ term writes $lk^3$ twice and leaves out $hk^3$.
+In $\bar 3 1m$ its $S_{301}$ term is $4lh^3$ alone. Equivalent reflections then
+get different widths, so those coefficients have no counterpart here.
+```
+
 ## The positivity cone, the seed and the guard
 
 $\sigma^2(M) \ge 0$ for every $hkl$ is a cone coupling all fifteen coefficients,
