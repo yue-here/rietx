@@ -156,6 +156,7 @@ def test_trf_reports_the_negative_width_it_cannot_hold(too_broad):
     found = [d for d in result.diagnostics if d.code == "RESOLUTION_NOT_POSITIVE"]
     assert [d.where for d in found] == [["instrument.profile.x", "instrument.profile.y"]]
     assert "Lorentzian" in found[0].message
+    assert "U and V" not in found[0].suggestion  # they are the Gaussian width's
     assert found[0].value < 0.0
 
 

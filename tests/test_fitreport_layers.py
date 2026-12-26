@@ -529,6 +529,12 @@ def test_an_injected_impurity_peak_is_listed_and_counted_in_the_summary(truth):
                for p in report.residual_peaks)
     assert report.suggested_actions == []
     assert "above the calculated curve" in report.summary
+    # the line says how far off the nearest reflection its peak stands: a
+    # missing phase's is many widths away, where a misfitted one's is within one
+    top = report.residual_peaks[0]
+    assert abs(top.two_theta - 29.35) < 0.15 and abs(top.reflection_offset_fwhm) > 5
+    assert (f"at {top.two_theta:.2f}°, {abs(top.reflection_offset_fwhm):.1f} FWHM from "
+            "the nearest reflection.") in report.summary
 
 
 # ----------------------------------------------------------------------

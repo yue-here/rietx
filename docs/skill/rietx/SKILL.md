@@ -82,7 +82,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). On broad Lorentzian lines a Le Bail fit can stop far above the minimum with `usable` True (a lab NIST SRM 660c pattern).
 
-4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**: `ref.use_preset("mccusker_structural")`, `ref.fit(data, mode="pawley")`, `ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
+4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**, as the code in §10 does. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
 
 ---
 
@@ -157,7 +157,7 @@ Before you execute one of `report.suggested_actions`, verify it with `rx.report.
 
 ## 10. A worked default
 
-A Bragg-Brentano lab pattern and a CIF. Adapt the plan, and keep the checks. To reproduce another program's fit, follow §4 instead.
+A Bragg-Brentano lab pattern and a CIF. Adapt the plan, and keep the checks. To reproduce another fit, see §4.
 
 ```python
 import numpy as np
@@ -189,6 +189,8 @@ if report.abstained_reason:                                              # rule 
 print(report.residual_peaks[:10])                                        # rule 10
 print(ref.summary(deliverable="structure", report=report))               # §4b
 ```
+
+**Read the Pawley fit's GoF and `ref.report().residual_peaks` before you hold its profile.** No atom causes that misfit: check cell (§1), widths, missing phases.
 
 **Stop when the question is answered (§4b).** For a structure, check three stop conditions; go on only if what is left could change the answer:
 

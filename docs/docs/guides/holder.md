@@ -96,6 +96,10 @@ fwhm   0.122(25)
 
 Each lies within 1.5 esd of the value it was made with.
 
+A line on the side of a much stronger reflection can have two answers, and the start decides between them.
+There, fit twice, with `center` started a tenth of a degree to each side, and keep the fit with the lower Rwp.
+If the two areas differ by more than their esds, quote neither.
+
 ## Read what the fit reports
 
 The fit reports [`EXTRA_PEAK_ON_REFLECTION`](../reference/diagnostics-corrections.md#extra_peak_on_reflection) when a declared peak ends within {{ LAYER0_MATCH_TOL_DEG }}° of a reflection the model predicts:

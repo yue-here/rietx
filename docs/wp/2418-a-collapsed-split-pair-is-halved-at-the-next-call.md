@@ -30,7 +30,7 @@ the end of every call. The split-site test reads the fit's own split
   the fit started from (`refine._fitted_sites`), so the last task below needs no format change. The calls after a
   return read the same counts (`Refinement._settle_split`).
 - **2026-12-24, from WP-1990: `fit` can raise after it has converged.** An atom with `vary=True` coordinates that lands
-  on a fully fixed position is refused by the closing table build. Not fixed.
+  on a fully fixed position is refused by the closing table build. Fixed 2026-12-26 (`Refinement._settle_landed_sites`).
 
 ## Non-goals
 
@@ -56,6 +56,12 @@ the end of every call. The split-site test reads the fit's own split
 - [ ] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
       torsion angles it was built with, and not from the result's: those rows read 0 after every
       commit, and the result carries no orientation. Found by reading on 2026-12-24, not measured.
+- [x] `fit` returns its result where an atom with `vary=True` coordinates ends on a fully fixed position.
+- [ ] The same for an anisotropic tensor. An atom that lands on a mirror carrying a small U12 the mirror forbids
+      (O1 of the toy from y = 0.262, U12 = 1e-4 Å²) makes `fit` raise after it has converged. A U12 of 3e-4 Å² stops
+      the atom short, so the window is narrow. A table built from the working models has to read such a site where
+      the fit began (`ParameterTable(site_positions=)`), in `_freeze_answer`, `_table_for`, `_prepare_table` and the
+      report's veto. Snapping the tensor instead would change the answer.
 
 ## Acceptance
 
@@ -66,6 +72,15 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+### 2026-12-26 (hunt 9) — a fit that lands an atom on a fixed position keeps its answer (ghostshift runner, branch `hunt89-fixes`)
+
+`fit` raised after it converged where a `vary=True` atom ended on a position that fixes it, and `run_stage` and
+`refine_joint` returned a result whose report raised. The flag is now unset, `SITE_DOFS_RENUMBERED` says so, and a
+later stage that moves the atom off gets it back. Settled by Claude, blind-checked: `None` and not `False`, because
+`False` is a person's hold (WP-2341). The check found the tree had written `False`. `fix_special_positions` still
+writes `False`, since its caller asks for that. A stated fixed site with `vary=True` is refused before the fit, as before.
+Open: the same landing with an anisotropic tensor (§ Tasks).
 
 - **2026-12-25, the merge of #2640 and #2642 with WP-1990's history work** (PR #2626, ghostshift runner). No clash of
   behaviour was found. #2640 puts a scale the fit did not refine on its phase's row. A step drawn again puts the same

@@ -142,6 +142,20 @@ def test_the_tolerance_is_relative_and_one_sided():
         "RESOLUTION_NOT_POSITIVE"]
 
 
+def test_the_way_out_on_a_standard_is_said_of_the_gaussian_width_only():
+    """Holding U and V at 0 leaves one constant Gaussian width; the Lorentzian
+    finding names X and Y, which that does not touch."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import GuardFinding, GuardReport
+
+    for width, said in (("gaussian", True), ("lorentzian", False)):
+        report = GuardReport()
+        report.nonpositive_resolution = [
+            GuardFinding.nonpositive_resolution(1, 2, -1.0, 10.0, width=width)]
+        (row,) = _guard_diagnostics(report)
+        assert ("hold U and V at 0" in row.suggestion) is said
+
+
 def test_the_guard_is_silent_without_a_model():
     """The ``check_stephens_positive`` convention: no fitted axis, no claim.
 

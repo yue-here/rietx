@@ -25,6 +25,17 @@ GSAS_EXP_BACKGROUND_NOT_CARRIED
 ```
 
 `model.stated` holds what the file says about its own run: the wavelengths, the data file it fitted, its R factors and which parameters it refined.
+Its fields differ by format, so the first two lines of that script change with the file:
+
+| Format | Wavelengths | Data file | Stated Rwp |
+|---|---|---|---|
+| GSAS `.EXP` | `stated.histogram().wavelengths` | `stated.histogram().data_file` | `stated.rwp`, a fraction |
+| GSAS-II `.gpx` | `stated.histogram().wavelengths` | the histogram's `name`; the file holds the data too | `stated.rwp`, in per cent |
+| TOPAS `.inp` | `stated.wavelength`, or `stated.anode` for a tube | `stated.data_files` | `stated.r_wp`, in per cent |
+| FullProf `.pcr` | `stated.lambda1`, `stated.lambda2` | `stated.data_file` | none; `stated.chi2` instead |
+
+`histogram()` takes a number when the file holds more than one, as `histogram(1)`.
+A field is `None` where the file does not state the value.
 The structure `to_structure` builds leaves every parameter to the plan (`vary=None`), so the file's refine flags do not reach the fit.
 The `diagnostics=` list gets one entry for each thing the reader read but could not carry over.
 Here GSAS fitted a background function rietx does not have, so you choose a rietx background instead.

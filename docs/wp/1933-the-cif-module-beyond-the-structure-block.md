@@ -317,6 +317,11 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
+### 2026-12-26 (hunt 9) — the export guide no longer says a several-phase CIF reads back (ghostshift runner, branch `hunt89-fixes`)
+
+`Structure.from_cif` refuses a file with two structure blocks. The guide says so and writes one file per phase. Reading a
+block by name stays C-e's task (`structure_from_cif(block=)`). Settled by Claude, blind-checked.
+
 ### 2026-12-25 (hunt 4) — every refined parameter is in the refinement CIF (ghostshift runner, branch `hunt4-fixes-1225`)
 
 The file left out the zero shift, the specimen's offsets, surface roughness, Stephens' S_HKL, the background's coefficients and added

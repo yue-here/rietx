@@ -10,7 +10,8 @@ Other programs call it a background peak.
 ## Declare the hump
 
 Give it a starting position, height and width.
-Seed the position where the feature is, from a blank scan or from the pattern itself:
+Seed the position within about one width of the feature, from a blank scan or from the pattern itself.
+A start far from it can end with the height at zero, or with the position outside the pattern, and no finding says so, so read both after the fit.
 
 ```python
 import rietx as rx

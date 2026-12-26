@@ -51,6 +51,7 @@ PatternDiagnostics of 5753 points, 15–130.04° 2θ
 The rows fall under three headings.
 Read the first group on every pattern.
 The second group matters on some instruments and specimens: a detector with dead cells, a bank of detectors, air scatter at low angle, or an amorphous hump.
+In it, `coverage_plateau` and `coverage_regions` describe the σ your file gives, and they ask for no action, because the fit weights each point by its own σ.
 The third holds numbers rietx measures for its own use, such as the baseline stiffness it chose.
 A row reads `none` when its check ran and found nothing, and `not checked` when the check could not run.
 
@@ -65,7 +66,8 @@ Read these four rows in this order:
    Only a new measurement at a finer step fixes it.
 2. `contamination` lists Kβ or tungsten Lα lines, each at a fixed ratio to its parent reflection.
    Without a wavelength the row reads `not checked`.
-   A synchrotron wavelength reads the same, because it has no anode lines.
+   A synchrotron wavelength reads the same, because it has no anode lines, unless it lies within 0.01 Å of an anode's Kα₁.
+   At 0.70 Å the check runs as it would for a molybdenum tube (0.7093 Å), and any line it lists there is false.
 3. `dead_channels` names runs of channels that count almost nothing with a tiny σ.
    Such a channel can carry thousands of times the weight of a live one, and it drags the background down to meet it.
    Exclude it as [How to limit the fit range or leave out a region](range.md) shows.
@@ -87,6 +89,7 @@ Read these four rows in this order:
 Each tick should sit under a peak.
 A cell 1 % too large puts every fluorapatite tick about 0.3° to the left of its peak between 25° and 40°.
 An offset that is the same at every angle points to a zero shift.
+On a flat plate a specimen displacement gives about the same offset below about 50° 2θ, and falls away only at high angle.
 An offset that grows with angle comes from the cell or the wavelength, which peak positions alone cannot tell apart.
 A peak with no tick is an impurity, or a phase you have not declared.
 

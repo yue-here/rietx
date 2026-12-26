@@ -1190,7 +1190,7 @@ class Geometry(_InheritsDeclaredDefaults):
     FCJ S/L and H/L ratios — sample and receiving-slit axial half-lengths
     over the goniometer radius.  Both zero → symmetric profile (FCJ off).
     Swapping S/L and H/L gives the same profile, so no pattern can say which
-    is which.  Refine one, with H/L held at the slit's value or tied to S/L.
+    is which.  Refine one, with H/L held at the slit's ratio or tied to S/L.
 
     ``surface_roughness`` is an **opt-in** block (default ``None``) carrying the
     third Bragg-Brentano sample aberration: unlike displacement and

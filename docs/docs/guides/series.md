@@ -31,7 +31,9 @@ zero shift 0.00800°, W 0.00025 deg²
 
 The standard was made with a zero shift of 0.008° and W of 0.00025 deg².
 [How to calibrate an instrument on a standard](calibrate.md) covers the calibration and how to save it for later sessions.
-With no standard, calibrate on patterns of the series you choose, and hold what they give.
+With no standard, calibrate on the pattern of the series with the sharpest peaks, and hold what it gives.
+A pattern whose peaks the specimen has broadened gives an instrument wider than the real one, and the sharper patterns then cannot be fitted.
+Refining that one pattern with `plan="mccusker_default"` is enough, because no certified cell is there to hold.
 
 ## Fit the series
 
@@ -73,7 +75,10 @@ Three codes fired on all seven patterns, and all three come from the synthetic s
   Set `Geometry.goniometer_radius_mm` on the instrument when you know it.
 - `FLOOR_HIT` on the specimen's size and strain terms says they ended at zero.
   The synthetic specimen has no broadening of its own, so zero is the right answer here.
-  On a real specimen, a width at zero on every pattern says the calibration already accounts for the whole peak width.
+  On a real specimen, a width at zero on every pattern has two readings.
+  Either the calibration accounts for the whole peak width, or it is wider than the instrument.
+  Rwp tells them apart: with a calibration that is too wide it rises on the patterns whose peaks are sharper than the calibration's.
+  Plot one of those patterns, and calibrate on it instead.
 - `PATTERN_UNDERSAMPLED` says the 2θ step is too coarse for quotable intensities.
   Only a new measurement fixes it.
 
@@ -124,7 +129,7 @@ The declaration changes no value.
 
 `SeriesEntry.held_shift_over_esd` is how many esds each pattern's data would move the held zero shift if it were freed.
 The scatter about zero grows as the square root of χ²_red, which is near 1 here.
-Each value is within about one unit of zero, so the data agree with the calibration on every pattern.
+The values scatter about zero with both signs and the largest is 2.03, so the data agree with the calibration on every pattern.
 Far beyond that scatter, with one sign on every pattern, the data want the held value moved.
 That is a calibration that no longer fits, or another misfit the held parameter can imitate, so check the fit before freeing it.
 The theory is in [Estimation § A held parameter along a series](../theory/estimation.md#a-held-parameter-along-a-series).
@@ -176,8 +181,9 @@ For any other format, read the temperatures from your own log.
 
 ## When the instrument cannot be held
 
-Leave out `plan=` when the setup may have changed during the series, or when no calibration exists.
-The default plan refines the zero shift and the profile terms on every pattern, beside the scale, background and cell.
+Pass `plan="mccusker_default"` when the setup may have changed during the series, or when no calibration exists.
+It refines the profile terms on every pattern, beside the scale, background and cell.
+It also refines one peak-position correction, the specimen displacement on a flat plate in reflection and the zero shift otherwise.
 It assumes nothing about the experiment, and its widths mix the instrument with the specimen.
 
 ## Keep a parameter fixed or tied on every pattern
@@ -191,7 +197,7 @@ A tie or a named variable belongs to one pattern's refinement, so declare it in 
 A distortion product is often modelled as a subgroup of the parent phase, started at the group–subgroup identity point: for a face-centred cubic parent and its body-centred tetragonal subgroup, a<sub>t</sub> = a<sub>c</sub>/√2 and c<sub>t</sub> = a<sub>c</sub>.
 At that point every subgroup line sits under a parent line, so the data cannot judge the subgroup on its own.
 Its scale is collinear with the parent's, so whether it counts as seen, and is held, depends on where along that ridge the fit stands rather than on whether the specimen contains it.
-Under the default plan, in 15 of the 21 forward chains started at the identity point (for each sign below) it was refined in the patterns where it was absent, with no [`PHASE_UNCONSTRAINED`](../reference/diagnostics-refinement.md#phase_unconstrained).
+Under `mccusker_default`, in 15 of the 21 forward chains started at the identity point (for each sign below) it was refined in the patterns where it was absent, with no [`PHASE_UNCONSTRAINED`](../reference/diagnostics-refinement.md#phase_unconstrained).
 On the first noise draw, what named it there was `HIGH_CORRELATION` and `FLAT_DIRECTION` on its scale.
 
 A fit started at the identity point has to leave it in one direction or the other, and on the series below a single fit chose the wrong direction every time.
@@ -199,11 +205,11 @@ The series is synthetic: a Cu parent, and its `I 4/m m m` subgroup present from 
 A single fit of a pattern with the subgroup present, started at the identity point, ended on the wrong side in 42 of 42 fits.
 With the distortion's sign reversed in the data, it ended on the wrong side in 42 of 42 again, so the data pulled the fit away from the truth rather than leaving the choice to chance.
 A chain started at the identity point did no better, and how it failed moved with the plan.
-Under the default plan, which runs no closing stage, the chain ended on the wrong side in 15 of 21 forward chains and 21 of 21 backward ones (11 and 21 of 21 with the distortion's sign reversed).
+Under `mccusker_default`, which runs no closing stage, the chain ended on the wrong side in 15 of 21 forward chains and 21 of 21 backward ones (11 and 21 of 21 with the distortion's sign reversed).
 In 3 of the 21 forward chains, for each sign, the subgroup's cell stayed at the identity point, with c/(a√2) − 1 within ±1 × 10<sup>−3</sup>, in every pattern where the subgroup was present.
 Where both directions ended on the wrong side, in 15 of the 21 series (11 with the sign reversed), `SeriesResult.direction_gaps` showed gaps under 0.2 esd on the subgroup's cell in all but one of the 26 series (5.2 esd in that one), so comparing the two directions does not reveal the error.
 Where the two directions disagreed, the gaps were 23 to 56 esd.
-The default plan holds the subgroup with `PHASE_UNCONSTRAINED` in 21 of the 42 chains (18 with the sign reversed).
+`mccusker_default` holds the subgroup with `PHASE_UNCONSTRAINED` in 21 of the 42 chains (18 with the sign reversed).
 Most of the holds are in the patterns where the subgroup is absent: in 15 of the 21 backward chains (12 with the sign reversed), at p000 to p003, and in 3 forward chains at p002.
 The other 3 forward chains, for each sign, held it at its onset, p004, and it re-entered at the next pattern on the true side in 3 of the 3 (0 of the 3 with the sign reversed).
 No chain held it in any later pattern where it is present.

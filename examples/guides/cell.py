@@ -48,6 +48,17 @@ print(f"a with the tutorial's     {rx.format_su(b.value, b.stderr)}")
 print(f"difference {(a.value / b.value - 1) * 1e6:.0f} ppm, {(a.value - b.value) / a.stderr:.1f} esd")
 # guide: wavelength end
 
+# guide: displacement start
+ref = rx.Refinement(rx.Structure.from_cif(examples_dir() / "fluorapatite.cif"), tutorial)
+ref.use_preset("mccusker_structural")
+ref.set_vary("instrument.zero_shift", False)
+ref.set_vary("instrument.geometry.sample_displacement", True)
+displaced = ref.fit(data, two_theta_limits=(15, 130))
+for label, fit in (("zero shift", other), ("displacement", displaced)):
+    edge = fit.parameter("phases.0.cell.a")
+    print(f"{label:<13} a {rx.format_su(edge.value, edge.stderr)}  Rwp {fit.statistics.rwp:.4f}")
+# guide: displacement end
+
 # The page quotes every line printed, the lambda gap, the diagonal volume esd
 # and GSAS's own cell.
 lam_rietx = rx.Instrument.bragg_brentano(radiation="CuKa").source.lines[0].wavelength.value
@@ -62,3 +73,7 @@ assert f"{(a.value / b.value - 1) * 1e6:.0f}" == "66"
 cell = gsas.phases[0].cell
 assert rx.format_su(cell.a, cell.esd_a) == "9.371724(36)"
 assert f"{(b.value / cell.a - 1) * 1e6:.0f}" == "-148"
+assert rx.format_su(edge.value, edge.stderr) == "9.371703(74)"
+assert f"{(edge.value / cell.a - 1) * 1e6:.0f}" == "-2"
+assert f"{(edge.value - b.value) / b.stderr:.0f}" == "17"
+assert f"{other.statistics.rwp:.4f}, {displaced.statistics.rwp:.4f}" == "0.0948, 0.0955"

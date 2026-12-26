@@ -346,6 +346,13 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-26 (hunt 8) — the residual-peak line says how far the peak is from a reflection (ghostshift runner, branch `hunt89-fixes`)
+
+The line ends `…, 39.0 FWHM from the nearest reflection`, from `ResidualPeak.reflection_offset_fwhm`. Settled by
+Claude, blind-checked. `background.off_region_chi2_reduced` was asked for on the `qpa` summary too, beside the
+absorption row. It was built and taken out: the between-peaks sentence was removed this week, and the ruling of
+2026-11-21 says a removed verdict leaves its number in a field and prints nowhere new.
+
 ### 2026-12-25 (hunt 4) — a suggestion is "already refined" only where the fit refined its rows (ghostshift runner, branch `hunt4-fixes-1225`, on batch 20)
 
 `report(plan=…)` matched a suggestion's globs against the plan's. So a textured corundum with no

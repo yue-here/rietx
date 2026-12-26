@@ -962,8 +962,8 @@ class RefinementPlan:
         whose stages free something else is your own plan and runs as given
         (:func:`~rietx.strategy.calibration.settle_wavelength`).
 
-        **A declared H/L stays at its value**, the receiving slit's height
-        over the goniometer radius (WP-2012, the maintainer's ruling of
+        **A declared H/L stays at its value**, half the receiving slit's
+        height over the goniometer radius (WP-2012, the maintainer's ruling of
         2026-11-01).  The FCJ weight is symmetric under S/L ↔ H/L, so a
         pattern cannot tell the two apart.  With none declared (H/L at 0),
         H/L follows S/L and one number refines (``Stage.tie_axial_ratios``, his
@@ -1480,7 +1480,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "stays put. So does one beside a cell you left unfixed, and the "
             "result says so. Swapping the axial ratios S/L and H/L leaves the "
             "pattern unchanged, so only one number refines. If you know the "
-            "receiving slit's height, set H/L to it over the goniometer radius "
+            "receiving slit's height, set H/L to half of it over the goniometer radius "
             "first, and S/L refines alone. Where H/L is 0 it follows S/L. It ends "
             "with the closing stage, because every later fit inherits the "
             "calibration's error."),

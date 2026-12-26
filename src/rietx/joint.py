@@ -117,7 +117,7 @@ from .params.parametric import (
     form_tests,
     parametric_equation,
 )
-from .params.vector import is_variable_path
+from .params.vector import clear_fixed_site_flags, is_variable_path
 from .refine import (
     _DISPLACEMENT_PATH,
     _PHASE_PREFIX,
@@ -177,6 +177,7 @@ from .refine import (
     _is_flags_alone,
     _is_tof,
     _judge_magnetic_groups,
+    _landed_diagnostics,
     _lift_user_holds,
     _linear_stale_diagnostics,
     _lineless_phases,
@@ -370,6 +371,9 @@ ABSENT = "absent"
 #: source, so each belongs to the pattern, never to the fit.
 DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     # -- per pattern: the pattern's radiation -------------------------------
+    "_landed_diagnostics": (
+        (SPECIMEN,), "the patterns share one set of coordinates, so a site that "
+                     "ended on a fixed position did so once (WP-2418)"),
     "_joint_standard_widths": (
         (SPECIMEN,), "joint-only (WP-2358): standard_width_diagnostics, told once "
                      "for a shared size and by pattern for one declared per "
@@ -4051,6 +4055,11 @@ class JointRefinement:
         kept = (_multiplicity_kept_diagnostics(self.mtable.structures[0],
                                                orbit_split_of(fresh[0]), joint=True)
                 if fresh[0].mode == "rietveld" else [])
+        # the single fit's ``_settle_landed_sites``, once at the answer: every
+        # stage here solves on the one table, so no build reads a flag between
+        # stages (WP-2418)
+        landed = [clear_fixed_site_flags(s, to=None) for s in self.mtable.structures]
+        kept += _landed_diagnostics(landed[0])
         return fresh, kept, curves
 
     def _attach_joint_origin(self, models, weights) -> list:
