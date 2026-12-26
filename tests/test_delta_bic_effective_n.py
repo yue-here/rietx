@@ -156,7 +156,7 @@ def test_a_group_predicted_to_fit_exactly_is_named_by_no_one():
     group = CandidateGroup(members=[ParameterCandidate(path="phases.0.scale", gain=50.0,
                                                        gradient=1.0)],
                            gain=50.0, resolved=True, delta_bic=None)
-    text = _summary([group], 9.0, 1, 0, 0, N)
+    text = _summary([group], 9.0, 1, 0, 0, N, chi2=50.0)
     assert text.startswith("phases.0.scale leads") and "ΔBIC undefined" in text
     assert "refuses" not in text
     assert SuggestionResult(groups=[group], chi2_red=1.0, noise_floor=9.0,
