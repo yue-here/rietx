@@ -84,6 +84,7 @@ Each other character becomes `_`, so `O(1)` becomes `O_1_` and `C1'` becomes `C1
 A label of digits only takes its element in front: `3` on an iron site becomes `Fe3`.
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
+A mixed site listed once per species under one label, with its tensor repeated unchanged for each, leaves nothing open and is read.
 
 A lattice parameter that the file leaves out, or writes as `?` or `.`, is filled in where the space group gives it, and reported as [`CIF_CELL_FILLED_FROM_SYMMETRY`](diagnostics-structures.md#cif_cell_filled_from_symmetry).
 A rutile file with a = 4.594 Å and c = 2.959 Å under `P 42/m n m` and no b is read with b = 4.594 Å.

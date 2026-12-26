@@ -1812,6 +1812,28 @@ def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, s
     return spelled
 
 
+#: The label columns of the anisotropic loop.
+_ANISO_LABEL_TAGS = ("_atom_site_aniso_label", "_atom_site_aniso.label")
+
+
+def _alike_rows(block, tag: str, label: str) -> list[int]:
+    """The rows of ``tag``'s loop that name ``label``, or none where they differ.
+
+    A mixed site is often listed once per species under one label, with one
+    copy of its tensor per species (``M`` for Zn, Ti and Ta at one position).
+    """
+    column = block.find_loop(tag)
+    loop = column.get_loop()
+    if loop is None:
+        return []
+    width, values = loop.width(), loop.values
+    key = [t.lower() for t in loop.tags].index(tag)
+    rows = {k: [v for j, v in enumerate(values[k * width:(k + 1) * width]) if j != key]
+            for k in range(len(column)) if gemmi.cif.as_string(column[k]) == label}
+    first = next(iter(rows.values()), None)
+    return list(rows) if all(row == first for row in rows.values()) else []
+
+
 def _rename_labels(block, path: str, spelled: dict[str, str]
                    ) -> list[tuple[int, str, str]]:
     """Give each atom site of ``block`` a label a phase can hold, or refuse (WP-2140).
@@ -1828,7 +1850,9 @@ def _rename_labels(block, path: str, spelled: dict[str, str]
     the block itself, before any column is read by label.  Where a loop this
     reader reads names one (:data:`_SITE_REFERENCE_TAGS`), the file does not
     say which site that row belongs to, so the file is refused, naming the
-    labels and the loop.  A label stated once that cannot be a segment
+    labels and the loop.  Alike anisotropic rows, one per site of the label, are
+    the exception (:func:`_alike_rows`): every pairing of them is the same
+    structure, so the n-th row takes the n-th site's label.  A label stated once that cannot be a segment
     (``O1.a``, ``3``) names one site wherever it appears, so it is renamed in
     those loops too.
     """
@@ -1854,8 +1878,13 @@ def _rename_labels(block, path: str, spelled: dict[str, str]
     for label in labels:
         counts[label] = counts.get(label, 0) + 1
     repeated = sorted({old for _, old, _ in renames if counts[old] > 1})
+    alike: dict[str, dict[str, list[int]]] = {}
     for tag in _SITE_REFERENCE_TAGS:
         named = {gemmi.cif.as_string(v) for v in block.find_values(tag)}
+        if tag in _ANISO_LABEL_TAGS:
+            rows = {old: _alike_rows(block, tag, old) for old in named & set(repeated)}
+            alike[tag] = {old: r for old, r in rows.items() if len(r) == counts[old]}
+            named -= set(alike[tag])
         if named & set(repeated):
             raise ValueError(
                 f"{path}: the atom site label(s) {repeated} are each stated "
@@ -1866,6 +1895,13 @@ def _rename_labels(block, path: str, spelled: dict[str, str]
     for k, _, new in renames:
         # a column holds raw CIF tokens: quoted where the label needs it
         column[k] = gemmi.cif.quote(new)
+    new_at = {k: new for k, _, new in renames}
+    for tag, rows in alike.items():
+        refs = block.find_values(tag)
+        for old, at in rows.items():
+            sites = [k for k, label in enumerate(labels) if label == old]
+            for site, row in zip(sites, at, strict=True):
+                refs[row] = gemmi.cif.quote(new_at.get(site, old))
     # a label stated once is the one site's in every loop that names it
     once = {old: new for _, old, new in renames if counts[old] == 1}
     if once:
