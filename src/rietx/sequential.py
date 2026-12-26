@@ -1602,7 +1602,7 @@ def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
 
     The fit puts back what it held.  A phase that falls out of sight in the
     last solve ends free, and its cell and widths are where the noise left them:
-    on a real cell-cycling series such widths, handed on, sent the next pattern
+    on a real operando battery series such widths, handed on, sent the next pattern
     to its evaluation cap and the chain to another answer.  The pattern's own
     entry keeps them, as :func:`_floor_unsupported_moments` keeps a modulus.
     So along a chain the successor looks for the phase at the cell it had when
@@ -1615,7 +1615,10 @@ def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
               for p in d.where if p.startswith("phases.")}
     out = structure
     for ip in sorted(unseen):
-        began = {p.name: p for p in handed_in.phases}.get(structure.phases[ip].name)
+        # by name, its own number first, since two phases may share a name
+        name = structure.phases[ip].name
+        began = next((p for p in [*handed_in.phases[ip:ip + 1], *handed_in.phases]
+                      if p.name == name), None)
         # a site the fit merged is another numbering, so that phase is left
         if began is None or ([a.label for a in began.atoms]
                              != [a.label for a in structure.phases[ip].atoms]):
@@ -3210,11 +3213,16 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
     A last stage that outgrew its frozen windows (``STAGE_WINDOWS_STALE``)
     minimised the cost of a curve cut short, and the result publishes the whole
     curve.  On a cell-cycling series such a rung had the lowest S of three and
-    a published Rwp of 3.21 against 0.14, and the ladder kept it.
+    a published Rwp of 3.21 against 0.14, and the ladder kept it.  A last stage
+    that put a cell back (``StageResult.cell_reset``) may have solved with the
+    cell that left, and publishes the one put back: S 33 948 for a curve of
+    52 555 on the same series, Rwp 0.168 kept over 0.141.
     """
     if not (a.stages and b.stages and a.sigma and b.sigma):
         return False
     if any(d.code == "STAGE_WINDOWS_STALE" for r in (a, b) for d in r.diagnostics):
+        return False
+    if a.stages[-1].cell_reset or b.stages[-1].cell_reset:
         return False
     if a.mode == "pawley" or a.mode != b.mode or a.sigma != b.sigma:
         return False
