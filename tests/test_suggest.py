@@ -764,6 +764,10 @@ def test_summary_says_a_refused_leader_leads_and_an_admitted_one_is_next():
     assert admitted.groups[0].delta_bic > 0
     assert admitted.summary.startswith("free c0 next: ")
     assert admitted.best_or_none().path == "c0"
+    # how much of the misfit the leader would remove (WP-2004)
+    share = admitted.groups[0].gain / float(r @ r)
+    assert 0.01 < share < 1.0
+    assert f"({share:.0%} of χ²), ΔBIC" in admitted.summary
     # a gain over the floor that does not pay for itself at N_eff = N/3²
     jac, r = _planted(signal=4.5)
     refused = _build(jac, r, [0, 1, 2], [("c0", 3, {})], esd_inflation=3.0)
