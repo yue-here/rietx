@@ -176,6 +176,26 @@ def test_pseudosymmetry_is_reported_ambiguous_not_claimed():
     assert screen.system_loosest == "cubic"
     assert screen.ambiguous
     assert SYSTEM_RANK[screen.system_loosest] > SYSTEM_RANK[screen.system]
+    # the twofold axis cubic needs is [101], and its plane's normal is a*+c*:
+    # the angle between (a, 0, c) and (1/a, 0, 1/c)
+    a, c = 4.1566, 4.20
+    away = np.degrees(np.arctan(c / a) - np.arctan(a / c))
+    assert screen.obliquity_deg == pytest.approx(away, abs=1e-6)
+    assert bravais_screen((4.0, 4.0, 4.0, 90.0, 90.0, 90.0)).obliquity_deg == 0.0
+
+
+def test_the_diagnostic_prints_the_obliquity():
+    from rietx.indexing.consensus import bravais_opinion
+    from rietx.indexing.diagnostics import candidate_diagnostics
+    from rietx.schemas.indexing import CellCandidate
+
+    cell = (4.1566, 4.1566, 4.20, 90.0, 90.0, 90.0)
+    cand = CellCandidate(system="tetragonal", centring="P", volume=72.6, cell=cell,
+                         cell_esd=(1e-3,) * 6, n_indexed=20, n_lines=20,
+                         bravais=bravais_opinion(cell, "P", 1e-3))
+    said = [d.message for d in candidate_diagnostics(cand)
+            if d.code == "INDEX_BRAVAIS_AMBIGUOUS"]
+    assert said and "cubic is 0.595° of obliquity away" in said[0], said
 
 
 def test_symmetry_is_monotone_in_the_tolerance():
@@ -223,15 +243,13 @@ def test_the_spglib_fallbacks_survive_spglibs_raise_mode(spglib_raise_mode):
       ``SpglibCppError: spacegroup search failed`` in the raise mode.
 
     ``conventional_cell`` returns the cell unchanged under ``P`` with no symbol;
-    ``bravais_screen`` falls back to ``triclinic`` with no symbol at every
-    tolerance of its sweep.  spglib's spacegroup search fails on a 1e-4 Å cell
+    ``bravais_screen`` falls back to ``triclinic`` with no symbol.  spglib's spacegroup search fails on a 1e-4 Å cell
     in either mode, so the only thing the pair of runs varies is the mode.
     """
     degenerate = (1e-4,) * 3 + (90.0, 90.0, 90.0)
     assert conventional_cell(degenerate) == (degenerate, "P", "")
     screen = bravais_screen(degenerate, cell_esd=1e-6)
-    assert set(screen.by_symprec.values()) == {"triclinic"}, screen.by_symprec
-    assert set(screen.spglib_symbols.values()) == {""}, screen.spglib_symbols
+    assert (screen.system_spglib, screen.spglib_symbol) == ("triclinic", "")
 
 
 #: A candidate whose cell esd is NaN reached ``bravais_screen`` from the

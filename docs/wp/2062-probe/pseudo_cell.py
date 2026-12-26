@@ -183,7 +183,7 @@ def screen():
     for case, (cen, cell) in cells.items():
         sc = bravais_screen(cell, cen)
         line = json.dumps(dict(tag=f"screen {case}", cell=cell,
-                               by_obliquity=sc.by_obliquity, by_symprec=sc.by_symprec,
+                               by_obliquity=sc.by_obliquity, system_spglib=sc.system_spglib,
                                system=sc.system, system_loosest=sc.system_loosest))
         print(line, flush=True)
         with (OUT / "pseudo_cell.jsonl").open("a", encoding="utf-8") as fh:

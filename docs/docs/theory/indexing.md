@@ -400,9 +400,10 @@ pair the first test joined is answered exactly as before.
 
 Lattice symmetry is decided by two independent opinions: a Le Page 2-fold search
 {cite}`lepage1982` with a tolerance in degrees of obliquity, and a
-distance-tolerance standardisation {cite}`togo2024`. Both are swept over their
-tolerances, the answer is the symmetry stable across the sweep, and anything
-appearing only at the loosest tolerance is reported as ambiguous. Agreement
+standardisation {cite}`togo2024` whose tolerance is a distance, the cell's own
+esd. The obliquity is swept. The answer is the symmetry stable across the sweep,
+and anything appearing only at a looser obliquity is reported as ambiguous, with
+the obliquity at which it appears. Agreement
 between independent methods is the confidence. Disagreement is reported rather
 than averaged.
 

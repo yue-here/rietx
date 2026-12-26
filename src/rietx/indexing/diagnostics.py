@@ -622,7 +622,7 @@ def undeclared_instrument(instrument: Instrument) -> dict[str, str]:
     so a default stands in for a measurement.  Axial divergence at S/L = H/L = 0
     leaves a lab line's low-angle asymmetry to the position, and the default
     ``ProfileTCHZ`` (W = 1e-3 deg²) is a synchrotron line, so the width seeds
-    and the separation floor are a lab pattern's several times over.  Measured
+    are a lab pattern's several times over.  Measured
     on one lab capillary pattern (WP-1510, ``solution case 1``): declaring both
     took median σ(Q)/Q from 1.05e-3 to 6.9e-4 and the gate passed.
 
@@ -710,7 +710,7 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
                       f"at least {MIN_LINES_PER_DOF:g} usable lines per "
                       "metric degree of freedom, enough to determine a cell.")
         out.append(Diagnostic(
-            level="warning", code="INDEX_PANEL_REDUCED",
+            level="warning", code="PEAK_LIST_TOO_SHORT",
             message=(f"The list has {report.n_usable} usable lines, below the "
                      f"{PEAK_MIN_USABLE_LINES} that the classical figures of "
                      f"merit are defined on, so the ranking panel omits: "
@@ -813,6 +813,8 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
     diagnostic judges it, since against Hofmann's (2002) volumes a correct
     inorganic cell looks like a wrong Z.
     """
+    from .ambiguity import MAX_AMBIGUITY_INDEX
+
     out: list[Diagnostic] = []
     where = [f"{cand.system} {cand.centring}, "
              f"V = {cand.volume:.1f} Å³, cell {_cell_str(cand.cell)}"]
@@ -821,7 +823,9 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
         out.append(Diagnostic(
             level="warning", code="INDEX_GEOMETRIC_AMBIGUITY",
             message=(f"{len(cand.ambiguity)} distinct lattice(s) explain these "
-                     "line positions as well as this one does."),
+                     "line positions as well as this one does. Only lattices of "
+                     f"index 2 to {MAX_AMBIGUITY_INDEX} over this cell were "
+                     "tried."),
             where=where,
             suggestion=("Collect to the 2θ in each partner's "
                         "discriminating_two_theta and look for the reflections "
@@ -834,8 +838,11 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
         b = cand.bravais
         detail = []
         if b.ambiguous:
-            detail.append(f"{b.system_loosest} appears only at a loose tolerance "
-                          f"while {b.system} survives the whole sweep")
+            detail.append(
+                (f"{b.system_loosest} appears only at a loose tolerance"
+                 if b.obliquity_deg is None else
+                 f"{b.system_loosest} is {b.obliquity_deg:.3g}° of obliquity away")
+                + f" while {b.system} survives the whole sweep")
         if b.methods_disagree:
             detail.append(f"gemmi says {b.system_gemmi} and spglib says "
                           f"{b.system_spglib} at their tightest tolerances")

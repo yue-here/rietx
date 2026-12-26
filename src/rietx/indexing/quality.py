@@ -325,8 +325,7 @@ def screen_shift_from_pairs(two_theta: np.ndarray,
     which measurement says is the normal case — the pair method sees the same 0.96
     collinearity :func:`template_collinearity` reports, by a different road.
     ``best`` names the template with the tightest agreement but is not evidence on
-    its own; ``pairs.refuted_templates`` is the part that *is*, because a template
-    whose pairs do not concentrate is one the data reject.  And when the method
+    its own; ``pairs.n_clustered_by_template`` has each template's count.  And when the method
     declines, the screen comes back ``source="unavailable"`` carrying the reason,
     never a zero shift dressed as a measurement.
     """
@@ -339,7 +338,8 @@ def screen_shift_from_pairs(two_theta: np.ndarray,
         n_clustered=res.n_clustered, null_k_mean=res.null_k_mean,
         null_k_std=res.null_k_std, z=res.z, p_value=res.p_value,
         null_replicates=PAIR_NULL_REPLICATES, seed=res.seed,
-        scatter_deg=res.scatter_deg, refuted_templates=list(res.refuted),
+        scatter_deg=res.scatter_deg,
+        n_clustered_by_template={t: int(v["k"]) for t, v in res.per_template.items()},
         declined_reason=res.reason)
     if not res.detected:
         return ShiftScreen(n_lines=len(tt), max_collinearity=template_collinearity(tt),
@@ -353,13 +353,11 @@ def screen_shift_from_pairs(two_theta: np.ndarray,
         # better", and `separable` is decided on the counts, not on this.
         r2=0.0, residual_ss=1.0 / max(v["k"], 1))
         for name, v in res.per_template.items()]
-    # `competitive` is a weaker claim than `refuted` and they are needed for
-    # different things.  `prediction_spread_deg` is defined over the templates
+    # `prediction_spread_deg` is defined over the templates
     # that fit *comparably* (schema), so a template reaching a third of the
     # winner's agreement must not drive it — on SRM 660c that alone would report
     # the cost of a wrong cause as 0.067°, twice the shift, on the strength of
-    # three pairs against ten.  `refuted` additionally demands that the data
-    # reject the cause, which is a statement about physics and needs more.
+    # three pairs against ten.
     k_best = max(v["k"] for v in res.per_template.values())
     competitive = [name for name, v in res.per_template.items()
                    if v["k"] >= PAIR_REFUTE_K_FRACTION * k_best]

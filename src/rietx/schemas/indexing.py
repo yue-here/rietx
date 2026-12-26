@@ -155,13 +155,6 @@ PEAK_MIN_PROMINENCE_SIGMA = 3.0
 #: far worse here than a missed shoulder: it is the "confident wrong singleton"
 #: the FitReport gates exist to prevent, one rank down.
 PEAK_SHOULDER_MIN_SIGMA = 5.0
-#: Detection separation floor as a fraction of the *narrowest* predicted FWHM
-#: in range.  Deliberately smaller than
-#: ``model.forward.PAWLEY_OVERLAP_FWHM_FRAC`` (0.5, the point past which least
-#: squares cannot apportion intensity): detection should *offer* a shoulder at
-#: 0.3 FWHM as a seed and let grouping plus the ΔBIC test decide whether the
-#: component survives, rather than never seeing it.
-PEAK_DETECT_SEPARATION_FWHM_FRAC = 0.25
 #: A candidate is an **Kα2 alias** — the same reflection's second emission line,
 #: not a line of its own — if it sits within this fraction of a FWHM of the
 #: Bragg-predicted Kα2 position of a stronger candidate.  Why this filter has to
@@ -204,15 +197,18 @@ PEAK_WIDTH_CENSUS_N = 12
 #: 4-23x stronger line, and freeing the bound moved seven of the eight further
 #: from any lattice line (WP-2055).
 PEAK_POSITION_BOUND_FWHM = 0.5
-#: Bounds on each fitted **component** FWHM (Γ_G, Γ_L separately), as multiples
-#: of the group's seed combined Γ.  The lower one is a *positivity floor*, not a
+#: Lower bound on each fitted **component** FWHM (Γ_G, Γ_L separately), as a
+#: multiple of the group's seed combined Γ.  It is a *positivity floor*, not a
 #: physical constraint, and it is tiny on purpose: a genuinely Lorentzian line
 #: has Γ_G → 0 and a genuinely Gaussian one has Γ_L → 0, so a floor at a
 #: fraction like 0.2 would forbid both limits.  All it has to do is keep Γ
 #: strictly positive, since the profile is (1/Γ)·f(x/Γ) — which is the only thing
 #: a softplus reparameterisation was ever buying here, and native trust-region
 #: bounds keep the analytic Jacobian in physical units with no chain factor.
-PEAK_WIDTH_BOUND_FACTORS = (1e-4, 5.0)
+PEAK_WIDTH_FLOOR_FACTOR = 1e-4
+#: Both bounds on the same widths, in the same unit.  A component on the upper
+#: one is flagged ``width_capped`` and left out of ``usable()``.
+PEAK_WIDTH_BOUND_FACTORS = (PEAK_WIDTH_FLOOR_FACTOR, 5.0)
 #: Half-width of a group's fitting window, in seed FWHM beyond the outermost
 #: seed.  Far narrower than the refinement's area-criterion windows
 #: (``forward.WINDOW_AREA_TOL``; up to tens of FWHM at high η), and for
@@ -223,13 +219,6 @@ PEAK_WIDTH_BOUND_FACTORS = (1e-4, 5.0)
 #: unit-area and *not* renormalised over the window — it costs precision on the
 #: Lorentzian fraction, which is why the window is not narrower still.
 PEAK_WINDOW_FWHM_MULT = 4.0
-#: Bounds on the global broadening factor that calibrates the instrument width
-#: law to the measured width census.  A factor above 1 is ordinary sample
-#: broadening; below 1 means the declared instrument is broader than the data,
-#: which is a mis-declared instrument rather than physics — allowed, but not
-#: without limit, and the range is what stops a pathological census (all
-#: shoulders, or one saturated line) from setting every window.
-PEAK_WIDTH_SCALE_BOUNDS = (0.5, 50.0)
 #: Re-seeding (adding a component to a group whose residual demands one) is an
 #: explicit extra pass, capped at this many.  The component count per group is
 #: frozen *before* each fit and never changes inside it: a fitter that adds or
@@ -297,7 +286,9 @@ MIN_LINES_PER_DOF = 5.0
 MIN_LINES_CUBIC = 4
 #: Median σ(Q)/Q above which a *fitted* list's positions are too coarse to
 #: separate close candidate cells.  Read it as a *resolving power*: Q goes as
-#: 1/a², so 1e-3 in Q is 0.05 % in a cubic a, on one line.  It caps each
+#: 1/a², so 1e-3 in Q is 0.05 % in a cubic a, on one line.  It measures how finely
+#: the lines were counted, and cannot see a shift or a wrong line shape (Mike on
+#: #1059, 2026-12-26).  It caps each
 #: candidate (``position_precision_low``) and refuses no search: until #1059's
 #: answer 4 it did.
 MAX_RELATIVE_SIGMA_Q = 1e-3
@@ -347,29 +338,20 @@ PAIR_NULL_REPLICATES = 200
 #: z ≈ 0.  So 4 admits all seven real lists at a measured false-positive rate of
 #: 1 in 3600, and the gap on either side of it is wide rather than tuned.
 PAIR_MIN_Z = 4.0
-#: Empirical p a concentration must also clear, and the **only** gate used when
-#: judging a *losing* template.  z and p say the same thing while the null counts
-#: are many and spread; they part company when the counts are few and discrete,
-#: where the null's own σ can collapse to a fraction of a count and make z an
-#: artefact of the draw rather than a measurement.  That is not hypothetical: it
-#: let ``sin_2theta`` escape refutation on SRM 660c at k = 3 against a null mean of
-#: 1.2, on one rng sequence and not another.  So detection requires **both** bars
-#: — z carries the measured false-positive rate, p carries the robustness — and
-#: refutation, which lives entirely in the small-count regime, uses p alone.
-PAIR_MAX_P = 0.01
 #: Pairs that must agree before an amplitude is quoted at all, independent of the
 #: null.  Dong (1999) §3: "at least three reflection pairs should be used and the
 #: calculated zero shifts ... should be close to one another."
 PAIR_MIN_CLUSTERED = 3
-#: A template is **refuted** only if its concentration is both insignificant
-#: (below :data:`PAIR_MIN_Z`) *and* this far below the winner's.  The second half
-#: is what stops a one-pair difference reading as evidence: on zircon
-#: ``constant`` reaches k = 7 against ``cos_theta``'s 8, which straddles the z bar
-#: and would report the zero-point cause refuted on the strength of a single
-#: accidental pair.  Measured across the corpus the real separation is not
-#: marginal — ``sin_2theta`` sits at 0.30-0.50 of the winner wherever a shift
-#: exists — so a bar at 0.6 refutes transparency everywhere it should and never
-#: separates the two collinear templates.
+#: Share of the leading template's clustered pairs at which another template
+#: still **competes** with it.  Where one competes, the shift's cause is not
+#: nameable (``ShiftScreen.separable``), so its law is adopted into the search
+#: only if the competing laws predict the same correction
+#: (``workflow._adopt_measured_shift``).  A margin rather than a comparison: on
+#: zircon ``constant`` reaches k = 7 against ``cos_theta``'s 8, one accidental
+#: pair.  Across the corpus ``sin_2theta`` sits at 0.30-0.50 of the winner
+#: wherever a shift exists.  Mike's session measured the adoption on 1 439
+#: simulated lists carrying a shift (#1059, 2026-12-26): at 0.6 a single law is
+#: left on one list, the right one; at 0.95 on 234, of which 83 are the wrong law.
 PAIR_REFUTE_K_FRACTION = 0.6
 #: Standard errors of the fitted amplitude carried into
 #: :attr:`ShiftScreen.allowance_deg` on top of the amplitude itself.  **One
@@ -1201,11 +1183,17 @@ class BravaisOpinion(Base):
     either — it is what genuine pseudosymmetry looks like.  ``system`` is the
     symmetry that survives the whole tolerance sweep; ``system_loosest`` is the
     highest any tolerance reported, and the two differing is
-    ``INDEX_BRAVAIS_AMBIGUOUS``.
+    ``INDEX_BRAVAIS_AMBIGUOUS``.  ``obliquity_deg`` is how near the higher one is.
     """
 
     system: str
     system_loosest: str
+    #: smallest obliquity, in degrees, at which the lattice has the symmetry
+    #: ``system_loosest``: the angle between a lattice direction and the plane
+    #: normal it would have to lie along as a twofold axis (Le Page 1982).
+    #: ``None`` where gemmi does not report that symmetry within its sweep, or
+    #: on a record written before thresholds 1.15
+    obliquity_deg: float | None = None
     system_gemmi: str
     system_spglib: str
     ambiguous: bool = False
@@ -1550,13 +1538,23 @@ class ReflectionPairScreen(Base):
     seed: int
     #: scatter (° 2θ) of the clustered pairs about the reported amplitude
     scatter_deg: float
-    #: templates the pair evidence **refutes** — those whose own concentration is
-    #: not significant.  The method may refute (``sin_2theta`` collapses from
-    #: k = 10 to 3 on corundum) and may **not** choose between ``constant`` and
-    #: ``cos_theta``, which tie to within one pair on every dataset measured.
-    refuted_templates: list[str] = Field(default_factory=list)
+    #: :attr:`n_clustered` under each template of :data:`SHIFT_TEMPLATES`.  Their
+    #: ratios are what the pairs say about the cause: on corundum
+    #: ``sin_2theta`` gathers 3 pairs where the others gather 10, and
+    #: ``constant`` and ``cos_theta`` tie to within one pair on every dataset
+    #: measured.  Empty on a record written before thresholds 1.15.
+    n_clustered_by_template: dict[str, int] = Field(default_factory=dict)
     #: why no shift was reported, when none was
     declined_reason: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_refuted_templates(cls, data):
+        """A record written before thresholds 1.15 still loads.  Its list of
+        templates called refuted has no field now (#1059, 2026-12-26)."""
+        if isinstance(data, dict) and "refuted_templates" in data:
+            data = {k: v for k, v in data.items() if k != "refuted_templates"}
+        return data
 
 
 class ShiftScreen(Base):
@@ -1844,6 +1842,15 @@ class SearchSpecSpec(Base):
         from ..indexing.engines import check_search_words
 
         check_search_words(centrings=v)
+        return v
+
+    @field_validator("budget_seconds", "total_budget_seconds", mode="before")
+    @classmethod
+    def _a_time_above_zero(cls, v, info):
+        from ..indexing.engines import check_time_budget
+
+        if isinstance(v, (int, float)):       # pydantic answers for the rest
+            check_time_budget(info.field_name, v)
         return v
 
     @field_validator("shift_template")

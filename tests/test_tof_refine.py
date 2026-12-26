@@ -937,13 +937,13 @@ def test_the_layer_clause_joins_a_summary_that_ends_a_sentence(tof_fit,
     assert text.endswith(". Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED + ".")
     # positive arm: with a Layer 0 summary that ends mid-sentence, the clause
     # still joins with "; ", so the test cannot pass by always opening a
-    # sentence.  Layer 0's own summary ends one since a bank has a census
-    # (#1978), so the arm strips its stop.
+    # sentence.  Layer 0's own summary ends on the background line, which a
+    # bank prints on every fit (#1059), so the arm strips its stop.
     import rietx.report.layer0 as layer0_module
 
-    census = layer0_module._residual_peak_line
-    monkeypatch.setattr(layer0_module, "_residual_peak_line",
-                        lambda *a, **k: census(*a, **k).rstrip("."))
+    clause = layer0_module.background_clause
+    monkeypatch.setattr(layer0_module, "background_clause",
+                        lambda bg: clause(bg).rstrip("."))
     assert ref.report().summary.endswith(
         "; Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED)
 
@@ -1286,12 +1286,13 @@ def test_a_banks_region_reaches_two_widths_each_side_of_a_line(tof_fit):
 def test_a_foreign_lines_flanks_lie_in_its_region(bank_missing_a_phase):
     """On this grid 20 channels are narrower than a line, so the flanks of the
     left-out NaCl lines lay outside every region (χ²_red 12 there) and the
-    summary said so.  A residual peak now takes the width of the line nearest
+    summary's line gave that number.  A residual peak now takes the width of the line nearest
     it."""
     ref, _result, t_strongest, fwhm = bank_missing_a_phase
     report = ref.report(top_n=999)
     assert report.background.off_region_chi2_reduced < 1.5
-    assert "Outside the regions" not in report.summary
+    assert ("Outside the regions χ²_red="
+            f"{report.background.off_region_chi2_reduced:.1f} over") in report.summary
     held = [r for r in report.tof_regions if r.tof_lo <= t_strongest <= r.tof_hi]
     assert len(held) == 1 and held[0].chi2_share > 0.1
     # the nearest line is another d-spacing's, so its width is near, not equal
@@ -1312,10 +1313,13 @@ def test_a_banks_misfit_outside_its_regions_names_the_tails_too(tof_fit):
     report = build_layer0(waved, model=ref._model, values=ref._answer["values"])
     assert report.background.off_region_chi2_reduced > 1.5
     assert "Between the peak regions" not in report.summary
-    assert "Outside the regions the residual is systematic" in report.summary
+    bg = report.background
+    assert (f"Outside the regions χ²_red={bg.off_region_chi2_reduced:.1f} over "
+            f"{bg.off_region_points} channels, Durbin-Watson "
+            f"d={bg.off_region_durbin_watson:.2f} where 2 is") in report.summary
     assert ("a region reaches 2 line widths past a line, or 10 channels where "
-            "that is further, so this can be the tails of strong lines, a misfit "
-            "background, or both") in report.summary
+            "that is further, so a misfit there can be the tails of strong lines, "
+            "the background, or both") in report.summary
 
 
 def test_a_bank_report_built_from_the_result_alone_lists_its_peaks(

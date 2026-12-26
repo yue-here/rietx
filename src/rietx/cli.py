@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-from dataclasses import replace
 
 from ._nearmiss import check_choice, did_you_mean
 
@@ -486,8 +485,7 @@ def _index(argv: list[str]) -> int:
             p.error(f"cannot write {args.json}: " + (
                 "it is a folder" if out.is_dir() else
                 f"there is no folder {out.parent}"))
-    # the limits are SearchSpecSpec's, which a project file is held to as well,
-    # except that a time budget of 0 is SearchSpec's own "no limit"
+    # the limits are SearchSpecSpec's, which a project file is held to as well
     typed = {"systems": ("--systems", systems and list(systems)),
              "min_d_axis": ("--min-d", args.min_d),
              "max_d_axis": ("--max-d", args.max_d),
@@ -495,11 +493,8 @@ def _index(argv: list[str]) -> int:
              "total_budget_seconds": ("--total-budget", args.total_budget),
              "shift_allowance_deg": ("--shift-allowance", args.shift_allowance)}
     try:
-        unlimited = {name: 0.0 for name in ("budget_seconds", "total_budget_seconds")
-                     if typed[name][1] == 0.0}
-        spec = replace(SearchSpecSpec(**{
-            name: value for name, (_, value) in typed.items()
-            if value is not None and name not in unlimited}).to_spec(), **unlimited)
+        spec = SearchSpecSpec(**{name: value for name, (_, value) in typed.items()
+                                 if value is not None}).to_spec()
     except ValidationError as exc:
         refuse(*typed[str(exc.errors()[0]["loc"][0])], exc)
     try:

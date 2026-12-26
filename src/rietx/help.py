@@ -3258,7 +3258,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "rewrites as 0.02080. The numbers do not say which, so every site was built "
             "fully occupied. A value that FullProf refined was not typed short, so check "
             "its codeword. If a site is vacant, set its occupancy. A difference of 0.5 % "
-            "or more is refused."
+            "or more is refused. A magnetic phase read as moments is held to the same rule, "
+            "on its own occupancy column and on its scale times the square of its "
+            "occupancy factor, which should equal the nuclear phase's. The built phase has "
+            "one scale, so refine the moments before you quote one."
         ),
     ),
     "FULLPROF_ORIGIN_CHOICE": HelpEntry(
@@ -4042,19 +4045,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "blind to impurity peaks and to reflections a cell predicts where the "
             "pattern has none. Every candidate is capped below high confidence. To "
             "validate them, pass the data and the instrument and leave `validate` on."
-        ),
-    ),
-    "INDEX_PANEL_REDUCED": HelpEntry(
-        title="Some figures of merit are undefined",
-        description=(
-            "The peak list has fewer usable lines than the classical figures of merit "
-            "are defined on, so some are left out of the ranking. The message names the "
-            "crystal systems with enough lines to determine a cell. A search narrows the "
-            "requested systems to those. If that would leave none, it searches the "
-            "request as given, except on four lines, which are searched in cubic only. "
-            "Every candidate is ranked "
-            "on the same remaining figures, so the order stays meaningful. Confidence is "
-            "capped, and a longer peak list restores the full panel."
         ),
     ),
     "INDEX_PREDICTED_BUT_ABSENT": HelpEntry(
@@ -5326,8 +5316,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The list has fewer usable lines than the classical figures of merit are "
             "defined on. It can still be searched. Those figures are left out of the "
-            "ranking, which caps confidence and refutes no cell. Widen the 2θ range or count "
-            "for longer."
+            "ranking, which caps confidence and refutes no cell. Every candidate is ranked "
+            "on the same remaining figures, so the order stays meaningful. On an indexing "
+            "result the message also names the crystal systems with enough lines to "
+            "determine a cell. A search narrows the requested systems to those. If that "
+            "would leave none, it searches the request as given, except on four lines, "
+            "which are searched in cubic only. Widen the 2θ range or count for longer."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),

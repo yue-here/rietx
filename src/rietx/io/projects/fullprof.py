@@ -1079,6 +1079,9 @@ class FullProfPhase:
     #: phase contributes to and 0 for each it does not, in pattern order.
     #: ``None`` in a single-pattern file, which has no such line.
     contributes: tuple | None = None
+    #: Half a unit in the last digit the file printed ``Scale`` to; ``None`` for
+    #: a phase built in code.  Read by the magnetic Scale match only.
+    _scale_rounding: float | None = field(default=None, repr=False, compare=False)
 
     @property
     def jbt(self) -> int:
@@ -2857,6 +2860,8 @@ def _read_phase_profile(cur: _Cursor, phase: FullProfPhase, where: str,
     """One profile block: scale, widths, cell, then preferred orientation and
     asymmetry. A multi-pattern file writes one per pattern the phase
     contributes to."""
+    if (line := cur.peek()) is not None and line.text.split():
+        phase._scale_rounding = _occ_rounding(line.text.split()[0])
     scale, phase.strain_model = _block(
         cur, _SCALE_COLUMNS, f"phase {index} scale/shape line", trailing=1)
     quartic = int(phase.control["str"]) == 1
@@ -3190,7 +3195,9 @@ def _read_magnetic_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfA
     values.update(_row(_MAGNETIC_CONTINUATION, continuation, continuation_codes))
     return FullProfAtom(label=tokens[0], species_raw=tokens[1],
                         species=normalize_species(tokens[1]), values=values,
-                        flags=tuple(numbers[:2]))
+                        flags=tuple(numbers[:2]),
+                        _occ_rounding=_occ_rounding(
+                            tokens[4 + _MAGNETIC_COLUMNS.index("occ")]))
 
 
 #: LINE 25b (c) of a ``Jbt = ±10`` site carrying a moment, ``N_t = 1``
@@ -3468,16 +3475,12 @@ def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
 # --------------------------------------------------- to_structure
 
 
-#: How far the magnetic Scale x f^2 match (:func:`magnetic_reading`) lets
-#: its ratios spread.  The nuclear occupancy gate has its own number,
-#: :data:`_OCCUPANCY_REFUSED_FROM`.
-_OCCUPANCY_RTOL = 5e-3
-
-#: Where the nuclear occupancy gate starts to refuse: the largest difference
-#: between two sites' ``Occ x M_general/M_site``, over the largest ratio.
-#: Below it a phase is built full, and ``FULLPROF_OCCUPANCY_UNEQUAL`` warns
-#: where the difference is more than the file's own printing allows
-#: (:func:`_occ_rounding`).
+#: Where an occupancy gate starts to refuse: the largest difference between two
+#: sites' ``Occ x M_general/M_site``, over the largest ratio.  Below it a phase
+#: is built full, and ``FULLPROF_OCCUPANCY_UNEQUAL`` warns where the difference
+#: is more than the file's own printing allows (:func:`_occ_rounding`).  A
+#: magnetic phase's ``Occ`` column and its ``Scale x f^2`` match take the same
+#: rule (:func:`magnetic_reading`; Mike on #1059, 2026-12-26).
 #: *(Chosen: WP-2006, 2026-12-22 — ruled: a file off by less than 0.5 % is read
 #: with a warning, and one off by 0.5 % or more is refused.)*
 _OCCUPANCY_REFUSED_FROM = 5e-3
@@ -3623,23 +3626,46 @@ def _check_occupancies(phase: FullProfPhase,
             f"typed to too few digits (1/48 as 0.021). For the last, write Occ "
             f"to five decimals (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
-    # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
-    # and two ratios agree when they differ by no more than the two roundings
-    # together (WP-2006 Ruling 7).  A site built in code carries no printing,
-    # so nothing is claimed about one.  Every pair is asked, since one coarsely
-    # printed site (``1.``) agrees with all the others and hides none of them
+    below = _below_another(phase.atoms, ratios, reference)
+    return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
+                           max(below.values(), default=0.0))
+
+
+def _below_another(atoms: list, ratios: list[float], reference: float
+                   ) -> dict[int, float]:
+    """The sites whose ratio lies below another's by more than the printing.
+
+    Each ratio is ``Occ x M/m``, so its rounding is the printed ``Occ``'s times
+    M/m, and two ratios agree when they differ by no more than the two
+    roundings together (WP-2006 Ruling 7).  A site built in code carries no
+    printing, so nothing is claimed about one.  Every pair is asked, since one
+    coarsely printed site (``1.``) agrees with all the others and hides none.
+    Returns each such site's largest difference, over ``reference``.
+    """
     below: dict[int, float] = {}
-    printed = [a._occ_rounding for a in phase.atoms]
+    printed = [a._occ_rounding for a in atoms]
     if all(p is not None and math.isfinite(p) for p in printed):
         slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
-                 for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
+                 for p, r, a in zip(printed, ratios, atoms, strict=True)]
         share = [r / reference for r in ratios]
         for j, k in itertools.permutations(range(len(ratios)), 2):
             gap = share[k] - share[j]
             if gap > (slack[j] + slack[k]) / abs(reference) + 1e-12:
                 below[j] = max(gap, below.get(j, 0.0))
-    return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
-                           max(below.values(), default=0.0))
+    return below
+
+
+def _scale_f2_rounding(phase: FullProfPhase, ratios: list[float]) -> float | None:
+    """How far the file's printing lets ``Scale x f^2`` lie from the value it
+    states, relative to it: the printed ``Scale``'s rounding plus twice the
+    reference site's ``Occ``'s.  ``None`` where the phase states no printing."""
+    atom = phase.atoms[max(range(len(ratios)), key=lambda j: abs(ratios[j]))]
+    scale, occ = phase.profile["scale"].value, atom.values["occ"].value
+    printed = (phase._scale_rounding, atom._occ_rounding)
+    if (not scale or not occ
+            or any(p is None or not math.isfinite(p) for p in printed)):
+        return None
+    return abs(printed[0] / scale) + 2 * abs(printed[1] / occ)
 
 
 #: How close two numbers the stance below compares must be, and why each is
@@ -3647,7 +3673,7 @@ def _check_occupancies(phase: FullProfPhase,
 #: twice (FullProf's manual requires the magnetic phase's "scale factor and
 #: structural parameters" constrained to their crystallographic counterpart's),
 #: so they are compared at the precision a `.pcr` prints them. The scale
-#: product is a derived number and takes the occupancy tolerance above.
+#: product is a derived number and takes the occupancy gate's rule above.
 _MAGNETIC_MATCH_ATOL = 1e-4
 
 
@@ -3668,6 +3694,11 @@ class MagneticReading:
     #: symbol: a ``Jbt = ±10`` phase's is the group its SYMM operators generate
     #: (:func:`combined_reading`), its symbol only generating reflections.
     space_group: str | None = None
+    #: What the build evens out, each relative and 0 where the printed digits
+    #: account for it: the spread of the magnetic sites' ``Occ`` ratios, and the
+    #: difference between the two phases' ``Scale x f^2``.
+    occ_spread: float = 0.0
+    scale_spread: float = 0.0
 
 
 def _parse_msym(text: str) -> tuple[list[list[int]], float]:
@@ -3833,7 +3864,7 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
                 "orthogonal")
     try:
         nuclear_sg = gemmi.SpaceGroup(partner.space_group)
-        f_n = occupancy_factor(partner)
+        occupancy = _check_occupancies(partner)
     except (FullProfPcrError, ValueError) as exc:
         # gemmi raises ValueError on a symbol it cannot parse; returned as a
         # reason, like every other refusal here, so to_structure names the file.
@@ -3909,18 +3940,26 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
                 f"{'' if len(tied) == 1 else 's'} {tied}, a tie the built "
                 f"phase's moment DOFs do not reproduce")
     f_m = max(reduced, key=abs)
-    if any(abs(r - f_m) > _OCCUPANCY_RTOL * abs(f_m) for r in reduced):
+    limit = _OCCUPANCY_REFUSED_FROM - 1e-12
+    if f_m == 0.0 or any(abs(r - f_m) >= limit * abs(f_m) for r in reduced):
         return (f"its Occ column does not reduce to one factor "
                 f"({', '.join(f'{r:.4f}' for r in reduced)})")
     s_m = phase.profile["scale"].value * f_m ** 2
-    s_n = partner.profile["scale"].value * f_n ** 2
-    if abs(s_m - s_n) > _OCCUPANCY_RTOL * max(abs(s_n), abs(s_m)):
+    s_n = partner.profile["scale"].value * occupancy.factor ** 2
+    if s_m != s_n and abs(s_m - s_n) >= limit * max(abs(s_n), abs(s_m)):
         return (f"its Scale x f^2 is {s_m:.6g} and {partner.name!r}'s is "
                 f"{s_n:.6g}; the manual requires the two constrained equal, and "
                 f"one scale is all the built phase has, so its moments would "
                 f"come out scaled by {math.sqrt(s_m / s_n) if s_n else float('inf'):.4g}")
-    return MagneticReading(partner=same_cell[0], operations=operations,
-                           moments=moments)
+    off = abs(s_m - s_n) / max(abs(s_n), abs(s_m)) if s_m != s_n else 0.0
+    printing = [_scale_f2_rounding(phase, reduced),
+                _scale_f2_rounding(partner, list(occupancy.ratios))]
+    return MagneticReading(
+        partner=same_cell[0], operations=operations, moments=moments,
+        occ_spread=max(_below_another(phase.atoms, reduced, f_m).values(),
+                       default=0.0),
+        scale_spread=(off if None not in printing
+                      and off > sum(printing) + 1e-12 else 0.0))
 
 
 def _moment_sites(phase: FullProfPhase) -> list:
@@ -5516,6 +5555,27 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                             f"moment free."
                             if partial else "")),
                 suggestion="Refine the merged phase as one."))
+            evened = [
+                text for spread, text in (
+                    (reading.occ_spread, "the magnetic sites' Occ ratios differ by up "
+                                         "to {:.3g} %"),
+                    (reading.scale_spread, "its Scale x Occ^2 and the nuclear phase's "
+                                           "differ by {:.3g} %")) if spread]
+            if evened:
+                spreads = [100 * v for v in (reading.occ_spread, reading.scale_spread)
+                           if v]
+                said = " and ".join(t.format(v) for t, v in
+                                    zip(evened, spreads, strict=True))
+                diagnostics.append(Diagnostic(
+                    level="warning", code="FULLPROF_OCCUPANCY_UNEQUAL",
+                    message=(f"{named}: in magnetic phase {ph.index} ({ph.name!r}) "
+                             f"{said}, more than the printed digits allow. The built "
+                             f"phase has one scale and full sites, and each moment is "
+                             f"the file's number."),
+                    suggestion="Refine the moments before you quote one.",
+                    where=[f"{_atom_paths.base(structure_index, built.atoms, j)}.moment"
+                           for j in sorted(reading.moments)],
+                    value=max(spreads) / 100))
         # `nuclear_only=True` makes the omission the *caller's* declared choice,
         # which is not the same as the omission being invisible (WP-1328): the
         # channel still says which phases went, what each stated, and its

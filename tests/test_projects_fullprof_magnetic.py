@@ -13,8 +13,8 @@ number below is this file's own. The header and profile block come from
 One fixture per stance: read in the magnetic cell (Jbt = 1, and Jbt = −1 on
 an orthogonal cell), and each refusal — the Fourier-component forms, a
 basis-function phase, a moment matrix that is not an axial action, a phase
-with no nuclear counterpart in its cell, and a scale the counterpart does not
-share.
+with no nuclear counterpart in its cell, and a scale 0.5 % or more off the
+counterpart's.
 """
 
 import math
@@ -288,6 +288,50 @@ def test_a_magnetic_scale_the_nuclear_phase_does_not_share_is_refused(tmp_path):
     message = _refused(tmp_path, _nuclear(), _magnetic(scale="20.0000"),
                        match=r"Scale x f\^2 is 20 and 'FeO_synth''s is 5")
     assert "scaled by 2" in message
+
+
+@pytest.mark.parametrize("scale, off", [("5.0200", 0.02 / 5.02), ("4.9760", 0.0048)])
+def test_a_magnetic_scale_off_by_less_than_half_a_percent_is_read_and_warns(
+        tmp_path, scale, off):
+    """The nuclear occupancy check's rule (Mike on #1059, 2026-12-26): over the
+    printed digits and under 0.5 % is read, with each moment the file's number,
+    and said.  It was read in silence."""
+    _, structure, diagnostics = _build(tmp_path, _nuclear(), _magnetic(scale=scale))
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.value == pytest.approx(off, rel=1e-6)
+    assert row.where == ["phases.0.atoms.Fe.moment"]
+    assert "Scale x Occ^2" in row.message and "Occ ratios" not in row.message
+    assert structure.phases[0].atoms[0].moment is not None
+
+
+def test_magnetic_occ_ratios_off_by_less_than_half_a_percent_warn(tmp_path):
+    """The rule's other half: two magnetic sites whose own Occ ratios differ."""
+    def two(occ: str) -> str:
+        second = (_moment_atom(xyz="0.31000 0.07000 0.19000", biso="0.50000",
+                               codes=(111.0, 121.0, 131.0)).replace("Fe     MFE3", "O      MFE3", 1)
+                  .replace(" 1.00000 ", f" {occ} ", 1))
+        return _phase(name="FeO_mag", nat=2, jbt=1, isy=-1, sg="P -1",
+                      symmetry=_P21C_PRIMED, atoms=_moment_atom() + "\n" + second,
+                      cell=_MONO, cell_codes=_NO_CODES, nvk=1) + "\n" + _K0
+
+    _, _, diagnostics = _build(tmp_path, _nuclear(), two("0.99800"))
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert "Occ ratios differ by up to 0.2 %" in row.message
+    assert row.value == pytest.approx(0.002, rel=1e-3)
+    _, _, diagnostics = _build(tmp_path, _nuclear(), two("1.00000"))
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
+
+
+@pytest.mark.parametrize("scale", ["5.0000", "5.0", "5."])
+def test_a_magnetic_scale_inside_its_printing_warns_of_nothing(tmp_path, scale):
+    _, _, diagnostics = _build(tmp_path, _nuclear(), _magnetic(scale=scale))
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
+
+
+@pytest.mark.parametrize("scale", ["4.9750", "5.0260", "4.9000"])
+def test_a_magnetic_scale_off_by_half_a_percent_or_more_is_refused(tmp_path, scale):
+    """4.9750 is exactly 0.5 % off, and the limit is on the refused side."""
+    _refused(tmp_path, _nuclear(), _magnetic(scale=scale), match=r"Scale x f\^2 is")
 
 
 def test_a_magnetic_phase_with_no_sites_is_refused_by_name(tmp_path):

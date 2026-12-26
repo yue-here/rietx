@@ -2,7 +2,7 @@
 
 When no shift is declared or measured, the search used to add a constant
 0.05° 2θ to every line's σ — two to six FWHM on a high-resolution pattern.  A
-picked list now supplies its own: the lower-quartile fitted FWHM, capped at
+picked list now supplies its own: the median fitted FWHM, capped at
 that 0.05°.  The shift is still unmeasured, so ``INDEX_SHIFT_ALLOWANCE`` still
 fires and still caps the grade; what moves is the window.
 
@@ -12,7 +12,7 @@ Interpretation table, written before the tests were run:
 behaviour                       positive arm (must read)                negative / control arm (must read)
 ==============================  ======================================  ======================================
 the window follows the widths   a picked list of 0.02° lines: the       a position-only list (assumed widths)
-                                allowance is its lower-quartile FWHM,   and a lab list (0.2° lines) both stay
+                                allowance is its median FWHM,           and a lab list (0.2° lines) both stay
                                 and the diagnostic says it came from    at 0.05°; a declared or pair-measured
                                 the widths                              allowance wins over the widths
 end to end (slow)               synthetic Si twin of T5, FWHM 0.021°:   —
@@ -55,11 +55,11 @@ def test_a_high_resolution_list_sizes_its_own_window():
     fwhm = np.concatenate([np.full(15, 0.021) + rng.normal(0, 5e-4, 15),
                            np.full(5, 0.11)])      # the picker's broad junk
     peaks = _picked(fwhm)
-    expected = float(np.quantile(fwhm, 0.25))
+    expected = float(np.median(fwhm))
     assert width_allowance(peaks) == pytest.approx(expected)
     allowance, assumed = effective_shift_allowance(SearchSpec(), None, peaks)
     assert allowance == pytest.approx(expected) and assumed
-    # the junk sets nothing: the window is the narrow lines', not the median's
+    # five broad lines of twenty set nothing: the window is the narrow lines'
     assert allowance < 0.025
     diag = shift_allowance_diagnostic(allowance)
     assert diag.code == "INDEX_SHIFT_ALLOWANCE"

@@ -58,7 +58,7 @@ def pick_peaks(data: PatternData, instrument: Instrument, *,
 
     ``instrument`` is used for four things, none of them refined here: the
     primary wavelength and the emission-line set (positions and the doublet
-    constraint), the U,V,W,X,Y width law (the separation floor and the width
+    constraint), the U,V,W,X,Y width law (the width
     seeds), ``profile.shape`` (so the peak list and the refinement that follows
     share one peak shape), and the axial apertures (FCJ, applied and held).
 

@@ -139,6 +139,7 @@ The reader refuses these by name:
 - a magnetic phase that does not map onto a nuclear one.
 
 A smaller difference is read as fully occupied. `FULLPROF_OCCUPANCY_UNEQUAL` warns of one that the printed digits do not explain.
+A magnetic phase's scale times its squared occupancy factor is held to the nuclear phase's by the same rule.
 A phase's overall B (`Bov`) is added to each atom's B, as FullProf adds it, and `FULLPROF_OVERALL_B_ADDED` gives the value.
 A magnetic phase states its own `Bov`, and a file whose two phases give one site different values of `Biso` plus `Bov` is refused, with both named.
 A magnetic phase that does map is read as the moments of its nuclear phase, and reported as `FULLPROF_MAGNETIC_PHASE_READ`.

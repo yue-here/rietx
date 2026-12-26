@@ -176,12 +176,13 @@ the cell, so Dong (1999) gives its **magnitude** from the peak list alone;
 `ShiftScreen.allowance_deg` is what a window must span. Four rules (stories in
 the appendix): **the magnitude is knowable with no reference and the
 cause is not** (`constant` and `cos_theta` concentrate identically — the screen
-may refute `sin_2theta` and never choose between the others); **detection is
+counts the pairs of each); **detection is
 concentration against a seeded structureless null** (the published false-pair
 rule admits a zero-shift pattern at chance); **a window
 wider than the shift manufactures a confident wrong singleton**, so headroom
 scales the amplitude's *standard error*, never the pair scatter; and **an
-allowance is not a correction** — it finds lines, only `shift_template` moves the cell.
+allowance is not a correction** — it finds lines, only `shift_template` moves the cell
+(`None` adopts a law only where the choice cannot matter).
 
 **The reversed questions are not asked in the search window** (C3): a common
 shift is estimated from the forward matches (`fom.common_shift`) and never
@@ -194,7 +195,7 @@ the full range, whose null p₀ already discounts unseen weak lines.
 is the right *weight* and the wrong *matching window*: a systematic displacement
 sits many fitted σ from the truth, so at 3σ a true cell indexes nothing (WP-1038).
 Hence `DEFAULT_UNKNOWN_SHIFT_DEG`, 0.05° 2θ, the ceiling when the pair screen
-declines (a picked list's window is its lower-quartile FWHM, `width_allowance`,
+declines (a picked list's window is its median FWHM, `width_allowance`,
 C6 — safe only behind the C4 retry, the 0.05° having absorbed picker junk),
 reported as `INDEX_SHIFT_ALLOWANCE` because an assumed precision must
 never look like a measured one; and `refine_with_shift` runs *after* a
@@ -320,7 +321,7 @@ roughly the shift.
   (`svd.py`'s docstring). It needs neither references nor pairs — and still may not
   correct a cell, being the
   `constant` template *by construction*: **a shift measured without an attribution
-  sizes windows, and only a declared template moves a cell.**
+  sizes windows, and only a template moves a cell.**
 - **A search is driven by the *strongest* N lines, and "enumerate liberally" is a rule this
   package cannot have** (WP-1039, `engines.search_line_order`). *Which* twenty beats *how
   many* (by intensity over a `SEARCH_POOL_MULTIPLE` low-Q pool), and under a *declared*

@@ -73,6 +73,9 @@ cubic and trigonal lists and left the other two.
 
 ### The picker sweep (2026-12-26)
 
+*Later the same day* Mike answered on #1059, and some of the numbers below are gone from the tree. They were swept on
+branch `audit-1226`, whose `pick_sweep.py` still holds them. `inventory.json` is a snapshot of before.
+
 `pick_sweep.py` halves and doubles each of the peak picker's numbers on eleven measured patterns of known
 structure: four round-robin patterns, SRM 660c, SRM 1976a on an X'Pert, GSAS-II's fluorapatite, NAC and
 LaB₆ at 11-BM, LaMnO₃ on BT-1 and Cr₂WO₆ on HB-2A. The structure is refined first and its line positions
@@ -189,6 +192,7 @@ later columns flatter it.
 *A floor under σ.* Adding 0.02 or 0.05 of a line's width in quadrature, before the search, left the known cell's rank and
 grade alone on SRM 660c, zincite, fluorite, Cr₂WO₆ (all rank 1) and fluorapatite. On the X'Pert's corundum 0.02 changed
 nothing and 0.05 took the known cell from rank 5 to rank 1. One pattern does not choose a number. The options are Mike's.
+*Later that day:* the rank 5 did not come back. Run alone, the same list and settings rank the known cell first without a floor.
 
 ### The count of unmatched peaks (2026-12-25)
 
@@ -211,9 +215,9 @@ S/L = H/L the instrument does not declare.
 With 0.2° lines and an axial 0.03 at Ag Kα the right cell counts 22 against 18. On the two-phase `example_DRX_33` at
 0.1665 Å no tolerance tells the cells apart. One whole width in place of the half loses the 0.5 % error on LaB₆ (0 against 0).
 
-The same half width decides whether a predicted line is absent (`ABSENT_WINDOW_FWHM`). Between ¼ and 1 width the absent
-count of the known cell moves by at most one on SRM 660c and fluorite. It is 7 to 8 of 35 on zincite and 17 to 27 of 39 on
-Cr₂WO₆.
+The same half width decides whether a predicted line is absent (`ABSENT_WINDOW_FWHM`). At 3 σ, between ¼ and 1 width, the
+absent count of the known cell moves by at most one on SRM 660c and fluorite. It is 8 of 35 on zincite at each, and 22, 19
+and 20 of 39 on Cr₂WO₆. At the half width, 1.5, 3 and 6 σ give 18, 19 and 26 there.
 
 ### Lattice symmetries near 90° (2026-12-26)
 

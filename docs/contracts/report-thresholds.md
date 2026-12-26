@@ -606,6 +606,12 @@ a free scale makes blind to a wrong Biso.  ``refine_biso`` is capped at confiden
 the same trend.  Its coefficient's unit was printed as Å⁻²·rel and is Å².
 No fitted number moved.
 
+Also in 1.37 (#1059, 2026-12-26): a time-of-flight bank's summary gives the
+reduced χ² and the Durbin-Watson d outside its regions on every fit that has
+channels there.  It gave them only where they passed ``OFF_REGION_CHI2_RED_HIGH``
+(1.5) and ``OFF_REGION_DW_LOW`` (1), which are removed with
+``rietx.report.too_stiff``.  Both are fields of ``BackgroundEvidence`` as before.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

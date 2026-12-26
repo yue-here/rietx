@@ -396,7 +396,7 @@ def test_the_scheduler_asks_the_probe_once_over_entered_systems(
     calls: list = []
 
     def fake_probe(peaks_, spec_, q_all, sigma, tt_all, tt_max, systems,
-                   quality, cancel, *, progress=None):
+                   quality, cancel, *, progress=None, stats=None):
         calls.append(tuple(systems))
         return None
 

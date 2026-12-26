@@ -38,9 +38,9 @@ Measured: every fitted list in the corpus scores z ≥ 4.2 while all ten bethane
 position lists and the unidentified HL2 list score z ≈ 0, and z ≥ 3.5 fires on 1
 of 3600 null replicates.
 
-**What this module may and may not conclude.**  It reports an *amplitude*, and it
-may refute ``sin_2theta``; it may **not** choose between ``constant`` and
-``cos_theta``.  Measured per-template concentration puts those two within one pair
+**What this module may and may not conclude.**  It reports an *amplitude*, and how
+many pairs agree under each template.  It names no cause: it may **not** choose
+between ``constant`` and ``cos_theta``.  Measured per-template concentration puts those two within one pair
 of each other on every dataset in the corpus (corundum k = 10 vs 10, cluster σ
 0.0044 vs 0.0043°) while differing ~5 % in value — which is
 :func:`~rietx.indexing.quality.template_collinearity`'s 0.96 arriving by a second
@@ -71,11 +71,9 @@ import numpy as np
 from ..schemas.indexing import (
     PAIR_CLUSTER_HALF_WIDTH_DEG,
     PAIR_MAX_M,
-    PAIR_MAX_P,
     PAIR_MIN_CLUSTERED,
     PAIR_MIN_Z,
     PAIR_NULL_REPLICATES,
-    PAIR_REFUTE_K_FRACTION,
     PAIR_WINDOW_DEG,
     SHIFT_ALLOWANCE_K_ESD,
     SHIFT_TEMPLATES,
@@ -384,9 +382,6 @@ class PairShiftResult:
     best: str | None = None
     #: per-template amplitude and cluster size, in ``SHIFT_TEMPLATES`` order
     per_template: dict = field(default_factory=dict)
-    #: templates whose own concentration is not significant against the null —
-    #: these are *refuted*, which is the one attribution the method may make
-    refuted: tuple[str, ...] = ()
     seed: int = 0
     reason: str | None = None
 
@@ -450,22 +445,14 @@ def estimate_shift_from_pairs(two_theta: np.ndarray,
                                               per_template[t]["scatter"]))
     best = ranked[0]
     b = per_template[best]
-    # Refutation needs a margin as well as an insignificant concentration: k = 7
-    # against a winner's 8 is one accidental pair, not evidence about a physical
-    # cause.  Judged on p rather than z because a losing template lives in the
-    # small-count regime where the null's σ collapses — see PAIR_MAX_P.
-    refuted = tuple(t for t in templates
-                    if per_template[t]["p"] > PAIR_MAX_P
-                    and per_template[t]["k"] < PAIR_REFUTE_K_FRACTION * b["k"])
-
     if b["k"] < PAIR_MIN_CLUSTERED:
         reason = (f"{b['k']} pair(s) agree on a shift, below the "
                   f"{PAIR_MIN_CLUSTERED} the method needs — Dong (1999) asks for "
                   "at least three whose values are close to one another")
-    elif b["z"] < min_z or b["p"] > PAIR_MAX_P:
+    elif b["z"] < min_z:
         reason = (f"the densest agreement, {b['k']} of {b['n_pairs']} pairs, is "
-                  f"z = {b['z']:.1f} (bar {min_z:g}), p = {b['p']:.3f} "
-                  f"(bar {PAIR_MAX_P:g}) against a structureless null — "
+                  f"z = {b['z']:.1f} (bar {min_z:g}) against a structureless "
+                  f"null, p = {b['p']:.3f} — "
                   "consistent with accidental harmonic coincidence")
     else:
         reason = None
@@ -479,7 +466,7 @@ def estimate_shift_from_pairs(two_theta: np.ndarray,
         null_k_mean=b["null_mean"], null_k_std=b["null_std"],
         best=best if reason is None else None,
         per_template=per_template,
-        refuted=refuted if reason is None else (), seed=seed, reason=reason)
+        seed=seed, reason=reason)
 
 
 __all__ = ["PairSet", "PairShiftResult", "concentration", "enumerate_pairs",

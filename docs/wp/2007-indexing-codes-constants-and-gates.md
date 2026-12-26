@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-26 — the validation count scales with wavelength (branch `picked-sigma-1226`); two questions on σ and near-symmetry wait for Mike; Mike's answers 4, 7, 9 and the per-cell record of 5 are on `main` (PR #2615); his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
+Milestone: generality · Status: 🔄 2026-12-26 — Mike's answers on the 155 open rows are built (branch `mike-answers-1059`) and date none; 144 rows wait for that date; `MOMENT_PAIR_DEGENERATE` waits for PR #1475 and the benchmark is owed; Mike's own branches hold 1, 2, 3, 6, 8 of the 2026-12-23 answers and #2525
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -235,6 +235,28 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
    (the entry of that date).* **Settled 2026-12-25, 21:59Z, by Claude on Mike's behalf:** scale it, and never
    under half the line's predicted width. *Built 2026-12-26.*
 
+**2026-12-26, Mike, on [#1059](https://github.com/yue-here/rietx/issues/1059)**, on the 155 open rows and
+two questions about σ. The answer is yes to every proposal but eight, and it dates no row: Mike does that row by row.
+What follows is what binds. The evidence is in each row.
+
+1. *Kept against the proposal:* `VOLUME_ENVELOPE_SLACK` 1.5, `PEAK_ALIAS_RATIO_RANGE`, `TRIM_RETRY` 1,
+   `PAIR_NULL_REPLICATES` 200, `shift_template=None`, and `PAIR_REFUTE_K_FRACTION` 0.6 with its use in adopting
+   a shift law. The word "refuted" goes and each law's count is reported.
+2. *`INDEX_BRAVAIS_AMBIGUOUS` stays and prints the obliquity.* It also caps the grade, so dropping it is a
+   second decision. spglib is asked at one esd.
+3. *`_OCCUPANCY_RTOL` takes the nuclear occupancy check's rule*: warn past the printed digits, refuse from 0.5 %.
+4. *Gone:* the picker's separation and width-scale numbers, `PAIR_MAX_P`, the width quartile (now the median),
+   and both ends of the validation slack. Its 6° without an upper angle has its own name.
+5. *Waiting on something named:* `MOMENT_PAIR_DEGENERATE` reads the whole matrix after PR #1475, and checks its
+   sum first. The asymmetry and axial-tail messages go once the number on each line has its field.
+6. *0.95 (`MOMENT_PAIR_RHO_MIN`) and 0.01 (`PEAK_FDR_Q`) are not literature numbers* until someone has read the source.
+7. *A time budget of 0 is refused*, and the message names `preset="full"`.
+8. *σ on a picked position stays the counting error*, and the manual says what it leaves out. A term for the
+   line shape reopens on a second public laboratory list that gains a rank from it.
+9. *A lattice near a higher symmetry keeps today's width* (`UNCANCELLABLE_METRIC_RTOL`).
+
+*Built 2026-12-26 on `mike-answers-1059`, all but 5.*
+
 ## Non-goals
 
 - Engine changes, a new engine, the narrowing and prior-counting items parked in ROADMAP
@@ -302,6 +324,40 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-26 (3rd session) — Mike's answers on the 155 open rows built (ghostshift runner, branch `mike-answers-1059`)
+
+Indexing loses seven numbers of its own, the reader and the report three more, and one duplicate message goes.
+A search now says what its size caps left out. 144 rows stay open, each with its evidence, because Mike dated none.
+
+*Done*, one commit a theme, each reverting alone: the picker's separation and width-scale numbers; the channel count of a
+drawn window; one short-list code; the median width; the picker's numerical floor on its own row; the pair
+screen's word and p; one spglib tolerance and the printed obliquity; the validation slack; the refusal of a
+budget of 0; the misfit outside a bank's regions, printed always (WP-2004); the `.pcr` occupancy rule (WP-2006);
+the caps' counts and the ambiguity walk's end; the manual on σ; and the evidence in the rows.
+
+*Measured* (this Windows desktop, `[dev]`, development data).
+- `test_acceptance_indexing.py`: 45 passed before and after. Of its 25 searches 23 return the same list, cell for cell, with
+  the same grades. The other two are short lists, and only the name of their code changes.
+- spglib at 1 σ gives the sweep's answer in every field on 3 000 nearly symmetric cells. 3 σ alone moves the system on 629.
+- The numerical floor at a tenth and ten times its value moves no position by more than 0.002 σ on five patterns.
+- *The X'Pert list's rank 5 does not come back.* Its settings were `systems=("trigonal",)`, 30 s a unit, 90 s in all and
+  `validate=False`, on a list picked with `test_acceptance_srm1976a_texture`'s instrument between 20° and 118.6°. Run alone,
+  the known cell is first there, on this base, on this branch and on the tree of that day, from the same stored list. With 6 or 8 s a unit it is third,
+  found by the dichotomy alone, because svd is cut. The run that gave rank 5 had three searches going at once, so the
+  clock is the likely cause. That run called its search complete, and that is not explained.
+
+*Calls settled by Claude, for Mike to reverse.*
+- Names: `ReflectionPairScreen.n_clustered_by_template`, `BravaisOpinion.obliquity_deg` (the literature's word, after
+  Le Page) and `VALIDATION_SLACK_NO_RANGE_DEG`.
+- The magnetic match reuses `FULLPROF_OCCUPANCY_UNEQUAL`, since it is one rule at two sites.
+- `preset="full"` still leaves 30 s for each engine and system. The refusal says so.
+
+- Every indexing, peak, extinction and magnetic test file with its slow rows: 4 436 passed, 4 skipped, 8 xfailed. The
+  tree-wide files, sphinx and CI's lints pass. The standard fit's printout is unchanged against the stack's step 26.
+
+*Not run:* the full suite, and the graded benchmark (`tests.bethanechol_benchmark`), which is owed on the final tree.
+*Next:* Mike's date on each row; PR #1475 for the moment pairs; Yue's names for the two peak fields.
 
 ### 2026-12-26 (2nd session) — the unmatched count scales with wavelength; why a picked line sits further off than its σ (ghostshift runner, branch `picked-sigma-1226`)
 
