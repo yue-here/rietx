@@ -26,6 +26,7 @@ beside the parsed papers, outside this repository):
 
 from __future__ import annotations
 
+import functools
 import itertools
 import re
 import warnings
@@ -775,11 +776,15 @@ def test_a_group_stated_as_its_operations_is_refused_by_the_candidate_list():
         candidate_groups(5, "(0,0,γ)", **kw)
 
 
+@functools.cache
+def _p63mmc_group():
+    return candidate_groups("P 63/m m c", "(0,0,γ)", lambdas=[Fraction(1, 7)],
+                            kind="occupational", sites=[]).built[0].group
+
+
 def test_a_tol_under_the_rounding_of_the_site_blames_the_tol_not_the_setting():
-    found = candidate_groups("P 63/m m c", "(0,0,γ)", lambdas=[Fraction(1, 7)],
-                             kind="occupational", sites=[])
     with pytest.raises(ValueError, match="rounding of the coordinates") as refusal:
-        allowed_waves(found.built[0].group, (1 / 3, 2 / 3, 0.25), space_group="P 63/m m c",
+        allowed_waves(_p63mmc_group(), (1 / 3, 2 / 3, 0.25), space_group="P 63/m m c",
                       harmonic=1, kind="occupational", tol=0)
     assert "setting" not in str(refusal.value)
     assert "wide" not in str(refusal.value)      # a wide tol is not refused
@@ -801,21 +806,21 @@ def test_the_first_orbit_member_is_the_site_whatever_order_the_centrings_come_in
         assert np.allclose(res.orbit[1].basis, -res.basis)
 
 
-def test_a_rounded_name_beside_an_exact_site_is_refused_for_its_rounding():
+def test_a_name_off_the_orbit_is_refused_with_its_distance_and_both_causes():
     """What the near-special warning leads to: the site is made exact and the printed
-    orbit is not. The refusal gives the distance and a tol that reads it; an orbit that
-    is elsewhere gets no such advice."""
-    group = candidate_groups("P 63/m m c", "(0,0,γ)", lambdas=[Fraction(1, 7)],
-                             kind="occupational", sites=[]).built[0].group
+    orbit is not. The refusal measures how far off the name is, so rounding can be told
+    from another orbit; x - y adds two roundings, so no fixed reach separates them."""
+    group = _p63mmc_group()
     kw = dict(space_group="P 63/m m c", harmonic=1, kind="occupational")
     exact, printed = (1 / 3, 2 / 3, 0.25), [(0.333, 0.667, 0.25), (0.667, 0.333, 0.75)]
-    with pytest.raises(ValueError, match=r"0\.00033 away.*raise tol") as refusal:
+    causes = r".*rounded, give it exactly.*different orbits, or in different settings"
+    with pytest.raises(ValueError, match=r"0\.00033 from the nearest, \(0\.333333" + causes):
         allowed_waves(group, exact, orbit=printed, **kw)
-    assert "different orbits" not in str(refusal.value)
     assert len(allowed_waves(group, exact, orbit=printed, tol=1e-3, **kw).orbit) == 2
-    with pytest.raises(ValueError, match="different orbits") as refusal:
+    with pytest.raises(ValueError, match=r"0\.001 from the nearest" + causes):
+        allowed_waves(group, exact, orbit=[(1 / 3 + 0.001, 2 / 3, 0.25)], **kw)
+    with pytest.raises(ValueError, match=r"0\.45 from the nearest" + causes):
         allowed_waves(group, exact, orbit=[(0.1, 0.2, 0.3)], **kw)
-    assert "raise tol" not in str(refusal.value)
 
 
 def test_the_near_special_warning_holds_for_a_site_snapped_onto_a_lower_position():

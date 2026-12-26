@@ -500,19 +500,15 @@ def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) ->
     image_of_earlier = None
     for p in named:
         hit, far = _nearest(images, p)
-        if tol < far <= TWIN_COORD_TOL:
-            raise ValueError(
-                f"position {tuple(round(float(x), 6) for x in p)} named in orbit is "
-                f"{far:.2g} away from the nearest member of this site's orbit, "
-                f"{tuple(round(float(x), 6) for x in images[hit])}, over the tolerance "
-                f"{tol:g}. If it is that member printed rounded, give it exactly or raise "
-                f"tol above {far:.2g}")
         if far > tol:
             raise ValueError(
                 f"position {tuple(round(float(x), 6) for x in p)} named in orbit is "
-                f"not on the orbit of this site, whose {len(images)} members are "
-                f"{[tuple(round(float(x), 6) for x in im) for im in images]}: the site "
-                f"and the named orbit are different orbits, or in different settings")
+                f"not on the orbit of this site within {tol:g}: of its {len(images)} members "
+                f"it is {far:.2g} from the nearest, "
+                f"{tuple(round(float(x), 6) for x in images[hit])}, in the coordinate "
+                f"furthest off. If it is that member printed rounded, give it exactly (a "
+                f"larger tol reads it too, and applies to the site as well). If not, the "
+                f"site and the named orbit are different orbits, or in different settings")
         if hit in taken:
             raise ValueError(
                 f"position {tuple(round(float(x), 6) for x in p)} named in orbit is "

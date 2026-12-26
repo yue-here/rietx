@@ -193,9 +193,10 @@ refused.
   fixed. No count changed. For a group built directly, with another centring listed before the
   identity, `allowed_waves` put a centring image of the site first in `orbit`, where the record
   promises the site itself; an occupation wave read from it had the opposite sign. The site is
-  now first in any order. Three refusals and the near-special warning named a wrong cause or a
-  fix that could not work, and are reworded: a named orbit position off by its printed rounding
-  now gets the distance and the `tol` that reads it. Skill: none, the package stays unexported.
+  now first in any order. Four refusals and the near-special warning named a wrong cause or a
+  fix that could not work, and are reworded: a named orbit position that is off the orbit is now
+  refused with its distance from the nearest member, so printed rounding can be told from
+  another orbit. Skill: none, the package stays unexported.
   Whether this WP may be cut (#678 ask 2) is put to @yue-here with the PR. Next: review.
 - **2026-12-25** — five wrong or missing answers are fixed (PR #2470). A bare symbol with two
   origin choices was read at the first in silence: with the origin-2 coordinates papers print for a
