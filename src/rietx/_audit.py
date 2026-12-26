@@ -8768,9 +8768,36 @@ ROWS: tuple[Row, ...] = (
                   "50, which splits every base set of the test's list, and at 1e7 the cells "
                   "are the same (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.workflow.ABSENT_SIGMA", "constant", value=3.0),
-    Row("rietx.indexing.workflow.ABSENT_WINDOW_FWHM", "constant", value=0.5),
+    Row("rietx.indexing.workflow.ABSENT_WINDOW_FWHM", "constant", value=0.5,
+        evidence=("unaudited: ours, with no source. Two uses. (1) absent_mask, which "
+                  "extinction's class test shares: a predicted line is absent when "
+                  "nothing stands within half a width of it. On SRM 660c and fluorite the "
+                  "absent count moves by at most one between 1/4 and 1 FWHM; on zincite it is "
+                  "7 to 8 of 35, on Cr2WO6 17 to 27 of 39 (2026-12-26). (2) "
+                  "_unmatched_observed: an observed peak within half the fitted width of the "
+                  "nearest predicted line is on it, where that is under 0.08 deg (settled by "
+                  "Claude on Mike's behalf, #1059, 2026-12-25). Counted on that comment's eight rows of "
+                  "patterns, beside one whole width and nothing else: a whole width loses a 0.5 % "
+                  "wrong LaB6 cell at 0.1665 A (0 against 0), where the half counts 0 against 21")),
     Row("rietx.indexing.workflow.VALIDATION_METRIC_REL", "constant", value=0.01),
     Row("rietx.indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG", "constant", value=(0.3, 6.0)),
+    Row("rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM", "constant", tier=3, value=1.5405,
+        evidence=("the wavelength at which PawleyValidation.unmatched_observed matches within the "
+                  "whole of LAYER0_MATCH_TOL_DEG; below it the tolerance is that times "
+                  "lambda/1.5405, never under half a line's width. It sits just under every "
+                  "tabulated Cu Ka1 (1.5405929 A), so copper keeps 0.08 deg at every width "
+                  "(tests/test_indexing_consensus.py::test_the_unmatched_count_scales_with_wavelength). "
+                  "Counted 2026-12-25 on eight patterns, a right cell against one 0.5 % and one 1 % "
+                  "too large and an unrelated cubic one: the right cell counts fewest in all "
+                  "eight, by as little as one (14 against 15) on simulated Ag Ka lines 0.4 deg wide. 0.08 "
+                  "deg throughout loses on 11-BM NAC (83 against 82), and the scaling with no half "
+                  "width on simulated Ag Ka lines 0.1 deg wide with an undeclared axial tail (101 "
+                  "against 75). Fails: with 0.2 deg lines and that tail at Ag Ka the right cell "
+                  "counts 22 against 18"),
+        grounds=("Settled by Claude on Mike's behalf on #1059 (2026-12-25, option 2 of three): 'Of the "
+                 "three it is the only one where the right cell counts fewest in all eight rows.' No "
+                 "gate, caveat or rank reads the count."),
+        approved="2026-12-25"),
     Row("rietx.io.formats.pdcif.NET_BACKGROUND_MIN_SIGMA", "constant", tier=3, value=5.0,
         evidence=("the smallest y/sigma of a net column before PATTERN_NET_HAS_BACKGROUND "
                   "fires; 14.1, 15.6, 17.1 and 32.2 on four unrelated deposits labelled "
@@ -11848,8 +11875,11 @@ ROWS: tuple[Row, ...] = (
                   "0.08 x lambda/1.5405, it separates a right cell from wrong ones on measured patterns at 0.17 to 0.70 "
                   "A, broad CeO2 included, and misleads on a simulated Ag Ka pattern with 0.1 deg "
                   "lines and an undeclared axial tail (S/L = H/L = 0.03: right cell 101, wrong "
-                  "121, 81 and 75; at 0.08, 19 against 69, 30 and 29). The count keeps 0.08 until "
-                  "Mike rules on these numbers (WP-2007). EXTRA_PEAK_ON_REFLECTION's use is unmeasured")),
+                  "121, 81 and 75; at 0.08, 19 against 69, 30 and 29). Settled by Claude on Mike's "
+                  "behalf on #1059 (2026-12-25): this constant is the count's upper limit, and the "
+                  "count takes the larger of the scaled value and half a line's width below it "
+                  "(rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM). "
+                  "EXTRA_PEAK_ON_REFLECTION's use is unmeasured")),
     Row("rietx.report.layer0.LAYER0_PEAK_SIGMA", "constant", tier=3, value=5.0,
         evidence=("ours: the height came with the first report (2026-07) with no source, and no "
                   "record of another value tried. The shape of the test is SciPy's: a peak's prominence is its "
