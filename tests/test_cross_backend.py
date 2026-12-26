@@ -741,6 +741,19 @@ def _state_automatic_slit():
     itself, so a structural column that left it out would be wrong by a factor
     of 6 across the pattern.  A finite µt sits beside it, since the two multiply.
     """
+    return _state_behind_a_slit(divergence_slit="automatic")
+
+
+def _state_overspill():
+    """The same specimen, 10 mm long behind a fixed 1° slit (WP-2425).
+
+    The factor's kink falls at 2θ₀ = 49.5°, inside the pattern, so columns on
+    both sides of it are held to the difference quotient.
+    """
+    return _state_behind_a_slit(divergence_slit_deg=1.0, specimen_length_mm=10.0)
+
+
+def _state_behind_a_slit(**slit):
     from rietx.schemas.instrument import Instrument
     from rietx.schemas.pattern import PatternData
     from tests.test_backend_shim import _free
@@ -750,7 +763,8 @@ def _state_automatic_slit():
     structure.phases[0].scale.value = 8.0e-3
     ins = Instrument.bragg_brentano(radiation="CuKa", goniometer_radius_mm=240.0,
                                     mu_t=0.4)
-    ins.geometry.divergence_slit = "automatic"
+    for name, value in slit.items():
+        setattr(ins.geometry, name, value)
     ins.source.dispersion = None    # declined, not inherited
     ins.profile.w.value = 8e-3
     grid = np.arange(20.0, 100.0, 0.02)
@@ -2015,6 +2029,7 @@ CONFIGS = {"families": _state_families,
            "toy_formula": _state_toy_formula,
            "capillary_offsets": _state_capillary_offsets,
            "automatic_slit": _state_automatic_slit,
+           "overspill": _state_overspill,
            "extra_components": _state_extra_components,
            "extra_components_tied": _state_extra_components_tied,
            "extra_peak": _state_extra_peak,
@@ -2067,6 +2082,7 @@ CONFIG_PARAMS = [
     _config("toy_torsion"),
     _config("capillary_offsets"),
     _config("automatic_slit"),
+    _config("overspill"),
     _config("extra_components"),
     _config("extra_components_tied"),
     _config("extra_peak"),

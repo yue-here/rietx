@@ -278,6 +278,24 @@ def automatic_slit_in_use(geometry) -> tuple[str, str, str] | None:
             "Automatic divergence slit. The file states none.")
 
 
+#: What a loss line calls the overspill correction.
+OVERSPILL = "Beam overspill correction"
+
+
+def overspill_in_use(geometry) -> tuple[str, str, str] | None:
+    """``(path, refusal, message)`` where rietx weakens the peaks below the
+    angle at which the beam grows longer than the specimen."""
+    if geometry.specimen_length_mm is None:
+        return None
+    return ("instrument.geometry.specimen_length_mm",
+            f"instrument.geometry.specimen_length_mm is "
+            f"{geometry.specimen_length_mm:g}, so rietx weakens every "
+            f"reflection at an angle where the beam is longer than that, and "
+            f"this writer states no such factor, so the file would compute a "
+            f"different pattern",
+            "Beam overspill correction. The file states none.")
+
+
 def plate_factor_alone(geometry) -> bool:
     """Whether a transmission plate's sec(theta) volume factor is all that
     :func:`absorption_in_use` finds: the geometry with no absorption stated."""

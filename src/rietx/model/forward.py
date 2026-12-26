@@ -162,7 +162,11 @@ from .corrections import (
     surface_roughness_suortti,
     transparency_shift_deg,
 )
-from .divergence_slit import automatic_slit_intensity
+from .divergence_slit import (
+    automatic_slit_intensity,
+    overspill_intensity,
+    overspill_sine,
+)
 from .extinction import sabine_extinction, sabine_extinction_and_dx
 from .origin import CompiledOrigin, origin_residual
 from .peak_equations import (
@@ -1798,6 +1802,9 @@ class CompiledModel:
     # an automatic divergence slit multiplies every Bragg intensity by sin θ
     # (model/divergence_slit.py); frozen, as the geometry kind is
     automatic_slit: bool
+    # sin θ₀, below which a fixed slit's beam is longer than the specimen and
+    # each Bragg intensity is multiplied by sin θ/sin θ₀, or None; frozen
+    overspill: float | None
     mode: Mode
     phases: list[CompiledPhase]
     fixed_background: np.ndarray | None  # sampled on tt, or None
@@ -2302,10 +2309,24 @@ class CompiledModel:
         deliberate: no capillary µR, or a flat specimen with no declared
         thickness (the thick limit, which has no θ-dependence to correct).
 
-        An automatic divergence slit's sin θ rides on this seam too: it is the
-        same kind of factor, a frozen fact of the flat reflection geometry that
-        multiplies every Bragg intensity and depends on θ alone.
+        The divergence slit's factor rides on this seam too (sin θ of an
+        automatic slit, or a fixed slit's overspill): it is the same kind of
+        factor, a frozen fact of the flat reflection geometry that multiplies
+        every Bragg intensity and depends on θ alone.  The overspill is
+        continuous with a kink at its θ₀.  A zero shift or a displacement never
+        carries a reflection across it, since both leave ``tt_bragg`` alone; a
+        cell does, and there the factor's slope steps while its value does not.
         """
+        a = self._specimen_absorption(tt_bragg)
+        if self.automatic_slit:
+            return a * automatic_slit_intensity(tt_bragg)
+        if self.overspill is not None:
+            return a * overspill_intensity(tt_bragg, self.overspill)
+        return a
+
+    def _specimen_absorption(self, tt_bragg: np.ndarray) -> np.ndarray | float:
+        """A(θ) alone, without the slit's factor: what the result's absorption
+        record reads."""
         if self.geometry_kind == "debye_scherrer":
             return cylinder_absorption(tt_bragg, self.mu_r) if self.mu_r else 1.0
         if self.geometry_kind == "flat_plate_transmission":
@@ -2315,11 +2336,9 @@ class CompiledModel:
             # transparent plate) rather than no correction.  Choosing this
             # geometry is the opt-in.
             return flat_plate_transmission_absorption(tt_bragg, self.mu_t or 0.0)
-        a = (1.0 if self.mu_t is None
-             else flat_plate_reflection_absorption(tt_bragg, self.mu_t))
-        if self.automatic_slit:
-            return a * automatic_slit_intensity(tt_bragg)
-        return a
+        if self.mu_t is None:
+            return 1.0
+        return flat_plate_reflection_absorption(tt_bragg, self.mu_t)
 
     def _strain_key(self, ip: int, values: dict[str, float]) -> tuple:
         """The Stephens coefficients of phase ip, or ``()`` when it has none."""
@@ -7636,6 +7655,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # None and 0.0 are *different* here — see the field comment
         mu_t=None if geom.mu_t is None else float(geom.mu_t),
         automatic_slit=geom.divergence_slit == "automatic",
+        overspill=overspill_sine(geom),
         mode=mode, phases=phases,
         fixed_background=fixed,
         bkg_paths=bkg_paths, bkg_design=design, bkg_penalty=penalty,

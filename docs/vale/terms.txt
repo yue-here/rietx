@@ -120,6 +120,7 @@ octahedron
 operando
 orientational
 orthorhombic
+overspill
 oxygens
 pdCIF
 perovskite

@@ -525,6 +525,7 @@ class CompiledTOFModel:
     mu_r: ClassVar[float] = 0.0
     mu_t: ClassVar[None] = None
     automatic_slit: ClassVar[bool] = False
+    overspill: ClassVar[None] = None
     roughness: ClassVar[None] = None
     radius_mm: ClassVar[None] = None
     #: **Deliberately not one of the constant-wavelength geometry kinds.**  The
@@ -1300,6 +1301,11 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"one-wavelength problem as mu_r and has no λ-resolved twin here "
              f"yet; the flight-time flat-plate form is a later rung of the "
              f"time-of-flight track (yue-here/rietx issue #193).")
+    _require(geom.specimen_length_mm is None and geom.divergence_slit_deg is None,
+             "compile_tof_model(): geometry.specimen_length_mm and "
+             "divergence_slit_deg describe a flat specimen turning in a "
+             "Bragg-Brentano beam, and a time-of-flight bank stands still. "
+             "Set both to None.")
     _require(geom.surface_roughness is None,
              "compile_tof_model(): surface roughness is declared and this arm "
              "cannot apply it — Instrument's own validator already refuses it "

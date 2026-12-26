@@ -538,6 +538,7 @@ def unknown_species(structure) -> list[dict]:
 #: unreachable.  The presets themselves are the authority on *wavelengths* —
 #: an anode name resolves against the package's NIST-scale table (WP-0507), so
 #: no client ever types a wavelength for a named anode.
+#: What it leaves out is :data:`NOT_OFFERED`.
 INSTRUMENT_PRESETS: dict[str, tuple[str, ...]] = {
     "debye_scherrer": ("wavelength", "polarization", "goniometer_radius_mm",
                        "capillary_radius_mm", "packing_fraction", "mu_r"),
@@ -546,6 +547,16 @@ INSTRUMENT_PRESETS: dict[str, tuple[str, ...]] = {
                        "thickness_mm"),
     "flat_plate_transmission": ("radiation", "mu_t", "thickness_mm",
                                 "packing_fraction", "ka2_ratio"),
+}
+
+
+#: Constructor arguments the form does not offer, since the layout that would
+#: ask for each is one the maintainer has not seen.  A capillary on a tube
+#: (WP-2358 R3) needs a choice between a wavelength and an anode; the slit and
+#: the specimen length (WP-2425) are two more boxes beside the radius.
+NOT_OFFERED: dict[str, tuple[str, ...]] = {
+    "debye_scherrer": ("radiation", "ka2_ratio"),
+    "bragg_brentano": ("divergence_slit_deg", "specimen_length_mm"),
 }
 
 

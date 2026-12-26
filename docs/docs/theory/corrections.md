@@ -369,6 +369,52 @@ Dividing the data by $\sin\theta$ instead is what a conversion to a fixed slit
 does. It gives the same weighted residual only if σ is divided too, which
 $\sqrt{y}$ of the converted intensities is not.
 
+## A beam longer than the specimen
+
+The beam of a fixed slit covers $L = \alpha R/\sin\theta$, which grows as the
+angle falls. Below the angle $\theta_0$ where $L$ equals the specimen's length $S$
+along the beam, part of the beam misses the specimen. The loss is called overspill
+({cite}`dinnebier2023` §7.4, after {cite}`fischer1996`). The part that lands is
+$S/L$, so the peaks are weakened by
+
+```{math}
+:label: corr-overspill
+
+\frac{I(\theta)}{I_{\text{whole beam}}(\theta)} =
+\begin{cases}
+\dfrac{\sin\theta}{\sin\theta_0} & \theta < \theta_0,\\[1ex]
+1 & \theta \ge \theta_0,
+\end{cases}
+\qquad \sin\theta_0 = \frac{\alpha R}{S}.
+```
+
+{source}`rietx.model.divergence_slit.overspill_intensity`
+
+`Geometry.divergence_slit_deg` states $\alpha$ and `Geometry.specimen_length_mm`
+states $S$. With both, every calculated Bragg intensity is multiplied by
+{eq}`corr-overspill` at its Bragg angle. With no length nothing is multiplied.
+Neither is refined. FullProf states $\theta_0$ itself, as `Sent0`
+({cite}`fullprof2001`).
+
+The factor has a kink at $\theta_0$, and a refined zero shift or displacement never
+crosses it, since neither moves a Bragg angle. The background takes no factor. In a
+Le Bail or Pawley fit the intensities are free, so they come out as measured, too
+weak below $\theta_0$.
+
+Three things stay outside the factor.
+
+* The two ends of a divergent beam leave the specimen at two angles, one each side
+  of $\theta_0$. For a 1° slit at $R = 240$ mm on 20 mm, {eq}`corr-overspill` is up
+  to 2 % high within 0.7° 2θ of $2\theta_0$, and within 0.2 % below $0.8 \times
+  2\theta_0$.
+* A round specimen loses the edges of the beam first. Take $S$ as the specimen's
+  mean length across the beam's width $w$. For a disc of diameter $D$ that is
+  $\tfrac12\big[\sqrt{D^2 - w^2} + (D^2/w)\arcsin(w/D)\big]$, or 24.3 mm for
+  $D = 25$ mm and $w = 10$ mm. The factor is then right far below $\theta_0$ and up
+  to 1.1 % high near it. Typing the diameter makes it 2.8 % high.
+* The beam that misses may light up the holder, whose own lines and scattering are
+  not modelled.
+
 ## Flat-plate absorption
 
 The three flat-specimen cases of {cite}`itc-c` Table 6.3.3.1 follow from the

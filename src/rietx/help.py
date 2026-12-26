@@ -3094,6 +3094,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "axial divergence is set from the file, but FullProf computes that "
             "asymmetry its own way and only below its `AsyLim` angle. Peak heights at "
             "low angle then differ, so refine the two axial terms against your data. "
+            "The file's `Sent0`, below which its beam is longer than the specimen, "
+            "needs `geometry.divergence_slit_deg` on the instrument you pass. "
             "The background is the file's only where the file gives it as points over "
             "the whole range it fits. Otherwise yours stays, so check that it suits "
             "the pattern."
@@ -6907,7 +6909,8 @@ READER_OPTION_HELP: dict[str, HelpEntry] = {
     ),
 }
 
-#: One entry per field any ``gui.imports.INSTRUMENT_PRESETS`` geometry accepts.
+#: One entry per argument an ``Instrument`` preset takes, those of
+#: ``gui.imports.INSTRUMENT_PRESETS`` and the ones its form does not offer yet.
 #: These are constructor arguments for building an :class:`Instrument`, not
 #: parameter paths: the wizard sends a geometry and an anode, and the package
 #: owns the physics that follows.
@@ -7048,6 +7051,32 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
         unit="mm",
         typical="0.1-2 mm for a transmission mount",
         anchor="theory/corrections.html#flat-plate-absorption",
+    ),
+    "divergence_slit_deg": HelpEntry(
+        title="Divergence slit opening",
+        description=(
+            "The opening of a fixed divergence slit: 1 for a 1° slit. It is read "
+            "together with the specimen length, and alone it corrects nothing. Leave "
+            "it empty for an automatic slit, which has no one opening."
+        ),
+        unit="°",
+        typical="0.25, 0.5 or 1",
+        anchor="theory/corrections.html#a-beam-longer-than-the-specimen",
+    ),
+    "specimen_length_mm": HelpEntry(
+        title="Specimen length",
+        description=(
+            "The length of the powder surface along the beam, on a Bragg-Brentano "
+            "mount with a fixed slit. At low angle the beam grows longer than the "
+            "specimen, and the peaks there are measured too weak. With this length and "
+            "the slit's opening the calculated peaks are weakened by the same "
+            "factor. Empty applies none. For a round specimen, give the mean length "
+            "across the width of the beam, which is shorter than the diameter: 24.3 mm "
+            "for a 25 mm disc under a beam 10 mm wide."
+        ),
+        unit="mm",
+        typical="10-25 mm",
+        anchor="theory/corrections.html#a-beam-longer-than-the-specimen",
     ),
 }
 

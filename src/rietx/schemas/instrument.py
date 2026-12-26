@@ -1118,6 +1118,36 @@ SurfaceRoughness = RoughnessSuortti | RoughnessPitschke
 PACKING_FRACTION = 0.6
 
 
+def overspill_refusal(geometry: "Geometry") -> str | None:
+    """Why this geometry's slit opening and specimen length cannot be used, or
+    None.  ``Geometry``'s validator asks it, and ``compile_model`` asks it again,
+    since ``model_copy(update=...)`` runs no validator."""
+    stated = {n: getattr(geometry, n)
+              for n in ("divergence_slit_deg", "specimen_length_mm")
+              if getattr(geometry, n) is not None}
+    if not stated:
+        return None
+    names = " and ".join(stated)
+    for name, value in stated.items():
+        if not (math.isfinite(value) and value > 0.0):
+            return f"{name} must be a positive number, not {value!r}"
+    if geometry.kind != "bragg_brentano":
+        return (f"{names} describe a flat specimen in reflection "
+                f"(bragg_brentano); this geometry is {geometry.kind!r}")
+    if geometry.divergence_slit == "automatic":
+        return (f"{names} cannot stand beside divergence_slit = 'automatic': "
+                f"that slit opens with angle to keep the irradiated length "
+                f"constant, so it has no one opening and the beam does not "
+                f"outgrow the specimen at low angle. Set divergence_slit = "
+                f"'fixed' for a slit of one opening, or {names} to None")
+    if "divergence_slit_deg" not in stated:
+        return (f"specimen_length_mm = {geometry.specimen_length_mm:g} needs "
+                f"divergence_slit_deg, the fixed slit's opening in degrees "
+                f"(1.0 for a 1° slit): the beam's length on the specimen is "
+                f"radius × opening / sin θ")
+    return None
+
+
 class Geometry(_InheritsDeclaredDefaults):
     """Diffraction geometry.
 
@@ -1330,6 +1360,16 @@ class Geometry(_InheritsDeclaredDefaults):
     #: nothing.  A fact about the measurement, stated and never refined.  Leave
     #: it ``"fixed"`` for data a program has since converted to a fixed slit.
     divergence_slit: Literal["fixed", "automatic"] = "fixed"
+    #: a fixed divergence slit's opening, degrees: the angle of the fan it lets
+    #: through (a "1° slit" is 1.0).  Alone it corrects nothing; it is read
+    #: together with ``specimen_length_mm``.
+    divergence_slit_deg: float | None = None
+    #: length of the specimen along the beam, mm.  Below the angle where the
+    #: beam grows longer than this, every Bragg intensity is multiplied by the
+    #: part of the beam that still lands (:mod:`rietx.model.divergence_slit`).
+    #: ``None`` multiplies nothing.  Stated and never refined.  For a round
+    #: specimen, its mean length across the beam's width, not its diameter.
+    specimen_length_mm: float | None = None
     #: flat-specimen thickness, mm (estimator input only).  For a reflection
     #: mount this is the depth of the powder layer, not the holder.
     thickness_mm: float | None = None
@@ -1372,6 +1412,8 @@ class Geometry(_InheritsDeclaredDefaults):
                 f"divergence_slit = {self.divergence_slit!r} is the irradiated "
                 f"length of a flat specimen in reflection (bragg_brentano); this "
                 f"geometry is {self.kind!r}")
+        if (why := overspill_refusal(self)) is not None:
+            raise ValueError(why)
         return self
 
     @model_validator(mode="after")
@@ -3014,7 +3056,9 @@ class Instrument(_InheritsDeclaredDefaults):
                        monochromator_two_theta: float | None = None,
                        ka2_ratio: float = KA2_RATIO,
                        mu_t: float | None = None,
-                       thickness_mm: float | None = None) -> "Instrument":
+                       thickness_mm: float | None = None,
+                       divergence_slit_deg: float | None = None,
+                       specimen_length_mm: float | None = None) -> "Instrument":
         """Lab flat-plate diffractometer preset with a Kα1/Kα2 doublet.
 
         ``radiation`` names an anode in :data:`_RADIATIONS` — ``"CrKa"``,
@@ -3051,6 +3095,11 @@ class Instrument(_InheritsDeclaredDefaults):
         (ITC case 2, WP-0508) — a thin layer on a zero-background holder rather
         than a filled well.  Both absent is the thick-specimen default, which
         needs no correction because it is exactly degenerate with the scale.
+
+        ``divergence_slit_deg`` and ``specimen_length_mm`` together declare a
+        fixed slit's opening and the specimen's length along the beam, so that
+        peaks measured where the beam is longer than the specimen are
+        calculated as weak as they were measured.
         """
         emission = _anode_lines(radiation, ka2_ratio)
         k = 0.5
@@ -3066,7 +3115,9 @@ class Instrument(_InheritsDeclaredDefaults):
             ),
             geometry=Geometry(kind="bragg_brentano",
                               goniometer_radius_mm=goniometer_radius_mm,
-                              mu_t=mu_t, thickness_mm=thickness_mm),
+                              mu_t=mu_t, thickness_mm=thickness_mm,
+                              divergence_slit_deg=divergence_slit_deg,
+                              specimen_length_mm=specimen_length_mm),
         )
 
 

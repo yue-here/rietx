@@ -345,6 +345,20 @@ No program was found that corrects a pattern because its file names the slit. In
 the slit or runs the conversion. McCusker *et al.* (1999, p. 37) do not recommend such slits for a
 Rietveld refinement.
 
+## A beam longer than the specimen
+
+Surveyed 2026-12-26 for WP-2425. Below an angle θ₀ a fixed slit's beam is longer than the specimen,
+and the intensity falls by sin θ/sin θ₀ (Dinnebier & Scardi 2023, § 7.4).
+
+| Program | What the user states | Where it acts |
+|---|---|---|
+| FullProf | the angle θ₀, `Sent0`, in degrees of θ (LINE 9, checked (manual)) | the calculated peaks |
+| TOPAS 5 | `lpsd_equitorial_divergence_degrees` and `lpsd_equitorial_sample_length_mm`, only within the position-sensitive-detector aberration (Technical Reference, checked (manual)) | the calculated peaks |
+| GSAS-II, MAUD | no term found by a web search; their sources were not read | not found |
+
+pdCIF has an item for each number: `_pd_instr_divg_eq_src/spec` in degrees and `_pd_spec_size_equat`
+in mm.
+
 ## Peak-width limits
 
 | Program | U, V, W, X, Y limits | Negative width | Sample-broadening limits |

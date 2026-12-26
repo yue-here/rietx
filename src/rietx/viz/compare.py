@@ -875,6 +875,13 @@ def _with_automatic_slit(inputs: StandardInputs) -> None:
     inputs.instrument.geometry.divergence_slit = "automatic"
 
 
+def _with_overspill(inputs: StandardInputs) -> None:
+    """Declares a 1° slit on a 20 mm specimen, a common pair, on standards whose
+    specimen length no record gives, so it shows the size of the correction."""
+    inputs.instrument.geometry.divergence_slit_deg = 1.0
+    inputs.instrument.geometry.specimen_length_mm = 20.0
+
+
 VARIANTS: tuple[Variant, ...] = (
     Variant("baseline", "Baseline",
             "The standard's own acceptance protocol, unmodified. Every other "
@@ -993,6 +1000,13 @@ VARIANTS: tuple[Variant, ...] = (
             "mistake: an automatic-slit scan fitted as a fixed-slit one moves "
             "Biso as far the other way.",
             _with_automatic_slit, geometries=("bragg_brentano",)),
+    Variant("overspill", "+ beam overspill (1° slit, 20 mm)",
+            "Declares a 1° divergence slit and a 20 mm specimen, so each peak "
+            "below the angle where the beam outgrows the specimen is "
+            "calculated weaker. No standard here states its specimen's length, "
+            "so read this as the size of the correction: a better fit is no "
+            "evidence that the specimen was 20 mm long.",
+            _with_overspill, geometries=("bragg_brentano",)),
 )
 
 VARIANT_BY_KEY = {v.key: v for v in VARIANTS}

@@ -5752,7 +5752,7 @@ def to_instrument(model: FullProfModel, instrument, *,
         value the read raised or widened a bound for, and one for widths that
         go negative outside the range the file fits, and
         one ``FULLPROF_INSTRUMENT_DIFFERS`` (``warning``) for the axial terms,
-        for ``muR`` and for the background, where the returned instrument
+        for ``muR``, for ``Sent0`` and for the background, where the returned instrument
         computes the file's differently, and one ``FULLPROF_TIE_DROPPED``
         (``warning``) per codeword two background points share. ``None`` reads
         silently and returns the same instrument.
@@ -5785,7 +5785,11 @@ def to_instrument(model: FullProfModel, instrument, *,
       ``SySin`` as ``sample_transparency`` (each left to the plan where both
       the file and the instrument have 0), the
       inverse of what :func:`write_fullprof_pcr` writes (manual eqs 3.37 and
-      3.38).
+      3.38);
+    - on a Bragg-Brentano instrument that states ``divergence_slit_deg``,
+      ``Sent0`` as the ``specimen_length_mm`` that starts the overspill at that
+      θ, and ``Sent0 = 0`` as none.  An instrument that states no opening gets
+      no length, and ``FULLPROF_INSTRUMENT_DIFFERS`` names it.
 
     **The background.** A list of points (``Nba`` >= 2) comes back as a
     :class:`~rietx.schemas.instrument.BackgroundManual` with straight lines
@@ -5923,15 +5927,29 @@ def to_instrument(model: FullProfModel, instrument, *,
         hold("geometry.sample_transparency", "SySin", -sysin * math.pi / 180.0)
     if (background := _the_background(view, where, diagnostics)) is not None:
         out.background = background
+    sent0 = _sent0(view)
+    if (geometry.kind == "bragg_brentano" and geometry.divergence_slit == "fixed"
+            and geometry.divergence_slit_deg is not None):
+        out.geometry.specimen_length_mm = (
+            float(geometry.goniometer_radius_mm)
+            * math.radians(geometry.divergence_slit_deg)
+            / math.sin(math.radians(sent0)) if sent0 else None)
     if diagnostics is not None:
         diagnostics.extend(_differs(view, out, s_l, d_l, where))
     return out
 
 
+def _sent0(view: FullProfModel) -> float:
+    """The file's ``Sent0``, the θ below which the beam overspills the specimen
+    (manual, LINE 9), or 0.0 where it corrects nothing."""
+    sent0 = float(view.cycles.get("sent0", 0.0))
+    return sent0 if 0.0 < sent0 < 90.0 else 0.0
+
+
 def _differs(view: FullProfModel, out, s_l: float, d_l: float,
              where: str) -> list[Diagnostic]:
-    """One report per axial or absorption term of the file ``out`` computes
-    differently, the two this reader does not carry exactly."""
+    """One report per axial, absorption or overspill term of the file ``out``
+    computes differently."""
     found: list[tuple[str, str, float]] = []
     if s_l or d_l:
         limit = float(view.pattern["asylim"])
@@ -5951,6 +5969,22 @@ def _differs(view: FullProfModel, out, s_l: float, d_l: float,
             + ("Set mu_r where the file's value is the specimen's" if capillary
                else f"rietx has mu_r on a debye_scherrer geometry only, and "
                     f"this one is {out.geometry.kind!r}")), mur))
+    sent0 = _sent0(view)
+    if sent0 and out.geometry.specimen_length_mm is None:
+        plate = (out.geometry.kind == "bragg_brentano"
+                 and out.geometry.divergence_slit == "fixed")
+        found.append(("instrument.geometry.specimen_length_mm", (
+            f"Sent0 = {sent0:g}° is the θ below which the file's beam is longer "
+            f"than the specimen, and each peak below 2θ = {2 * sent0:g}° is "
+            f"multiplied by sin θ/sin(Sent0). The instrument passed "
+            + ("states no slit opening, so the factor is left out. Set "
+               "geometry.divergence_slit_deg on it and read the file again: the "
+               "specimen is then "
+               + format(float(out.geometry.goniometer_radius_mm) * math.radians(1.0)
+                        / math.sin(math.radians(sent0)), ".3g")
+               + " mm long per degree of opening" if plate else
+               "is not a bragg_brentano geometry with a fixed slit, so it has "
+               "no such factor")), sent0))
     return [Diagnostic(level="warning", code="FULLPROF_INSTRUMENT_DIFFERS",
                        where=[path], value=value, message=f"{where}: {message}.")
             for path, message, value in found]
@@ -6340,17 +6374,30 @@ def _instrument_terms(instrument: Instrument | None, *,
       (``model.corrections.lorentz_polarization``), so K' = 1 - K gives the
       same angular dependence and the constant 2 falls into the scale.
       Measured: 1.75e-3 at K = 0.95 (4.9e-2 unpolarised) and 1.66e-3 at K = 0.3.
+    * **beam overspill** (Bragg-Brentano) as ``Sent0`` = θ₀ in degrees of θ,
+      sin θ₀ = R·δ/L. FullProf multiplies a reflection below it by
+      sin θ/sin(Sent0) (manual, LINE 9, Sent0), which is
+      ``model.divergence_slit.overspill_intensity``. Written from the manual's
+      equation, and not run in FullProf. A beam longer than the specimen at
+      every angle has no θ₀ and is refused.
 
     Every other term is refused under ``strict`` (``io/CLAUDE.md`` § Project
     writers), since the file would compute a different pattern. Under
     ``strict=False`` it is written at FullProf's identity and named
     (:mod:`.export_loss`). The zero shift is the caller's
     (``write_zero_shift``); ``.prm``'s writer is the precedent for refusing it.
-    Returns the LINE-3, LINE-8 and LINE-14 values to write.
+    Returns the LINE-3, LINE-8, LINE-9 and LINE-14 values to write.
     """
-    from .export_loss import absorption_in_use, automatic_slit_in_use, setting_changed
+    from ...model.divergence_slit import overspill_sine
+    from .export_loss import (
+        OVERSPILL,
+        absorption_in_use,
+        automatic_slit_in_use,
+        setting_changed,
+    )
 
-    terms = dict(sycos=0.0, sysin=0.0, ilo=0, cthm=1.0, rpolarz=0.0, zero=0.0)
+    terms = dict(sycos=0.0, sysin=0.0, ilo=0, cthm=1.0, rpolarz=0.0, zero=0.0,
+                 sent0=0.0)
     if instrument is None:
         return terms
 
@@ -6414,6 +6461,17 @@ def _instrument_terms(instrument: Instrument | None, *,
              "with no absorption correction.", "Absorption correction")
     if (slit := automatic_slit_in_use(geometry)) is not None:
         lost(slit[1], slit[0], slit[2], "Automatic divergence slit")
+    if (sine := overspill_sine(geometry)) is not None:
+        if sine < 1.0:
+            terms["sent0"] = math.degrees(math.asin(sine))
+        else:
+            lost(f"instrument.geometry.specimen_length_mm is "
+                 f"{geometry.specimen_length_mm:g}, shorter than the beam at "
+                 f"every angle, so there is no angle for the .pcr's Sent0 to "
+                 f"state, and the file would compute a different pattern",
+                 "instrument.geometry.specimen_length_mm",
+                 "Beam overspill correction. The file states Sent0 = 0, with "
+                 "none.", OVERSPILL)
     source = instrument.source
     if source.kind == "xray_cw" and source.polarization.value != 0.5:
         k = float(source.polarization.value)
@@ -7378,7 +7436,8 @@ def from_structure(structure: Structure, *,
     thmin, thmax = (_NO_RANGE if manual is None else
                     (float(manual.two_theta[0]), float(manual.two_theta[-1])))
     cycles = dict(ncy=1, eps=0.01, r_at=1.0, r_an=1.0, r_pr=1.0, r_gl=1.0,
-                 thmin=thmin, step=0.02, thmax=thmax, psd=0.0, sent0=0.0)
+                 thmin=thmin, step=0.02, thmax=thmax, psd=0.0,
+                 sent0=terms["sent0"])
     lines.append(" ".join(repr(cycles[k]) for k in _CYCLE_FIELDS))
     # A manual background's points travel (Nba = N); any other kind writes a
     # flat two-point placeholder, the minimum this reader accepts, so the

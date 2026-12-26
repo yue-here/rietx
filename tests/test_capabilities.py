@@ -658,7 +658,7 @@ def test_the_documented_feature_keys_are_present(caps):
         "primary_extinction", "restraints", "peak_equations", "peak_equation_tables",
         "satellites", "magnetic_moments",
         "magnetic_interchange", "surface_roughness",
-        "automatic_divergence_slit",
+        "automatic_divergence_slit", "beam_overspill",
         "capillary_absorption", "flat_plate_absorption", "anomalous_dispersion",
         "anomalous_dispersion_default_on", "extra_components",
         "joint_refinement",

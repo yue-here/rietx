@@ -14720,7 +14720,7 @@ def _absorption_record(model: CompiledModel, source: str, skipped: str | None,
     delta_biso = unabsorbed = identifiable = None
     positions = _reflection_bragg_angles(model, values)
     if (model.mu_t is not None or transmission) and positions.size:
-        a = np.asarray(model._absorption(positions), dtype=np.float64)
+        a = np.asarray(model._specimen_absorption(positions), dtype=np.float64)
         delta_biso, unabsorbed = equivalent_delta_biso_from_transmission(
             positions, a, lam)
         identifiable = mu_t_identifiable_fraction(positions, mu_t,

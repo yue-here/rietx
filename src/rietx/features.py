@@ -350,6 +350,16 @@ FEATURES: dict[str, Feature] = {
             "corrections § An automatic divergence slit",
         ),
     ),
+    "beam_overspill": Feature(
+        "Beam longer than the specimen at low angle (overspill)",
+        instrument_fields=(
+            "divergence_slit_deg",
+            "specimen_length_mm",
+        ),
+        theory=(
+            "corrections § A beam longer than the specimen",
+        ),
+    ),
     "surface_roughness": Feature(
         "Surface roughness (Suortti, Pitschke)",
         parameters=(

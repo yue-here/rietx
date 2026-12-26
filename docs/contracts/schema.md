@@ -1509,6 +1509,11 @@ Also in 0.64 (WP-2424): ``Geometry.divergence_slit`` is new, ``"fixed"`` or ``"a
 Additive and defaulted to ``"fixed"``, which multiplies nothing, so a stored document reads as
 it did.  An older build refuses an instrument carrying the key.
 
+Also in 0.64 (WP-2425): ``Geometry.divergence_slit_deg`` and ``Geometry.specimen_length_mm`` are
+new, a fixed slit's opening and the specimen's length along the beam.  Both are additive and
+``None``, which multiplies nothing, so a stored document reads as it did.  An older build refuses
+an instrument carrying either key.
+
 Also in 0.64 (WP-2140, Yue's rulings of 2026-12-02 and 2026-12-11): a path names an atom by
 its label, ``phases.0.atoms.O1.biso``, where it gave the atom's place in ``Phase.atoms``,
 ``phases.0.atoms.3.biso``.  No field changes.  A history is read onto labels when it is

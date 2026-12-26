@@ -589,6 +589,13 @@ def test_the_experiment_and_refinement_items(fitted_lab6):
                     divergence_slit="automatic"))
     stated = refinement_cif_doc(result, ref.fitted_structure, slit)[0]
     assert stated.find_value("_pd_instr_cons_illum_flag") == "yes"
+    assert stated.find_value("_pd_spec_size_equat") is None
+    slit.geometry = slit.geometry.model_copy(
+        update=dict(divergence_slit="fixed", divergence_slit_deg=0.5,
+                    specimen_length_mm=20.0))
+    stated = refinement_cif_doc(result, ref.fitted_structure, slit)[0]
+    assert (stated.find_value("_pd_instr_divg_eq_src/spec"),
+            stated.find_value("_pd_spec_size_equat")) == ("0.5", "20")
     assert block.find_value("_diffrn_radiation_wavelength") is not None
     assert block.find_value("_refine_ls_number_restraints") == "0"
     assert float(block.find_value("_refine_ls_shift/su_max")) == pytest.approx(

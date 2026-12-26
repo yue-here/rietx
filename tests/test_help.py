@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 import rietx as rx
 from rietx import _about
-from rietx.gui.imports import INSTRUMENT_PRESETS
+from rietx.gui.imports import INSTRUMENT_PRESETS, NOT_OFFERED
 from rietx.help import (
     CELL_RELATION_HELP,
     DIAGNOSTIC_HELP,
@@ -385,7 +385,8 @@ def _raised_codes() -> set[str]:
 
 
 def _preset_fields() -> set[str]:
-    return {f for fields in INSTRUMENT_PRESETS.values() for f in fields}
+    return {f for table in (INSTRUMENT_PRESETS, NOT_OFFERED)
+            for fields in table.values() for f in fields}
 
 
 def _search_fields() -> set[str]:

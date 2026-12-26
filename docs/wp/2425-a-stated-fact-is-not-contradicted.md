@@ -40,8 +40,10 @@ metadata. Nothing here seeds a fit. The import wizard fills in a form the person
       pdCIF and `.xrdml`.
 - [x] The import wizard fills its `2θ monochromator` box from the file.
 - [x] The manual: 2θ₀ = 2·asin(R·δ/L) for an overfilled specimen, and dead time.
-- [ ] A specimen length and the overflow term sin θ/sin θ₀ below 2θ₀ (FullProf's `Sent0`;
-      Dinnebier & Scardi 2023, eq 52-53). Waits on the maintainer.
+- [x] A specimen length and the overspill term sin θ/sin θ₀ below 2θ₀ (FullProf's `Sent0`;
+      Dinnebier & Scardi 2023, eq 52-53): `Geometry.divergence_slit_deg` and
+      `Geometry.specimen_length_mm`. Built ahead of the maintainer's answer on the branch
+      `ahead-overfill`. The field names and the two new stored fields are theirs to approve.
 - [ ] A term for fixed incidence: 2 sin β/(sin α + sin β) with β = 2θ − α, and its displacement
       form (Rowles & Buckley 2017, *J. Appl. Cryst.* 50, 240). Waits on the maintainer.
 - [ ] Whether rietx sets K itself. It amends WP-1047's fence and a default. Waits on the maintainer.
@@ -66,9 +68,23 @@ maintainer's.
   fixed-incidence note. Both came from the checker.
 - A pdCIF's wavelength still stays out of `metadata`, because the wizard's proposal would change.
 
+The overspill term, settled the same day with a second blind `decision-check` that agreed on all
+five calls:
+
+- **The user states a slit opening and a specimen length, and never θ₀.** The opening is on the slit
+  and the holder's well can be measured. θ₀ has to be worked out, and it changes with every slit.
+  Alternative: the angle, as FullProf has it.
+- **A disc is typed as its mean length across the beam's width.** The diameter reads 2.8 % high for
+  a 25 mm disc under a 10 mm beam. Alternative: a field for the shape and one for the beam's width.
+- **A length without an opening is refused, and so is either beside an automatic slit.** An opening
+  alone is a record and corrects nothing.
+- **A `.pcr`'s `Sent0` becomes a length where the instrument passed in states the opening**, and
+  `Sent0 = 0` clears one, as `SyCos` does. Otherwise `FULLPROF_INSTRUMENT_DIFFERS` names it.
+- **A saved instrument profile keeps the opening and drops the length**, a fact of the specimen.
+
 ## Acceptance
 
-`.venv/bin/python -m pytest tests/test_stated_facts.py tests/test_beam_optics.py`
+`.venv/bin/python -m pytest tests/test_stated_facts.py tests/test_beam_optics.py tests/test_overspill.py`
 
 ## Handover log
 
@@ -79,3 +95,15 @@ maintainer's.
     doublet cannot be proposed there.
   - *Gap:* no real `.ras`, `.brml` or `.raw` that states a monochromator after the specimen is
     held, so those readers say nothing of one.
+- **2026-12-26, the overspill term** (branch `ahead-overfill`, on top of `stated-facts-1226`). On a
+  simulated 5.71 wt% gypsum, 1° slit, R = 240 mm, `mccusker_default`: 4.68(6) without the term and
+  5.75(3) with it at 20 mm, 4.03(10) and 5.72(3) at 15 mm. The data came from the exact fan
+  geometry, and the factor from the textbook equation. A length typed 1 mm short gives 5.84(3).
+  The hunt's gypsum was in I 1 2/a 1, whose glide does not match its coordinates. The right symbol
+  is I 1 2/c 1, and the size of the error is the same.
+  - *Fixed on the way:* `RefinementResult.absorption` counted an automatic slit's sin θ as
+    absorption (WP-2424), so its equivalent ΔBiso was wrong where µt was also declared.
+  - *Gap:* not yet validated. No public pattern with a measured specimen length, or of one specimen
+    at two slits, was found.
+  - *Gap:* `Sent0` follows the FullProf manual's equation and has not been run in FullProf.
+  - *Gap:* no GUI control.

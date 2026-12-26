@@ -219,6 +219,7 @@ A term with no TOPAS statement here is refused by name rather than dropped:
 - a polarisation K outside 1/2 to 1, which has no `LP_Factor` angle;
 - a capillary offset;
 - an automatic divergence slit, for which TOPAS has the macro `Variable_Divergence_Intensity`;
+- a stated specimen length, whose [overspill factor](../theory/corrections.md#a-beam-longer-than-the-specimen) weakens the low-angle peaks;
 - an absorption correction, or surface roughness. The correction is on where you state `mu_r` or `mu_t`, and where rietx works one out from `capillary_radius_mm` or `thickness_mm`. Set `mu_r` to 0 to turn it off for a capillary. For a flat plate in reflection, set `mu_t` and `thickness_mm` to `None`. A flat plate in transmission keeps a sec θ factor that nothing turns off, so writing one always needs `strict=False` ([Terms a TOPAS file omits](#sec-topas-omits));
 - a [peak equation](#sec-peak-equations), on a phase or on the instrument;
 - a λ/n harmonic, and a declared extra component;
@@ -337,6 +338,10 @@ Written in FullProf's own terms, each measured against FullProf 8.20 to the floo
 - an X-ray polarisation K as `Ilo = 3`, `Cthm = 1` and `Rpolarz = 1 − K` (equation 3.26), which is rietx's [K + (1 − K)cos²2θ]/(sin²θ cos θ) up to a constant;
 - preferred orientation as March-Dollase, `Nor = 1`, with `Pref1` = r and the axis as `Pr1`–`Pr3`.
 
+A stated specimen length is written as `Sent0`, the θ below which the beam is longer than the specimen.
+That follows the manual's equation (LINE 9) and has not been run in FullProf.
+A specimen shorter than the beam at every angle has no such θ, so it is refused.
+
 Refused by name, because the file would state a different profile from rietx's:
 
 - an exact Voigt shape, a Stephens strain block, axial divergence and harmonics;
@@ -443,7 +448,7 @@ A whole input, with the data beside it from the first to the last fitted point.
 
 ### An export to FullProf
 
-- Exact: the phases, cells, sites, B and refine flags as codewords; two emission lines and their ratio; the zero shift; the widths as TCH pseudo-Voigt (`Npr = 7`); on Bragg-Brentano, the displacement and the transparency as `SyCos` and `SySin` (FullProf manual, equations 3.37 and 3.38); the polarisation as `Rpolarz` (equation 3.26); a March-Dollase preferred orientation; rietx's anomalous dispersion; a bound on a free lattice parameter or B as a hard limit.
+- Exact: the phases, cells, sites, B and refine flags as codewords; two emission lines and their ratio; the zero shift; the widths as TCH pseudo-Voigt (`Npr = 7`); on Bragg-Brentano, the displacement and the transparency as `SyCos` and `SySin` (FullProf manual, equations 3.37 and 3.38); the polarisation as `Rpolarz` (equation 3.26); a March-Dollase preferred orientation; a specimen shorter than the beam at low angle, as `Sent0`; rietx's anomalous dispersion; a bound on a free lattice parameter or B as a hard limit.
 - Approximate: axial divergence, as `S_L` and `D_L`, which FullProf computes its own way; an exact Voigt, as TCH pseudo-Voigt; an anisotropic site, as its isotropic B; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held; the peak intensities of a phase fitted without a structure, which FullProf computes from its atoms.
 - Left out: the fitted 2θ range and the excluded regions; any background but a manual one, in whose place the file holds two points at height 10; a harmonic; a displacement or transparency away from Bragg-Brentano; a capillary offset; absorption; surface roughness; an extra component; a monochromator box; a peak tail; a Stephens strain block; extinction; a texture; a peak equation; the restraints and rigid bodies; the refine flags of the widths, the preferred orientation and the instrument; a bound on a held parameter (manual p. 126).
 

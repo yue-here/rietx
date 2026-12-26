@@ -462,6 +462,8 @@ A flat plate, `kind="bragg_brentano"` or `kind="flat_plate_transmission"`:
 | `Geometry.mu_t` | `float` or `None` | `None` | µt of the specimen, {eq}`corr-fp2` and {eq}`corr-fp3a` |
 | `Geometry.thickness_mm` | `float` or `None` | `None` | the specimen thickness in mm, used to estimate µt |
 | `Geometry.divergence_slit` | `"fixed"` or `"automatic"` | `"fixed"` | an automatic slit's intensities are multiplied by sin θ, {eq}`corr-auto-slit`; `bragg_brentano` only |
+| `Geometry.divergence_slit_deg` | `float` or `None` | `None` | a fixed slit's opening in degrees; `bragg_brentano` only |
+| `Geometry.specimen_length_mm` | `float` or `None` | `None` | the specimen's length along the beam in mm, {eq}`corr-overspill`; needs `divergence_slit_deg` |
 | `Geometry.surface_roughness` | `RoughnessSuortti`, `RoughnessPitschke` or `None` | `None` | low-angle intensity loss, {eq}`corr-suortti` or {eq}`corr-pitschke`; `bragg_brentano` and X-rays only |
 
 A transmission plate has no displacement or transparency model: only `Instrument.zero_shift` moves its peaks.
@@ -485,9 +487,21 @@ A saved instrument profile keeps the field, so use one profile per slit setting.
 
 A fixed slit's beam grows longer than the specimen below 2θ₀ = 2·asin(R·δ/L), with δ the slit's opening in radians, R the goniometer radius and L the specimen's length along the beam.
 A 1° slit at R = 240 mm overfills a 20 mm specimen below 24°.
-Lines below 2θ₀ are measured too weak, by sin θ/sin θ₀, and rietx has no term for it.
-Start the fitted range above 2θ₀, or measure with a narrower slit.
-In a simulated mixture of 5.71 wt% gypsum, whose strongest line lies at 11.6°, leaving the overfilled range in gave 4.57(9) wt%.
+Lines below 2θ₀ are measured too weak, by sin θ/sin θ₀.
+State the slit and the specimen, and the calculated peaks are weakened by the same factor:
+
+```python
+import rietx as rx
+
+instrument = rx.Instrument.bragg_brentano(
+    goniometer_radius_mm=240, divergence_slit_deg=1, specimen_length_mm=20)
+```
+
+In a simulated mixture of 5.71 wt% gypsum, whose first line lies at 11.6°, the fraction came out at 4.68(6) wt% without the two fields and 5.75(3) wt% with them.
+Measure the powder along the beam: a length 1 mm short gave 5.84(3) wt%.
+For a round specimen, give the mean length across the beam's width ([the formula](../theory/corrections.md#a-beam-longer-than-the-specimen)).
+A saved instrument profile keeps the slit and drops the length, which belongs to the specimen.
+Where you do not know the length, start the fitted range above 2θ₀ or measure with a narrower slit.
 Correct the counts for the detector's dead time before reading the file: losing 10 % of the strongest line lowered Biso by 0.1 Å² in a simulated corundum.
 
 ### Absorption

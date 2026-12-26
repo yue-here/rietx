@@ -3721,6 +3721,11 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         "test_divergence_slit.py::test_the_factor_is_the_beam_an_automatic_slit_lets_through",
         "test_divergence_slit.py::test_the_declared_slit_recovers_biso_and_the_fractions",
     ),
+    "beam_overspill": (
+        "test_overspill.py::test_the_factor_is_the_part_of_the_beam_that_lands",
+        "test_overspill.py::test_a_line_below_is_multiplied_once_and_a_line_above_is_the_same_number",
+        "test_overspill.py::test_the_stated_length_recovers_the_fraction_of_a_low_angle_phase",
+    ),
     "surface_roughness": (
         "test_surface_roughness.py::test_suortti_matches_an_independent_transcription_of_the_published_form",
         "test_surface_roughness.py::test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted",

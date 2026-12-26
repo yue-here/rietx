@@ -405,6 +405,7 @@ It also supplies the background, where it gives one as points.
 | `S_L`, `D_L` | `geometry.axial_sl`, `geometry.axial_hl` |
 | `Cthm`, and `Rpolarz` where `Ilo = 3` | `source.polarization`, X-ray only |
 | `SyCos`, `SySin` | `geometry.sample_displacement`, `geometry.sample_transparency`, on a `bragg_brentano` geometry |
+| `Sent0` | `geometry.specimen_length_mm`, on a `bragg_brentano` geometry that states `divergence_slit_deg` |
 
 `GauSiz` adds to both U and W because 1/cos²θ is tan²θ + 1.
 
@@ -417,6 +418,8 @@ To measure a size, [calibrate the instrument on a standard](../guides/calibrate.
 FullProf computes the axial asymmetry of `S_L` and `D_L` its own way, and only below its `AsyLim` angle.
 On FullProf's fluorapatite example (`S_L` 0.03, `D_L` 0.02) the two calculations differ by 3.6 % of the largest peak, and by more at wider slits.
 Where the file's absorption `muR` and the `mu_r` of the instrument you pass differ, the difference is reported and yours is kept.
+`Sent0` is an angle, and rietx takes a length, so the instrument you pass has to state the slit's opening.
+Without one the factor is left out and reported, with the length per degree of opening.
 
 A background given as points (`Nba` of 2 or more) comes back as a [`BackgroundManual`](background.md#manual-background) with straight lines between the points, as FullProf draws it.
 Every height is left to the plan (`vary=None`), and every preset plan refines them.

@@ -932,6 +932,12 @@ def _hump():
 
 #: One edit per field of an ``Instrument``, away from ``_xray(1.54)``: the edit,
 #: and the one the comparison starts from where that is not the plain instrument.
+def _overspill(inst):
+    # the opening first: a length without one is refused
+    inst.geometry.divergence_slit_deg = 1.0
+    inst.geometry.specimen_length_mm = 20.0
+
+
 _INSTRUMENT_EDITS = {
     "source.lines": (_second_line, None),
     "source.polarization": (_set("source.polarization", 0.8), None),
@@ -954,6 +960,9 @@ _INSTRUMENT_EDITS = {
     "geometry.capillary_radius_mm": (
         _capillary(_set("geometry.capillary_radius_mm", 0.3)), _capillary()),
     "geometry.divergence_slit": (_set("geometry.divergence_slit", "automatic"), None),
+    "geometry.divergence_slit_deg": (_set("geometry.divergence_slit_deg", 1.0), None),
+    "geometry.specimen_length_mm": (_overspill,
+                                    _set("geometry.divergence_slit_deg", 1.0)),
     "geometry.mu_t": (_set("geometry.mu_t", 0.4), None),
     "geometry.thickness_mm": (_set("geometry.thickness_mm", 0.1), None),
     "geometry.packing_fraction": (_set("geometry.packing_fraction", 0.5), None),
@@ -976,6 +985,7 @@ _NO_SETTING = {"source.kind", "source.kbeta", "geometry", "profile", "source",
 _HEADER = "a file of str blocks alone; its header says this is not in it"
 _NO_ITEM = "the format has no item for it, for any instrument (its docstring)"
 _SAME_PATTERN = "rietx computes the same pattern with it and without it here"
+_SLIT = "alone it corrects nothing; the specimen length that uses it is sorted"
 _ABSORBING = "it says how thick a declared specimen is, and that specimen is refused"
 _WIDTHS = tuple(f"profile.{k}" for k in "uvwxy")
 _LEFT_OUT = ("geometry.surface_roughness", "geometry.capillary_offset_along_beam",
@@ -996,6 +1006,7 @@ _INSTRUMENT_FATES = {
         **dict.fromkeys((*_LEFT_OUT, *_SHAPE), "strict"),
         "geometry.kind": _SAME_PATTERN,
         "geometry.packing_fraction": _ABSORBING,
+        "geometry.specimen_length_mm": "strict",
     },
     "topas without pattern": {
         **dict.fromkeys(("source.polarization", "source.dispersion", *_WIDTHS),
@@ -1007,9 +1018,11 @@ _INSTRUMENT_FATES = {
                                          "divergence uses it, and both are named",
         "geometry.kind": _SAME_PATTERN,
         "geometry.packing_fraction": _ABSORBING,
+        "geometry.specimen_length_mm": "named",
     },
     "fullprof": {
-        **dict.fromkeys(("source.lines", "source.polarization", *_SHIFTS, *_WIDTHS),
+        **dict.fromkeys(("source.lines", "source.polarization", *_SHIFTS, *_WIDTHS,
+                         "geometry.specimen_length_mm"),
                         "written"),
         **dict.fromkeys((*_LEFT_OUT, *_SHAPE, *_AXIAL, "zero_shift"), "strict"),
         "source.dispersion": "not read back",
@@ -1022,7 +1035,8 @@ _INSTRUMENT_FATES = {
         **dict.fromkeys(("source.lines", "source.polarization", *_AXIAL, *_WIDTHS),
                         "written"),
         **dict.fromkeys((*_LEFT_OUT, *_SHAPE, *_SHIFTS, "source.dispersion",
-                         "geometry.packing_fraction"), "named"),
+                         "geometry.packing_fraction", "geometry.divergence_slit_deg",
+                         "geometry.specimen_length_mm"), "named"),
         "zero_shift": "strict",
         **dict.fromkeys(("geometry.goniometer_radius_mm", "geometry.kind",
                          "background"), _NO_ITEM),
@@ -1032,12 +1046,15 @@ _INSTRUMENT_FATES = {
                          "geometry.goniometer_radius_mm", "geometry.kind", *_WIDTHS),
                         "written"),
         **dict.fromkeys((*_LEFT_OUT, *_SHAPE, *_SHIFTS, "source.dispersion",
-                         "geometry.packing_fraction", *_AXIAL), "named"),
+                         "geometry.packing_fraction", *_AXIAL,
+                         "geometry.divergence_slit_deg",
+                         "geometry.specimen_length_mm"), "named"),
         "background": _NO_ITEM,
     },
 }
 for _fates in _INSTRUMENT_FATES.values():
     _fates["tables"] = "only a peak equation reads one, and a writer names that"
+    _fates.setdefault("geometry.divergence_slit_deg", _SLIT)
 
 
 def _written_instrument(program, inst, diagnostics, strict, structure=None):
@@ -1459,6 +1476,8 @@ def _edit(change):
      "instrument.geometry.axial_sl"),
     (lambda: _edit(lambda i: setattr(i.geometry, "divergence_slit", "automatic")),
      "instrument.geometry.divergence_slit"),
+    (lambda: _edit(_overspill),
+     "instrument.geometry.specimen_length_mm"),
     (lambda: _edit(lambda i: setattr(i.geometry, "mu_t", 0.4)),
      "instrument.geometry.mu_t"),
     (lambda: _edit(lambda i: setattr(i.geometry, "thickness_mm", 0.1)),

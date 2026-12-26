@@ -1752,13 +1752,16 @@ ROWS: tuple[Row, ...] = (
                   "the fit out of the angles named")),
     Row("FULLPROF_INSTRUMENT_DIFFERS", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read could not carry: "
-                  "io.projects.fullprof.to_instrument, for the three terms it does not carry "
-                  "exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
+                  "io.projects.fullprof.to_instrument, for the four terms it does not always "
+                  "carry exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
                   "otherwise, 3.6 % of the largest peak against FullProf 8.20 on one "
                   "example at S/L 0.03 and H/L 0.02 (WP-2378), more above AsyLim. "
                   "muR differing from the caller's mu_r, a 0 in either included. Reported "
                   "and never set, since FullProf's absorption factor has not been held "
-                  "against rietx's. The background, where the file's is an analytic form, "
+                  "against rietx's. Sent0 above 0 where the caller's instrument states no "
+                  "slit opening or is no fixed-slit flat plate: the file gives an angle and "
+                  "rietx takes a length, so the message gives the length per degree of "
+                  "opening (WP-2425). The background, where the file's is an analytic form, "
                   "or points that share a 2θ, hold a non-finite number or stop more than one file step short of "
                   "what the file fits: the caller's is kept, since FullProf's manual "
                   "(July 2001) states no background outside its points and a series' "
@@ -1766,7 +1769,8 @@ ROWS: tuple[Row, ...] = (
                   "(WP-2382). Acts on nothing"),
         response="warning",
         responds=("before quoting Biso or a phase fraction, set mu_r on a capillary to the "
-                  "specimen's value, for the axial terms refine them against the data, and "
+                  "specimen's value, for Sent0 state the slit's opening and read the file "
+                  "again, for the axial terms refine them against the data, and "
                   "for the background check that the instrument's own form suits the pattern"),
         scope=("all",)),
     Row("FULLPROF_PHASE_NOT_IN_PATTERN", "code", tier=1, ambiguity=1,

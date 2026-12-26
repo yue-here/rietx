@@ -119,8 +119,10 @@ def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
     pre-bias that sample's ADPs, which is precisely the bias these corrections
     exist to remove (WP-0501, WP-0508).
 
-    ``geometry.divergence_slit`` is kept, with the radius and the polarisation:
-    it is optics, not specimen.  So a profile holds for scans measured with the
+    ``geometry.divergence_slit`` and ``divergence_slit_deg`` are kept, with the
+    radius and the polarisation: they are optics, not specimen.  The specimen's
+    length is stripped, so a loaded profile corrects no overspill until you
+    state ``specimen_length_mm`` for the new mount.  So a profile holds for scans measured with the
     slit it names, and one that names an automatic slit biases Biso on a
     fixed-slit scan (WP-2424).
 
@@ -151,6 +153,7 @@ def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
     ins.geometry.surface_roughness = None
     ins.geometry.mu_r = ins.geometry.capillary_radius_mm = None
     ins.geometry.mu_t = ins.geometry.thickness_mm = None
+    ins.geometry.specimen_length_mm = None
     doc = {
         FORMAT_KEY: FORMAT_VERSION,
         # what the reader's declared-range repair is gated on (WP-1321)
@@ -2198,7 +2201,7 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
     item (an ``.instprm``; a ``.prm`` has none to lose, as it never holds one).
     """
     from ..help import _setting_words
-    from .projects.export_loss import PEAK_EQUATION, peak_equations, record
+    from .projects.export_loss import OVERSPILL, PEAK_EQUATION, peak_equations, record
     geometry, profile = instrument.geometry, instrument.profile
     if background and instrument.background is not None:
         record("instrument.background", "Background")
@@ -2211,6 +2214,8 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
         record("instrument.geometry", "Absorption correction")
     if geometry.divergence_slit == "automatic":
         record("instrument.geometry.divergence_slit", "Automatic divergence slit")
+    if geometry.specimen_length_mm is not None:
+        record("instrument.geometry.specimen_length_mm", OVERSPILL)
     for name in ("sample_displacement", "sample_transparency"):
         p = getattr(geometry, name)
         if p.value != 0.0 or p.vary:

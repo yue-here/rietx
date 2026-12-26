@@ -1057,6 +1057,12 @@ def _write_refinement_metadata(block, result: RefinementResult,
     if instrument.geometry.divergence_slit == "automatic":
         # the intensities stay as measured; "fixed" is a default, so not stated
         pairs.append(("_pd_instr_cons_illum_flag", "yes"))
+    if instrument.geometry.divergence_slit_deg is not None:
+        pairs.append(("_pd_instr_divg_eq_src/spec",
+                      f"{instrument.geometry.divergence_slit_deg:g}"))
+    if instrument.geometry.specimen_length_mm is not None:
+        pairs.append(("_pd_spec_size_equat",
+                      f"{instrument.geometry.specimen_length_mm:g}"))
     absorption = result.absorption
     if absorption is not None and absorption.skipped is None:
         kind, source = _ABSORPTION[absorption.method]

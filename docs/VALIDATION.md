@@ -392,6 +392,14 @@ Automatic (variable) divergence slit.
 
 **State:** not yet validated.
 
+### `beam_overspill`
+
+Beam longer than the specimen at low angle (overspill).
+
+**Verified by:** unit tests `tests/test_overspill.py::test_the_factor_is_the_part_of_the_beam_that_lands`, `tests/test_overspill.py::test_a_line_below_is_multiplied_once_and_a_line_above_is_the_same_number`, `tests/test_overspill.py::test_the_stated_length_recovers_the_fraction_of_a_low_angle_phase`
+
+**State:** not yet validated.
+
 ### `surface_roughness`
 
 Surface roughness (Suortti, Pitschke).

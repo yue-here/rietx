@@ -779,9 +779,11 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     if source.kind not in ("neutron_cw", "xray_cw"):
         raise ValueError(f"a {source.kind!r} source has no TOPAS statement here")
     from .export_loss import (
+        OVERSPILL,
         absorption_in_use,
         automatic_slit_in_use,
         lost,
+        overspill_in_use,
         plate_factor_alone,
     )
     geom = instrument.geometry
@@ -838,6 +840,11 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
              f"Variable_Divergence_Intensity, to be added by hand to a file "
              f"written with strict=False and diagnostics=[]",
              where=slit[0], message=slit[2], setting="Automatic divergence slit")
+    if (spill := overspill_in_use(geom)) is not None:
+        lost(f"{spill[1]}. Set specimen_length_mm to None and start the fitted "
+             f"range above the angle, or pass strict=False with diagnostics=[] "
+             f"to write the file without it",
+             where=spill[0], message=spill[2], setting=OVERSPILL)
     if getattr(source, "harmonics", None):
         lost("a λ/n harmonic has no TOPAS statement in this writer",
              where="instrument.source.harmonics",
@@ -938,9 +945,11 @@ def no_pattern_terms(instrument) -> list[tuple[str, str, str, bool]]:
     """
     from ...help import _setting_words
     from .export_loss import (
+        OVERSPILL,
         PEAK_EQUATION,
         absorption_in_use,
         automatic_slit_in_use,
+        overspill_in_use,
         peak_equations,
         plate_factor_alone,
     )
@@ -971,6 +980,8 @@ def no_pattern_terms(instrument) -> list[tuple[str, str, str, bool]]:
     if (slit := automatic_slit_in_use(geom)) is not None:
         out.append((slit[0], "Automatic divergence slit",
                     "Automatic divergence slit", False))
+    if (spill := overspill_in_use(geom)) is not None:
+        out.append((spill[0], OVERSPILL, OVERSPILL, False))
     if geom.surface_roughness is not None:
         out.append(("instrument.geometry.surface_roughness", "Surface roughness",
                     "Surface roughness", False))
