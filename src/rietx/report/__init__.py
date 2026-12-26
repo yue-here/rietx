@@ -205,33 +205,6 @@ def _stamped(actions: list[SuggestedAction]) -> list[SuggestedAction]:
     return actions
 
 
-def _attach_separability(report: FitReport) -> None:
-    """Copy the width trend's separability verdict onto every phase block.
-
-    One statistic (``TrendAnalysis.separable`` and its
-    ``max_template_collinearity``), two readers: the Layer-2 action already
-    caps its confidence on it, and a reported domain size carries it.  It reads
-    the misfit left over, so it says nothing about the refined terms: their
-    marginal esds and correlation do (``PhaseMicrostructure``'s docstring).
-    Per *report* rather than per phase because the trend is fitted across
-    regions and is not resolved by phase — which is itself worth knowing, and
-    is why the field is a caveat rather than a per-phase measurement.
-
-    Leaves ``separable`` at ``None`` when there is no width trend to read: no
-    claim made, the ``freeze_strain_cap`` convention.  A trend fitted on
-    fewer than three regions is one with no templates, whose ``separable`` and
-    collinearity are the schema's defaults (True, 0.0), so it is no trend to
-    read either; copied, they told a fit that left no misfit to read
-    "separable" (WP-1545, a synthetic CeO₂ fit at GoF 1.00).
-    """
-    width = next((t for t in report.trends if t.observable == "width"), None)
-    if width is None or not width.templates:
-        return
-    for block in report.microstructure:
-        block.separable = width.separable
-        block.size_strain_collinearity = width.max_template_collinearity
-
-
 def _resid_norm(result: RefinementResult) -> np.ndarray:
     """(y_obs − y_calc)/σ on the fitted grid — Layer 0's own residual."""
     return ((np.asarray(result.y_obs) - np.asarray(result.y_calc))
@@ -527,16 +500,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     # The microstructure block rides through on exactly those terms (WP-1131):
     # a width is a width whether or not the fit is mature enough to linearise,
     # and "how big are the domains" is the question a reader asks of a broad
-    # pattern first.  Its separability caveat is the part that needs Layer 1
-    # and is attached below, so a block read from the abstained branch says
-    # ``separable=None`` — no claim made — rather than claiming separability
-    # nothing measured.
-    # Copied, not aliased: ``_attach_separability`` writes into these blocks,
-    # and a shared instance would leave the *result* carrying a verdict it
-    # never computed — and would let a second, abstaining report inherit the
-    # first one's ``separable`` instead of the ``None`` it promises.
-    report.microstructure = [b.model_copy(deep=True)
-                             for b in result.microstructure]
+    # pattern first.
+    report.microstructure = result.microstructure
     # The identifiability section (WP-1056) is likewise read from the stored
     # result plus what the fit screened at Jacobian time, never linearised —
     # and a held parameter the free ones could absorb is evidence a *converged*
@@ -698,12 +663,6 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     report.layer1_available = True
     report.trends = analyse_trends(attributions, model.wavelength,
                                    model.geometry_kind)
-    # The size/strain separability caveat, carried **beside the number**
-    # (WP-1131): over a narrow 2θ range 1/cosθ and tanθ are collinear, and a
-    # domain size quoted without saying so is the confident wrong singleton
-    # this report exists to refuse.  Read off the width trend's own verdict
-    # rather than recomputed — one statistic, two readers.
-    _attach_separability(report)
     actions = suggest_actions(attributions, report.trends,
                               rwp=result.statistics.rwp,
                               geometry=model.geometry_kind,

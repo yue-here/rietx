@@ -311,7 +311,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   readings separately with exact single-parameter esds and *compares* them (`size_agreement`),
   never combining them into a number whose esd it could not honestly give. Conversions stay in
   `caglioti.py`; the answer is a **coherent domain size**, never `particle_radius_um`, quoted as
-  an order of magnitude with its K and beside its separability verdict.
+  an order of magnitude with its K.
 - **Weights**: the file's esd column when present (readers), Poisson √max(y,1) only as fallback; a
   σ ≤ 0 is no weight and leaves the fit, never a floor (WP-1952). Subtract no background: hold a
   measured blank (`BackgroundFixedPlusChebyshev`), co-refine an estimate (`BackgroundPSpline`); a held one biases Biso (#1657).

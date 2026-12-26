@@ -415,16 +415,15 @@ MICROSTRUCTURE_HEADER = ("path", "value", "unavailable")
 
 
 def microstructure_sections(block) -> tuple[str, list[tuple[str, str, str]], list[str]]:
-    """A ``PhaseMicrostructure`` as a head line, one row a term and two tail
-    lines, which :meth:`__str__` lays out with :func:`table_text`.
+    """A ``PhaseMicrostructure`` as a head line, one row a term and a tail
+    line, which :meth:`__str__` lays out with :func:`table_text`.
 
     The head carries the phase and the two constants a size was read with, the
     rows each reading with its esd (Å for a size, Δd/d bare) or the reason it
-    has none, and the tail the agreement ratios and the separability verdict
-    beside them.  Those four print even when ``None``, since ``None`` there is
-    the field's answer: not readable, or not assessed.  A term carrying a
-    one-sided bound (``lower`` on a size, ``upper`` on a strain) prints
-    ``≥``/``≤`` and the bound in place of its value and esd (WP-2232).
+    has none, and the tail the two agreement ratios.  Those print even when
+    ``None``, since ``None`` there is the field's answer: not readable.  A term
+    carrying a one-sided bound (``lower`` on a size, ``upper`` on a strain)
+    prints ``≥``/``≤`` and the bound in place of its value and esd (WP-2232).
     """
     def ratio(x):
         return "None" if x is None else f"{x:.3g}"
@@ -445,9 +444,7 @@ def microstructure_sections(block) -> tuple[str, list[tuple[str, str, str]], lis
             value += " Å"
         rows.append((t.path, value, t.unavailable or ""))
     tail = [f"size_agreement: {ratio(block.size_agreement)}   "
-            f"strain_agreement: {ratio(block.strain_agreement)}",
-            f"width misfit left over: separable {block.separable}   "
-            f"size_strain_collinearity: {ratio(block.size_strain_collinearity)}"]
+            f"strain_agreement: {ratio(block.strain_agreement)}"]
     return head, rows, tail
 
 

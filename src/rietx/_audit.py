@@ -13113,7 +13113,7 @@ ROWS: tuple[Row, ...] = (
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It withholds nothing: it "
                  "sets TrendAnalysis.separable, which caps a trend suggestion at confidence 0.3 and "
-                 "names its rivals, and which the crystallite-size block repeats. The templates and "
+                 "names its rivals. The templates and "
                  "the ratio are on FitReport.trends. The indexing shift fit reads the same number, "
                  "which is Mike's and not ruled on here."),
         approved="2026-12-23"),

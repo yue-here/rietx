@@ -1948,9 +1948,7 @@ class FitReport(Base):
     #: per-phase coherent domain size and microstrain with esds (WP-1131),
     #: carried through from the result.  Model-free like ``geometry`` — a
     #: width is a width whether or not the fit is mature enough to linearise —
-    #: so it speaks on the abstention branch too; the *separability* caveat on
-    #: each block is the part that needs Layer 1, and stays ``None`` (no claim
-    #: made) when Layer 1 abstained
+    #: so it speaks on the abstention branch too
     microstructure: list[PhaseMicrostructure] = Field(default_factory=list)
     layer1_available: bool = False
     #: set when the global maturity gate refused Layer 1 (the report abstains)

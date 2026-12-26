@@ -305,10 +305,8 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |
 | `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the wavelength of the source's heaviest line (Kα1 of a doublet), and the Scherrer K, so a size can be rescaled to another convention |
 | `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent or reads as a bound |
-| `PhaseMicrostructure.separable`, `PhaseMicrostructure.size_strain_collinearity` | whether one of the two curves explains the width misfit the fit *left over*, and how alike the curves are over those peaks | about the leftover misfit, never about the size and the strain the fit refined; [Separating size from strain](#separating-size-from-strain) says what does answer that |
 
-`FitReport.microstructure` is a copy of the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
-The report adds one thing to its copy, the reading of the leftover width misfit.
+`FitReport.microstructure` is the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
 
 A coherent domain size is the length over which the lattice diffracts in phase.
 It is not a particle size and must not be reported as one.
@@ -341,17 +339,9 @@ On calculated Mo Kα patterns with a planted size of 400 Å and a planted strain
 The size refined alone is 18 % low, some 60 of its own esds.
 Where the esds are too large to use, measure over a wider 2θ range.
 
-`PhaseMicrostructure.separable` does not answer this question.
-The report fits the width misfit that remains after the fit with one 1/cosθ curve and one tanθ curve, and `True` means that one of them explains it much better than the other.
-It is `TrendAnalysis.separable` on the `"width"` observable, and `PhaseMicrostructure.size_strain_collinearity` is the correlation of the two curves over the peaks used.
-It can read `True` after a fit that refined only the size, because the missing strain then explains what is left.
-In the calculated fits above it read `False` or `None` with one term freed and `None` with both, whether or not the numbers were right.
-Where it reads `True`, the misfit points to the term to free next.
-
-The report writes both fields on its own copy, `FitReport.microstructure`.
-On `RefinementResult.microstructure` both stay `None`.
-On the report they are `None`, meaning no claim made, when Layer 1 abstained or no width trend was fitted.
-A good fit leaves no width misfit, so there they are usually `None`.
+The width misfit the fit left over is a separate question.
+The report fits what remains with one 1/cosθ curve and one tanθ curve, and gives the answer as the `"width"` entry of `FitReport.trends` ([Trends across regions](report.md#trends-across-regions)).
+Where one curve explains the remainder much better than the other, it points to the term to free next.
 
 ### Esds and absent readings
 
