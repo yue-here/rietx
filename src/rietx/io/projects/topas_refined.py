@@ -288,6 +288,9 @@ class RefinedSet:
         #: paths always written under their name, held (``prm !name``) or free:
         #: the phase terms a reader can find only by name (``topas_ties``)
         self.named: set[str] = set()
+        #: each such path that is tied, over what it follows: the file declares
+        #: it as ``prm name = equation;``, so the tie holds and the name is kept
+        self.equations: dict[str, Affine] = {}
         #: TOPAS value / rietx value of each named source, set by :func:`render_slots`
         self.source_factor: dict[str, float] = {}
         #: ``{TOPAS name: (source path, a, b)}``: the named TOPAS value is
@@ -335,6 +338,11 @@ class RefinedSet:
         """The written quantity at ``path`` (now ``value``) over the free sources."""
         if path in self.named and not self.is_free(path):
             self._seen[path] = float(value)
+            row = (self.rows or {}).get(path)
+            if row is not None and row.tie is not None and path not in self.equations:
+                followed = self._followed(path, row, _depth)
+                if followed.terms:
+                    self.equations[path] = followed
             return Affine({path: 1.0}, 0.0)
         if self.rows is None:
             if self.free_paths is not None and path in self.free_paths:
@@ -345,18 +353,22 @@ class RefinedSet:
         if row is None:
             return Affine({}, float(value))
         if row.tie is not None:
-            if _depth > 8:
-                raise ValueError(f"the tie on {path!r} does not resolve: a cycle")
-            terms, const = row.tie
-            out = Affine({}, const)
-            for src, c in terms:
-                src_row = self.rows.get(src)
-                src_value = src_row.value if src_row is not None else 0.0
-                out = out + self.affine(src, src_value, _depth + 1) * c
-            return out
+            return self._followed(path, row, _depth)
         if row.vary:
             return Affine({path: 1.0}, 0.0)
         return Affine({}, float(value))
+
+    def _followed(self, path: str, row: _Row, _depth: int) -> Affine:
+        """What the tied ``row`` at ``path`` follows, over the free sources."""
+        if _depth > 8:
+            raise ValueError(f"the tie on {path!r} does not resolve: a cycle")
+        terms, const = row.tie
+        out = Affine({}, const)
+        for src, c in terms:
+            src_row = self.rows.get(src)
+            src_value = src_row.value if src_row is not None else 0.0
+            out = out + self.affine(src, src_value, _depth + 1) * c
+        return out
 
     # ------------------------------------------------------------- the names
     def name(self, path: str) -> str:
@@ -504,14 +516,14 @@ def render_slots(items: Iterable[Any], refined: RefinedSet) -> list[str]:
     items = list(items)
     slots = [s for s in items if isinstance(s, Slot)]
     exprs = [s for s in items if isinstance(s, Expr)]
+    equations = refined.equations
     uses: dict[str, int] = {}
     for s in slots:
         for path in s.affine.terms:
             uses[path] = uses.get(path, 0) + 1
-    for e in exprs:
-        for part in e.parts:
-            for path in part.terms:
-                uses[path] = uses.get(path, 0) + 2   # an equation always needs the name
+    for part in [p for e in exprs for p in e.parts] + list(equations.values()):
+        for path in part.terms:
+            uses[path] = uses.get(path, 0) + 2   # an equation always needs the name
     # a source stated once, by one slot that depends on it alone: that slot
     # *is* the parameter, named after the quantity it writes (x Ba1_x 0.17)
     owned: dict[int, str] = {}
@@ -536,10 +548,9 @@ def render_slots(items: Iterable[Any], refined: RefinedSet) -> list[str]:
             continue
         for path in s.affine.terms:
             used.setdefault(path, s.factor)
-    for e in exprs:
-        for part in e.parts:
-            for path in part.terms:
-                used.setdefault(path, 1.0)
+    for part in [p for e in exprs for p in e.parts] + list(equations.values()):
+        for path in part.terms:
+            used.setdefault(path, 1.0)
     # a source no slot carries is declared in rietx's own units (a moment DOF
     # in μ_B, a tied scale as rietx's), so its esd reads as rietx's does
     source_factor = {p: carried.get(p, 1.0) for p in used}
@@ -611,7 +622,7 @@ def render_slots(items: Iterable[Any], refined: RefinedSet) -> list[str]:
     for path, f in used.items():
         if path in carried and carried[path] == f:
             continue
-        if path in carried:
+        if path in carried or path in equations:
             continue
         value = refined.source_value(path)
         held = not refined.is_free(path)
@@ -620,4 +631,7 @@ def render_slots(items: Iterable[Any], refined: RefinedSet) -> list[str]:
             f"prm {'!' if held else ''}{refined.name(path)} "
             f"{number(value * source_factor[path])}"
             f"{'' if held else bounds(path, source_factor[path])}")
+    declarations += [
+        f"prm {refined.name(path)} = {_affine_text(aff, 1.0, refined, source_factor)};"
+        for path, aff in equations.items() if path in used]
     return declarations

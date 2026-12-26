@@ -411,9 +411,14 @@ class TopasPhase:
     #: because no dependency here parses one, and the group then has to come
     #: from ``to_structure(magnetic_symmetry=...)``.
     mag_space_group: str | None = None
-    #: How the scale, ``weight_percent`` and each cell key were stated (name and
-    #: equation), as :attr:`TopasSite.stated`.
+    #: How the scale, ``weight_percent``, each cell key and the March parameter
+    #: (``"preferred_orientation.r"``) were stated (name and equation), as
+    #: :attr:`TopasSite.stated`.
     stated: dict = field(default_factory=dict)
+    #: The March-Dollase correction as ``((h, k, l), r)``, from ``PO(…)`` or its
+    #: equation (:mod:`.topas_texture`). ``None`` where the ``str`` states none
+    #: this reader reads; one it does not read is in ``TopasModel.coverage``.
+    preferred_orientation: tuple[tuple[int, int, int], float] | None = None
 
 
 @dataclass
@@ -1471,6 +1476,24 @@ def _bears_on_the_model(body: str) -> bool:
 
 
 def expand_for_loops(active: str, path) -> str:
+    """:func:`_expanded`, with a loop that states a ``PO(…)`` expanded too.
+
+    The March macro is the one phase-level macro this reader builds from
+    (:mod:`.topas_texture`). Where such a loop cannot be placed it is left as
+    written, and its macro is reported and not read, as every loop holding
+    macros alone is.
+    """
+    from .topas_texture import _MARCH_CALL
+
+    if _MARCH_CALL.search(active):
+        try:
+            return _expanded(active, path, _MARCH_CALL)
+        except TopasInpError:
+            pass
+    return _expanded(active, path)
+
+
+def _expanded(active: str, path, also: re.Pattern | None = None) -> str:
     """Expand ``for xdds { … }`` and ``for strs [N to M] { … }`` textually.
 
     The reference defines ``for $object_type { … }`` as "a pre-processor loop
@@ -1524,7 +1547,8 @@ def expand_for_loops(active: str, path) -> str:
                 f"is not something it can place.")
     loops = [(m, close) for m, close in _top_level_loops(quoted)
              if m["kind"] in ("xdds", "strs")
-             and _bears_on_the_model(quoted[m.end():close - 1])]
+             and (_bears_on_the_model(quoted[m.end():close - 1])
+                  or (also is not None and also.search(quoted[m.end():close - 1])))]
     if not loops:
         return active
     if hit := _UNSEEN_DATASETS.search(quoted):
@@ -3953,6 +3977,13 @@ def read_topas_inp(path: str | Path, *,
     #: a macro invocation found by the file-wide scan below says which phase
     #: stated it.
     phase_spans: list[tuple[int, int, str]] = []
+    from .topas_texture import R_KEY, read_march
+
+    #: The statements of each March-Dollase correction read, so the scans below
+    #: do not report what the phase carries.
+    march_read: list[tuple[int, int]] = []
+    own_march = re.search(r"\bmacro\s+(?:Preferred_Orientation|PO)\b",
+                          stripped) is not None
     for index, opener in enumerate(openers):
         if opener["kw"] in _DATASET_OPENERS:
             dataset = 0 if dataset is None else dataset + 1
@@ -4026,8 +4057,22 @@ def read_topas_inp(path: str | Path, *,
         # inside `Out_X_Ycalc("rotate.xy")` is a path, and `prm hat 0.1` names a
         # parameter rather than invoking a convolution. The stances are
         # `coverage`'s; the scan is this module's, because the mask is.
+        march = None if dataset in model.time_of_flight else read_march(
+            _unquoted(chunk), symbols, own_macro=own_march)
+        march_spans = []
+        if march is not None:
+            axis, read, march_spans = march
+            phase.preferred_orientation = (axis, read.value)
+            phase.stated[R_KEY] = read
+            if read.vary is not None:
+                phase.vary[R_KEY] = read.vary
+            elif any(symbol_reads[r].vary for r in _reach(read, symbol_reads)):
+                phase.vary[R_KEY] = True
+            march_read += [(opener.end() + a, opener.end() + b)
+                           for a, b in march_spans]
         for m in _COVERED.finditer(mchunk):
-            covered.setdefault(m.group(), set()).add(phase.name)
+            if not any(a <= m.start() < b for a, b in march_spans):
+                covered.setdefault(m.group(), set()).add(phase.name)
         phase_spans.append((opener.end(), end, phase.name))
         # The cell keys are read token-wise (WP-1118): the grammar is unified per
         # keyword but the scan was still per line, and TOPAS is whitespace-
@@ -4393,6 +4438,8 @@ def read_topas_inp(path: str | Path, *,
     # written it is still met here, unattributed, and reported rather than
     # refused for a target TOPAS would not have found.
     for m in _MACRO_CALL.finditer(_unquoted(active)):
+        if any(a <= m.start() < b for a, b in march_read):
+            continue
         owner = next((name for start, end, name in phase_spans
                       if start <= m.start() < end), "")
         covered.setdefault(m.group(1), set()).add(owner)
@@ -5373,6 +5420,9 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 scale=rx.Parameter(value=(1e-4 if ph.scale is None
                                           else ph.scale / scale_divisor),
                                    min=0.0),
+                preferred_orientation=(
+                    None if ph.preferred_orientation is None
+                    else _march_block(*ph.preferred_orientation)),
                 **_reserved_phase_terms(model, len(phases), RESERVED_PHASE_TERMS,
                                         reserved_read)))
             from ...crystallography.magnetic.scattering import check_group_is_structure_symmetry
@@ -5472,6 +5522,15 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
         constraints.free.update(found.free)
         constraints.skipped.extend(found.skipped)
     return structure
+
+
+def _march_block(axis: tuple[int, int, int], r: float):
+    """``PreferredOrientation`` at the file's r, with rietx's own bounds."""
+    from ...schemas.structure import PreferredOrientation
+
+    po = PreferredOrientation(axis=axis)
+    po.r.value = r
+    return po
 
 
 #: What was measured about a negative Gaussian variance (issue #1650): the
@@ -6277,17 +6336,19 @@ def from_structure(structure: Structure, *,
     (:func:`_width_lines`), after the cell and before the sites, which TOPAS
     convolves into whatever peak type the input carries; a phase at every
     identity writes none, so its file is what it always was. The
-    magnetic-only widths, extinction and preferred orientation have no
+    magnetic-only widths, extinction and a spherical-harmonics texture have no
     ``str``-level statement here, so a phase carrying a non-default value
     there is written without it, and TOPAS computes narrower magnetic lines
     or untextured, unextinguished intensities than rietx does. A peak equation
-    is not translated either. Pass
+    is not translated either. A March-Dollase preferred orientation is written
+    as its own equation (:mod:`.topas_texture`). Pass
     ``diagnostics=`` a list to have each such term named,
     ``TOPAS_FIELD_NOT_WRITTEN``, and with them a phase whose intensities rietx
     does not take from its atoms, the restraints, the rigid bodies
     (whose atoms are written where the body puts them) and any stored refine
-    flag the file cannot state, such as a March r's (WP-1911). None of these keywords is read back by
-    :func:`to_structure`; the reader reports them under ``coverage``.
+    flag the file cannot state, such as a texture coefficient's (WP-1911).
+    :func:`to_structure` reads back the preferred orientation; the reader
+    reports the widths under ``coverage``.
 
     Space groups are written ``get_spacegroup(phase.space_group).xhm()``
     (:func:`_topas_space_group`: origin choice 1 is TOPAS's ``S`` suffix, since
@@ -6364,7 +6425,7 @@ def from_structure(structure: Structure, *,
     refused by name. The sample widths are stated once: folded into
     ``pv_fwhm``/``pv_lor`` with ``instrument=``, as :func:`_width_lines`'
     ``str``-level lines without it (a free width written over its name). A
-    whole input names only a preferred orientation with r ≠ 1 under
+    whole input names only a spherical-harmonics texture under
     ``TOPAS_FIELD_NOT_WRITTEN``, the one phase term it neither writes nor
     refuses.  The refusals include a peak equation and an absorption correction:
     one you state, one rietx works out from a capillary radius or a thickness,
@@ -6429,7 +6490,9 @@ def from_structure(structure: Structure, *,
         return text
     start = len(diagnostics) if diagnostics is not None else 0
     lines: list[str] = [f"' Written by {DIST_NAME}.io.projects.topas.write_topas_inp"]
-    for phase in structure.phases:
+    from .topas_texture import march_lines
+
+    for ip, phase in enumerate(structure.phases):
         if '"' in phase.name:
             raise ValueError(
                 f"phase name {phase.name!r} cannot be written to a TOPAS "
@@ -6470,6 +6533,7 @@ def from_structure(structure: Structure, *,
                            ("ga", cell.gamma)):
             lines.append(f"  {key} {_tail(param)}")
         lines.extend(_width_lines(phase))
+        lines.extend(march_lines(ip, phase))
         for atom in phase.atoms:
             if any(ch.isspace() for ch in atom.label) or any(
                     ch.isspace() for ch in atom.species):
@@ -6655,7 +6719,6 @@ _TERM_WORDS = {
     "the magnetic Lorentzian size width": "Magnetic size broadening",
     "the magnetic Lorentzian strain width": "Magnetic strain broadening",
     "the extinction coefficient": "Extinction",
-    "the March-Dollase preferred orientation": "Preferred orientation",
     "the spherical-harmonics texture": "Spherical-harmonics texture",
 }
 
@@ -6666,14 +6729,13 @@ def _not_written_diagnostics(structure: Structure, *,
     the written ``str`` does not state, so TOPAS computes the phase without it.
 
     The magnetic-only widths (they apply to magnetic reflections alone, which
-    a structure-only ``str`` cannot single out), extinction, a preferred
-    orientation with r ≠ 1 and a spherical-harmonics texture coefficient away
-    from zero. ``whole``: the file is a whole input
+    a structure-only ``str`` cannot single out), extinction and a
+    spherical-harmonics texture coefficient away from zero. ``whole``: the file is a whole input
     (``instrument=``), which writes the extinction as ``scale_pks`` and a
     magnetic-only width as a ``mag_only`` magnetic part, so only the texture is
     left to name. One diagnostic
     per file; ``where`` names each term by its parameter-table path
-    (``…preferred_orientation.r``, not the block).
+    (``…texture.c4_1``, not the block).
     """
     from .export_loss import (
         PEAK_EQUATION,
@@ -6695,10 +6757,6 @@ def _not_written_diagnostics(structure: Structure, *,
             term = getattr(phase, name)  # extinction is opt-in: None
             if term is not None and term.value != 0.0:
                 here.append((name, what))
-        po = phase.preferred_orientation
-        if po is not None and po.r.value != 1.0:
-            here.append(("preferred_orientation.r",
-                         "the March-Dollase preferred orientation"))
         if phase.texture is not None:
             here += [(f"texture.{name}", "the spherical-harmonics texture")
                      for name, c in phase.texture.coefficients.items()
@@ -6722,9 +6780,8 @@ def _not_written_diagnostics(structure: Structure, *,
         out.insert(0, Diagnostic(
             level="warning", code="TOPAS_FIELD_NOT_WRITTEN",
             message=("The file states no "
-                     + ("preferred orientation or texture" if whole else
-                        "magnetic-only width, extinction, preferred orientation, "
-                        "texture or peak equation")
+                     + ("texture" if whole else
+                        "magnetic-only width, extinction, texture or peak equation")
                      + ", so TOPAS computes each phase without what it "
                      "carries here (" + "; ".join(named) + ")."),
             suggestion="State them in TOPAS before you compare results.",

@@ -1,0 +1,243 @@
+"""March-Dollase preferred orientation in a TOPAS ``.inp``, written and read.
+
+rietx multiplies a reflection's intensity by the March factor
+(r²·cos²α + sin²α/r)^(−3/2) averaged over the equivalent planes, where α is the
+angle between a plane's normal and the axis's plane normal
+(:mod:`rietx.model.preferred_orientation`: March 1932, *Z. Kristallogr.* 81,
+285; Dollase 1986, *J. Appl. Cryst.* 19, 267). TOPAS has a statement for each
+part of that, so the writer spells the equation out and no convention of a
+macro is relied on (WP-1911). Page numbers are the printed ones of the public
+TOPAS 5 *Technical Reference* (Bruker DOC-M88-EXX066 V5, October 2014):
+
+- ``str_hkl_angle N h k l`` names the angle, in radians, between a reflection's
+  plane normal and the normal of (h k l) (p. 187). The three indices are a
+  plane's on every cell, as rietx's ``axis`` is, so a hexagonal c axis is
+  ``0 0 1``;
+- ``scale_pks E`` multiplies the peak intensities, and repeats (p. 173), so it
+  stands beside the extinction's;
+- § 11.5.4 "March-Dollase model" (p. 142) gives the same factor, with r and not
+  1/r, as ``scale_pks = Multiplicities_Sum((p1^2 Cos(ang1)^2 +
+  Sin(ang1)^2/p1)^(-1.5))``;
+- ``Mi`` iterates the equivalents and ``M`` counts them (Tables 2.2 and 3.1,
+  pp. 13 and 16). The manual does not say in words that
+  ``Multiplicities_Sum`` divides by ``M``, so the writer spells the mean itself.
+
+No file written here has been run in TOPAS.
+
+The reader takes back that form, the manual's, and the library macro
+``Preferred_Orientation(c, v, ang, hkl)`` or ``PO(…)``, documented as "based on
+March (1932)" with the March parameter as ``v`` (p. 217). It takes one
+direction per phase, which is what :class:`~rietx.PreferredOrientation` holds.
+``PO_Two_Directions``, a second direction and every other ``scale_pks`` stay in
+``model.coverage``. No macro body was read.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+
+from .topas_refined import Expr, RefinedSet
+
+#: The path of the March parameter under its phase, and the key it is read by.
+R_KEY = "preferred_orientation.r"
+
+_MARCH_CALL = re.compile(r"\b(?:Preferred_Orientation|PO)\s*\(")
+_OTHER_TEXTURE = re.compile(
+    r"\b(?:PO_Two_Directions|PO_Spherical_Harmonics)\s*\(|\bspherical_harmonics_hkl\b")
+_ANGLE = re.compile(r"\bstr_hkl_angle\s+([A-Za-z_]\w*)\s+([-+]?\d+)\s+([-+]?\d+)"
+                    r"\s+([-+]?\d+)(?![\w.])")
+_SCALE_PKS = re.compile(r"\bscale_pks\s*=([^;]*);")
+_HKL = re.compile(r"\s*([-+]?\d+)\s+([-+]?\d+)\s+([-+]?\d+)\s*")
+
+#: Angles (radians) an equation is compared with the March factor at, and the
+#: relative difference allowed: the two are the same arithmetic, so it is
+#: rounding, with room for a constant written to ten digits.
+_TEST_ANGLES = (0.0, 0.3, 0.7, 1.1, math.pi / 2)
+_SAME = 1e-9
+
+
+# ----------------------------------------------------------------- writing
+
+def march_equation(r: str, angle: str) -> str:
+    """The orbit mean of the March factor as a TOPAS expression, over the texts
+    of r and of the ``str_hkl_angle`` name."""
+    return (f"Sum(({r}^2*Cos({angle})^2 + Sin({angle})^2/{r})^(-1.5), "
+            f"Mi = 0, Mi < M, Mi = Mi+1)/M")
+
+
+def _angle_name(ip: int, part: str) -> str:
+    # one name per `str`, so a phase's magnetic part states its own
+    return f"p{ip}_march_angle" + ("_magnetic" if part == "magnetic" else "")
+
+
+def _angle_line(ip: int, phase, part: str) -> str:
+    h, k, l_ = phase.preferred_orientation.axis
+    return f"  str_hkl_angle {_angle_name(ip, part)} {h} {k} {l_}\n"
+
+
+def march_lines(ip: int, phase) -> list[str]:
+    """The structure-only writer's lines: r under its own name, held. None at
+    r = 1, where the factor is 1 for every reflection."""
+    from .topas_refined import number
+
+    po = phase.preferred_orientation
+    if po is None or po.r.value == 1.0:
+        return []
+    name = f"p{ip}_{R_KEY.replace('.', '_')}"
+    return [f"  prm !{name} {number(po.r.value)}",
+            _angle_line(ip, phase, "all").rstrip("\n"),
+            f"  scale_pks = {march_equation(name, _angle_name(ip, 'all'))};"]
+
+
+def march_items(ip: int, phase, refined: RefinedSet, part: str) -> list:
+    """The refined writer's items for one ``str``: r under its own name, free
+    or held. None where r is held at 1."""
+    po = phase.preferred_orientation
+    if po is None:
+        return []
+    path = f"phases.{ip}.{R_KEY}"
+    if po.r.value == 1.0 and not refined.affine(path, 1.0).terms:
+        return []
+    refined.named.add(path)
+    return [_angle_line(ip, phase, part), "  scale_pks = ",
+            Expr(march_equation("{0}", _angle_name(ip, part)),
+                 [refined.affine(path, po.r.value)]), ";\n"]
+
+
+# ----------------------------------------------------------------- reading
+
+def read_march(text: str, symbols, *, own_macro: bool):
+    """``((h, k, l), read, spans)`` for the one March-Dollase correction ``text``
+    states, or None.
+
+    ``text`` is a ``str`` block with its strings blanked. ``read`` is the
+    :class:`~.topas._Read` of r and ``spans`` the statements read, as offsets
+    into ``text``. ``own_macro``: the file defines a macro of the library's
+    name, so a call to it states nothing known.
+    """
+    from . import topas
+
+    blanked = list(text)
+    # a loop left as written reaches other phases too
+    for m, close in topas._top_level_loops(text):
+        blanked[m.start():close] = topas._blank(text[m.start():close])
+    text = "".join(blanked)
+    if _OTHER_TEXTURE.search(text):
+        return None
+    calls = list(_MARCH_CALL.finditer(text))
+    found = []
+    for m in calls:
+        got = None if own_macro else _read_call(text, m, symbols)
+        if got is None:
+            return None
+        found.append(got)
+    angles = {}
+    for m in _ANGLE.finditer(text):
+        angles[m[1]] = (tuple(int(v) for v in m.groups()[1:]), m.span())
+    for m in _SCALE_PKS.finditer(text):
+        inner = _orbit_mean(m[1])
+        if inner is None:
+            continue
+        got = _read_equation(inner, angles, symbols)
+        if got is not None:
+            hkl, read, angle_span = got
+            found.append((hkl, read, [angle_span, m.span()]))
+    if len(found) != 1 or not any(found[0][0]):
+        return None
+    return found[0]
+
+
+def _usable(r) -> bool:
+    from ...schemas.structure import MARCH_R_MIN
+
+    return r is not None and math.isfinite(r) and r >= MARCH_R_MIN
+
+
+def _read_call(text: str, call: re.Match, symbols):
+    from . import topas
+
+    args = topas._call_args(text, call.end() - 1)
+    if args is None or len(args) != 4 or not (hkl := _HKL.fullmatch(args[3])):
+        return None
+    read = topas._read_tail(f"{args[0]} {args[1]}", symbols)
+    if (read is None or not topas._ARG_EQUATION_REST.fullmatch(read.rest)
+            or not _usable(read.value)):
+        return None
+    return (tuple(int(v) for v in hkl.groups()), read,
+            [(call.start(), _after_call(text, call.end()))])
+
+
+def _after_call(text: str, start: int) -> int:
+    """One past the ``)`` closing the call whose arguments begin at ``start``."""
+    depth = 1
+    while depth:
+        depth += {"(": 1, ")": -1}.get(text[start], 0)
+        start += 1
+    return start
+
+
+def _orbit_mean(expr: str) -> str | None:
+    """What ``expr`` averages over the equivalent planes, or None."""
+    from .topas import _call_args
+
+    m = re.match(r"\s*(Multiplicities_Sum|Sum)\s*\(", expr)
+    if m is None or (args := _call_args(expr, m.end() - 1)) is None:
+        return None
+    tail = "".join(expr[_after_call(expr, m.end()):].split())
+    if m[1] == "Multiplicities_Sum":
+        return args[0] if len(args) == 1 and not tail else None
+    loop = ["".join(a.split()) for a in args[1:]]
+    if loop == ["Mi=0", "Mi<M", "Mi=Mi+1"] and tail == "/M":
+        return args[0]
+    return None
+
+
+def _read_equation(inner: str, angles: dict, symbols):
+    """The March factor's r and axis if ``inner`` is that factor of one named
+    angle, compared by value at :data:`_TEST_ANGLES`."""
+    from .topas import _Read
+    from .topas_tof import _Eq, _Unreadable
+
+    try:
+        eq = _Eq(inner, {})
+    except _Unreadable:
+        return None
+    names = {v for k, v in eq.toks if k == "name"}
+    used = [a for a in angles if a in names]
+    if len(used) != 1:
+        return None
+    (angle,) = used
+    refs = sorted(n for n in names - {angle} if n in symbols)
+    if set(refs) & set(getattr(symbols, "several", ())):
+        return None
+    table = {n: symbols[n] for n in refs}
+
+    def at(a: float, d: float) -> float:
+        eq.names = {**table, angle: a}
+        return eq(d)
+
+    try:
+        r = at(0.0, 1.0) ** (-1.0 / 3.0)
+        if not _usable(r):
+            return None
+        for a in _TEST_ANGLES:
+            want = (r * r * math.cos(a) ** 2 + math.sin(a) ** 2 / r) ** -1.5
+            for d in (1.0, 2.3):
+                if abs(at(a, d) - want) > _SAME * want:
+                    return None
+    except (_Unreadable, ArithmeticError, ValueError, TypeError):
+        return None
+    hkl, span = angles[angle]
+
+    def is_r(v) -> bool:
+        return isinstance(v, (int, float)) and abs(v - r) <= _SAME * r
+
+    if name := next((n for n in refs if is_r(table[n])), None):
+        doubt = getattr(symbols, "doubts", {}).get(name, ())
+        if doubt:
+            symbols.said.update(dict.fromkeys(doubt))
+        return hkl, _Read(float(table[name]), None, expr=name, refs=(name,),
+                          doubt=tuple(doubt)), span
+    r = next((v for k, v in eq.toks if k == "num" and is_r(v)), r)
+    return hkl, _Read(float(r), None), span

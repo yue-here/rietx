@@ -970,6 +970,7 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
                 provenance: str) -> tuple[str, dict | None, list[str]]:
     """The ``.inp`` text, the data columns (or None) and the notes for its header."""
     from .topas import _topas_space_group
+    from .topas_texture import march_items
 
     notes: list[str] = []
     factor = 1.0
@@ -1069,7 +1070,9 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
                              f"{number(phase.extinction.value)} not written "
                              f"(a scale_pks term, written with instrument=)")
             body += phase_items(structure, ip, phase, refined, scale_factor=factor,
-                                header=header(part), profile=prof, extinction=ext,
+                                header=header(part), profile=prof,
+                                extinction=(ext or [])
+                                + march_items(ip, phase, refined, part),
                                 p1=is_p1, part=part, species_of=species_of)
         if mag_width:
             notes.append(

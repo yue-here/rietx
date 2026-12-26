@@ -33,6 +33,7 @@ import numpy as np
 
 from ... import _atom_paths
 from ..._atom_paths import SEGMENT
+from .topas_texture import R_KEY
 
 #: The writer's names for phase terms TOPAS has no keyword for, read back by name
 #: (``topas_input``): ``p<i>_extinction`` (a ``scale_pks`` equation) and the two
@@ -102,6 +103,9 @@ def _check_part_equals_nuclear(nuclear, part, path) -> None:
     for key in sorted(set(nuclear.cell) | set(part.cell)):
         if not _close(nuclear.cell.get(key), part.cell.get(key)):
             refuse(f"cell {key!r}", nuclear.cell.get(key), part.cell.get(key))
+    if part.preferred_orientation != nuclear.preferred_orientation:
+        refuse("the preferred orientation", nuclear.preferred_orientation,
+               part.preferred_orientation)
     if part.space_group and part.space_group != nuclear.space_group:
         refuse("space_group", nuclear.space_group, part.space_group)
     sites = {s.label: s for s in nuclear.sites}
@@ -327,6 +331,9 @@ def derive_ties(model, phases_in, structure) -> TopasConstraints:
             if (st := _stated_value(tp.stated.get(key), f"{base}.cell.{attr}", symbols,
                                     out.skipped)):
                 stated.append(st)
+        if (st := _stated_value(tp.stated.get(R_KEY), f"{base}.{R_KEY}", symbols,
+                                out.skipped)):
+            stated.append(st)
         for ia, site in enumerate(tp.sites):
             apath = _atom_paths.base(ip, phase.atoms, ia)
             for key, attr in (("x", "x"), ("y", "y"), ("z", "z"), ("occ", "occ"),
