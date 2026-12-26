@@ -346,10 +346,11 @@ from rietx.io.formats.base import METADATA_KEYS
 
 assert list(METADATA_KEYS) == [
     "source_file", "format", "block", "title", "sample", "x_label",
-    "scan_axis", "declared_axis", "scan", "scan_count", "probe", "anode",
-    "wavelength", "wavelength_alpha2", "intensity_item", "intensity_unit",
+    "scan_axis", "declared_axis", "scan", "scan_count", "probe",
+    "sample_mode", "incident_angle_deg", "anode", "wavelength",
+    "wavelength_alpha2", "intensity_item", "intensity_unit",
     "count_time_s", "temperature_k", "goniometer_radius_mm",
     "divergence_slit", "irradiated_length_mm", "beam_optics",
-    "sample_mode", "incident_angle_deg", "diffracted_beam_optics", "monochromator_two_theta_deg", "total_flight_path_m", "two_theta_bank_deg",
-    "difc_geometric"]
+    "diffracted_beam_optics", "monochromator_two_theta_deg",
+    "total_flight_path_m", "two_theta_bank_deg", "difc_geometric"]
 ```
