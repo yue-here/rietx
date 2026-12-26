@@ -7,7 +7,7 @@
    * Save a copy… copies it with its history and the window stays on this one,
    * Rename… edits the name in place, Move to… picks a folder, Close returns to
    * the start screen. Export writes the server's export kinds into a folder
-   * the person picks, starting beside the project. A browser cannot show the
+   * the person picks, starting in the server's `save_in`. A browser cannot show the
    * system's save dialog, so every folder comes from the folder browser
    * (WP-1205), which is confined to the home and working directories.
    *
@@ -97,6 +97,9 @@
 
   const path = $derived<string | null>(project?.path ?? null);
   const name = $derived(path ? projectStem(path) : "");
+  /** where Save a copy and Export start: beside the project, or the home
+   *  folder where the server may not write beside it */
+  const saveIn = $derived<string>(project?.save_in ?? (path ? folderOf(path) : ""));
   const items = $derived(fileMenu({
     hasProject: !!project, busy, hasResult, unfitted, outdated, unwritable, hasSeries, nPhases: project?.n_phases ?? 0,
     method: project?.method ?? "", hasAtoms: project?.has_atoms ?? true, recent, current: path, mac, windows, scriptable: !!script,
@@ -192,7 +195,7 @@
 
   function startCopy() {
     if (!path || busy) return;
-    dialog = { kind: "copy", name: `${name} copy`, where: folderOf(path), error: "",
+    dialog = { kind: "copy", name: `${name} copy`, where: saveIn, error: "",
                replace: false, working: false };
   }
 
@@ -230,7 +233,7 @@
     // the script and the other programs' inputs are named after the project,
     // as the prototype names the script
     const file = k.kind === "script" ? `${name}.py` : "ext" in k ? `${name}${k.ext}` : k.file;
-    dialog = { kind: k, name: file, where: folderOf(path),
+    dialog = { kind: k, name: file, where: saveIn,
                error: "", replace: false, working: false };
   }
 
@@ -241,7 +244,7 @@
   export function startForeign(kind: string = PROGRAMS[0].kind) {
     const k = PROGRAMS.find((e) => e.kind === kind);
     if (!k || !path) return;
-    dialog = { kind: k, name: `${name}${k.ext}`, where: folderOf(path), error: "",
+    dialog = { kind: k, name: `${name}${k.ext}`, where: saveIn, error: "",
                replace: false, working: false, foreign: true, lost: null };
     preview();
   }

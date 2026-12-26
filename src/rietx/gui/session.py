@@ -855,9 +855,10 @@ class GuiSession:
         ref = p.data_ref
         return {
             # resolved, as the recent list stores it: `rietx gui sample.rex`
-            # opens a relative path, and the File menu derives the folder a
-            # copy or an export starts in from this string (WP-2133)
+            # opens a relative path
             "path": str(Path(p.path).resolve()),
+            # the folder the File menu's Save a copy and Export start in (WP-2133)
+            "save_in": str(self._save_in(Path(p.path).resolve())),
             "doc": p.doc.model_dump(mode="json"),
             "data": {
                 "filename": ref.filename, "reader": ref.reader,
@@ -1178,11 +1179,7 @@ class GuiSession:
         browser would not have listed.
         """
         folder = Path(str(directory)).expanduser().resolve()
-        roots = self._fs_roots()
-        if not any(folder.is_relative_to(r) for r in roots):
-            raise GuiError(
-                f"{folder} is outside the browsable roots "
-                f"({', '.join(str(r) for r in roots)})", where=["directory"])
+        self._need_browsable(folder, "directory")
         if not folder.is_dir():
             raise GuiError(f"{folder} is not a folder", where=["directory"])
         return folder
@@ -1578,10 +1575,7 @@ class GuiSession:
         """
         roots = self._fs_roots()
         target = Path(path).expanduser().resolve() if path else roots[0]
-        if not any(target.is_relative_to(r) for r in roots):
-            raise GuiError(
-                f"{target} is outside the browsable roots "
-                f"({', '.join(str(r) for r in roots)})", where=["path"])
+        self._need_browsable(target, "path")
         if not target.exists():
             raise GuiError(f"{target} does not exist", code="NOT_FOUND",
                            status=404, where=["path"])
@@ -1622,6 +1616,24 @@ class GuiSession:
         home = Path.home().resolve()
         cwd = Path.cwd().resolve()
         return [home] if cwd == home or cwd.is_relative_to(home) else [home, cwd]
+
+    def _need_browsable(self, folder: Path, where: str) -> None:
+        """Refuse a resolved folder outside the two roots, naming where it may be."""
+        roots = self._fs_roots()
+        if any(folder.is_relative_to(r) for r in roots):
+            return
+        places = [f"{r} ({what})" for r, what in zip(
+            roots, ("your home folder", "the folder rietx gui was started in"), strict=False)]
+        raise GuiError(f"{folder} is outside the folders this window can use. "
+                       f"Choose {' or '.join(places)}, or a folder inside "
+                       f"{'it' if len(places) == 1 else 'one of them'}", where=[where])
+
+    def _save_in(self, project: Path) -> Path:
+        """The folder a copy or an export of ``project`` starts in: the one that
+        holds it, or home where the window may not write there."""
+        roots = self._fs_roots()
+        beside = project.parent
+        return beside if any(beside.is_relative_to(r) for r in roots) else roots[0]
 
     # ------------------------------------------------------------------
     # parameters
@@ -6392,8 +6404,8 @@ class GuiSession:
         12).
 
         ``directory`` is the File menu's Export dialog (WP-2133), which starts
-        in the folder holding the project, after File › Export in the document
-        apps.  It passes the folder browser's containment gate, and a file
+        in the folder holding the project (:meth:`_save_in`), after File › Export
+        in the document apps.  It passes the folder browser's containment gate, and a file
         already there is refused (``DESTINATION_EXISTS``) unless the request
         says ``overwrite``: the dialog shows the refusal and asks first, because
         a replaced file has no undo.  Without ``directory`` the export goes to
