@@ -71,6 +71,7 @@ from .crystallography.twins import (
     carry_constraints,
     carry_restraints,
     carry_state_constraints,
+    constraints_followed_message,
     coordinate_snapshot,
     entry_moves,
     merge_site_twins,
@@ -79,7 +80,6 @@ from .crystallography.twins import (
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
-    restraints_renamed_message,
     site_of,
 )
 from .help import help_key_for, undeclared_opt_in
@@ -4751,7 +4751,8 @@ class Refinement:
         self._carry_twin_moves(numbering_moves(before, self.structure), found)
         self._twin_findings.extend(found)
 
-    def _carry_twin_moves(self, moves: dict, found: list[Diagnostic]) -> None:
+    def _carry_twin_moves(self, moves: dict, found: list[Diagnostic],
+                          followed: dict[str, str] | None = None) -> None:
         """Carry holds, user ties and free paths through the DOF renumbering of a merge.
 
         A site whose symmetry changes (onto or off a special position) renumbers
@@ -4769,12 +4770,13 @@ class Refinement:
         (:meth:`~.crystallography.twins.NumberingMoves.renumber`), and a
         constraint on an atom the new structure no longer has is dropped and
         named in a warning (#1264).  Without it a hold on the atom after a
-        removed one held its neighbour.
+        removed one held its neighbour.  ``followed`` collects the ties whose
+        paths changed (:meth:`_renumber_registers`).
         """
         if "_ties" not in self.__dict__:
             return            # construction: no constraint has been declared yet
         if isinstance(moves, NumberingMoves) and moves.atoms:
-            self._renumber_registers(moves.renumber, "an atom")
+            self._renumber_registers(moves.renumber, "an atom", followed=followed)
             moves = moves.in_new_numbering()
         sites = sorted({site_of(path) for path in moves})
         for site in sites:
@@ -4813,7 +4815,8 @@ class Refinement:
                        f"parameters()."))
 
     def _renumber_registers(self, renumber: Callable[[str], str | None],
-                            what: str, *, stacklevel: int = 4) -> None:
+                            what: str, *, stacklevel: int = 4,
+                            followed: dict[str, str] | None = None) -> None:
         """Read every constraint register through ``renumber``, onto its new paths.
 
         ``renumber`` is :meth:`NumberingMoves.renumber` for atoms and phases,
@@ -4828,7 +4831,9 @@ class Refinement:
         the item's own refine setting, so it moves with the item and leaves
         with it (WP-2341).  ``stacklevel`` points the
         warning at the caller's line: four through :meth:`_carry_twin_moves`,
-        three from :meth:`edit` itself.
+        three from :meth:`edit` itself.  ``followed``, where given, gains each
+        tie whose paths changed, its new target to the tie as it read before,
+        for :meth:`edit` to say.
         """
         dropped: list[str] = []
         self._free_paths = list(dict.fromkeys(
@@ -4842,6 +4847,9 @@ class Refinement:
                 dropped.append(f"the tie {target} = {spec.describe()}")
                 continue
             ties[new_target] = spec.model_copy(update={"terms": terms})
+            if followed is not None and (new_target, terms) != (target, list(spec.terms)):
+                followed[new_target] = followed.pop(
+                    target, f"the tie {target} = {spec.describe()}")
         self._ties = ties
         if dropped:
             warnings.warn(
@@ -5223,7 +5231,8 @@ class Refinement:
         # since moving a site changes the symmetry its table is checked against
         merged: list[Diagnostic] = []
         restraints_dropped: list[str] = []
-        restraints_renamed: list[str] = []
+        followed: list[str] = []
+        ties_followed: dict[str, str] = {}
         if structure is not None:
             candidate = merge_site_twins(candidate, diagnostics=merged)
             # A restraint follows an atom the edit renamed and goes with one it
@@ -5234,7 +5243,7 @@ class Refinement:
             # first that the edit does not say which atom a restraint is on,
             # the second that a record names an atom the structure lacks.
             try:
-                candidate, restraints_dropped, restraints_renamed = carry_restraints(
+                candidate, restraints_dropped, followed = carry_restraints(
                     self.structure, candidate)
             except ValueError as exc:
                 raise ValueError(
@@ -5284,7 +5293,7 @@ class Refinement:
         # dropped is said only once the edit is accepted, since a refused edit
         # drops nothing (WP-2029's refusal below).
         with warnings.catch_warnings(record=True) as said:
-            self._carry_twin_moves(moves, merged)
+            self._carry_twin_moves(moves, merged, ties_followed)
             # the lists whose entries carry no label follow their entries the
             # same way, in the new phase numbering the carry above left
             if entries:
@@ -5292,7 +5301,7 @@ class Refinement:
                     lambda p: renumber_entry(p, entries),
                     "a list entry (a manual background point, an extra "
                     "component, a peak equation or an emission line)",
-                    stacklevel=3)
+                    stacklevel=3, followed=ties_followed)
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
@@ -5310,8 +5319,10 @@ class Refinement:
         if restraints_dropped:
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
                           stacklevel=2)
-        if restraints_renamed:
-            warnings.warn(restraints_renamed_message(restraints_renamed), UserWarning,
+        followed += [f"{was} is now {p} = {self._ties[p].describe()}"
+                     for p, was in ties_followed.items() if p in self._ties]
+        if followed:
+            warnings.warn(constraints_followed_message(followed), UserWarning,
                           stacklevel=2)
         for w in said:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
