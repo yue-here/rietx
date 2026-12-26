@@ -55,8 +55,9 @@ positions.
   its own position, so the fitter leaves it wherever the solve ended, and the
   esd says so in the only way it can — 7e+17° on the bundled fluorapatite
   pattern. Count the flag, quote nothing (WP-1101).
-* **`unnamed_neighbour` means your list is incomplete, and the bias is real.**
-  It fires when the window holds a component you did not name, decided by the
+* **`unnamed_neighbour` usually means your list is incomplete, and then the bias
+  is real.** On a strong line the extra component can be that line's own tail,
+  which the peak shape does not follow: look before naming it. It fires when the window holds a component you did not name, decided by the
   same ΔBIC test `pick_peaks` uses to accept one. Measured on the bundled
   fluorapatite: naming 52.253° alone gives 52.2502(10)° with χ²_red 4.94;
   naming its weak neighbour at 52.170° too gives 52.2529(8)° with χ²_red 1.50 —

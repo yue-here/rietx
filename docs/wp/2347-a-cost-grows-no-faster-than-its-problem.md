@@ -434,6 +434,12 @@ came from a pattern it does not name, so that figure was not reproduced.
 - The esds of FAP's 39.98° line shrank, by 7 % in position and 16 % in intensity. Its neighbour has
   zero intensity, and stopped at another meaningless position.
 
+*Added at the merge into batch 26.* `generality-review` moved both new constants from tier 1 to tier 3. The stop was then varied on 21
+public patterns. At 1e-10 no line changes between usable and not, and the largest move is 0.0019 esd. At 1e-8 five usable
+`fit_peaks` lines are lost. At 1e-14 one is gained, at I/σ 1.2.
+Tutorial 03 now prints its orthorhombic cell as 4.96, 5.74, 7.97 Å, where it was 7.97, 4.96, 5.74. The lattice, volume and
+esds are the same. So the order in which the search returns axes follows changes in the peak positions of under 0.002 esd.
+
 *Left for the indexing owner.* The same hand-over inside `pick_peaks` would save up to 2.6 s more, on FAP. It
 changes the list: four more usable lines on NAC, each a strong line's axial tail 0.0025 to 0.003°
 low. Not built.

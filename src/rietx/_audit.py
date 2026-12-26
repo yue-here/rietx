@@ -8915,15 +8915,36 @@ ROWS: tuple[Row, ...] = (
         evidence=("Sparrow's criterion is whether a dip exists; 1e-6 only keeps a rounding "
                   "ripple on a flat top from counting as one, a numerical floor. No test pins "
                   "it")),
-    Row("rietx.indexing.peakfit.TRF_EVALUATIONS", "constant", tier=1, value=100,
-        evidence=("A cost setting: where one solver hands its point to another, both "
-                  "stopping at the same tolerance. Of 1 897 solves behind eleven public "
-                  "patterns, the 22 TRF converged later than this land within 0.05 esd of "
-                  "its answer (WP-2347); at 50 two of them do not")),
-    Row("rietx.indexing.peakfit._SOLVE_TOL", "constant", tier=1, value=1e-12,
-        evidence=("A numerical stop near rounding on the relative change in the sum of "
-                  "squares, passed to scipy as xtol, ftol and gtol since WP-1018 and named "
-                  "by WP-2347: no peak list reads it")),
+    Row("rietx.indexing.peakfit.TRF_EVALUATIONS", "constant", tier=3, value=100,
+        evidence=("Where fit_peaks and the peak editor hand TRF's unfinished point to "
+                  "lm.minimize, both given the same ftol. Of 1 897 solves behind eleven public "
+                  "patterns (IUCr round robin, NIST SRM 660c, GSAS-II FAP, 11-BM; development "
+                  "data), TRF converged later than this on 22, at 105 to 628 evaluations, and "
+                  "each lands within 0.05 esd of TRF's own answer, which verifies and does not "
+                  "validate. A solve TRF never finishes has no such answer to compare with. "
+                  "Failing case: at 50 two of the 22 move 0.14 and 1.3 esd (WP-2347). Synthetic "
+                  "case that reaches it: tests/test_peak_picking.py::"
+                  "test_a_callers_positions_are_finished_by_the_second_driver"),
+        grounds=("A solver hand-over no refiner has a view on: it sets when the second solver "
+                 "starts, not what is fitted. Kept under the solver-constant clause (2026-11-05)"),
+        approved="2026-12-26", approved_by="checked"),
+    Row("rietx.indexing.peakfit._SOLVE_TOL", "constant", tier=3, value=1e-12,
+        evidence=("The stop of every peak-group solve: scipy's ftol (relative change in the sum "
+                  "of squares), xtol (relative step) and gtol (absolute gradient), and "
+                  "lm.minimize's ftol. The same literal before WP-2347 named it. It reaches the "
+                  "peak list through converged and fit_failed. Varied on 2026-12-26 (WP-2347) on 21 public patterns "
+                  "(IUCr round robin, NIST SRM 660c, GSAS-II FAP, 11-BM; development data), 1 371 "
+                  "usable pick_peaks lines and 1 317 fit_peaks ones: at 1e-10 the largest move of a "
+                  "usable line, in position or intensity, is 0.0019 esd, no line becomes usable or "
+                  "stops being so, and 13 unusable lines change a flag; at 1e-14 it is 3.4e-5 "
+                  "esd and one FAP line at 123.55 deg, beside an empty component, becomes usable at "
+                  "I/sigma 1.2. Failing case: at "
+                  "1e-8 five usable fit_peaks lines of FAP and magnetite are lost. Synthetic case "
+                  "that reaches it (it fails at 1e-8, where TRF stops before the hand-over): tests/test_peak_picking.py::"
+                  "test_a_callers_positions_are_finished_by_the_second_driver"),
+        grounds=("A least-squares stop no refiner has a view on: a hundred times looser moves no "
+                 "usable line by more than 0.0019 esd. Kept under the solver-constant clause (2026-11-05)"),
+        approved="2026-12-26", approved_by="checked"),
     Row("rietx.indexing.peaks.MIN_GROUP_POINTS", "constant", value=8),
     Row("rietx.indexing.peaks.TRIAL_GAP_STEPS", "constant", tier="invariant", value=3.0,
         evidence=("a misread step adds its own width over a FWHM to a look-elsewhere count of "

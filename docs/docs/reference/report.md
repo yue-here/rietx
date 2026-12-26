@@ -335,6 +335,7 @@ So `refine_biso` names them, and its confidence is at most 0.3.
 
 With fewer than three regions `templates` is empty.
 `separable` and `separability_ratio` then keep their defaults, `True` and 0.0, which are not a verdict.
+Neither is `separable` on the intensity trend of a fit with a free scale and exactly three regions, where only `constant` is fitted.
 
 Over a limited angular range two templates can be indistinguishable, and the report then says so.
 On the NAC Rietveld fit, over 2° to 24° on a capillary, the position trend is `separable=False` at a collinearity of 1.0000 and a ratio of 1.000.

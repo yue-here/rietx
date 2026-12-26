@@ -604,7 +604,7 @@ def unresolved_mates(m: _GroupModel, p: np.ndarray, width: float
 _SPARROW_DIP_MIN = 1e-6
 
 
-#: The stop of both drivers in :func:`_solve`, on the relative change in Σr².
+#: The stop of both drivers in :func:`_solve`: TRF's ftol, xtol and gtol, and the LM driver's ftol.
 _SOLVE_TOL = 1e-12
 #: Evaluations TRF is given before :func:`_solve` finishes a caller's own
 #: positions with the LM driver.  A solve TRF ends inside it keeps every bit of
