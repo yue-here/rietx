@@ -878,7 +878,7 @@ class BatchLayout:
     w_max: int                # padded window axis
     idx: np.ndarray           # (R, w_max) point indices, clipped into window
     x: np.ndarray             # (R, w_max) = tt[idx], the frozen 2θ gather
-    mask: np.ndarray          # (R, w_max) 1.0 in-window, 0.0 on the pad tail
+    mask: np.ndarray          # (R, w_max) bool, True in-window, False on the pad tail
     fcj: np.ndarray           # (R,) frozen node count per row (0 = symmetric)
     #: frozen node count → row indices; the key 0 is the symmetric block, and
     #: each nonzero key is one batched-quadrature bucket (no node-axis padding
@@ -1008,7 +1008,7 @@ def _batch_layout(win: np.ndarray, fcj_n: np.ndarray, tt: np.ndarray
     ar = np.arange(w_max, dtype=np.int64)[None, :]
     idx = np.minimum(i0[:, None] + ar, np.maximum(i1 - 1, 0)[:, None])
     x = tt[idx] if len(width) else np.zeros((0, 0), dtype=np.float64)
-    mask = (ar < width[:, None]).astype(np.float64)
+    mask = ar < width[:, None]
     nf = fcj_n[il, k]
     buckets = {int(v): np.nonzero(nf == v)[0] for v in np.unique(nf)}
     line_ptr = np.searchsorted(il, np.arange(win.shape[0] + 1))
@@ -1125,34 +1125,13 @@ LEBAIL_NEWTON_DECREMENT = 2e-9
 LEBAIL_MISFIT_STREAK = 3
 
 
-def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
-                      n_points: int) -> sp.csr_matrix:
-    """A, points × reflections over every phase: A·I is the y_bragg a cycle builds.
-
-    Column k is reflection k's curve per unit intensity, Σ_l weight_lk·Ω_lk, on
-    the window points of every emission line.
-    """
-    rows, cols, vals = [], [], []
-    for off, lines in zip(np.cumsum([0, *sizes[:-1]]), terms, strict=True):
-        for line in lines:
-            rows.append(line.channel)
-            cols.append(off + line.owner)
-            vals.append(line.weight[line.owner] * line.omega)
-    if not rows:
-        return sp.csr_matrix((n_points, int(sum(sizes))))
-    a = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
-                      shape=(n_points, int(sum(sizes))))
-    a.sum_duplicates()
-    return a
-
-
 #: Grid points per dense block of :func:`_newton_partition`'s Hessian.
 _PARTITION_BLOCK = 512
 
 
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
-                      a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
+                      a: sp.spmatrix, net: np.ndarray, groups: list[list[int]],
                       check: Callable[[], None] | None,
                       variance: float = 1.0,
                       near: Callable[[np.ndarray, float], bool] | None = None
@@ -1222,8 +1201,8 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     firsts, col = np.unique(lead, return_inverse=True)
     s = np.bincount(col, weights=x, minlength=firsts.size)
     ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
-    b = (a @ ratio).tocsr()
-    bt = b.T.tocsr()
+    b = a.tocsr() if firsts.size == n else (a @ ratio).tocsr()
+    bt = b.T        # the same arrays, read by column
     # b a block of points at a time, over the columns whose windows reach it:
     # a Lorentzian's window covers much of a pattern, where a dense product
     # costs a tenth of a sparse one (WP-2004)
@@ -1234,7 +1213,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         if reach.size:
             blocks.append((slice(lo, lo + rows.shape[0]), reach,
                            rows[:, reach].toarray()))
-    squares = b.multiply(b).T.tocsr()
+    # b's squares, on b's own indices
+    squares = sp.csr_matrix((b.data * b.data, b.indices, b.indptr), shape=b.shape,
+                            copy=False).T
     area_b = ratio.T @ area
     dead = area_b <= 0.0
 
@@ -5227,8 +5208,11 @@ class CompiledModel:
         profiles are built once.  The adds keep the order the per-reflection
         loop had, so a fixed count is bit-identical to it: ``np.add.at`` on one
         buffer, and each window's own ``sum``, which ``reduceat`` is not bit
-        for bit.  A partition with a stop has no such loop to match, so it
-        takes ``reduceat``.
+        for bit.  A partition with a stop has no such loop to match, so its
+        plain cycles are two products with the matrix Newton reads
+        (:meth:`_partition_system`).  On 2 709 reflections of a lab doublet at
+        broad windows it holds 0.7 GB beside the model, where the flat lists a
+        fixed count reads held 2.4 GB (WP-2036).
 
         ``misfit_tol`` above zero stops a partition with a ``tol`` earlier, for a
         caller that reads its Rwp and not its intensities (the report's Le Bail
@@ -5267,90 +5251,197 @@ class CompiledModel:
             if cp.mode == "rietveld":
                 rest = rest - self.phase_component(ip, values)
         net = np.asarray(xp.maximum(rest, 0.0))
-        terms = self._partition_terms(values, owners)
-        nets = [[net[line.channel] for line in lines] for lines in terms]
         intens = [np.asarray(self.phases[ip].hkl_intensity, dtype=np.float64)
                   for ip in owners]
-        area = np.concatenate([
-            sum((np.bincount(line.first, weights=line.w_line * line.mass,
-                             minlength=vec.size) for line in lines),
-                np.zeros_like(vec))
-            for vec, lines in zip(intens, terms, strict=True)])
         ends = np.cumsum([vec.size for vec in intens])[:-1]
+        x = np.concatenate(intens)
+        if tol > 0.0:
+            x, run, settled = self._settle_partition(
+                values, owners, x, rest, net, n_cycles, tol, check, misfit_tol)
+        else:
+            run, settled = n_cycles, None
+            terms = self._partition_terms(values, owners)
+            for _ in range(n_cycles):
+                if check is not None:
+                    check()
+                x = np.concatenate(self._partition_cycle(
+                    np.split(x, ends), terms, net))
+        for ip, vec in zip(owners, np.split(x, ends), strict=True):
+            self.phases[ip].hkl_intensity = vec
+        return run, settled
+
+    def _partition_cycle(self, vectors: list[np.ndarray],
+                         terms: list[list[_PartitionLine]],
+                         net: np.ndarray) -> list[np.ndarray]:
+        """One Le Bail step from ``vectors``, each phase's new intensities.
+
+        The adds keep the per-reflection loop's order (:meth:`lebail_update`).
+        """
+        # the total Bragg curve the reflections are shares of
+        y_bragg = np.zeros(self.tt.shape, dtype=np.float64)
+        counts = []
+        for vec, lines in zip(vectors, terms, strict=True):
+            counts.append([(vec * line.weight)[line.owner] * line.omega
+                           for line in lines])
+            for line, curve in zip(lines, counts[-1], strict=True):
+                np.add.at(y_bragg, line.channel, curve)
+        new_vectors = []
+        for vec, lines, curves in zip(vectors, terms, counts, strict=True):
+            num = np.zeros_like(vec)
+            den = np.zeros_like(vec)
+            for line, taken in zip(lines, curves, strict=True):
+                # each reflection takes its share of net out of the total,
+                # in place of the curve, which nothing reads after this
+                denom = y_bragg[line.channel]
+                good = denom > 1e-12
+                if good.all():
+                    taken /= denom
+                    mass = line.w_line * line.mass
+                else:
+                    np.divide(taken, denom, out=taken, where=good)
+                    taken[~good] = 0.0
+                    mass = np.where(np.logical_or.reduceat(good, line.start),
+                                    line.w_line * line.mass, 0.0)
+                taken *= net[line.channel]
+                num[line.first] += [taken[i0:i1].sum() for i0, i1 in line.spans]
+                den[line.first] += mass
+            new_vectors.append(np.maximum(
+                np.divide(num, den, out=vec.copy(), where=den > 0.0),
+                LEBAIL_INTENSITY_FLOOR))
+        return new_vectors
+
+    def _settle_partition(self, values: dict[str, float], owners: list[int],
+                          x: np.ndarray, rest: np.ndarray, net: np.ndarray,
+                          cap: int, tol: float, check: Callable[[], None] | None,
+                          misfit_tol: float) -> tuple[np.ndarray, int, bool]:
+        """:meth:`lebail_update`'s partition with a stop, from the intensities ``x``."""
+        a, area = self._partition_system(values, owners)
+        at = a.T        # the same arrays, read by row
 
         def cycle(x: np.ndarray) -> tuple[np.ndarray, float]:
             """One partition: the new intensities and the share of the Bragg
             counts that moved."""
             if check is not None:
                 check()
-            vectors = np.split(x, ends)
             # the total Bragg curve the reflections are shares of
-            y_bragg = np.zeros(self.tt.shape, dtype=np.float64)
-            counts = []
-            for vec, lines in zip(vectors, terms, strict=True):
-                counts.append([(vec * line.weight)[line.owner] * line.omega
-                               for line in lines])
-                for line, curve in zip(lines, counts[-1], strict=True):
-                    np.add.at(y_bragg, line.channel, curve)
-            new_vectors = []
-            for vec, lines, curves, shares in zip(vectors, terms, counts, nets,
-                                                  strict=True):
-                num = np.zeros_like(vec)
-                den = np.zeros_like(vec)
-                for line, taken, there in zip(lines, curves, shares, strict=True):
-                    # each reflection takes its share of net out of the total,
-                    # in place of the curve, which nothing reads after this
-                    denom = y_bragg[line.channel]
-                    good = denom > 1e-12
-                    if good.all():
-                        taken /= denom
-                        mass = line.w_line * line.mass
-                    else:
-                        np.divide(taken, denom, out=taken, where=good)
-                        taken[~good] = 0.0
-                        mass = np.where(np.logical_or.reduceat(good, line.start),
-                                        line.w_line * line.mass, 0.0)
-                    taken *= there
-                    num[line.first] += (
-                        np.add.reduceat(taken, line.start) if tol > 0.0
-                        else [taken[i0:i1].sum() for i0, i1 in line.spans])
-                    den[line.first] += mass
-                new_vectors.append(np.maximum(
-                    np.divide(num, den, out=vec.copy(), where=den > 0.0),
-                    LEBAIL_INTENSITY_FLOOR))
-            new = np.concatenate(new_vectors)
+            y_bragg = a @ x
+            num = x * (at @ np.divide(net, y_bragg, out=np.zeros_like(y_bragg),
+                                      where=y_bragg > 1e-12))
+            # a window with no curve over the cut anywhere needs no case of its
+            # own: its intensity is at the floor, or under it
+            new = np.maximum(np.divide(num, area, out=x.copy(), where=area > 0.0),
+                             LEBAIL_INTENSITY_FLOOR)
             held = float((area * new).sum())
             share = float((area * np.abs(new - x)).sum()) / held if held > 0.0 else 0.0
             return new, share
 
-        x = np.concatenate(intens)
-        if tol > 0.0:
-            offsets = np.cumsum([0, *(vec.size for vec in intens[:-1])])
-            groups = [[int(off) + k for k in g]
-                      for off, ip in zip(offsets, owners, strict=True)
-                      for g in self.phases[ip].lattice_groups]
-            # the data's variance per unit of intensity, 1 on counts
-            sigma = np.asarray(self.sigma, dtype=np.float64)
-            weighted = np.isfinite(sigma) & (sigma > 0.0)
-            total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
-            variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
-            aim = np.asarray(rest, dtype=np.float64)[weighted]
+        sizes = [self.phases[ip].hkl_intensity.size for ip in owners]
+        offsets = np.cumsum([0, *sizes[:-1]])
+        groups = [[int(off) + k for k in g]
+                  for off, ip in zip(offsets, owners, strict=True)
+                  for g in self.phases[ip].lattice_groups]
+        # the data's variance per unit of intensity, 1 on counts
+        sigma = np.asarray(self.sigma, dtype=np.float64)
+        weighted = np.isfinite(sigma) & (sigma > 0.0)
+        total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
+        variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
+        aim = np.asarray(rest, dtype=np.float64)[weighted]
 
-            def near(y: np.ndarray, fall: float) -> bool:
-                misfit = (aim - y[weighted]) / sigma[weighted]
-                return fall <= 2.0 * misfit_tol * float(misfit @ misfit)
+        def near(y: np.ndarray, fall: float) -> bool:
+            misfit = (aim - y[weighted]) / sigma[weighted]
+            return fall <= 2.0 * misfit_tol * float(misfit @ misfit)
 
-            x, run, settled = _newton_partition(
-                cycle, x, n_cycles, tol, area,
-                _partition_matrix(terms, [vec.size for vec in intens], self.tt.size),
-                net, groups, check, variance, near if misfit_tol > 0.0 else None)
-        else:
-            run, settled = n_cycles, None
-            for _ in range(n_cycles):
-                x, _ = cycle(x)
-        for ip, vec in zip(owners, np.split(x, ends), strict=True):
-            self.phases[ip].hkl_intensity = vec
-        return run, settled
+        return _newton_partition(cycle, x, cap, tol, area, a, net, groups, check,
+                                 variance, near if misfit_tol > 0.0 else None)
+
+    def _partition_system(self, values: dict[str, float], owners: list[int]
+                          ) -> tuple[sp.csc_matrix, np.ndarray]:
+        """A, points × reflections over the phases ``owners``, and the counts a
+        unit intensity of each reflection lays on the pattern, Σ_l w_l·Σ_i Ω_lk,i.
+
+        A·I is the y_bragg a cycle builds: column k is reflection k's curve per
+        unit intensity, Σ_l weight_lk·Ω_lk, on the window points of every
+        emission line.  It is written a few rows at a time off the planes the
+        forward model draws, so nothing the size of the windows is held beside
+        it but those planes.  The profiles are :meth:`_partition_terms`'s, and
+        so is the test for a reflection with none.
+        """
+        sl = values["instrument.geometry.axial_sl"]
+        hl = values["instrument.geometry.axial_hl"]
+        batched = get_backend().name == "numpy"
+        phases, areas = [], []
+        for ip in owners:
+            cp = self.phases[ip]
+            n = len(cp.reflections)
+            peaks = self.phase_peaks(ip, values, np.ones(n))
+            total, area = None, np.zeros(n)
+            for il, (first, width, mass, data, channel) in enumerate(
+                    self._partition_columns(cp, peaks, sl, hl, values) if batched
+                    else self._partition_columns_scalar(cp, peaks, sl, hl, values)):
+                if not first.size:
+                    continue
+                per_column = np.zeros(n, dtype=np.intp)
+                per_column[first] = width
+                line = sp.csc_matrix(
+                    (data, channel, np.concatenate([[0], np.cumsum(per_column)])),
+                    shape=(self.tt.size, n), copy=False)
+                total = line if total is None else total + line
+                area[first] += float(values[f"instrument.source.lines.{il}.weight"]) * mass
+            phases.append(sp.csc_matrix((self.tt.size, n)) if total is None else total)
+            areas.append(area)
+        a = phases[0] if len(phases) == 1 else sp.hstack(phases, format="csc")
+        return a, np.concatenate(areas)
+
+    def _partition_columns(self, cp: CompiledPhase, peaks: list[tuple],
+                           sl: float, hl: float, values: dict[str, float]):
+        """Per emission line, ``(first, width, mass, data, channel)``.
+
+        The reflections with a profile, each window's width and profile sum,
+        then the weighted profiles and their points run together.
+        """
+        lay, omega, mass = self._partition_planes(cp, peaks, sl, hl, values)
+        for il in range(len(peaks)):
+            a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
+            rows = a + np.flatnonzero(~(mass[a:b] <= 0.0))
+            width = lay.width[rows].astype(np.intp)
+            weight = np.asarray(peaks[il][3], dtype=np.float64)[lay.k[rows]]
+            ends = np.concatenate([[0], np.cumsum(width)])
+            data = np.empty(int(ends[-1]))
+            channel = np.empty(int(ends[-1]), dtype=np.int32)
+            for lo in range(0, rows.size, _BASES_CHUNK_ROWS):
+                s = slice(lo, lo + _BASES_CHUNK_ROWS)
+                at = slice(int(ends[lo]), int(ends[min(lo + _BASES_CHUNK_ROWS, rows.size)]))
+                inside = lay.mask[rows[s]]
+                data[at] = (omega[rows[s]] * weight[s, None])[inside]
+                channel[at] = lay.idx[rows[s]][inside]
+            yield lay.k[rows].astype(np.intp), width, mass[rows], data, channel
+
+    def _partition_columns_scalar(self, cp: CompiledPhase, peaks: list[tuple],
+                                  sl: float, hl: float, values: dict[str, float]):
+        """:meth:`_partition_columns` off :meth:`_partition_profiles_scalar`."""
+        for (first, width, mass, omega, channel), peak in zip(
+                self._partition_profiles_scalar(cp, peaks, sl, hl, values), peaks,
+                strict=True):
+            weight = np.asarray(peak[3], dtype=np.float64)[first]
+            yield first, width, mass, omega * np.repeat(weight, width), channel
+
+    def _partition_planes(self, cp: CompiledPhase, peaks: list[tuple],
+                          sl: float, hl: float, values: dict[str, float]
+                          ) -> tuple[BatchLayout, np.ndarray, np.ndarray]:
+        """The phase's frozen rows, their profiles as the forward model draws
+        them, and each window's profile sum."""
+        lay = cp.batch
+        pos = lay.gather(peaks, 0)
+        omega = self._omega_batch(
+            lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2),
+            np.isfinite(pos), sl, hl, compiled.SPELL_FORWARD,
+            self._gather_box(lay, values, peaks),
+            self._gather_tail(lay, values, peaks))
+        # each window summed alone, as the loop sums it: a sum over the padded
+        # row regroups the additions and moved the Le Bail goldens by an ulp
+        mass = np.array([row[:w].sum() for row, w in
+                         zip(omega, lay.width.tolist(), strict=True)], dtype=np.float64)
+        return lay, omega, mass
 
     def _partition_terms(self, values: dict[str, float],
                          owners: list[int] | None = None
@@ -5405,18 +5496,8 @@ class CompiledModel:
         width and profile sum, and the profiles and their points run
         together.  ``first``, ``width`` and ``channel`` are ``intp``.
         """
-        lay = cp.batch
-        pos = lay.gather(peaks, 0)
-        omega = self._omega_batch(
-            lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2),
-            np.isfinite(pos), sl, hl, compiled.SPELL_FORWARD,
-            self._gather_box(lay, values, peaks),
-            self._gather_tail(lay, values, peaks))
-        # each window summed alone, as the loop sums it: a sum over the padded
-        # row regroups the additions and moved the Le Bail goldens by an ulp
-        mass = np.array([row[:w].sum() for row, w in
-                         zip(omega, lay.width.tolist(), strict=True)], dtype=np.float64)
-        inside = lay.mask > 0.0
+        lay, omega, mass = self._partition_planes(cp, peaks, sl, hl, values)
+        inside = lay.mask
         out = []
         for il in range(len(peaks)):
             a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
