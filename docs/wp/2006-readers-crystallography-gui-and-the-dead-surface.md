@@ -435,7 +435,8 @@ one atom. Both rows are tier 3 with his date, and `UNAUDITED_BASELINE` is two sh
   - 578 state a multiplicity, and no site needed a move between 2e-4 and 0.05.
   - The multiplicity warning fired on 361 files and now fires on 21. In 340 every stated number times the
     computed multiplicity is the general one, and a general site states 1. In 13 more only special
-    sites are stated, so the numbers could be either and the warning stays. Eight disagree otherwise.
+    sites are stated, so the numbers could be either and the warning stays (since 2026-12-26 it goes
+    where the file names SHELXL, WP-1933). Eight disagree otherwise.
   - 98 same-species pairs share a position: 97 sum to at most 1, one to 2.0, none in between.
   - 6 006 random special positions over the 564 tabulated settings, printed to three decimals: the
     worst is moved by exactly 1.000e-3.

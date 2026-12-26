@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -256,7 +256,7 @@ and alert lists are in 1319's Context.
       site's `calc_flag`, with its checkCIF re-run.
 - [ ] C-e, the multi-block layout, `structure_from_cif(block=)`, su and the current
       multiplicity tag on read; the
-      reader's setting from the operator loop through `setting_from_operators`, and
+      reader's setting from the operator loop (landed 2026-12-26), and
       one resolver for a bare symbol.
 - [ ] #752: decide how far a label is read without a type symbol, repair at read
       with a `Diagnostic`, refuse the remainder at read by label.
@@ -316,6 +316,52 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-26 (hunt 12) — what a CIF from a stranger is read as, on 320 files of the COD (ghostshift runner, branch `hunt12-1226`)
+
+A seeded random draw from the Crystallography Open Database, in strata of system, setting, age and content, was read by rietx
+and by code that shares none of its own: an operator and tensor arithmetic written for this over pymatgen's tokenizer, and
+pymatgen's own structures. Each file's composition, density and |F|² were compared. 295 agreed. Six differed and said so,
+three differed in silence by rietx's own reading, and three in silence by a slip in the file. Three were refused wrongly at
+read. Ten read and were refused by name when a model was built, four of them rightly. Nothing crashed. The files are
+development data from today, and they and the scripts stay out of the repository. Five repairs came of it, and the 320 files
+written by `to_cif` read back alike in both programs.
+
+- **A loop at an origin or in a setting no symbol names is the group read.** gemmi fell back on the symbol, whose operations
+  then acted on the file's coordinates with nothing said. α-quartz COD 9011493 read as Si₆O₆, at 3.87 g/cm³ for 2.64.
+  COD 9005539 kept its composition and had |F| wrong by 71 %. COD 9012312 was at three times its density, under
+  `SPACE_GROUP_SETTING_ASSUMED`. COD 9004170 (`F 1 2/d 1`) and 1009031 were refused. The loop is
+  `Phase.symmetry_operations`, as a magCIF's is. An R cell in the reverse setting is the same case. This is C-e's
+  "reader's setting from the operator loop", 9000775 included.
+- **One label on several sites, with as many equal anisotropic rows, is read** (COD 1544565 was refused). Rows that differ,
+  or another number of them, stay refused, and so does one row for several sites.
+- **`_atom_site_aniso_B_ij` is read as U = B/8π²**, where the tensors were dropped. No file of the draw has it.
+- **`CIF_SITE_MULTIPLICITY_DISAGREES` knows SHELXL-97's orders** where every site is special and the file names SHELXL, and
+  where one site is printed off its position. Three of the first four it named were right files.
+- **`CIF_SPECIES_NORMALISED` comes once per species**, where a file with no type column gave a line per atom (404 lines in 55
+  of the first 183 files, all right).
+
+*Settled by Claude*, blind-checked (`decision-check`, five calls, agreed on all five):
+1. The loop is carried without a new code, on the maintainer's ruling of 2026-11-02 that declined the setting information.
+   The alternative was an info code beside the bracketed label.
+2. Equal rows are read, since every pairing gives one structure. The alternative was the refusal.
+3. B_ij is converted, on the core dictionary. The alternative was to report the drop.
+4. A named SHELXL settles a column of special sites only. It supersedes WP-2006's settlement of 2026-12-24, which left the
+   warning. The alternative is the arithmetic alone, which `P 4/n` at its other origin defeats.
+5. One note per species. The alternative was one per file.
+
+*Open*, each a refusal of a file that reads today or a new code, so the maintainer's:
+- A loop in axes no table has (`P 1 2/m 1` sheared to γ ≠ 90°) still falls back on the symbol in silence. None was drawn.
+- A typo that leaves a loop closed (`-x,-y,1/2-z` under `P -1`) now moves the origin, where the symbol read it right. Only the
+  bracketed label shows it.
+- A number gemmi cannot read (`0.00257(13`) is occupancy 1, U 0 or a tensor component of 0.
+- Different elements whose occupancies on one position sum to more than 1 (COD 2102008, O and F at 1 each).
+- A site marked `dum`, whose coordinates the dictionary calls meaningless, is an atom at the origin.
+- AMCSD pads a tensor to five decimals (`0.02400`), so the rounding box is ten times too tight and the table refuses it. In 13
+  of 30 such files every printed component ends in 0. Two were refused for it (9017876, 9009833).
+- Labels with a coordination or site suffix and no type column (`SiVI`, `CaX`), and a type in capitals (`LA`), read as written
+  and fail by name when a fit is built. Four files.
+- A row stating B_ij in a loop where other rows state U_ij is still dropped.
 
 ### 2026-12-26 (hunt 9) — the export guide no longer says a several-phase CIF reads back (ghostshift runner, branch `hunt89-fixes`)
 
