@@ -6744,7 +6744,6 @@ def _not_written_diagnostics(structure: Structure, instrument=None
         peak_equations,
         record,
     )
-
     from .topas_texture import texture_stated
 
     whole = instrument is not None

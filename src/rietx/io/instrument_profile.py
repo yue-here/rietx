@@ -280,6 +280,20 @@ def _unwritten_geometry(geometry: Geometry) -> list[str]:
     return out
 
 
+def _chosen_dispersion(source) -> str | None:
+    """What the caller chose for f′ and f″ in place of the table's, in words, or
+    ``None`` for a source that has the table's (WP-1911). GSAS and GSAS-II look
+    both up themselves, and neither file has an item for them."""
+    if source.kind == "neutron_cw":
+        return None
+    if source.dispersion is None:
+        return "that anomalous dispersion is off (f′ = f″ = 0)"
+    if source.dispersion.overrides:
+        return ("the f′ and f″ given for "
+                + ", ".join(sorted(source.dispersion.overrides)))
+    return None
+
+
 def _iter_parameters(ins: Instrument):
     """Every :class:`Parameter` the instrument carries, bar the background's.
 
@@ -1495,6 +1509,9 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             clauses.append(
                 "The peak tail has no PRCF type 3 term, so it was not "
                 "written.")
+        if (chosen := _chosen_dispersion(instrument.source)) is not None:
+            clauses.append(f"The file cannot state {chosen}. Set them in the "
+                           f"project.")
         clauses += _peak_equation_clauses(instrument)
         if instrument.extra_components:
             clauses.append(
@@ -2199,6 +2216,8 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
         record("instrument.profile.box_a", "Monochromator box")
     if tail_in_use(instrument):
         record("instrument.profile.tail_extent", "Peak tail")
+    if _chosen_dispersion(instrument.source) is not None:
+        record("instrument.source.dispersion", "Anomalous dispersion")
     for path, _ in peak_equations(instrument=instrument):
         record(path, PEAK_EQUATION)
     if instrument.extra_components:
@@ -2253,6 +2272,8 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
     if tail_in_use(instrument):
         clauses.append(
             "The peak tail has no .instprm item, so it was not written.")
+    if (chosen := _chosen_dispersion(instrument.source)) is not None:
+        clauses.append(f"The file cannot state {chosen}. Set them in the project.")
     clauses += _peak_equation_clauses(instrument)
     if instrument.extra_components:
         clauses.append(

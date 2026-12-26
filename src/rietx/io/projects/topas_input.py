@@ -325,6 +325,36 @@ def phase_items(structure, ip, phase, refined: RefinedSet, *, scale_factor: floa
     return items
 
 
+def _dispersion_items(instrument, phase, species_of, with_moment: bool) -> list:
+    """The f′ and f″ a caller chose, as ``load f0_f1_f11_atom f1 f11 {…}``.
+
+    TOPAS looks both up in its own tables where a file states neither, and the
+    keyword replaces them for one ``occ`` species of the ``str`` (Technical
+    Reference, version 5, §§ 9.6 and 12.2.8, pp. 92 and 172). Written for an
+    element ``Dispersion.overrides`` names, and for every species as zeros where
+    ``source.dispersion`` is ``None``. A default source writes nothing: its
+    values are a table's, as TOPAS's are.
+    """
+    if instrument is None or instrument.source.kind == "neutron_cw":
+        return []
+    from ...crystallography.dispersion import normalize_element
+
+    chosen = instrument.source.dispersion
+    overrides = {} if chosen is None else {
+        normalize_element(k): pair for k, pair in chosen.overrides.items()}
+    rows = {}
+    for atom in phase.atoms:
+        pair = ((0.0, 0.0) if chosen is None
+                else overrides.get(normalize_element(atom.species)))
+        if pair is not None:
+            rows[species_of(atom, with_moment)] = pair
+    if not rows:
+        return []
+    return ["  load f0_f1_f11_atom f1 f11 {\n",
+            *(f"    {species} {number(f1)} {number(f2)}\n"
+              for species, (f1, f2) in rows.items()), "  }\n"]
+
+
 def width_items(ip, phase, refined: RefinedSet) -> list:
     """The phase's sample widths as ``str``-level ``lor_fwhm``/``gauss_fwhm``.
 
@@ -1078,7 +1108,9 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
                                 header=header(part), profile=prof,
                                 extinction=(ext or [])
                                 + march_items(ip, phase, refined, part)
-                                + texture,
+                                + texture
+                                + _dispersion_items(instrument, phase, species_of,
+                                                    part != "nuclear"),
                                 p1=is_p1, part=part, species_of=species_of)
         if mag_width:
             notes.append(
