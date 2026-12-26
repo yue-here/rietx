@@ -1088,7 +1088,9 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
                 f"{cat}_publ_flag"],
                 [[*(text(f"{cat}_atom_site_label_{k}", getattr(r, f"atom_{k}"))
                     for k in range(1, n + 1)),
-                  number(cat, r.angle, r.stderr),
+                  # degrees carry roundoff at 1e-14, so a planar chain's
+                  # torsion prints 0.0 (the sum turns a -0.0 round to it)
+                  number(cat, round(r.angle, 10) + 0.0, r.stderr),
                   *(getattr(r, f"symmetry_{k}") for k in range(1, n + 1)), flag]
                  for r in rows]))
     # each sentence only where a written row is what it describes: stating

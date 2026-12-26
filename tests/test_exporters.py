@@ -821,6 +821,8 @@ def test_the_cif_torsion_loop_round_trips_the_table(fitted_lab6, tmp_path):
     assert "torsion" not in plain, "no written torsion carries an su"
     torsions = [t.model_copy(update={"stderr": 0.0137 * (k + 1)}) if k % 2 else t
                 for k, t in enumerate(torsions)]
+    # a planar chain's torsion comes out at roundoff, and prints as zero
+    torsions[0] = torsions[0].model_copy(update={"angle": -1.448e-14})
     result = result.model_copy(update={"geometry": result.geometry.model_copy(
         update={"torsions": torsions})})
     out = tmp_path / "torsions.cif"
@@ -834,6 +836,7 @@ def test_the_cif_torsion_loop_round_trips_the_table(fitted_lab6, tmp_path):
         *(f"_geom_torsion_site_symmetry_{k}" for k in range(1, 5)),
         "_geom_torsion_publ_flag"]))
     assert len(rows) == len(torsions)
+    assert rows[0][4] == "0.0"
     for row, t in zip(rows, torsions, strict=True):
         assert [row[k] for k in range(4)] == [t.atom_1, t.atom_2, t.atom_3, t.atom_4]
         assert [row[k] for k in range(5, 9)] == [

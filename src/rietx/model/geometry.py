@@ -343,7 +343,8 @@ def _phase_items(phase, sites, values, ip: int, notes: list[str]):
     Bonds and contacts are ``(reference atom, neighbour entry)`` pairs; an
     angle is ``(vertex, entry, entry)``.  An entry carries what the ``_Bond``
     and ``_Angle`` items built from it cannot: the distance, and the symmetry
-    code of the image.
+    code of the image.  Two species on one site are one neighbour of the
+    vertex, so no angle is listed between them.
     """
     cell = tuple(values[f"phases.{ip}.cell.{k}"] for k in _CELL_NAMES)
     g = _metric_g(cell)
@@ -381,14 +382,25 @@ def _phase_items(phase, sites, values, ip: int, notes: list[str]):
         bonded_of.append(bonded)
         bonds.extend((i, e) for e in bonded)
         contacts.extend((i, e) for e in near)
+        ends = np.array([rot @ _xyz_np(values, bases, j) + tran + shift
+                         for j, rot, tran, shift, _d, _code in bonded]).reshape(-1, 3)
+        same = _coincide(ends, ends, g)
         for a in range(len(bonded)):
             for b in range(a + 1, len(bonded)):
-                angles.append((i, bonded[a], bonded[b]))
+                if not same[a, b]:
+                    angles.append((i, bonded[a], bonded[b]))
     if dropped:
         notes.append(f"{phase.name}: {dropped} contact(s) beyond the nearest "
                      f"{MAX_CONTACTS_PER_ATOM} per atom are not listed")
     torsions = _torsion_chains(phase, ip, values, bonded_of, symops, notes)
     return labels, bonds, contacts, angles, torsions
+
+
+def _coincide(p: np.ndarray, q: np.ndarray, g: np.ndarray) -> np.ndarray:
+    """Which rows of ``p`` and ``q`` (fractional) are one position, by the test
+    :func:`_neighbours` makes, whatever atoms stand there."""
+    dx = p[:, None, :] - q[None, :, :]
+    return np.einsum("mna,ab,mnb->mn", dx, g, dx) <= _COINCIDENT_D2
 
 
 def _image(entry) -> tuple[np.ndarray, np.ndarray]:
@@ -448,8 +460,8 @@ def _torsion_chains(phase, ip: int, values, bonded_of, symops,
     of C's map back to C's published position, was already listed is
     skipped.  Images related by an atom's own site symmetry are each listed,
     as the distances are.  A chain with a straight bond angle has no torsion,
-    and a chain whose two ends coincide (a three-membered ring) none either;
-    the first are counted in ``notes`` rather than listed, as is every torsion
+    and a chain two of whose atoms stand on one site (a three-membered ring, or
+    two species sharing a site) none either; the first are counted in ``notes`` rather than listed, as is every torsion
     past :data:`MAX_TORSIONS_PER_ATOM` about one atom.
 
     Vectorised over A × D per central bond, since a densely bonded phase has
@@ -458,6 +470,7 @@ def _torsion_chains(phase, ip: int, values, bonded_of, symops,
     eye, zero = np.eye(3), np.zeros(3)
     bases = _atom_paths.bases(ip, phase.atoms)
     x = [_xyz_np(values, bases, j) for j in range(len(bonded_of))]
+    g = _metric_g(tuple(values[f"phases.{ip}.cell.{k}"] for k in _CELL_NAMES))
     amat = np.asarray(cartesian_frame(tuple(values[f"phases.{ip}.cell.{k}"]
                                             for k in _CELL_NAMES)), dtype=np.float64)
     # per atom: its bonded images' atoms, maps and positions, in table order
@@ -487,6 +500,9 @@ def _torsion_chains(phase, ip: int, values, bonded_of, symops,
             rc_inv = np.linalg.inv(rc)
             pos_d = nb_pos[c] @ rc.T + tc                      # C's map on D
             keys_d = _keys(nb_j[c], pos_d)
+            a_on_c = _coincide(pos_a, pos_c[None, :], g)[:, 0]
+            d_on_b = _coincide(pos_d, x[b][None, :], g)[:, 0]
+            a_on_d = _coincide(pos_a, pos_d, g)
             axis = amat @ pos_c - cart_b                       # b₂ = C − B
             arm_d = pos_d @ amat.T - amat @ pos_c              # b₃ = D − C
             bent_a = _bent_arms(arm_a, axis)
@@ -497,10 +513,10 @@ def _torsion_chains(phase, ip: int, values, bonded_of, symops,
             back_b = _keys(b, ((x[b] - tc) @ rc_inv.T)[None, :])[0]
             back_a = _keys(nb_j[b], (pos_a - tc) @ rc_inv.T)
             for ia, ea in enumerate(around_b):
-                if ia == ic or keys_a[ia] == key_c:
+                if a_on_c[ia]:
                     continue
                 for id_, ed in enumerate(bonded_of[c]):
-                    if keys_d[id_] == key_b or keys_d[id_] == keys_a[ia]:
+                    if d_on_b[id_] or a_on_d[ia, id_]:
                         continue
                     key = (keys_a[ia], key_b, key_c, keys_d[id_])
                     if key in seen or (back_d[id_], back_c, back_b,

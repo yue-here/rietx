@@ -17014,12 +17014,17 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
     sampling flag is one-sided, because more than ten steps per FWHM costs
     beam time and nothing else.
     """
+    from ._display import moved
+
     out: list[Diagnostic] = []
     ratio = None if support is None else (
         support.effective_observations_per_parameter)
     if ratio is not None and ratio < OBS_PER_PARAMETER_PREFERRED:
+        # printed with the digits that show it below the bar it missed
+        bar = (OBS_PER_PARAMETER_MIN if ratio < OBS_PER_PARAMETER_MIN
+               else OBS_PER_PARAMETER_PREFERRED)
         message = (
-            f"{ratio:.1f} effective observations per structural parameter "
+            f"{moved(ratio, bar, '.1f')[0]} effective observations per structural parameter "
             f"({support.n_effective_observations:.1f} from "
             f"{support.n_unique_reflections} measured reflections, against "
             f"{support.n_structural_parameters} free). The guideline is at "
@@ -17046,7 +17051,8 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
         out.append(Diagnostic(
             level="warning", code="PATTERN_UNDERSAMPLED",
             message=(
-                f"The median resolved peak spans {steps:.1f} steps across its "
+                f"The median resolved peak spans "
+                f"{moved(steps, STEPS_PER_FWHM_MIN, '.1f')[0]} steps across its "
                 f"FWHM ({n_measured} peaks), below the {STEPS_PER_FWHM_MIN:g} "
                 "the guidelines ask for."),
             suggestion=("Re-collect at a step near FWHM/5 if the intensities "
