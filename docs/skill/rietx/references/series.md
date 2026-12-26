@@ -64,8 +64,8 @@ What an operator must know:
 - **The default (`staged=None`) collapses the plan into one stage** for every
   pattern after the first.  The staged turn-on order exists to keep early
   stages conditioned from a *poor* starting model; a converged neighbour is not
-  one.  A warm fit that diverged, raised, carries an `error` code or fits no
-  better than the background alone
+  one.  A warm fit that diverged, raised, ended `max_iter`, carries an `error`
+  code or fits no better than the background alone
   **escalates one rung at a time** — the full staged plan from the
   warm state, then the full staged plan cold — and keeps the best attempt
   (not rejected, then not cut by the bound, then the lower full cost).

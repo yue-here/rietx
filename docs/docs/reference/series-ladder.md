@@ -12,11 +12,13 @@ Best is an accepted attempt over a rejected one, then one that fits better than 
 `SeriesEntry.rungs_tried` names the attempts, and `SeriesEntry.n_iterations` sums those that returned a fit.
 The middle attempt matters most, because throwing a warm start away roughly triples the work.
 
-What triggers the ladder is a warm attempt that raised, was rejected, or fits no better than the background alone.
+What triggers the ladder is a warm attempt that raised, was rejected, stopped at its iteration limit, or fits no better than the background alone.
 Rejected means it diverged or carries an `error` diagnostic.
-The third is Hamilton's {cite}`hamilton1965` test of the attempt against the background refitted with no phase, at the 0.05 level and at the effective number of observations the esds use (`Statistics.esd_inflation`).
+The last is Hamilton's {cite}`hamilton1965` test of the attempt against the background refitted with no phase, at the 0.05 level and at the effective number of observations the esds use (`Statistics.esd_inflation`).
 `Statistics.rwp` and `Statistics.rwp_without_phases` on the entry are its two numbers.
-A `max_iter` attempt is not rejected.
+An attempt that stopped at its iteration limit has the status `max_iter`.
+It is tried again but not rejected, because a slow fit can stop there at a good answer.
+So if the best attempt still reads `max_iter`, the entry keeps it and the next pattern starts from it.
 Each trigger is a property of this pattern's own fit, readable once it finishes, that a different start could fix.
 An Rwp comparison is not a default trigger.
 `reseed_factor` sets one if you want it: a warm attempt above that multiple of the median Rwp of the accepted patterns climbs the ladder.

@@ -108,6 +108,11 @@ which. "Accepted" records the maintainer's answer in chat on 2026-11-16.
    *Extended 2026-12-24 (WP-2005), approved by Yue, "Option 1 for the series":* a frame whose
    fit is no better than its background alone is retried, and then starts no other frame. It is
    not called failed. `SeriesEntry.carried` records it; the name is Claude's pick.
+   *Built ahead of the maintainer's answer, 2026-12-26 (awaits Yue):* the retry also covers a
+   pattern whose fit **stopped at its iteration limit**. That is no failed fit either. The attempt
+   with the lowest cost is kept and starts the next pattern, whatever its status. This reverses
+   the WP-2003 ruling of 2026-11-03 (C1) on that one trigger. If the answer is no, revert the
+   commit that added this paragraph.
 
 ## Ruled after the open
 

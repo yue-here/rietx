@@ -112,7 +112,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `staged` | `None` | `None` walks the plan on the first pattern and collapses it into one stage for a warm-started one; `True` walks it on every pattern; `False` refines everything at once on every pattern |
 | `two_theta_limits`, `d_limits` | `None` | one fit range, in degrees 2θ or in Å, applied to every pattern |
 | `direction` | `"forward"` | `"forward"`, `"backward"` or `"both"` ([Forward and backward chains](#forward-and-backward-chains)) |
-| `reseed`, `reseed_factor` | `True`, `None` | whether a rejected or raised warm start climbs the ladder, and your own Rwp fence as a multiple of the accepted median, none by default ([Restart ladder](#restart-ladder)) |
+| `reseed`, `reseed_factor` | `True`, `None` | whether a warm fit that failed or stopped at its iteration limit climbs the ladder, and your own Rwp fence as a multiple of the accepted median, none by default ([Restart ladder](#restart-ladder)) |
 | `first_rung_factor` | `None` | your own bound on the first attempt, a multiple of the dearest one this chain has converged; none by default |
 | `verify_steps` | 0 | how many pattern pairs with the largest steps to re-measure, each by refitting its two patterns cold and independently ([Steps between patterns](#steps-between-patterns)) |
 | `prepare` | `None` | `(index, data, structure, instrument) -> None`, called on the warmed models before each pattern's fit |
@@ -557,7 +557,7 @@ A path whose value is a step from where its fit began, in `SeriesResult.relative
 
 ### Restart ladder
 
-A warm fit that diverged, raised, carries an `error` code or fits no better than the background alone climbs a ladder of attempts: the collapsed warm refit, the full staged plan from the warm state, then the full staged plan from the starting models.
+A warm fit that diverged, raised, stopped at its iteration limit, carries an `error` code or fits no better than the background alone climbs a ladder of attempts: the collapsed warm refit, the full staged plan from the warm state, then the full staged plan from the starting models.
 A clean warm fit never climbs on its GoF: `SeriesEntry.warm_gof_over_seed` records the ratio and you decide.
 The entry keeps the best attempt, and `SeriesEntry.rung` says which one it was.
 [Restart ladder and quarantine](series-ladder.md#restart-ladder) gives the triggers, the first-rung bound and the attempts that raise.

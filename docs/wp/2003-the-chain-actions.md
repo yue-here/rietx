@@ -432,6 +432,37 @@ summary).
 
 ## Handover log
 
+### 2026-12-26 — a pattern stopped at its iteration limit is tried again, built ahead of the answer (ghostshift runner, branch `ahead-series-retry`)
+
+**Awaits Yue.** The question is whether a series tries a pattern again when its fit ends `max_iter`. The ruling of 2026-11-03 (C1)
+left that trigger out. This branch builds the yes, so a no reverts its commits.
+
+*Built.* `_reseed_needed` climbs on `status == "max_iter"`. The lowest-cost attempt is kept and starts the next pattern, whatever its
+status, so `_passed_over` and the single re-fit that shares it are unchanged. The joint fit has no ladder. `reseed=False` switches it off.
+
+*Measured* (Windows, synthetic, all development data). "1.14's rule" also retries at Rwp > 0.8, emulated on this tree except in the
+100-draw columns, which ran the PyPI wheel. The last column is this branch plus a retry at Rwp > 0.8, not built.
+
+| | without | this branch | 1.14's rule | this branch + 0.8 |
+|---|---|---|---|---|
+| 135 Rietveld series, right of 820 frames | 737 | 752 | 778 | 782 |
+| evaluations | 51 742 | 52 821 | 53 646 | 54 232 |
+| 24 Pawley series, right cell of 156 | 140 | 140 | 142 | not run |
+| 24 Le Bail series, right cell of 156 | 139 | 139 | 139 | not run |
+| 2 % cell jump found, of 100 draws | 47 | 64 | 96 | 98 |
+| 2.25 % | 42 | 54 | 77 | 80 |
+| 2.5 % | 24 | 28 | 36 | 39 |
+
+- In four Pawley series one frame stopped at the limit with the right cell at Rwp 0.70. The retry takes it to 0.04. No Le Bail
+  frame stopped at the limit.
+- **WP-2005's background test cost more than its own set showed.** A collapsed fit with broad peaks reads Rwp 0.90 to 0.97 against
+  0.96 for the background alone. In 86 of the 187 failures without the retry the fit had converged and passed the test, so it was kept.
+  This trigger cannot see those.
+- Tutorial 05's 800 K pattern: 1.14.0 ends at Rwp 0.041, `main` at 0.910, this branch at 0.041.
+
+*Next*: Yue's answer. The brief also offers this branch plus the retry at Rwp > 0.8, which gained 45 frames of the 820 and lost none.
+If it is taken, tutorial 05's three counts of 100 become 98, 80 and 39 again; measure them on the built code.
+
 ### 2026-12-26 (hunt 9) — the series guides name the plan and the pattern to calibrate on (ghostshift runner, branch `hunt89-fixes`)
 
 "Leave out `plan=`" raised, so both pages name `mccusker_default`. With no standard, the calibration goes on the

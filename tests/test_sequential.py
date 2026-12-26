@@ -1223,9 +1223,11 @@ def test_reseed_decision_uses_the_median_not_the_previous():
     assert _reseed_needed(_fake_result(0.30), [0.09, 0.10, 0.11, 0.90], 1.25)
     # divergence always reseeds, whatever the Rwp
     assert _reseed_needed(_fake_result(0.01, status="diverged"), [0.10], 1.25)
-    # …and is the only default trigger: no factor, no Rwp fence (WP-2003, C1)
+    # no factor, no Rwp fence (WP-2003, C1)
     assert not _reseed_needed(_fake_result(0.90), [0.10], None)
     assert _reseed_needed(_fake_result(0.01, status="diverged"), [0.10], None)
+    # a fit stopped at its iteration limit is tried again on its status alone
+    assert _reseed_needed(_fake_result(0.01, status="max_iter"), [0.10], None)
 
 
 @pytest.mark.parametrize("factor", [True, 0.0, -1.25, float("inf"), float("nan")])
@@ -1550,18 +1552,18 @@ def _record_plans(runner):
 def test_a_bounded_first_rung_that_spends_its_bound_escalates(thermal_patterns):
     """The clause the bound makes necessary, and the default that does not.
 
-    A rung the cap stopped has a stage at ``"max_iter"``, which ``_rejected``
-    leaves out — so without forcing the escalation the bound would not make a
-    failing rung cheap, it would make a **truncated fit acceptable**, which
-    is the one way this could reach an answer.
+    A rung the cap stopped has a stage at ``"max_iter"``, which a converged
+    closing stage hides from the result's own status — so without forcing the
+    escalation the bound would not make a failing rung cheap, it would make a
+    **truncated fit acceptable**, which is the one way this could reach an
+    answer.
 
-    The second half pins the escalation to the bound rather than to a change
-    of policy on ``max_iter``: the identical script with no factor (the
-    default since WP-2003 C3) keeps the rung, because a rung that spends the
-    *plan's* own budget is not this WP's business.
+    The second half pins the escalation to the bound: the identical script
+    with no factor (the default since WP-2003 C3) keeps the rung, whose own
+    status is ``"converged"``.
     """
-    script = {**_SAMPLED, "p004": [("max_iter", 0.10), ("converged", 0.10)]}
-    cut = {"p004": [{"warm_refit": "max_iter", "closing": "max_iter"}, {}]}
+    script = {**_SAMPLED, "p004": [("converged", 0.10), ("converged", 0.10)]}
+    cut = {"p004": [{"warm_refit": "max_iter", "closing": "converged"}, {}]}
 
     structure, ins = _start_models()
     runner = _dictate(SequentialRefinement(structure, ins), dict(script), cut)
@@ -1574,7 +1576,7 @@ def test_a_bounded_first_rung_that_spends_its_bound_escalates(thermal_patterns):
     runner = _dictate(SequentialRefinement(structure, ins), dict(script), cut)
     unbounded = runner.fit(thermal_patterns[:5], plan=_CHEAP_WIDE)
     assert unbounded[4].rungs_tried == ["warm"]
-    assert unbounded[4].status == "max_iter"
+    assert unbounded[4].status == "converged"
 
 
 def test_a_cut_warm_stage_under_a_converged_closing_stage_is_truncated(
@@ -1718,14 +1720,14 @@ def test_the_bound_is_inert_under_refit_stages(thermal_patterns):
 
     Bounding it would truncate the fit rather than a bet, so the budget is
     never computed there — asserted through the escalation that the bound
-    would otherwise force on a ``max_iter`` first rung. Five patterns, so the
+    would otherwise force on a first rung with a ``max_iter`` stage. Five patterns, so the
     sample is complete and the bound would be armed if `refit` did not exclude
     it; the same script under `staged=None` escalates, one test up.
     """
     structure, ins = _start_models()
     runner = _dictate(SequentialRefinement(structure, ins),
                       {**_SAMPLED,
-                       "p004": [("max_iter", 0.10), ("converged", 0.10)]},
+                       "p004": [("converged", 0.10), ("converged", 0.10)]},
                       {"p004": [{"quick": "max_iter"}, {}]})
     series = runner.fit(thermal_patterns[:5], plan=_CHEAP_WIDE, staged=True,
                         first_rung_factor=_FACTOR)
@@ -1735,24 +1737,25 @@ def test_the_bound_is_inert_under_refit_stages(thermal_patterns):
 def test_only_a_converged_first_rung_becomes_evidence(thermal_patterns):
     """Only *converged* first rungs are evidence about what a working one costs.
 
-    "Worked" means it converged, not that it survived. A first rung kept at the
-    *plan's* own cap reports ``"max_iter"``; letting it in at full budget would
-    raise the bound to a multiple of the cap and switch the bound off from then
-    on.
+    "Worked" means every stage of it converged, not that it survived. A first
+    rung can be kept with its warm stage at the *plan's* own cap, under a
+    converged closing stage; letting it in at full budget would raise the
+    bound to a multiple of the cap and switch the bound off from then on.
 
-    Two chains differing in one dictated status is what separates those, and
-    the status is on the **third** rung — the one that completes
+    Two chains differing in one dictated stage status is what separates those,
+    and it is on the **third** rung — the one that completes
     `FIRST_RUNG_SAMPLES`, so it is exactly the sample that arms the bound.
     """
-    def run(p003_status):
+    def run(p003_stage):
         structure, ins = _start_models()
         runner = _dictate(SequentialRefinement(structure, ins),
                           {"p000": [("converged", 0.10)],
                            "p001": [("converged", 0.10)],
                            "p002": [("converged", 0.10)],
-                           "p003": [(p003_status, 0.10), ("converged", 0.10)],
-                           "p004": [("max_iter", 0.10), ("converged", 0.10)]},
-                          {"p004": [{"warm_refit": "max_iter"}, {}]})
+                           "p003": [("converged", 0.10)],
+                           "p004": [("converged", 0.10)]},
+                          {"p003": [{"warm_refit": p003_stage}],
+                           "p004": [{"warm_refit": "max_iter"}, {}]})
         return runner.fit(thermal_patterns[:5], plan=_CHEAP_WIDE,
                           first_rung_factor=_FACTOR)
 
@@ -1762,13 +1765,13 @@ def test_only_a_converged_first_rung_becomes_evidence(thermal_patterns):
     assert evidence[3].rungs_tried == ["warm"]
     assert evidence[4].rungs_tried == ["warm", "warm_staged"]
 
-    # p003 came back max_iter: kept, because nothing had armed a bound yet, but
-    # it is not evidence — so the sample is still two short of
-    # FIRST_RUNG_SAMPLES and p004 keeps its own rung exactly as the unbounded
-    # ladder would
+    # p003's warm stage came back max_iter: kept, because its closing stage
+    # converged and nothing had armed a bound yet, but it is not evidence — so
+    # the sample is still short of FIRST_RUNG_SAMPLES and p004 keeps its own
+    # rung exactly as the unbounded ladder would
     none = run("max_iter")
-    assert none[3].rungs_tried == ["warm"] and none[3].status == "max_iter"
-    assert none[4].rungs_tried == ["warm"] and none[4].status == "max_iter"
+    assert none[3].rungs_tried == ["warm"]
+    assert none[4].rungs_tried == ["warm"]
 
 
 def chain_answer(series):
@@ -2122,23 +2125,54 @@ def test_blank_frames_do_not_cost_the_real_frame_after_them():
 
 def test_a_rung_that_clears_the_error_is_kept_and_seeds(thermal_patterns):
     """The ladder stops at the first rung with no error-level code, and that
-    rung is an ordinary accepted pattern.  ``max_iter`` is not a rejection
-    (C2 question 3): a plan's own budget can stop a closing stage at a good
-    answer, so pattern 2 keeps its warm rung."""
+    rung is an ordinary accepted pattern."""
     structure, ins = _start_models()
     runner = _dictate(
         SequentialRefinement(structure, ins),
         {"p000": [("converged", 0.10)],
          "p001": [("converged", 0.95, "SOME_ERROR"), ("converged", 0.10)],
-         "p002": [("max_iter", 0.10)]})
+         "p002": [("converged", 0.10)]})
     series = runner.fit(thermal_patterns[:3], plan=_CHEAP)
 
     assert series[1].rungs_tried == ["warm", "warm_staged"]
     assert series[1].rung == "warm_staged" and not series[1].reseeded
     assert not any(d.level == "error" for d in series[1].diagnostics)
     assert series[2].seeded_from == 1
-    assert series[2].rungs_tried == ["warm"] and series[2].status == "max_iter"
+    assert series[2].rungs_tried == ["warm"]
     assert "SEQUENTIAL_UNRECOVERED" not in [d.code for d in series.diagnostics]
+
+
+def test_a_pattern_stopped_at_its_iteration_limit_is_tried_again(thermal_patterns):
+    """The ladder climbs past ``max_iter`` and the best attempt is carried.
+
+    Pattern 1's second attempt converges, so the ladder stops there.  Every
+    attempt on pattern 2 stops at the limit, so it keeps the one with the
+    lowest cost.  That is no rejection: a slow fit can stop there at a good
+    answer, so pattern 3 starts from it.  ``reseed=False`` keeps the first
+    attempt of each."""
+    script = {"p000": [("converged", 0.10)],
+              "p001": [("max_iter", 0.91), ("converged", 0.10)],
+              "p002": [("max_iter", 0.30), ("max_iter", 0.11), ("max_iter", 0.20)],
+              "p003": [("converged", 0.10)]}
+
+    def run(**kw):
+        runner = _dictate(SequentialRefinement(*_start_models()), dict(script))
+        return runner.fit(thermal_patterns[:4], plan=_CHEAP, **kw)
+
+    series = run()
+    assert [e.rungs_tried for e in series] == [
+        ["cold"], ["warm", "warm_staged"], ["warm", "warm_staged", "cold"], ["warm"]]
+    assert [e.rung for e in series] == ["cold", "warm_staged", "warm_staged", "warm"]
+    assert [e.status for e in series] == ["converged", "converged", "max_iter", "converged"]
+    assert [e.rwp_warm for e in series] == [None, 0.91, 0.30, None]
+    assert [e.carried for e in series] == [True] * 4
+    assert [e.seeded_from for e in series] == [None, 0, 1, 2]
+    assert "SEQUENTIAL_UNRECOVERED" not in {d.code for d in series.diagnostics}
+
+    off = run(reseed=False)
+    assert [e.rungs_tried for e in off] == [["cold"], ["warm"], ["warm"], ["warm"]]
+    assert [e.status for e in off] == ["converged", "max_iter", "max_iter", "converged"]
+    assert [e.seeded_from for e in off] == [None, 0, 1, 2]
 
 
 def test_both_series_codes_say_why_a_kept_cold_rung_was_rejected():

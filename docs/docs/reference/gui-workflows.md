@@ -212,7 +212,8 @@ gives each pattern's Rwp, the second walk's Rwp, what it started from
 (`first fit`, `previous`, or `previous, whole plan`), and the largest gap
 between the walks in esd. `Stop` keeps the patterns already fitted.
 
-A warm fit that diverged, raised or carries an error-level diagnostic is tried
+A warm fit that diverged, raised, stopped at its iteration limit, carries an
+error-level diagnostic or fits no better than the background alone is tried
 again a rung at a time, keeping the best attempt. `previous, whole plan` is the
 second rung, still from the neighbour's answer. `starting model` on a later
 pattern is the last, a cold start from the project's own values. A pattern
