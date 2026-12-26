@@ -4743,25 +4743,30 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no width or calibration from a fit of the built bank as the file's "
                   "refinement: the named coefficients were held; free them and refit first")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
-        evidence=('read the one site, topas.read_topas_inp, and the three causes it reports, '
+        evidence=('read the one site, topas.read_topas_inp, and the four causes it reports, '
                   'each a sentence quoting the statement and the number used: an existing_prm '
                   'it does not apply (_unapplied_edits, and one whose equation does not '
-                  'evaluate), a parameter with several values (_declarations), and a '
-                  'weight_percent, which no conversion builds from, read as absent behind a '
-                  'bare `: 0` (_rests_on_request). Said only '
-                  'where a slot rests on one (_Symbols.said). Every other equation is '
+                  'evaluate), a parameter with several values (_declarations), a '
+                  'weight_percent (which no conversion builds from) or a cell limit (a search '
+                  'window) whose equation does not evaluate, read as absent, and an '
+                  'emission line with no number, or a scale or occupancy with no number and no '
+                  'complete equation (_no_value), read as absent. The first '
+                  'two are said only where a slot rests on one (_Symbols.said), the rest where '
+                  'they stand. Every other equation is '
                   'evaluated and every other edit applied, checked against the reference\'s own '
                   'worked examples (tests/test_projects_topas.py, the section on what a number '
-                  'after `;:` means). In a slot the model uses, an equation it cannot evaluate '
-                  'behind a bare `: 0` is refused and never reported here (Yue, 2026-12-24)'),
-        responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name, "
+                  'after `;:` means). In a slot the structure is built from, an equation it cannot '
+                  'evaluate is refused and never reported here'),
+        responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name "
+                  "(a path ending in min or max names a limit that is missing, and its edge "
+                  "stands), "
                   "or a fit started from one, before the value is settled from a TOPAS run"),
         grounds=('TOPAS Technical Reference version 9: an existing_prm is evaluated in file '
                  'order (2.11), a local belongs to its dataset or phase (2.7), a `: 0` is replaced '
                  "by the value at the next run (2.9). In each cause the value read may differ "
                  "from the one TOPAS uses, because this reader has no loop to run the edit in, "
-                 "no evaluator for the equation, or one table where TOPAS keeps a scope per "
-                 "phase.")),
+                 "no evaluator for the equation, one table where TOPAS keeps a scope per "
+                 "phase, no body for the macro, or no `;` to end the equation at.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no value the named variable sets, nor the variable itself: it "
@@ -15428,9 +15433,9 @@ ROWS: tuple[Row, ...] = (
                   "outnumber the file's refined names, the same size in other parameters "
                   "otherwise; ranks nothing")),
     Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('names two ways to settle it: a TOPAS run, which writes the value after the '
-                  'equation of each value `where` names, and the value as a number in place of '
-                  'its equation or name, with what that costs (the tie); ranks '
+        evidence=('names two ways to settle it: a TOPAS run, which writes the value after '
+                  'each equation the message quotes, and the value as a number in place of '
+                  'its equation, name or macro, with what that costs (the tie); ranks '
                   'nothing and proposes no value')),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "
