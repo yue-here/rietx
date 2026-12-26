@@ -3221,7 +3221,7 @@ def test_a_stated_moment_component_that_cannot_be_resolved_refuses(tmp_path):
     somewhere else, and |F_m|^2 is quadratic in it, so the error does not
     announce itself as an obviously broken pattern."""
     text = _TOPAS_MAG.replace("mly @ 2.35", "mly = Get(nothing);")
-    with pytest.raises(TopasInpError, match="could not resolve mly"):
+    with pytest.raises(TopasInpError, match="cannot read mly from site line"):
         read_topas_inp(_inp(tmp_path, text))
 
 
