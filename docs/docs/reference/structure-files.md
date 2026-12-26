@@ -48,6 +48,10 @@ Choosing a block is not yet supported, so split a multi-phase CIF into one file 
 
 It reads the cell, the space group, and each site's label, species, coordinates, occupancy and displacement parameter.
 The space group comes back as the extended Hermann-Mauguin symbol gemmi resolves, which names its setting (`F d -3 m:1`).
+The file's symmetry operators decide the setting where it lists them.
+Some files state a group at an origin or in a setting that no symbol names, as several published quartz files do.
+Such a phase keeps the file's operators in `Phase.symmetry_operations`, under a bracketed label such as `P 31 2 1 [unnamed in this cell]`, and its cell contents are right.
+A writer whose format holds only a symbol refuses it, so restate it first with `rietx.crystallography.setting.standard_setting`.
 A CIF can state that symbol twice, as `_space_group_name_H-M_alt` and as the older `_symmetry_space_group_name_H-M`.
 Two spellings of one setting agree, and `F d -3 m` beside `F d -3 m:2` reads in origin 2.
 Two symbols contradict each other where no setting fits both, such as `P n m a` beside `P b n m`.

@@ -30,6 +30,7 @@ from .symmetry import (
     DUPLICATE_COORD_TOL,
     OperatorGroup,
     _closest_type,
+    _ops_from_xyz,
     cell_constraints,
     check_cell_angles,
     check_cell_ties,
@@ -40,6 +41,7 @@ from .symmetry import (
     site_orbit,
     snap_diagnostics,
     split_group_label,
+    unnamed_label,
 )
 
 
@@ -913,6 +915,19 @@ def _closed_operations(triplets) -> tuple[np.ndarray, np.ndarray] | None:
     return rot // den, tran / den
 
 
+def _spglib_type(arrays: tuple[np.ndarray, np.ndarray]):
+    """The space-group type of a closed operation list, or ``None``."""
+    import spglib
+
+    # spglib says "no match" as None or as SpglibError depending on a
+    # process-wide flag (magnetic.operators.identification says why)
+    try:
+        return spglib.get_spacegroup_type_from_symmetry(
+            np.ascontiguousarray(arrays[0], dtype="intc"), arrays[1])
+    except spglib.error.SpglibError:
+        return None
+
+
 def _refuse_operators_against_symbol(path: str, block, hm: str, triplets, *,
                                      spelled: dict[str, str] | None = None) -> None:
     """Refuse a file whose operator loop is a different group from its H-M symbol.
@@ -942,15 +957,7 @@ def _refuse_operators_against_symbol(path: str, block, hm: str, triplets, *,
     arrays = _closed_operations(triplets)
     if symbol is None or arrays is None:
         return
-    import spglib
-
-    # spglib says "no match" as None or as SpglibError depending on a
-    # process-wide flag (magnetic.operators.identification says why)
-    try:
-        found = spglib.get_spacegroup_type_from_symmetry(
-            np.ascontiguousarray(arrays[0], dtype="intc"), arrays[1])
-    except spglib.error.SpglibError:
-        found = None
+    found = _spglib_type(arrays)
     if found is None:
         return
     centring = len(symbol.operations().cen_ops)
@@ -984,6 +991,38 @@ def _refuse_operators_against_symbol(path: str, block, hm: str, triplets, *,
         f"not another setting or origin of the same one. One of the two "
         f"statements is wrong and the file does not say which, so it is not "
         f"read; {remedy}")
+
+
+def _untabulated_loop_group(triplets) -> OperatorGroup | None:
+    """The operator loop's own group where no tabulated setting has its operations.
+
+    ``None`` where a tabulated setting has them (gemmi has taken it), where the
+    loop is no group, and where the rotations are in no tabulated orientation,
+    which leaves the cell ties undefined (``symmetry._closest_type``).
+
+    gemmi looks a loop up in its table and, finding nothing, falls back on the
+    H-M symbol, whose tabulated operations then act on coordinates stated at
+    another origin.  Quartz over ``y,x,1/3-z`` is the common case: Si at
+    (x, 0, 0) lies on that file's two-fold axis and on none of the table's
+    ``P 31 2 1``, so the site read as six atoms where the file means three.
+    The core dictionary has the operations define the group, and the symbol's
+    type has been checked against theirs already
+    (:func:`_refuse_operators_against_symbol`), so the list is carried under
+    the bracketed label a magCIF's own group takes (``magcif.UNNAMED_NOTE``).
+    """
+    if _closed_operations(triplets) is None:
+        return None
+    # one row per operation: a repeated row is no second operation
+    xyz = tuple(dict.fromkeys(gemmi.Op(str(t)).wrap().triplet() for t in triplets))
+    if gemmi.find_spacegroup_by_ops(_ops_from_xyz(xyz)) is not None:
+        return None
+    if _closest_type(xyz) is None:
+        return None
+    found = _spglib_type(_closed_operations(xyz))
+    closest = (_closest_type(xyz) if found is None else
+               gemmi.find_spacegroup_by_number(int(found.number)))
+    return OperatorGroup(label=unnamed_label(closest.hm, magcif.UNNAMED_NOTE),
+                         xyz=xyz)
 
 
 #: Two occupancies agree, and two sites fill a position without overfilling it,
@@ -2190,8 +2229,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     file states both an H-M symbol and an operator loop, and the loop is a
     group of another type than the symbol's (a lost centring, a lost
     generator), the file is refused naming both groups (issue #913); another
-    setting or origin of the symbol's group reads in the loop's setting, as
-    before.  Two H-M symbols that name different groups or settings are refused
+    setting or origin of the symbol's group reads in the loop's setting, and
+    one no symbol names keeps the loop as ``Phase.symmetry_operations`` under
+    a bracketed label.  Two H-M symbols that name different groups or settings are refused
     naming both, unless operators or a Hall symbol settle the setting (issue
     #2548).  A coordinate written ``.`` or ``?`` is refused by site and tag, and
     an impossible cell number (a length of 0) by tag.  A cell item the file
@@ -2385,6 +2425,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                                          spelled=file_tags)
     sg = (OperatorGroup(label=small.spacegroup_hm.strip(), xyz=tuple(listed))
           if listed else small.spacegroup)
+    if block is None and listed is None and small.symops:
+        own = _untabulated_loop_group([str(op) for op in small.symops])
+        if own is not None:
+            sg, listed = own, list(own.xyz)
     # A bare two-origin symbol that neither the operators nor a Hall symbol
     # settle leaves the origin open, and gemmi's small-structure read takes
     # origin choice 2.  Where the legacy H-M tag names the origin, that is the
