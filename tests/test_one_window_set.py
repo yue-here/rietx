@@ -82,10 +82,15 @@ def _windows(ref):
     return [cp.win for cp in ref._model.phases]
 
 
+def _compiled(ref, data, slack=None):
+    """A compile at the declared stages' cut, ``slack`` degrees wider each side."""
+    return compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2,
+                         window_slack_deg=slack)
+
+
 def test_share_windows_copies_the_cut_and_nothing_else():
     ref, data = _pair(1)
-    narrow = compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2)
-    wide = compile_model(ref.structure, ref.instrument, data, window_area_tol=1e-3)
+    narrow, wide = _compiled(ref, data), _compiled(ref, data, 0.5)
     shared = share_windows(narrow, wide)
     for got, want, was in zip(shared.phases, wide.phases, narrow.phases, strict=True):
         assert np.array_equal(got.win, want.win) and not np.array_equal(was.win, want.win)
@@ -101,8 +106,7 @@ def test_share_windows_copies_the_cut_and_nothing_else():
 def test_share_windows_pairs_reflections_by_index():
     """A reflection the other model does not list keeps its own window."""
     ref, data = _pair(1)
-    model = compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2)
-    other = compile_model(ref.structure, ref.instrument, data, window_area_tol=1e-3)
+    model, other = _compiled(ref, data), _compiled(ref, data, 0.5)
     first = other.phases[0]
     keep = np.arange(1, len(first.reflections.hkl))[::-1]
     refl = dataclasses.replace(first.reflections, **{
@@ -121,8 +125,7 @@ def test_a_line_the_compile_draws_nowhere_stays_undrawn():
     """A pinned width can leave a line no finite width.  On the fit's window it
     read as nan, and a profile spent its whole budget on that one value."""
     ref, data = _pair(1)
-    other = compile_model(ref.structure, ref.instrument, data, window_area_tol=1e-3)
-    model = compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2)
+    model, other = _compiled(ref, data), _compiled(ref, data, 0.5)
     first = model.phases[0]
     win = first.win.copy()
     win[:, 2] = 0
@@ -160,14 +163,88 @@ def test_share_windows_keeps_the_quadrature_of_its_own_compile():
     """A fit at S/L = 0 has no FCJ nodes.  On its counts a trial that freed
     S/L drew no asymmetry, and ``predict_then_verify`` read no gain."""
     ref, data = _pair(1)
-    plain = compile_model(ref.structure, ref.instrument, data, window_area_tol=1e-3)
+    plain = _compiled(ref, data, 0.5)
     ref.instrument.geometry.axial_sl.value = 0.02
     ref.instrument.geometry.axial_hl.value = 0.02
-    skewed = compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2)
+    skewed = _compiled(ref, data)
     shared = share_windows(skewed, plain)
     assert shared is not skewed
     for got, own in zip(shared.phases, skewed.phases, strict=True):
         assert own.fcj_n.any() and np.array_equal(got.fcj_n, own.fcj_n)
+
+
+def test_two_fits_at_two_tolerances_keep_their_own_windows():
+    """Each answer is the optimum on its own cut.  Sharing one fit's cut raised
+    the error of the χ² drop from 22 to 30 (rms, twelve seeds)."""
+    from rietx.report.layer2 import _unequal_cuts
+
+    less, data = _pair(1)
+    more, _ = _pair(1)
+    _fit(less, data, FREE)
+    _fit(more, data, [*FREE, Y], CLOSING_WINDOW_TOL)
+    assert _unequal_cuts(less.result_, more.result_) == (2e-2, CLOSING_WINDOW_TOL)
+    assert share_windows(less._model, more._model) is less._model
+    c = compare_freed(less, more)
+    assert c.chi2_restricted == pytest.approx(_sum(less.result_), rel=1e-12)
+    assert c.chi2_full == pytest.approx(_sum(more.result_), rel=1e-12)
+    # ended on one cut, the same pair shares it again
+    _fit(less, data, FREE, CLOSING_WINDOW_TOL)
+    assert _unequal_cuts(less.result_, more.result_) is None
+
+
+def test_moments_without_a_magnetic_width_share_like_any_fit():
+    """Only a magnetic width gives a phase windows of its own to keep."""
+    from tests.test_magnetic_width import SIZE, _mnf2, _state
+
+    def pair(**widths):
+        model, _, _ = _state(_mnf2(**widths), window_area_tol=2e-2)
+        other, _, _ = _state(_mnf2(**widths), window_area_tol=2e-2)
+        cp = other.phases[0]
+        other = dataclasses.replace(other, phases=[dataclasses.replace(
+            cp, win=np.clip(cp.win + [-1, 1], 0, len(other.tt)))])
+        return model, other
+
+    model, other = pair()
+    assert model.phases[0].magnetic is not None
+    assert np.array_equal(share_windows(model, other).phases[0].win, other.phases[0].win)
+    model, other = pair(size=SIZE)
+    assert share_windows(model, other) is model
+
+
+def test_an_order_the_cuts_broke_names_the_cuts():
+    """The closed restricted fit ends below the fuller one on 2 % cuts, and
+    neither is short of its optimum: more iterations would change nothing."""
+    less, data = _pair(1)
+    more, _ = _pair(1)
+    _fit(less, data, FREE, CLOSING_WINDOW_TOL)
+    _fit(more, data, [*FREE, Y])
+    c = compare_freed(less, more)
+    assert c.status_restricted == c.status_full == "converged" and not c.chi2_ordered
+    d, = c.diagnostics
+    assert d.code == "COMPARISON_UNCONVERGED"
+    assert "restricted fit cut 0.1 % off each peak where the fuller one cut 2 %" in d.message
+    assert "short of its optimum" not in d.message
+    assert "closing_window_tol" in d.suggestion and "Run the" not in d.suggestion
+
+
+def test_a_trial_the_package_makes_ends_on_its_fits_cut():
+    """The verify trial and the interval's refits run at the tolerance the
+    fit ended on, so rietx never makes an unequal pair itself."""
+    from rietx.report.layer2 import predict_then_verify
+    from rietx.report.schemas import SuggestedAction
+
+    ref, data = _pair(1)
+    _fit(ref, data, FREE, CLOSING_WINDOW_TOL)
+    trial = ref._trial(record=False, on_fit_windows=True)
+    trial._pin(["instrument.profile.x"])
+    r = trial._run_refit(data, "refit")
+    assert r.stages[-1].window_area_tol == CLOSING_WINDOW_TOL
+    assert all(np.array_equal(a, b) for a, b in zip(_windows(trial), _windows(ref), strict=True))
+    out = predict_then_verify(ref, data, SuggestedAction(
+        kind="refine_sample_strain_broadening", parameter_paths=[Y], rationale="test",
+        confidence=1.0, expected_delta_chi2=0.0))
+    # Y is truly zero.  At 2 % this trial read about 20 worse than its fit
+    assert abs(out.comparison.chi2_restricted - out.comparison.chi2_full) < 5.0
 
 
 def test_a_pair_in_two_space_groups_is_read_each_on_its_own_windows():

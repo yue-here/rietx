@@ -592,8 +592,10 @@ fit could end 4 above the restricted one and read ordered.  A pair still
 between 2 and 4 out of order now reads ``False`` and carries
 ``COMPARISON_UNCONVERGED``.  ``chi2_restricted``, ``delta_bic`` and
 ``chi2_ordered`` read the restricted fit's data χ² on the fuller fit's peak
-windows, where the two can share them.  A fit with a magnetic phase keeps its
-own windows, and its ordering check has the new margin.
+windows, where the two can share them.  A fit with a magnetic width keeps its
+own windows, and its ordering check has the new margin.  Two fits whose last
+stages dropped different shares of a peak keep theirs too, and where such a pair
+is out of order the code's message names the two cuts.
 ``NESTED_COST_MARGIN`` keeps its value.  No fitted number moved.
 
 Also in 1.37 (WP-2004, settled by Claude): where the fit refined a phase scale,

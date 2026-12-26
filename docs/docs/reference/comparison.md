@@ -102,7 +102,15 @@ Two ways give a closer difference:
 The pinned refits of `profile_interval` run on the windows of the fit they are read against.
 A refit whose peaks outgrow those windows sizes its own.
 Where the two fits can't share windows, `compare_freed` reads each on its own, as it did before 1.15.
-That is so for a phase whose space group differs, a fit with a magnetic phase, and peaks too broad for the other fit's windows.
+That is so for a phase whose space group differs, a fit with a magnetic width, peaks too broad for the other fit's windows, and two fits that ended on different cuts.
+
+End both fits on the same cut.
+On the simulated pairs, a closing stage on one fit alone made the fall in Σw·Δ² wrong by 22, and `compare_freed` can't correct it.
+With the closing stage on the fuller fit, ΔBIC then favoured a parameter that is truly zero in 11 of 12 pairs, with a warning in one.
+`result.stages[-1].window_area_tol` is the share of each peak a fit's last stage left out, and `None` there means 2 %.
+Two cases give an unequal pair without your asking.
+Freeing a magnetic width turns the closing stage on by default.
+A `run_stage` on a branch of a closed fit runs at 2 % unless you pass it `window_area_tol`.
 
 ## Measuring a freed parameter
 
@@ -144,7 +152,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedComparison.status_restricted`, `FreedComparison.status_full` | each fit's own `status` | a fit not `converged` may not sit at its optimum |
 | `FreedComparison.chi2_ordered` | whether what the fuller fit minimised, the data χ² plus any restraint and penalty rows, with both data parts read on the fuller fit's windows, is at or below the restricted fit's plus 2, the absolute margin `rietx.report.layer2.NESTED_COST_MARGIN` in χ² | `False` proves the fuller fit short of its minimum, since a model that contains another cannot fit worse at its optimum |
 | `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_charged` means some charged columns carried no information; `delta_bic` still charges them |
-| `FreedComparison.diagnostics` | [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) when either status is not `converged` or the ordering fails | read it before quoting `delta_bic` |
+| `FreedComparison.diagnostics` | [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) when either status is not `converged` or the ordering fails; silent where two fits on different cuts come out in order | read it before quoting `delta_bic` |
 
 | Field | Is | Reads as |
 |---|---|---|

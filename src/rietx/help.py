@@ -2753,6 +2753,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "lower edge of Kass and Raftery's (1995) \"positive evidence\" band, so an "
             "excess inside it cannot change a ΔBIC verdict. The ΔBIC can "
             "then have either sign. Run the named fit on to convergence and compare again. "
+            "Two fits that cut their peaks at different areas can also come out in the "
+            "wrong order, each at the optimum of its own cut. The message then gives the "
+            "two cuts, and ending both fits on one is the remedy. "
             "A fit stopped on its budget can sit on its optimum, so the comparison is "
             "flagged and not refused."
         ),

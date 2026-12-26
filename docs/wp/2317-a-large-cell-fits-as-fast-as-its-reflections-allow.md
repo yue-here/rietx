@@ -1039,7 +1039,7 @@ what it costs here.
 
 *Second review* (`generality-review` on the merged batch, stack 19). The action, the margin and the joint interval's scale
 hold. What it found was wording, fixed there: the audit rows and docstrings now say which windows each χ² is read on, and
-name the fits whose stopping noise passes the margin. A fit with a magnetic phase keeps its own windows, but its ordering check
+name the fits whose stopping noise passes the margin. A fit with a magnetic width keeps its own windows, but its ordering check
 moved with the margin. Not built: a field on `FreedComparison` that says whether the pair shared one window set. Without it, a
 pair that could not share them reads like one that did. Its name would be Yue's.
 
@@ -1110,7 +1110,8 @@ scatter it replaces was 0.4 to 0.7 esd on the simulated widths.
 2. Sharing windows inside rietx's own comparisons is a fix, under the 2026-11-22 delegation on result and
    report fields.
 
-*Waits on Mike.* A fit with a magnetic phase is compared as before. `share_windows` returns its model
+*Waits on Mike* (answered, entry of 2026-12-26). A fit with a magnetic width is compared as before. Moments without one
+share windows. `share_windows` returns its model
 unchanged, and one condition there turns it on. The extinction screen's class fits also keep their
 own windows. The ΔBIC of `distortion_block_tests` moves with `compare_freed`'s reading. Its refits do not. On 8
 seeds with all blocks truly zero, refits on one window set gave the same rows as before.
