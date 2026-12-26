@@ -12808,7 +12808,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             message=f"Flat direction: {finding}.",
             suggestion=(
                 "Swapping S/L and H/L gives the same pattern, so freeing "
-                "them in different stages does not help. Fix H/L at the "
+                "them in different stages does not help. Fix H/L at half the "
                 "receiving slit's height over the goniometer radius, or where "
                 "the height is not known call "
                 f"ref.tie_equal({list(finding.paths)}). If both started at one "

@@ -25,7 +25,7 @@ work = Path(tempfile.mkdtemp())
 
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 instrument.background = rx.BackgroundChebyshev.with_terms(4)
-instrument.geometry.axial_hl.value = 3 / 200  # receiving slit height / goniometer radius
+instrument.geometry.axial_hl.value = (6 / 2) / 200  # half the slit's height / goniometer radius, in mm
 calibration = rx.Refinement(lab6(), instrument)
 calibration.hold("phases.0.cell.*")
 calibrated = calibration.fit(standard("first"), plan="instrument_calibrate")
@@ -117,7 +117,7 @@ show_wavelength("own cell, Pawley", by_pawley)
 from _calibration_pair import AXIAL_HL, AXIAL_SL, SETUPS, TRUE_SIZE, TRUE_STRAIN  # noqa: E402
 
 # 2026-10-21, darwin/arm64, identical on RIETX_COMPILED=0.
-assert AXIAL_HL == 3 / 200
+assert AXIAL_HL == (6 / 2) / 200
 # The page: swapping the two axial ratios gives the same pattern to the bit, so
 # refined together the data cannot choose their order, and nothing is said.
 swapped_setup = rx.Instrument.bragg_brentano(radiation="CuKa")
@@ -152,6 +152,15 @@ tied = [one_result.parameter(f"instrument.geometry.axial_{n}") for n in ("sl", "
 assert [s.name for s in one_result.stages if s.tied] == ["lines_axial"]
 assert [rx.format_su(p.value, p.stderr) for p in tied] == ["0.020223(99)"] * 2
 assert abs(tied[0].value - (AXIAL_SL + AXIAL_HL) / 2) < 3 * tied[0].stderr
+# The page: the full slit height puts the zero shift about 12 esd off, unsaid.
+instrument.geometry.axial_hl.value = 6 / 200
+doubled = rx.Refinement(lab6(), instrument)
+doubled.hold("phases.0.cell.*")
+doubled_result = doubled.fit(first_standard, plan="instrument_calibrate")
+instrument.geometry.axial_hl.value = AXIAL_HL
+off_zero = doubled_result.parameter("instrument.zero_shift")
+assert rx.format_su(off_zero.value, off_zero.stderr) == "0.01346(53)"
+assert [d.code for d in doubled_result.diagnostics] == ["HIGH_CORRELATION"]
 widths = [calibrated.parameter(f"instrument.profile.{n}") for n in "uvwxy"]
 assert [rx.format_su(p.value, p.stderr) for p in widths] == [
     "0.00399(17)", "-0.00293(25)", "0.002957(83)", "0.01483(37)", "0.02018(88)"]

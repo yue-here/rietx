@@ -48,7 +48,10 @@ It then ends with the closing stage, which other presets leave off ([The closing
 The two are interchangeable in the Finger-Cox-Jephcoat profile: swapping their values gives the same pattern to the last bit.
 Refined together on this standard, they came back as S/L 0.01542(87) and H/L 0.02476(78), the pattern's 0.025 and 0.015 exchanged.
 The exchanged pair gives the same pattern, so nothing in the data chose this order, and no finding names the pair.
-H/L is the receiving slit's height over the goniometer radius, 3 mm over 200 mm here, so take it from the instrument's dimensions.
+H/L is half the receiving slit's height over the goniometer radius, so take it from the instrument's dimensions.
+The slit here is 6 mm high on a 200 mm radius, which gives 3/200.
+Do not enter the full height.
+With 6/200 this standard gives a zero shift of 0.01346(53)° where the pattern was made with 0.02°, and no finding says so.
 
 ### Where the plan ties the two ratios
 

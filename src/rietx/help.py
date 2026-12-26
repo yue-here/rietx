@@ -365,10 +365,11 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "instrument.geometry.axial_sl": HelpEntry(
         title="Axial divergence: specimen length",
         description=(
-            "The Finger-Cox-Jephcoat axial-divergence ratio S/L. It is the illuminated "
-            "specimen length divided by the goniometer radius. It sets how strongly "
+            "The Finger-Cox-Jephcoat axial-divergence ratio S/L. It is half the "
+            "illuminated specimen's length along the goniometer axis, divided by the "
+            "goniometer radius: 10 mm on a 200 mm radius is 0.025. It sets how strongly "
             "low-angle peaks lean toward low 2θ. Refine it on a standard, with "
-            "`axial_hl` held at the slit's value or tied to this one: swapping the two "
+            "`axial_hl` held at the slit's ratio or tied to this one: swapping the two "
             "gives the same pattern. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
@@ -382,9 +383,10 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "instrument.geometry.axial_hl": HelpEntry(
         title="Axial divergence: detector slit",
         description=(
-            "The Finger-Cox-Jephcoat axial-divergence ratio H/L. It is the "
-            "receiving-slit height divided by the goniometer radius. It is the second "
-            "half of the axial asymmetry. Swapping it with `axial_sl` gives the same "
+            "The Finger-Cox-Jephcoat axial-divergence ratio H/L. It is half the "
+            "receiving slit's height divided by the goniometer radius: a slit 6 mm "
+            "high on a 200 mm radius is 0.015. It is the second of the two terms of "
+            "the axial asymmetry. Swapping it with `axial_sl` gives the same "
             "pattern, so no fit can measure the two apart. Set it from the instrument "
             "and it stays held. Left at 0, no slit height is declared, and the "
             "`instrument_calibrate` and `lab_bragg_brentano` plans tie it to `axial_sl` and "
@@ -3020,9 +3022,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the other. A wider range or a second "
             "pattern can separate them. The two axial-divergence ratios are an "
             "exception: swapping them gives the same pattern, so no data say which is "
-            "which. Fix `axial_hl` at the slit's value, or tie the two. A pair started "
-            "at one value also stays there, so refit from unequal values before you "
-            "tie them."
+            "which. Fix `axial_hl` at half the slit's height over the goniometer radius, "
+            "or tie the two. A pair started at one value also stays there, so refit "
+            "from unequal values before you tie them."
         ),
     ),
     "FLOOR_HIT": HelpEntry(

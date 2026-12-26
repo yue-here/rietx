@@ -8,8 +8,8 @@ Lorentzian crystallite size and microstrain and no Gaussian broadening.
 
 `SETUPS` holds the two instruments' Caglioti U, V, W and Lorentzian X, Y. The
 second has twice the first's W and X. Both have the same axial divergence:
-S/L = `AXIAL_SL`, and H/L = `AXIAL_HL`, a 3 mm receiving slit on a 200 mm
-goniometer. Tutorial 04 builds a pair like the first, with no axial divergence,
+S/L = `AXIAL_SL`, and H/L = `AXIAL_HL`, a receiving slit 6 mm high on a 200 mm
+goniometer (each ratio takes half the length). Tutorial 04 builds a pair like the first, with no axial divergence,
 step by step.
 
 The guide script skips this file by its leading underscore.
