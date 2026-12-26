@@ -1284,7 +1284,7 @@ def _table_motions(table: ParameterTable, phase: Phase) -> np.ndarray:
         for h in (1e-4, -1e-4):
             x = theta.copy()
             x[k] += h
-            ends.append(_decoded_xyz(table, table.decode(x), n)[1:])
+            ends.append(_decoded_xyz(table.decode(x), phase)[1:])
         cols.append((((ends[0] - ends[1]) / 2e-4) @ m.T).ravel())
     return np.array(cols).reshape(len(free), 3 * (n - 1)).T
 
@@ -1476,9 +1476,8 @@ def test_a_two_atom_molecule_centred_on_a_site_is_refused_with_its_way_on():
     alone = phase.model_copy(update={
         "atoms": [*phase.atoms, Atom(label="N1", species="N", x=P(value=0.0), y=P(value=0.0),
                                      z=P(value=0.55 / ORTHO[2]))]})
-    k = len(phase.atoms)
     alone = alone.model_copy(update={"restraints": [
-        BondRestraint(atom_i=k, atom_j=k, target=1.0, sigma=0.01)]})
+        BondRestraint(atom_i="N1", atom_j="N1", target=1.0, sigma=0.01)]})
     structure = Structure(phases=[alone])
     data = PatternData(two_theta=list(np.linspace(10, 60, 501)), intensity=[1.0] * 501)
     model = compile_model(structure, LAB, data)

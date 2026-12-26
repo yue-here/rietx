@@ -99,9 +99,9 @@ def _strings(path):
 
 
 #: What opens a line in those texts and is not a keyword: macro definitions,
-#: names a definition or a declaration gives, and prose.
+#: names a definition or a declaration gives, a species, and prose.
 _NOT_KEYWORDS = {"macro", "if", "keep", "keep2", "keepme", "drop", "drop2", "k",
-                 "apa", "tite", "tof_axis", "Edit", "XY", "Cal"}
+                 "apa", "tite", "tof_axis", "Ni", "Edit", "XY", "Cal"}
 
 
 def test_every_keyword_the_tests_write_is_sorted():
