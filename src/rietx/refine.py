@@ -7649,8 +7649,9 @@ class Refinement:
 
     def _read_phases_on(self, data: PatternData,
                         two_theta_limits: tuple[float, float] | None,
-                        mode: Mode) -> None:
-        """Drop the reading of unseen phases if this call fits other channels.
+                        mode: Mode, support_sigma: float | None) -> None:
+        """Drop the reading of unseen phases if this call would read otherwise:
+        other channels, esds, mode or threshold.
 
         A phase with no line in one range, or absent from one pattern, may be
         the strongest in the next, and its undecided cell then keeps λ fixed
@@ -7659,7 +7660,8 @@ class Refinement:
         x = data.x()
         if two_theta_limits is not None:
             mask &= (x >= two_theta_limits[0]) & (x <= two_theta_limits[1])
-        on = f"{mode} {fingerprint(x[mask], np.asarray(data.intensity)[mask])}"
+        on = " ".join([mode, str(support_sigma), fingerprint(x[mask], data.y()[mask]),
+                       fingerprint(x[mask], data.sig()[mask])])
         if on != self._unseen_on:
             self._unseen_phases, self._unseen_on = set(), on
 
@@ -9664,7 +9666,7 @@ class Refinement:
         if refit is None:
             # a re-fit starts from the answer its reading was taken at
             self._unseen_phases = set()
-        self._read_phases_on(data, two_theta_limits, mode)
+        self._read_phases_on(data, two_theta_limits, mode, plan.phase_support_sigma)
         # The plan's "auto" closing window is settled from this fit's own table
         # (Yue, #1854, 2026-12-07): the stages' globs, matched as ``set_vary``
         # matches them, either reach a magnetic width or do not, so the table
@@ -10506,7 +10508,7 @@ class Refinement:
         self._before_write()
         self._mode = mode
         self._two_theta_limits = ttl
-        self._read_phases_on(data, ttl, mode)
+        self._read_phases_on(data, ttl, mode, phase_support_sigma)
         self._excluded_regions = list(data.excluded_regions)
         # the trajectory belongs to the last *fit*: one stage on top of it
         # leaves rungs that describe states this one no longer stands on
@@ -10526,6 +10528,8 @@ class Refinement:
             claim = self._hold_project()
             owns_split = self._decide_orbit_split(data)
             table = self._prepare_table(restore=True)
+            if table.not_restored:       # and why, before the stage decides a cell
+                table.note_unpinned()
             # the cells the stages before this one left free are no standard
             # for its λ: the table that remembered them was theirs (WP-2148)
             table.note_moving_cells()
@@ -13322,8 +13326,9 @@ def settle_wavelength_fence(table, stage, free_before: Collection[str] = (),
     """
     # the stage's holds come after this: what is fixed now, the stage leaves so
     table.settle_cells()
-    table.let_go = {p for p in table.let_go
-                    if not any(fnmatch.fnmatchcase(p, g) for g in stage.turn_off)}
+    for left in (table.let_go, table.not_restored):
+        left -= {p for p in left
+                 if any(fnmatch.fnmatchcase(p, g) for g in stage.turn_off)}
     asked = [p for p in table.would_free(stage.turn_on)
              if _is_wavelength(p)
              and not any(fnmatch.fnmatchcase(p, g) for g in stage.turn_off)]
@@ -13336,9 +13341,6 @@ def settle_wavelength_fence(table, stage, free_before: Collection[str] = (),
     dropped: list[str] = []
     if table.wavelength_pin() is None:
         table.note_unpinned()
-        # what the working state had free and the restore could not: said
-        # here, on the result, as the restore's warning says it (WP-2148)
-        asked += sorted(table.not_restored.difference(asked))
         lets_go = table.wavelength_lets_go()
         dropped = [p for p in asked if p in free_now
                    and (p not in free_before
@@ -13351,6 +13353,9 @@ def settle_wavelength_fence(table, stage, free_before: Collection[str] = (),
         if add:
             added = list(table.set_vary(add, True))
         table.let_go.difference_update(added)
+    # what the working state had free and the restore could not: said here, on
+    # the result, as the restore's warning says it, and freed only if asked for
+    asked += sorted(table.not_restored.difference(asked))
     free_now = set(table.free_paths)
     return added, dropped, [p for p in asked if p not in free_now]
 
@@ -13392,7 +13397,7 @@ def _wavelength_not_freed_diagnostics(stage_results: list[StageResult],
     later one declined, or kept fixed without asking for it, ends fixed at the
     value that stage left, and the message says so.  ``carried`` names the ones
     free in the working state a ``run_stage`` began from, which no glob of it
-    need have reached (``ParameterTable.not_restored``).
+    need have reached (``ParameterTable.not_restored``, ``.let_go``).
 
     ``warning``, as ``WAVELENGTH_HELD`` and ``VARIABLE_NOT_FREED`` are: the plan
     asked for a calibration and the answer does not have one, so the error of
@@ -15482,7 +15487,8 @@ def _stage_run_diagnostics(stages: Sequence[Stage], records: list[StageResult],
             + _hold_diagnostics(records, {*table.origin_holds, *declined, *tube})
             + _wavelength_not_freed_diagnostics(
                 records, declined, table.declined_because,
-                table.unpinned_said.values(), table.not_restored)
+                table.unpinned_said.values(),
+                table.not_restored | table.let_go)
             + _unknown_path_diagnostics(
                 records, [e.path for e in table.entries], instrument,
                 fixes=_fix_only_globs(stages)))

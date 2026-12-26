@@ -1955,7 +1955,7 @@ def test_a_note_says_so_when_a_later_stage_refines_its_cell():
     table.set_vary(["phases.0.cell.*"], True)
     table.note_moving_cells()
     said = table.unpinned_said["0"]
-    assert "stays where it is" not in said and "a later one freed it" in said
+    assert "stays where it is" not in said and "was freed after that" in said
     assert 'call hold("phases.0.cell.*")' in said
 
 
@@ -2312,6 +2312,13 @@ def test_a_stage_that_leaves_a_cell_put_keeps_the_measured_wavelength(cu_mixture
         "stage 'atoms'" in said.message
     assert "Phase 1's cell (phases.1.cell.a = " in said.message
     assert "WAVELENGTH_CALIBRATION" not in _codes(result)
+    # one call a stage: the last did not ask for λ, and says what became of it
+    ref = Refinement(_start(ceo2_free=None), _ds(1.5406), history=False)
+    for stage in (Stage("scale_bkg", list(_SCALES)), Stage("lam", [CEO2_A, WL]),
+                  Stage("off", again, turn_off=["phases.*.cell.*"])):
+        result = ref.run_stage(cu_mixture, stage)
+    [said] = [d for d in result.diagnostics if d.code == "WAVELENGTH_NOT_FREED"]
+    assert f"{WL} was free before stage 'off' and stays fixed" in said.message
 
 
 @pytest.mark.xdist_group("wavelength-mixture")
@@ -2370,14 +2377,17 @@ def test_a_blocking_cell_freed_too_late_is_named(cu_mixture):
                                 Stage("lam", [CEO2_A, WL]),
                                 Stage("ni", ["phases.2.cell.*"])))
     [said] = [d for d in result.diagnostics if d.code == "WAVELENGTH_NOT_FREED"]
-    assert "Phase 2's cell was fixed in that stage (phases.2.cell.a = 3.527324 A) and " \
-        "a later one freed it: free it in the same stage as the wavelength" in said.message
+    assert "Phase 2's cell was fixed when the wavelength was to refine (phases.2.cell.a = " \
+        "3.527324 A) and was freed after that: free it in the same stage as the " \
+        "wavelength" in said.message
 
 
 @pytest.mark.xdist_group("wavelength-mixture")
-@pytest.mark.parametrize("first", ["range", "excluded", "pattern", "branch"])
+@pytest.mark.parametrize("first", ["range", "excluded", "pattern", "branch",
+                                   "esds", "threshold"])
 def test_a_phase_unseen_in_other_channels_is_not_unseen_here(cu_mixture, first):
-    """Ni, 1000 ppm wrong, has no line in what the first call fits.
+    """Ni, 1000 ppm wrong, has no line in what the first call fits, or was
+    read there against esds or a threshold it could not pass.
 
     The next call fits all of its lines.  Read as unseen there too, its cell
     let λ refine to 920 ppm from the truth at an esd of 19 ppm.
@@ -2391,9 +2401,14 @@ def test_a_phase_unseen_in_other_channels_is_not_unseen_here(cu_mixture, first):
         ref.run_stage(cu_mixture, scales)
     elif first == "excluded":
         ref.run_stage(data.model_copy(update={"excluded_regions": [(42.0, 110.0)]}), scales)
+    elif first == "esds":
+        ref.run_stage(data.model_copy(update={
+            "sigma": (100.0 * data.sig()).tolist()}), scales)
+    elif first == "threshold":
+        ref.run_stage(data, scales, phase_support_sigma=1000.0)
     else:
         ref.run_stage(data, scales, two_theta_limits=(20.0, 42.0))
-    assert ref._unseen_phases == {"2"}
+    assert "2" in ref._unseen_phases
     if first == "branch":
         ref = ref.branch()
     result = ref.run_stage(data, Stage("lam", [CEO2_A, WL]), two_theta_limits=(20.0, 110.0))
@@ -2413,13 +2428,25 @@ def test_a_wavelength_a_checkout_cannot_free_again_is_reported(cu_mixture):
 
     ref = Refinement(_with_ni(ppm=1000.0, scale=1e-9), _ds(1.5406))
     kept = ref.fit(cu_mixture, plan=_two_stage(CEO2_A)).parameter(WL).value
-    ref.checkout(ref.history.head)
+    head = ref.history.head
+    ref.checkout(head)
     with pytest.warns(UserWarning, match="cannot be freed in it, and stay fixed"):
         result = ref.run_stage(cu_mixture, Stage("b", ["phases.0.atoms.*.biso"]))
     assert ref.instrument.source.lines[0].wavelength.value == kept
     [said] = [d for d in result.diagnostics if d.code == "WAVELENGTH_NOT_FREED"]
     assert f"{WL} was free before stage 'b' and stays fixed at the value it had" in said.message
     assert "Phase 2's cell stays where it is" in said.message
+    # said too where the stage itself decides the cell, and not where it fixes λ
+    ref.checkout(head)
+    with pytest.warns(UserWarning, match="cannot be freed in it, and stay fixed"):
+        result = ref.run_stage(cu_mixture, Stage("ni", ["phases.2.cell.*"]))
+    [said] = [d for d in result.diagnostics if d.code == "WAVELENGTH_NOT_FREED"]
+    assert "was freed after that: free it in the same stage as the" in said.message
+    ref.checkout(head)
+    with pytest.warns(UserWarning, match="cannot be freed in it, and stay fixed"):
+        result = ref.run_stage(cu_mixture, Stage("off", ["phases.0.atoms.*.biso"],
+                                                 turn_off=[WL]))
+    assert "WAVELENGTH_NOT_FREED" not in _codes(result)
 
 
 @pytest.mark.xdist_group("wavelength-mixture")

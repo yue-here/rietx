@@ -4616,9 +4616,9 @@ class ParameterTable:
         blocks = self.cell_blocks(undecided_pins=False)
         standard = any(self.cell_pins(undecided_pins=False).values())
         self._said_later = {
-            ip: (f"Phase {ip}'s cell was fixed in that stage "
+            ip: (f"Phase {ip}'s cell was fixed when the wavelength was to refine "
                  f"({self.pin_text(loose[0].path, only=[e.path for e in loose])}) and "
-                 f"a later one freed it: {self._decide_call(ip, loose, standard)}")
+                 f"was freed after that: {self._decide_call(ip, loose, standard)}")
             for ip, loose in blocks.items()}
 
     def wavelength_lets_go(self) -> bool:
