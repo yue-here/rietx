@@ -752,11 +752,11 @@ def test_a_powder_cif_with_no_columns_is_named_as_one(tmp_path):
             rx.read_pattern(path)
         return str(err.value)
 
-    fixed_step = refusal("# made by hand\ndata_x\n_cell_length_a 4.0\n"
-                         "_pd_meas_2theta_range_min 10\n_pd_meas_2theta_range_max 12\n"
-                         "_pd_meas_2theta_range_inc 1\nloop_\n_pd_meas_counts_total\n10\n12\n9\n")
-    assert "a powder CIF (line 4: '_pd_meas_2theta_range_min')" in fixed_step
-    assert "rename the file to .cif" in fixed_step
+    no_step = refusal("# made by hand\ndata_x\n_cell_length_a 4.0\n"
+                      "_pd_meas_2theta_range_min 10\n_pd_meas_2theta_range_max 12\n"
+                      "loop_\n_pd_meas_counts_total\n10\n12\n9\n")
+    assert "a powder CIF (line 4: '_pd_meas_2theta_range_min')" in no_step
+    assert "rename the file to .cif" in no_step
     flight_time = refusal("data_x\nloop_\n_pd_meas_time_of_flight\n"
                           "_pd_proc_intensity_total\n1000 5(2)\n1100 6(2)\n")
     assert "a powder CIF (line 3: '_pd_meas_time_of_flight')" in flight_time

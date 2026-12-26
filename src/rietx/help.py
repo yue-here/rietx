@@ -4943,9 +4943,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Text above and below the data is skipped without a report. A line inside the data is a lost point or a "
             "note, and the reader cannot tell which. The message and `where` name "
             "three and count the rest. "
-            "Last, a file can hold fewer points than its header declares. The points that "
-            "are there read right. A copy that was cut short does this, and so does a "
-            "scan that was stopped early."
+            "Last, a file can hold fewer points than its header declares, as a cut copy "
+            "or a scan stopped early does."
         ),
     ),
     "PATTERN_SCAN_REVERSED": HelpEntry(

@@ -4792,9 +4792,9 @@ def test_a_pdcif_profile_is_read_as_one_whatever_its_suffix(tmp_path, suffix, en
     "data_s\n_cell_length_a 5.0\nloop_\n_atom_site_label\n_atom_site_occupancy\nC1 1.0\n",
     # columns under a title that mentions the items without being a CIF
     "from _pd_proc_2theta_corrected _pd_proc_intensity_net\n10 1\n11 2\n",
-    # a fixed-step profile states its 2θ as a range, which the reader cannot read
+    # an intensity loop whose range states no step
     "data_r\n_pd_meas_2theta_range_min 10\n_pd_meas_2theta_range_max 11\n"
-    "_pd_meas_2theta_range_inc 0.1\nloop_\n_pd_meas_counts_total\n"
+    "loop_\n_pd_meas_counts_total\n"
     + "".join(f"{100 + i}\n" for i in range(11)),
     # a CIF-looking title over two plain columns
     "data_run3\n" + "".join(f"{10 + 0.1 * i:.1f} {100 + i}\n" for i in range(12)),
@@ -4803,6 +4803,88 @@ def test_text_that_is_no_pdcif_profile_is_not_claimed_as_one(tmp_path, text):
     p = tmp_path / "a.txt"
     p.write_text(text, encoding="utf-8")
     assert identify_format(p).name == "xy"
+
+
+def _constant_step(n: int, lo="10", hi="12", inc="0.02", family="_pd_meas",
+                   item="_pd_meas_counts_total", points: int | None = None) -> str:
+    """A profile whose 2θ is a range, the dictionary's place for a constant step."""
+    count = "" if points is None else f"{family}_number_of_points {points}\n"
+    return (f"data_run\n{family}_2theta_range_min {lo}\n{family}_2theta_range_max {hi}\n"
+            f"{family}_2theta_range_inc {inc}\n{count}loop_\n{item}\n"
+            + "".join(f"{100 + i % 7}\n" for i in range(n)))
+
+
+@pytest.mark.parametrize("family,item", [
+    ("_pd_meas", "_pd_meas_counts_total"), ("_pd_proc", "_pd_proc_intensity_total"),
+    # the intensity's own family states no range, so the other's is its axis
+    ("_pd_meas", "_pd_proc_intensity_total")])
+@pytest.mark.parametrize("suffix", [".cif", ".txt"])
+def test_a_constant_step_pdcif_reads_its_range(tmp_path, suffix, family, item):
+    p = tmp_path / f"run{suffix}"
+    p.write_text(_constant_step(101, family=family, item=item), encoding="utf-8")
+    found: list = []
+    pat = rx.read_pattern(p, diagnostics=found)
+    assert pat.metadata["format"] == "pdcif" and found == []
+    assert np.allclose(pat.two_theta, np.arange(101) * 0.02 + 10.0, atol=1e-12)
+    assert pat.intensity[:3] == [100.0, 101.0, 102.0]
+
+
+@pytest.mark.parametrize("lo,hi,inc,n,points", [
+    ("5", "50.0026", "0.009", 5000, 5000),        # COD 1567181: a rounded step
+    ("2.81000", "99.99191", "0.01", 9719, None),  # COD 1550439
+    ("2", "35", ".005", 6601, 6601)])             # COD 2242872
+def test_a_constant_step_range_as_deposited(tmp_path, lo, hi, inc, n, points):
+    """The range three deposits state beside their count, on a synthetic profile."""
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(n, lo, hi, inc, points=points), encoding="utf-8")
+    tt = np.array(rx.read_pattern(p).two_theta)
+    assert (tt.size, tt[0], tt[-1]) == (n, float(lo), float(hi))
+    assert np.ptp(np.diff(tt)) < 1e-9
+
+
+@pytest.mark.parametrize("n,points,inc", [
+    (100, None, "0.02"), (90, 101, "0.02"), (101, 90, "0.02"), (90, 90, "0.02"),
+    # 100 points put the step at 0.0202, which rounds to 0.02 all the same
+    (100, 101, "0.02"), (101, None, "0"), (101, None, "-0.02"), (1, None, "0.02")])
+def test_a_constant_step_range_that_does_not_fit_its_points_is_refused(
+        tmp_path, n, points, inc):
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(n, inc=inc, points=points), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"run\.cif.*2θ from 10 to 12°"):
+        rx.read_pattern(p)
+
+
+def test_a_2theta_column_outranks_a_range_beside_it(tmp_path):
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(5) + _deposit().split("\n", 2)[2], encoding="utf-8")
+    pat = rx.read_pattern(p)
+    assert pat.metadata["block"] == "demo_profile" and pat.two_theta == _TT
+
+
+@pytest.mark.parametrize("positions,named", [
+    ("_pd_meas_time_of_flight", "times of flight"), ("_pd_proc_recip_len_Q", "values of Q"),
+    ("_pd_proc_d_spacing", "d-spacings"), ("_pd_proc_point_id", "no 2θ")])
+def test_a_pdcif_with_no_2theta_says_what_it_has(tmp_path, positions, named):
+    p = tmp_path / "bank.cif"
+    p.write_text(f"data_bank\nloop_\n{positions}\n_pd_proc_intensity_total\n"
+                 + "".join(f"{1 + i} {100 + i}\n" for i in range(30)), encoding="utf-8")
+    with pytest.raises(ValueError, match=named):
+        rx.read_pattern(p)
+
+
+def test_a_pdcif_cut_short_says_how_many_points_are_missing(tmp_path):
+    p = tmp_path / "cut.cif"
+    p.write_text(_deposit().replace("loop_", "_pd_proc_number_of_points 9\nloop_"),
+                 encoding="utf-8")
+    found: list = []
+    assert rx.read_pattern(p, diagnostics=found).two_theta == _TT
+    assert [(d.code, d.value) for d in found] == [("PATTERN_ROWS_DROPPED", 3.0)]
+    # a count of the measurement says nothing about a processed column
+    p.write_text(_deposit().replace("loop_", "_pd_meas_number_of_points 9\nloop_"),
+                 encoding="utf-8")
+    found.clear()
+    rx.read_pattern(p, diagnostics=found)
+    assert found == []
 
 
 def test_the_pdcif_claim_is_case_blind_as_cif_is(tmp_path):

@@ -348,10 +348,10 @@ def _no_data(p: Path, skipped: list[tuple[int, str]], n_comments: int,
                  f"without quotes")
     elif (tag := _powder_cif_tag(skipped)) is not None:
         n, s = tag
-        cause = (f"it is a powder CIF (line {n}: {s!r}), not columns. If one loop "
-                 f"in it holds both 2θ and the intensity, rename the file to .cif. "
-                 f"rietx reads no fixed-step or time-of-flight powder CIF, so "
-                 f"export one of those as columns")
+        cause = (f"it is a powder CIF (line {n}: {s!r}), not columns. If "
+                 f"it gives 2θ, as a column beside the intensity or as a "
+                 f"constant-step range, rename the file to .cif. rietx reads no "
+                 f"time-of-flight powder CIF, so export one of those as columns")
     else:
         n, s = skipped[0]
         cause = (f"no line reads as a row of numbers; the first line that is "
