@@ -2141,10 +2141,12 @@ def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
 
     * the March-Dollase ratio and its axis are rietx's unchanged;
     * the extinction coefficient is rietx's, a squared block size in µm², for
-      constant-wavelength X-rays and neutrons.  GSAS-II evaluates the Laue part by a truncated
-      series and rietx by its closed form (:mod:`rietx.model.extinction`);
+      constant-wavelength X-rays and neutrons.  GSAS-II evaluates the Laue part
+      by a truncated series and rietx by its closed form
+      (:mod:`rietx.model.extinction`);
     * the Stephens coefficients are converted by :func:`_stephens`.
     """
+    from ...schemas.structure import MARCH_R_MIN
     kinds = {h.name: h.kind for h in model.histograms}
     pairs = [(hist, hap) for (owner, hist), hap in model.hap.items()
              if owner == chosen.name and hap.used
@@ -2179,7 +2181,7 @@ def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
           else (po[1], po[3])) for hist, hap in fitted],
         None,
         lambda hist, v: (not_cw(hist, "March-Dollase correction")
-                         or (None if v[0] > 0.0 and any(v[1])
+                         or (None if MARCH_R_MIN <= v[0] < math.inf and any(v[1])
                              else "it has no meaning as a ratio and a direction")),
         corrections, "phases.0.preferred_orientation",
         lambda v: f"a March-Dollase ratio of {v[0]:g} along "
@@ -2189,9 +2191,10 @@ def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
         [(hist, hap.extinction.value if hap.extinction is not None else 0.0)
          for hist, hap in fitted],
         0.0,
-        lambda hist, v: (not_cw(hist, "measured extinction convention")
-                         or ("a squared block size cannot be negative" if v < 0.0
-                             else None)),
+        lambda hist, v: (
+            "GSAS-II's extinction was compared with rietx's at constant wavelength "
+            "alone" if not_cw(hist, "") else None if 0.0 <= v < math.inf
+            else "a squared block size cannot be negative"),
         corrections, "phases.0.extinction", lambda v: f"an extinction of {v:g} µm²")
 
     def strain_why(hist: str, v) -> str | None:
