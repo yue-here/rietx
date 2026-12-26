@@ -317,7 +317,7 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
         "automatic" if constant else None, path=p, field="_pd_instr_cons_illum_flag",
         length_mm=float(length_mm) if np.isfinite(length_mm) else None,
         diagnostics=diagnostics)
-    data = pattern_data(p, tt, y, sigma, **slit,
+    data = pattern_data(p, tt, y, sigma, **slit, **_monochromators(doc, chosen),
                         source_file=p.name, format="pdcif", block=chosen.name,
                         intensity_item=y_tag if net else None)
     if excluded:
@@ -436,6 +436,51 @@ def _net_findings(p: Path, tt: np.ndarray, y: np.ndarray,
                 "empty baseline, the column may already be subtracted and "
                 "holding the background at zero is right")))
     return out
+
+
+def _of_the_file(doc, chosen, *tags: str) -> str | None:
+    """The first of ``tags`` the pattern's own block states, else the value the
+    one other block that states it gives.
+
+    A pdCIF may keep the instrument in a block of its own (NIST SRM 660c does).
+    Where two other blocks state the tag, which of them the pattern belongs to
+    is a question of block links this reader does not follow, so neither is
+    taken.
+    """
+    import gemmi
+
+    for tag in tags:
+        if (own := _single(chosen, tag)) is not None:
+            return gemmi.cif.as_string(own).strip()
+    for tag in tags:
+        others = [v for b in doc if (v := _single(b, tag)) is not None]
+        if len(others) == 1:
+            return gemmi.cif.as_string(others[0]).strip()
+    return None
+
+
+def _monochromators(doc, chosen) -> dict[str, str | None]:
+    """The crystals ``_pd_instr_monochr_pre_spec`` and ``…_post_spec`` state.
+
+    Both items are free text, and the dictionary's own examples include
+    ``'Zr filter'`` and ``'none'``, which are no crystal.  A stated take-off
+    angle after the specimen (``_pd_instr_2theta_monochr_post``) says there is
+    one too, and it alone gives the polarisation without naming the crystal.
+    """
+    found = {}
+    for side in ("pre", "post"):
+        text = (_of_the_file(doc, chosen, f"_pd_instr_monochr_{side}_spec") or "").lower()
+        found[side] = bool(text) and "filter" not in text and text not in {
+            "none", "no", "n/a", "absent"}
+    try:
+        angle = abs(float(_of_the_file(doc, chosen, "_pd_instr_2theta_monochr_post") or 0.0))
+    except ValueError:
+        angle = 0.0
+    found["post"] = found["post"] or angle > 0.0
+    return dict(
+        beam_optics="monochromator" if any(found.values()) else None,
+        diffracted_beam_optics="monochromator" if found["post"] else None,
+        monochromator_two_theta_deg=f"{angle:g}" if angle else None)
 
 
 def _single(b, tag: str) -> str | None:

@@ -3196,7 +3196,8 @@ def test_both_schema_versions_are_claimed_because_nothing_matches_the_namespace(
 def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
                 counts=(10, 20, 30, 40), element="counts", unit="counts",
                 attenuation=None, count_time="1.0", count_times=None,
-                incident="", root="xrdMeasurements",
+                incident="", diffracted="", sample_mode=None, omega=None,
+                non_ambient="", root="xrdMeasurements",
                 namespace="http://www.xrdml.com/XRDMeasurement/2.1") -> Path:
     """A minimal but schema-shaped ``.xrdml`` — for the cases no fixture holds."""
     attn = ("" if attenuation is None else
@@ -3204,6 +3205,10 @@ def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
             "</beamAttenuationFactors>")
     time = "" if count_time is None else (
         f'<commonCountingTime unit="seconds">{count_time}</commonCountingTime>')
+    mode = "" if sample_mode is None else f' sampleMode="{sample_mode}"'
+    after = f"<diffractedBeamPath>{diffracted}</diffractedBeamPath>" if diffracted else ""
+    fixed = ("" if omega is None else '<positions axis="Omega" unit="deg">'
+             f"<commonPosition>{omega}</commonPosition></positions>")
     if count_times is not None:
         time = (f'<countingTimes unit="seconds">{" ".join(map(str, count_times))}'
                 "</countingTimes>")
@@ -3211,19 +3216,19 @@ def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
         f'<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<{root} xmlns="{namespace}">'
         f'<sample><id>S1</id><name></name></sample>'
-        f'<xrdMeasurement measurementType="Scan">'
+        f'<xrdMeasurement measurementType="Scan"{mode}>'
         f'<usedWavelength><kAlpha1 unit="Angstrom">1.5405980</kAlpha1>'
         f'<kAlpha2 unit="Angstrom">1.5444260</kAlpha2></usedWavelength>'
         f'<incidentBeamPath><radius unit="mm">240.00</radius>'
         f'<xRayTube><anodeMaterial>Cu</anodeMaterial></xRayTube>'
-        f'{incident}</incidentBeamPath>'
+        f'{incident}</incidentBeamPath>{after}'
         f'<scan scanAxis="{scan_axis}" status="Completed"><dataPoints>'
         f'<positions axis="2Theta" unit="deg">'
         f'<startPosition>{start}</startPosition>'
-        f'<endPosition>{end}</endPosition></positions>'
+        f'<endPosition>{end}</endPosition></positions>{fixed}'
         f'{time}{attn}'
         f'<{element} unit="{unit}">{" ".join(map(str, counts))}</{element}>'
-        f'</dataPoints></scan></xrdMeasurement></{root}>',
+        f'</dataPoints>{non_ambient}</scan></xrdMeasurement></{root}>',
         encoding="utf-8")
     return path
 

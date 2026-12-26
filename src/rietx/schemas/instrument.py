@@ -2593,6 +2593,27 @@ BRAGG_BRENTANO_RADIUS_MM = 217.5
 KA2_RATIO = 0.5
 
 
+#: d(002) of pyrolytic graphite, Å: the usual crystal after the specimen.
+GRAPHITE_002_D = 3.354
+
+
+def crystal_two_theta(d: float, wavelength: float) -> float:
+    """2θ in degrees at which planes ``d`` Å apart reflect ``wavelength`` (Bragg)."""
+    return 2.0 * math.degrees(math.asin(min(1.0, wavelength / (2.0 * d))))
+
+
+def mosaic_crystal_polarization(two_theta_m: float) -> float:
+    """K behind a mosaic crystal set at ``two_theta_m`` degrees: 1/(1 + cos²2θ_m).
+
+    An unpolarised beam reflected by an ideally mosaic crystal keeps the
+    component perpendicular to its diffraction plane and loses cos²2θ_m of the
+    other, whether the crystal stands before the specimen or after it, with the
+    two diffraction planes parallel (*International Tables* C, §6.2; Azároff
+    1955, Acta Cryst. 8, 701).  A perfect crystal loses |cos 2θ_m| instead.
+    """
+    return 1.0 / (1.0 + math.cos(math.radians(two_theta_m)) ** 2)
+
+
 class Instrument(_InheritsDeclaredDefaults):
     """Everything about the measurement except the sample.
 
@@ -3035,8 +3056,7 @@ class Instrument(_InheritsDeclaredDefaults):
         k = 0.5
         kbeta = None
         if monochromator_two_theta is not None:
-            c2 = math.cos(math.radians(monochromator_two_theta)) ** 2
-            k = 1.0 / (1.0 + c2)
+            k = mosaic_crystal_polarization(monochromator_two_theta)
             kbeta = "monochromator"
         return cls(
             source=Source(
@@ -3127,6 +3147,29 @@ _KA_DOUBLETS: dict[str, tuple[float, float]] = {
     "MoKa": (0.70931715, 0.713607),    # ref 5d
     "AgKa": (0.55942178, 0.5638131),   # ref 5d
 }
+
+#: How close a wavelength must be to a table value to be read as that tube's,
+#: relative.  It spans the values in print: Bearden's scale is 26 ppm from this
+#: table, and four decimals (1.5406, 0.7093, 1.5418 for the Cu mean) are within
+#: 70 ppm of it.  A synchrotron's calibrated 1.5401 Å is 320 ppm away.
+TUBE_LINE_RTOL = 1e-4
+
+
+def tube_line(wavelength: float) -> str | None:
+    """The laboratory Kα line ``wavelength`` is, such as ``"Cu Kα1"``, else ``None``.
+
+    The candidates per anode are Kα1 and (2λ₁ + λ₂)/3, the doublet's mean that
+    lab files quote (1.5418 Å for Cu), each to :data:`TUBE_LINE_RTOL`.  The
+    import wizard asks a wider question of a file's header
+    (``gui.imports.WAVELENGTH_RTOL``), since what it finds there is a proposal
+    a person sees.
+    """
+    for name, (a1, a2) in _KA_DOUBLETS.items():
+        for line, label in ((a1, "Kα1"), ((2.0 * a1 + a2) / 3.0, "Kα")):
+            if abs(wavelength - line) <= TUBE_LINE_RTOL * line:
+                return f"{name[:-2]} {label}"
+    return None
+
 
 #: The doublets, plus a Kα1-only entry per anode (``"CuKa1"``, ``"MoKa1"``, …)
 #: for beams monochromated on the incident side — a Ge(111) or Johansson

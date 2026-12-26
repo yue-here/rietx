@@ -55,6 +55,9 @@ assert lab.source.kbeta == "monochromator"
 26.6° is graphite (002) at Cu Kα.
 The same crystal sits near 12.1° at Mo Kα, where K is 0.511, so compute the angle for the anode in use.
 Without a monochromator, K is 0.5.
+A crystal before the specimen polarises the beam by the same formula, and no preset sets K for it: 0.559 for Ge (111) at Cu Kα1, 27.3°.
+Type it in `source.polarization.value`.
+A Rietveld fit that held K at 0.5 or 0.99 against the wavelength, `Source.kbeta` or the optics its pattern file lists warns with [`POLARIZATION_DEFAULT_CONTRADICTED`](diagnostics-refinement.md#polarization_default_contradicted) and gives the number to type.
 
 The anode names are `AgKa`, `CoKa`, `CrKa`, `CuKa`, `FeKa` and `MoKa`, and each has a Kα1-only form such as `CuKa1`, for a beam monochromated before the sample.
 `Capabilities.anodes` lists them for the version you run.

@@ -3322,6 +3322,22 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "with one of the three presets."
         ),
     ),
+    "POLARIZATION_DEFAULT_CONTRADICTED": HelpEntry(
+        title="The polarisation K was held at a default the beam contradicts",
+        description=(
+            "K is the fraction of the beam polarised perpendicular to the diffraction "
+            "plane. The pattern cannot fix it, so rietx supplies one: 0.5 for an "
+            "unpolarised tube beam, and 0.99, a synchrotron's, for a typed wavelength. "
+            "This fit held one of the two, and something you or the file said disagrees. "
+            "Either the wavelength is a tube's and K was 0.99, or a monochromator "
+            "crystal is in the beam and K was 0.5. A Kα1 line alone counts as the "
+            "second, because a crystal selects it. A wrong K bends every intensity with "
+            "angle, and Biso takes it up: about 1 to 2 Å² too high for the first, and "
+            "about 0.2 Å² too low for the second at Cu Kα. Rwp hardly shows it. K behind "
+            "a mosaic crystal is 1/(1 + cos²2θm), and behind a perfect one "
+            "1/(1 + |cos 2θm|), 0.56 and 0.53 for Ge (111) at Cu Kα."
+        ),
+    ),
     "GSAS2_CIF_DEUTERIUM_AS_D": HelpEntry(
         title="Deuterium was written as D for GSAS-II",
         description=(

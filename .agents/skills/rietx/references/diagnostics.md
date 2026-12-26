@@ -50,6 +50,7 @@ a separate vocabulary with no rows here, so a code met outside
 | `WAVELENGTH_HELD` | Quote a cell refined on this calibration as absolute |
 | `CAPILLARY_OFFSET_UNAVAILABLE` | (info) Read a cell from this fit as free of position systematics. It fires on any capillary geometry with no radius, calibrated synchrotrons included: there the 2θ scale is pinned and a certified cell reproduces to spec, so note it and move on. On a laboratory capillary the held offset is a real accuracy gap. (Measured: 143 ppm on both axes of a BT-1 refinement, c/a agreeing to 3.4 ppm) |
 | `GEOMETRY_UNSTATED` | Quote a cell |
+| `POLARIZATION_DEFAULT_CONTRADICTED` | Quote a Biso |
 | `BRINDLEY_OUTSIDE_REGIME` | Prefer the corrected fractions: past µR ≈ 0.05 the "correction" can be further from truth than none, the QPA round robin's community-wide finding (Madsen et al. 2001; Scarlett et al. 2002) |
 | `MICROABSORPTION_SKIPPED` | Assume microabsorption was handled |
 | `PAWLEY_OFF_DATA_RIDGED` | (info) Copy a named intensity from the history. The reflection table leaves it blank and its esd in the history is infinite. One row per phase |

@@ -2058,6 +2058,27 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19", response="warning",
         responds=("state instrument.geometry.kind and refit before quoting a cell, since a "
                   "position aberration the stated geometry has was left unmodelled")),
+    Row("POLARIZATION_DEFAULT_CONTRADICTED", "code", tier=1, ambiguity=3,
+        evidence=("warning; a Rietveld fit held K at a value the package supplies and a stated "
+                  "fact contradicts it (refine._polarization_diagnostics, WP-2425): K = 0.99 at "
+                  "a tube's Kα wavelength, or K = 0.5 with a monochromator declared "
+                  "(Source.kbeta), listed by the file, or implied by a Kα1 line alone. No fit "
+                  "metric is read. Synthetic corundum, rutile and NaCl at Cu, true Al Biso "
+                  "0.30 Å²: a lab Kα1 capillary at the preset's 0.99 reads 1.25(3) over "
+                  "20-120° and 1.97(2) over 15-80° at GoF 1.06; a graphite monochromator left "
+                  "out reads 0.13(1); a Ge (111) beam at 0.5 reads 0.12(1). On NIST SRM 660c, "
+                  "whose header states graphite at 26.6°, La B is 0.49(10) with K set and "
+                  "0.26 without over 20-100°. Silent on a refined K, on any other typed K, on "
+                  "Le Bail and Pawley, on a declared filter or mirror, and at Mo and Ag, where "
+                  "a crystal moves K by 0.012 at most (tests/test_stated_facts.py)"),
+        grounds=("The polarisation factor and the crystal's K are physics (International "
+                 "Tables C § 6.2; Azaroff 1955). Which instrument made the beam is outside "
+                 "the pattern, so the package names the contradiction and sets nothing: "
+                 "TOPAS (LP_Factor), FullProf (Cthm, Rpolarz) and GSAS-II (Polariz.) each "
+                 "take K from the user."),
+        response="warning",
+        responds=("set K from the beam's own optics and refit before quoting a Biso or an "
+                  "occupancy")),
     Row("GSAS2_CIF_DEUTERIUM_AS_D", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas2.py:2131: fires when deuterium sites are written as D '
                   "(2H respelled). D is the symbol GSAS-II's importer reads as deuterium, and "
@@ -11803,6 +11824,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: rounding of a fractional coordinate, 4500 ulp of 1; a merge "
                   "writes the special position's own value, and separates from it only the "
                   "last bits of a rotation's sum (WP-1990)")),
+    Row("rietx.refine.POLARIZATION_SHIFT_MIN", "constant", tier=1, value=0.03,
+        evidence=("decides only whether a stated crystal is worth naming. Bragg's law puts K "
+                  "behind graphite (002) or Ge (111) at 0.508 to 0.512 for Ag and Mo Kα and at "
+                  "0.555 to 0.637 for Cu, Co, Fe and Cr Kα, so any value from 0.013 to 0.055 "
+                  "splits the six anodes alike "
+                  "(tests/test_stated_facts.py::test_the_two_polarisation_numbers_sit_in_their_gaps)")),
     Row("rietx.refine._SUPPLIED_POLARIZATION", "constant", tier=1, value=(0.5, 0.99),
         evidence=("arithmetic: the two polarisation values the package's presets and the "
                   "Source default supply (0.5, the unpolarised beam; "
@@ -12901,6 +12928,12 @@ ROWS: tuple[Row, ...] = (
         grounds=("The goniometer radius is a fact about the caller's instrument, outside the "
                  "pattern; kept as the preset's default (B9, ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.schemas.instrument.TUBE_LINE_RTOL", "constant", tier=1, value=1e-4,
+        evidence=("decides whether a typed wavelength is a tube's Kα1 or doublet mean. It spans "
+                  "the values in print (Bearden 1967 is 26 ppm from the Deslattes 2003 table "
+                  "used here; four decimals are within 70 ppm: 1.5406, 1.5418, 0.7093, 0.7107), "
+                  "and a calibrated synchrotron wavelength such as 1.5401 Å is 320 ppm away "
+                  "(tests/test_stated_facts.py::test_the_two_polarisation_numbers_sit_in_their_gaps)")),
     Row("rietx.schemas.instrument.DEBYE_SCHERRER_POLARIZATION", "constant", tier=3, value=0.99,
         evidence=("APS 11-BM instrument-parameter files (docstring, GSAS POLA convention), one "
                   "facility; a wrong K moved a refined Biso by 12 sigma (WP-1311 item 2); "
@@ -15540,6 +15573,11 @@ ROWS: tuple[Row, ...] = (
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
                   'signed group), to_instrument names tie with both for two background heights, and to_joint names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
+    Row("POLARIZATION_DEFAULT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the field, the formula K = 1/(1 + cos^2 2θm) of "
+                  "International Tables C § 6.2 and its value at the fit's own wavelength, at "
+                  "the angle the file states or for graphite (002) or Ge (111) as an example; "
+                  "conditional on the beam the caller has, and takes no action")),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "
                   "presets that state it, and ranks none of them; which geometry the instrument "

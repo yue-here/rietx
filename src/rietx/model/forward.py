@@ -1943,6 +1943,12 @@ class CompiledModel:
     # WP-2304), carried so the result builder can hand it on: by then the
     # pattern itself is out of reach.  Empty on a pattern built by hand.
     reader_notes: tuple = ()
+    # What the file states about the measurement (``PatternData.metadata``) and
+    # the caller's own word on the Kβ optic (``Source.kbeta``), carried for the
+    # same reason: the result builder compares them with the values the fit held
+    # (WP-2425).  Nothing in the model reads either.
+    file_states: dict[str, str] = field(default_factory=dict)
+    source_kbeta: str | None = None
     # Whether the fitted channels' σ are one value, read before a measured
     # background widens them: what settles ``PATTERN_SIGMA_CONSTANT`` once a
     # caller's own σ varies (WP-2304).  ``None`` only on a model built without
@@ -7616,6 +7622,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         sigma_measured=pattern.sigma is not None,
         sigma_rule=sigma_rule,
         reader_notes=tuple(pattern.diagnostics),
+        file_states=dict(pattern.metadata),
+        source_kbeta=getattr(instrument.source, "kbeta", None),
         sigma_uniform=sigma_uniform,
         wavelength=instrument.source.primary_wavelength,
         line_wavelengths=lams,

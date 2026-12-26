@@ -277,6 +277,7 @@
   "diagnostics:PHASE_HELD_IN_PATTERNS",
   "diagnostics:PHASE_UNCONSTRAINED",
   "diagnostics:PLAN_FREES_NO_MOMENT",
+  "diagnostics:POLARIZATION_DEFAULT_CONTRADICTED",
   "diagnostics:QPA_ESD_UNAVAILABLE",
   "diagnostics:QPA_FRACTION_RANGE",
   "diagnostics:QPA_INTENSITY_FACTOR",

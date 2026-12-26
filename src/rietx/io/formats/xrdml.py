@@ -78,6 +78,7 @@ from typing import Any
 import numpy as np
 
 from ...schemas.common import Diagnostic
+from ...schemas.instrument import GRAPHITE_002_D, crystal_two_theta
 from ...schemas.pattern import PatternData
 from .base import (
     PatternFormat,
@@ -173,6 +174,24 @@ def _optics(measurement: ET.Element, *,
         if beam is not None:
             found += [name for name in _OPTICS if _kids(beam, name)]
     return ",".join(dict.fromkeys(found)) or None
+
+
+def _graphite_two_theta(measurement: ET.Element) -> float | None:
+    """2θ of a graphite (00l) crystal after the specimen, or ``None``.
+
+    ``monochromatorType`` states a crystal and its hkl and no angle, so the
+    angle is Bragg's law at the file's own Kα1.  Any other crystal is left
+    unsaid: graphite is the one whose spacing this package holds.
+    """
+    crystal = _kid(measurement, "diffractedBeamPath", "monochromator")
+    lam = _number(_kid(measurement, "usedWavelength", "kAlpha1"))
+    if crystal is None or not lam or (
+            (_text(_kid(crystal, "crystal")) or "").lower() != "graphite"):
+        return None
+    h, k, l = (_number(_kid(crystal, "hkl", i)) for i in "hkl")  # noqa: E741
+    if h != 0 or k != 0 or not l:
+        return None
+    return round(crystal_two_theta(2.0 * GRAPHITE_002_D / abs(l), lam), 2)
 
 
 def _divergence_slit(measurement: ET.Element, points: ET.Element, *, path: Path,
@@ -461,6 +480,7 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
                                           "radius")),
         beam_optics=_optics(measurement),
         diffracted_beam_optics=_optics(measurement, paths=("diffractedBeamPath",)),
+        monochromator_two_theta_deg=_graphite_two_theta(measurement),
     )
     return two_theta, y, sigma, meta
 

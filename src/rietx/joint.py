@@ -201,6 +201,7 @@ from .refine import (
     _phase_agreement,
     _phase_conditions,
     _phase_support_diagnostics,
+    _polarization_diagnostics,
     _ProfileRefit,
     _quantify_phases,
     _radiation,
@@ -397,6 +398,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_geometry_unstated_diagnostics": (
         (PATTERN,), "each pattern's instrument states its own geometry, "
                       "or none (WP-2015)"),
+    "_polarization_diagnostics": (
+        (PATTERN,), "K, the wavelength and the file that states the optics "
+                      "are one pattern's (WP-2425)"),
     "_roughness_regime_diagnostics": (
         (PATTERN,), "a roughness model is declared on one instrument and "
                       "judged over that pattern's range"),
@@ -4274,6 +4278,7 @@ class JointRefinement:
             # an instrument stating no geometry has every geometry-specific
             # correction off, per pattern like the line above (WP-2015)
             diags.extend(_geometry_unstated_diagnostics(model))
+            diags.extend(_polarization_diagnostics(model, table))
             # A bank's hump narrowing toward its resolution, per pattern (each
             # keeps its own background and peaks), reported through this
             # pattern's diagnostics (HUMP_TOO_NARROW).

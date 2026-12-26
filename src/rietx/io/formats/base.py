@@ -270,6 +270,11 @@ METADATA_KEYS: dict[str, str] = {
                               "is the one case `Source.kbeta` acts on; the same "
                               "element before the sample is not mapped. Absent "
                               "means undeclared, as for `beam_optics`",
+    "monochromator_two_theta_deg": "the 2θ in degrees of a monochromator crystal "
+                                   "after the specimen: the file's own, or for "
+                                   "a graphite reflection it names, Bragg's law "
+                                   "at its wavelength. A fit reads it for one sentence, the K "
+                                   "that angle gives",
     "total_flight_path_m": "a time-of-flight bank's total flight path L1 + L2 "
                            "in metres, from the comment line Mantid's SaveGSS "
                            "writes before the bank. Recorded, never used",

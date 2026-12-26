@@ -1652,6 +1652,21 @@ def _geometry_unstated_silent() -> list:
                                  "flat_plate_transmission")
 
 
+def _polarization_fires() -> list:
+    """A tube's Kα1 line alone at the preset's unpolarised K (WP-2425)."""
+    from tests.test_stated_facts import fitted
+
+    return fitted("CuKa1").diagnostics
+
+
+def _polarization_silent() -> list:
+    """The same beam with the crystal's K typed, and an unmonochromated doublet."""
+    from tests.test_stated_facts import fitted
+
+    return (fitted("CuKa1", polarization=0.559).diagnostics
+            + fitted("CuKa").diagnostics)
+
+
 def _not_counts_xy(y: list[float]) -> list:
     """Twelve points of an ``.xy`` with no σ column whose intensities are ``y``, read."""
     from rietx.io.readers import read_pattern
@@ -3396,6 +3411,8 @@ SILENCE: dict[str, Pair] = {
         "tests/test_projects_fullprof.py::test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes"),
     "FULLPROF_TIE_DROPPED": Pair(_pcr_shared_biso, _pcr_built,
         "tests/test_projects_fullprof.py::test_a_recoverable_cross_atom_tie_reports_rather_than_refusing"),
+    "POLARIZATION_DEFAULT_CONTRADICTED": Pair(
+        _polarization_fires, _polarization_silent, "tests/test_stated_facts.py"),
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
