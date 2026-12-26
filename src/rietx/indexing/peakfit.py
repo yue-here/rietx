@@ -1,7 +1,8 @@
 """Per-group profile fitting — where a line's σ(2θ) actually comes from.
 
 Each detected group is fitted alone on its frozen window by
-``scipy.optimize.least_squares(method="trf")``.  Deliberately **not**
+``scipy.optimize.least_squares(method="trf")``, and a caller's own positions
+are finished by the package's LM driver (:func:`_solve`).  Deliberately **not**
 ``run_least_squares``: its signature is ``(model: CompiledModel, table:
 ParameterTable, …)`` and ``compile_model`` needs a structure with a space group,
 a cell and an enumerated reflection list — i.e. the answer indexing is about to
@@ -71,11 +72,18 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import least_squares
 
+from ..model import compiled
 from ..model.corrections import lorentz_polarization
-from ..model.profiles.fcj import fcj_live, fcj_node_count, fcj_offsets_weights
+from ..model.profiles.fcj import (
+    fcj_live,
+    fcj_node_count,
+    fcj_offsets_weights,
+    fcj_offsets_weights_batch,
+)
 from ..model.profiles.pseudovoigt import pseudo_voigt_derivs, tch_gamma_eta
 from ..model.profiles.voigt import fwhm_to_voigt_params, voigt_derivs
-from ..optimize.statistics import normal_covariance
+from ..optimize.lm import minimize
+from ..optimize.statistics import PINV_RCOND, normal_covariance
 from ..report.layer2 import delta_bic
 from ..schemas.indexing import (
     PEAK_KEEP_COMPONENT_MIN_DELTA_BIC,
@@ -189,8 +197,8 @@ class _GroupModel:
         # owns it for a refinement.
         self.n_nodes: dict[tuple[int, int], int] = {}
         self.line_gain = np.tile(self.line_weight, (max(n_components, 1), 1))
-        # (grid, widths and positions, shapes) of the last point drawn
-        self._drawn: tuple[np.ndarray, bytes, list] | None = None
+        # (grid, widths and positions, planes) of the last point drawn
+        self._drawn: tuple[np.ndarray, bytes, tuple] | None = None
 
     # -- parameter packing -----------------------------------------------
     def pack(self, gamma_g: float, gamma_l: float, pos: np.ndarray,
@@ -264,11 +272,13 @@ class _GroupModel:
     def _widths(self, gamma_g: float, gamma_l: float) -> tuple[float, float]:
         """(w₁, w₂) of the active shape from component FWHMs — the library's own
         map: (Γ, η) for the TCHZ pseudo-Voigt, (σ, γ_HWHM) for the true Voigt."""
-        if self.shape == "voigt":
-            w1, w2 = fwhm_to_voigt_params(gamma_g, gamma_l)
-        else:
-            w1, w2 = tch_gamma_eta(gamma_g, gamma_l)
+        w1, w2 = self._width_map(gamma_g, gamma_l)
         return float(w1), float(w2)
+
+    def _width_map(self, gamma_g, gamma_l):
+        if self.shape == "voigt":
+            return fwhm_to_voigt_params(gamma_g, gamma_l)
+        return tch_gamma_eta(gamma_g, gamma_l)
 
     def _profile_derivs(self, x: np.ndarray, w1: float, w2: float):
         if self.shape == "voigt":
@@ -304,52 +314,95 @@ class _GroupModel:
             d_line = (dom @ pv) - ((om * dphi) @ d_dx)
         return om @ pv, d_line * chain, om @ d_w1, om @ d_w2
 
-    def _shapes(self, gg: float, gl: float, pos: np.ndarray) -> list:
-        """:meth:`_shape_terms` for every (component, line), in that order.
+    def _shapes(self, gg: float, gl: float, pos: np.ndarray
+                ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """:meth:`_shape_terms` for every (component, line), each term a plane
+        with one row per pair, in that order.
 
-        The last point's are kept: the solver asks for the residual at a point
-        and then for the Jacobian there, and both read these.
+        The compiled kernels draw them where they run, and
+        :meth:`_shape_terms` where they decline.  The last point's planes are
+        kept: the solver asks for the residual at a point and then for the
+        Jacobian there, and both read these.
         """
         key = np.concatenate([[gg, gl], pos]).tobytes()
         if (self._drawn is None or self._drawn[0] is not self.x
                 or self._drawn[1] != key):
             w1, w2 = self._widths(gg, gl)
-            self._drawn = (self.x, key, [
-                self._shape_terms(j, il, float(pos[j]), w1, w2)
-                for j in range(self.n) for il in range(len(self.lam))])
+            planes = self._compiled_shapes(pos, w1, w2)
+            if planes is None:
+                planes = tuple(np.array(t) for t in zip(*(
+                    self._shape_terms(j, il, float(pos[j]), w1, w2)
+                    for j in range(self.n) for il in range(len(self.lam))),
+                    strict=True))
+            self._drawn = (self.x, key, planes)
         return self._drawn[2]
+
+    def _compiled_shapes(self, pos: np.ndarray, w1: float, w2: float
+                         ) -> tuple | None:
+        """The same planes from ``model.compiled``'s basis kernels, one call
+        per node count.  ``None`` where the tier is off or the shape is not
+        the pseudo-Voigt it holds."""
+        if self.shape == "voigt" or not self.n or not compiled.enabled():
+            return None
+        pairs = [(float(p), il) for p in pos for il in range(len(self.lam))]
+        tt = np.array([self._line_pos(p, il) for p, il in pairs])
+        counts = np.array([self.n_nodes.get((j, il), 0) for j in range(self.n)
+                           for il in range(len(self.lam))])
+        rows, points = len(tt), len(self.x)
+        planes = tuple(np.zeros((rows, points)) for _ in range(4))
+        x = np.tile(self.x, (rows, 1))
+        width = np.full(rows, points)
+        g1, g2 = np.full(rows, w1), np.full(rows, w2)
+        live = np.isfinite(tt)
+        for n in np.unique(counts[live]).tolist():
+            at = np.flatnonzero(live & (counts == n))
+            if n == 0:
+                drawn = compiled.bases_symmetric(*planes, x, at, tt, g1, g2, width)
+            else:
+                phi, om = fcj_offsets_weights_batch(
+                    np.concatenate([tt[at], tt[at] + _H_POS]), self.sl, self.hl, n)
+                k = len(at)
+                drawn = compiled.bases_fcj(
+                    *planes, None, None, x, at, g1, g2, width, phi[:k], om[:k],
+                    (phi[k:] - phi[:k]) / _H_POS, (om[k:] - om[:k]) / _H_POS, None)
+            if not drawn:
+                return None
+        chain = np.array([self._line_dpos(p, il) if ok else 0.0
+                          for (p, il), ok in zip(pairs, live, strict=True)])
+        planes[1][:] *= chain[:, None]
+        return planes
 
     # -- residual / jacobian ----------------------------------------------
     def model(self, p: np.ndarray) -> np.ndarray:
         gg, gl, pos, inten = self.unpack(p)
-        shapes = iter(self._shapes(gg, gl, pos))
-        total = np.zeros_like(self.x)
-        for j in range(self.n):
-            for il in range(len(self.lam)):
-                total = total + inten[j] * self.line_gain[j, il] * next(shapes)[0]
-        return total
+        if not self.n:
+            return np.zeros_like(self.x)
+        area = (inten[:, None] * self.line_gain[:self.n]).ravel()
+        return area @ self._shapes(gg, gl, pos)[0]
 
     def residual(self, p: np.ndarray) -> np.ndarray:
         return (self.y - self.env - self.model(p)) / self.sigma
 
     def jacobian(self, p: np.ndarray) -> np.ndarray:
         gg, gl, pos, inten = self.unpack(p)
-        w1, w2 = self._widths(gg, gl)
-        w1_g, w2_g = self._widths(gg + _H_WIDTH, gl)
-        w1_l, w2_l = self._widths(gg, gl + _H_WIDTH)
-        dw1_dgg, dw2_dgg = (w1_g - w1) / _H_WIDTH, (w2_g - w2) / _H_WIDTH
-        dw1_dgl, dw2_dgl = (w1_l - w1) / _H_WIDTH, (w2_l - w2) / _H_WIDTH
+        # the width map at the point and one step along each component
+        w1, w2 = self._width_map(np.array([gg, gg + _H_WIDTH, gg]),
+                                 np.array([gl, gl, gl + _H_WIDTH]))
+        dw1_dgg, dw1_dgl = (w1[1:] - w1[0]) / _H_WIDTH
+        dw2_dgg, dw2_dgl = (w2[1:] - w2[0]) / _H_WIDTH
 
-        shapes = iter(self._shapes(gg, gl, pos))
-        jac = np.zeros((len(self.x), 2 + 2 * self.n))
+        om, d_pos, d_w1, d_w2 = self._shapes(gg, gl, pos)
+        gain = self.line_gain[:self.n]
+        area = (inten[:, None] * gain).ravel()
+        s1, s2 = area @ d_w1, area @ d_w2
+        jac = np.empty((len(self.x), 2 + 2 * self.n))
+        jac[:, 0] = s1 * dw1_dgg + s2 * dw2_dgg
+        jac[:, 1] = s1 * dw1_dgl + s2 * dw2_dgl
+        lines = len(self.lam)
         for j in range(self.n):
-            for il in range(len(self.lam)):
-                om, d_pos, d_w1, d_w2 = next(shapes)
-                a = inten[j] * self.line_gain[j, il]
-                jac[:, 0] += a * (d_w1 * dw1_dgg + d_w2 * dw2_dgg)
-                jac[:, 1] += a * (d_w1 * dw1_dgl + d_w2 * dw2_dgl)
-                jac[:, 2 + 2 * j] += a * d_pos
-                jac[:, 3 + 2 * j] += self.line_gain[j, il] * om
+            rows = slice(j * lines, (j + 1) * lines)
+            jac[:, 2 + 2 * j] = area[rows] @ d_pos[rows]
+            jac[:, 3 + 2 * j] = gain[j] @ om[rows]
         # r = (y − env − model)/σ  ⇒  ∂r/∂p = −(∂model/∂p)/σ
         return -jac / self.sigma[:, None]
 
@@ -551,13 +604,54 @@ def unresolved_mates(m: _GroupModel, p: np.ndarray, width: float
 _SPARROW_DIP_MIN = 1e-6
 
 
-def _solve(m: _GroupModel, pos: np.ndarray) -> tuple[np.ndarray, object]:
+#: The stop of both drivers in :func:`_solve`, on the relative change in Σr².
+_SOLVE_TOL = 1e-12
+#: Evaluations TRF is given before :func:`_solve` finishes a caller's own
+#: positions with the LM driver.  A solve TRF ends inside it keeps every bit of
+#: its answer.  A cost setting: of 1 897 solves behind eleven public patterns,
+#: 22 converged later than this, at 105 to 628 evaluations, and each is
+#: reproduced within 0.05 esd.  At 50, one was not (1.3 esd).
+#: *(Chosen: WP-2347, 2026-12-26 — 100, over 50.)*
+TRF_EVALUATIONS = 100
+
+
+def _solve(m: _GroupModel, pos: np.ndarray, *, finish: bool = False
+           ) -> tuple[np.ndarray, object]:
+    """One bounded solve: scipy's TRF, and with ``finish`` the LM driver after it.
+
+    TRF's short, strictly feasible first steps find the basin.  Started from
+    the same seeds, :func:`~rietx.optimize.lm.minimize`'s full steps drop a
+    component onto its zero intensity, and 37 of 1 897 solves ended in a worse
+    minimum (Σr² higher by up to 1100).  But where the minimum has a component
+    or a width on its bound, those same feasible steps only creep towards it.
+    The solve then spends its budget of 600-1000 evaluations and is reported
+    as failed.  The LM driver lands on a bound exactly, so ``finish`` hands it
+    TRF's point after :data:`TRF_EVALUATIONS`; it needs a median of 25 more and
+    only ever lowers Σr².
+
+    **Detection's own solves do not finish** (:func:`fit_group`).  There the
+    solve decides how many components a
+    window holds, and ΔBIC refuses a trial that ran out of budget.
+    Finished, four such trials are accepted on 11-BM NAC, and each adds a
+    usable line 0.0025-0.003° off the lattice, a strong line's axial tail.
+    """
     m.freeze(pos)
     p0 = m.seed(pos)
     lo, hi = m.bounds(pos)
     p0 = np.clip(p0, lo + 1e-12, hi - 1e-12)
+    budget = 100 * len(p0)          # scipy's own default
+    first = min(TRF_EVALUATIONS, budget) if finish else budget
     res = least_squares(m.residual, p0, jac=m.jacobian, bounds=(lo, hi),
-                        method="trf", xtol=1e-12, ftol=1e-12, gtol=1e-12)
+                        method="trf", xtol=_SOLVE_TOL, ftol=_SOLVE_TOL,
+                        gtol=_SOLVE_TOL, max_nfev=first)
+    if finish and res.status == 0:
+        spent = res.nfev
+        while spent < budget:
+            res = minimize(m.residual, m.jacobian, res.x, lo=lo, hi=hi,
+                           max_nfev=budget - spent, ftol=_SOLVE_TOL)
+            spent += res.nfev
+            if res.termination != "slow_descent":
+                break           # that rule stops within an esd of travel
     return res.x, res
 
 
@@ -584,7 +678,7 @@ def fit_group_at(det: Detection, group: PeakGroup, instrument: Instrument,
     pos = np.sort(np.asarray(positions, dtype=np.float64))
     if pos.ndim != 1 or len(pos) == 0:
         raise ValueError("fit_group_at needs at least one component position")
-    return _fit_at(det, group, instrument, pos)
+    return _fit_at(det, group, instrument, pos, finish=True)
 
 
 def group_profile(det: Detection, group: PeakGroup, instrument: Instrument,
@@ -654,7 +748,7 @@ def fit_group(det: Detection, group: PeakGroup, instrument: Instrument, *,
 
 
 def reseed_candidate(det: Detection, group: PeakGroup, instrument: Instrument,
-                     fit: GroupFit) -> GroupFit | None:
+                     fit: GroupFit, *, finish: bool = False) -> GroupFit | None:
     """The one-component-richer fit of this window, when it pays for itself.
 
     The residual proposes a position (``GroupFit.reseed_at``) and
@@ -664,15 +758,17 @@ def reseed_candidate(det: Detection, group: PeakGroup, instrument: Instrument,
     at these channel counts blesses an inert improvement.  ``None`` means the
     window is fully described by the components it already has.
 
-    Two callers, one answer: :func:`fit_group` walks this until it returns
-    ``None``, and :func:`~rietx.indexing.pick.fit_peaks` asks it **once** to
-    find out whether the window holds a component the caller did not name.
+    Two callers: :func:`fit_group` walks this until it returns ``None``, and
+    :func:`~rietx.indexing.pick.fit_peaks` asks it **once** to find out whether
+    the window holds a component the caller did not name.  The second asks with
+    ``finish`` (:func:`_solve`), so a trial TRF leaves unfinished is answered
+    from its minimum.
     The cost is one extra solve, and only where a proposal exists at all.
     """
     if fit.reseed_at is None or not fit.converged:
         return None
     trial_pos = np.sort(np.concatenate([fit.two_theta, [fit.reseed_at]]))
-    trial = _fit_at(det, group, instrument, trial_pos)
+    trial = _fit_at(det, group, instrument, trial_pos, finish=finish)
     gain = delta_bic(_chi2(fit), _chi2(trial),
                      n_points=fit.n_points, n_added=2)
     return trial if _earned(gain) else None
@@ -760,15 +856,23 @@ def _chi2(fit: GroupFit) -> float:
 
 
 def _fit_at(det: Detection, group: PeakGroup, instrument: Instrument,
-            pos: np.ndarray) -> GroupFit:
+            pos: np.ndarray, *, finish: bool = False) -> GroupFit:
     """One frozen-count solve, with esds and the diagnostic projections."""
     m = _GroupModel(det, group, instrument, len(pos), group.seed_fwhm)
-    p, res = _solve(m, pos)
+    p, res = _solve(m, pos, finish=finish)
     gg, gl, fit_pos, inten = m.unpack(p)
     cov, chi2_red = normal_covariance(
         np.asarray(res.jac), np.asarray(res.fun), len(p), chi2_floor=True,
         what="peak-group residual entering the covariance solve")
     esd = np.sqrt(np.maximum(np.diag(cov), 0.0))
+    # two components that landed on one position are one line the data cannot
+    # share out between them.  So near that their columns agree to rounding, the
+    # inverse discards the direction that splits them (its eigenvalue goes as
+    # the separation squared) and both would read as measured: unmeasured instead
+    apart = np.abs(fit_pos[:, None] - fit_pos[None, :])
+    np.fill_diagonal(apart, np.inf)
+    lost = np.any(apart <= 10.0 * np.sqrt(PINV_RCOND) * max(gg, gl), axis=1)
+    esd[2::2][lost] = esd[3::2][lost] = np.inf
     # the combined TCH Γ and η are the reported width and mixing under *both*
     # shapes: Γ_TCH tracks the true Voigt FWHM to 0.43 % at worst (measured,
     # tests/test_voigt.py), which is what the TCH quintic is fitted to, and one
