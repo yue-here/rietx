@@ -149,7 +149,7 @@ def test_the_census_drops_a_pick_with_no_width():
     sig = np.sqrt(y)
     for flank in (20.1, 28.1, 35.1, 43.9):
         sig[np.argmin(np.abs(tt - flank))] /= 40.0
-    positions, measured = width_census(tt, y, sig, np.full(len(tt), 0.1))
+    positions, measured = width_census(tt, y, sig)
     assert len(positions) == 8
     assert measured == pytest.approx(0.1, rel=0.02)
 
