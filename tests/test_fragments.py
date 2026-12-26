@@ -621,6 +621,41 @@ def test_zmatrix_tangent_over_a_collinear_triple_at_180():
     np.testing.assert_allclose(tan[[0, 1, 3], 3], [[0, 0, 1]] * 3, rtol=0, atol=1e-15)
 
 
+def test_a_line_carried_along_a_bond_takes_the_bonds_own_partial(monkeypatch):
+    """A length moves a line it only carries by exactly the unit vector of its
+    own bond, and a line it leaves still by exactly 0, whatever the references:
+    the graph's answer against the recursion it replaces, over random Z-matrices
+    with flat dihedrals and lines at 0° or 180°."""
+    rng, carry = np.random.default_rng(5), fr._carried_lines
+    nothing = np.zeros((3, 0), dtype=np.intp), (np.zeros(0, dtype=np.intp),) * 2
+    carried = still = checked = 0
+    for _ in range(600):
+        refs, values = [()], [()]
+        for i in range(1, int(rng.integers(3, 12))):
+            refs.append(tuple(int(k) for k in rng.permutation(i)[:3]))
+            values.append((float(rng.uniform(1, 2)),
+                           float(rng.choice([0.0, 180.0]) if rng.random() < 0.1
+                                 else rng.uniform(50, 130)),
+                           float(rng.choice([0.0, 180.0, -180.0]) if rng.random() < 0.4
+                                 else rng.uniform(-180, 180)))[:min(i, 3)])
+        try:
+            _, tan = fr.zmatrix_points(refs, values, tangents=True)
+        except ValueError:      # a collinear reference triple
+            continue
+        monkeypatch.setattr(fr, "_carried_lines", lambda *_: nothing)
+        _, summed = fr.zmatrix_points(refs, values, tangents=True)
+        monkeypatch.setattr(fr, "_carried_lines", carry)
+        if np.abs(summed).max() > 1e2:      # near-collinear: no judge at 1e-10
+            continue
+        (c, i, p), (cs, ls) = carry(
+            tuple(refs), tuple(len(v) > 1 and v[1] in (0.0, 180.0) for v in values),
+            tuple(len(v) < 3 or v[2] % 180.0 == 0.0 for v in values))
+        assert np.array_equal(tan[c, i], tan[c, p]) and not tan[cs, ls].any()
+        np.testing.assert_allclose(tan, summed, rtol=0, atol=1e-10)
+        carried, still, checked = carried + len(c), still + len(cs), checked + 1
+    assert checked > 400 and carried > 400 and still > 400, (checked, carried, still)
+
+
 @pytest.mark.parametrize("name", ["branched", "dummy_180", "acridine"])
 def test_zmatrix_reach_covers_every_line_the_tangent_moves(name):
     """A column is zero outside its line's reach, at the anchor and 20

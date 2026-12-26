@@ -64,7 +64,9 @@ from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
 from ..model.restraints import restraint_partials
+from ..params.derived import cartesian_frame
 from ..params.vector import (
+    _CELL_NAMES,
     FLOOR_SEEDS,
     ParameterTable,
     is_variable_path,
@@ -3638,19 +3640,19 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     return jacobian
 
 
-def _origin_shift_candidates(table: ParameterTable) -> list[tuple[int, dict[int, list[int]]]]:
-    """``(column, {phase: its atoms})`` for each free column that could slide
-    whole phases: it moves coordinates alone, and of every atom the pattern sees.
+def _origin_shift_candidates(table: ParameterTable) -> list[tuple]:
+    """``(column, {phase: (atoms it moves, occupancy path per atom)})`` for each
+    free column that could slide whole phases: it moves coordinates alone, in
+    phases whose space group leaves the origin free along some direction.
 
-    An atom held at zero occupancy scatters nothing, so a column may leave it
-    behind.  :func:`_still_columns` asks what the column does at one θ.
+    Read off the table's structure and never off a value, since one that a tie
+    drives is stored as it was until the next commit.  What the column does at
+    one θ, and which atoms scatter there, is :func:`_still_columns`'s to ask.
     """
-    moving = set(table.moving_paths)
-    seen: dict[int, list[int]] = {}
+    occupancies: dict[int, dict[int, str]] = {}
     for e in table.entries:
-        if (row := _SITE_ROW_PATH.match(e.path)) and row.group(3) == "occ" and (
-                e.value != 0.0 or e.path in moving):
-            seen.setdefault(int(row.group(1)), []).append(int(row.group(2)))
+        if (row := _SITE_ROW_PATH.match(e.path)) and row.group(3) == "occ":
+            occupancies.setdefault(int(row.group(1)), {})[int(row.group(2))] = e.path
     out = []
     for c, (path, extra, _own) in enumerate(
             _column_identities(table, _column_extras(table))):
@@ -3662,14 +3664,21 @@ def _origin_shift_candidates(table: ParameterTable) -> list[tuple[int, dict[int,
             elif row or not (is_variable_path(q) or _SITE_PARENT_PATH.match(q)):
                 break
         else:
-            if moved and all(ip in seen and js.issuperset(seen[ip])
-                             for ip, js in moved.items()):
-                out.append((c, {ip: seen[ip] for ip in moved}))
+            if moved and all(table._phase_floats(ip)[0] for ip in moved):
+                out.append((c, {ip: (js, occupancies[ip]) for ip, js in moved.items()}))
     return out
 
 
+#: Rounding errors behind one slope of :func:`_still_columns`, in Å: the
+#: turn (Rodrigues 8, times the anchor 3, whose own quaternion form is 4), the
+#: fractional frame (4) and the product with it (3), the chain through C (1),
+#: the way back to Å (3), and two products for the part off the floating
+#: directions (6)
+_SLIDE_ROUNDINGS = 32
+
+
 def _still_columns(table: ParameterTable, theta: np.ndarray,
-                   candidates: list[tuple[int, dict[int, list[int]]]]) -> list[int]:
+                   candidates: list[tuple]) -> list[int]:
     """The candidates that at ``theta`` only slide phases along floating origins.
 
     In a polar group (P 1, P 2₁, Cc, …) the origin along a floating direction
@@ -3692,30 +3701,62 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
     column is real and only their sum is flat, which the solver's eigenvalue
     cut (``lm._solve_step``) already takes out.
 
-    Asked at each θ, because a body's internal can slide it along the axis in
-    one pose and off it once the body turns: a Z-matrix distance from a
-    leading dummy does.
-    """
-    slopes = table.local_jacobian(theta).tocsc()
-    rows = table._paths
+    Asked at each θ.  A body's internal can slide it along the axis in one
+    pose and off it once the body turns: a Z-matrix distance from a leading
+    dummy does.  And an atom at zero occupancy scatters nothing, so a column
+    may leave it behind, but only while θ has it there: the occupancies are
+    :meth:`~rietx.params.vector.ParameterTable.decode`'s, the ones the pattern
+    is computed from.
 
-    def slides(col: np.ndarray, ip: int, atoms: list[int]) -> bool:
-        steps = np.array([[col[rows[f"phases.{ip}.atoms.{j}.{x}"]] for x in "xyz"]
-                          for j in atoms])
-        # rounding of the few products each slope is made of
-        slack = 8.0 * np.finfo(np.float64).eps * float(np.abs(steps).max())
-        if not np.abs(steps - steps[0]).max() <= slack:
+    The slopes are compared in Å, where the rounding of each is a few parts in
+    1e16 of the shift itself: :data:`_SLIDE_ROUNDINGS` errors of at most eps/2
+    each (Higham, 2002, *Accuracy and Stability of Numerical Algorithms*,
+    2nd ed., § 3.1).  The count does not grow with a body, because a
+    distance that carries a Z-matrix's lines along hands each of them the one
+    partial (``fragments._carried_lines``); summed down the chain, it did.  So
+    a column is taken for a slide only where its departure from one is within
+    the rounding of the column itself.  A slope that is zero for every atom is
+    no slide: the column is left as it was computed.
+    """
+    values = table.decode(theta)
+    seen: dict[int, list[int]] = {}
+    for _c, phases in candidates:
+        for ip, (_moved, occupancies) in phases.items():
+            if ip not in seen:
+                seen[ip] = [j for j, path in occupancies.items() if values[path] != 0.0]
+    candidates = [(c, phases) for c, phases in candidates
+                  if all(seen[ip] and moved.issuperset(seen[ip])
+                         for ip, (moved, _occupancies) in phases.items())]
+    if not candidates:
+        return []
+    with np.errstate(invalid="ignore"):   # a formula with no finite slope here
+        slopes = table.local_jacobian(theta).tocsc()
+    rows = {ip: [[table._paths[f"phases.{ip}.atoms.{j}.{x}"] for x in "xyz"] for j in js]
+            for ip, js in seen.items()}
+    slack = 0.5 * _SLIDE_ROUNDINGS * np.finfo(np.float64).eps
+
+    def slides(col: np.ndarray, ip: int) -> bool:
+        frame = np.asarray(cartesian_frame([values[f"phases.{ip}.cell.{k}"]
+                                            for k in _CELL_NAMES]), dtype=np.float64)
+        steps = col[rows[ip]] @ frame.T
+        size = float(np.abs(steps).max())
+        if not (size > 0.0 and np.abs(steps - steps[0]).max() <= slack * size):
             return False
-        floating = np.array(table._phase_floats(ip)[0], dtype=np.float64).reshape(-1, 3)
-        if not len(floating):
-            return False
-        along, *_ = lapack.lstsq(floating.T, steps[0], rcond=None)
-        return bool(np.abs(floating.T @ along - steps[0]).max() <= slack)
+        floating = np.array(table._phase_floats(ip)[0], dtype=np.float64) @ frame.T
+        if len(floating) == 3:      # P 1: no direction is off them
+            return True
+        # the part of the shift off the one floating axis, or off the plane of two
+        if len(floating) == 1:
+            off = np.cross(floating[0], steps[0]) / np.linalg.norm(floating[0])
+        else:
+            normal = np.cross(*floating)
+            off = normal @ steps[0] / np.linalg.norm(normal)
+        return bool(np.abs(off).max() <= slack * size)
 
     out = []
     for c, phases in candidates:
         col = slopes[:, [c]].toarray().ravel()
-        if all(slides(col, ip, atoms) for ip, atoms in phases.items()):
+        if all(slides(col, ip) for ip in phases):
             out.append(c)
     return out
 

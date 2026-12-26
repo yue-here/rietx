@@ -389,3 +389,199 @@ def test_a_p1_body_refines_its_turn_and_stays_where_it_was_put():
     found = [d for d in result.diagnostics if d.code == "RIGID_BODY_UNSUPPORTED"]
     assert [d.where for d in found] == [
         [f"phases.0.rigid_bodies.0.origin.dof.{k}" for k in range(3)]]
+
+
+# --------------------------------------------- the same question at each θ
+def _shift_ties(ref, atoms=range(3)):
+    ref.add_variable("shift", 0.0, vary=True)
+    for j in atoms:
+        ref.tie(f"phases.0.atoms.{j}.dof.0", "vars.shift")
+
+
+def _p1_four_atoms(shift, occ0, occ3):
+    """:func:`_p1_atoms` with a fourth atom the shift leaves behind."""
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import Atom, Phase, Structure
+
+    phase = _p1_atoms(shift).phases[0].model_dump()
+    phase["atoms"][0]["occ"]["value"] = occ0
+    phase["atoms"].append(Atom(label="Zn", species="Zn", x=P(value=0.5), y=P(value=0.52),
+                               z=P(value=0.55), occ=P(value=occ3)).model_dump())
+    return Structure(phases=[Phase.model_validate(phase)])
+
+
+def test_a_shift_measured_against_a_tied_occupancy_is_refined():
+    """The atom left behind has occupancy 1 - occ(Fe), stored as 0 while Fe is
+    full.  ``edit()`` sets Fe to 0.4, so the pattern sees 0.6 of it before the
+    table's stored value says so, and the shift of the others is measured."""
+    from rietx import Refinement
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_rigid_body import INS, _save_fit_png, synthesize
+
+    ref = Refinement(_p1_four_atoms(0.004, 1.0, 0.0), INS, history=False)
+    _shift_ties(ref)
+    ref.tie("phases.0.atoms.3.occ", "phases.0.atoms.0.occ", scale=-1.0, offset=1.0)
+    edited = ref.structure.model_copy(deep=True)
+    edited.phases[0].atoms[0].occ.value = 0.4
+    ref.edit(structure=edited)
+    result = ref.fit(synthesize(_p1_four_atoms(0.0, 0.4, 0.6)), plan=RefinementPlan(stages=[
+        Stage("s", ["phases.*.scale", "instrument.background.*", "vars.shift"], max_iter=60)]))
+    _save_fit_png(result, "p1_shift_beside_a_tied_occupancy")
+    shift = next(p for p in result.parameters if p.path == "vars.shift")
+    assert ref.fitted_structure.phases[0].atoms[0].x.value == pytest.approx(0.1, abs=2e-3)
+    assert shift.stderr is not None and shift.value == pytest.approx(-0.004, abs=2e-3)
+
+
+def test_a_free_occupancy_holds_the_origin_only_while_it_is_not_zero():
+    """One Jacobian, two θ: beside an atom whose free occupancy sits at 0 the
+    body slides all that scatters, and at 0.3 its place is measured."""
+    from rietx.model.forward import compile_model
+    from rietx.optimize.least_squares import _jacobian_for
+    from rietx.params.vector import ParameterTable
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import Atom, Phase, Structure
+    from tests.test_rigid_body import BODY_GLOBS, INS, synthesize
+
+    phase = _p1_body().phases[0].model_dump()
+    phase["atoms"].append(Atom(label="Fe", species="Fe", x=P(value=0.8), y=P(value=0.9),
+                               z=P(value=0.75), occ=P(value=0.0, min=0.0)).model_dump())
+    structure = Structure(phases=[Phase.model_validate(phase)])
+    model = compile_model(structure, INS, synthesize(structure), mode="rietveld")
+    table = ParameterTable(structure, INS)
+    occ = f"phases.0.atoms.{len(phase['atoms']) - 1}.occ"
+    table.set_vary([*BODY_GLOBS, occ], True)
+    jacobian = _jacobian_for(model, table, "numpy")
+    origin = [c for c, p in enumerate(table.free_paths) if ".origin." in p]
+
+    def norms(value):
+        theta = table.x0()
+        theta[table.free_paths.index(occ)] = value
+        return np.linalg.norm(np.asarray(jacobian(theta))[:len(model.tt), origin], axis=0)
+
+    assert norms(0.0).tolist() == [0.0, 0.0, 0.0]
+    assert norms(0.3).min() > 1.0
+
+
+def _chain_body(n, seed=0, sg="P 1", quaternion=(1.0, 0.0, 0.0, 0.0), dummies=1,
+                cell=(8.1, 9.2, 10.3, 82.0, 97.0, 101.0)):
+    """An ``n``-atom Z-matrix chain hung on ``dummies`` leading dummies, so
+    that the first atom's ``r`` carries every atom along one direction."""
+    from rietx.crystallography.bodies import place_body_atoms
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import (
+        Atom,
+        BodyOrigin,
+        Cell,
+        Phase,
+        RigidBody,
+        Structure,
+        ZLine,
+        zmatrix_template,
+    )
+
+    rng = np.random.default_rng(seed)
+    lines = []
+    for i in range(n + dummies):
+        line = {"atom": None if i < dummies else f"A{i - dummies}"}
+        if i >= 1:
+            line |= {"b": i - 1, "r": P(value=1.45)}
+        if i >= 2:
+            line |= {"c": i - 2, "angle": P(value=float(rng.uniform(100, 125)))}
+        if i >= 3:
+            line |= {"d": i - 3, "dihedral": P(value=float(rng.uniform(-180, 180)))}
+        lines.append(ZLine(**line))
+    names = [z.atom for z in lines if z.atom]
+    body = RigidBody(name="b", atoms=names, template=zmatrix_template(lines, (0, 0, 0)),
+                     zmatrix=lines, orientation=[float(q) for q in quaternion],
+                     origin=BodyOrigin(x=P(value=0.1), y=P(value=0.2), z=P(value=0.3)))
+    atoms = [Atom(label=a, species=("Br", "C", "O", "C", "N")[i % 5], x=P(value=0.01 * i),
+                  y=P(value=0.013 * i), z=P(value=0.017 * i)) for i, a in enumerate(names)]
+    bare = Phase(name="z", space_group=sg, atoms=atoms, scale=P(value=1e-2, min=0.0),
+                 cell=Cell(**{k: P(value=float(v)) for k, v in zip(
+                     ("a", "b", "c", "alpha", "beta", "gamma"), cell, strict=True)}))
+    return Structure(phases=[place_body_atoms(
+        bare.model_copy(update={"rigid_bodies": [body]}))])
+
+
+def _still(structure, globs, thetas):
+    """Per θ, the names of the free columns the wrapper would zero."""
+    from rietx.params.vector import ParameterTable
+    from tests.test_rigid_body import INS
+
+    table = ParameterTable(structure, INS)
+    table.set_vary(globs, True)
+    candidates = LS._origin_shift_candidates(table)
+    turns = [c for c, p in enumerate(table.free_paths) if ".rotation." in p]
+    out = []
+    for turn in thetas:
+        theta = table.x0()
+        theta[turns] = turn
+        out.append({table.free_paths[c] for c in LS._still_columns(table, theta, candidates)})
+    return out
+
+
+TURN = "phases.*.rigid_bodies.*.rotation.*"
+
+
+@pytest.mark.parametrize("dummies", [1, 2, 3])
+@pytest.mark.parametrize("n", [4, 20, 100])
+def test_a_length_that_slides_a_body_is_still_at_every_size_and_pose(n, dummies):
+    """The first atom's ``r`` from its leading dummies carries the whole body in
+    P 1 at every pose and in every cell, however long the chain behind it; the
+    next atom's ``r`` leaves the first behind and is never still."""
+    rng = np.random.default_rng(n)
+    r = f"phases.0.rigid_bodies.0.zmatrix.{dummies}.r"
+    after = f"phases.0.rigid_bodies.0.zmatrix.{dummies + 1}.r"
+    for seed in range(3):
+        cell = ((*rng.uniform(5, 40, 3), *rng.uniform(75, 110, 3)) if seed
+                else (9.5, 15.9, 14.6, 77.5, 85.5, 80.9))
+        q = rng.normal(size=4)
+        structure = _chain_body(n, seed, quaternion=q / np.linalg.norm(q), dummies=dummies,
+                                cell=cell)
+        for still in _still(structure, [TURN, r, after], rng.uniform(-0.5, 0.5, (8, 3))):
+            assert still == {r}
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_a_twenty_atom_body_in_p1_keeps_the_distance_that_slides_it(seed):
+    """While the chain's rounding hid the slide, seed 1 read converged with the
+    1.45 Å distance at 2.7e6 Å and seed 2 raised ``RIGID_BODY_TEMPLATE_DRIFT``."""
+    from rietx import Refinement
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_rigid_body import INS, _angle_deg, _save_fit_png, _turned, synthesize
+
+    q = np.random.default_rng(seed).normal(size=4)
+    q /= np.linalg.norm(q)
+    ref = Refinement(_chain_body(20, seed, quaternion=_turned(q, 1.0, (1, 0, 0))), INS,
+                     history=False)
+    result = ref.fit(synthesize(_chain_body(20, seed, quaternion=q)), plan=RefinementPlan(
+        stages=[Stage("s", ["phases.*.scale", "instrument.background.*", TURN,
+                            "phases.*.rigid_bodies.*.zmatrix.1.r"], max_iter=100)]))
+    _save_fit_png(result, f"p1_twenty_atom_body_{seed}")
+    assert result.status == "converged"
+    body = ref.fitted_structure.phases[0].rigid_bodies[0]
+    assert body.zmatrix[1].r.value == 1.45
+    assert _angle_deg(body.orientation, q) < 0.1
+
+
+@pytest.mark.parametrize("n", [4, 40])
+def test_a_distance_off_a_polar_axis_is_never_still_however_small_the_tilt(n):
+    """In P 1 1 2₁ the leading distance slides the body along c only while the
+    body's z lies on c.  Tilted off it by 1e-14 rad the column is real, 1e-14
+    of its full size, and it is not taken for a slide."""
+    structure = _chain_body(n, sg="P 1 1 21", cell=(97.0, 88.0, 141.0, 90.0, 90.0, 101.0))
+    r = "phases.0.rigid_bodies.0.zmatrix.1.r"
+    tilts = [0.0, *(10.0 ** -k for k in range(1, 15))]
+    stills = _still(structure, [TURN, r], [(t, 0.0, 0.0) for t in tilts])
+    assert stills == [{r}] + [set()] * (len(tilts) - 1)
+
+
+def test_a_phase_with_a_fixed_origin_asks_nothing_per_jacobian():
+    """P -1 has no floating direction, so no column of it is ever a candidate."""
+    from rietx.params.vector import ParameterTable
+    from tests.test_rigid_body import BODY_GLOBS, INS, Q_TRUE, body_structure
+
+    for sg, expected in (("P-1", 0), ("P1", 3)):
+        table = ParameterTable(body_structure(Q_TRUE, sg=sg), INS)
+        table.set_vary([g for g in BODY_GLOBS if "rotation" not in g], True)
+        assert len(LS._origin_shift_candidates(table)) == expected
