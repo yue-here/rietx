@@ -162,6 +162,14 @@ choosing a fix.
 
 ## Handover log
 
+### 2026-12-26 (tied start) — a tied pair starts at 0.01 (ghostshift runner, branch `upgrade-rehearsal-1226`)
+
+A tied S/L = H/L pair that a stage frees from zero now starts at 0.01. It started at 0.02. On eight real patterns
+`lab_bragg_brentano` gave one answer from 0.01, 0.005, 0.002 and 0.001 on every one. From 0.02 it gave that answer on
+seven: LaB6 and Nd2Ru2O7 at 0.413 Å, NAC, SRM 660c, a 0.1665 Å LaB6, fluorite and PbSO4, with S/L within 2e-6. On the
+eighth, the 0.1665 Å DRX_33 cathode, 0.02 stopped at Rwp 0.241 against 0.072. All are development data. Settled by
+Claude on that measurement; the alternative was to keep 0.02. The audit row is `rietx.model.forward.AXIAL_HL_START`.
+
 ### 2026-12-26 (hunt 9) — H/L and S/L are half-heights over the radius (ghostshift runner, branch `hunt89-fixes`)
 
 The help, the calibration guide and its example gave the full slit height over the radius. The code uses the

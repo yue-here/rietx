@@ -109,9 +109,9 @@ The shipped arm starts FAP's S/L at 0.01, since its declared H/L is 0.02.  The
 LM-without-lift row is how the comparison was shown able to fail: on LaB6, S/L
 on zero beside H/L at 0.025 stays there under either driver, χ² 69 % above the
 lifted answer and the displacement 60 esd away.  TRF stops early, χ² 3.8e-6 above
-LM's on cpd-1a, whose 0.100 is corundum's Biso.  On Si 640c the 0.02 start costs
-130 solver iterations over the plan against 69 and 71 from 0.002 and 0.005, and
-moves nothing.
+LM's on cpd-1a, whose 0.100 is corundum's Biso.  On Si 640c the 0.02 start, a tied
+pair's until 2026-12-26 (WP-2012; 0.01 since), cost 130 solver iterations over the
+plan against 69 and 71 from 0.002 and 0.005, and moved nothing.
 
 The harmonic weight seed is measured on a synthetic constant-wavelength neutron
 corundum with a known λ/2 line, the one family a harmonic has (the held-out

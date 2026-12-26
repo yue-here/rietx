@@ -9710,7 +9710,7 @@ ROWS: tuple[Row, ...] = (
                   "instead moved no non-background row by more than 6e-4 plain esd on SRM 660c "
                   "LaB6, FAP, cpd-1a and APS 11-BM Si 640c (S/L and H/L tied equal, answer 0.00242, a "
                   "tenth of the start; all four are development data), and TRF with no lift lands within 0.10 plain esd of the lifted answer on "
-                  "the three it leaves zero on; on 11-BM the 0.02 start costs iterations, 130 "
+                  "the three it leaves zero on; on 11-BM the 0.02 start, a tied pair's until 2026-12-26, cost iterations, 130 "
                   "against 69 and 71, never the answer"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
@@ -9742,14 +9742,15 @@ ROWS: tuple[Row, ...] = (
                   "declared: lab_bragg_brentano from 0.02, 0.01, 0.005, 0.002 and 0.001 gives "
                   "one answer, S/L within 2e-6, on LaB6 and Nd2Ru2O7 at 0.413 A, NAC, SRM "
                   "660c, a 0.1665 A LaB6, fluorite and PbSO4, and on the 0.1665 A DRX_33 "
-                  "cathode Rwp 0.241 from 0.02 against 0.072 from the other four (2026-12-26, "
-                  "development data)"),
+                  "cathode Rwp 0.241 from 0.02 against 0.072 from the other four "
+                  "(tests/test_axial_tie.py pins the 0.01 arm; 2026-12-26, development data)"),
         grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START.  On real "
                  "data its number is reached as a tied pair's start, and as S/L's start beside "
                  "a declared H/L of 0.02 (FAP, invariant to the start under WP-1955 task 6); no "
                  "shipped protocol lifts H/L alone.  The profile is symmetric in the pair, so H/L lifted alone "
-                 "mirrors FAP's measured arm; both lifted together has synthetic evidence only."),
-        approved="2026-11-17"),
+                 "mirrors FAP's measured arm.  A tied pair has real data on eight patterns; two "
+                 "free columns lifted together have synthetic evidence only."),
+        approved="2026-12-26", approved_by="checked"),
     Row("rietx.model.forward.AXIAL_NODE_STEP", "constant", tier=3, value=3e-06,
         evidence=("the step of the second-order forward difference giving a node's derivative "
                   "with respect to an aperture, from a scan against jax's exact column (WP-1955): "
