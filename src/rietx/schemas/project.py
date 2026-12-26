@@ -14,9 +14,9 @@ refinement is on disk the moment its node is appended, whether or not anyone
 called ``Project.save``.
 
 **What is here is what nothing else owns.**  A pattern file does not record the
-regions a user excluded, the plan they selected, or their panel layout; a history
-node does not record them either (see ``ProjectDoc.excluded_regions``).  Those
-are the fields below.
+regions a user excluded, the plan they selected, or their panel layout.  A history
+node records the regions, range and mode it was made under, and going back to it
+makes them the next run's.  What the next run uses is always read here.
 """
 
 from __future__ import annotations
@@ -116,9 +116,10 @@ class ProjectDoc(Base):
 
     # -- the next run's settings ---------------------------------------
     # These three are what ``fit``/``run_stage`` will be *called* with.  A
-    # history node also records mode and limits, and that is not the same fact:
-    # the node says what a past run used, this document says what the next one
-    # will.  Before any run there is no node to ask, which is why a selected mode
+    # history node also records mode, limits and excluded regions, and that is not
+    # the same fact: the node says what a past run used, this document says what
+    # the next one will.  Going back to a node copies its three here (WP-1990),
+    # so the two agree there until one is changed.  Before any run there is no node to ask, which is why a selected mode
     # has to live somewhere — and why ``Project.run_stage`` passes it explicitly
     # rather than letting the refinement's carried default answer.
 
@@ -129,10 +130,9 @@ class ProjectDoc(Base):
     two_theta_limits: tuple[float, float] | None = None
 
     #: 2θ regions masked out of the residual.  These are on ``PatternData``, not
-    #: in the pattern file, and — unlike ``two_theta_limits`` — they are *not* in
-    #: ``RefinementState`` either, so a history node cannot say what was excluded
-    #: when it ran.  Until it can, this document is the only record, which is
-    #: why it lives here rather than being recoverable from the head node.
+    #: in the pattern file, so this document holds the ones the next run leaves
+    #: out.  ``RefinementState`` records them for each step since WP-1990.  An
+    #: older step holds ``None``, and this document stays the only record there.
     excluded_regions: list[tuple[float, float]] = Field(default_factory=list)
 
     #: the next indexing run's controls (WP-1045) — the same

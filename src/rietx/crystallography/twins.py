@@ -15,7 +15,7 @@ to the next result they return.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -847,13 +847,23 @@ def restraint_images_moved_message(moved: Sequence[str]) -> str:
             f"image, or pick it again against the new orbit, and edit again")
 
 
-def coordinate_snapshot(structure: Structure) -> CoordinateSnapshot:
-    """The coordinates and the labels, groups and operation lists they are read against."""
+def coordinate_snapshot(structure: Structure,
+                        positions: Mapping[str, np.ndarray] | None = None
+                        ) -> CoordinateSnapshot:
+    """The coordinates and the labels, groups and operation lists they are read against.
+
+    ``positions`` (``{"phases.i.atoms.j": xyz}``) stands in for the stored
+    coordinates of the sites it names, as ``ParameterTable``'s
+    ``site_positions`` does.
+    """
+    at = positions or {}
     return CoordinateSnapshot(tuple(
         (p.space_group, p.symmetry_operations, tuple(a.label for a in p.atoms),
-         np.array([[a.x.value, a.y.value, a.z.value] for a in p.atoms],
+         np.array([at.get(f"phases.{i}.atoms.{j}", (a.x.value, a.y.value, a.z.value))
+                   for j, a in enumerate(p.atoms)],
                   dtype=np.float64).reshape(-1, 3))
-        for p in structure.phases), tuple(p.name for p in structure.phases))
+        for i, p in enumerate(structure.phases)),
+        tuple(p.name for p in structure.phases))
 
 
 def numbering_moves(old: Structure | CoordinateSnapshot,

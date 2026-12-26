@@ -15,7 +15,7 @@ A time-of-flight pattern is refused, because every field is an angle or derived 
 
 ## Fields
 
-`PatternDiagnostics` has nineteen fields.
+`PatternDiagnostics` has eighteen fields.
 `print(d)` puts the range in its first line and the other fields under three headings.
 The first holds the rows checked on every pattern, the second the rows that matter on some instruments, and the third rietx's own measurements.
 Each number prints to three significant figures.
@@ -26,7 +26,6 @@ An empty finding prints as `none`, and a check that could not run prints as `not
 |---|---|---|
 | `PatternDiagnostics.n_points` | the channels measured, less any excluded region | |
 | `PatternDiagnostics.two_theta_min`, `PatternDiagnostics.two_theta_max` | the range, in degrees | |
-| `PatternDiagnostics.signal_cutoffs` | ends of the range where the level collapsed and stayed down, each a `SignalCutoff` | read this one first ([Signal cutoffs](#signal-cutoffs)) |
 | `PatternDiagnostics.dead_channels` | short runs that measure nothing and outvote the pattern while doing it, each a `DeadChannelRun` | an empty list also means the check could not run, because it needs the file's own σ ([Dead channels](#dead-channels)) |
 | `PatternDiagnostics.coverage_plateau` | the bulk pattern's σ²/max(y, 1), the median over the middle half of the range | 1.0 is pure Poisson counting; any other value says the file's σ is something else, such as merged detectors or a monitor normalisation; `None` means σ was not measured, so nothing was checked |
 | `PatternDiagnostics.coverage_regions` | stretches whose σ carries more variance per count than that plateau, each a `CoverageRegion` | the pattern's statistical weight is not uniform across its range ([Counting coverage](#counting-coverage)) |
@@ -43,54 +42,19 @@ An empty finding prints as `none`, and a check that could not run prints as `not
 | `PatternDiagnostics.n_peaks` | maxima above a height floor, with no prominence bar | an over-count by design, because a strong peak's noisy top carries several maxima and a synthetic 13-line pattern counts 27; `n_peaks_measured` is the count of peaks that were measured |
 | `PatternDiagnostics.peak_density_per_deg` | `n_peaks` per degree 2θ | the same over-count per degree; nothing in rietx reads it |
 
-## Signal cutoffs
+## The range it measures
 
-`PatternDiagnostics.signal_cutoffs` is the field to read before the others.
-Each entry is a `SignalCutoff`: an end of the range where the level collapsed to a small fraction of the interior level and stayed there.
-The cause can be a detector's active area running out, a beamstop or sample-environment shielding.
-Whichever it is, those channels carry no diffraction information and belong outside the fit range.
+`diagnose` measures every field over the whole range of the pattern it is given, and it trims nothing.
+A stretch behind a beamstop, or past the detector's edge, moves the answers.
+Measured on a private constant-wavelength neutron scan, the full range against the window its owner refined in TOPAS inflates `amorphous_hump_score` nearly twofold.
+It understates `air_scatter_gain` by more than an order of magnitude, and it moves `baseline_lambda` by two decades.
 
-| Field | Is |
-|---|---|
-| `SignalCutoff.edge` | `"low"` or `"high"`: which end of the range |
-| `SignalCutoff.two_theta` | the boundary, where the collapse began rather than where it reached its floor, because a fit range should stop at the onset; still a live channel, so a trim keeps it |
-| `SignalCutoff.floor_fraction` | the region's median level over the interior level: how dead it is |
-| `SignalCutoff.n_channels` | the channels outside the boundary, which is exactly what a trim there would drop |
-| `SignalCutoff.relative_error_ratio` | the implied precision penalty, the region's median σ/y over the interior's; `None` when σ was not measured |
-
-The two ends of a range fail differently.
-Measured on a private constant-wavelength neutron PSD scan (σ from the file), the trailing end is a cliff.
-The level falls from the interior level to a floor of a few per cent within a couple of degrees, then stays flat for the rest of the range.
-Past it there is nothing at all.
-The leading end degrades in grades: a direct-beam shoulder, a shadowed floor of a few per cent, a broad bump at a modest fraction of the interior level, then a climb that reaches the interior level only tens of degrees in.
-The bump sits at d ≈ 30 Å, so it is not sample diffraction.
-That structure is a beamstop halo and air scatter rather than the specimen.
-Fitting a background through it describes non-specimen structure at several times the interior's fractional error.
-`signal_cutoffs` reports a boundary at each end.
-The leading one is within half a degree of the window the data owner's own TOPAS refinements of that file declare, and the trailing one a little further out.
-The settings were chosen on three scans from private neutron detectors and checked on 24 scans from ILL's D1B.
-They are untested on any other detector.
-
-:::{warning}
-`diagnose` trims nothing and re-measures nothing.
-It reports the cutoffs and stops, because a fit range is a protocol decision and the numbers do not settle it on their own.
-
-Every other field of a `PatternDiagnostics` is measured over the whole range it was handed.
-On that same file, the full range against the data owner's TOPAS window inflates `amorphous_hump_score` nearly twofold.
-It understates `air_scatter_gain` by more than an order of magnitude, hiding the real low-angle rise entirely, and it moves `baseline_lambda` by two decades.
-If you trim, call `diagnose` again on the trimmed pattern.
-The first answer described the range you gave it.
-:::
-
-`SignalCutoff.relative_error_ratio` is derived rather than a second observation.
-Where σ²/y is constant, as it is across that whole pattern through both transitions, σ/y is 1/√y up to a constant.
-The ratio is then 1/√`floor_fraction` and says nothing the level did not.
-It is reported because it is the number an experimenter reads.
-That σ²/y stays flat also separates a cutoff from a coverage region: the file's σ is honest there, and the channels are empty rather than thinly covered.
+Plot the pattern, choose the range from the plot, and call `diagnose` on the trimmed pattern, `data.crop(lo, hi)`.
+[How to check a pattern before fitting](../guides/check.md) says what to look for.
 
 ## Dead channels
 
-`PatternDiagnostics.dead_channels` lists runs shorter than a cutoff, judged wherever they sit, in the interior or touching either end of the range.
+`PatternDiagnostics.dead_channels` lists runs shorter than 1° 2θ, judged wherever they sit, in the interior or touching either end of the range.
 A run spanning the whole pattern is not judged, because it has no live neighbour to be weighed against.
 A dead or masked detector cell, a gap between banks or a channel the electronics dropped has its intensity fall to nothing, and its esd falls with it.
 Weights are 1/σ², so such a channel does more than contribute nothing.
@@ -168,7 +132,7 @@ The σ column is structured on all three that fire, so `edge` locates the struct
 The test does settle one thing: a σ column that shows this structure was measured.
 The Poisson fallback σ = √max(y, 1) makes the ratio identically 1.
 A pattern without a σ column therefore reports `None` and an empty list, meaning the check could not run, which differs from an empty list beside a plateau.
-The same ratio also rises wherever the counts collapse to nothing while σ stays finite, a different phenomenon behind the same statistic ([Signal cutoffs](#signal-cutoffs)).
+The same ratio also rises wherever the counts collapse to nothing while σ stays finite, a different phenomenon behind the same statistic.
 
 ## Peak sampling
 

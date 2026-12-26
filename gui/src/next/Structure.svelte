@@ -658,7 +658,7 @@
 
 <div class="structgraph">
   <div class="ghead">
-    <div class="gtitle" title={[previewShown ? "Preview, not refined" : heading,
+    <div class="gtitle" class:bare={!!geo && !geo.sites.length} title={[previewShown ? "Preview, not refined" : heading,
       previewError ? `Preview refused: ${previewError}` : "",
       geo && mode === "ellipsoid" ? `ellipsoids at ${pctText(geo.probability)}` : "",
       geo?.note ?? ""].filter(Boolean).join(". ")}>
@@ -701,8 +701,9 @@
       </button>
     </div>
   </div>
-  {#if geo}
-    <!-- the colour key: each entry a switch (row 76), polyhedra among them (row 77) -->
+  {#if geo && (entries.length || polyEntries.length)}
+    <!-- the colour key, which a phase with no atoms has nothing for (Yue,
+         2026-12-24): each entry a switch (row 76), polyhedra among them (row 77) -->
     <div class="key" role="group" aria-label="Colour key">
       <!-- the atoms' switch is a box heading the species, as the polyhedra's
            heads theirs (Yue, 2026-12-18) -->
@@ -869,6 +870,22 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+  }
+
+  /* "No atoms" is read in full, so the heading gives way to it */
+  .gtitle.bare {
+    display: flex;
+  }
+
+  .gtitle.bare > b {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .gtitle.bare > span {
+    flex: none;
   }
 
   .vg {

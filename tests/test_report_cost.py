@@ -84,7 +84,7 @@ def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
     (row,) = strain_mod.analyse_strain(model, values)
     assert sizes == []
     assert row.r2 is None and row.settled is None     # nothing was read (WP-2348)
-    assert not row.detected
+    assert row.delta_bic is None
     assert 0 < row.n_reflections_used < 6
 
 

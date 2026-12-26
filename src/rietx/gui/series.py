@@ -680,7 +680,9 @@ def result_payload(series: SeriesResult, backward: SeriesResult | None, *,
     the solver diverged, or the fit carries an ``error``-level code), so the
     panel marks what the library marked and re-derives nothing.  A rejected
     entry is the one ``SEQUENTIAL_UNRECOVERED`` names: it seeded no successor
-    and joined no median.
+    and joined no median.  A pattern stepped over because it fits no better
+    than the background alone is not marked; its entry's ``carried`` is
+    ``False``.
 
     ``relative`` is the runner's ``sequential._relative_paths``, and
     ``angles`` its ``sequential._angle_paths``, both passed on to

@@ -288,7 +288,9 @@ def test_each_histogram_gets_its_own_report(two_patterns):
     for h in (0, 1):
         report = ref.report(h, plan="mccusker_default")
         assert report.layer1_available
-        assert report.unmatched == []       # one phase, every peak ticked
+        # one phase, every peak drawn: nothing stands off a reflection
+        assert [p for p in report.residual_peaks if p.height_over_sigma > 0
+                and abs(p.two_theta - p.reflection_two_theta) > 0.08] == []
         assert report.rwp == result.patterns[h].statistics.rwp
         # the background section reads this pattern's own screen, which
         # the joint result carries ``pattern.<h>.``-scoped

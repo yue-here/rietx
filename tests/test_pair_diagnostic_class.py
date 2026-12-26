@@ -85,8 +85,8 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
     taken: dict[int, list] = {}
     measure = solve._moment_correlations
 
-    def recorded(ref, result):
-        pairs = measure(ref, result)
+    def recorded(ref, result, ip=0):
+        pairs = measure(ref, result, ip)
         taken[id(result)] = pairs or []
         return pairs
 
@@ -211,7 +211,7 @@ def _constructed_esds(monkeypatch):
     which a constructed start has no model for: hand it the given ones."""
     from rietx.strategy import magnetic as solve
 
-    monkeypatch.setattr(solve, "_start_esds", lambda ref, result: ref.esds)
+    monkeypatch.setattr(solve, "_start_esds", lambda ref, result, ip=0: ref.esds)
 
 
 def test_best_start_picks_the_lowest_absolute_chi2_not_the_lowest_rwp(

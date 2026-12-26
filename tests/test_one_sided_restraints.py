@@ -2,7 +2,7 @@
 
 A tether row is √w·max(0, d − d_max)/σ and an anti-bump row
 √w·min(0, d − d_min)/σ (TOPAS's ``Distance_Restrain_Keep_Within`` /
-``_Keep_Out``, Coelho, *TOPAS-Academic V6 Technical Reference*, 2016,
+``_Keep_Out``, Coelho, *TOPAS-Academic V6 Technical Reference*, 2015,
 p. 159).  Each is checked where it can fail: zero on its flat side, slope
 1/σ on the other, the analytic row Jacobian against a finite difference of the
 residual on both sides of the kink, the data statistics untouched by the rows,

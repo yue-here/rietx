@@ -234,6 +234,16 @@ parameters`.
 node keeps its values and no curve, so the curve is computed again. That took about
 0.1 s on the shipped examples.
 
+`Make current` and `Branch from here…` also put back the excluded regions, the 2θ range
+and the fit mode the node was made under, and the next run uses them. The status bar
+and the Console say what changed, such as `Excluded regions put back: none.` The plan
+stays as it is. A node made by rietx 1.14 or earlier does not record its excluded
+regions, so the project's stay, and the line says so.
+
+`⌘Z` takes back one thing at a time. Setting the range or a region is a step of its
+own. After you exclude a region and refine, the first `⌘Z` takes back the fit and
+leaves the region out. The second puts the region back.
+
 At a node that ran a fit you see its fit, titled `Last fit`, with the Rwp and the
 esds it recorded. A node keeps no covariance. A file or a report that states the esd
 of a weight fraction, a cell volume, a distance or an angle therefore computes it
@@ -249,20 +259,33 @@ that parameter.
 
 The warnings come back as well: a phase the data cannot see, Pawley intensities the
 restraint set and not the data, a specimen width that rests on a held instrument
-width. A parameter the fit held is not listed as refined. Some facts were the
-solver's alone, and no node keeps them: how each stage ended, how often a constraint
-held a step, and what the plan could not free. The result then has no stage records
-(`stages` is `None`), and a width that a constraint can hold together with others,
-as Γ<sub>G</sub>² ≥ 0 holds U, V and W, has no answer for `at_bound`.
+width. A parameter the fit held is not listed as refined. What the fit reported about
+its own run is on its last step: a stage that ran out of iterations or crept towards its
+answer, a limit that held the answer, and a parameter the plan named and could not
+free. A step made by an older rietx does not have these. The full stage records are not
+kept, so `stages` is `None`. Γ<sub>G</sub>² ≥ 0 holds the widths U, V and W together,
+and where the step does not say that it held them, `at_bound` has no answer for them.
 
 Every file in `Export` is written as it was after the fit. Its Rwp is that of the
 curve in it, which can differ in the last digits from the one History lists. Where an
 esd did not come back, the refined CIF and the phase fractions say that it is not
 known, and in the result it is `null`.
 
-The refined CIF, the phase fractions, the result and the HTML report are refused where
-the excluded regions have changed since the node's fit, because its Rwp counts other
+The curve is drawn on the points the node's fit counted. After `⌘Z` the project can
+leave out other regions than that fit did. The title then says `fitted over other
+channels`.
+
+A node made by rietx 1.14 or earlier does not record its excluded regions. Where they
+have changed since its fit, the curve is drawn on today's points. The graph and the
+Report tab say `fitted over other channels` beside the Rwp. The refined CIF, the phase
+fractions, the result and the HTML report are refused, because that Rwp counts other
 points. The entry gives that reason. Put the regions back, or refine from the node.
+
+The same four are refused at a node whose fit left an atom a little off a special
+position, where going to the node put the atom on it. The model is then not the one
+the fit measured. They are refused too where an atom ended on a special position and
+the history does not say how many images the fit counted there. Refine from the node
+to write them.
 
 A node that only edited a value was never fitted. Its curve is
 calculated at the node's values, and the graph calls it `Current values`. Its Rwp
@@ -270,11 +293,8 @@ says how far those values are from the data. Once you apply another edit there, 
 curve on screen is one node behind, and the title gives the number of the node it
 was drawn for.
 
-At a node that ran a fit every export is ready except the fit report. A node does not
-keep which points its Rwp counted, and the report prints that Rwp. Where some esds
-did not come back, the refined structure, the phase fractions and the result wait
-too. At a node that only edited a value, all four wait. To write a file that waits,
-refine from the node. Refining adds a node, and values may move slightly.
+At a node that only edited a value the same four files wait. To write a file that
+waits, refine from the node. Refining adds a node, and values may move slightly.
 
 The reflections, the instrument profile and the files for other programs stay open.
 The profile and the GSAS-II file then hold their values without esds.

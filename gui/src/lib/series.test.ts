@@ -434,9 +434,9 @@ describe("matching the rejection flags to a trajectory", () => {
   it("marks what the library rejected, not only what diverged", () => {
     // `rejected` is the server's answer from the chain's own quarantine test:
     // diverged, or carrying an error-level code. A fit that converged under
-    // MODEL_FAR_FROM_DATA is quarantined and must be marked, and a status read
+    // one is quarantined and must be marked, and a status read
     // would have missed it (WP-2003, C2 q5).
-    const error = { level: "error", code: "MODEL_FAR_FROM_DATA", message: "far" };
+    const error = { level: "error", code: "SOME_ERROR", message: "far" };
     const rows = entries([{}, { status: "diverged" },
                           { status: "converged", diagnostics: [error] }]);
     const rejected = [false, true, true];
@@ -469,8 +469,8 @@ describe("matching the rejection flags to a trajectory", () => {
     const warn = { level: "warning", code: "BOUND_HIT", message: "m" };
     expect(rejectedBecause(entries([{ status: "diverged" }])[0]))
       .toBe("the solver diverged");
-    expect(rejectedBecause(entries([{ diagnostics: [warn, error("MODEL_FAR_FROM_DATA")] }])[0]))
-      .toBe("it carries the error-level code MODEL_FAR_FROM_DATA");
+    expect(rejectedBecause(entries([{ diagnostics: [warn, error("SOME_ERROR")] }])[0]))
+      .toBe("it carries the error-level code SOME_ERROR");
     expect(rejectedBecause(entries([{ status: "diverged",
       diagnostics: [error("A"), error("B"), error("A")] }])[0]))
       .toBe("the solver diverged and it carries the error-level codes A, B");

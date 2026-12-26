@@ -308,7 +308,7 @@ def test_hump_variant_declares_a_broad_peak_and_frees_it_late():
     variant's coefficients do.
 
     The width matters as much as the stage: the declared peak must be broad
-    enough that ``HUMP_TOO_NARROW`` is not the variant's own doing.
+    enough that a small ``hump_width_ratios`` is not the variant's own doing.
     """
     if not (DATA_DIR / "11BM_NAC.fxye").exists():
         pytest.skip("11-BM NAC dataset not present")

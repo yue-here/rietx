@@ -48,7 +48,7 @@ A `RefinementTree` passed to the constructor takes new nodes on top of its head,
 | `HistoryNode.action` | `NodeAction` | the operation that produced it |
 | `HistoryNode.state` | `RefinementState` | everything needed to restore the refinement |
 | `HistoryNode.metrics` | `NodeMetrics` | the agreement the solver reached, empty where no fit ran |
-| `HistoryNode.diagnostics` | `list[Diagnostic]` | what the stage reported |
+| `HistoryNode.diagnostics` | `list[Diagnostic]` | what the stage reported; on a fit's last step, also what the whole fit reported about its run, such as a stage that reached its iteration limit |
 | `HistoryNode.label` | `str` | a short name from `Refinement.edit`, `Refinement.merge` or `RefinementTree.annotate` |
 | `HistoryNode.created_utc` | `str` | when it was committed, as `2026-10-19T23:58:38Z` |
 | `HistoryNode.scores` | `dict[str, float]` | numbers attached to the node afterwards |
@@ -185,6 +185,7 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.free_paths` | the dot-paths the plan left free at this node |
 | `RefinementState.free_declared` | read from an old log and ignored |
 | `RefinementState.two_theta_limits` | the fitted range in the pattern's own abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank), or `None` for the whole pattern |
+| `RefinementState.excluded_regions` | the regions left out, as `(low, high)` pairs. An empty list says nothing was excluded. `None` is a node that does not record them, from rietx 1.14 or earlier |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |
 | `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |
@@ -208,7 +209,16 @@ A checkout starts without it, and the next stage decides again.
 A checkout restores every field in the table.
 It also drops the last fit's result (`Refinement.result_`), moves this refinement's position to the node and moves the tree's `head` ref there.
 At a node a fit ended on, `Refinement.report`, `Refinement.summary`, `Refinement.geometry`, `Refinement.write_cif` and the other writers compute the result again on the last fit's pattern, with no fit, and `result_` holds it from then on.
-They raise `RuntimeError` where the pattern's excluded regions have changed since the node's fit, because its Rwp counts other points.
+The result is computed on the regions the node's fit left out.
+At a node that does not record them, these calls raise `RuntimeError` where the pattern's regions have changed since the fit, because its Rwp counts other points.
+
+On a project's refinement a checkout also puts back the project's excluded regions, 2θ range and mode, for the next `Project.fit` or `Project.run_stage`.
+A node no fit ran at, such as an edit, records the regions and the range in force when it was made.
+Its mode is that of the last fit before it, and a node before any fit leaves the project's mode alone.
+A `UserWarning` says what changed.
+`Refinement.branch` with a node id does the same, since it moves the project's history to that node.
+The plan stays, and `Refinement.merge` changes no setting.
+`Project.save` writes the settings put back to the project's file.
 The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ against stay the ones the `Refinement` was built with.
 
 ### Extracted intensities
@@ -457,6 +467,9 @@ It runs no least squares and no Le Bail update, because inspecting a checkpoint 
 It commits no node.
 The result's `node_id` and `tree_id` name the node replayed.
 A node that ran no fit replays with status `converged`.
+The channels are the node's own: its range, and the regions it left out.
+A node that does not record its regions is replayed on the ones `data` keeps.
+Where its fit counted others, the result carries `HISTORY_OTHER_CHANNELS`, which gives both Rwp values.
 
 The model is compiled afresh at the node's own values, so the statistics can differ from the node's as-optimised `NodeMetrics.statistics`.
 On the walkthrough's last node the replayed Rwp is 0.0933034 against the node's 0.0933036, a difference of 2.4e-7.

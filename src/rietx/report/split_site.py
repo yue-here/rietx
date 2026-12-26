@@ -284,7 +284,7 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
             "structure has changed since the fit: call fit(data) again")
     table = refinement._working_table()
     kw = dict(mode="rietveld", two_theta_limits=refinement._two_theta_limits,
-              **refinement._peak_cut())
+              **refinement._answer_compile())
     model = compile_model(structure, instrument, data, orbit_split=split,
                           moving_paths=set(table.moving_paths), **kw)
     d_min = float(min(model.line_wavelengths)

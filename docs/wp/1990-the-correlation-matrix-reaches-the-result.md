@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens, findings and files are the fit's (PR #2615), but for what only the solver knew; PR #1475 builds the other tasks
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens, findings and files are the fit's (PR #2615), it stores what the run said, and going back to it restores its settings; PR #1475 builds the other tasks
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -116,6 +116,123 @@ disagree.
 
 ## Handover log
 
+- **2026-12-24, going back to a step gives the fit's model and settings** — on branch `history-step-redraw`, on
+  top of `history-step-findings` (ghostshift runner, unattended). No PR yet: the shift lead merges it.
+  - **Ruled by Yue on 2026-12-24, for item 3 below:** "Go with your lean on excluded region history. Essentially it
+    should behave as people expect with history (fully restoring the previous state)". The measure is "general
+    software usage. I'm not 100% though, since this is new territory for xrd". **Settled by Claude on that principle:**
+    option 3 of the brief, a stored field, and not option 2. It is in [rulings.md](../rulings.md).
+  - **1. A step whose site multiplicity was kept is drawn as its fit.** The step the fit started from has the atom off
+    the special position, so the count is read there (`refine._fitted_sites`). No field is stored. On the split pair of
+    `test_site_multiplicity_kept.py` a return drew 24.1 % for a fit at 7e-8 %. The two are now equal, and the CIF is
+    the fit's line for line. Where earlier steps give several counts and none gives back the recorded Rwp, the nearest
+    is drawn and no file is written.
+  - **2. The words for other channels.** The Report tab says `fitted over other channels` beside the Rwp. `replay`
+    carries `HISTORY_OTHER_CHANNELS` (warning, new). Since item 3 both concern only steps from before the field.
+  - **3. A step stores its excluded regions** (`RefinementState.excluded_regions`; `None` is not on record, `[]` is
+    nothing excluded). `Make current`, `Branch from here…`, `checkout` and `branch` set the project's regions, 2θ range
+    and mode to the step's. One line says what changed, a `UserWarning` in Python. `replay` and a step's curve use
+    the step's own regions. `Project.run_stage` with no range set now fits the whole pattern, as `Project.fit` does.
+    `⌘Z` leaves the settings alone, so after "exclude, then fit" the first undo takes back the fit.
+  - **Siblings of item 1**, other choices of a fit that a return cannot know:
+
+    | Choice | Measured | Now |
+    |---|---|---|
+    | free directions of a kept site | y came back with no esd | the fit's, same esds |
+    | a full site 2e-4 off its mirror, merged by the return | 46.7 % for a fit at 2.6e-9 % | drawn at 1.6e-3 %, files refused |
+    | excluded regions (fluorapatite with ice lines) | 11.05 % for a step recorded at 26.44 % | equal on new steps, said on old ones |
+    | regions of a single stage in `summary()` | the line was missing | there |
+    | an anisotropic tensor on the split pair | none found: a tensor the mirror allows closes and draws, one it forbids stops short at y = 0.2505 | nothing to do |
+    | `fit` itself, a `vary=True` atom landing on a fully fixed position | raises at the end | not fixed, WP-2418 |
+
+    Moment frames are Mike's.
+  - **Known limits.** An edit's step holds the last fit's mode, since the mode also says how its stored intensities
+    are read. So: fit in Rietveld, switch to Le Bail, tick a parameter, fit, go back to the tick, and Rietveld returns.
+    A setting changed after the last step is on no record. `checkout` in Python reaches `project.json` at the next
+    `Project.save`. An older rietx refuses a history with the field.
+  - **Settled by Claude, checked blind** (ten calls, ten the same pick; the checker had met the code while searching,
+    so it is weak evidence): the count read from an earlier step; the step's regions over the caller's in `replay`; the
+    new code; the `UserWarning`; an edit's step holding the settings in force; no save inside `checkout`; Accept and Go
+    back keeping the settings the person had. The checker added two things. A nearest start that matches nothing is
+    a guess, so its files are refused. No ruling covers the merge of a site's own images, so that is existing behaviour.
+  - **For Yue:** the place and words of the put-back line (the status bar for about 5 s, and the Console), and of
+    `fitted over other channels` in the Report tab. Also the `Restore` button on a History row. It loads a step's
+    values as pending edits and leaves the regions, range and mode alone, as before. Should it bring them too?
+  - **Gates**, Windows 11, Python 3.12, `[dev]` and playwright, on a machine other sessions shared. The history,
+    project, joint, series, server, session, manual, skill, report and tree-wide files, fast selection: 7409 passed,
+    24 skipped, 7 xfailed, 4 failed. Three were caps and quotes in this branch's prose, now fixed. The fourth read
+    `refine.py` while it was edited. All four files pass on rerun (480 passed, 1 skipped). The history, project,
+    server, agent-panel and watching files after the last code change: 2429 passed, 3 xfailed. Slow rows that replay or
+    move to a step, nine files: 41 passed, 2 xfailed. vitest: 1312 passed. Browser files for undo, inventory and agent:
+    43 passed, 5 failed. Two of `test_gui_agent_browser.py` fail on the base too. Three inventory cases failed under
+    load. Two pass alone.
+  - **Found, not fixed: the inventory's series case has a race.** Its `loaded()` adds the three files again where the
+    table has not filled yet, then waits for exactly three rows. Under load the base fails the same way, with 6 rows.
+
+- **2026-12-24, a history step stores what its fit's run said** — on branch `history-step-findings`, from the
+  eleventh stack of the shift (ghostshift runner, unattended). No PR yet: the shift lead merges it.
+  - **The claim held, and one premise did not.** `fit` added three findings about the run to its result alone, and
+    six more of the same kind. `run_stage` recorded some on its step. A joint fit keeps no history, so it has no step
+    to write, and nothing changed there.
+  - **Done.** `refine._stage_run_diagnostics`, `_stage_end_diagnostics` and `Refinement._plan_diagnostics` build the
+    findings of a run. `fit`'s result, each step of a fit and `run_stage` call the same ones. Each step holds its own
+    stage's. A fit's last step holds the whole fit's, since that is the step a person goes back to as the fit.
+
+    | A finding `fit` added to the result alone | At a step returned to |
+    |---|---|
+    | `CONSTRAINT_ACTIVE`, `CELL_DEGENERATE_PROBE`, `HOLD_BLOCKED_PLAN`, `STAGE_PATH_UNKNOWN`, `STAGE_PATH_NOT_FREE`, `STAGE_MAX_ITER`, `STAGE_SLOW_DESCENT`, `LEBAIL_CYCLES_AT_CAP` | recorded, on its own step and on the fit's last |
+    | `VARIABLE_NOT_FREED`, `WAVELENGTH_HELD`, `SITE_TWINS_MERGED`, `SITE_TWINS_KEPT` | recorded, on the last step |
+    | `STAGE_WINDOWS_STALE`, the model's findings, `PHASE_UNCONSTRAINED`, the Pawley and width rows | recomputed, since PR #2615 |
+    | guard, covariance, strain-surface and runaway-cell findings | on their own step already |
+    | an earlier stage's findings about its values, such as `HIGH_CORRELATION` | left on that stage's step |
+    | `LEBAIL_ALTERNATION_STOPPED`, a warm refit rejected | left out: the step's notes hold the first, and the second is about the call |
+    | `SITE_MULTIPLICITY_KEPT` | left out, see the defect below |
+    | `MAGNETIC_SITE_CHARGE_NOT_STATED`, `PLAN_FREES_NO_MOMENT` | left out, Mike's (#1075) |
+
+  - `at_bound` of U, V and W reads `True` where the step's `CONSTRAINT_ACTIVE` names them. It stays `None` where the
+    step names none.
+  - **Measured** on the 40 files of the earlier surveys, fast selection, before and after:
+    - Findings the last step could not give back: 16 in 281 results before, 2 in 282 after, both magnetic. No finding appears twice, and none
+      is new.
+    - Fitted values and χ²: equal to the bit in 279 of 280 results. The other,
+      `test_rigid_body.py::test_replay_reproduces_the_body`, gives different data by the order the tests run in. Run
+      alone it is equal to the bit.
+    - History size: 806 steps, 6.478 MB before and 6.488 MB after (+0.15 %). 24 steps grew, by 387 bytes at the
+      median and 640 at most. Every other step a stage wrote is within 25 bytes, so a clean fit stores nothing extra.
+    - Time: under 1 ms over a whole fit of about 2 s (NAC and fluorapatite).
+  - **Older projects.** The format is unchanged. A step written before this has no such findings, and is drawn as before.
+  - **Settled by Claude, each checked blind by a fresh subagent** (three picks, three agreed), under the reader-output
+    delegation:
+    - A fit's last step holds the whole fit's findings about its run. Each message names its stage, so it stays true
+      there. The alternative, each step its own alone, makes the last step say less than the fit did.
+    - An earlier stage's findings about its values stay on its step. Copied to the last step, a runaway cell since
+      cured would withhold esds that the fit gave. The cost: the last step shows fewer rows than `fit`'s result.
+    - `at_bound` under a shared limit is `None` where the step names no width, on new steps too. The checker's reason
+      replaced the runner's: silence does not show that the test ran.
+    - This answers part of "whether a node stores how its stage ended" (below) with no new field. The solver's own
+      numbers per stage are still not stored.
+  - **Found, not fixed: a step whose site multiplicity was kept is drawn as another model.** `fit` keeps a site's
+    multiplicity when an atom lands on a special position (WP-2052). The step does not say so. A return compiles the
+    site at its new multiplicity. On the toy of `test_site_multiplicity_kept.py` the fit's Rwp is 7e-8 % and the
+    curve drawn again has 24.1 %, beside the recorded 7e-8 %. The CIF is written, and no message says any of this.
+    `_fits_the_step` compares the channels alone. A check of the redrawn Rwp against the step's would catch it and
+    its siblings.
+  - **For Yue, not built:** whether a step stores its excluded regions, and whether a return puts them back. The brief is
+    with the shift lead. Measured for it: the Report tab prints a step's recorded Rwp over misfits taken on today's
+    regions, and `replay` returns 11.05 % for a step recorded at 26.44 %, both without a word. Neither fix needs the
+    format. `Project.run_stage` with no range set falls back on the step's `two_theta_limits`, where `Project.fit`
+    uses the full range.
+  - **Gates**, Windows 11, Python 3.12, `[dev]` and playwright, `-n 3`. The 40 surveyed files, fast selection, with the
+    survey running inside: 2307 passed, 8 skipped, 25 xfailed. The step, schema, server, session, series, report,
+    joint, manual and tree-wide files, fast selection: 3981 passed, 9 skipped, 3 failed. One was this branch's, the joint
+    fit's table of finding builders. Its rows are added, and it passes with the joint, schema and manual files (832
+    passed, 1 skipped). The other two say the committed GUI page is older than its sources, which this branch
+    does not touch. The fluorapatite, NAC, LaB₆, Stephens, magnetic, round-robin, step-covariance, history, width-floor
+    and Le Bail cycle files, slow rows included: 200 passed, 2 xfailed. Three browser files (undo, inventory, agent):
+    45 passed, 2 failed. Those two, in `test_gui_agent_browser.py`, fail the same way on the base. Ruff clean, Vale
+    0 errors, the printout unchanged against this branch's base. Not run: the whole suite.
+  - **Next.** Mike's two magnetic findings (#1075). The redrawn Rwp check above. The Report tab and `replay` on changed
+    regions. Yue's choice on the regions.
 - **2026-12-24, a history step's files** — on branch `history-step-export`, from `history-step-codes`
   (ghostshift runner, unattended; *2026-12-24:* merged in PR #2615). It takes the entry below's **Next**.
   - **The claim held, and the class was wider.** After a move in the history (`Make current`, `⌘Z`, Accept, a

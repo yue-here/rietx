@@ -72,15 +72,17 @@ for d in result.diagnostics:
         print(d)
 # guide: diagnostic end
 
-# guide: unmatched start
+# guide: residual start
 for name in ("ignored", "declared"):
     report = rx.build_report(results[name])
-    near = [round(u.two_theta, 2) for u in report.unmatched
-            if u.kind == "unmatched_obs" and 44.3 < u.two_theta < 45.1]
     worst = report.regions[0]
     print(f"{name:<9} worst region {worst.two_theta_lo:.1f}-{worst.two_theta_hi:.1f}°, "
-          f"{worst.chi2_share:.0%} of χ²; unmatched peaks between 44.3 and 45.1°: {near}")
-# guide: unmatched end
+          f"{worst.chi2_share:.0%} of χ²")
+    for p in report.residual_peaks:
+        if 44.3 < p.two_theta < 45.1:
+            print(f"  {p.two_theta:.2f}° {p.height_over_sigma:+.0f}σ, nearest reflection "
+                  f"{p.phase} {p.hkl} at {p.reflection_two_theta:.2f}°")
+# guide: residual end
 
 # guide: absent start
 absent = fit(fluorapatite([holder_line()]), clean)  # the pattern with no steel line
@@ -93,10 +95,15 @@ for d in absent.diagnostics:
 
 from _holder_line import AREA, CENTER, FWHM  # noqa: E402
 
-# The page: ignored, the line is the worst region and no peak is listed there.
+# The page: ignored, the line is the worst region and the tallest residual peak
+# above the curve, though a reflection's Kα2 image lies within 0.08° of it.
 ignored_report = rx.build_report(results["ignored"])
 assert ignored_report.regions[0].two_theta_lo < CENTER < ignored_report.regions[0].two_theta_hi
-assert not [u for u in ignored_report.unmatched if u.kind == "unmatched_obs" and 44.3 < u.two_theta < 45.1]
+steel = max(ignored_report.residual_peaks, key=lambda p: p.height_over_sigma)
+assert abs(steel.two_theta - CENTER) < 0.03 and steel.height_over_sigma > 15
+assert abs(steel.two_theta - steel.reflection_two_theta) < 0.08
+assert not [p for p in rx.build_report(results["declared"]).residual_peaks
+            if p.height_over_sigma > 0 and 44.3 < p.two_theta < 45.1]
 
 # 2026-10-21, darwin/arm64, identical on RIETX_COMPILED=0.  Moved with WP-2222
 # (closing stage off by default, 2026-11-19): 1.88 -> 1.91, 0.28 -> 0.25 and

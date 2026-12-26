@@ -198,8 +198,8 @@ a new writer of `history.jsonl` goes through `RefinementTree._append`.
 **Entry points**: `Refinement.fit()` / `refine()` in `refine.py`. Modes: `"rietveld"`;
 `"lebail"` (intensity partitioning in `CompiledModel.lebail_update`); `"pawley"` (per-hkl
 intensities as an off-table θ block — `model.forward.PawleyBlock`, appended in
-`run_least_squares`; overlapped groups get equal-split restraints and come back flagged
-`PAWLEY_OVERLAP_UNRESOLVED` rather than confidently split).
+`run_least_squares`; nothing restrains an overlapped group's split, and
+`RefinementResult.overlap_groups` carries each group's sum with its esd).
 
 **There is one integration surface and it is the python API** (WP-1303): call
 `Refinement.fit`, dump with `model_dump(mode="json")`, and a failure *raises*. **A dedicated

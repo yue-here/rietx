@@ -39,7 +39,7 @@ DATA = Path(__file__).parent / "data"
 pytestmark = pytest.mark.xdist_group("structure3d-browser")
 
 
-def _serve(tmp_path_factory, cif: str, aniso: bool):
+def _serve(tmp_path_factory, cif: str | None, aniso: bool, structure=None):
     """A GUI over one CIF and any pattern: the viewer draws the model and
     never reads the data."""
     from tests.test_project import _write_xye
@@ -47,7 +47,8 @@ def _serve(tmp_path_factory, cif: str, aniso: bool):
 
     data = _write_xye(tmp_path_factory.mktemp("viewer-data") / "synth.xye", synthesize())
     _, instrument = perturbed_models()
-    structure = structure_from_cif(str(DATA / cif), aniso=aniso)
+    if structure is None:
+        structure = structure_from_cif(str(DATA / cif), aniso=aniso)
     project = rx.Project.create(tmp_path_factory.mktemp("viewer") / "phase.rex",
                                 pattern=data, instrument=instrument,
                                 structure=structure, plan="mccusker_default")
@@ -91,7 +92,7 @@ def _open(browser, url: str):
     page.on("request", lambda r: asked.append(r.url))
     page.goto(url)
     page.locator("section.graphs .tabs").get_by_role("tab", name="Structure", exact=True).click()
-    page.wait_for_selector(".structgraph .key")
+    page.wait_for_selector(".structgraph .gctl .segmented button:enabled")
     _first_drawing(page)
     page.asked = asked
     yield page
@@ -406,9 +407,15 @@ def test_the_python_renderer_draws_the_viewers_picture(request, case):
 
 
 def _rasterised(browser, path: Path) -> np.ndarray:
-    """An SVG file as chromium draws it at its own size, 8-bit RGB."""
-    w, h = (int(v) for v in re.search(r'width="(\d+)" height="(\d+)"',
-                                     path.read_text(encoding="utf-8")).groups())
+    """An SVG file as chromium draws it, one CSS pixel to one of its units, 8-bit
+    RGB.  A figure states its size in inches at 300 dpi, so a copy in pixels is
+    what is drawn; a bare scene is already in pixels."""
+    text = path.read_text(encoding="utf-8")
+    w, h = (int(v) for v in re.search(r'viewBox="0 0 (\d+) (\d+)"', text).groups())
+    text = re.sub(r'width="[\d.]+in" height="[\d.]+in"', f'width="{w}" height="{h}"', text,
+                  count=1)
+    path = path.with_name("in_pixels.svg")
+    path.write_text(text, encoding="utf-8")
     page = browser.new_page(viewport={"width": w, "height": h})
     try:
         page.goto(path.resolve().as_uri())
@@ -483,3 +490,34 @@ def test_the_png_is_rendered_again_at_3000_pixels(page, tmp_path):
     image = np.asarray(imread(path), dtype=float)[..., :3]
     assert max(image.shape[:2]) == 3000
     assert _drawn(image) > 0.02
+
+
+@pytest.fixture(scope="module")
+def cell_only_gui(tmp_path_factory):
+    """A cell typed with no atoms, whose one stored atom is a placeholder."""
+    from rietx.schemas.structure import lebail_scaffold
+
+    yield from _serve(tmp_path_factory, None, aniso=False, structure=lebail_scaffold(
+        "R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120), name="corundum"))
+
+
+def test_a_cell_only_phase_is_the_bare_cell(browser, cell_only_gui):
+    """The frame alone is drawn, the title line says why, and the view still
+    turns and still takes ellipsoids (WP-2004)."""
+    opened = _open(browser, cell_only_gui)
+    page = next(opened)
+    title = page.locator(".structgraph .gtitle")
+    note = title.get_by_text("No atoms", exact=True)
+    inside = """(e) => { const t = e.closest('.gtitle').getBoundingClientRect(), n = e.getBoundingClientRect();
+      return n.left >= t.left && n.right <= t.right + 0.5; }"""
+    assert note.evaluate(inside)
+    assert page.locator(".structgraph .key").count() == 0
+    first = _picture(page)
+    assert (first < 0.9).any()
+    page.get_by_title("Look straight down c").click()
+    _settle(page)
+    assert (_picture(page) != first).any()
+    _mode(page, "Ellipsoids")
+    _settle(page)
+    with pytest.raises(StopIteration):
+        next(opened)

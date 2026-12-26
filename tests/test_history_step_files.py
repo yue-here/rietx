@@ -152,10 +152,15 @@ def test_a_step_over_other_channels_writes_no_file_until_they_are_put_back(tmp_p
     ref = project.refinement
     assert _files(ref, tmp_path) == wrote
 
+    # a step made before steps recorded their regions
+    ref.history[ref._head_id].state.excluded_regions = None
     project.set_excluded_regions([(60.0, 62.0)])
     # the answer on hand is still the one drawn on the fit's channels
     assert _files(ref, tmp_path) == wrote
-    _moved(ref)
+    node = ref._head_id
+    ref._move_to(ref.history.root.id)
+    with pytest.warns(UserWarning, match="so the project's stay: 60-62°"):
+        ref.checkout(node)
     for write in (lambda: ref.write_cif(tmp_path / "x"), ref.report, ref.summary):
         with pytest.raises(RuntimeError, match="fitted over other points.*put them back"):
             write()

@@ -392,6 +392,10 @@ class RefinementState(Base):
     # it.
     free_declared: bool = False
     two_theta_limits: tuple[float, float] | None = None
+    # The 2θ regions left out: a fit's own, and on any other step the ones in
+    # force when it was made (WP-1990).  ``[]`` is nothing excluded.  ``None``
+    # is a step whose regions are not on record, from before the field.
+    excluded_regions: list[tuple[float, float]] | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
     # User constraints (WP-1070), path → the affine dependence declared for it.
     # Carried for the same reason as ``free_paths``: a tie is not a property of

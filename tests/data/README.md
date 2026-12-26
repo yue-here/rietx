@@ -229,7 +229,7 @@ protocol and channel count. **The reference values there are not a certificate �
 they are a characterisation**, and the headline one is negative: three Stephens
 patterns improve brucite's Rwp from 18.62 % to 17.84 % with ΔBIC = +22.4 at
 N/f² (+592 at raw N) and still drive σ²(M) negative on 7 of 43 reflections
-(1.6.0 tree). Corundum: Rwp 14.37 %, ΔBIC = −18.6 at N/f², Layer-1 anisotropy 1.80× and `detected=False`. Re-measure both
+(1.6.0 tree). Corundum: Rwp 14.37 %, ΔBIC = −18.6 at N/f², Layer-1 anisotropy 1.80×. Re-measure both
 before changing any of them.
 
 - Madsen, I. C.; Scarlett, N. V. Y.; Cranswick, L. M. D.; Lwin, T. (2001).

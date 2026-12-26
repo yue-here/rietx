@@ -58,6 +58,10 @@ cut, the mode, the 2θ limits and the excluded regions, so any verb that moves
 the model or the protocol invalidates it. In Le Bail and Pawley mode the head's extracted
 intensities are restored into it, as ``refine.replay`` does, and stay fixed
 while a slider moves.
+
+A phase that states a cell and no atoms has no Rietveld intensities, so it adds
+nothing to the curve and keeps its ticks. ``GET /api/project`` names it, as
+``without_atoms``.
 """
 
 from __future__ import annotations
@@ -117,18 +121,21 @@ _CACHE_LOCK = threading.Lock()
 
 def _cut(refinement) -> tuple[float, float | None]:
     """The window area fraction and window slack the last fit's last stage
-    ran at: ``Refinement._peak_cut``, the reading ``predict`` on a grid
+    ran at: ``Refinement._answer_compile``, the reading ``predict`` on a grid
     shares (WP-2235). A head with no stage above it takes
     ``WINDOW_AREA_TOL``, the cut a default fit will use, and the default
     slack."""
-    cut = refinement._peak_cut()
+    cut = refinement._answer_compile()
     return (cut.get("window_area_tol", WINDOW_AREA_TOL),
             cut.get("window_slack_deg"))
 
 
 def _key(project) -> tuple:
     r = project.refinement
-    return (r._head_id, _cut(r), project.doc.mode,
+    # looked up here, or the first compile at a step changes its own key: a move
+    # leaves the step's id, and the lookup may find the step has no fit
+    r._settle_split()
+    return (r._head_id, _cut(r), r._answer_split is not None, project.doc.mode,
             None if project.doc.two_theta_limits is None
             else tuple(project.doc.two_theta_limits),
             tuple(map(tuple, project.data.excluded_regions)))
@@ -136,15 +143,16 @@ def _key(project) -> tuple:
 
 def _compile(project, structure, instrument, lebail, cut: tuple[float, float | None],
              orbit_split: list | None = None) -> CompiledModel:
+    from ..refine import _draw_without_atoms, _restore_lebail
+
     model = compile_model(structure, instrument, project.data,
                           mode=project.doc.mode,
                           two_theta_limits=project.doc.two_theta_limits,
                           window_area_tol=cut[0], window_slack_deg=cut[1],
                           orbit_split=orbit_split)
     if lebail is not None:
-        from ..refine import _restore_lebail
-
         _restore_lebail(lebail, model)
+    _draw_without_atoms(model, structure)
     return model
 
 
@@ -169,7 +177,9 @@ def _base(project) -> _Base:
     if structure_free and r.history is not None and r._head_id is not None:
         lebail = list(r.history[r._head_id].state.reflections)
     cut = key[1]
-    model = _compile(project, r.structure, r.instrument, lebail, cut)
+    # at the site counts the next fit starts from (WP-2418)
+    model = _compile(project, r.structure, r.instrument, lebail, cut,
+                     r._split_now())
     values = table.decode(table.x0())
     base = _Base(key=key, table=table, stored=[e.value for e in table.entries],
                  values=values, model=model, positions=_positions(model, values),

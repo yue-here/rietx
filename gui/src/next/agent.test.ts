@@ -45,7 +45,7 @@ describe("the agent panel's one list (WP-2398)", () => {
   });
 
   it("names a phase's method where the phases differ", () => {
-    expect(changes(turn({ methods: { NAC: "pawley" }, n_phases: 2 }))).toEqual(["Fits NAC by Pawley"]);
+    expect(changes(turn({ methods: { NAC: "pawley" }, n_phases: 2 }))).toEqual(["Fits phase 'NAC' by Pawley"]);
     expect(changes(turn({ methods: { NAC: "rietveld", CaF2: "rietveld" }, n_phases: 2 }))).toEqual(["Fits by Rietveld"]);
   });
 

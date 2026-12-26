@@ -1978,8 +1978,12 @@ def test_a_pawley_joint_fit_shares_a_parametric_cell():
     # no fraction off a force-fixed scale, the single Pawley fit's rule
     assert all(result.for_pattern(h).qpa is None for h in range(n))
     # the Pawley findings are each pattern's own, never the fit's
-    assert not {d.code for d in result.diagnostics} & {
-        "PAWLEY_OVERLAP_UNRESOLVED", "PAWLEY_OFF_DATA_RIDGED"}
+    assert "PAWLEY_OFF_DATA_RIDGED" not in {d.code for d in result.diagnostics}
+    assert result.overlap_groups is None
+    for h, b in enumerate(blocks):
+        rows = result.patterns[h].overlap_groups
+        assert [g.stderr for g in rows] == b.group_sum_stderr
+        assert result.for_pattern(h).overlap_groups == rows
 
 
 def test_a_pawley_joint_stage_drops_what_it_cannot_fit(monkeypatch):

@@ -998,7 +998,7 @@ PAWLEY_OVERLAP_FWHM_FRAC = 0.5
 #: toward the equal-F² split, and on a pseudo-symmetric cell turns a flat β
 #: into one reported 12-19 esd from 90° (WP-2062, 7th and 9th sessions).  Unweighted,
 #: a split the data cannot see is a direction the covariance discards, so its
-#: members' esds are absent and ``PAWLEY_OVERLAP_UNRESOLVED`` names the group.
+#: members' esds are absent and ``overlap_groups`` holds the sum's.
 #: A weight λ > 0 gives the split an esd ≈ s/√λ, s the group's intensity.
 #: *(Chosen: WP-2062, 2026-12-04 — TOPAS's and MAUD's default over any
 #: weight, ruled by the maintainer.)*
@@ -2058,7 +2058,7 @@ class CompiledModel:
         Lorentzian X,Y through the TCH mixing, with no phase size/strain terms —
         because it answers a question about the *goniometer*: "how narrow can a
         real reflection be here?".  That is the scale a background peak's width
-        is judged against (``strategy.staged.check_hump_width``), and
+        is read against (``RefinementResult.hump_width_ratios``), and
         it must not depend on which phase one happens to ask about.  It reads
         the TCH quintic under either shape, so under ``"voigt"`` it sits up to
         0.43 % from :meth:`peak_fwhm`'s Olivero-Longbothum width (WP-1926): a
@@ -5794,8 +5794,7 @@ class PawleyBlock:
     exact overlap the split between two intensities is unconstrained by the
     data.  The covariance then discards that direction and its members' esds
     are absent (WP-2219), or, near it, large.  ``groups`` lists the flat-index
-    members of each overlapped group so those splits can be flagged
-    unresolved.  ``restraint`` (built by
+    members of each overlapped group, whose sum :meth:`overlap_groups` reports.  ``restraint`` (built by
     :meth:`CompiledModel.build_pawley_restraint`) holds the √λ-scaled rows: the
     off-data ridge, and the equal-split rows only where their weight is above
     its default of 0.
@@ -5860,14 +5859,14 @@ class PawleyBlock:
         return not self.merged
 
     def overlap_groups(self) -> list[tuple[list[int], bool]]:
-        """The overlapped groups as ``PAWLEY_OVERLAP_UNRESOLVED`` reports them:
-        ``(columns, own)``, a phase's own groups first.
+        """The overlapped groups as ``RefinementResult.overlap_groups`` lists
+        them: ``(columns, own)``, a phase's own groups first.
 
         A phase's own group that shares a column with a cross group is merged
         into it, whole or in part, so no column is in two groups; ``own`` is
         ``False`` for those and for every cross group.  One authority for the
-        diagnostic and for :attr:`group_sum_stderr`, which the solve fills in
-        this order.
+        result's table and for :attr:`group_sum_stderr`, which the solve fills
+        in this order.
         """
         cross = [set(cg) for cg in self.cross_groups]
         own: list[list[int]] = []

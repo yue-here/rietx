@@ -194,7 +194,7 @@ _SITE_ROW = re.compile(
     r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
 
 
-def stored_rows(structure) -> list:
+def stored_rows(structure, instrument=None) -> list:
     """The stored ``Parameter.vary`` flags read through one ``ParameterTable``:
     what a foreign writer states when ``free=`` is not given (#1853).
 
@@ -215,6 +215,10 @@ def stored_rows(structure) -> list:
     the site symmetry needs. A moment's modulus (``moment.dof0``) is
     free when any component's flag is; its angles are not. The TOPAS and
     ``.pcr`` writers both read these rows.
+
+    ``instrument`` adds its own rows, under ``instrument.``, with the flags
+    the table gives them. A free wavelength is read as a joint fit's, since
+    one pattern alone refuses it beside a free cell.
     """
     from collections import defaultdict
     from dataclasses import replace
@@ -222,8 +226,11 @@ def stored_rows(structure) -> list:
     from ...params.vector import ParameterTable
     from ...schemas.instrument import Instrument
 
-    table = ParameterTable(structure, Instrument.constant_wavelength_neutron(1.0))
-    entries = [e for e in table.entries if e.path.startswith("phases.")]
+    if instrument is None:
+        table = ParameterTable(structure, Instrument.constant_wavelength_neutron(1.0))
+        entries = [e for e in table.entries if e.path.startswith("phases.")]
+    else:
+        entries = ParameterTable(structure, instrument, joint=True).entries
     followers: dict[str, list[str]] = defaultdict(list)
     for e in entries:
         if e.tie is not None:
@@ -284,6 +291,11 @@ class RefinedSet:
         #: ``{TOPAS name: (source path, a, b)}``: the named TOPAS value is
         #: ``a·source + b`` (rietx units on the right), set by :func:`render_slots`
         self.carriers: dict[str, tuple[str, float, float]] = {}
+        #: free sources the file refines under no name of their own (a
+        #: Chebyshev background's one ``@``)
+        self.unnamed: set[str] = set()
+        #: held terms the file refines, since a free one shares their flag
+        self.freed: list[str] = []
 
     # ------------------------------------------------------------- the table
     def is_free(self, path: str) -> bool:
@@ -291,6 +303,26 @@ class RefinedSet:
             row = self.rows.get(path)
             return row is not None and row.vary
         return self.free_paths is not None and path in self.free_paths
+
+    def unwritten(self) -> list[str]:
+        """The free paths the rendered file does not refine.
+
+        A term tied to one of them is held with it, so it is listed too. A
+        free named variable is none of the model's own terms, so only what it
+        drives is listed.
+        """
+        written = {path for path, _, _ in self.carriers.values()} | self.unnamed
+        if self.rows is None:
+            return sorted((self.free_paths or set()) - written)
+        out = []
+        for path, row in self.rows.items():
+            if not row.vary or path in written:
+                continue
+            if path.startswith(("phases.", "instrument.")):
+                out.append(path)
+            out += [p for p, r in self.rows.items() if r.tie is not None
+                    and any(src == path for src, _ in r.tie[0])]
+        return list(dict.fromkeys(out))
 
     def source_value(self, path: str) -> float:
         if path in self._seen:

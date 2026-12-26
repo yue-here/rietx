@@ -391,6 +391,14 @@ export function phaseTitle(name: string | null | undefined, i: number): string {
   return name || `Phase ${i + 1}`;
 }
 
+/** Phases named inside a sentence, as the server names them
+ *  (`gui/method.py::_named`): `phase 'NAC'`, `phases 'a', 'b'`. The word and
+ *  the quotes stay together, since a bare name reads as part of the sentence
+ *  ("No atoms in cell only"). A heading or a list needs neither. */
+export function phasesNamed(names: readonly string[]): string {
+  return `phase${names.length === 1 ? "" : "s"} ${names.map((n) => `'${n}'`).join(", ")}`;
+}
+
 function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
   const pinfo = info.phases[i];
   const prefix = `phases.${i}.`;

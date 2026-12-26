@@ -355,22 +355,22 @@ def test_a_refused_allow_is_reported_never_dropped():
     beside the rows the map set, under a deliverable and without one."""
     from rietx.schemas.results import diagnostic_view
 
-    far = _d("MODEL_FAR_FROM_DATA", [], level="error")
-    (row,) = diagnostic_view([far], None, {"MODEL_FAR_FROM_DATA": "allow"})
+    far = _d("PATTERN_TOTAL_SCATTERING", [], level="error")
+    (row,) = diagnostic_view([far], None, {"PATTERN_TOTAL_SCATTERING": "allow"})
     assert (row.level, row.override, row.refused) == ("error", None, "allow")
     result = _result([far, *FAP.values()])
-    text = result.summary(levels={"MODEL_FAR_FROM_DATA": "allow", "FLOOR_HIT": "allow"})
+    text = result.summary(levels={"PATTERN_TOTAL_SCATTERING": "allow", "FLOOR_HIT": "allow"})
     assert text.splitlines()[1].startswith(
         "  diagnostics: 5 rows, 1 error; 1 set by levels=; "
         "1 allow refused: an error stays an error; no deliverable given")
-    under = result.summary(deliverable="structure", levels={"MODEL_FAR_FROM_DATA": "warn"})
+    under = result.summary(deliverable="structure", levels={"PATTERN_TOTAL_SCATTERING": "warn"})
     assert ("  diagnostics under structure: 3 warnings, 1 error, 1 info; "
             "1 warn refused: an error stays an error") in under.splitlines()
-    assert not result.usable_under({"MODEL_FAR_FROM_DATA": "allow"})
+    assert not result.usable_under({"PATTERN_TOTAL_SCATTERING": "allow"})
     # a deny agrees with the level an error already has, so nothing is refused
-    (row,) = diagnostic_view([far], None, {"MODEL_FAR_FROM_DATA": "deny"})
+    (row,) = diagnostic_view([far], None, {"PATTERN_TOTAL_SCATTERING": "deny"})
     assert row.refused is None
-    assert "refused" not in _result([far]).summary(levels={"MODEL_FAR_FROM_DATA": "deny"})
+    assert "refused" not in _result([far]).summary(levels={"PATTERN_TOTAL_SCATTERING": "deny"})
 
 
 def test_a_callers_levels_refuse_an_unknown_code_or_word():
@@ -410,8 +410,8 @@ def test_usable_under_a_callers_deny_and_never_above_usable():
     assert result.usable, "usable is the result's own reading, never the caller's"
     assert result.usable_under({"FLOOR_HIT": "allow", "PATTERN_UNDERSAMPLED": "warn"})
 
-    bound = _result([_d("MODEL_FAR_FROM_DATA", [], level="error")])
-    assert not bound.usable and not bound.usable_under({"MODEL_FAR_FROM_DATA": "allow"})
+    bound = _result([_d("PATTERN_TOTAL_SCATTERING", [], level="error")])
+    assert not bound.usable and not bound.usable_under({"PATTERN_TOTAL_SCATTERING": "allow"})
     stopped = _result(list(FAP.values())).model_copy(update={"status": "max_iter"})
     assert not stopped.usable_under({})
     with pytest.raises(ValueError, match="unknown diagnostic code"):

@@ -114,12 +114,15 @@ SRM 660c pattern it is 1.17; on two fits where either parameter would do it is
 null (a cell edge, a scale) is refused by name — that one is resolved by
 protocol, not by measurement.
 
-Two properties worth relying on:
+Three properties worth relying on:
 
 - **Node metrics are as-optimised**, measured on a model frozen at the values
   each stage *started* from. `rx.replay(tree, node_id, data)` recompiles at the
   values the stage *ended* on, so the two can differ marginally. That gap is a
   staleness signal, not a bug.
+- **On a project's refinement `checkout` puts back settings too**: the step's
+  excluded regions, 2θ range and mode become the project's for the next run. A
+  `UserWarning` says what changed. The plan stays.
 - **Each node carries the API call that produced it**, so a session doubles as
   a reproducible script, and `cherry_pick` replays another node's stage *action*
   (not its values) on top of the current state.

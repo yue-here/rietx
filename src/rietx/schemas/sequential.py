@@ -36,6 +36,7 @@ from .results import (
     DELIVERABLES,
     AbsorptionCorrection,
     LowAngleResidual,
+    OverlapGroup,
     PhaseAgreement,
     PhaseMicrostructure,
     QuantitativePhaseAnalysis,
@@ -43,6 +44,7 @@ from .results import (
     RefinementResult,
     RestraintReport,
     Statistics,
+    _background_alone,
     _diagnostic_lines,
     _parametric_lines,
 )
@@ -81,7 +83,9 @@ def _rejected(fit) -> bool:
     ladder climbs past such an attempt, and one still rejected after its last
     rung is quarantined, by this one test in both places.  Any ``error``-level
     code a later change adds becomes a ladder and a quarantine trigger the
-    day it lands.
+    day it lands.  That collapse no longer carries a code (WP-2005): the chain
+    retries it and steps over it through :func:`_passed_over`, and calls it
+    neither rejected nor failed, as the maintainer approved 2026-12-24.
 
     An expression over the level, never a list of codes, for ``usable``'s
     reason: an error-level code written later counts the day it lands.  It is
@@ -92,6 +96,34 @@ def _rejected(fit) -> bool:
     """
     return (fit.status == "diverged"
             or any(d.level == "error" for d in fit.diagnostics))
+
+
+def _passed_over(fit) -> bool:
+    """Whether the chain carries nothing on from ``fit`` (WP-2005).
+
+    A rejected fit (:func:`_rejected`), or one whose phases explain nothing of
+    the pattern: its Rwp is no better than the background alone reaches
+    (:func:`~rietx.report.layer2._beats_background`).  The second is a fact
+    about the pattern and no failure.  A blank frame, a beam dump or a phase
+    that has gone all read so, under a right model.  A start the cell of which
+    has moved too far reads so too, and that one another start can rescue.  So
+    the ladder climbs past either, and one the last rung leaves there seeds no
+    successor and joins no median, since it holds no measured cell to start
+    from.  Carried on instead, it lost 3 to 7 of 260 frames measured
+    (docs/wp/2005-refine-py-codes-and-literals.md).
+
+    ``fit`` is a :class:`~rietx.schemas.results.RefinementResult` while the
+    chain runs.  A :class:`SeriesEntry` answers from :attr:`SeriesEntry.carried`,
+    what the chain did, or from :func:`_rejected` in a document written before
+    that field.
+    """
+    if _rejected(fit):
+        return True
+    if isinstance(fit, SeriesEntry):
+        return fit.carried is False
+    from ..report.layer2 import _beats_background
+
+    return not _beats_background(fit)
 
 
 class SeriesEntry(Base):
@@ -176,7 +208,7 @@ class SeriesEntry(Base):
     #: pattern carries no magnetic term at all — and never "no moment was
     #: found".
     magnetic: list[MomentEvidence] = Field(default_factory=list)
-    #: Six records copied from this pattern's own
+    #: Eight records copied from this pattern's own
     #: :class:`~rietx.schemas.results.RefinementResult` by
     #: :func:`rietx.sequential._entry_from_result` (WP-2005).  Each holds the
     #: number a removed warning used to restate, so without them
@@ -188,7 +220,9 @@ class SeriesEntry(Base):
     microstructure: list[PhaseMicrostructure] = Field(default_factory=list)
     air_scatter_chi2_share: float | None = None
     roughness_intensity_decrease: float | None = None
+    hump_width_ratios: dict[str, float | None] | None = None
     low_angle_residual: LowAngleResidual | None = None
+    overlap_groups: list[OverlapGroup] | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 
     #: Total residual evaluations over **every attempt** on this pattern,
@@ -278,6 +312,18 @@ class SeriesEntry(Base):
     #: document written before the field.  Written by
     #: ``SequentialRefinement._chain``.
     seeded_from: int | None = None
+    #: Whether the chain carried this pattern on: its fit may seed the next
+    #: pattern, and its Rwp joins the median :attr:`rwp_over_median` reads
+    #: (WP-2005).  ``False`` says the chain stepped over it, for one of two
+    #: reasons.  The fit was rejected, which ``SEQUENTIAL_UNRECOVERED`` names.
+    #: Or no attempt fitted better than the background alone, by Hamilton's
+    #: test at the effective count: a blank frame, or a start too far off, and
+    #: ``Statistics.rwp`` beside ``Statistics.rwp_without_phases`` shows it.
+    #: That second one is a record and no finding.  A pattern stepped over
+    #: also has no row in ``SeriesResult.steps`` and no weight in
+    #: ``moved_paths``.  ``None`` in a document written before the field.
+    #: Written by ``SequentialRefinement._chain``.
+    carried: bool | None = None
     #: The moment modulus paths floored before **the kept attempt** started
     #: (WP-1329's hold along the series): a modulus the pattern it was
     #: warm-started from did not support, scaled to ``MOMENT_FLOOR_MU_B`` with
@@ -484,15 +530,18 @@ class QPATrajectory(Trajectory):
     #: verdict: no threshold is applied and no point is dropped for it.
     support_sigma: list[float | None] = Field(default_factory=list)
     #: per point, the phase's paths that pattern's fraction was conditional on
-    #: (``PhaseQuantity.conditional_on``), as the row carries it: ``[]`` where
-    #: nothing was held or on a bound, ``None`` where the row made no such
-    #: measurement (a result stored before WP-2073, or a replay with neither a
-    #: guard nor a stage record).
+    #: (``PhaseQuantity.conditional_on``), as the row carries it: its own
+    #: ``phases.<i>.scale`` where that pattern did not refine it, ``[]`` where
+    #: it lists none, ``None`` where the row made no such measurement (a result
+    #: stored before WP-2073, or a replay with neither a guard nor a stage
+    #: record).
     conditional_on: list[list[str] | None] = Field(default_factory=list)
     #: per point, whether the pattern carried ``PHASE_UNCONSTRAINED`` on this
-    #: phase.  Such a point is **kept**: its scale was still measured and only
-    #: its structure was held (WP-2073, ruled 2026-11-17), so its fraction is
+    #: phase.  Such a point is **kept**: the hold takes the phase's structure
+    #: and leaves its scale free (WP-2073, ruled 2026-11-17), so its fraction is
     #: a measurement conditional on the held values, which the flag says.
+    #: Where the caller fixed the scale too, the fraction is no measurement,
+    #: and :attr:`conditional_on` names the scale, flagged or not.
     #: The finding is this phase's when a path it names is the phase's own
     #: (``phases.<i>.``, scoped or not) or is on the row's ``conditional_on``,
     #: which places a held ``vars.X`` on the phase whose cell it drives
@@ -1145,7 +1194,7 @@ class SeriesResult(Base):
     #: :class:`SeriesStep`, largest :attr:`SeriesStep.size_esd` in magnitude
     #: first and the rows with no size last (WP-2003).  No threshold and no
     #: diagnostic: the help entry carries the reading.  A step into or out of
-    #: a quarantined pattern (:func:`_rejected`) is not a row, and neither is a
+    #: a pattern the chain stepped over (:func:`_passed_over`) is not a row, and neither is a
     #: relative path (:attr:`relative_paths`).
     #: Written by ``SequentialRefinement.fit`` on the reported chain and on
     #: :attr:`backward`; ``None`` in a document written before the field —
@@ -1515,7 +1564,7 @@ class SeriesResult(Base):
             traj.phase, traj.atom, traj.ion = row.phase, row.atom, row.ion
             traj.x.append(xv)
             traj.value.append(float(row.magnitude))
-            measured = row.supported is not None and not _rejected(e)
+            measured = row.supported is not None and not _passed_over(e)
             traj.stderr.append(row.magnitude_esd
                                if measured and row.supported else None)
             traj.supported.append(bool(row.supported) and measured)
@@ -1611,9 +1660,9 @@ class SeriesResult(Base):
 
         **Movement** is a path's peak-to-peak spread over the series divided by
         the median of its esds, both over the points that are measurements: a
-        point with an esd, on a pattern the chain did not quarantine (a fit
-        that diverged or carries an ``error``-level code, ``_rejected``, named
-        by ``SEQUENTIAL_UNRECOVERED``, is not a measurement).  Measured in its own
+        point with an esd, on a pattern the chain did not step over
+        (:attr:`SeriesEntry.carried` ``False``, whose values are not a
+        measurement of the phases).  Measured in its own
         esd, a cell edge moving 0.002 Å on 1e-4 Å (20σ) ranks above a scale
         moving 2 % on an esd of 0.2 % (10σ), whatever their units.  A path
         ranks only if it moved at least ``min_sigma`` esds.
@@ -1662,7 +1711,7 @@ class SeriesResult(Base):
                                                  traj.positions, strict=True)
                       if s is not None and math.isfinite(s) and s > 0.0
                       and math.isfinite(v)
-                      and not _rejected(self.entries[i])]
+                      and not _passed_over(self.entries[i])]
             if not points:
                 continue
             curve = tuple(points)
@@ -1881,7 +1930,8 @@ class SeriesResult(Base):
                 lines.append(f"    … {n - 2 * max_entries} more …")
                 continue
             e = self.entries[i]
-            rwp = f"{e.statistics.rwp:.4f}" if e.statistics else "n/a"
+            rwp = (f"{e.statistics.rwp:.4f}{_background_alone(e.statistics)}"
+                   if e.statistics else "n/a")
             lines.append(f"    [{i + 1}/{n}] {e.label} x={self.x[i]:g} "
                          f"{e.status} Rwp={rwp}")
         if parametric is not None:

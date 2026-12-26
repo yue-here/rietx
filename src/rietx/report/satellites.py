@@ -26,8 +26,8 @@ of the Brillouin zone drops in here without touching the arm.
 **Three places a residual peak can be, and the arm sorts them before it
 ranks anything.**  It does the split itself, from the positive residual peaks
 and the tick list, so that *one* radius — the validity radius — decides both
-halves.  Reusing Layer 0's ``unmatched_obs`` list instead would apply its
-tighter ``match_tol_deg`` to the tick test and the wider validity radius to the
+halves.  A tighter window on the tick test (0.08°, which Layer 0's list
+used until WP-2004) beside the wider validity radius on the
 satellite test, and a peak 0.10° from a nuclear line would be called
 unexplained and then "indexed" by a candidate whose satellite sits 0.14° away.
 
@@ -441,7 +441,7 @@ def analyse_satellites(model, values, *, residual_two_theta, ticks,
     (:func:`~rietx.report.layer0.residual_peak_indices`, so the arm and Layer 0
     cannot disagree about what a peak is) and ``ticks`` the calculated tick
     positions.  The split into the three places a peak can be, and why the arm
-    does it itself rather than reading Layer 0's ``unmatched_obs``, is in the
+    does it itself rather than reading Layer 0's list, is in the
     module docstring.
 
     ``generator`` is the candidate set (issue #257 A1): any callable taking a

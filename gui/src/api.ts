@@ -407,7 +407,10 @@ export const api = {
   agentLive: (since: number | null) =>
     call("GET", `/api/agent/live${since == null ? "" : `?since=${since}`}`),
   agentStop: (run: string) => call("POST", "/api/agent/stop", { run }),
-  checkout: (nodeId: string) => call("POST", "/api/history/checkout", { node_id: nodeId }),
+  /** `keep` leaves the project's regions, range and mode as they are (⌘Z);
+   *  else the step's come back with it, and `put_back` says which changed */
+  checkout: (nodeId: string, keep = false) => call("POST", "/api/history/checkout",
+    { node_id: nodeId, ...(keep ? { settings: "keep" } : {}) }),
   /** Checkout **plus** a tag: this DAG has only `head` and tags, so "branch"
    *  names a fork point rather than creating a ref (WP-1008). */
   branch: (nodeId: string, name: string) =>

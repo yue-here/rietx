@@ -237,8 +237,8 @@ Six things about that sequence are load-bearing:
 6. **`cell` is the conventional setting** (monoclinic: b unique, β obtuse);
    the search's own is `engine_cell`. One lattice? `same_lattice` on `af`.
 
-The reverse direction closes too. A wrong cell leaves peaks no reflection
-explains, and `FitReport.unmatched` lists them. Pick peaks and run
+The reverse direction closes too. A wrong cell leaves peaks many widths
+from any reflection in `FitReport.residual_peaks`. Pick peaks and run
 `index_pattern` on the same data: it is the safe first move, because it searches
 under its own shift allowance.
 

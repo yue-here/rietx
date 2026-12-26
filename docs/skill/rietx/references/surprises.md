@@ -131,7 +131,7 @@ for phase 0 goes here as c*·D, with
 `result.patterns[h].diagnostics`. `result.diagnostics` holds the shared structure, solve and plan.
 `DATA_SUPPORT_LOW` never fires on a joint fit. `ref.report(h)` is pattern h's
 report, `for_pattern(h).diagnostics` its findings. If the last stage broadened
-peaks, its curves cut their tails and Layer 0 lists the cuts as unmatched.
+peaks, its curves cut their tails and Layer 0 lists the cuts as residual peaks.
 With a neutron pattern, read [neutron](neutron.md) too.
 (Measured: WP-1312, WP-1344, WP-1341.)
 

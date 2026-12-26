@@ -635,8 +635,8 @@ def test_e5_impurity_stops_the_loop(truth):
     assert episode.accepted == [], (episode.accepted, episode.stop_reason)
     assert episode.stop_reason == "no_action", episode.stop_reason
     # the peak is still in the final report — stopping did not bury it
-    assert any(u.kind == "unmatched_obs" and abs(u.two_theta - 29.35) < 0.15
-               for u in episode.final_report.unmatched)
+    assert any(p.height_over_sigma > 0 and abs(p.two_theta - 29.35) < 0.15
+               for p in episode.final_report.residual_peaks)
 
     _assert_dag_hygiene(episode)
     _plot(episode, "report_loop_e5")

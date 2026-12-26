@@ -213,8 +213,8 @@ def test_a_rejected_one_stage_fit_falls_back_to_the_plan(monkeypatch, tmp_path, 
     """
     f = zincite
     start = f.ref._head_id
-    real = refine_mod._rejected
-    monkeypatch.setattr(refine_mod, "_rejected",
+    real = refine_mod._passed_over
+    monkeypatch.setattr(refine_mod, "_passed_over",
                         lambda fit: (any(s.name == "warm_refit" for s in fit.stages)
                                      or real(fit)))
     runs_root = tmp_path / "runs"

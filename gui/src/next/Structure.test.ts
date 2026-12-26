@@ -18,6 +18,7 @@ const RUTILE = JSON.parse(readFileSync(resolve(process.cwd(), "../tests/data/gui
 const calls: Array<{ values: Record<string, number> | null | undefined }> = [];
 let refuse: Error | null = null;
 let broken: Error | null = null;
+let atomless = false;
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
@@ -26,7 +27,9 @@ vi.mock("../api", async (original) => ({
       calls.push({ values });
       if (broken) return Promise.reject(broken);
       if (values && refuse) return Promise.reject(refuse);
-      return Promise.resolve(structuredClone(RUTILE));
+      return Promise.resolve({ ...structuredClone(RUTILE),
+        ...(atomless ? { sites: [], atoms: [], n_cell: 0, bonds: [], polyhedra: [],
+                         polyhedra_dropped: [], note: "No atoms" } : {}) });
     },
   },
 }));
@@ -51,6 +54,7 @@ afterEach(() => {
   calls.length = 0;
   refuse = null;
   broken = null;
+  atomless = false;
   document.body.innerHTML = "";
 });
 
@@ -139,6 +143,14 @@ describe("the Structure graph", () => {
     box.click();
     flushSync();
     expect(formulas.every((b) => !b.disabled)).toBe(true);
+  });
+
+  it("draws a phase with no atoms as its cell, with no Atoms box", async () => {
+    atomless = true;
+    show({});
+    await settle(() => titleText() === "Structure at the current values No atoms" && frames.length > 0);
+    expect(document.querySelector(".key")).toBeNull();
+    expect(frames.at(-1)!.scene.lines.length).toBeGreaterThan(0);
   });
 
   it("switches the atoms off and leaves the bonds and polyhedra drawn (Yue, 2026-12-18)", async () => {

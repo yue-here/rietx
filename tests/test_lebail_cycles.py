@@ -511,13 +511,17 @@ def test_neither_a_rietveld_nor_a_pawley_stage_runs_a_partition(pattern):
 
 
 def test_a_cap_that_cut_the_last_partition_short_says_so(pattern):
-    _, result = _fit(pattern, lebail_cycles=2)
+    ref, result = _fit(pattern, lebail_cycles=2)
     found = [d for d in result.diagnostics if d.code == CODE]
     assert len(found) == 1
     assert found[0].level == "warning"
     assert "2 cycles" in found[0].message
     assert found[0].suggestion
     assert result.stages[-1].lebail_settled is False
+    # and so does its step, drawn again (WP-1990)
+    ref.checkout(result.node_id)
+    ref._recompute_answer(pattern)
+    assert [d for d in ref.result_.diagnostics if d.code == CODE] == found
 
 
 def test_a_settled_second_partition_does_not_undo_a_cut_first_one(pattern, monkeypatch):

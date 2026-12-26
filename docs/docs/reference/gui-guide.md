@@ -320,10 +320,12 @@ switch per polyhedron formula. Clearing `Atoms` hides every atom and keeps the
 bonds and polyhedra. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
 `Save image…` and `Copy image`.
 
-The projection is parallel and there is no axis box, so the cell's own a, b, c
-edges are the frame of reference. Drag to rotate (a free trackball),
-`Shift`-drag or right-drag to pan, and scroll to zoom. Double-click resets the
-view. The status bar names the atom or bond under the pointer.
+A phase with a cell and no atoms is drawn as its bare cell, and the title line
+says `No atoms`. Parameters then lists none.
+
+The projection is parallel, and the cell's edges are the frame of reference.
+Drag to rotate, `Shift`-drag or right-drag to pan, and scroll to zoom.
+Double-click resets the view. The status bar names the atom or bond under the pointer.
 
 Click an atom to select it. Its bar holds `Show coordination`, which draws
 that atom's environment alone: its shell among every element, as Daams and
@@ -840,19 +842,18 @@ the two values, `Δ` and `Δ %`. Each side is printed at its own family's number
 of decimal places, and the percentage is taken against the first value. A
 filter box narrows the rows, a menu at the top chooses the node compared
 against, and `×` goes back to the details. Only Rwp is coloured for direction:
-a parameter difference has no good direction, and colouring one would be a
-claim. In a narrow window the comparison takes the list's place.
+a parameter difference has no good direction. In a narrow window the comparison takes the list's place.
 
-`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). The
+`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). It also
+puts back the node's excluded regions, 2θ range and fit mode. The
 history is append-only, so exploring it cannot lose anything: making an old node
-current deletes nothing, and the newer nodes stay in the tree.
+current deletes nothing.
 
 ### When to branch
 
 A Rietveld refinement is a sequence of decisions that are hard to unmake. Free
 the wrong thing early and the fit slides into a minimum that looks fine and is
-wrong, and by the time the difference curve says so you have made ten more
-decisions on top of it.
+wrong, and you make more decisions on top of it.
 
 Branching turns that into an experiment you can run twice:
 
@@ -894,7 +895,7 @@ instrument profile the model came from, until you undo that step. Each
 changes the next fit, so it shows before any fit. `Fit diagnostics` lists the result's own. Errors come first and
 open in full. Every other row folds to its code, paths and the purposes it is a
 warning under. Then come `Suggestions`, `Worst regions` and
-`Unmatched peaks`. A 2θ in any of them frames that window on the Pattern
+`Residual peaks`. A 2θ in any of them frames that window on the Pattern
 graph. Trends, attribution, texture and strain sit under `Advanced`.
 
 - A suggestion with no `Apply` button is still a suggestion. Four of the action

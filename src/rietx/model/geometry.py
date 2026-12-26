@@ -791,6 +791,18 @@ def geometry_table(structure, coordinates=None):
     shifted images before wrapping them was blind to every contact of an atom
     above ½ for the whole run).
 
+    Parameters
+    ----------
+    structure
+        A ``Structure`` or a single ``Phase``; a ``Refinement`` is refused, so pass
+        its ``.structure``.
+    coordinates
+        Fractional coordinates to measure instead of the stored ones: an
+        ``(n_atoms, 3)`` array for one phase, or a list with one entry per phase, each
+        such an array or ``None`` to keep that phase's own. ``None`` keeps them all.
+
+    Notes
+    -----
     Every esd is ``None``, since no fit means no covariance, and ``None`` with
     no phase or none that states atoms, as for a result.  Each phase's orbit split is decided at the
     coordinates given, so an atom moved off a special position gets its whole

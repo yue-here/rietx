@@ -69,7 +69,6 @@ from ..schemas.interval import (
     ParameterIntervalPoint,
 )
 from .fraction_profile import data_chi2
-from .staged import Stage
 
 #: The names the position profile's variables take in its private trials.
 #: Never seen by a caller: they live on copies of the model only.
@@ -146,10 +145,7 @@ def _settle(trial, data, label: str, cancel, settled: float):
     while runs < PARAMETER_INTERVAL_SETTLE_RUNS:
         runs += 1
         try:
-            r = trial.run_stage(data, Stage(label, []), telemetry=False,
-                                cancel=cancel,
-                                **{**trial._plan_settings,
-                                   "shift_over_esd_tol": None})
+            r = trial._run_refit(data, label, to_minimum=True, cancel=cancel)
         except RefinementCancelled:
             raise
         except Exception as exc:  # an unmeasurable point: say so, keep the best

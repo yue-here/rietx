@@ -75,7 +75,8 @@
     onrestore: (plan: RestorePlan) => void;
     /** the head moved from `from` to `node`: the window re-reads the
      *  project, and ⌘Z does not take this move back (`undo.ts`) */
-    onmoved: (node: string, from: string | null) => void;
+    /** `said`: the settings that came back with the step, in words */
+    onmoved: (node: string, from: string | null, said: string) => void;
     /** set while the window watches another process's project (WP-2391):
      *  `head` is then the node on screen, the project's own is the current
      *  one, and a row offers Show where an editing window offers Restore */
@@ -298,9 +299,9 @@
     // read before the call: the run frame may report the move first
     const from = head;
     try {
-      await api.checkout(id);
+      const out = await api.checkout(id);
       say("call", `ref.checkout(${JSON.stringify(id)})`);
-      onmoved(id, from);
+      onmoved(id, from, out.put_back ?? "");
     } catch (exc) {
       note = (exc as Error).message;
     }
@@ -385,10 +386,10 @@
         await load();
       } else {
         const from = head;
-        await api.branch(id, text);
+        const out = await api.branch(id, text);
         if (text) say("call", `p.history.tag(${call(id)}, ${JSON.stringify(text)})`);
         say("call", `ref.checkout(${call(id)})`);
-        onmoved(id, from);
+        onmoved(id, from, out.put_back ?? "");
       }
       return "";
     } catch (exc) {

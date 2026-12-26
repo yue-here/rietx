@@ -21,7 +21,9 @@ import pytest
 from rietx.model.forward import compile_model
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2, gaussian_fwhm
 from rietx.params.vector import ParameterTable
-from rietx.schemas.instrument import Instrument
+from rietx.refine import _hump_width_ratios
+from rietx.schemas.common import Parameter
+from rietx.schemas.instrument import HumpComponent, Instrument
 from rietx.schemas.pattern import PatternData
 from rietx.strategy.staged import (
     FLAT_DIRECTION_RHO,
@@ -30,7 +32,6 @@ from rietx.strategy.staged import (
     RESOLUTION_CONE_TOL,
     biso_melting_bound,
     check_biso_plausible,
-    check_hump_width,
     check_resolution_positive,
     check_resolution_supported,
 )
@@ -50,7 +51,8 @@ HEALTHY_NEGATIVE_V = {"u": 0.02, "v": -0.012, "w": 0.008}
 WAVELENGTH = 1.5406
 
 
-def _state(*, u=0.0, v=0.0, w=1e-3, lo=15.0, hi=110.0, step=0.05):
+def _state(*, u=0.0, v=0.0, w=1e-3, lo=15.0, hi=110.0, step=0.05,
+           humps=()):
     """A compiled LaB6 model over a flat pattern at a given resolution."""
     structure = make_lab6()
     structure.phases[0].scale.value = 3e-4
@@ -59,6 +61,7 @@ def _state(*, u=0.0, v=0.0, w=1e-3, lo=15.0, hi=110.0, step=0.05):
     ins.profile.u.value = u
     ins.profile.v.value = v
     ins.profile.w.value = w
+    ins.extra_components = list(humps)
     tt = np.arange(lo, hi, step)
     data = PatternData(two_theta=tt.tolist(),
                        intensity=np.full_like(tt, 200.0).tolist())
@@ -167,16 +170,19 @@ def test_the_range_is_the_fitted_one_not_all_of_theta():
     assert check_resolution_positive(table, model) == []
 
 
-def test_the_hump_guard_abstains_exactly_where_this_one_speaks():
-    """The hand-off ``check_hump_width``'s docstring promises.
+def test_the_hump_ratio_is_absent_exactly_where_this_one_speaks():
+    """The hand-off ``_hump_width_ratios``'s docstring promises.
 
-    It abstains when the instrument width has collapsed to the floor, saying
-    the unphysical instrument "is a separate, more fundamental defect and not
-    this guard's to name". Nothing named it until this guard. The two must not
-    both be silent on the same model.
+    It gives no ratio when the instrument width has collapsed to the floor,
+    saying ``RESOLUTION_NOT_POSITIVE`` names the defect. The two must not both
+    be silent on the same model.
     """
-    table, model = _state(**COLLAPSED)
-    assert check_hump_width(table, model) == []  # abstains, declares nothing
+    hump = HumpComponent(position=Parameter(value=30.0, unit="deg"),
+                         fwhm=Parameter(value=5.0, min=0.1, unit="deg"))
+    table, model = _state(**COLLAPSED, humps=(hump,))
+    values = {e.path: e.value for e in table.entries}
+    assert _hump_width_ratios(model, values) == {
+        "instrument.extra_components.0.fwhm": None}
     assert check_resolution_positive(table, model), "nobody named the defect"
 
 

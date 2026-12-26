@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, cellFoldText, MATRIX, phaseTitle, triState, type AtomAdp, type AtomTable,
+import { buildTree, cellFoldText, MATRIX, phasesNamed, phaseTitle, triState, type AtomAdp, type AtomTable,
          type Group } from "./paramtree";
 import type { ParamRow } from "./table";
 
@@ -212,5 +212,8 @@ describe("phaseTitle (WP-2378, the second review)", () => {
     expect(phaseTitle("fluorapatite", 0)).toBe("fluorapatite");
     expect(phaseTitle("", 1)).toBe("Phase 2");
     expect(phaseTitle(undefined, 0)).toBe("Phase 1");
+    // in a sentence the word and the quotes mark where the name starts and ends
+    expect(phasesNamed(["cell only"])).toBe("phase 'cell only'");
+    expect(phasesNamed(["a", "b"])).toBe("phases 'a', 'b'");
   });
 });

@@ -589,12 +589,29 @@ def _free_paths(result) -> list[str]:
 
 
 def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
-    from ..strategy.staged import RefinementPlan, Stage
+    """Refit the trial ``ref`` in one stage freeing ``free``, measured as its fit was.
 
-    # the caller's fit's last-stage stop (``Refinement._plan_settings``,
-    # WP-2317 R6): the row reads this refit against that fit
-    plan = RefinementPlan(stages=[Stage(name=name, turn_on=list(free))],
-                          shift_over_esd_tol=ref._plan_settings["shift_over_esd_tol"])
+    Each χ² here is read against that fit's, so the refit takes the fit's
+    windows, restraint weight and plan settings, by the route
+    :meth:`~rietx.refine.Refinement.evaluate` takes.  On the default windows a
+    refit of a fit at ``window_slack_deg=0.5`` counted the peak tails between
+    the two as the held block's.  A stage's own ``ftol`` and
+    ``lorentz_window_tol`` are not taken.  Neither enters how a χ² is
+    measured, and a restart has to finish what they left short of the minimum.
+    """
+    from ..strategy.refit import _RestartPlan
+    from ..strategy.staged import refit_stage
+
+    # the settings of the caller's fit's last stage (``Refinement._plan_settings``,
+    # WP-2317 R6), its stop included
+    settings = ref._plan_settings
+    plan = _RestartPlan(
+        stages=[refit_stage(ref._answer_stage, name, free, to_minimum=True,
+                            lorentz_window_tol=None)],
+        window_tol=settings["window_area_tol"],
+        correlation_guard=settings["correlation_guard"],
+        phase_support_sigma=settings["phase_support_sigma"],
+        shift_over_esd_tol=settings["shift_over_esd_tol"])
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
 
@@ -829,7 +846,8 @@ def distortion_block_tests(refinement, data, *, hold=None,
     ``refinement`` has been fitted on ``data`` with the blocks' amplitudes
     free.  Each held set gets one restricted refit: its amplitudes set to 0,
     everything else the full fit freed free again, from the full optimum, one
-    stage.  The row reads it against the full fit through
+    stage, on the peak windows and restraint weight that fit ended on, so both
+    χ² are measured alike.  The row reads it against the full fit through
     :func:`~rietx.report.compare_freed` (:func:`block_comparison` for the
     numbers), and carries both fits' statuses and last shifts,
     ``chi2_ordered``, and the held set's collinearity with the rest of the fit

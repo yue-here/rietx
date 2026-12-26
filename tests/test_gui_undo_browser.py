@@ -337,3 +337,79 @@ def test_undo_and_redo_draw_the_step_they_land_on(browser, edited):  # noqa: F81
 def _fitted(client, node: str) -> bool:
     nodes = client.get("/api/history")[1]["nodes"]
     return next(n for n in nodes if n["id"] == node)["kind"] == "stage"
+
+
+def _regions(client) -> list:
+    return client.get("/api/project")[1]["doc"]["excluded_regions"]
+
+
+def _wait_regions(client, want: list, timeout: float = 30.0) -> None:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if _regions(client) == want:
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"the regions are {_regions(client)}, not {want}")
+
+
+def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
+        browser, tmp_path_factory):  # noqa: F811
+    """Fit A, exclude a region, fit B (WP-1990).  ⌘Z takes back the fit alone,
+    then the exclusion, and ⇧⌘Z puts each back.  Make current on A or B brings
+    that step's own regions, and the status bar and the Console say so."""
+    httpd, client = _serve(tmp_path_factory, "undo-regions", phases=1, region=False,
+                           fit={"kind": "fit"})
+    try:
+        a = _head(client)
+        page = _open(browser, httpd.link)
+        page.locator('.pattern [aria-label="View"]').first.click()
+        _item(page, "Exclude a region").click()
+        box = page.locator(".pattern .host .u-over").first.bounding_box()
+        y = box["y"] + box["height"] * 0.4
+        page.mouse.move(box["x"] + box["width"] * 0.5, y)
+        page.mouse.down()
+        page.mouse.move(box["x"] + box["width"] * 0.55, y, steps=6)
+        page.mouse.move(box["x"] + box["width"] * 0.6, y, steps=6)
+        page.mouse.up()
+        page.wait_for_function("() => /fitted over other channels/.test("
+                               "document.querySelector('.pattern .gtitle').textContent)")
+        out = _regions(client)
+        assert len(out) == 1
+        with _run_answered(page):
+            page.locator(".actions button.refine").first.click()
+        _wait_idle(client)
+        b = _head(client)
+        assert b != a
+        title = page.locator(".pattern .gtitle")
+
+        page.mouse.click(5, 450)
+        page.keyboard.press("ControlOrMeta+z")
+        _wait_head(client, a)
+        assert _regions(client) == out                  # the fit alone
+        page.keyboard.press("ControlOrMeta+z")
+        _wait_regions(client, [])
+        assert _head(client) == a
+        page.keyboard.press("ControlOrMeta+Shift+z")
+        _wait_regions(client, out)
+        page.keyboard.press("ControlOrMeta+Shift+z")
+        _wait_head(client, b)
+        assert _regions(client) == out
+
+        _bottom(page, "History")
+        for node, want, words in ((a, [], "Excluded regions put back: none."),
+                                  (b, out, "Excluded regions put back: ")):
+            page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
+            _item(page, "Make current").click()
+            _wait_head(client, node)
+            _wait_regions(client, want)
+            page.wait_for_function(
+                "(words) => document.querySelector('footer.statusbar').textContent"
+                ".includes(words)", arg=words)
+            _frames(page)
+            assert "other channels" not in title.inner_text()
+        _bottom(page, "Console")
+        assert "# Excluded regions put back: none." in page.locator("section.bottom").inner_text()
+        assert not page.errors
+        page.close()
+    finally:
+        httpd.shutdown()

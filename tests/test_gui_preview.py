@@ -47,6 +47,18 @@ def nac(tmp_path_factory):
     return _fitted(tmp_path_factory, "nac")
 
 
+def test_the_first_compile_of_an_opened_project_is_kept(tmp_path_factory):
+    """Opening a project moves to its last step and leaves that step's site
+    counts to be looked up.  The first compile did the lookup and so changed
+    the state it was cached under, and the next ask compiled again."""
+    project = build_example("fap", tmp_path_factory.mktemp("preview-opened"))
+    assert isinstance(project.refinement._answer_split, str)    # still to look up
+    base = preview._base(project)
+    assert preview._base(project) is base
+    project.refinement.checkout(project.history.head)           # moves nothing
+    assert preview._base(project) is base
+
+
 def _fit_cut(project) -> float:
     """The window fraction the last fit's last stage ran at, read off its
     result rather than through the preview's own reading of the tree."""

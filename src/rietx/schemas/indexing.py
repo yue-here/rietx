@@ -1303,8 +1303,8 @@ class PawleyValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``, asked for its height alone
-    #: (``build_layer0(stands_clear=False)``).  Compare it between
+    #: a wrong cell: each stands 5 esds above the calculated curve with no
+    #: tick within 0.08° (``indexing.workflow``).  Compare it between
     #: candidates only: a correct cell reads from 0 to tens on a real pattern.
     #: For a second phase read the candidate's ``unindexed_two_theta``.
     #: ``None`` when the check did not run, as for ``predicted_but_absent``
@@ -1710,9 +1710,11 @@ class SearchSpecSpec(Base):
         "stop"))
     centrings: dict[str, list[str]] | None = Field(None, description=(
         "Bravais centrings to try, per system (e.g. {'cubic': ['P', 'I']}); "
-        "None or an absent system = every centring that system admits. An "
+        "None or an absent system = the centrings searched by default. "
+        "Monoclinic also takes 'A' and 'I', and orthorhombic 'A' and 'B', which "
+        "only a caller who asks gets; A and B are reported as C. An "
         "empty list is refused — omitting the key is how a system keeps its "
-        "full set, and skipping a system entirely is `systems`' job"))
+        "default set, and skipping a system entirely is `systems`' job"))
     min_d_axis: float = Field(2.0, gt=0.0, description=(
         "shortest principal d-spacing (Å) to consider — a bound on d(100), which "
         "for an oblique cell is slightly stronger than a bound on a"))

@@ -491,6 +491,101 @@ def test_the_direction_is_the_same_from_every_image_of_the_angles(image):
         assert "that direction is" not in plain.message
 
 
+def _mixed_nio(ni_uvw, co_uvw) -> Phase:
+    """The NiO child with Ni and Co sharing the magnetic position half and half."""
+    phase, other = _nio_with_moment(ni_uvw), _nio_with_moment(co_uvw)
+    cobalt = other.atoms[0]
+    cobalt.label, cobalt.species, cobalt.moment.ion = "Co", "Co", "Co2+"
+    phase.atoms[0].occ.value = cobalt.occ.value = 0.5
+    phase.atoms.insert(1, cobalt)
+    return phase
+
+
+def _shared_position():
+    """A supported position of ``_mixed_nio``: atoms 0 and 1, 2 μ_B together."""
+    from rietx.report.magnetic import CositedMoment, PositionNull
+
+    paths = tuple(f"phases.0.atoms.{j}.moment.dof0" for j in (0, 1))
+    return CositedMoment(paths=paths, magnitude=2.0, esd=0.02, null=PositionNull(
+        paths=paths, chi2_fit=1000.0, scale=1.0, cut=3.84, chi2_zero=1500.0))
+
+
+@pytest.mark.parametrize("site, other", [(0, 1), (1, 0)])
+def test_a_mixed_position_names_the_direction_of_the_site_it_tested(site, other):
+    """Two atoms share a position, and one atom's angles left the covariance.
+
+    Only that atom gets a direction line, and the direction is its own moment's
+    where the other atom's points elsewhere.  The other atom's angles were
+    measured, so nothing is said of them.  Both moduli are quoted once, as the
+    position's.
+    """
+    from types import SimpleNamespace
+
+    from rietx.crystallography.magnetic.moments import dofs_from_moment, moment_frame
+    from rietx.report.magnetic import moment_angle_stationary_diagnostics
+    from rietx.schemas.results import MomentAngleTest, RefinedParameter
+
+    uvw = [np.array([1.0, 0.4, -0.3]), np.array([0.2, -0.5, 1.0])]
+    phase = _mixed_nio(*uvw)
+    cell = phase.cell.lengths_angles()
+    rows, angles = [], {}
+    for j, atom in enumerate(phase.atoms[:2]):
+        frame = moment_frame(phase.magnetic_symmetry.group().allowed_moment_basis(
+            (atom.x.value, atom.y.value, atom.z.value)), cell)
+        base = f"phases.0.atoms.{j}.moment"
+        dofs = dofs_from_moment(frame, cell, atom.moment.values())
+        rows += [RefinedParameter(path=f"{base}.dof{k}", value=float(v), vary=True,
+                                  stderr=0.01) for k, v in enumerate(dofs)]
+        angles[j] = {f"{base}.dof{k}": float(dofs[k]) for k in (1, 2)}
+    test = MomentAngleTest(paths=list(angles[site]), reached=True, statistic=0.1,
+                           cut=4.23, zeroed=True, stationary_at=angles[site])
+    position = _shared_position()
+    (finding,) = moment_angle_stationary_diagnostics(
+        SimpleNamespace(moment_angle_tests=[test]), rows,
+        positions=dict.fromkeys(position.paths, position),
+        structure=Structure(phases=[phase]))
+    lines = re.findall(r"On phases\.0\.atoms\.(\d) that direction is \[(.*?)\] of the "
+                       r"R -3 m:R parent", finding.message)
+    assert [int(j) for j, _ in lines] == [site], finding.message
+    printed = np.array([float(c) for c in lines[0][1].split(",")])
+    assert printed == pytest.approx(uvw[site], abs=1e-4)
+    assert np.abs(printed - uvw[other]).max() > 0.5
+    assert finding.message.count("share one position") == 1
+    assert f"phases.0.atoms.{other}.moment.dof1" not in finding.message
+
+
+@pytest.mark.parametrize("site, other", [(0, 1), (1, 0)])
+def test_a_mixed_positions_note_names_the_parents_axis_on_its_own_row(site, other):
+    """The flat-rotation sentence in a shared position's note keeps #1688's rule.
+
+    PR #1725 repeats the sentence on a mixed position's row, and PR #2404 names
+    its axis in the parent's frame.  It belongs to the atom whose rotation was
+    left free, and the other atom's row says nothing of a direction.
+    """
+    from rietx.report.magnetic import _fold_cosited
+    from rietx.report.schemas import MomentEvidence
+    from rietx.schemas.results import FlatRotationCheck
+
+    phase = _mixed_nio((1.0, 0.4, -0.3), (0.2, -0.5, 1.0))
+    # [1 1 1] of the parent in this cell's unit-axis components
+    axis = np.linalg.solve(_transform_matrix(phase), np.ones(3)) * np.array(
+        phase.cell.lengths_angles()[:3])
+    name = f"phases.0.atoms.{site}"
+    check = FlatRotationCheck(site=name, axis=axis.tolist(), sin_psi=0.5,
+                              overlap=1.0, fired=True)
+    position = _shared_position()
+    rows = _fold_cosited(
+        [MomentEvidence(phase="NiO", atom=atom.label, ion=atom.moment.ion, path=path,
+                        crystalaxis=atom.moment.values(), magnitude=2.0,
+                        supported=True, approximation="", note="")
+         for atom, path in zip(phase.atoms[:2], position.paths, strict=True)],
+        [position], {name: check}, Structure(phases=[phase]))
+    assert AXIS in rows[site].note, rows[site].note
+    assert "(crystal axes)" not in rows[site].note
+    assert "Of its direction" not in rows[other].note
+    assert [r.atom for r in rows] == ["Ni", "Co"]
+
+
 @pytest.mark.parametrize("bns", ["?", "unknown", "999.1"])
 def test_a_bns_number_that_names_no_type_leaves_the_label_without_a_system(bns):
     """``bns_number`` is metadata a magCIF states as text: an odd one never raises."""

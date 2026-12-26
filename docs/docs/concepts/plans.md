@@ -36,11 +36,11 @@ Passing another plan, or changing what is free with `set_vary`, `hold` or `tie`,
 A parameter the last fit held starts cold, so a plan that releases one runs in stages.
 On brucite, freeing a March-Dollase block in one stage ended 2.25 esd from the staged answer on the profile's W.
 `summary()` says how a re-fit ran: in one stage, or in stages, naming the parameter it released.
-An accepted fit is one with `status="converged"` and no error-level diagnostic.
+An accepted fit is one with `status="converged"`, no error-level diagnostic, and an Rwp better than the background alone reaches.
 A project reopened at a converged fit's answer is a re-fit too.
 The GUI's two buttons make the same choice, and its Pattern graph says which way the fit ran ([How a Refine ran](../reference/gui-menus.md#how-a-refine-ran)).
 
-If the one stage diverges or carries an error-level diagnostic, rietx discards it.
+If the one stage diverges, carries an error-level diagnostic or fits no better than the background alone, rietx discards it.
 The model goes back to where that stage started, the staged plan runs from there, and the result carries `WARM_REFIT_REJECTED`.
 | `staged=` | A first fit | A re-fit |
 |---|---|---|

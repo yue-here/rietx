@@ -59,18 +59,18 @@ for name in ("m20", "indexed_fraction"):
 # guide: pawley start
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 instrument.background = rx.BackgroundChebyshev.with_terms(6)
-fit = rx.Refinement(structure_from_candidate(first), instrument).fit(
-    data, mode="pawley", plan="pawley_default")
+ref = rx.Refinement(structure_from_candidate(first), instrument)
+fit = ref.fit(data, mode="pawley", plan="pawley_default")
 
 print(f"Rwp {fit.statistics.rwp:.3f}")
 for path in ("phases.0.cell.a", "phases.0.cell.c"):
     row = fit.parameter(path)
     print(f"{path:<16} {rx.format_su(row.value, row.stderr)}")
-report = rx.build_report(fit)
-unmatched = [u for u in report.unmatched if u.kind == "unmatched_obs"]
-on_flank = [u for u in unmatched if u.flank.on_flank]
-print(f"unmatched observed peaks {len(unmatched)}, on a drawn peak's flank {len(on_flank)}")
-print("the others at", [round(u.two_theta, 1) for u in unmatched if not u.flank.on_flank])
+above = [p for p in ref.report().residual_peaks if p.height_over_sigma > 0]
+far = max(above, key=lambda p: abs(p.reflection_offset_fwhm))
+print(f"{len(above)} residual peaks above the curve")
+print(f"farthest from a reflection: {far.two_theta:.2f}°, {far.height_over_sigma:+.0f}σ, "
+      f"{far.reflection_offset_fwhm:+.1f} FWHM from {far.hkl}")
 # guide: pawley end
 
 # guide: screen start

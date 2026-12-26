@@ -448,12 +448,15 @@ def test_new_settings_are_told_without_a_new_step(root, agent, window):
     agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     session = window(root)
     before = session.run_state()["watch"]
-    n = session.result_curves().header["n_fitted"]
+    drawn = session.result_curves().header
+    assert not drawn["stale"]
     agent.do("p.set_excluded_regions([(20.0, 21.0)]); p.save()")
     after = _look(session)["watch"]
     assert after["settings"] == before["settings"] + 1
     assert after["n_nodes"] == before["n_nodes"]
-    assert session.result_curves().header["n_fitted"] < n
+    # the step keeps the points its fit counted, and the window says they differ
+    now = session.result_curves().header
+    assert now["stale"] and now["n_fitted"] == drawn["n_fitted"]
     assert session.project_doc()["doc"]["excluded_regions"]
     agent.do("p.history.annotate(p.refinement._head_id, notes={'why': 'the line at 20.4 is the holder'})")
     noted = _look(session)["watch"]

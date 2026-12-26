@@ -317,6 +317,46 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
+### 2026-12-24 — two faults that PR #2614 brought to the CIF symbol refusal are fixed (PR #2636, ghostshift runner)
+
+**PR #2614 introduced both, and it was on `main` for a few hours.** No release holds them. An independent
+review of the merged change found them the same evening. The shift lead reproduced them, and this PR fixes them.
+
+- *The chosen symbol could be lost, or Python could crash.* Two symbols of different groups over a faulty list
+  of operators are settled by completing the list, which can add a loop to gemmi's block. At some item counts
+  (12, 18, 27, 41 and further) that moves the block's items in memory. The symbol was then written
+  through a column taken before the move. The file was refused as if nothing had been settled, or the
+  process ended with an access violation. `_compare_symbols` and `_read_ddlm_names` now look the columns up
+  again after `_symbol_settled`, whose docstring says why.
+- *An ICSD letter named nothing beside another group.* `F d -3 m S` beside `F m -3 m`, over the operators of
+  `F d -3 m:1`, read as `F d -3 m:1` before #2614 and was refused after it. gemmi's table holds no such letter, so the
+  match now reads the letter as the rest of the comparison does. It holds for `S` and `Z`, in both orders, for
+  operators and for a Hall symbol. The order with `F m -3 m` first was refused before #2614 too. It reads now.
+- *The class.* Every gemmi column, loop and block handle in `src/rietx` was read for one kept across a call that adds an item or a
+  block. Only those two were unsafe. Safe: `_fill_cell` (a lookup for each number), `_join_split_loops` (it adds
+  columns to a loop and no item), `_rename_labels`, `magcif.py`'s reader (it writes nothing), and the writers in
+  `magcif.py`, `io/cif/blocks.py`, `io/cif/powder.py`, `io/exporters.py` and `io/projects/gsas2.py`, which fill
+  each loop and block before they add the next. Erasing a column moves no item.
+- *Measured* (Windows, Python 3.12, gemmi 0.7.5):
+  - The lost write, 1620 files a pair of groups: `P n n m` beside `P 42/m n m` had 90 wrong and now has none, and
+    `P b c a` beside `I m m a` the same. With the tags of one item swapped, which reaches the second place, 135
+    and none. `P n m a` beside `P b n m` never failed, since one group number hides the loss.
+  - Files with one symbol or two that agree, 20 424 over every setting gemmi holds, whole and faulty lists: none reads
+    differently from `main` before #2614 (`6499e8f8a`), in the structure, the diagnostics or the refusal's text.
+  - A symbol with a letter beside one it contradicts, 8544 files, against the same commit: no file with the
+    operators or the Hall symbol of the lettered symbol, in either origin, stops reading. 1456 more read. 1120 with
+    nothing to settle them are refused, as ruled. 140 over the operators of a third group are refused, as the entry
+    below says in kind 4. `main` with #2614 did not finish this run: it crashed at the lost write, twice of two.
+- *Tests.* `test_the_symbol_the_operators_settle_is_kept_at_any_number_of_tags` and
+  `test_a_lettered_symbol_the_file_bears_out_beside_another_group`. All eleven cases fail on #2614's code.
+- *Left as it is.* `P 3 2` can mean P 3 2 1, and gemmi reads P 32. Beside `F m -3 m`, over the operators of
+  P 3 2 1, it is refused, as it was before #2614 and as `P 3 2` alone is.
+- *Verification.* The CIF, magCIF, symmetry, GUI-read, docs-consistency, audit-table and portability test
+  files, not slow: 1392 passed, 1 skipped. Ruff is clean and `tests.reader_output` shows no change. No diagnostic, field or
+  default changes, and the unreleased note for #2548 is still true. The full suite was not run here.
+
+**Next.** C-e, once WP-1918's I-c lands, or C-g.
+
 ### 2026-12-24 — a CIF whose two space-group symbols contradict each other is refused (#2548, PR #2614, ghostshift runner)
 
 A CIF can state its space group's symbol twice, under a newer and an older tag. Where the two named

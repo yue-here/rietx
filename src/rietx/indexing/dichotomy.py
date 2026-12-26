@@ -58,8 +58,6 @@ of the driven lines with the strongest of them anchored
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import numpy as np
 
 from ..model import compiled
@@ -73,7 +71,7 @@ from .engines import (
     SearchSpec,
     TrialIndex,
     assign_lines,
-    conventional_fit,
+    conventional_candidate,
     dedup_candidates,
     effective_shift_allowance,
     incomplete_diagnostic,
@@ -254,10 +252,9 @@ def _swap_images(centrings: tuple[str, ...] | list[str],
     :func:`axis_swaps` returns, to closure.  P, I, F and R name no face and
     map to themselves.  Monoclinic C gives A; orthorhombic C gives A and B;
     every other system gives nothing.  Only C is moved, because C is the one
-    face letter ``engines.CENTRINGS`` admits and the one
-    ``reduce.conventional_setting`` re-sets an image to; a python caller
-    admitting A itself would otherwise get its images labelled A in the C
-    setting.
+    face letter ``SearchSpec.search_centrings`` hands a monoclinic or an
+    orthorhombic search, and the one ``reduce.conventional_setting`` re-sets
+    an image to.
     """
     by_axis = {v: k for k, v in _FACE_LETTERS.items()}
     out: dict[str, str] = {}
@@ -839,7 +836,7 @@ def search_dichotomy(peaks: PeakList, *, spec: SearchSpec | None = None,
         basis = metric_basis(system)
         vol_max = search_volume_ceiling(spec, quality, system)
         found, (n_boxes, n_rows), complete = _search_one(
-            basis, system, spec.centrings_for(system), spec, budget, q_all,
+            basis, system, spec.search_centrings(system), spec, budget, q_all,
             sigma, q_search, tol_search, peaks.wavelength, tt_max,
             spec.min_volume, vol_max, search, tt_all, anchors)
         raw.extend(found)
@@ -1171,7 +1168,9 @@ def _search_one(basis: np.ndarray, system: str, centrings: tuple[str, ...],
         ``rows`` are the box's surviving trial rows, as indices into
         ``m_full``.  The replay covers the swap images too
         (:func:`_swap_images`), and a cell accepted under one is reported in
-        the letter it images (:func:`_relabel`).
+        the letter it images (``engines.conventional_candidate``), so
+        ``dedup_candidates`` merges it with any leaf that found the same
+        lattice as C.
         """
         theta = 0.5 * (lo + hi)
         key = _box_key(basis.T @ theta)
@@ -1203,7 +1202,7 @@ def _search_one(basis: np.ndarray, system: str, centrings: tuple[str, ...],
                            search_lines, tt_all, n_miss, anchors,
                            q_drive=q_hi_search)
             if cand is not None and centring in images:
-                cand = _relabel(cand, images[centring])
+                cand, _change = conventional_candidate(cand)
             if cand is not None:
                 found.append(cand)
 
@@ -1390,26 +1389,6 @@ def _inside_domain(af: np.ndarray, spec: SearchSpec) -> bool:
         if abs(af[p]) > bound * (1.0 + 1e-6):
             return False
     return True
-
-
-def _relabel(cand: EngineCandidate, target: str) -> EngineCandidate:
-    """A candidate accepted under a swap image, re-set to the letter it images.
-
-    ``engines.conventional_fit`` carries A..F, its covariance, the cell and
-    its esds through one exact map, and the assigned hkl follow the same
-    change (h' = M·h).  The result is one lattice under one name, so
-    ``dedup_candidates`` merges it with any leaf that found the same lattice
-    as C, and the report holds one candidate where it would hold two.
-    Where the fit has no setting to choose (``conventional_setting`` returns
-    ``None``), the candidate is kept as found, in its own letter: an A or B
-    description is still the lattice, and an accepted cell is never dropped.
-    """
-    fit, change = conventional_fit(cand.fit, cand.system, cand.centring)
-    if change is None:
-        return cand
-    m = np.asarray(change, dtype=np.int64)
-    hkl = np.asarray(cand.hkl, dtype=np.int64) @ m.T
-    return replace(cand, fit=fit, centring=target, hkl=hkl)
 
 
 def _accept(basis: np.ndarray, system: str, centring: str, spec: SearchSpec,

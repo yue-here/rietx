@@ -145,6 +145,7 @@ def _events(argv: list[str]) -> int:
     p = CommandParser(
         prog="rietx events",
         description="Summarise an events.jsonl run by run: fits and stages "
+                    "(or a structure solution's units) "
                     "counted, wall clock per stage, the termination "
                     "histogram, the most-held paths, first and last Rwp.")
     p.add_argument("log", help="an events.jsonl, or a run directory holding one")

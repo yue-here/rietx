@@ -605,6 +605,12 @@ def test_a_refinement_leaves_a_half_occupied_site_and_names_both_readings():
     assert "4 × 1 = 4" in d.message
     assert "occupancy 0.5 if it is one atom" in d.suggestion
     assert "occupancy 1 if it is a split pair" in d.suggestion
+    # a history step finds the site again when it is drawn, and says it once
+    kept = rx.Refinement(_half_pnma(), INSTRUMENT)
+    fit = kept.fit(_half_pnma_pattern(), plan=rx.RefinementPlan(
+        stages=[Stage("scale", ["phases.*.scale"])]))
+    for told in (fit, replay(kept.history, fit.node_id, _half_pnma_pattern())):
+        assert [d.code for d in told.diagnostics].count("SITE_TWINS_KEPT") == 1
     # said once: the next result carries nothing new
     again = ref.run_stage(_half_pnma_pattern(), Stage("scale", ["phases.*.scale"]))
     assert "SITE_TWINS_KEPT" not in [d.code for d in again.diagnostics]
@@ -2007,12 +2013,12 @@ def test_a_hook_tie_on_a_renumbered_sites_dof_is_reanchored_not_added_twice(pbso
             return inner(*args, **kwargs)
         ref.fit = fit
 
-    # The toy pattern fits to Rwp 0.999 under this plan, so MODEL_FAR_FROM_DATA
-    # (error) makes the chain quarantine pattern 0 and start pattern 1 cold
-    # (WP-2003 C2 q5).  What is pinned here is the re-anchor through a warm
+    # The toy pattern fits to Rwp 0.999 under this plan, no better than the
+    # background alone, so the chain steps over pattern 0 and starts pattern 1
+    # cold (WP-2005).  What is pinned here is the re-anchor through a warm
     # start, which the quarantine is orthogonal to, so the chain reads only
     # divergence as a rejection in this test.
-    monkeypatch.setattr(sequential, "_rejected",
+    monkeypatch.setattr(sequential, "_passed_over",
                         lambda fit: fit.status == "diverged")
     # At Rwp 0.999 χ²_red is 4.1e4, so dz's esd reads 13 against the 0.022
     # the old stop moves it, and the shift test stops at its first iteration

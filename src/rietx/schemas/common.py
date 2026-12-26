@@ -939,7 +939,7 @@ class Diagnostic(Base):
 
         A name in :data:`rietx.help.DIAGNOSTIC_VIEWS`, such as
         ``"plot_for_vlm.overview"``.  ``None`` where no view has been checked
-        for the code, which is most codes.  The pointer is a name and never an image, so the caller
+        for the code, which is every code today.  The pointer is a name and never an image, so the caller
         decides whether to draw it.
         """
         from ..help import DIAGNOSTIC_VIEW_OF

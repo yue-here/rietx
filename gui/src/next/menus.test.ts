@@ -45,9 +45,12 @@ const ADP_ROWS = [row("phases.0.atoms.1.adp.0"), row("phases.0.atoms.1.adp.1")];
 /** the atoms' x rows, by which a reload knows an atom is still there */
 let withX = false;
 const X_ROWS = [row("phases.0.atoms.0.x"), row("phases.0.atoms.1.x")];
+/** the stored atom of a phase with a cell and no atoms */
+let placeholders: string[] = [];
 /** a run holds the model: its rows carry no esd until it ends */
 let running = false;
-const rowsNow = () => [...ROWS, ...(withX ? X_ROWS : []), ...(withAdp ? ADP_ROWS : [])];
+const rowsNow = () => [...ROWS, ...(withX ? X_ROWS : []), ...(withAdp ? ADP_ROWS : [])]
+  .filter((r) => !/atoms\.1\./.test(r.path) || STRUCTURE.phases[0].atoms.length > 1);
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; busy = false; },
@@ -65,7 +68,7 @@ vi.mock("../api", () => ({
       { path: "phases.0.atoms.0", aniso: false }, { path: "phases.0.atoms.1", aniso: true,
         ...(withAdp ? { adp_paths: ADP_ROWS.map((r) => r.path),
                         adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] } : {}) }],
-      symmetry: [], methods: [method] }),
+      symmetry: [], methods: [method], placeholders }),
     setMethod: (phase: number, m: string) => setMethod(phase, m),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
@@ -104,6 +107,7 @@ beforeEach(() => {
   weighted = true;
   withAdp = false;
   withX = false;
+  placeholders = [];
   running = false;
   patchStructure.mockClear();
   aniso.mockClear();
@@ -211,6 +215,44 @@ describe("the Parameters panel's menus", () => {
     expect(document.querySelectorAll(".band button.ib").length).toBe(2);
   });
 
+  /** Add atom… from the phase band, filled in and sent; the atoms it left */
+  async function addAl1(): Promise<string[]> {
+    named("fluorapatite actions")!.click();
+    flushSync();
+    named("Add atom…")!.click();
+    flushSync();
+    for (const [name, value] of [["Label", "Al1"], ["Species", "Al"]]) {
+      const box = [...document.querySelectorAll<HTMLInputElement>("label input")]
+        .find((i) => i.closest("label")!.textContent!.trim() === name)!;
+      box.value = value;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    flushSync();
+    named("Add")!.click();
+    await settle();
+    return (patchStructure.mock.calls.at(-1)![0] as any).phases[0].atoms.map((a: any) => a.label);
+  }
+
+  it("adds an atom after the ones the phase has", async () => {
+    await open();
+    expect(await addAl1()).toEqual(["Ca1", "F1", "Al1"]);
+  });
+
+  it("shows no row for a placeholder atom, and the first atom added takes its place", async () => {
+    placeholders = ["phases.0.atoms.0"];
+    const atoms = STRUCTURE.phases[0].atoms;
+    const real = atoms.splice(1);          // the placeholder alone, as the server stores it
+    try {
+      await open();
+      expect(document.body.textContent).toContain("Zero shift");
+      expect(document.body.textContent).not.toMatch(/Wyckoff|Species/);
+      expect([...document.querySelectorAll<HTMLInputElement>("input")].map((i) => i.value)).not.toContain("Ca1");
+      expect(await addAl1()).toEqual(["Al1"]);
+    } finally {
+      atoms.push(...real);
+    }
+  });
+
   describe("the method on the phase band (WP-2393)", () => {
     afterEach(() => { method = { phase: 0, method: "rietveld", choices: OPEN_CHOICES }; setMethod.mockClear(); });
     const word = () => document.querySelector<HTMLElement>(".band .method")!;
@@ -272,7 +314,7 @@ describe("the Parameters panel's menus", () => {
       const was = fold.getAttribute("aria-expanded");
       symbol().click();
       await settle();
-      expect(document.querySelector("[role=dialog] h2")!.textContent).toContain("space group of fluorapatite");
+      expect(document.querySelector("[role=dialog] h2")!.textContent).toContain("space group of phase 'fluorapatite'");
       expect(fold.getAttribute("aria-expanded")).toBe(was);
     });
 
