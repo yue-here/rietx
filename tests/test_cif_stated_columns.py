@@ -164,6 +164,8 @@ def test_one_site_printed_off_its_position_does_not_unmake_the_orders(tmp_path):
                                         {MULT: ["3", "2", "1"]}))
     assert [_multiplicity(phase, k) for k in ("Fe1", "O1", "O2")] == [4, 6, 12]
     assert [d.code for d in found] == ["SITE_SNAPPED_TO_SPECIAL_POSITION"]
+    # the file says 2, so the message says what its 6 is
+    assert "order of the site symmetry, 12 over the multiplicity" in found[0].message
 
 
 def test_a_wyckoff_number_is_never_read_as_an_order(tmp_path):
@@ -356,6 +358,7 @@ def test_labels_read_as_one_species_share_one_note(tmp_path):
     found: list = []
     rx.Structure.from_cif(path, diagnostics=found)
     assert [d.code for d in found] == ["CIF_SPECIES_NORMALISED"] * 2
+    assert "'Pb1'" in found[0].message
     assert "'S1', 'S2', 'S3', 'S4' and 2 more" in found[1].message
     assert "were read as 'S'" in found[1].message
     assert found[1].where == [f"phases.0.atoms.S{k}.species" for k in range(1, 7)]

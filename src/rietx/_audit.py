@@ -1434,10 +1434,13 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_cif_stated_columns.py::test_a_stated_multiplicity_the_coordinates_cannot_reach_is_named). '
                   'Silent where the column holds the order of the site symmetry, as SHELXL-97 '
                   'wrote it: stated times computed is the general multiplicity at every stating '
-                  'site and a general one states 1. That was 340 of the 361 Crystallography Open '
+                  "site, on its coordinates or within the snap's reach of them, and either a "
+                  'general one states 1 or the file names SHELXL as its writer '
+                  '(::test_shelxl_orders_are_read_where_every_site_is_special, 2026-12-26). The '
+                  'first was 340 of the 361 Crystallography Open '
                   'Database files, of 1 789 drawn at random, the code fired on '
                   '(::test_a_column_of_site_symmetry_orders_disagrees_with_nothing, 2026-12-24). One '
-                  'site off the relation brings the warning back for the whole column. '
+                  'site past that reach brings the warning back for the whole column. '
                   "Practice: GSAS-II 5.8.4 reports the same disagreement by default, 'CIF "
                   "multiplicity (m) differs from calculated (n)', and moves nothing "
                   '(imports/G2phase_CIF.py:572-578).'),

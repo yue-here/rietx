@@ -2757,7 +2757,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         # that sets the allowed tensors is the final position's
         projected = _project_printed_adps(sg, atoms, printed_aniso, letter)
         if projected and diagnostics is not None:
-            diagnostics.append(_adp_projected_diagnostic(path, atoms, projected))
+            diagnostics.append(_adp_projected_diagnostic(path, atoms, projected, letter))
 
     if diagnostics is not None:
         # after the last site is merged or dropped, so every path below names
@@ -2784,6 +2784,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             raws.append(raw)
             atoms_of.extend(labels)
         for (canonical, note), (raws, labels) in readings.items():
+            # a form that is more than its element and a number is named first
+            raws.sort(key=lambda raw: re.fullmatch(r"[A-Za-z]{1,2}\d*", raw) is not None)
             named = ", ".join(repr(raw) for raw in raws[:4])
             if len(raws) > 4:
                 named += f" and {len(raws) - 4} more"
@@ -2971,9 +2973,6 @@ def _within_printed_rounding(position, printed) -> bool:
 #: The tensor components in the order :class:`AnisoU` holds them.
 _ANISO_IJ = ("11", "22", "33", "12", "13", "23")
 
-#: B^ij over U^ij (core dictionary, ``_atom_site_aniso.B_11``).
-_B_PER_U = 8.0 * math.pi ** 2
-
 
 def _aniso_letter(block) -> str:
     """``"B"`` where the block states its tensors as B^ij and none as U^ij."""
@@ -2986,6 +2985,7 @@ def _aniso_letter(block) -> str:
 def _restate_aniso_b_as_u(block) -> None:
     """Write the block's B^ij columns as the U^ij gemmi's builder reads.
 
+    B = 8 pi^2 U (core dictionary, ``_atom_site_aniso.B_11``).
     gemmi 0.7.5 carries no ``_atom_site_aniso_B_ij`` onto a site, so such a
     tensor was dropped in silence, and a file with no isotropic column read at
     the 0.5 A^2 seed.  A token that is no number stays as it is written.
@@ -3001,7 +3001,7 @@ def _restate_aniso_b_as_u(block) -> None:
         for k in range(len(column)):
             value = gemmi.cif.as_number(column[k])
             if math.isfinite(value):
-                column[k] = repr(value / _B_PER_U)
+                column[k] = repr(value / (8.0 * math.pi ** 2))
         column.tag = tag
 
 
@@ -3087,7 +3087,7 @@ def _project_printed_adps(sg, atoms: list[Atom],
             continue                      # the table names an unbuildable orbit
         if adp_projection(basis, u)[2]:
             continue
-        scale = _B_PER_U if letter == "B" else 1.0
+        scale = 8.0 * math.pi ** 2 if letter == "B" else 1.0
         target = _adp_within_print(basis, u * scale, printed[atom.label])
         target = None if target is None else target / scale
         # the table's own test, so a point the solver left off the subspace
@@ -3103,9 +3103,9 @@ def _project_printed_adps(sg, atoms: list[Atom],
 
 
 def _adp_projected_diagnostic(path: str, atoms: list[Atom],
-                              moved: list[tuple[int, str, list[str], float]]
-                              ) -> Diagnostic:
-    named = ", ".join(f"{label} ({', '.join(n.upper() for n in names)})"
+                              moved: list[tuple[int, str, list[str], float]],
+                              letter: str = "U") -> Diagnostic:
+    named = ", ".join(f"{label} ({', '.join(n.upper().replace('U', letter) for n in names)})"
                       for _, label, names, _ in moved[:4])
     if len(moved) > 4:
         named += f", and {len(moved) - 4} more"
@@ -3114,11 +3114,11 @@ def _adp_projected_diagnostic(path: str, atoms: list[Atom],
         level="info", code="CIF_ADP_SYMMETRY_PROJECTED",
         where=[f"{_atom_paths.base(0, atoms, j)}.{n}" for j, _, names, _ in moved for n in names],
         value=largest,
-        message=(f"{path}: {len(moved)} site(s) print U^ij that miss the form "
+        message=(f"{path}: {len(moved)} site(s) print {letter}^ij that miss the form "
                  f"their site symmetry allows by no more than the file's own "
                  f"rounding, and were read on it: {named}. The largest "
-                 f"component moved {largest:.2g} A^2, inside half a unit of its "
-                 f"last printed digit."))
+                 f"component moved {largest:.2g} A^2{' in U' if letter == 'B' else ''}, "
+                 f"inside half a unit of its last printed digit."))
 
 
 def _read_rounded_sites_on_position(sg, atoms: list[Atom], stated: dict[str, dict]) -> None:
@@ -3269,6 +3269,9 @@ def _snap_to_stated_multiplicity(sg, atoms: list[Atom], stated: dict[str, dict],
                 continue
         disagree.append((atom.label, want, have, where))
     out: list[Diagnostic] = []
+    # the number a reader will find in the file is the order, not the multiplicity
+    as_order = "" if general is None else (
+        f"(as the order of the site symmetry, {general} over the multiplicity) ")
     if moved:
         named = ", ".join(f"{lbl} ({shift:.1e} → multiplicity {m})"
                           for lbl, shift, m, _ in moved[:4])
@@ -3278,7 +3281,7 @@ def _snap_to_stated_multiplicity(sg, atoms: list[Atom], stated: dict[str, dict],
             level="warning", code="SITE_SNAPPED_TO_SPECIAL_POSITION",
             where=[w for *_, w in moved],
             message=(f"{len(moved)} site(s) in {path} state a multiplicity "
-                     f"their coordinates did not reach and were moved onto "
+                     f"{as_order}their coordinates did not reach and were moved onto "
                      f"the special position that does: {named}. The largest "
                      f"shift is {max(s for _, s, _, _ in moved):.2e} in "
                      f"fractional coordinates."),

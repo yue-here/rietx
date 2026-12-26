@@ -685,6 +685,7 @@ def test_a_b_ij_loop_is_read_as_the_tensor_it_states(tmp_path):
     assert u[3] == pytest.approx(u[0] / 2) and u[0] == pytest.approx(u[1])
     assert np.all(np.abs(u - [float(v) for v in b.split()]) <= 0.005 + 1e-12)
     assert [d.code for d in notes] == ["CIF_ADP_SYMMETRY_PROJECTED"]
+    assert "print B^ij" in notes[0].message and "(B" in notes[0].message
 
     notes.clear()
     atom = structure_from_cif(path, diagnostics=notes).phases[0].atoms[0]
