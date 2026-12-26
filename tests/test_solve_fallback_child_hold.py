@@ -97,8 +97,10 @@ def p1_solved():
     calls = []
     real = m._fit
 
-    def fit(structure, instrument, data_, plan, ties=None, limits=None, hold=()):
-        r, res = real(structure, instrument, data_, plan, ties, limits, hold)
+    def fit(structure, instrument, data_, plan, ties=None, limits=None, hold=(),
+            *rest, **kw):
+        r, res = real(structure, instrument, data_, plan, ties, limits, hold,
+                      *rest, **kw)
         calls.append((any(a.moment is not None for a in structure.phases[0].atoms),
                       tuple(ties or ()), tuple(hold), r.fitted_structure))
         return r, res
@@ -163,7 +165,7 @@ def test_the_nuclear_reference_carries_the_trials_ties_and_hold(p1_solved):
     trials = [c for c in calls if c[0]]
     assert references and trials
     for _moment, ties, hold, fitted in references:
-        assert "phases.*.cell.*" in hold
+        assert "phases.0.cell.*" in hold
         assert ties and all(t.endswith(".biso") and s.endswith(".biso")
                             for t, s, _sc, _o in ties)
         for label, values in _per_parent_biso(fitted.phases[0]).items():
@@ -171,7 +173,7 @@ def test_the_nuclear_reference_carries_the_trials_ties_and_hold(p1_solved):
     # every trial's Biso ties are among its reference's: one freedom, both sides
     ref_ties = {frozenset(ties) for _m, ties, _h, _f in references}
     for _moment, ties, hold, _fitted in trials:
-        assert "phases.*.cell.*" in hold
+        assert "phases.0.cell.*" in hold
         assert any(rt <= set(ties) for rt in ref_ties)
     assert not any("cell constraints of the two models differ" in c
                    for c in solution.caveats)
@@ -236,8 +238,10 @@ def _recorded_solve(ref, data, **kw):
 
     calls, real = [], m._fit
 
-    def fit(structure, instrument, data_, plan, ties=None, limits=None, hold=()):
-        r, res = real(structure, instrument, data_, plan, ties, limits, hold)
+    def fit(structure, instrument, data_, plan, ties=None, limits=None, hold=(),
+            *rest, **kw):
+        r, res = real(structure, instrument, data_, plan, ties, limits, hold,
+                      *rest, **kw)
         calls.append((any(a.moment is not None for a in structure.phases[0].atoms),
                       tuple(hold), structure.phases[0].cell.lengths_angles(),
                       r.fitted_structure.phases[0].cell.lengths_angles()))
@@ -252,7 +256,7 @@ def _recorded_solve(ref, data, **kw):
 def _assert_every_fit_held_its_cell(calls):
     assert {moment for moment, *_ in calls} == {True, False}  # trials and reference
     for _moment, hold, before, after in calls:
-        assert "phases.*.cell.*" in hold
+        assert "phases.0.cell.*" in hold
         assert after == pytest.approx(before, abs=1e-12)
 
 
