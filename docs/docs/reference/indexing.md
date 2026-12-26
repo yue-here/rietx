@@ -260,7 +260,7 @@ It has no `cell` and no `best`: the only route to one cell is `IndexingResult.be
 | `IndexingResult.engines_run` | the engines that ran, the denominator of the agreement gate |
 | `IndexingResult.systems_searched` | the systems any engine entered |
 | `IndexingResult.search_complete` | per system, whether every engine that ran entered it and exhausted its domain |
-| `IndexingResult.engine_stats` | per-engine counters, each key prefixed with the engine's name and a dot |
+| `IndexingResult.engine_stats` | per-engine counters, each key prefixed with the engine's name and a dot; [below](#what-a-size-cap-left-out) |
 | `IndexingResult.fom_panel_disagrees` | whether the panel's members put different candidates first |
 | `IndexingResult.quality` | the `DataQualityReport` the run used |
 | `IndexingResult.validated` | whether a pattern was supplied and validation ran at all; it says nothing about any one candidate |
@@ -382,6 +382,7 @@ Either flag raises [`INDEX_BRAVAIS_AMBIGUOUS`](diagnostics-indexing.md#index_bra
 A powder pattern carries only the length of a reciprocal vector, so distinct lattices can produce the same line positions {eq}`idx-hnf`.
 Those are reported, never resolved, as `AmbiguityPartner` entries.
 The search walks the derivative lattices of index 2 to 4.
+No partner above index 4 is sought, so an empty list says nothing about one, and `Provenance.notes["max_ambiguity_index"]` records the limit.
 A partner counts when it indexes at least as many observed lines with a mean discrepancy no more than 1.5 times worse, and no extra line it predicts inside the measured range is missing from the pattern.
 
 | Field | Holds |
@@ -401,6 +402,23 @@ The walk finds only larger cells, so a smaller rival with the same line position
 
 The walk is expensive and runs only on the checked candidates, after validation, on whatever the clock leaves.
 A candidate the walk never reached has an empty `CellCandidate.ambiguity`, and the gate reads that as a question not asked ([The confidence gate](#the-confidence-gate)).
+
+### What a size cap left out
+
+The engines bound their own work by size as well as by time.
+A cap that ends a system's search leaves that system incomplete, and [`INDEX_SEARCH_INCOMPLETE`](diagnostics-indexing.md#index_search_incomplete) says so.
+A cap that drops single trials does not end the search, and `IndexingResult.engine_stats` counts what it dropped.
+Each count is there only where its cap was reached.
+
+| Key | Counts |
+|---|---|
+| `svd.<system>.calls_at_iteration_cap` | random starts that had not settled when their iterations ran out |
+| `svd.<system>.calls_at_box_cap` | random starts given up because their cell needs too large a table of hkl |
+| `<engine>.<system>.cells_over_reflection_cap` | cells refused because they predict too many reflections in the measured range |
+| `trial_error.probe.<system>.index_max` | the largest Miller index the dominant-zone check searched to the end |
+
+The dominant-zone check runs only when the trial-and-error engine found nothing, and only on systems with one or two free cell parameters.
+A system with no `index_max` was not checked to the end, so its silence does not rule out a cell with one very short or very long axis.
 
 ### A supercell and the cell inside it
 

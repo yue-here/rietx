@@ -813,6 +813,8 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
     diagnostic judges it, since against Hofmann's (2002) volumes a correct
     inorganic cell looks like a wrong Z.
     """
+    from .ambiguity import MAX_AMBIGUITY_INDEX
+
     out: list[Diagnostic] = []
     where = [f"{cand.system} {cand.centring}, "
              f"V = {cand.volume:.1f} Å³, cell {_cell_str(cand.cell)}"]
@@ -821,7 +823,9 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
         out.append(Diagnostic(
             level="warning", code="INDEX_GEOMETRIC_AMBIGUITY",
             message=(f"{len(cand.ambiguity)} distinct lattice(s) explain these "
-                     "line positions as well as this one does."),
+                     "line positions as well as this one does. Only lattices of "
+                     f"index 2 to {MAX_AMBIGUITY_INDEX} over this cell were "
+                     "tried."),
             where=where,
             suggestion=("Collect to the 2θ in each partner's "
                         "discriminating_two_theta and look for the reflections "

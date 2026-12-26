@@ -1241,7 +1241,8 @@ def index_pattern(peaks: PeakList | None = None, *,
         t0 = time.monotonic()
         hit = dominant_zone_probe(peaks, systems=trial.systems_searched,
                                   spec=spec, quality=quality,
-                                  cancel=search_cancel, progress=progress)
+                                  cancel=search_cancel, progress=progress,
+                                  stats=trial.stats)
         trial.stats["probe.seconds"] = round(time.monotonic() - t0, 3)
         if hit is not None:
             trial.diagnostics.append(hit)
@@ -1461,6 +1462,7 @@ def _spec_notes(spec, names: Sequence[str], quality,
     chairs handing identical controls to this run produce identical notes,
     which is what the WP's acceptance asserts.
     """
+    from .ambiguity import MAX_AMBIGUITY_INDEX
     from .engines import (
         ANCHOR_LINES,
         DEFAULT_N_UNINDEXED,
@@ -1504,6 +1506,9 @@ def _spec_notes(spec, names: Sequence[str], quality,
         "shift_allowance_deg": f"{spec.shift_allowance_deg:g}",
         "budget_seconds": f"{spec.budget_seconds:g}",
         "max_candidates": str(spec.max_candidates),
+        # the ambiguity walk's own end: an empty partner list is silent about
+        # every sublattice past this index (Mike on #1059, 2026-12-26)
+        "max_ambiguity_index": str(MAX_AMBIGUITY_INDEX),
         **{k: v for k, v in optional.items() if v is not None},
         "seed": str(spec.seed),
         "indexing_thresholds_version": quality.thresholds_version,
