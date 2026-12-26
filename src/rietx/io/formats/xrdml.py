@@ -54,6 +54,13 @@ else gets σ = √max(y/s, 1)·s.  A unit of ``cps`` with no counting time canno
 form ``s`` at all, and that is ``PATTERN_INTENSITY_SCALED`` — the weights would
 be wrong by √t and the caveat says so.
 
+**A counting time per point is divided out** (``<countingTimes>``, a pre-set
+counts scan).  The schema's own documentation says a data point is "the counts
+collected during the counting time" (every version from 1.0 to 2.1), "as
+received by the detector" from 2.0 on, so points counted for different times are
+on different scales until each is divided by its own.  :func:`base.per_second`
+does it, σ included, and ``PATTERN_COUNT_TIME_APPLIED`` says so.
+
 The unit is trusted, on the ``.uxd`` side of that argument rather than the
 ``.ras`` side: it is a schema-enumerated attribute *on the element carrying the
 data*, not a free-text header field beside it.  Verified anyway — every
@@ -78,9 +85,11 @@ from .base import (
     check_axis,
     head,
     pattern_data,
+    per_second,
     require_scan,
     sigma_from_scaled,
     stated_number,
+    varies,
 )
 
 #: The root element's local name — the format's own required root, and what
@@ -402,6 +411,11 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
     # None means the scale could not be established and was reported as such
     sigma = (sigma_from_scaled(y, scale)
              if scale is not None and np.any(np.asarray(scale) != 1.0) else None)
+    if (unit == _COUNTS and scale is not None and varies(count_time)
+            and np.all(count_time > 0)):
+        y, sigma = per_second(y, sigma, count_time, two_theta, path=path,
+                              field="<countingTimes>", diagnostics=diagnostics)
+        unit = _CPS
 
     meta: dict[str, Any] = dict(
         scan_axis=axis,

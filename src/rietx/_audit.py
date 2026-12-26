@@ -3485,6 +3485,29 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("hold back every esd and the scale until column 3 is checked to be the "
                   "esd of column 2; if it is not, re-export two or three columns")),
+    Row("PATTERN_COUNT_TIME_APPLIED", "code", tier=1, ambiguity=1,
+        evidence=('info; fires when a format that defines its counts as raw states a counting '
+                  'time that differs between points, and records that y and sigma were divided '
+                  'by it (base.py per_second). Two senders. .xrdml: every version of the '
+                  "vendor's schema (XRDMeasurement 1.0, 1.3, 1.5, 1.6, 2.0, 2.1, read "
+                  '2026-12-26) documents a data point as the counts "collected during the '
+                  'counting time", stored per point in countingTimes where it differs, and 2.x '
+                  'adds "Counts as received by the detector". pdCIF: _pd_meas.counts_total is '
+                  'raw counts by definition and _pd_meas.step_count_time is the item "where the '
+                  'count time varies for different points". TOPAS converts the same data the '
+                  "same way: Yobs/t with weight t^2/Yobs (Durham TOPAS tutorial, boehmite, "
+                  'variable count time). A format that does not say (.brml MeasuredTime, NeXus '
+                  'count_time beside whole counts) is reported by PATTERN_INTENSITY_SCALED and '
+                  'its values are kept. No real file with a varying time is held: '
+                  'tests/test_counting_time.py is synthetic. On a synthetic corundum scan of 1, '
+                  '3 and 6 s a point the undivided counts gave GoF 5.09 and Biso -3.58, the '
+                  'divided ones 1.005 and the planted Biso'),
+        grounds=("Counts c over a time t estimate the rate c/t with sigma sqrt(c)/t: arithmetic on "
+                 "what the format says it stores. Points taken for different times share no "
+                 'scale until each is divided by its own.'),
+        response='info',
+        responds=('read the intensities as counts per second; nothing to do'),
+        scope=('all',)),
     Row("PATTERN_DEAD_CHANNELS", "code"),
     Row("PATTERN_DUPLICATE_POINTS", "code", tier=1, ambiguity=1,
         evidence=('info; fires exactly when a 2theta (or flight-time) value repeats with an '
@@ -3563,11 +3586,15 @@ ROWS: tuple[Row, ...] = (
                   "carried from the raw counts where the intensities were scaled or had a "
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
-        evidence=('warning; eight send sites in seven modules, one meaning: the stored values do '
+        evidence=('warning; nine send sites, one meaning: the stored values do '
                   'not give the raw counts by a scale the reader can establish. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py sigma_by_arithmetic (neither y nor y*t whole numbers, or no counting time, '
-                  'the Rigaku, Bruker RAW and NeXus path), brml.py (unit not counts), '
+                  'or whole numbers the file states as counts per second with no time that makes them '
+                  'counts: the Rigaku, Bruker RAW, NeXus and pdCIF path), base.py '
+                  'report_varying_time (a .brml MeasuredTime or a NeXus count_time that differs between '
+                  'points, in a format that does not say whether it was divided out: the values are '
+                  'kept), brml.py (unit not counts), '
                   'uxd.py (cps with no usable _STEPTIME), xrdml.py (cps with no '
                   'counting time, or an unrecognised unit), formats/gsas.py (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
@@ -15794,11 +15821,12 @@ ROWS: tuple[Row, ...] = (
                   "hdf5.py site adds the file fix (correct the wrong statement, or state "
                   "@units) and, for a 'density' with no esds, sigma = sqrt(max(y*W, 1))/W if "
                   "nothing else was divided out")),
-    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=8,
-        evidence=('eight sites, all the same advice: export the scan in counts, or supply the esds '
+    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=9,
+        evidence=('nine sites, all the same advice: export the scan in counts, or supply the esds '
                   '(base.py sigma_by_arithmetic, brml.py:332, gsas.py:1162, uxd.py:219, xrdml.py:311, 324; '
                   'fullprof_ins0.py:251 reads the original file; hdf5.py '
-                  '_withhold_density_sigma adds that nothing be subtracted). Each '
+                  '_withhold_density_sigma adds that nothing be subtracted; base.py report_varying_time '
+                  'says to divide raw counts by the point time, or to export a rate with esds). Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

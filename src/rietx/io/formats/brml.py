@@ -75,8 +75,10 @@ from .base import (
     decode,
     head,
     pattern_data,
+    report_varying_time,
     require_scan,
     sigma_from_scaled,
+    varies,
 )
 from .rasx import MAX_MEMBER_BYTES, MEMBER_READ_ERRORS, ZIP_MAGIC
 
@@ -436,6 +438,11 @@ def read_brml(path: str | Path, *, scan: int | None = None,
              if scale is not None and np.any(np.asarray(scale) != 1.0) else None)
 
     count_time = _column(data, columns.count_time)
+    if varies(count_time):
+        # no public description of the format says whether a variable counting
+        # time (Bruker's VCT) has been divided out, and no real file is held
+        report_varying_time(count_time, path=p, field="MeasuredTime",
+                            diagnostics=diagnostics)
     tt, y, sig = ascending(x, y, sigma, path=p, fmt=BRML, diagnostics=diagnostics)
     return pattern_data(
         p, tt, y, sig, source_file=p.name, format="brml", scan=index,

@@ -4811,6 +4811,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "(x, y, σ) if it is not the esd."
         ),
     ),
+    "PATTERN_COUNT_TIME_APPLIED": HelpEntry(
+        title="Counts were divided by each point's own counting time",
+        description=(
+            "The scan counted for longer at some angles than at others, as a pre-set "
+            "counts scan does. The file stores raw counts beside the time each took, "
+            "so the counts of two regions are on different scales. The reader "
+            "divided every point and its esd by that point's time. The pattern is now "
+            "in counts per second, and the longer counted points keep their smaller "
+            "relative esds."
+        ),
+    ),
     "PATTERN_DEAD_CHANNELS": HelpEntry(
         title="A run of channels measured nothing",
         description=(
@@ -4880,7 +4891,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The intensity scale could not be established",
         description=(
             "The file does not settle how its intensities relate to raw counts. They may "
-            "be a rate already divided by a counting time, or, on a flight-time pattern, "
+            "be a rate already divided by a counting time, or counts each taken for a "
+            "different time, or, on a flight-time pattern, "
             "a density divided by a charge or a monitor besides the channel width, or "
             "left with negative values by a subtraction. The file gives no usable esds, "
             "so the weights fall back to Poisson statistics. Those suit counts and are "
