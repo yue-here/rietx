@@ -123,6 +123,8 @@ CALL_TIME_INPUTS = {
     "two_theta_limits",              # the project document owns this fact
     "flag_contamination",            # a pick's choice: a project stores its picked
                                      # list, and the GUI switches one line at a time
+    "size_background",               # the validation fit's own switch: a project
+                                     # declares its background on the instrument
 }
 #: parameters the controls reach through ``search`` rather than by name
 VIA_SEARCH = {"spec", "preset"}

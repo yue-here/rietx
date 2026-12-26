@@ -582,6 +582,7 @@ def draw(stem: str, *, peaks, data=None, result=None, instrument=None,
             "predicted_but_absent": int(best.pawley.predicted_but_absent),
             "unmatched_observed": int(best.pawley.unmatched_observed),
             "status": best.pawley.status,
+            "background_terms": best.pawley.background_terms,
         }
 
     if pair is not None:

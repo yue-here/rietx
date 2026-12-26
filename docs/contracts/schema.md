@@ -1440,3 +1440,8 @@ Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history ste
 the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
 as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
 result holding the ``None``.
+
+Also in 0.64 (WP-2113): ``PawleyValidation.background_terms`` is new, the
+Chebyshev terms ``size_background=True`` chose for the validation fit, and
+``None`` when the background was fitted as declared, which is the default.  An
+older build refuses a validation carrying the key.

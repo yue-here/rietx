@@ -4087,6 +4087,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and INDEX_DATA_INSUFFICIENT says why."
         ),
     ),
+    "INDEX_VALIDATION_BACKGROUND_UNSIZED": HelpEntry(
+        title="The validation background was not sized from the data",
+        description=(
+            "The run was asked to size the validation's Chebyshev background from the "
+            "data, and the order scan raised, so the background the instrument declared "
+            "was fitted. Read the validation's Rwp and unmatched observed lines as "
+            "measured under that declared background, which may be too stiff for a "
+            "sloping or curved one. Declare the number of Chebyshev terms to fit, or "
+            "widen the fitted range if it is short."
+        ),
+    ),
     "INDEX_VALIDATION_FAILED": HelpEntry(
         title="The validation fit of a candidate failed",
         description=(

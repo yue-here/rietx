@@ -385,6 +385,11 @@ def _index(argv: list[str]) -> int:
     p.add_argument("--no-validate", action="store_true",
                    help="skip the Pawley validation fit (caps every "
                         "candidate at medium)")
+    p.add_argument("--size-background", action="store_true",
+                   help="choose the number of background terms of the Pawley "
+                        "validation fits from the data. It keeps a curved "
+                        "background from being counted as unmatched lines, and "
+                        "it can hide a broad hump, such as an amorphous fraction")
     p.add_argument("--json", metavar="FILE", default=None,
                    help="write the full IndexingResult as JSON")
     args = p.parse_args(argv)
@@ -411,6 +416,9 @@ def _index(argv: list[str]) -> int:
         check_formula_input(args.formula, args.temperature)
     except ValueError as exc:
         p.error(str(exc))
+    if args.size_background and args.no_validate:
+        p.error("--size-background sizes the background of the validation fits, "
+                "and --no-validate skips them; pass one of the two")
     temperature = TABLE_TEMPERATURE if args.temperature is None else args.temperature
 
     from .indexing import SearchSpec, index_pattern
@@ -458,6 +466,7 @@ def _index(argv: list[str]) -> int:
                            spec=spec, preset=args.preset, engines=engines,
                            validate=not args.no_validate,
                            flag_contamination=not args.no_flag_contamination,
+                           size_background=args.size_background,
                            formula=args.formula, temperature=temperature)
     print(result)
     if args.json:

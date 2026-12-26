@@ -275,6 +275,7 @@ RECORD_SCHEMAS: tuple[str, ...] = (
     "rietx.report.schemas.StrainAnalysis",
     "rietx.schemas.indexing.IndexingResult",
     "rietx.schemas.indexing.PeakList",
+    "rietx.schemas.indexing.PawleyValidation",
     "rietx.solve.solution.SolutionResult",
     "rietx.solve.solution.RaceRecord",
 )
@@ -527,6 +528,26 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.indexing.IndexingResult.thresholds_version",
     "rietx.schemas.indexing.IndexingResult.validated",
     "rietx.schemas.indexing.IndexingResult.wavelength",
+    "rietx.schemas.indexing.PawleyValidation.absent_source",
+    "rietx.schemas.indexing.PawleyValidation.diagnostics",
+    "rietx.schemas.indexing.PawleyValidation.gof",
+    "rietx.schemas.indexing.PawleyValidation.mode",
+    "rietx.schemas.indexing.PawleyValidation.n_lines_screened",
+    "rietx.schemas.indexing.PawleyValidation.n_lines_screened_in_window",
+    "rietx.schemas.indexing.PawleyValidation.n_reflections",
+    "rietx.schemas.indexing.PawleyValidation.n_stages",
+    "rietx.schemas.indexing.PawleyValidation.predicted_but_absent",
+    "rietx.schemas.indexing.PawleyValidation.predicted_but_absent_density_in_window",
+    "rietx.schemas.indexing.PawleyValidation.predicted_but_absent_excess_in_window",
+    "rietx.schemas.indexing.PawleyValidation.predicted_but_absent_hkl",
+    "rietx.schemas.indexing.PawleyValidation.predicted_but_absent_two_theta",
+    "rietx.schemas.indexing.PawleyValidation.predicted_but_absent_uncancellable",
+    "rietx.schemas.indexing.PawleyValidation.predicted_but_absent_uncancellable_in_window",
+    "rietx.schemas.indexing.PawleyValidation.rwp",
+    "rietx.schemas.indexing.PawleyValidation.space_group",
+    "rietx.schemas.indexing.PawleyValidation.status",
+    "rietx.schemas.indexing.PawleyValidation.unmatched_observed",
+    "rietx.schemas.indexing.PawleyValidation.unmatched_observed_two_theta",
     "rietx.schemas.indexing.PeakList.diagnostics",
     "rietx.schemas.indexing.PeakList.peaks",
     "rietx.schemas.indexing.PeakList.source",
@@ -2407,6 +2428,14 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_SYSTEMS_NOT_COVERED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when a crystal system is missing "
                   "from systems_searched, and names each")),
+    Row("INDEX_VALIDATION_BACKGROUND_UNSIZED", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("nothing: the validation fitted the background the instrument "
+                  "declared, because the order scan raised"),
+        scope=("all",),
+        evidence=("arithmetic: fires exactly when the caller passed size_background=True and "
+                  "the order scan raised, so the declared Chebyshev background was fitted "
+                  "(WP-2113)")),
     Row("INDEX_VALIDATION_FAILED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when a candidate's Pawley fit "
                   "raised, and carries the exception")),
@@ -5747,6 +5776,17 @@ ROWS: tuple[Row, ...] = (
                   "geometry and profile blocks compared with their defaults (WP-2030, #1123). "
                   "It moves no search, rank or value: PEAK_POSITION_PRECISION names the "
                   "recorded blocks first in its suggestion")),
+    Row("rietx.schemas.indexing.PawleyValidation.background_terms", "action", tier="caller", ambiguity=2,
+        evidence=("opt-in: size_background=False by default on index_pattern and "
+                  "validate_by_pawley (ruled by Mike on PR #1472, 2026-12-25), and the field is "
+                  "None unless the caller asked. Asked, the Chebyshev background takes the order "
+                  "select_chebyshev_order picks over the fitted range, never fewer terms than "
+                  "declared; the scan's numbers are tiered on their own rows "
+                  "(CHEBYSHEV_MAX_ORDER, DW_STOP, PEAK_MASK_*), and a scan that stops at its cap "
+                  "says BACKGROUND_ORDER_AT_CAP. Why it is no default (#1496, synthetic, three "
+                  "seeds): a hump 10 deg wide and 300 counts high left 20 to 68 unmatched_observed "
+                  "unsized and none sized, on every seed of three patterns, though a cell 1 % off "
+                  "stood apart from the truth in 12 of 12 patterns sized against 3 of 12 unsized")),
     Row("rietx.schemas.results.Statistics.esd_inflation", "action", tier=3, ambiguity=1,
         evidence=("Berar & Lelann (1991) J. Appl. Cryst. 24, 1, § IV (docstring; not in the "
                   "corpus); f 1.13 on uncorrelated residuals, 2.15 on FAP, 4.45 on NAC with a "
@@ -14254,6 +14294,10 @@ ROWS: tuple[Row, ...] = (
                  "tested only on copper lab data; detection proven only on simulated "
                  "leaks."),
         approved="2026-12-22"),
+    Row("rietx.indexing.workflow.index_pattern:size_background", "default", tier="caller",
+        ambiguity=1, value=False,
+        evidence=("opt-in: size_background=False fits the validation background as declared; "
+                  "what True does is PawleyValidation.background_terms' row (WP-2113)")),
     Row("rietx.indexing.workflow.index_pattern:formula", "default", tier="caller", ambiguity=1,
         value=None,
         evidence=("opt-in: formula=None by default; a formula is recorded on the result and "
@@ -14838,6 +14882,11 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: splits the missing systems by whether the list can determine a "
                   "cell there, and names a search or more lines for each kind (WP-2149)")),
+    Row("INDEX_VALIDATION_BACKGROUND_UNSIZED.suggestion", "suggestion",
+        tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the two inputs of the fit that a failed scan leaves, the "
+                  "declared term count and the range the scan ran over, which it refuses "
+                  "under 64 background channels; ranks neither (WP-2113)")),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the two inputs every candidate's fit shares, so the ones "
                   "that fail all alike")),
@@ -15484,6 +15533,13 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.symmetry.rhombohedral_restated_diagnostic.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
+    Row("rietx.indexing.workflow._size_validation_background.suggestion", "suggestion",
+        tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the comparison that shows what the terms followed, the "
+                  "same call without size_background, or fewer declared terms where the "
+                  "declared count was fitted; whether it is a hump or background the pattern "
+                  "cannot say, and it says neither. It travels on the "
+                  "BACKGROUND_ORDER_AT_CAP note the scan returned (WP-2113)")),
     Row("rietx.io.projects.export_loss._left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("passes on its caller's words under the writer's own code; the four callers, "
                   "intensities_not_written, constraints_left_out, flags_left_out and "

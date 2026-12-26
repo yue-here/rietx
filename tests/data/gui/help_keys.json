@@ -182,6 +182,7 @@
   "diagnostics:INDEX_SINGLE_ENGINE",
   "diagnostics:INDEX_SUPERCELL_REFUTED",
   "diagnostics:INDEX_SYSTEMS_NOT_COVERED",
+  "diagnostics:INDEX_VALIDATION_BACKGROUND_UNSIZED",
   "diagnostics:INDEX_VALIDATION_FAILED",
   "diagnostics:INDEX_VOLUME_TOO_LARGE",
   "diagnostics:INDEX_VOLUME_TOO_SMALL",
