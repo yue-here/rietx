@@ -27,6 +27,7 @@ from tests.writers_hdf5 import (
     write_bare_hdf5,
     write_legacy_nexus,
     write_nexus,
+    write_raw_spallation,
     write_weights_hdf5,
 )
 
@@ -1754,3 +1755,37 @@ def test_an_axis_in_microradians_is_refused_as_radians(tmp_path):
                            axis_units=units)
         with pytest.raises(ValueError, match="radians"):
             rx.read_pattern(path)
+
+
+@pytest.mark.parametrize("kind, evidence", [
+    ("events", "/entry/bank1_events is an NXevent_data group"),
+    ("histogram", "/entry/detector_1/counts"),
+    ("summed", "/entry/bank1_events is an NXevent_data group"),
+])
+def test_a_raw_spallation_run_is_refused_by_name(kind, evidence, tmp_path):
+    """A run straight from the instrument holds no pattern, and the refusal says what
+    to do with it (#1446, WP-2394).  The summed layout declares a 2-D signal against
+    pixel offsets, and its refusal was about those names."""
+    path = write_raw_spallation(tmp_path / "run.nxs", kind)
+    for call in (rx.read_pattern, list_scans):
+        with pytest.raises(ValueError, match="run.nxs holds raw detector data") as r:
+            call(path)
+        assert evidence in str(r.value)
+        assert "Mantid" in str(r.value) and "SaveGSS" in str(r.value)
+
+
+def test_a_focused_pattern_beside_raw_events_reads(tmp_path):
+    """The raw data in a file does not hide a pattern the file declares."""
+    x = np.linspace(1000.0, 20000.0, 400)
+    path = write_raw_spallation(tmp_path / "both.nxs", "events",
+                                focused=("tof", "us", x, np.full(400, 7.0)))
+    assert len(rx.read_pattern(path).tof) == 400
+
+
+def test_a_fault_in_a_focused_pattern_is_the_one_named_beside_raw_events(tmp_path):
+    """A d-spacing axis keeps its own refusal: the pattern is there, on the wrong axis."""
+    x = np.linspace(0.5, 3.0, 400)
+    path = write_raw_spallation(tmp_path / "d.nxs", "events",
+                                focused=("d", "angstrom", x, np.full(400, 7.0)))
+    with pytest.raises(ValueError, match="a d-spacing"):
+        rx.read_pattern(path)

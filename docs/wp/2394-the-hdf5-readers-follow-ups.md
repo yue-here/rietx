@@ -1,6 +1,6 @@
 # WP-2394 — The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — four of six tasks in PR #2439, every spelling of µs under one rule; the group option's name and a time or pressure key wait on the maintainer, the raw-run wording on Mike
+Milestone: unscheduled · Status: 🔄 2026-12-26 — a raw spallation run is refused by name; the group option's name and a time or pressure key wait on the maintainer
 Track: One file, many patterns
 Depends on: —
 Priority: P3 2026-12-19 — carried from WP-1316 at its close: no user is waiting; each task is a file the reader refuses by name today, a value it leaves out, or a test it lacks
@@ -126,8 +126,8 @@ in it meant WP-1316, the reader's owner until then.
       `hdf5._legacy_axes`. The number marks an axis and its length picks the dimension,
       since the manual counts N from the fastest-varying dimension and others from the
       first; a square block is refused. `@primary=1` picks between two scales on one N.*
-- [ ] A raw spallation run refused by a message that names it (#1446, `### Inherited`
-      2026-11-17).
+- [x] A raw spallation run refused by a message that names it (#1446, `### Inherited`
+      2026-11-17). (2026-12-26: `hdf5._raw_run`.)
 - [x] Every spelling of µs follows one rule (`usec` and `microsec` were left out by PR #2328).
 - [x] The tests WP-2374 found missing (`### Inherited` 2026-12-17). *Done 2026-12-20:
       four assertions in `tests/test_reader_hdf5.py`, each failing with its fault planted
@@ -152,6 +152,18 @@ PR #2328): that PR carries Closes #1618.
 - The NeXus format standard (NXdata, NXmonitor, NXmonochromator) — https://www.nexusformat.org.
 
 ## Handover log
+
+- **2026-12-26** — a raw spallation run is refused by name, by a ghostshift runner on `closing-1226`. No PR.
+  *Done:* `hdf5._raw_run` finds an `NXevent_data` group, or an NXdetector or NXdata group whose counts have three
+  or more dimensions beside a flight-time axis. The refusal names what it found and says to focus the run with
+  Mantid and read the bank `SaveGSS` writes. It runs before the search tier. It never hides a pattern: a group
+  that declares a signal and holds an axis the reader knows is read, or refused for its own fault. Links that
+  open nothing are passed over. Tests: three layouts and two controls, each file written by
+  `writers_hdf5.write_raw_spallation` from the NeXus class definitions. No real raw file was at hand.
+  *Settled by Claude:* the wording, from the draft of 2026-12-20, which had waited on Mike since. It says "raw
+  detector data" where the draft said "raw time-of-flight data", because an `NXevent_data` group alone does not
+  say the source was pulsed. Mike may reword it.
+  *Open:* the reader option for one of several groups and the metadata key, both names for the maintainer.
 
 - **2026-12-23** — a ghostshift lead, PR #2568. An axis whose unit is written `usec` or
   `microsec` is now refused under a name that is no flight time, as `us` already was. Before,

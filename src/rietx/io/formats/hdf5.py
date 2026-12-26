@@ -37,7 +37,9 @@ dataset, is read as a declaration too, its dimension taken from its length
 (:func:`_legacy_axes`).  ``@default`` is followed from the root, or from the
 one NXentry where the root names nothing; a file of several NXentry groups each
 declaring a pattern is refused, since ``@default`` names what to show and not
-that the rest is not data.  A file with no usable
+that the rest is not data.  A raw spallation run, neutron events or counts by
+pixel and flight time with no pattern declared beside them, is refused as one and
+sent to Mantid for focusing (:func:`_raw_run`, issue #1446).  A file with no usable
 ``NXdata`` (attribute-less HDF5, as some beamlines write) is **searched**: a 2-D
 numeric block, and a 1-D numeric dataset whose length matches one of the block's
 dimensions, is strictly monotonic, and spans what a 2θ scan can
@@ -738,8 +740,83 @@ def _found_reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
     return _Reel(block=block, axis=axis, x_dim=x_dim, declared=False)
 
 
+def _arrays(group: Any, h5py: Any) -> list[Any]:
+    """The numeric datasets of ``group``, a link that opens nothing passed over."""
+    out = []
+    for name in group:
+        try:
+            obj = group[name]
+        except (KeyError, OSError):     # a master file links to data files it lacks
+            continue
+        if _numeric(obj, h5py):
+            out.append(obj)
+    return out
+
+
+def _raw_run(f: Any, h5py: Any) -> str | None:
+    """What says the file holds raw spallation data, or ``None``.
+
+    Either NeXus's own class for neutron events, ``NXevent_data``, or an
+    NXdetector or NXdata group whose counts have three or more dimensions
+    beside a flight-time axis: counts by detector pixel and flight time.
+    """
+    found: list[str] = []
+
+    def visit(name: str, obj: Any) -> bool | None:
+        if not isinstance(obj, h5py.Group):
+            return None
+        said = _attr(obj, "NX_class")
+        if said == "NXevent_data":
+            found.append(f"{obj.name} is an NXevent_data group, a list of single "
+                         "neutrons")
+        elif said in ("NXdetector", "NXdata"):
+            held = _arrays(obj, h5py)
+            if any(d.ndim == 1 and _key(d.name, None)[0] in _TOF_NAMES for d in held):
+                found.extend(f"{d.name} holds counts by detector pixel and flight "
+                             f"time, of shape {d.shape}" for d in held if d.ndim >= 3)
+        return True if found else None
+
+    f.visititems(visit)
+    return found[0] if found else None
+
+
+def _states_abscissa(f: Any, h5py: Any) -> bool:
+    """Does an NXdata group with a 1-/2-D signal hold an axis the reader knows?"""
+    return any(
+        d.ndim == 1 and _classify(d.name, _attr(d, "units")) != (None, None)
+        for g in _nxdata_groups(f, h5py) if _holds_signal(f[g], h5py)
+        for d in _arrays(f[g], h5py))
+
+
 def _reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
-    """The declared tier if the file has one, else the search tier."""
+    """The declared tier if the file has one, else the search tier.
+
+    A raw spallation run with no pattern beside its raw data is refused as
+    one (:func:`_raw_run`), before the search could take a pixel map for a
+    reel.  A file that states a known axis for a declared signal is judged on
+    that, whatever raw data it also holds.
+    """
+    refusal: ValueError | None = None
+    reel: _Reel | None = None
+    try:
+        reel = _declared_tier(f, path=path, h5py=h5py)
+    except ValueError as exc:
+        refusal = exc
+    if reel is None or _classify(reel.axis, _attr(f[reel.axis], "units")) == (None, None):
+        raw = _raw_run(f, h5py)
+        if raw is not None and not _states_abscissa(f, h5py):
+            raise ValueError(
+                f"{path.name} holds raw detector data and no powder pattern: {raw}. "
+                f"{DIST_NAME} reads a pattern after reduction. For a time-of-flight "
+                "run, focus it with Mantid, save each bank with SaveGSS, and read "
+                "that file")
+    if refusal is not None:
+        raise refusal
+    return reel if reel is not None else _found_reel(f, path=path, h5py=h5py)
+
+
+def _declared_tier(f: Any, *, path: Path, h5py: Any) -> _Reel | None:
+    """The one reel an NXdata group declares, ``None`` where none does."""
     # one NXentry per measurement is a common layout, and @default names the
     # entry to show, not that the others are not data: reading one would be a
     # silent selection, and no option selects an entry yet
@@ -768,9 +845,7 @@ def _reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
             f"signal ({', '.join(r.group or '' for r in reels[:5])}) and "
             f"{named}, so which one is the pattern is not the reader's to "
             "choose")
-    if reels:
-        return reels[0]
-    return _found_reel(f, path=path, h5py=h5py)
+    return reels[0] if reels else None
 
 
 def _renaming(f: Any, reel: _Reel, axis: str, *names: str) -> str:
