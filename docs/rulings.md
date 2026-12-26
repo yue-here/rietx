@@ -160,9 +160,10 @@ Claude, and listed under **Settled for you**.
   without including the scale." Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
-  be later freed". On 2026-12-07 he scoped it for files: a plan replaces flags that came from
-  a file ("Imported only"), and a fix set in rietx holds through any plan. On 2026-12-06 he
-  had applied it to a loaded calibration: "Clearly, we should hold them on load." Source:
+  be later freed". On 2026-12-07, for files: a plan replaces a file's
+  flags ("Imported only"), and a fix set in rietx holds. On 2026-12-06,
+  of a loaded calibration: "Clearly, we should hold them on load. Otherwise,
+  why would we even do a calibration?" Source:
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
 - **2026-12-26, Yue.** On a lab flat plate presets refine the displacement and
