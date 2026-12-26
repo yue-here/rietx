@@ -493,6 +493,11 @@ def progress_writer(sink) -> Any:
     stream's own ``close``.
     """
     owns_fh = not hasattr(sink, "write")
+    # ``open`` reads a bool as file descriptor 0 or 1, so ``progress=True``
+    # wrote to the process's stdout and then closed it for every later print
+    if owns_fh and not isinstance(sink, (str, os.PathLike)):
+        raise TypeError(f"progress= takes a text stream such as sys.stdout, or a "
+                        f"path to append to, not {sink!r}")
     # ``newline="\n"``: JSONL again (WP-1439).  A caller who passed their
     # own stream owns its newline translation, as they own its encoding.
     fh = (open(sink, "a", encoding="utf-8", newline="\n")

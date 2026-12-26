@@ -3166,8 +3166,15 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
     collapsed warm rung runs at 1.0 whatever the plan's last stage declares.
     A Pawley block's restraint rows are counted on the overlaps at compile,
     which the result does not record, so a Pawley pair is never compared on S.
+
+    A last stage that outgrew its frozen windows (``STAGE_WINDOWS_STALE``)
+    minimised the cost of a curve cut short, and the result publishes the whole
+    curve.  On a cell-cycling series such a rung had the lowest S of three and
+    a published Rwp of 3.21 against 0.14, and the ladder kept it.
     """
     if not (a.stages and b.stages and a.sigma and b.sigma):
+        return False
+    if any(d.code == "STAGE_WINDOWS_STALE" for r in (a, b) for d in r.diagnostics):
         return False
     if a.mode == "pawley" or a.mode != b.mode or a.sigma != b.sigma:
         return False

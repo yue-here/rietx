@@ -30,6 +30,7 @@ a 200-point window too.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -526,10 +527,20 @@ def _candidates(tt: np.ndarray, y: np.ndarray, sigma: np.ndarray):
 def _census(net: np.ndarray, idx: np.ndarray, props: dict, step: float
             ) -> tuple[np.ndarray, float]:
     """The :data:`~rietx.schemas.indexing.PEAK_WIDTH_CENSUS_N` most prominent
-    maxima (positions into ``idx``) and their median FWHM in ° 2θ."""
+    maxima (positions into ``idx``) and their median FWHM in ° 2θ.
+
+    The maxima are found on net/σ and measured on net, so where σ varies from
+    channel to channel a maximum of the first can be none of the second.  Such
+    a pick has no width and is left out; 0.0 where none has one."""
     rank = np.argsort(props["prominences"])[::-1][:PEAK_WIDTH_CENSUS_N]
-    widths, *_ = peak_widths(net, idx[rank], rel_height=0.5)
-    return rank, float(np.median(widths)) * step
+    with warnings.catch_warnings():
+        # as in background.diagnostics._median_steps_per_fwhm: a pick with no
+        # width is dropped on the next line, so the warning is no news
+        warnings.filterwarnings(
+            "ignore", message=r"some peaks have a (width|prominence) of 0")
+        widths, *_ = peak_widths(net, idx[rank], rel_height=0.5)
+    usable = widths[widths > 0.0]
+    return rank, float(np.median(usable)) * step if len(usable) else 0.0
 
 
 def width_census(tt: np.ndarray, y: np.ndarray, sigma: np.ndarray,

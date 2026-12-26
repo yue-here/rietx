@@ -109,6 +109,15 @@ def test_freeing_the_size_term_on_the_same_data_silences_it(broad):
     assert not _width_rows(result), [d.message for d in _width_rows(result)]
 
 
+def test_the_finding_says_how_many_lines_it_measured(broad):
+    """LaB6 has three lines from 5 to 10.5°, so the median is not of twelve."""
+    keep = (broad.tt() >= 5.0) & (broad.tt() <= 10.5)
+    short = PatternData(two_theta=broad.tt()[keep].tolist(),
+                        intensity=broad.y()[keep].tolist())
+    (row,) = _width_rows(_fit(short, PLAN_NO_WIDTHS))
+    assert "most prominent lines, 3 here" in row.message
+
+
 def test_a_correctly_declared_instrument_is_silent():
     result = _fit(_broad_pattern(0.0), PLAN_NO_WIDTHS)
     assert not _width_rows(result), [d.message for d in _width_rows(result)]
@@ -126,6 +135,23 @@ def test_the_refinement_census_is_the_indexing_census(broad):
     positions, measured = census
     assert measured == det.fwhm_measured
     assert len(positions) == 12
+
+
+@pytest.mark.filterwarnings("error")
+def test_the_census_drops_a_pick_with_no_width():
+    """Picks are maxima of net/σ and widths are measured on net, so one
+    channel on a flank with a small σ is a pick with no width.  Four such
+    beside four lines 0.1° wide used to read 0.05°, and scipy's warning about
+    a peak of zero width reached the user."""
+    tt = np.arange(10.0, 60.0, 0.02)
+    y = 100.0 + sum(400.0 * np.exp(-4.0 * np.log(2.0) * ((tt - c) / 0.1) ** 2)
+                    for c in (20.0, 28.0, 35.0, 44.0))
+    sig = np.sqrt(y)
+    for flank in (20.1, 28.1, 35.1, 43.9):
+        sig[np.argmin(np.abs(tt - flank))] /= 40.0
+    positions, measured = width_census(tt, y, sig, np.full(len(tt), 0.1))
+    assert len(positions) == 8
+    assert measured == pytest.approx(0.1, rel=0.02)
 
 
 # -- a phase the data cannot see is not a width candidate (#585 follow-up) ----

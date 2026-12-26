@@ -18869,7 +18869,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
         fw = np.asarray(model.peak_fwhm(w1, w2, tail=tail), dtype=np.float64)
         if np.all(np.isfinite(fw)):
             modelled[ip] = (structure.phases[ip].name, float(np.median(fw)))
-    return refinement_width_diagnostics(measured, modelled)
+    return refinement_width_diagnostics(measured, modelled, len(positions))
 
 
 def _rigid_body_unsupported(table: ParameterTable, esds: Mapping[str, float],
