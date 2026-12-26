@@ -209,3 +209,36 @@ def test_drawing_a_history_walks_the_tree_once(monkeypatch):
                         lambda *a: pytest.fail("asked one step at a time"))
     assert {n["id"]: n["children"] for n in tree_payload(tree)["nodes"]} == want
     assert "├─ " in tree.summary()
+
+
+# --- the texture columns ----------------------------------------------------
+
+
+def test_a_jacobian_builds_the_texture_harmonics_once(monkeypatch):
+    """Each coefficient's column built the whole harmonic matrix and |F|² again."""
+    from rietx.optimize import least_squares
+    from rietx.schemas.structure import SphericalHarmonicTexture
+
+    structure = _light_cell(3)
+    structure.phases[0].texture = SphericalHarmonicTexture(order=4)
+    instrument = rx.Instrument.debye_scherrer(wavelength=1.5406)
+    tt = np.arange(15.0, 30.0, 0.1)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    model = compile_model(structure, instrument, data, mode="rietveld")
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    table.set_vary(["phases.0.texture.*"], True)
+    assert len(table.free_paths) == 14          # the P1 terms of degrees 2 and 4
+    calls = {"_texture_harmonics": 0, "_line_f2": 0}
+    for name in calls:
+        def counted(self, *a, _name=name, _real=getattr(forward.CompiledModel, name)):
+            calls[_name] += 1
+            return _real(self, *a)
+        monkeypatch.setattr(forward.CompiledModel, name, counted)
+    jacobian = least_squares._make_jacobian(model, table)
+    held = np.array(jacobian(table.x0()))
+    # the residual's own texture factor and the columns' matrix
+    assert calls["_texture_harmonics"] <= 2 and calls["_line_f2"] == 1
+    model.phases[0].scalar_cache = None         # the memo denied
+    assert np.array_equal(least_squares._make_jacobian(model, table)(table.x0()), held)
+    assert calls["_line_f2"] == 15 and held.any()

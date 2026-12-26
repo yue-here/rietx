@@ -4768,7 +4768,11 @@ class CompiledModel:
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         d = d_spacings(cp.reflections.index, *cell)
-        dP = self._texture_harmonics(ip, cell)[:, t] * float(cp.tex_weights[t])
+        # K and |F|² (``_multiplier_columns``) are common to every coefficient's
+        # column, so a run of them builds each once
+        harmonics = self._memo(cp, "tex_k", lambda: tuple(float(c) for c in cell),
+                               lambda: self._texture_harmonics(ip, cell))
+        dP = harmonics[:, t] * float(cp.tex_weights[t])
         return self._multiplier_columns(ip, values, cell, d, dP)
 
     def _multiplier_columns(self, ip: int, values: dict[str, float], cell: tuple,
@@ -4783,7 +4787,12 @@ class CompiledModel:
         included, and the line's own (:meth:`_line_f2`).
         """
         cp = self.phases[ip]
-        f2 = self._line_f2(ip, d, values, cell)
+        f2 = self._memo(
+            cp, "f2_lines",
+            lambda: (tuple(float(c) for c in cell),
+                     tuple(float(x) for x in self.line_lambdas(values)),
+                     self._atom_key(ip, values)),
+            lambda: self._line_f2(ip, d, values, cell))
         # gated exactly like phase_peaks, and unconditional otherwise: E ≡ 1
         # exactly at ext=0 either way (purity (b))
         ext = values.get(f"phases.{ip}.extinction", 0.0)
