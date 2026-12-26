@@ -170,7 +170,7 @@ No warning says why, so look for three signs in one phase:
 
 A wrong structure, or few large grains in the beam, leaves the same signs.
 The test is to declare the orientation along the axis the crystal's habit gives and see whether the signs go.
-`axis` is the hkl of the plate face, or of the needle's long direction:
+`axis` is an hkl: the plate's face, or the plane a needle stands upright on:
 
 ```{literalinclude} ../../../examples/guides/qpa.py
 :language: python
@@ -190,7 +190,9 @@ March-Dollase r 0.6570(32)
 Every fraction is now within 0.8 wt % of the weighed one.
 On a flat plate in reflection, r below 1 means plates and r above 1 needles.
 In a capillary or in transmission the two swap.
-An r within a few esds of 1 says the pattern shows no orientation along that axis.
+Refined before the atoms, an r within a few esds of 1 says the pattern shows no orientation along that axis.
+
+If `r_bragg` stays high while r is far from 1, suspect the structure, because r can also take up the error of a missing atom.
 
 Refine r before the atoms, as here.
 In a single `mccusker_structural` fit the Biso values are freed first and take up the intensity error, so r stops at 0.982(18) and brucite at 48.8 wt %.

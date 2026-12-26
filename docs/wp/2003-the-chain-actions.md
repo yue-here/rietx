@@ -432,6 +432,12 @@ summary).
 
 ## Handover log
 
+### 2026-12-26 (hunt 9) — the series guides name the plan and the pattern to calibrate on (ghostshift runner, branch `hunt89-fixes`)
+
+"Leave out `plan=`" raised, so both pages name `mccusker_default`. With no standard, the calibration goes on the
+pattern with the sharpest peaks: a CuCr2O4 ramp calibrated on its broadest one gave Rwp 17.7 to 33.1 % with every width
+at zero, against 17.3 to 18.9 % on the sharpest.
+
 ### 2026-12-25 (hunt 4) — a label that cannot name its log is refused before any fit (ghostshift runner, branch `hunt4-fixes-1225`)
 
 With `history=<folder>` each pattern's log is named after its label. On Windows a colon left every log empty with no error, `?`

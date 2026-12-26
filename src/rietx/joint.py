@@ -4055,7 +4055,7 @@ class JointRefinement:
         # the single fit's ``_settle_landed_sites``, once at the answer: every
         # stage here solves on the one table, so no build reads a flag between
         # stages (WP-2418)
-        landed = [clear_fixed_site_flags(s) for s in self.mtable.structures]
+        landed = [clear_fixed_site_flags(s, to=None) for s in self.mtable.structures]
         kept += _landed_diagnostics(landed[0])
         return fresh, kept, curves
 

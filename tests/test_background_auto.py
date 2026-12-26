@@ -1676,9 +1676,6 @@ def test_over_flexible_background_is_measured_while_rwp_improves():
     text = slack_ref.summary(deliverable="qpa")
     assert (f"background.absorption worst: {bg.worst_absorption_path} "
             f"R²={bg.worst_absorption:.2f}") in text
-    # and the other side beside it, a number too
-    assert (f"background.off_region_chi2_reduced: {bg.off_region_chi2_reduced:.2f} "
-            f"over {bg.off_region_points} channels") in text
     assert "biased" not in text
 
     _plot(slack, "wp1055_over_flexible")

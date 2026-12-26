@@ -91,12 +91,13 @@ The CIF reads back with rietx's own readers, as a structure and as a pattern:
 This holds for a single phase.
 With several phases the CIF has one block per phase, with the pattern and the R factors in the first.
 `read_pdcif` reads the pattern from it, and `Structure.from_cif` refuses it, because it reads a file with one structure.
-To read the phases back, write each to a file of its own:
+To read the phases back as crystal structures, write each to a file of its own.
+That file holds the cell, symmetry and atoms, and leaves out the scale, size, strain and orientation:
 
 <!-- api-doc: no-exec — needs a fitted refinement with several phases -->
 ```python
-for phase in ref.fitted_structure.phases:
-    rx.Structure(phases=[phase]).to_cif(out / f"{phase.name}.cif")
+for i, phase in enumerate(ref.fitted_structure.phases):
+    rx.Structure(phases=[phase]).to_cif(out / f"phase_{i}.cif")
 ```
 
 ## Write a CIF without the `Refinement`

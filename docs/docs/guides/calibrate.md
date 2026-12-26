@@ -103,6 +103,7 @@ calibration.fit(standard("first"), plan="instrument_calibrate")
 ```
 
 On a laboratory scan of SRM 660c this clears the finding, and GoF goes from 1.80 to 1.83.
+[`RESOLUTION_UNCONSTRAINED`](../reference/diagnostics-refinement.md#resolution_unconstrained) may then name W, because peaks this Lorentzian hardly measure a Gaussian width.
 
 ## Save it and reuse it on a sample
 

@@ -162,6 +162,14 @@ choosing a fix.
 
 ## Handover log
 
+### 2026-12-26 (hunt 9) — H/L and S/L are half-heights over the radius (ghostshift runner, branch `hunt89-fixes`)
+
+The help, the calibration guide and its example gave the full slit height over the radius. The code uses the
+half-height, as Finger, Cox & Jephcoat (1994) and GSAS-II's own routine do, so the texts and the example moved and no
+equation did. GSAS-II's S/L + H/L, FullProf's S_L and D_L and TOPAS's `axial_conv` conversions were each checked and none
+is off by two. A user who declared the full height from the old text had twice the asymmetry. Settled by Claude on
+the cited source and the programs' own examples.
+
 - **2026-12-26** — closed, by a ghostshift runner on `closing-1226`. PR #2571 merged 2026-12-24 (`999c7f35e1`), and
   every task is ticked. Of the inherited notes, `lab_calibrate`'s docstring and the `FLAT_DIRECTION` text for this
   pair were corrected in #2571, and WP-2358 has the tie it waited for. Issue #2229 stays open for its other designs:

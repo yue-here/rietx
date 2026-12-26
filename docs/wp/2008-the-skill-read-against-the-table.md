@@ -221,6 +221,13 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
+### 2026-12-26 (hunt 8) — the worked fit reads the Pawley fit before it holds its profile (ghostshift runner, branch `hunt89-fixes`)
+
+From a cell 0.3 to 1 % off, the Pawley GoF was 6.8 to 31, against 1.0 to 2.5 from the right one, and the recipe held that
+profile without a look. One sentence in § 10 says to read GoF and `residual_peaks` first. Rule 4's repeat of the same
+calls paid for it, so `SKILL.md` is at 17 000 B, its budget. Settled by Claude, blind-checked. The check asked that cell and
+phase not be given as the only causes, so the widths are named too.
+
 - **2026-12-25 (hunt 4)** — every python block of the skill's references runs in `tests/test_skill_blocks.py`, about 12 s
   (ghostshift runner, branch `hunt4-fixes-1225`). The indexing loop's Pawley call had raised since WP-2341 and now passes
   `plan="pawley_default"`. The history file's swap block no longer takes `max()` of an empty list. The list of versioned contracts has its

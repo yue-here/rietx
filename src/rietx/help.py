@@ -5753,8 +5753,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and a negative one is not a peak shape. Do not quote the widths, or the "
             "size and strain derived from them. Refit the resolution on a standard "
             "with its certified cell held fixed, or load a measured profile. If the "
-            "pattern is that standard, hold U and V at 0 and refit, so that W is one "
-            "constant Gaussian width."
+            "pattern is that standard and the finding names U, V and W, hold U and V at 0 "
+            "and refit, so that W is one constant Gaussian width."
         ),
     ),
     "RESOLUTION_UNCONSTRAINED": HelpEntry(
@@ -6045,7 +6045,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "follows only where every coordinate that direction moves was free; a tie, "
             "which needs a single direction, is dropped. One on a direction the position "
             "fixes is dropped. An atom set to refine (`vary=True`) that a fit carried "
-            "onto a position fixing every coordinate has `vary=False` afterwards. "
+            "onto a position fixing every coordinate has `vary` unset afterwards. "
             "The message names every one that followed and every one "
             "that was dropped. Nothing was moved: "
             "this is the bookkeeping of a site whose symmetry changed without a merge, "

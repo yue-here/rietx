@@ -370,6 +370,22 @@ clash table [2018](2018-the-clash-table-measured.md)'s, both split out 2026-10-2
 
 ## Handover log
 
+### 2026-12-26 (hunt 9) — the guides on other data, and where the structural preset frees texture (ghostshift runner, branch `hunt89-fixes`)
+
+- `guides/qpa.md` covers preferred orientation on round-robin sample 2, says when a profiled fraction is a range, and
+  sizes microabsorption. cpd-1a's 45 to 73 wt% is the case's fault: six background terms are too few, and 12 or more
+  give 1.26 to 1.40.
+- `guides/cell.md` had laid 148 ppm to GSAS's peak-position model. It is the zero shift refined where GSAS refines the
+  displacement, and with the displacement a is 2 ppm from GSAS's.
+- `RESOLUTION_NOT_POSITIVE` names a way out on a standard, for the Gaussian width only: hold U and V at 0. SRM 660c's GoF
+  goes from 1.80 to 1.83. Settled by Claude, blind-checked; the Gaussian-only limit is the check's.
+- The checks, calibration, equation, hump, holder, path, foreign and first-fit pages: sentences true only of their example.
+
+**Waits on Yue:** `mccusker_structural` frees coordinates and Biso before a declared orientation. On a strong texture the
+Biso takes the error and r stops near 1 (simulated r = 0.65: brucite 45.9 wt% for 34.5, and 34.5 with r first; r = 0.5: 44.4 and
+34.5). With no texture and a displaced oxygen or a wrong metal the two orders agree. With the metal left out, r first ends
+at the worse fit (Rwp 0.278, r 0.47, against 0.218, 0.83). `magnetic_structural` reuses the stages, and that half is Mike's.
+
 ### 2026-10-23 (9th session) — the width twin hold built, the U, V and Y floors removed behind it; closed
 
 The peak-width coefficients U, V and Y no longer have floors, as the maintainer ruled. A fit that frees an instrument width together with a specimen width of the same angular shape now holds the instrument side for that stage, and the stage record names the pair. Without that, the two walk off together and the fit fails. The test that decides when to hold is exact: it reads which combinations a pattern can see, so a second phase whose own width is fixed, a tie, or a joint fit's wavelength factor is taken into account. No shipped plan frees such a pair; the magnetic solver's last stage did, and now frees the instrument's widths alone. The cost falls on plans that fit the instrument on the specimen first: there the held value carries whatever split that stage found, so on cpd-1a the reported zincite strain depends on the starting Biso by 15.7 esd, and in three of four real fits the specimen width ends on its floor of zero. The maintainer accepted that cost (decision 1(a)), and ruled that all three floors go (2(a)) after a check showed a negative Y is the honest way to write a constant instrument width. A joint fit and every reflection just past the data now also keep the Lorentzian width non-negative, which the floor removal had left open.

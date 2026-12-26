@@ -73,6 +73,15 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ## Handover log
 
+### 2026-12-26 (hunt 9) — a fit that lands an atom on a fixed position keeps its answer (ghostshift runner, branch `hunt89-fixes`)
+
+`fit` raised after it converged where a `vary=True` atom ended on a position that fixes it, and `run_stage` and
+`refine_joint` returned a result whose report raised. The flag is now unset, `SITE_DOFS_RENUMBERED` says so, and a
+later stage that moves the atom off gets it back. Settled by Claude, blind-checked: `None` and not `False`, because
+`False` is a person's hold (WP-2341). The check found the tree had written `False`. `fix_special_positions` still
+writes `False`, since its caller asks for that. A stated fixed site with `vary=True` is refused before the fit, as before.
+Open: the same landing with an anisotropic tensor (§ Tasks).
+
 - **2026-12-25, the merge of #2640 and #2642 with WP-1990's history work** (PR #2626, ghostshift runner). No clash of
   behaviour was found. #2640 puts a scale the fit did not refine on its phase's row. A step drawn again puts the same
   scales there as its fit, on eleven cases: a scale held, set not to vary, left out of the plan, tied, on a bound, or

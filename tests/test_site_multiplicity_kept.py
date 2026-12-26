@@ -917,7 +917,7 @@ def test_a_fit_that_lands_on_a_fixed_position_keeps_its_answer(on_the_centre, ca
            else ref.run_stage(on_the_centre, FREE_BS))
     bs = ref.structure.phases[0].atoms[1]
     assert abs(bs.x.value) < 1e-5 and res.statistics.rwp < 0.002
-    assert [bs.x.vary, bs.y.vary, bs.z.vary] == [False] * 3
+    assert [bs.x.vary, bs.y.vary, bs.z.vary] == [None] * 3
     (said,) = [d for d in res.diagnostics if d.code == "SITE_DOFS_RENUMBERED"]
     assert said.where == [BS] and "vary=True on x, y, z was dropped" in said.message
     ref.report()
@@ -939,7 +939,7 @@ def test_a_stated_fixed_site_is_still_refused(on_the_centre):
 def test_a_later_stage_that_leaves_the_position_gets_the_flag_back():
     ref = rx.Refinement(_inversion_pair(0.012), _instrument())
     bs = ref.structure.phases[0].atoms[1]
-    for value, vary in ((0.0, False), (0.0, False), (0.02, True)):
+    for value, vary in ((0.0, None), (0.0, None), (0.02, True)):
         for axis, base in zip("xyz", (0.0, 0.0, 0.5), strict=True):
             getattr(bs, axis).value = base + value
         ref._settle_landed_sites()

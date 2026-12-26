@@ -5485,7 +5485,7 @@ class Refinement:
         """
         structure = self.structure.model_copy(deep=True)
         cleared = [f"{base}.{axis}" for base, axis, _
-                   in clear_fixed_site_flags(structure)]
+                   in clear_fixed_site_flags(structure, to=False)]
         if cleared:
             self.edit(structure=structure, label="fix_special_positions")
         return sorted(cleared)
@@ -7876,7 +7876,7 @@ class Refinement:
         """
         for _, _, param in self._landed_sites:
             param.vary = True
-        self._landed_sites = clear_fixed_site_flags(self.structure)
+        self._landed_sites = clear_fixed_site_flags(self.structure, to=None)
 
     def _record_free_paths(self, table: ParameterTable,
                            kept: Iterable[str] = ()) -> None:
@@ -11716,12 +11716,6 @@ class Refinement:
                             "occupancy or ADP column against a background "
                             "term")
                 lines.append(f"    background.absorption: not measured ({why})")
-            if bg is not None and bg.off_region_points:
-                # the other side: absorption says how much the background could
-                # take, this what it left between the peaks
-                lines.append("    background.off_region_chi2_reduced: "
-                             f"{bg.off_region_chi2_reduced:.2f} over "
-                             f"{bg.off_region_points} channels outside the peak regions")
             if result.qpa is not None:
                 for row in result.qpa.phases:
                     if row.weight_fraction is None:
@@ -12887,6 +12881,9 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
         ))
     for finding in guard.nonpositive_resolution:
         msg = str(finding)
+        # the Lorentzian finding names X and Y, which this does not touch
+        on_standard = (" If this pattern is the standard, hold U and V at 0 and "
+                       "refit." if "instrument.profile.u" in finding.paths else "")
         out.append(Diagnostic(
             level="warning", code="RESOLUTION_NOT_POSITIVE",
             where=list(finding.paths), value=finding.value,
@@ -12895,9 +12892,8 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             suggestion="Refit the resolution on a standard with its certified "
                        "cell held fixed (instrument_calibrate), or hold a loaded "
                        "instrument profile instead of refining its widths on "
-                       "this pattern. If this pattern is the standard, hold U "
-                       "and V at 0 and refit. Do not report the widths, or the "
-                       "microstructure derived from them.",
+                       f"this pattern.{on_standard} Do not report the widths, or "
+                       "the microstructure derived from them.",
         ))
     for finding in guard.narrow_humps:
         msg = str(finding)
