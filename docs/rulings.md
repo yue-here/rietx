@@ -100,12 +100,12 @@ Claude, and listed under **Settled for you**.
   diagnostic text, result and report fields) are settled in their PR with a blind check. He
   reads the whole diff once per release. Source: [RELEASING.md](RELEASING.md) step 2.
 - **2026-11-22, Yue.** A row settled by Claude under an explicit delegation of his counts as
-  his approval: `approved_by` stays `"maintainer"` and its date is the settlement's.
+  his approval: `approved_by` stays `"maintainer"` and its date is the settlement's. A row's
+  `approved` date approves that row's own choice, so a ruling on a neighbouring thing does not
+  date it. Where Claude settled part of a choice, the date waits for his approval of the PR.
   [WP-2238](wp/2238-the-decision-funnel.md).
-- **2026-12-26, Yue.** Which values a TOPAS `.inp` states that rietx refuses when it cannot
-  read them: "Use your best judgment based on anticipating what callers would need." Settled by
-  Claude under it: a stated value the model uses is refused in any form, and one error lists
-  all of a file's. A value no model uses warns. Source:
+- **2026-12-26, Yue.** Which values of a TOPAS `.inp` rietx refuses when it cannot read them:
+  "Use your best judgment based on anticipating what callers would need." What was settled is in
   [WP-1455](wp/1455-a-topas-tchz-profile-reads-in.md).
 - **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
   his. (recorded here)
@@ -118,7 +118,9 @@ Claude, and listed under **Settled for you**.
   fires only where it tells one fit from another. Its level is the response the reader owes,
   and the default view prints by level. The caller may set a code's level. Source: [WP-2037 § Decisions](wp/2037-attention-is-a-cost.md).
 - **2026-11-21, Yue.** "human attention is the most expensive resource in our workflow". A
-  call that more thinking resolves cleanly is settled and not brought. "too much information
+  call that more thinking resolves cleanly is settled and not brought. "the agent should use its
+  judgement, including reading/searching when needed, to resolve questions like this", thinking
+  through the experiment (12-22, [WP-2003](wp/2003-the-chain-actions.md)). "too much information
   is as bad as not enough. if everything is highlighted, nothing is." A removed verdict
   leaves its number in a field and prints nowhere new. "consider when your suggestions
   include adding more lines to any of our prose, and if that's the best way to achieve that
@@ -217,15 +219,8 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
-- **2026-12-26, Yue.** The refusal of a tilted linear body, accepted on 2026-11-17 (#1386), goes:
-  "remove it". PR #2627 for [WP-1816](wp/1816-a-body-keeps-its-declared-bonds.md) removes it.
-  (recorded here)
-- **2026-12-26, Yue.** The look of the phase header in PR #2625 is approved: "Sounds good". It
-  is for [WP-2221](wp/2221-a-group-with-no-tabulated-type-reaches-the-report.md).
-  (recorded here)
-- **2026-12-22, Yue.** "the agent should use its judgement, including reading/searching when
-  needed, to resolve questions like this", thinking through the experiment. Source:
-  [WP-2003](wp/2003-the-chain-actions.md).
+- **2026-12-26, Yue.** Two open PRs: the refusal of a tilted linear body (#1386) goes, "remove
+  it" (#2627), and the look of #2625's phase header is approved, "Sounds good". (recorded here)
 - **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
   Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
 - **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
@@ -235,19 +230,16 @@ Claude, and listed under **Settled for you**.
 - **2026-12-08, Yue.** A call whose brief rates it minor never amends
   [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
   our core design rules". Where only an amendment admits an option, the option that leaves
-  the rules alone is taken, and funnel step 1 settles the call on this ruling. Source:
+  the rules alone is taken. Source:
   [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.
   (recorded here)
-- **2026-11-22, Yue.** An audit row's `approved` date is the approval of that row's own choice.
-  A ruling on a neighbouring thing does not date it. Where Claude settled part of a choice,
-  the date waits for his approval of the PR. (recorded here)
 - **2026-11-03, Yue.** Symmetry moves from spglib to moyopy "for everything at some point". Source: [WP-1452](wp/1452-spglib-to-moyo.md).
 
 ### Rulebooks that hold their own rulings
 
-These files carry his rulings and are the authority.
+These files are the authority.
 
 - The audit's tiers and evidence: [generality.md § The rule](milestones/generality.md#the-rule)
   (numerical settings, rare features, the seven programs, the indexing programs, the `caller` class, solver
@@ -269,23 +261,18 @@ These files carry his rulings and are the authority.
 
 ## Promoted
 
-Rulings that are now design rules or CLAUDE.md rules. The rule's text is the authority.
+Now design or CLAUDE.md rules. The rule's text is the authority.
 
-- 2026-10-18 and 2026-10-19: the package computes and the caller decides; the unanimity gate;
-  when a ranking may be picked from. Rule 1.
-- 2026-10-27 and 2026-11-01: the validation record is for developers; unused, sealed and
-  development data. Rule 2.
-- 2026-10-31: "reference value" and "independent measurement". Rule 2.
-- 2026-11-04: one program's keyword is not the field's term. Rule 5, *Conflicts*.
-- 2026-11-05 and 2026-11-27: Pawley leads structure-free fitting; Le Bail follows the
-  established programs. Rule 5, *Structure-free fitting*.
-- 2026-11-19 to 2026-11-27: arithmetic accuracy sufficient for users. Rule 5, *Arithmetic accuracy*.
-- 2026-11-21 and 2026-12-20 for a CIF (WP-1452): an input that leaves a choice open is
-  surfaced. Rule 1.
-- 2026-11-27: a wrong convention is changed everywhere at once. Rule 5, *Convention*.
-- 2026-10-18: every heuristic has a row in `rietx._audit`. Root CLAUDE.md § Invariants.
-- 2026-12-07: a refine request the plan cannot honour is refused (WP-2341). Root CLAUDE.md, *The refine setting*.
-- 2026-11-01: a value that is not a measurement is the caller's. Root CLAUDE.md § Invariants.
-- 2026-11-03: neither an Rwp fence nor a first-rung budget acts by default in a series. Root
-  CLAUDE.md § Data flow.
-- 2026-11-13: a σ ≤ 0 is no weight and leaves the fit. Root CLAUDE.md § Invariants.
+- Rule 1: the package computes and the caller decides; the unanimity gate; when a ranking may be
+  picked from (2026-10-18, 10-19). An input that leaves a choice open is surfaced (2026-11-21,
+  and 2026-12-20 for a CIF, WP-1452).
+- Rule 2: the validation record is for developers; unused, sealed and development data
+  (2026-10-27, 11-01). "Reference value" and "independent measurement" (2026-10-31).
+- Rule 5: one program's keyword is not the field's term (2026-11-04). Pawley leads structure-free
+  fitting, and Le Bail follows the established programs (2026-11-05, 11-27). Arithmetic accuracy
+  sufficient for users (2026-11-19 to 11-27). A wrong convention is changed everywhere at once
+  (2026-11-27).
+- Root CLAUDE.md: every heuristic has a row in `rietx._audit` (2026-10-18). A value that is not a
+  measurement is the caller's (2026-11-01). Neither an Rwp fence nor a first-rung budget acts by
+  default in a series (2026-11-03). A σ ≤ 0 is no weight and leaves the fit (2026-11-13). A refine
+  request the plan cannot honour is refused (2026-12-07, WP-2341).

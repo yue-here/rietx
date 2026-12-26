@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), a name in an equation is never read as a keyword (PR #2630), and a stated value the reader cannot read is refused, all of a file's in one error (PR #2631); open for one `### Inherited` item for Yue, a cell line absent from an `.inp`; what is left to measure is issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-26 — every task but one has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), a name in an equation is never read as a keyword (PR #2630), and a stated value the reader cannot read is refused, all of a file's in one error (PR #2631); open for the `1.e-3` task and one `### Inherited` item for Yue, a cell line absent from an `.inp`; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -240,7 +240,7 @@ definition otherwise. The WP says which bar was used.
     refuses, by Yue's words of 2026-12-24, though a line without one now warns. The error explains 20 values
     in full and the first of every other kind, then gives line numbers. The checker agreed on every call and
     found gaps in the first version: a named value before a macro, a macro that states a whole card,
-    `occ Ni @ beq 0.4` read as both numbers, and four sentences that led to a wrong edit. All are fixed.
+    `occ Ni @ beq 0.4` read as both numbers, and three sentences that led to a wrong edit. All are fixed.
   - *Generality* (the generality-review agent, before the fixes named here). `TOPAS_VALUE_UNSETTLED`: weak, `responds` named no
     wavelength. *Answer:* it does now. Its `.suggestion`: weak, wrong for an occupancy. *Answer:* those
     carry their own. The refusal set and `_macro_cards`: weak, a moment and a skipped block's cell inside a macro

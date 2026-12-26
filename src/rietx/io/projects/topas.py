@@ -4436,7 +4436,7 @@ def read_topas_inp(path: str | Path, *,
 
     def own_cell(chunk: str, at: int) -> bool:
         """Whether the cell macro called at ``chunk[at:]`` is the file's own and
-        states a cell key, so that :func:`refuse_hidden` names it."""
+        states a cell key, so that ``refuse_hidden`` names it."""
         name = re.match(r"\w+", chunk[at:]).group()
         return not {*_CELL_KEYS}.isdisjoint(
             _macro_called(macro_cards, chunk, at, name) or ())
