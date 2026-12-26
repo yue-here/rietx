@@ -346,11 +346,12 @@ split) and the version bump's diff.
 
 ## Handover log
 
-### 2026-12-26 (hunt 10, L1) — `suggest()` ranks the polarisation fraction and does not pick it: the maintainer's to confirm (ghostshift runner, branch `feedback-ranking-1226`, its last commit)
+### 2026-12-26 (hunt 10, L1) — `suggest()` ranks the polarisation fraction and does not pick it (ghostshift runner, branch `feedback-ranking-1226`, its last commit)
 
 K is fixed by the beam optics, and a wrong Biso, absorption or roughness raises the same gain on it. Where K is in the leading
-group, `best_or_none()` is now `None`, and the sentence says to set K from the optics, fix it and ask again. A ranking default is
-the maintainer's, so this is one commit that can be dropped. Right / wrong / no pick, the plant being the truth:
+group, `best_or_none()` is now `None`, and the sentence says to set K from the optics, fix it and ask again. **Settled by Claude
+under DESIGN-RULES Rule 1 and "never a confident wrong singleton", checked blind.** The commit, 50e687c755, reverts alone.
+Right / wrong / no pick, the plant being the truth:
 
 | Fits | K a candidate, as before | K not a candidate | K ranked, no pick (built) |
 |---|---|---|---|
