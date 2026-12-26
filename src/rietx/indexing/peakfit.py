@@ -189,6 +189,8 @@ class _GroupModel:
         # owns it for a refinement.
         self.n_nodes: dict[tuple[int, int], int] = {}
         self.line_gain = np.tile(self.line_weight, (max(n_components, 1), 1))
+        # (grid, widths and positions, shapes) of the last point drawn
+        self._drawn: tuple[np.ndarray, bytes, list] | None = None
 
     # -- parameter packing -----------------------------------------------
     def pack(self, gamma_g: float, gamma_l: float, pos: np.ndarray,
@@ -220,6 +222,7 @@ class _GroupModel:
         analytic Jacobian with no extra chain factor.
         """
         self.n_nodes = {}
+        self._drawn = None
         for j in range(self.n):
             for il in range(len(self.lam)):
                 tt = self._line_pos(float(pos[j]), il)
@@ -301,15 +304,29 @@ class _GroupModel:
             d_line = (dom @ pv) - ((om * dphi) @ d_dx)
         return om @ pv, d_line * chain, om @ d_w1, om @ d_w2
 
+    def _shapes(self, gg: float, gl: float, pos: np.ndarray) -> list:
+        """:meth:`_shape_terms` for every (component, line), in that order.
+
+        The last point's are kept: the solver asks for the residual at a point
+        and then for the Jacobian there, and both read these.
+        """
+        key = np.concatenate([[gg, gl], pos]).tobytes()
+        if (self._drawn is None or self._drawn[0] is not self.x
+                or self._drawn[1] != key):
+            w1, w2 = self._widths(gg, gl)
+            self._drawn = (self.x, key, [
+                self._shape_terms(j, il, float(pos[j]), w1, w2)
+                for j in range(self.n) for il in range(len(self.lam))])
+        return self._drawn[2]
+
     # -- residual / jacobian ----------------------------------------------
     def model(self, p: np.ndarray) -> np.ndarray:
         gg, gl, pos, inten = self.unpack(p)
-        w1, w2 = self._widths(gg, gl)
+        shapes = iter(self._shapes(gg, gl, pos))
         total = np.zeros_like(self.x)
         for j in range(self.n):
             for il in range(len(self.lam)):
-                om = self._shape_terms(j, il, float(pos[j]), w1, w2)[0]
-                total = total + inten[j] * self.line_gain[j, il] * om
+                total = total + inten[j] * self.line_gain[j, il] * next(shapes)[0]
         return total
 
     def residual(self, p: np.ndarray) -> np.ndarray:
@@ -323,11 +340,11 @@ class _GroupModel:
         dw1_dgg, dw2_dgg = (w1_g - w1) / _H_WIDTH, (w2_g - w2) / _H_WIDTH
         dw1_dgl, dw2_dgl = (w1_l - w1) / _H_WIDTH, (w2_l - w2) / _H_WIDTH
 
+        shapes = iter(self._shapes(gg, gl, pos))
         jac = np.zeros((len(self.x), 2 + 2 * self.n))
         for j in range(self.n):
             for il in range(len(self.lam)):
-                om, d_pos, d_w1, d_w2 = self._shape_terms(
-                    j, il, float(pos[j]), w1, w2)
+                om, d_pos, d_w1, d_w2 = next(shapes)
                 a = inten[j] * self.line_gain[j, il]
                 jac[:, 0] += a * (d_w1 * dw1_dgg + d_w2 * dw2_dgg)
                 jac[:, 1] += a * (d_w1 * dw1_dgl + d_w2 * dw2_dgl)

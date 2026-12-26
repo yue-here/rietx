@@ -1004,6 +1004,16 @@ class RefinementTree:
         target = self.resolve(node_id)
         return [self.nodes[n] for n in self.order if target in self.nodes[n].parents]
 
+    def children_by_node(self) -> dict[str, list[HistoryNode]]:
+        """:meth:`children` of every node that has any, from one walk of the
+        tree.  A drawing of the whole tree reads this, since asking node by node
+        walks it once per node."""
+        out: dict[str, list[HistoryNode]] = {}
+        for node in [self.nodes[n] for n in self.order]:
+            for parent in dict.fromkeys(node.parents):
+                out.setdefault(parent, []).append(node)
+        return out
+
     def leaves(self) -> list[HistoryNode]:
         parented = {p for n in self.nodes.values() for p in n.parents}
         return [self.nodes[n] for n in self.order if n not in parented]
@@ -1129,6 +1139,7 @@ class RefinementTree:
         40 levels deep and made the text wider than the screen (WP-1545).
         """
         head = self.head
+        children = self.children_by_node()
         lines = [f"{self.header.tree_id}  {len(self.order)} nodes"
                  f"  data={self.header.data_source or self.header.data_fingerprint[:8]}"]
 
@@ -1145,11 +1156,11 @@ class RefinementTree:
             # a chain is a loop rather than a recursion, so its length is not
             # bounded by the interpreter's stack
             lines.append(line(node, first))
-            kids = self.children(node.id)
+            kids = children.get(node.id, [])
             while len(kids) == 1:
                 node = kids[0]
                 lines.append(line(node, rest))
-                kids = self.children(node.id)
+                kids = children.get(node.id, [])
             for i, kid in enumerate(kids):
                 last = i == len(kids) - 1
                 render(kid, rest + ("└─ " if last else "├─ "),

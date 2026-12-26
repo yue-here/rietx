@@ -5593,8 +5593,6 @@ class CompiledModel:
             raise RuntimeError(
                 "structure_intensity_partition needs calculated structure "
                 f"factors; mode is {self.mode!r}")
-        sl = values["instrument.geometry.axial_sl"]
-        hl = values["instrument.geometry.axial_hl"]
         bkg = np.asarray(self.background(values), dtype=np.float64)
         # clause 3 — see ``lebail_update``; the two nets must agree or Le Bail
         # and Pawley partition the same pattern differently
@@ -5614,36 +5612,10 @@ class CompiledModel:
         # entries per pass, or a magnetically-allowed-only reflection (whose
         # nuclear structure factor is exactly zero by construction) draws a
         # ``w_calc`` of exactly 0 and its ratio comes back NaN — the reflection
-        # table's own failure, one caller over.  Mirrors the per-reflection
-        # loop in ``_phase_component_scalar``, the oracle every batched path
-        # is measured against, including its window choice per component.
-        all_entries: list[list[tuple[int, list, list[list[np.ndarray | None]]]]] = []
-        y_bragg = np.zeros(len(self.tt), dtype=np.float64)
-        for ip, cp in enumerate(self.phases):
-            entries: list[tuple[int, list, list[list[np.ndarray | None]]]] = []
-            for component in (0, 1):
-                if component and cp.batch_mag is None:
-                    continue
-                win = cp.win if component == 0 else cp.win_mag
-                peaks = self.phase_peaks(ip, values, component=component)
-                boxes = self.box_widths(values, peaks)
-                tails = self.tail_extents(values, peaks)
-                profs: list[list[np.ndarray | None]] = []
-                for il, (pos, gamma, eta, intensity) in enumerate(peaks):
-                    row: list[np.ndarray | None] = []
-                    for k in range(len(cp.reflections)):
-                        om = self._reflection_profile(
-                            cp, il, k, pos[k], gamma[k], eta[k], sl, hl,
-                            component=component,
-                            box=None if boxes is None else boxes[il][k],
-                            tail=None if tails is None else tails[il][k])
-                        row.append(om)
-                        if om is not None:
-                            i0, i1 = int(win[il, k, 0]), int(win[il, k, 1])
-                            y_bragg[i0:i1] += intensity[k] * om
-                    profs.append(row)
-                entries.append((component, peaks, profs))
-            all_entries.append(entries)
+        # table's own failure, one caller over.
+        drawn = [self._structural_rows(ip, values) for ip in range(len(self.phases))]
+        y_bragg = accumulate_planes(len(self.tt), [
+            (lay, [(weight, omega)]) for rows in drawn for lay, weight, omega in rows])
 
         out: list[tuple[np.ndarray, np.ndarray]] = []
         for ip, cp in enumerate(self.phases):
@@ -5655,22 +5627,20 @@ class CompiledModel:
                 continue
             w_calc = np.zeros(n)
             o_obs = np.zeros(n)
-            for component, peaks, profs in all_entries[ip]:
-                win = cp.win if component == 0 else cp.win_mag
-                for k in range(n):
-                    for il in range(len(self.line_wavelengths)):
-                        om = profs[il][k]
-                        if om is None:
-                            continue
-                        i0, i1 = int(win[il, k, 0]), int(win[il, k, 1])
-                        contrib = float(peaks[il][3][k]) * np.asarray(om)
-                        w_calc[k] += float(contrib.sum())
-                        denom = y_bragg[i0:i1]
-                        good = denom > 1e-12
-                        if not np.any(good):
-                            continue
-                        o_obs[k] += float(
-                            (contrib[good] / denom[good] * net[i0:i1][good]).sum())
+            for lay, weight, omega in drawn[ip]:
+                for lo in range(0, len(lay.k), _BASES_CHUNK_ROWS):
+                    s = slice(lo, lo + _BASES_CHUNK_ROWS)
+                    contrib = weight[s, None] * omega[s]
+                    denom = y_bragg[lay.idx[s]]
+                    share = np.divide(contrib, denom, out=np.zeros_like(contrib),
+                                      where=(denom > 1e-12) & lay.mask[s])
+                    share *= net[lay.idx[s]]
+                    # each window summed alone, as :meth:`_partition_planes` does
+                    width = lay.width[s].tolist()
+                    np.add.at(w_calc, lay.k[s], [
+                        row[:w].sum() for row, w in zip(contrib, width, strict=True)])
+                    np.add.at(o_obs, lay.k[s], [
+                        row[:w].sum() for row, w in zip(share, width, strict=True)])
             # I_calc as the paper defines it: multiplicity × |F|², with the
             # scale and every angle-dependent correction left out (they are in
             # the ratio above, on both sides).  Line 0's |F|² where the lines
@@ -5687,6 +5657,41 @@ class CompiledModel:
             ratio = np.where(live, o_obs / np.where(live, w_calc, 1.0), np.nan)
             out.append((i_calc * ratio, np.where(live, i_calc, np.nan)))
         return out
+
+    def _structural_rows(self, ip: int, values: dict[str, float]
+                         ) -> list[tuple[BatchLayout, np.ndarray, np.ndarray]]:
+        """Phase ``ip`` as :meth:`_phase_component_batched` draws it: per
+        component, its frozen rows, each row's intensity and the Ω planes.
+
+        On numpy the planes are the forward model's own (:meth:`_omega_batch`,
+        in the forward's spelling).  Any other backend fills them from
+        :meth:`_reflection_profile`, the per-reflection loop and the oracle the
+        batched path is measured against; :meth:`_omega_batch` says how closely
+        the two agree.
+        """
+        cp = self.phases[ip]
+        sl = values["instrument.geometry.axial_sl"]
+        hl = values["instrument.geometry.axial_hl"]
+        rows = []
+        for component, lay in ((0, cp.batch), (1, cp.batch_mag)):
+            if lay is None:
+                continue
+            peaks = self.phase_peaks(ip, values, component=component)
+            pos, w1, w2 = (lay.gather(peaks, slot) for slot in range(3))
+            box = self._gather_box(lay, values, peaks)
+            tail = self._gather_tail(lay, values, peaks)
+            if get_backend().name == "numpy":
+                omega = self._omega_batch(lay, pos, w1, w2, np.isfinite(pos), sl, hl,
+                                          compiled.SPELL_FORWARD, box, tail)
+            else:
+                omega = np.zeros((len(lay.k), lay.w_max))
+                for r, w in enumerate(lay.width.tolist()):
+                    omega[r, :w] = np.asarray(self._reflection_profile(
+                        cp, int(lay.il[r]), int(lay.k[r]), pos[r], w1[r], w2[r], sl, hl,
+                        component=component, box=None if box is None else box[r],
+                        tail=None if tail is None else tail[r]))
+            rows.append((lay, lay.gather(peaks, 3), omega))
+        return rows
 
     # ------------------------------------------------------------------
     # Pawley intensity block (per-hkl intensities as free parameters)
