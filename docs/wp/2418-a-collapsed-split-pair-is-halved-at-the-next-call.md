@@ -141,6 +141,11 @@ joint fit and the bodies were blind.
   `PATTERN_COUNTS_DIVIDED_BY_MONITOR`. An intensity not defined as counts, counts beside a σ, and a scan with a point
   that states no monitor are reported as before. The monitor's own counting noise is not added to σ (settled by
   Claude; the message gives the monitor's range). No real file is held.
+  Two cases were not put to him, both found by the `generality-review` agent. The dictionary gives
+  `_pd_meas_intensity_monitor` to values that are not counts, so beside a varying counting time it may be a rate. It is
+  then reported and not divided by, unless the beam is steady under either reading (settled by Claude, Rule 1, kind 3).
+  And a monitor that counts less than the detector puts its own noise in the pattern even under a steady beam. The
+  silence rule cannot see that, since a third of the points pass 1σ by chance. The manual and the audit row say so.
 
 *Siblings found and left*, each a fit whose answer the next build refuses. The bodies: an atom O1 (½ occupied, y from
 0.262) in a two-atom body, true y ¼; and the same body tilted across the mirror with its midpoint landing on it. The

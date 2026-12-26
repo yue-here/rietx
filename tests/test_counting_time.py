@@ -325,6 +325,30 @@ def test_a_monitor_that_follows_the_counting_time_is_taken_out_with_it(tmp_path)
     assert pat.sigma == pytest.approx(list(np.sqrt(COUNTS) * k))
 
 
+def test_a_monitor_that_may_be_a_rate_is_not_divided_by_beside_a_varying_time(tmp_path):
+    """The dictionary gives ``_pd_meas_intensity_monitor`` to values that are not
+    counts.  Beside a varying time, a rate taken per second would correct twice."""
+    decay = np.linspace(1.0, 0.5, N)
+    # a beam steady under either reading asks nothing
+    for beam in (np.full(N, 1e6), 1e6 * TIMES):
+        pat, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
+                          intensity_monitor=beam)
+        assert [d.code for d in found] == ["PATTERN_COUNTS_DIVIDED_BY_TIME"]
+        assert pat.intensity == pytest.approx(list(COUNTS / TIMES))
+    for beam in (1e6 * decay, 1e6 * TIMES * decay):
+        pat, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
+                          intensity_monitor=beam)
+        assert [d.code for d in found] == ["PATTERN_COUNTS_DIVIDED_BY_TIME",
+                                           "PATTERN_INTENSITY_SCALED"]
+        assert "counts or a rate: take counts per second first" in found[1].suggestion
+        assert pat.intensity == pytest.approx(list(COUNTS / TIMES))
+    # beside a σ of their own the counts keep the time as well
+    _, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
+                    counts_total_su=np.sqrt(COUNTS), intensity_monitor=1e6 * decay)
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+    assert "if a rate, divide by the point's counting time as well" in found[0].suggestion
+
+
 def test_one_correction_is_asked_for_where_the_time_changes_too(tmp_path):
     """The monitor counted for as long as the detector did, so dividing by it
     and by the time as well would correct twice."""

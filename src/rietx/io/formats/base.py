@@ -1224,8 +1224,8 @@ def per_monitor(intensity: Any, sigma: Any, monitor: Any, x: np.ndarray, *,
     the scan's median M, so the numbers stay near the counts.  It is
     :func:`per_second` for the beam and keeps each point's own weight.  The
     monitor's own counting noise is not added to σ: it is small where the
-    monitor counts more than the detector.  Only for a format that says its
-    counts are raw.
+    monitor counts more than the detector, and a monitor that counts less puts
+    that noise in the pattern.  Only for a format that says its counts are raw.
 
     ``counts`` are the counts themselves.  ``count_time_s`` is given where
     ``intensity`` is those counts per second; the monitor is then taken per
@@ -1261,7 +1261,7 @@ def per_monitor(intensity: Any, sigma: Any, monitor: Any, x: np.ndarray, *,
 
 
 def report_varying_monitor(intensity: Any, monitor: Any, count_time_s: Any = None, *,
-                           path: str | Path, field: str,
+                           rate_unknown: bool = False, path: str | Path, field: str,
                            diagnostics: list[Diagnostic] | None) -> bool:
     """Say that the beam monitor recorded with each point changes along the scan
     beside intensities the format says are not corrected, where they may not be
@@ -1273,12 +1273,28 @@ def report_varying_monitor(intensity: Any, monitor: Any, count_time_s: Any = Non
     position-sensitive detector, which fewer detector positions reach, reads low
     in both.  ``intensity`` is in counts.  ``count_time_s`` is given where the
     pattern is those counts per second; the monitor is then compared per second.
-    Silent where it does not change (:func:`_monitor_varies`)."""
+    Silent where it does not change (:func:`_monitor_varies`).
+
+    ``rate_unknown`` says that the counting time varies and the format does not
+    say whether the monitor column holds counts or a rate.  A column steady
+    under either reading saw a steady beam and is silent."""
     if diagnostics is None:
         return False
     varied = _monitor_varies(intensity, monitor, count_time_s)
     if varied is None:
         return False
+    if rate_unknown and count_time_s is not None:
+        varied = _monitor_varies(intensity, monitor, None)
+        if varied is None:
+            return False
+        count_time_s = None
+        which = (" The format does not say whether this column holds counts or a rate: "
+                 "take counts per second first.")
+    elif rate_unknown:
+        which = (" The format does not say whether this column holds counts or a rate: "
+                 "if a rate, divide by the point's counting time as well.")
+    else:
+        which = ""
     given, ok = varied
     # a time divided out leaves the monitor per second to divide by
     unit = "" if count_time_s is None else " counts per second"
@@ -1296,7 +1312,7 @@ def report_varying_monitor(intensity: Any, monitor: Any, count_time_s: Any = Non
                     f"before the fit divide each intensity and its σ by {by}, "
                     "and multiply all of them by one typical monitor value. "
                     "σ is √counts scaled the same way. Leave out a point with no "
-                    "monitor count.")))
+                    "monitor count." + which)))
     return True
 
 

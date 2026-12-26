@@ -80,6 +80,9 @@ _PDCIF_COUNTS = "_pd_meas_counts_total"
 #: The incident beam recorded with each point, "to calibrate the flux on the
 #: specimen" (dictionary).
 _PDCIF_MONITOR = ("_pd_meas_counts_monitor", "_pd_meas_intensity_monitor")
+#: The one for "measurements where intensity values are not counts"
+#: (dictionary), so it may hold a rate.
+_PDCIF_MONITOR_INTENSITY = "_pd_meas_intensity_monitor"
 _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
 #: A net column whose every point stands at least this many σ above zero is
 #: reported as carrying a background.  The pdCIF dictionary defines the item as
@@ -291,7 +294,9 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                                       field="_pd_meas_step_count_time",
                                       diagnostics=diagnostics)
             tag = _monitor_tag(chosen)
-            if tag is not None:
+            if tag == _PDCIF_MONITOR_INTENSITY and rate_time is not None:
+                _report_monitor(p, chosen, counts, rate_time, diagnostics)
+            elif tag is not None:
                 y, sigma = per_monitor(y, sigma, _first_loop(chosen, (tag,)), tt,
                                        counts=counts, count_time_s=rate_time, path=p,
                                        field=tag, diagnostics=diagnostics)
@@ -569,8 +574,9 @@ def _report_monitor(p: Path, b, counts: np.ndarray, time: np.ndarray | None,
     """Whether the block's beam monitor changes along the scan, reported.
     ``time`` is given where the intensities are a rate."""
     tag = _monitor_tag(b)
+    unsure = tag == _PDCIF_MONITOR_INTENSITY and varies(_count_times(b, len(counts)))
     return tag is not None and report_varying_monitor(
-        counts, _first_loop(b, (tag,)), time, path=p, field=tag,
+        counts, _first_loop(b, (tag,)), time, rate_unknown=unsure, path=p, field=tag,
         diagnostics=diagnostics)
 
 
