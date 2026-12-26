@@ -18616,7 +18616,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 "Treat those values as unmeasured. In a plot, look near this "
                 "phase's own tick marks (its row in result.ticks) for peaks "
                 "that no other phase explains. If there are some beside the "
-                "ticks, its starting cell, the zero shift or the wavelength is "
+                "ticks, or displaced from all of them, its starting cell, the zero shift or the wavelength is "
                 "off: correct it and refit. If there are none, the phase is absent or too "
                 "weak to refine: take it out of the model."
                 + (" If Pawley lines cover its lines, only a line of it that "
