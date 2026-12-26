@@ -147,10 +147,15 @@ def column_norms(jac: np.ndarray) -> np.ndarray:
     return np.linalg.norm(jac * s, axis=0) / s
 
 
-def _column_in_range(col: np.ndarray) -> np.ndarray:
-    """One column after :func:`column_rescale`, for a scale-free statistic."""
+def _scaled_column(col: np.ndarray) -> tuple[np.ndarray, float]:
+    """One column after :func:`column_rescale`, and the factor it took."""
     s = column_rescale(col[:, None])
-    return col if s is None else col * s[0]
+    return (col, 1.0) if s is None else (col * s[0], float(s[0]))
+
+
+def _column_in_range(col: np.ndarray) -> np.ndarray:
+    """:func:`_scaled_column` for a statistic that needs no factor."""
+    return _scaled_column(col)[0]
 
 
 def _equilibrated_normal(jac: np.ndarray
@@ -1092,7 +1097,8 @@ def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
 
 def block_projection_r2(jac: np.ndarray, block: list[int],
                         targets: list[tuple[int, str]],
-                        nuisance: list[int] | None = None) -> dict[str, float]:
+                        nuisance: list[int] | None = None, *,
+                        basis: np.ndarray | None = None) -> dict[str, float]:
     """R²ᵢ of each target column on the span of ``block``, keyed by path.
 
     The shared core of :func:`background_absorption` and
@@ -1112,7 +1118,9 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
 
     ``block``, ``nuisance`` and the indices in ``targets`` index columns of
     ``jac``.  A zero-norm target column is skipped rather than reported as 0 or
-    1: it carries no information either way.
+    1: it carries no information either way.  ``basis`` is the block's
+    :func:`_span_basis` where the caller already has it, and is no use beside
+    ``nuisance``, which changes the block's columns.
 
     **A non-finite column withholds rather than reports.**  One NaN entry
     anywhere in the block poisons the whole QR and every target comes back
@@ -1128,12 +1136,15 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
     """
     if not block or not targets:
         return {}
+    if nuisance and basis is not None:
+        raise ValueError("basis= is the block's own span, before nuisance= "
+                         "is projected out of it; pass one of them")
     jac = np.asarray(jac)
     if not np.all(np.isfinite(jac[:, block + list(nuisance or ())])):
         return {}
     if nuisance:
         jac = _off_span(_span_basis(jac, nuisance), jac)
-    q = _span_basis(jac, block)
+    q = _span_basis(jac, block) if basis is None else basis
     out: dict[str, float] = {}
     for k, path in targets:
         # R² is scale-free, and a column of 1e-170 squares to zero (WP-1463)
@@ -1244,8 +1255,8 @@ def _group_columns(jac: np.ndarray, cols: list[int], q: np.ndarray | None,
 
 
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
-                        targets: list[tuple[int | list[int], str]],
-                        ) -> dict[str, float]:
+                        targets: list[tuple[int | list[int], str]], *,
+                        basis: np.ndarray | None = None) -> dict[str, float]:
     """Predicted Δχ² from freeing each target at the current point, keyed.
 
     The Rao score test (Rao, 1948, Proc. Camb. Phil. Soc. 44, 50) applied to
@@ -1276,7 +1287,10 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     ``jac`` and ``resid`` are the solver's weighted rows — penalty and
     restraint rows included, for the same reason :func:`background_absorption`
     demands the full layout.  ``block`` indexes the currently-free columns;
-    empty means nothing is projected out.  A zero-norm single column is
+    empty means nothing is projected out.  ``basis`` is the block's
+    :func:`_span_basis` where the caller already has it: the QR is the dear
+    part of a call, and ``strategy.suggest`` makes one call per tie (WP-2115).
+    A zero-norm single column is
     skipped rather than scored (no leverage at this state, same convention as
     :func:`block_projection_r2`).  A column absorbed by span(F) *to within
     projection rounding* (‖j̃‖ ≤ √m·ε·‖j‖) scores exactly 0.0: past that
@@ -1287,7 +1301,7 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     """
     jac = np.asarray(jac)
     r = np.asarray(resid, dtype=np.float64)
-    q = _span_basis(jac, block) if block else None
+    q = basis if basis is not None else _span_basis(jac, block) if block else None
     if q is not None:
         r = _off_span(q, r)
     noise2 = len(jac) * np.finfo(np.float64).eps ** 2

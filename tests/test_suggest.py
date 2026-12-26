@@ -596,6 +596,39 @@ def test_build_a_groups_gain_does_not_depend_on_its_members_units(scale, boxed):
             [0.1 if boxed else np.inf, np.inf]), rel=1e-8)
 
 
+def test_build_factors_the_free_block_once(monkeypatch):
+    """Every gain and absorption reads one QR of the free block, a tie's joint
+    gain included, and the numbers are the ones each function gives from a QR
+    of its own (WP-2115).  It was 11 on a fluorapatite fit, a fifth of the call."""
+    from rietx.optimize import statistics
+    from rietx.strategy import suggest
+
+    jac, r = _planted(n_cand=2, signal=30.0)
+    jac = np.column_stack([jac, jac[:, 3] + 1e-3 * jac[:, 4]])
+    free, plain = [0, 1, 2], statistics._span_basis
+    blocks = []
+
+    def counted(j, cols):
+        blocks.append(list(cols))
+        return plain(j, cols)
+
+    monkeypatch.setattr(statistics, "_span_basis", counted)
+    monkeypatch.setattr(suggest, "_span_basis", counted)
+    res = _build(jac, r, free, [("a", 3, {}), ("b", 4, {}), ("c", 5, {})])
+    assert blocks.count(free) == 1
+    tie = next(g for g in res.groups if len(g.members) == 2)
+    assert {pc.path for pc in tie.members} == {"a", "c"}
+    targets = [([3, 5], "g"), (3, "a")]
+    own = one_parameter_gains(jac, r, free, targets)
+    assert tie.gain == own["g"]
+    basis = plain(jac, free)
+    assert own == one_parameter_gains(jac, r, free, targets, basis=basis)
+    assert (block_projection_r2(jac, free, targets[1:], basis=basis)
+            == block_projection_r2(jac, free, targets[1:]))
+    with pytest.raises(ValueError, match="nuisance"):
+        block_projection_r2(jac, free, targets[1:], nuisance=[4], basis=basis)
+
+
 def test_build_a_partner_on_its_floor_is_no_alternative_to_the_one_that_moves():
     """``q`` wants to grow and ``p``, on its floor with the opposite column,
     could only help by going below it.  Freeing ``p`` alone gains nothing, so

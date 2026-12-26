@@ -33,9 +33,9 @@ from ..optimize import lapack
 from ..optimize.statistics import (
     _group_columns,
     _off_span,
+    _scaled_column,
     _span_basis,
     block_projection_r2,
-    column_rescale,
     effective_sample_size,
     one_parameter_gains,
 )
@@ -174,13 +174,6 @@ def _box_offsets(c: Candidate) -> tuple[float, float] | None:
     return float(c.lo) - float(c.value), float(c.hi) - float(c.value)
 
 
-def _scaled(col: np.ndarray) -> tuple[np.ndarray, float]:
-    """A column brought into range by :func:`column_rescale`, and its factor."""
-    s = column_rescale(col[:, None])
-    f = 1.0 if s is None else float(s[0])
-    return (col if s is None else col * f), f
-
-
 def _bounded_single(proj: np.ndarray, rt: np.ndarray, c: Candidate,
                     gain: float) -> float:
     """The one-parameter gain reachable inside ``c``'s box (WP-1998).
@@ -199,7 +192,7 @@ def _bounded_single(proj: np.ndarray, rt: np.ndarray, c: Candidate,
     if room is None or gain <= 0.0:
         return gain
     # ``proj`` is the Jacobian with the free block already projected out
-    jt, f = _scaled(np.asarray(proj[:, c.index], dtype=np.float64))
+    jt, f = _scaled_column(np.asarray(proj[:, c.index], dtype=np.float64))
     denom = float(jt @ jt)
     if denom <= 0.0:
         return gain
@@ -291,12 +284,12 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     jac = np.asarray(jac)
     resid = np.asarray(resid, dtype=np.float64)
     targets = [(c.index, c.path) for c in candidates]
-    gains = one_parameter_gains(jac, resid, free, targets)
-    absorption = block_projection_r2(jac, free, targets) if free else {}
-    skipped = [c.path for c in candidates if c.path not in gains]
-    # the free-block projection every bounded gain is measured in, the one
-    # ``one_parameter_gains`` built its own from
+    # the free block's one QR: every gain and absorption below reads it, a
+    # tie's joint gain included (WP-2115)
     q = _span_basis(jac, free) if free else None
+    gains = one_parameter_gains(jac, resid, free, targets, basis=q)
+    absorption = block_projection_r2(jac, free, targets, basis=q) if free else {}
+    skipped = [c.path for c in candidates if c.path not in gains]
     rt = _off_span(q, resid) if q is not None else resid
     # the projected columns, built once: the bounded gains read them here and
     # the candidate-vs-candidate ties below
@@ -375,7 +368,8 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
             gain = members[0].gain
         else:
             cols = [survivors[i][0].index for i in comp]
-            gain = one_parameter_gains(jac, resid, free, [(cols, "g")])["g"]
+            gain = one_parameter_gains(jac, resid, free, [(cols, "g")],
+                                       basis=q)["g"]
             gain = _bounded_group(jac, q, rt, [survivors[i][0] for i in comp],
                                   gain)
         groups.append(CandidateGroup(
