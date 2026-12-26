@@ -446,7 +446,7 @@ def microstructure_sections(block) -> tuple[str, list[tuple[str, str, str]], lis
         rows.append((t.path, value, t.unavailable or ""))
     tail = [f"size_agreement: {ratio(block.size_agreement)}   "
             f"strain_agreement: {ratio(block.strain_agreement)}",
-            f"separable: {block.separable}   "
+            f"width misfit left over: separable {block.separable}   "
             f"size_strain_collinearity: {ratio(block.size_strain_collinearity)}"]
     return head, rows, tail
 
