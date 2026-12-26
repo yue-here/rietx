@@ -267,15 +267,18 @@ def test_a_2theta_axis_in_radians_is_refused_not_read_as_degrees(units, scale,
         rx.read_pattern(path)
 
 
-@pytest.mark.parametrize("name,refused", [("2th_deg", False), ("q_nm^-1", True),
-                                          ("q_A^-1", True)])
+@pytest.mark.parametrize("name,refused", [("2th_deg", None),
+                                          ("q_nm^-1", "momentum transfer Q"),
+                                          ("q_A^-1", "momentum transfer Q"),
+                                          ("r_mm", "a detector coordinate"),
+                                          ("d*2_A^-2", "spacing squared")])
 def test_a_unit_suffixed_axis_name_is_classified(name, refused, tmp_path):
     """pyFAI writes the unit into the axis name."""
     tt, block = reel(n_scans=1)
     path = write_nexus(tmp_path / "s.nxs", tt, block[0], axis_name=name,
                        axis_units=None)
     if refused:
-        with pytest.raises(ValueError, match="momentum transfer Q"):
+        with pytest.raises(ValueError, match=refused):
             rx.read_pattern(path)
     else:
         pat, found = _read(path)

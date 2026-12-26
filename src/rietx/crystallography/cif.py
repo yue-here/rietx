@@ -83,6 +83,9 @@ CIF_PRINTED_ROUNDING = 0.5
 _CANONICAL_SPECIES = re.compile(r"^([A-Za-z]{1,2})(\d*[+-])?$")
 _SIGN_FIRST_CHARGE = re.compile(r"^([A-Za-z]{1,2})([+-])(\d+)$")
 _SITE_LABEL = re.compile(r"^([A-Za-z]{1,2})(\d+)$")
+#: a label's component 0 (:func:`_label_species`)
+_LABEL_ELEMENT = re.compile(r"(?P<element>[A-Za-z]{1,2})(?![A-Za-z])"
+                            r"(?P<charge>[1-9]\+|[1-9]-(?!\d)|[+-]$)?")
 
 
 def _correct_symmetry_angles(sg, angles: dict[str, float], path: str,
@@ -351,6 +354,41 @@ def normalize_cif_species(species: str) -> tuple[str, str | None]:
     except KeyError:
         return species, None
     return candidate, note
+
+
+def _label_species(label: str) -> tuple[str, str | None]:
+    """The species an atom site label states, and :func:`normalize_cif_species`'
+    note on what was rewritten, ``None`` where the label is the symbol already.
+
+    For a file that states no ``_atom_site_type_symbol``: the core dictionary
+    then has "component 0 of the ``_atom_site.label``" give the atom type.
+    Component 0 is an element symbol, with an oxidation state where digits and
+    a sign follow it, and component 1 starts with a digit that no sign follows
+    (``cif_core.dic``, ``templ_attr.cif`` ``label_component``; their examples
+    are ``Fe3+17``, ``Ca3g28`` and ``H*251``).  So ``Fe3+`` is Fe3+ and ``C1A``
+    is C.  An oxidation state is read only where nothing else can be meant:
+    ``C1-2`` may join two numbers, and ``O-1`` puts the sign first, so each
+    reads as the element.
+
+    A label that states no element passes through, to fail with the lookup's
+    own message: ``Wat1`` and ``M1``, the tetrahedral site ``T1``, which is no
+    tritium (:func:`normalize_cif_species`), and ``Al/Si1``, which names two.
+    """
+    from .scattering import normalize_species
+
+    m = _LABEL_ELEMENT.match(label.strip())
+    if m is None or m["element"] == label.strip() or re.search(r"[/,&]", label):
+        return label, None
+    element = m["element"].capitalize()
+    try:
+        normalize_species(element)
+    except KeyError:
+        return label, None
+    if element == "T":
+        return label, None
+    if m["charge"]:
+        return element + m["charge"], "the ion its atom site label states"
+    return element, "the element its atom site label starts with"
 
 
 def species_spelling_hint(species: str) -> str:
@@ -2386,6 +2424,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     # the writer chooses its U against this very arithmetic (io/cif/blocks)
     from ..io.cif.blocks import b_from_u
 
+    # gemmi gives a file with no type column its labels as types, and a null
+    # type (``?``) no name at all, so both are read off the file's own label
+    typed = len(source.find_values("_atom_site_type_symbol")) > 0
+    written = {new: old for _, old, new in renames}
     collapsed: list[str] = []
     for site in small.sites:
         has_aniso = site.aniso.nonzero()
@@ -2402,8 +2444,12 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             u_eq = (site.aniso.u11 + site.aniso.u22 + site.aniso.u33) / 3.0
             u_iso = u_eq if u_eq > 0 else BISO_SEED / (8.0 * math.pi ** 2)
         b_iso = b_from_u(u_iso)
-        raw = site.type_symbol or site.element.name
-        species, note = normalize_cif_species(raw)
+        if typed and site.type_symbol:
+            raw = site.type_symbol
+            species, note = normalize_cif_species(raw)
+        else:
+            raw = written.get(site.label, site.label)
+            species, note = _label_species(raw)
         if note is not None:
             rewrites.setdefault(raw, (species, note, []))[2].append(site.label)
         atoms.append(Atom(

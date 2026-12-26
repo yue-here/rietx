@@ -11,10 +11,16 @@ as often saved ``.txt``.  Such a file fell to the ASCII catch-all, whose first
 column is then ``_pd_proc_point_id``: the point number was read as 2θ and 2θ as
 the intensity.  :func:`_looks_pdcif` is the content half.  The tags name the
 columns, so reading by them repairs nothing and there is nothing to report.
+
+**A profile measured at a constant step may state its 2θ as three numbers**
+in place of a column (dictionary, ``_pd_meas.2theta_range_min``, ``_max`` and
+``_inc``, and the same three under ``_pd_proc``).  :func:`_fixed_step` builds
+the axis from them.  A block with a 2θ column is always read by its column.
 """
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
@@ -22,14 +28,33 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import PatternFormat, ascending, excluded_runs, head, pattern_data
+from .base import (
+    PatternFormat,
+    ascending,
+    excluded_runs,
+    head,
+    pattern_data,
+    report_missing_points,
+)
 
 #: pdCIF tag alternatives, in preference order.  A refinement CIF this build
 #: writes states one grid and one intensity, the measured ones
 #: (``io/cif/powder.py``), so the order decides only a foreign file stating
 #: both, and is kept as it was so such a file reads as it did.
-_PDCIF_TT = ("_pd_proc_2theta_corrected", "_pd_meas_2theta_scan",
-             "_pd_meas_2theta_range_inc")
+_PDCIF_TT = ("_pd_proc_2theta_corrected", "_pd_meas_2theta_scan")
+#: The two item families that state a constant-step scan, and the three single
+#: values each does it with.
+_FAMILIES = ("_pd_proc", "_pd_meas")
+_RANGE = ("_2theta_range_min", "_2theta_range_max", "_2theta_range_inc")
+#: What a profile with no 2θ states its positions by, for the refusal.
+_OTHER_POSITIONS = {
+    "_pd_meas_time_of_flight": "times of flight",
+    "_pd_proc_d_spacing": "d-spacings",
+    "_pd_proc_recip_len_q": "values of Q",
+    "_pd_proc_energy_incident": "energies",
+    "_pd_proc_energy_detection": "energies",
+    "_pd_proc_wavelength": "wavelengths",
+}
 #: ``_pd_proc_intensity_net`` is **last**, so a file stating a total column
 #: beside it reads as it always did; a file stating only a net column (COD
 #: 2242872, a TOPAS-Academic deposit) was refused before it.
@@ -62,12 +87,10 @@ def _looks_pdcif(path: Path) -> bool:
 
     Two clauses, both read in the bounded head.  The first line that is neither
     blank nor a comment opens a data block (``data_``, which a CIF must start
-    with).  And one ``loop_`` names a 2θ item and an intensity item this reader
-    takes (:data:`_PDCIF_TT`, :data:`_PDCIF_Y`).  A structure CIF has no such
-    loop, and neither has a fixed-step profile, which states its 2θ range as
-    three single values and which :func:`read_pdcif` cannot read, so neither is
-    claimed only to be refused.  CIF keywords and data names are
-    case-insensitive.
+    with).  And one ``loop_`` names an intensity item this reader takes
+    (:data:`_PDCIF_Y`), with a 2θ item in it (:data:`_PDCIF_TT`) or the three
+    values of a constant-step range before it.  A structure CIF has no such
+    loop.  CIF keywords and data names are case-insensitive.
     """
     text = head(path).text.lower()
     opening = next((s for line in text.splitlines()
@@ -75,14 +98,20 @@ def _looks_pdcif(path: Path) -> bool:
     if not opening.startswith("data_"):
         return False
     names: set[str] | None = None      # the open loop_ header's data names
+    singles: set[str] = set()          # and those outside every loop
     for line in text.splitlines():
         for word in line.partition("#")[0].split():
             if word == "loop_":
                 names = set()
             elif names is not None and word.startswith("_"):
                 names.add(word)
-                if not (names.isdisjoint(_PDCIF_TT) or names.isdisjoint(_PDCIF_Y)):
+                if not names.isdisjoint(_PDCIF_Y) and (
+                        not names.isdisjoint(_PDCIF_TT)
+                        or any(singles.issuperset(f + r for r in _RANGE)
+                               for f in _FAMILIES)):
                     return True
+            elif word.startswith("_"):
+                singles.add(word)
             else:
                 names = None
     return False
@@ -95,7 +124,15 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     ``block`` selects a data block by substring match on its name (a pdCIF
     often carries several — e.g. the NIST SRM certification files hold both a
     ``…_meas`` and a ``…_calc`` block with identical tags); by default the
-    first block containing a recognised 2θ + intensity loop is used.
+    first block containing a recognised 2θ + intensity loop is used, and where
+    no block has a 2θ column, the first that states a constant-step range.
+
+    The axis of a constant-step profile is ``n`` equal steps from the stated
+    minimum to the stated maximum, ``n`` being the number of intensities.  That
+    number has to agree with the range and its step, or with the point count
+    the block states, and the file is refused where it does not: a point too
+    few would move every other one.  With a 2θ column, a file holding fewer
+    points than it states reads, with ``PATTERN_ROWS_DROPPED``.
 
     σ handling: an explicit ``…_su``/``…_esd`` column wins; then an su in
     parentheses on every intensity (``1234(35)``, the form the DDLm
@@ -143,25 +180,32 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
             raise ValueError(f"{p}: {err}") from err
     else:
         doc = gemmi.cif.read(str(p))
-    chosen = None
-    for b in doc:
-        if block is not None and block not in b.name:
-            continue
-        if _first_loop(b, _PDCIF_TT) is not None and _first_loop(b, _PDCIF_Y) is not None:
-            chosen = b
-            break
+    measured = [b for b in doc if (block is None or block in b.name)
+                and _first_loop(b, _PDCIF_Y) is not None]
+    chosen = next((b for b in measured if _first_loop(b, _PDCIF_TT) is not None),
+                  None) or next((b for b in measured if _ranges(b)), None)
     if chosen is None:
-        what = "pattern block" if block is None else f"pattern block matching {block!r}"
-        raise ValueError(f"no pdCIF {what} found in {p}")
+        raise ValueError(_no_pattern(p, block, measured))
 
-    tt = _first_loop(chosen, _PDCIF_TT)
     y = _first_loop(chosen, _PDCIF_Y)
-    if len(tt) != len(y):
-        raise ValueError(f"2θ and intensity loops differ in length in {p}")
-
     # σ is read off the column y came from, never another one's: a file stating
     # both a measured and a processed intensity has an su for each
     y_tag = next(t for t in _PDCIF_Y if len(chosen.find_loop(t)) > 0)
+    tt = _first_loop(chosen, _PDCIF_TT)
+    if tt is None:
+        tt = _fixed_step(p, chosen, y_tag, len(y))
+    elif len(tt) != len(y):
+        raise ValueError(f"2θ and intensity loops differ in length in {p}")
+    else:
+        # a processed column may have been cut or rebinned from the measured
+        # one, so it answers to its own count alone; a measured one listed
+        # beside its processing (this package's own export) to the smaller
+        families = ("_pd_proc",) if y_tag.startswith("_pd_proc") else _FAMILIES
+        counts = [(n, f) for f in families if (n := _stated_count(chosen, f)) is not None]
+        if counts:
+            declared, family = min(counts)
+            report_missing_points(p, f"{family}_number_of_points", declared, len(y),
+                                  float(tt[-1]), diagnostics=diagnostics)
     sigma = None
     esd_like = False
     su = _first_loop(chosen, tuple(y_tag + s for s in _PDCIF_SU_SUFFIXES))
@@ -344,6 +388,87 @@ def _net_findings(p: Path, tt: np.ndarray, y: np.ndarray,
     return out
 
 
+def _single(b, tag: str) -> str | None:
+    """The one value a block states for ``tag``, or ``None`` for a CIF null."""
+    value = b.find_value(tag)
+    return None if value in (None, "?", ".") else value
+
+
+def _stated_count(b, family: str) -> int | None:
+    import gemmi
+
+    value = _single(b, f"{family}_number_of_points")
+    n = math.nan if value is None else gemmi.cif.as_number(value)
+    return int(n) if n > 0 and n == int(n) else None
+
+
+def _ranges(b) -> dict[str, tuple[str, str, str]]:
+    """The constant-step ranges a block states whole, as text, per family."""
+    stated = {f: tuple(_single(b, f + r) for r in _RANGE) for f in _FAMILIES}
+    return {f: values for f, values in stated.items() if None not in values}
+
+
+def _half_digit(text: str) -> float:
+    """Half a unit in the last decimal place a CIF number states."""
+    m = _NUMBER.match(text)
+    return 0.5 * 10.0 ** (int(m["exp"] or 0) - len(m["frac"] or "")) if m else 0.0
+
+
+def _fixed_step(p: Path, b, y_tag: str, n: int) -> np.ndarray:
+    """2θ of the ``n`` points of a constant-step profile, or a refusal.
+
+    The range of the intensity's own family is read, else the other's.  The
+    stated maximum is the last point's 2θ by the dictionary, and the step is
+    often rounded: COD 1567181 states 5 to 50.0026 in steps of 0.009 with 5000
+    points, whose step is 0.0090023.  So the axis runs from the minimum to the
+    maximum, and the step and the count are what check it: ``n`` − 1 is the
+    range over the step to within half a step.  Failing that, the block states
+    ``n``, the step rounds to the one it states, and the maximum lies on no
+    whole number of stated steps.  A maximum that does shows the step exact,
+    and then a smaller count is a scan that stopped short of it.
+    """
+    import gemmi
+
+    ranges = _ranges(b)
+    own = y_tag[:len("_pd_proc")]
+    family = own if own in ranges else next(iter(ranges))
+    lo, hi, inc = (gemmi.cif.as_number(v) for v in ranges[family])
+    text = " to ".join(ranges[family][:2]) + f"° in steps of {ranges[family][2]}°"
+    where = f"{p}: block {b.name!r} states 2θ from {text} ({family}_2theta_range_*)"
+    if not (inc > 0 and hi > lo):
+        raise ValueError(f"{where}, which is no range of 2θ.")
+    stated = _stated_count(b, family)
+    steps = (hi - lo) / inc
+    hi_digit, inc_digit = (_half_digit(v) for v in ranges[family][1:])
+    rounded = (n > 1 and abs((hi - lo) / (n - 1) - inc) <= inc_digit * (1 + 1e-6)
+               and abs(steps - round(steps)) > hi_digit / inc)
+    if (n < 2 or (stated is not None and stated != n)
+            or not (abs(steps - (n - 1)) <= 0.5 + 1e-6 or (stated == n and rounded))):
+        says = "" if stated is None else f" and {stated} points"
+        raise ValueError(
+            f"{where}{says}, which is {steps + 1:.6g} points, and holds {n} "
+            f"intensities ({y_tag}). The 2θ of each point follows from its place "
+            f"in the list, so rietx does not read it. If the file was cut short, "
+            f"use the whole one; otherwise add a 2θ column (_pd_meas_2theta_scan).")
+    return np.linspace(lo, hi, n)
+
+
+def _no_pattern(p: Path, block: str | None, measured: list) -> str:
+    """The refusal of a CIF with no profile this reader can place in 2θ."""
+    what = "pattern block" if block is None else f"pattern block matching {block!r}"
+    if not measured:
+        return (f"no pdCIF {what} found in {p}: it has no loop of measured "
+                f"intensities ({', '.join(_PDCIF_Y)}).")
+    b = measured[0]
+    has = next((f"It gives their positions as {name} ({tag}), and rietx reads "
+                f"a pdCIF in 2θ only."
+                for tag, name in _OTHER_POSITIONS.items() if len(b.find_loop(tag))),
+               "")
+    return (f"no pdCIF {what} found in {p}: block {b.name!r} lists intensities and "
+            f"no 2θ, as a column ({' or '.join(_PDCIF_TT)}) or as a constant-step "
+            f"range (_pd_meas_2theta_range_min, _max and _inc). {has}").rstrip()
+
+
 def _first_loop(b, tags: tuple[str, ...]) -> np.ndarray | None:
     """First present loop column among ``tags``, parsed as float (esds stripped)."""
     import gemmi
@@ -374,6 +499,7 @@ def _parenthesised_su(b, tags: tuple[str, ...]) -> np.ndarray | None:
     return None
 
 
+_NUMBER = re.compile(r"[+-]?\d*(?:\.(?P<frac>\d*))?(?:\(\d+\))?(?:[eE](?P<exp>[+-]?\d+))?$")
 _SU = re.compile(r"[+-]?\d*(?:\.(?P<frac>\d*))?\((?P<su>\d+)\)(?:[eE](?P<exp>[+-]?\d+))?")
 
 
@@ -382,8 +508,9 @@ PDCIF = PatternFormat(
     title="Powder CIF (pdCIF)",
     extensions=(".cif", ".rtv"),
     sniff="the .cif suffix, or under any other suffix a text that opens with a "
-          "data_ block and has a loop of a pdCIF 2θ item and intensity item; then a "
-          "recognised 2θ + intensity loop",
+          "data_ block and has a loop of a pdCIF 2θ item and intensity item, or an "
+          "intensity loop and a constant-step 2θ range; then a recognised 2θ column "
+          "or range with an intensity loop",
     sigma=("an explicit …_su/…_esd loop on the intensity column read "
            "(_pd_proc_intensity_net, the last choice, included), else the su "
            "in parentheses on every intensity, else _pd_proc_ls_weight read "

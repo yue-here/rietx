@@ -124,6 +124,20 @@ def test_linear_angle_is_exactly_180_degrees():
     assert max(abs(a - 180.0) for a in straight) < 1e-9
 
 
+def test_two_species_on_one_site_make_no_angle_between_them():
+    """Ti and Nb sharing rutile's metal site were listed as the arms of a 0.0°
+    angle at O.  Each still has its own bonds, and its angles to the others."""
+    plain, *_ = _table_for(make_rutile().phases[0])
+    shared = make_rutile().phases[0]
+    metal = shared.atoms[0]
+    shared.atoms.append(metal.model_copy(deep=True, update={"label": "Nb1", "species": "Nb"}))
+    g, *_ = _table_for(shared)
+    assert min(a.angle for a in g.angles) == pytest.approx(
+        min(a.angle for a in plain.angles))
+    assert {(a.atom_1, a.atom_3) for a in g.angles if a.atom_2 == shared.atoms[1].label} \
+        >= {(metal.label, "Nb1")}
+
+
 def test_metal_metal_pairs_are_contacts_not_bonds():
     """A covalent-radius criterion is not evidence of an Al···Al bond.
 

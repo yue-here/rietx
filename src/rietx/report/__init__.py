@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..model.forward import _holding_planes
+from ..optimize.least_squares import _main_line_wavelength
 from ..schemas.common import phase_modes
 from ..schemas.pattern import TOF_NOT_EVALUATED, PatternData
 from ..schemas.results import RefinementResult, one_pattern, require_two_theta_grid
@@ -704,7 +705,7 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     actions = suggest_actions(attributions, report.trends,
                               rwp=result.statistics.rwp,
                               geometry=model.geometry_kind,
-                              wavelength=model.wavelength,
+                              wavelength=_main_line_wavelength(model, values),
                               axial_off=nominal_axial is not None,
                               capillary_offsets_held=(
                                   model.geometry_kind == "debye_scherrer"

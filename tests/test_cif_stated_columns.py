@@ -285,3 +285,44 @@ def test_the_rounding_test_is_exact_decimal_arithmetic():
     assert _within_printed_rounding((1.125, 0.25, 0.0), printed)  # a lattice translation
     assert _printed_decimal("?") is None and _printed_decimal("1/3") is None
     assert not _within_printed_rounding((0.125, 0.25, 0.0), None)
+
+
+def _by_label(tmp_path, label: str, types: str = ""):
+    """A one-site CIF, with a type column only where ``types`` gives its token."""
+    path = tmp_path / "labels.cif"
+    path.write_text(
+        "data_l\n_cell_length_a 4\n_cell_length_b 4\n_cell_length_c 4\n"
+        "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
+        "_space_group_name_H-M_alt 'P 1'\nloop_\n_atom_site_label\n"
+        + ("_atom_site_type_symbol\n" if types else "")
+        + "_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n"
+        f"'{label}' {types} 0 0 0\n", encoding="utf-8")
+    found: list = []
+    atom = rx.Structure.from_cif(path, diagnostics=found).phases[0].atoms[0]
+    return atom.species, [d.message for d in found if d.code == "CIF_SPECIES_NORMALISED"]
+
+
+@pytest.mark.parametrize("label,species", [
+    # the core dictionary's own examples, and the labels the hunt met
+    ("C12", "C"), ("Ca3g28", "Ca"), ("Fe3+17", "Fe3+"), ("H*251", "H"),
+    ("C_a_phe_83_a_0", "C"), ("Zn_Zn_301_A_0", "Zn"),
+    ("Fe3+", "Fe3+"), ("O2-", "O2-"), ("Cl1-_a", "Cl1-"), ("O(1)", "O"), ("C1A", "C"),
+    # the charge is not plain, so the element alone
+    ("O1-2", "O"), ("O-1", "O"), ("Fe+3", "Fe")])
+@pytest.mark.parametrize("types", ["", "?"])
+def test_a_label_gives_the_species_where_no_type_is_stated(tmp_path, label, species, types):
+    """``_atom_site.type_symbol``: "If absent, component 0 of the
+    ``_atom_site.label`` must be used to specify atomic type."  ``Fe3+`` gave
+    ``Fe3_``, the renamed label, which no table knows."""
+    read, notes = _by_label(tmp_path, label, types)
+    assert read == species
+    assert len(notes) == 1 and repr(label) in notes[0] and repr(species) in notes[0]
+
+
+@pytest.mark.parametrize("label", ["Wat1", "OW1", "M1", "T1", "Al/Si1", "Fe"])
+def test_a_label_of_no_one_element_is_left_as_written(tmp_path, label):
+    assert _by_label(tmp_path, label) == (label, [])
+
+
+def test_a_stated_type_outranks_the_label(tmp_path):
+    assert _by_label(tmp_path, "Fe3+", "Mn") == ("Mn", [])

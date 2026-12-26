@@ -65,6 +65,7 @@ from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
 from ..model.restraints import restraint_partials
+from ..params.multi import _heaviest_line
 from ..params.vector import (
     FLOOR_SEEDS,
     ParameterTable,
@@ -4868,25 +4869,22 @@ def _freeze_strain_cap_multi(models: list[CompiledModel],
         table.freeze_strain_cap(cap)
 
 
-def _longest_line_wavelength(model: CompiledModel) -> float | None:
-    """The source's **longest** emission line (Å), or ``None`` if it has none.
+def _main_line_wavelength(model: CompiledModel, values: dict[str, float]) -> float | None:
+    """The λ a size coefficient is read at: the source's main line (Å).
 
-    The one selector every reading of a size coefficient as a crystallite goes
-    through: the microstructure block and the joint fit's size sharing, which
-    import it rather than repeating these two lines.  **Longest** because the Scherrer size is per wavelength and a
-    longer λ implies a *larger* crystallite for the same coefficient: the most
-    permissive attribution, and therefore the one that can never trip a
-    genuine fit on account of a Kα2 offset.
+    Every reading of a size coefficient as a crystallite goes through this one
+    selector: the microstructure block, the fit report's width trend, and by
+    its twin :func:`~rietx.params.multi._main_wavelength`, whose docstring has
+    the reason, the joint fit's size sharing.  The weights are read from
+    ``values``, since a line's weight can refine.
 
     ``None`` is "this source states no wavelength", a fact about the model.
     What to do about it is each caller's: the microstructure block reads its
-    strains and leaves its sizes ``None``.  The solver's size bound
-    (:func:`~rietx.params.vector.size_cap`) needs no wavelength since the 2 nm
-    floor went (WP-2002), so it does not call this.
+    strains and leaves its sizes ``None``.
     """
-    lams = [lam for lam in getattr(model, "line_wavelengths", ()) or ()
-            if lam > 0.0]
-    return max(lams) if lams else None
+    return _heaviest_line(
+        (lam, values.get(f"instrument.source.lines.{il}.weight", 1.0))
+        for il, lam in enumerate(getattr(model, "line_wavelengths", ()) or ()))
 
 
 def _tof_model_strain_cap(model) -> float | None:

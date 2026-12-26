@@ -111,7 +111,7 @@ all the supporting lines.
 
 **8.28 A glob that matches nothing is silent, because a plan names components a
 model may lack.** A misspelt literal path fires `STAGE_PATH_UNKNOWN`, as a glob
-on one atom the model lacks does, and `set_vary` raises. A typo inside a glob
+picking an atom or phase the model lacks does, and `set_vary` raises. A typo inside a glob
 (`phases.*.cel.*`) cannot be told from a healthy miss, so read
 `StageResult.freed` for each stage you wrote. In a joint fit the miss can hit
 one pattern only (`STAGE_FREED_NOTHING`).

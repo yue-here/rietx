@@ -30,6 +30,25 @@ carries a TOF-looking token without stating a unit is therefore read as 2θ —
 and **says so** (``PATTERN_X_AXIS_ASSUMED``), which is the third row of the axis
 policy (``io/CLAUDE.md`` § The axis is never trusted) rather than a silence.
 
+**A column heading states the axis too.**  An integration program that writes
+columns heads them with the axis and its unit, in the line above the data:
+
+    ``#       q_nm^-1              I          sigma``    pyFAI, and Dioptas
+
+pyFAI's ``save1D`` writes the unit's own name there
+(its ``integration_writer`` module), and Q in nm⁻¹ is the default of
+``integrate1d``, so a file of Q was read as 2θ in silence.  Its 2025.12 release
+and later write the heading's format string in place of the names where the file
+has a σ column; such a file states no unit, and the reader says so.  The heading
+is read by :func:`_column_heading`: 2θ in degrees is read, an axis
+:func:`base.axis_label` knows as something else is refused by name, and any
+other label is read as 2θ **and says so**.  Three programs state nothing here,
+and their files are read as before: DAWN's text export writes no heading (its
+``ExportAsText1DOperation`` sets none), GSAS-II's ``.xye`` export writes the
+histogram's name between ``/*`` and ``*/``, and its ``.csv`` export names the
+column ``x`` (``G2export_pwdr.py``, ``G2export_csv.py``).  MAUD
+exports a powder CIF.  All were read on GitHub in December 2026.
+
 **The same header states the *y* unit, and that one settles the intensity
 basis** — whether a channel holds the counts it recorded or those counts
 already divided by the channel's own width (``PatternData.intensity_basis``,
@@ -95,8 +114,10 @@ from ...schemas.common import Diagnostic
 from ...schemas.pattern import AxisKind, IntensityBasis, PatternData
 from .base import (
     NAMED_RUNS,
+    RADIANS,
     PatternFormat,
     ascending,
+    axis_label,
     basis_from_unit,
     check_axis,
     head,
@@ -145,6 +166,36 @@ _OTHER_UNITS: tuple[tuple[re.Pattern[str], str], ...] = (
      "a neutron energy"),
     (re.compile(r"\bmomentum\b", re.I), "a neutron momentum in Å⁻¹"),
 )
+
+#: A heading's second column, the intensity.  It is what tells a heading from a
+#: line of prose: ``Q (1/A)  I`` heads two columns and ``Q range 1 to 5`` none.
+_INTENSITY_LABEL = (r"(?:i(?:[_(][\w.]+\)?)?|int(?:\.|ensit(?:y|ies))?|counts?|cps|"
+                    r"signal|y(?:[_(]?obs\)?)?)(?=$|[\s,;(\[/\"])")
+
+#: A heading's first column: one word, or a name of two or three words this
+#: vocabulary holds, then a unit in brackets or behind a slash.
+_HEADING_LABEL = (
+    r"(?P<label>(?:scattering\s+(?:angle|vector)(?:\s+(?:q|2\s?theta|2θ))?|"
+    r"momentum\s+transfer|radial\s+distance|(?:2|two)\s+theta|d[\s-]spacing|"
+    r"[^\s,;:=(\[\"]+)"
+    r"(?P<unit>\s*[(\[][^)\]]*[)\]]\w*|\s*/\s*[^\s,;]+)?)")
+_HEADING_RE = re.compile(
+    r"\"?" + _HEADING_LABEL + r"\"?(?P<gap>[\s,;]+)\"?" + _INTENSITY_LABEL, re.I)
+#: The axis alone, which is a heading only with its unit and right above the data.
+_LONE_LABEL_RE = re.compile(_HEADING_LABEL, re.I)
+#: The units that make it one.  ``D (batch 3)`` and a bare ``Q`` name samples.
+_LONE_UNIT_RE = re.compile(
+    r"(?<![a-z])(?:a|å|angstroms?|nm|mm|deg(?:rees?)?|rad(?:ians?)?)(?![a-z])|°", re.I)
+
+#: Labels of a heading that name no quantity, so they state nothing to check.
+_NO_QUANTITY = re.compile(r"(?:x|x[-_]?axis|angle|deg(?:rees?)?)\b", re.I)
+
+#: The goniometer angles that are not 2θ.  A program or a person writes ``theta``
+#: for 2θ as well as for θ, so a heading of one is reported and not refused.
+_NAMED_ANGLE = re.compile(r"(?:theta|omega|phi|psi|[θωφψ])(?![a-z])", re.I)
+
+#: The line pyFAI writes above its column heading (``# --> <file name>``).
+_PYFAI_FILE_LINE = "-->"
 
 #: A TOF-looking token anywhere in a comment, used **only** to decide whether
 #: an assumed 2θ axis is worth a diagnostic.  Never to set the axis.
@@ -300,10 +351,10 @@ def _no_data(p: Path, skipped: list[tuple[int, str]], n_comments: int,
                  f"without quotes")
     elif (tag := _powder_cif_tag(skipped)) is not None:
         n, s = tag
-        cause = (f"it is a powder CIF (line {n}: {s!r}), not columns. If one loop "
-                 f"in it holds both 2θ and the intensity, rename the file to .cif. "
-                 f"rietx reads no fixed-step or time-of-flight powder CIF, so "
-                 f"export one of those as columns")
+        cause = (f"it is a powder CIF (line {n}: {s!r}), not columns. If "
+                 f"it gives 2θ, as a column beside the intensity or as a "
+                 f"constant-step range, rename the file to .cif. rietx reads no "
+                 f"time-of-flight powder CIF, so export one of those as columns")
     else:
         n, s = skipped[0]
         cause = (f"no line reads as a row of numbers; the first line that is "
@@ -337,6 +388,8 @@ def _stated_axis(comments: list[str]
         stated = m.group(1)
         if _TOF_UNIT_RE.search(stated):
             return "tof", stated, None
+        if axis_label(stated)[1] == RADIANS:
+            return None, stated, RADIANS
         if _ANGLE_UNIT_RE.search(stated):
             return "two_theta", stated, None
         for pattern, what in _OTHER_UNITS:
@@ -344,6 +397,51 @@ def _stated_axis(comments: list[str]
                 return None, stated, what
         return None, stated, None
     return None, None, None
+
+
+def _column_heading(header: list[str]) -> tuple[bool, str, str | None] | None:
+    """``(it is 2θ, the label, what else it is)`` from the column heading, if any.
+
+    ``header`` holds the lines above the first data row, comment markers
+    stripped.  Only the last two are asked, the second for a file that puts a
+    row of units under its heading: a heading sits on its columns, and higher
+    up a line that opens with ``Q`` or ``d`` is prose about the measurement.  A
+    heading is a label with an intensity's name after it
+    (:data:`_HEADING_RE`), or, right above the data, a label alone with its
+    unit.  A label naming no quantity states nothing.
+
+    A label this reader does not know is reported only on the last line and
+    only where the line is laid out as columns: a comma, a tab, two spaces or a
+    unit stands between the label and the intensity, or the label is an angle
+    other than 2θ.  "Raw counts" is prose.  Under pyFAI's own ``-->`` line the
+    unit always stands, so whatever is there counts.
+    """
+    lines = header[-2:]
+    unknown: str | None = None
+    for back, line in enumerate(reversed(lines)):
+        m = _HEADING_RE.match(line)
+        lone = m is None and back == 0
+        if lone:
+            m = _LONE_LABEL_RE.fullmatch(line)
+            if m is not None and not _LONE_UNIT_RE.search(m["unit"] or ""):
+                m = None
+        if m is None:
+            continue
+        label = m["label"].strip()
+        two_theta, other = axis_label(label)
+        if other is None and not lone:
+            other = next((what for pattern, what in _OTHER_UNITS
+                          if pattern.search(label)), None)
+        if two_theta or other is not None:
+            return two_theta, label, other
+        if back == 0 and not lone and not _NO_QUANTITY.match(label) and (
+                m["gap"] != " " or m["unit"] or _NAMED_ANGLE.match(label)):
+            unknown = label
+    if unknown is not None:
+        return False, unknown, None
+    if len(lines) == 2 and lines[0].startswith(_PYFAI_FILE_LINE):
+        return False, lines[1], None
+    return None
 
 
 #: How many lines an ``XYDATA`` file's heading takes, the keyword line included
@@ -576,6 +674,17 @@ def read_xy(path: str | Path, *, axis: str | None = None,
     sigma = arr[:, 2] if n_cols >= 3 else None
 
     stated_axis, stated, other = _stated_axis(comments)
+    field = "x-axis unit"
+    if stated is None:
+        above = [s.lstrip("".join(_COMMENT_MARKERS)).strip()
+                 for line in lines[heading:kept[0] - 1] if (s := line.strip())]
+        found_heading = _column_heading([s for s in above if s])
+        if found_heading is not None:
+            is_two_theta, label, other = found_heading
+            if is_two_theta:
+                stated_axis = "two_theta"
+            else:
+                stated, field = label, "the column heading"
     if axis is not None:
         # The caller's declaration.  It settles a file that states nothing, and
         # one whose stated unit this reader cannot classify (the unit is still
@@ -587,10 +696,10 @@ def read_xy(path: str | Path, *, axis: str | None = None,
         if found is not None:
             raise ValueError(
                 f"{p.name}: axis={axis!r} was declared, and the file states its "
-                f"x-axis unit as {stated!r}, which is {found}. The declaration "
+                f"x axis as {stated or label!r}, which is {found}. The declaration "
                 f"and the file contradict each other, so the file is refused "
                 f"rather than read either way. Drop axis= to read it by its own "
-                f"statement, or correct the unit line if the file is wrong.")
+                f"statement, or correct that line if the file is wrong.")
     elif stated_axis is None:
         # No recognised declaration: the axis is *assumed*, which is the third
         # row of the policy and the one that has to speak.  ``note`` carries the
@@ -603,10 +712,10 @@ def read_xy(path: str | Path, *, axis: str | None = None,
                 f"({hint!r}) but state no x-axis unit. Export it with Mantid's "
                 f"header line (\"The X-axis unit is: Time-of-flight\") to "
                 f"read it as TOF.")
-        check_axis(stated or "", path=p, field="x-axis unit",
+        check_axis(stated or "", path=p, field=field,
                    two_theta=False, other=other, note=note,
-                   remedy=("Export the bank in time-of-flight or in 2θ: those "
-                           "are the two abscissae PatternData holds."),
+                   remedy=("Export it in 2θ in degrees, or a flight time in µs: "
+                           "those are the two abscissae PatternData holds."),
                    diagnostics=diagnostics if (stated or hint) else None)
     declared = axis
     axis = declared or stated_axis or "two_theta"
@@ -718,9 +827,10 @@ XY = PatternFormat(
     title="Two/three-column ASCII (.xy / .xye)",
     extensions=(".xy", ".xye", ".dat", ".prn", ".txt"),
     sniff="any text file left over that parses as numeric rows. The x column "
-          "is 2θ in degrees unless a comment states the x-axis unit: a flight "
-          "time (Mantid's 'The X-axis unit is: Time-of-flight') reads it in "
-          "microseconds, and any other stated unit is named and refused",
+          "is 2θ in degrees unless a comment or the column heading states the "
+          "x-axis unit: a flight time (Mantid's 'The X-axis unit is: "
+          "Time-of-flight') reads it in microseconds, and any other stated unit "
+          "is named and refused",
     sigma="the third column when present, else the Poisson "
           "fallback; a FullProf XYDATA heading's INTER fac_y multiplies y and "
           "σ alike",

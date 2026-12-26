@@ -2734,8 +2734,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The file writes an atom type in a form that the scattering tables do not "
             "read. Examples are a site label in the type-symbol field and a charge "
             "written before its digit. The reader rewrote the symbol to the standard "
-            "form and kept the ion where the file gave one. The meaning is unchanged, "
-            "but the species spelling in the model now differs from the file."
+            "form and kept the ion where the file gave one. A file with no type symbols "
+            "has its species read off the atom labels, as the CIF dictionary says: "
+            "Fe3+17 is Fe3+, and C1A is C."
         ),
     ),
     "COMPARISON_UNCONVERGED": HelpEntry(
@@ -4926,11 +4927,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_ROWS_DROPPED": HelpEntry(
         title="Some rows were not read as data",
         description=(
-            "The reader dropped rows from the file, for one of three reasons, and the "
-            "message says which. Every reader drops a point whose 2θ, count or error "
-            "estimate is NaN or infinite, and names the first three runs of dropped "
+            "Rows or declared points of the file are missing from the pattern, for one of four "
+            "reasons. Every reader drops a point whose 2θ, count or σ "
+            "is NaN or infinite, and names the first three runs of dropped "
             "points by their 2θ. "
-            "On a time-of-flight pattern, flight time takes the place of 2θ. "
+            "On a time-of-flight pattern, read flight time for 2θ. "
             "A NaN is what a reduction writes where it divided by a zero monitor or "
             "detector efficiency, so these points hold no measurement. The two- and "
             "three-column text reader also takes the most common number of values "
@@ -4938,11 +4939,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "different count, naming the first three by line. A header table or a limits row "
             "usually causes this. If a skipped line was a real measurement, the file "
             "mixes layouts. Re-export it with the same number of values on every row. "
-            "The same reader also names the first three lines inside the data that do not "
+            "It also names the first three lines inside the data that do not "
             "read as a row of numbers, such as '10.2 n/a'. "
             "Text above and below the data is skipped without a report. A line inside the data is a lost point or a "
             "note, and the reader cannot tell which. The message and `where` name "
-            "three and count the rest."
+            "three and count the rest. "
+            "Last, a cut copy or a scan stopped early holds fewer points than its header "
+            "declares."
         ),
     ),
     "PATTERN_SCAN_REVERSED": HelpEntry(
@@ -6133,9 +6136,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "opt-in correction the model does not declare, and a constant-wavelength "
             "zero or width asked of a time-of-flight bank. Nothing "
             "was freed, yet the fit converged. A wildcard pattern that matches nothing "
-            "stays silent, because some models lack a component. One that writes out the "
-            "phase's number and an atom that phase lacks is reported, as a plan holds "
-            "after that atom was renamed. Correct the name, "
+            "stays silent, because some models lack a component. One that picks a phase or "
+            "an atom the model lacks is reported, such as `phases.0.atoms.O5.dof.*` after "
+            "O5 was renamed. Correct the name, "
             "declare the correction, or use a wildcard if the stage should reach a "
             "component that only some models declare."
         ),

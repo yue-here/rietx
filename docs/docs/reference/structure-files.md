@@ -70,6 +70,7 @@ A bracketed space-group label beside an operation loop is read back as `Phase.sy
 A reader repairs a stranger's file only where it can say that it did, and each repair below comes back on the `diagnostics=` list.
 
 A species label that is not a recognised scatterer is rewritten, such as `O1` in the type-symbol field or a charge written before its digit (`O-2`), and reported as [`CIF_SPECIES_NORMALISED`](diagnostics-structures.md#cif_species_normalised).
+A file with no `_atom_site_type_symbol` has its species read off the atom labels, under the same report: `Fe3+17` is Fe3+ and `C1A` is C. The charge is read only where digits and then a sign follow the element.
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
