@@ -298,7 +298,7 @@ _GSAS2_PLANTS = {
     "Gsas2Phase.magnetic_partner": "PWDR other",
     "Gsas2Phase.isotope": {"O": "18"},
     "Gsas2Phase.number": 4, "Gsas2Phase.volume": 5.0,
-    "Gsas2Phase.phase_texture_order": 4,
+    "Gsas2Phase.harmonic_texture_order": 4,
     "Gsas2Atom.species": "K", "Gsas2Atom.refine_flags": "XUF", "Gsas2Atom.adp": "A",
     "Gsas2Atom.uij": (0.01,) * 6,
     "Gsas2Histogram.kind": "PNC", "Gsas2Histogram.terms": lambda t: t[1:],
@@ -348,7 +348,7 @@ _GSAS2_FATES = {
         "volume": "the volume of the cell already read",
         "number": _LABEL,
         # above 0 GSAS-II reads no pair's Pref.Ori. entry, so none is built
-        "phase_texture_order": "carried",
+        "harmonic_texture_order": "carried",
     },
     "Gsas2Atom": {
         **dict.fromkeys(("label", "species", "x", "y", "z", "occupancy", "uiso"),

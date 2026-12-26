@@ -3089,7 +3089,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "read as stated, and a fit that reaches those angles warns."
         ),
     ),
-    "FULLPROF_INSTRUMENT_DIFFERS": HelpEntry(
+    "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED": HelpEntry(
         title="The instrument computes a term differently from the FullProf file",
         description=(
             "The instrument read from a FullProf file does not reproduce one term of "
@@ -3105,7 +3105,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the pattern."
         ),
     ),
-    "FULLPROF_OVERALL_B_ADDED": HelpEntry(
+    "FULLPROF_OVERALL_B_ADDED_TO_ATOMS": HelpEntry(
         title="A FullProf overall B was added to each atom's B",
         description=(
             "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
@@ -3114,7 +3114,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "file puts on a Biso moves by the same amount."
         ),
     ),
-    "FULLPROF_PHASE_NOT_IN_PATTERN": HelpEntry(
+    "FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN": HelpEntry(
         title="A phase is held out of one pattern, as the FullProf file states",
         description=(
             "A FullProf file that refines several patterns lists, for each phase, the "
@@ -3160,7 +3160,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A CIF that counts hydrogens without their positions is named here too."
         ),
     ),
-    "IMPORT_SETTING_NOT_CARRIED": HelpEntry(
+    "IMPORT_FIELD_NOT_CARRIED": HelpEntry(
         title="The file departs from the usual refinement",
         description=(
             "The file states something unusual that this structure does not hold, such as an "
@@ -4842,7 +4842,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "instrument's."
         ),
     ),
-    "PATTERN_FIXED_INCIDENCE": HelpEntry(
+    "PATTERN_SCAN_AT_FIXED_INCIDENCE": HelpEntry(
         title="The scan moved 2θ alone, so the beam met the specimen at one angle",
         description=(
             "The file states a scan of 2θ alone. A capillary is measured that way, and "
@@ -4854,7 +4854,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and 0.45 Å² at 10°, and Rwp hardly shows the smaller one."
         ),
     ),
-    "PATTERN_AUTOMATIC_DIVERGENCE_SLIT": HelpEntry(
+    "PATTERN_MEASURED_WITH_AUTOMATIC_SLIT": HelpEntry(
         title="The scan used an automatic divergence slit",
         description=(
             "An automatic (variable) divergence slit opens with angle, so the beam "
@@ -4880,7 +4880,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "(x, y, σ) if it is not the esd."
         ),
     ),
-    "PATTERN_COUNT_TIME_APPLIED": HelpEntry(
+    "PATTERN_COUNTS_DIVIDED_BY_TIME": HelpEntry(
         title="Counts were divided by each point's own counting time",
         description=(
             "The scan counted for longer at some angles than at others, as a pre-set "
@@ -4889,6 +4889,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "divided every point and its esd by that point's time. The pattern is now "
             "in counts per second, and the longer counted points keep their smaller "
             "relative esds."
+        ),
+    ),
+    "PATTERN_COUNTS_DIVIDED_BY_MONITOR": HelpEntry(
+        title="Counts were divided by each point's own beam-monitor count",
+        description=(
+            "The incident beam, or the share of the detector that reached an angle, "
+            "changed along the scan, and the file stores raw counts beside the beam "
+            "monitor's count at each point. So the counts of two regions are on "
+            "different scales. The reader divided every point and its esd by that "
+            "point's monitor count, then multiplied all of them by the median one. A point "
+            "measured with more beam keeps its smaller relative esd."
         ),
     ),
     "PATTERN_DEAD_CHANNELS": HelpEntry(
@@ -4969,7 +4980,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "factor for the whole pattern, a channel width can vary along it. The reader "
             "cannot tell which case this is, so re-export in counts or supply the esds "
             "before you quote a number from the fit. Where the message names a beam monitor, "
-            "the values are counts already: divide each and its esd as the message says."
+            "the reader left the values as the file has them: divide each and its esd as the "
+            "message says."
         ),
     ),
     "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(
@@ -5009,7 +5021,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_ROWS_DROPPED": HelpEntry(
         title="Some rows were not read as data",
         description=(
-            "Rows or declared points of the file are missing from the pattern, for one of four "
+            "Rows of the file are missing from the pattern, for one of three "
             "reasons. Every reader drops a point whose 2θ, count or σ "
             "is NaN or infinite, and names the first three runs of dropped "
             "points by their 2θ. "
@@ -5025,9 +5037,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "read as a row of numbers, such as '10.2 n/a'. "
             "Text above and below the data is skipped without a report. A line inside the data is a lost point or a "
             "note, and the reader cannot tell which. The message and `where` name "
-            "three and count the rest. "
-            "Last, a cut copy or a scan stopped early holds fewer points than its header "
-            "declares."
+            "three and count the rest."
+        ),
+    ),
+    "PATTERN_FEWER_POINTS_THAN_DECLARED": HelpEntry(
+        title="The file holds fewer points than it declares",
+        description=(
+            "The file states how many points its scan has, and it holds fewer. The points "
+            "that are there were read, each at its own 2θ or flight time, and the message "
+            "gives both counts and where the pattern ends. A copy that was cut short and a "
+            "scan that was stopped early look the same. Compare the file with its original. "
+            "A cut can fall inside a number, which makes the last intensity wrong too."
         ),
     ),
     "PATTERN_SCAN_REVERSED": HelpEntry(
@@ -5772,7 +5792,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "in the stages that carry the restraint."
         ),
     ),
-    "RESTRAINTS_NOT_APPLIED": HelpEntry(
+    "RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD": HelpEntry(
         title="Declared restraints did not act in this mode",
         description=(
             "The structure declares restraints, and this fit left them out. A restraint "
@@ -5782,7 +5802,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "them."
         ),
     ),
-    "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": HelpEntry(
+    "RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD": HelpEntry(
         title="A restrained parameter was refined without its restraint",
         description=(
             "The structure declares a restraint on a parameter such as a cell length or a "
@@ -7834,8 +7854,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Size and strain",
         description=(
             "Each phase's coherent domain size and microstrain as physical numbers, "
-            "with the Gaussian and Lorentzian readings given separately, the Scherrer "
-            "constant used, and whether size and strain could be told apart. A width "
+            "with the Gaussian and Lorentzian readings given separately and the Scherrer "
+            "constant used. A width "
             "within 1.645 esds of zero reads as a one-sided 95 % bound instead, a size's "
             "`lower` or a strain's `upper`, read off the esd with no refit. Empty when "
             "the fit had no compiled model to read a wavelength from."

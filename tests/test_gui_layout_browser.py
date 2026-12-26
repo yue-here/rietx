@@ -2374,7 +2374,7 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         page.wait_for_selector(".rx-menu")
         names = page.locator(".rx-menu [role^=menuitem]").all_text_contents()
         assert [n.strip() for n in names] == [
-            "Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]
+            "Compare values…", "Branch from here…", "Name…", "Note…"]
         menu = page.locator(".rx-menu").bounding_box()
         assert menu["y"] >= 0 and menu["y"] + menu["height"] <= 900, menu
         check("a row's menu")

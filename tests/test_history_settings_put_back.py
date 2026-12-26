@@ -205,7 +205,7 @@ def test_the_windows_undo_takes_back_one_thing_at_a_time(two, tmp_path):
         session.project_patch({"excluded_regions": [list(RING[0])]})
         session.history_checkout({"node_id": b.node_id, **keep})
         assert project.doc.excluded_regions == RING
-        # Make current goes back whole, and is kept in the project's file
+        # Restore goes back whole, and is kept in the project's file
         out = session.history_checkout({"node_id": a.node_id})
         assert out["put_back"] == "Excluded regions put back: none."
         assert out["kept"] == [] and session.result()["result"]["other_channels"] is False

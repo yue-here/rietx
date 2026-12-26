@@ -809,7 +809,8 @@ def test_a_constant_sigma_is_kept_and_reported(reader, tmp_path):
 #: Every code WP-1332 added.  A real fixture raising any of them is a false
 #: alarm on a file somebody measured.
 _WP1332_CODES = {"GSAS_BANK_COMMENTED", "PATTERN_X_AXIS_IMPLAUSIBLE",
-                 "PATTERN_ROWS_DROPPED", "PATTERN_SIGMA_CONSTANT"}
+                 "PATTERN_ROWS_DROPPED", "PATTERN_SIGMA_CONSTANT",
+                 "PATTERN_FEWER_POINTS_THAN_DECLARED"}
 
 
 @pytest.mark.parametrize("fixture,_reader", REAL_FIXTURES)

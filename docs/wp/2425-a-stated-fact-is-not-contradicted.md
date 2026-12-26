@@ -77,6 +77,11 @@ maintainer's.
 
 ## Handover log
 
+- **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
+  chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
+  - `PATTERN_FIXED_INCIDENCE` is now `PATTERN_SCAN_AT_FIXED_INCIDENCE`.
+  - `POLARIZATION_DEFAULT_CONTRADICTED` and `WAVELENGTH_DIFFERS_FROM_FILE` stand.
+
 - **2026-12-26** — created, and every built item landed in one session.
   Newly firing on the repository's own files: `PATTERN_FIXED_INCIDENCE` on `rigaku_powder.rasx`
   (ω fixed at 10°) and on `panalytical_mesh.xrdml`. The LaB6 printout is unchanged.

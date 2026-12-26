@@ -60,7 +60,7 @@ counts scan).  The schema's own documentation says a data point is "the counts
 collected during the counting time" (every version from 1.0 to 2.1), "as
 received by the detector" from 2.0 on, so points counted for different times are
 on different scales until each is divided by its own.  :func:`base.per_second`
-does it, σ included, and ``PATTERN_COUNT_TIME_APPLIED`` says so.
+does it, σ included, and ``PATTERN_COUNTS_DIVIDED_BY_TIME`` says so.
 
 The unit is trusted, on the ``.uxd`` side of that argument rather than the
 ``.ras`` side: it is a schema-enumerated attribute *on the element carrying the

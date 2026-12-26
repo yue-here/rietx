@@ -120,7 +120,9 @@ data.plot(model=ref, two_theta_limits=(25, 35))
 # %% [markdown]
 # The ticks include the Kα2 line of each reflection, so most peaks have a pair.
 # Each pair sits slightly to the right of its peak, by about the same angle across this range.
-# A gap that is the same at every angle is a zero shift, and the fit's `zero` stage corrects it.
+# A zero shift makes a gap that is the same at every angle.
+# A specimen above or below the diffractometer's axis makes one that shrinks as cos θ, and over this range the two look alike.
+# On this flat-plate instrument the fit corrects the gap as a specimen displacement, in its `displacement` stage.
 # A gap that grows with 2θ means the starting cell or the wavelength is wrong.
 # Least squares moves a tick only while it still overlaps its peak.
 # So correct the CIF or the instrument first when a tick sits a peak width or more from its peak.
@@ -128,8 +130,8 @@ data.plot(model=ref, two_theta_limits=(25, 35))
 # ## Fit
 #
 # `mode="pawley"` refines one intensity per reflection, in the same least-squares run as the cell and the peak shapes.
-# The `pawley_default` plan runs five stages, named `bkg`, `zero`, `cell`, `profile_w` and `profile`.
-# Each frees one more group and keeps the earlier groups free: the background, the zero shift, the cell, the Gaussian width term W, then the other width terms U, V, X and Y.
+# On this instrument the `pawley_default` plan runs five stages, named `bkg`, `displacement`, `cell`, `profile_w` and `profile`.
+# Each frees one more group and keeps the earlier groups free: the background, the specimen displacement, the cell, the Gaussian width term W, then the other width terms U, V, X and Y.
 # The last stage, `profile`, refines all of them together.
 # [Plan presets](https://rietx.org/docs/stable/reference/plans.html#pawley-default) draws its stages.
 # [`two_theta_limits`](https://rietx.org/docs/stable/guides/range.html) sets the channels the fit uses.

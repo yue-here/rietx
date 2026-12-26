@@ -80,7 +80,7 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 | Format | Keywords |
 |---|---|
 | TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)) |
-| FullProf `.pcr` | `dataset=` picks one pattern of a multi-pattern (`NPATT`) file, counted from 0, so `dataset=0` is the file's `Pattern# 1`; such a file refuses a build without it and lists its patterns. `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply. [`fullprof.to_joint`](#a-fullprof-joint-refinement) builds every pattern together |
+| FullProf `.pcr` | `dataset=` picks one pattern of a multi-pattern (`NPATT`) file, counted from 0, so `dataset=0` is the file's `Pattern# 1`; such a file refuses a build without it and lists its patterns. `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply. [`fullprof.to_joint_refinement`](#a-fullprof-joint-refinement) builds every pattern together |
 | GSAS `.EXP` | `phase=` picks a phase by number |
 | GSAS-II `.gpx` | `phase=` picks a phase by name or by number |
 
@@ -134,7 +134,7 @@ A project file states a whole experiment, and `to_structure` builds the phases.
 Two codes name what you would otherwise miss, with the file's own values:
 
 - [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried), a warning. The file's fit used a term that changes the intensities, such as a March–Dollase ratio, an extinction or an absorption. The structure built here has none, so rietx computes other intensities until you declare the term. A `.gpx` carries a March-Dollase ratio, an extinction and a texture [where one conversion holds](foreign-models.md#march-dollase-extinction-and-stephens-strain). A CIF that counts attached hydrogens without giving their positions is named here too.
-- [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried), an info. The file departs from the usual refinement, for example with an excluded region, an anisotropic broadening or a phase the fit did not use. It also names every record or key the reader does not know.
+- [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried), an info. The file departs from the usual refinement, for example with an excluded region, an anisotropic broadening or a phase the fit did not use. It also names every record or key the reader does not know.
 
 A term at its off state, such as a ratio of 1, is not named.
 Neither is what most files state: the wavelength, the peak widths, the zero, the fitted range, the scale and the refine flags.
@@ -164,7 +164,7 @@ A `False` there would be an answer about a format nobody had wired, so the empty
 ## A FullProf joint refinement
 
 A multi-pattern (`NPATT`) `.pcr` refines one set of atoms against several patterns.
-`rietx.io.projects.fullprof.to_joint` builds the arguments [`refine_joint`](joint.md) takes, from the file and one instrument per pattern:
+`rietx.io.projects.fullprof.to_joint_refinement` builds the arguments [`refine_joint`](joint.md) takes, from the file and one instrument per pattern:
 
 <!-- api-doc: no-exec — reads a multi-pattern .pcr and two data files the user supplies; tests/test_projects_fullprof_instrument.py runs the same calls on a synthetic file -->
 ```python
@@ -173,7 +173,7 @@ from rietx.io.projects import fullprof
 
 model = rx.read_fullprof_pcr("joint.pcr")
 notes = []
-joint = fullprof.to_joint(
+joint = fullprof.to_joint_refinement(
     model,
     [rx.Instrument.constant_wavelength_neutron(wavelength=1.91),
      rx.Instrument.bragg_brentano(radiation="CuKa")],
@@ -185,7 +185,6 @@ result = rx.refine_joint(
 ```
 
 Each instrument supplies what the file does not state, and [`to_instrument`](instrument-files.md#a-fullprof-profile) reads the rest.
-The names `to_joint` and `FullProfJoint` may change.
 
 | Field | Holds |
 |---|---|
@@ -194,13 +193,13 @@ The names `to_joint` and `FullProfJoint` may change.
 | `FullProfJoint.declare` | the [`Declaration`](joint.md#shared-parameters). It refines a cell parameter per pattern where the file states different values or codewords for the patterns, with those the space group ties to it |
 | `FullProfJoint.weights` | the `W_PAT` weights divided by their mean, or `None` where they are equal. FullProf normalises them too, so only their ratios matter |
 
-A phase that the file leaves out of a pattern (`JCONTR = 0`) has a scale of 0 there, held, and [`FULLPROF_PHASE_NOT_IN_PATTERN`](diagnostics-projects.md#fullprof_phase_not_in_pattern) names it.
+A phase that the file leaves out of a pattern (`JCONTR = 0`) has a scale of 0 there, held, and [`FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN`](diagnostics-projects.md#fullprof_phase_held_at_zero_in_pattern) names it.
 A scale, a March r or a cell parameter refined per pattern loses a codeword that tied it across patterns, and [`FULLPROF_TIE_DROPPED`](diagnostics-projects.md#fullprof_tie_dropped) names it.
 The fitted ranges and excluded regions stay on `model.patterns[N]`.
 `phase=` takes one name for every pattern, or a list with one per pattern.
 
 A phase's overall B (`Bov`) is added to each atom's B.
-`to_joint` refuses a single-pattern file, a phase whose overall B (`Bov`) differs between patterns, and an isotope to which one neutron pattern gives a scattering length and another does not.
+`to_joint_refinement` refuses a single-pattern file, a phase whose overall B (`Bov`) differs between patterns, and an isotope to which one neutron pattern gives a scattering length and another does not.
 
 ## TOPAS constructs and their stances
 
@@ -227,7 +226,7 @@ The types live in `rietx.io.projects.coverage`.
 | `Coverage.summary`, `Coverage.summary_of` | the reported and refused hits in one line, and the same line for any list of hits |
 
 A bare keyword spelt wrongly, such as `lor_fwhmm 0.1`, is not in `Coverage.unread_calls`.
-Where it opens a line, `to_structure` names it in [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried).
+Where it opens a line, `to_structure` names it in [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried).
 
 The read warns with [`TOPAS_FEATURES_NOT_IMPORTED`](diagnostics-projects.md#topas_features_not_imported) of each unread call, and of each reported construct whose loss changes the calculated intensities or the refined structure: a texture, a specimen correction, a restraint, a reflection control, a scattering-factor override, a scale modifier.
 A peak shape, a width, a 2θ correction or an emission profile is on `Coverage.reported` alone, because rietx fits its own. The list holds those stated outside a phase too.
@@ -268,7 +267,7 @@ In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETT
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).
-A build without `constraints=` counts them in [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried) and applies none.
+A build without `constraints=` counts them in [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried) and applies none.
 `to_structure(constraints=TopasConstraints())` reads them as rietx ties, and `apply_ties` declares them on a `Refinement`:
 
 ```python

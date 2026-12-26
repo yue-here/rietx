@@ -66,7 +66,7 @@ A setting on a parameter that an equation drives refines the equation's coeffici
 The message names each such row.
 With a named plan, a parameter set to refine that no stage frees is refused too.
 
-`mccusker_default` corrects the peak positions of each pattern by that pattern's own geometry.
+A preset that follows the geometry, such as `mccusker_default`, corrects each pattern's peak positions by that pattern's own geometry ([The presets](../concepts/plans.md#the-presets)).
 A Bragg-Brentano pattern refines its specimen displacement and holds its zero shift, and a pattern of any other geometry refines its zero shift.
 Where patterns of different geometry share a zero shift that refines, they refine that zero and the displacement stays held.
 If you fix the shared zero, the displacement refines.
@@ -536,7 +536,6 @@ The joint path runs no screen for exchangeable parameters, so that table is empt
 
 The specimen has one crystallite size, so every pattern's report carries the joint result's microstructure block, read off the shared column at pattern 0's wavelength.
 On a two-wavelength pair in `tests/test_joint_report.py` both reports quote 408.82(4.86) Å, and the two patterns refined alone give 408.71(8.05) Å and 409.20(6.43) Å.
-The separability caveat beside the size is each report's own, from that pattern's 2θ range.
 
 A joint result's curves come from a compile at its answer, as a single fit's do.
 The last stage solved on windows sized at the values it started from.

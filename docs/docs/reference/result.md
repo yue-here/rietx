@@ -62,7 +62,7 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 `Statistics.chi2` is the reduced χ² and not Σw δ².
 The two differ by a factor of N − P, which on a real pattern is several thousand.
 
-`Statistics.rwp_without_phases` prints beside Rwp, as `Rwp 0.0893 (background alone 0.6928)`.
+`Statistics.rwp_without_phases` prints beside Rwp, as `Rwp 0.0896 (background alone 0.6928)`.
 The background is refitted within your fit's holds and limits, and declared humps and sharp peaks keep their values.
 Where the two agree, check the cell, wavelength, zero shift and 2θ range, or the pattern holds none of the phase.
 

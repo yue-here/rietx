@@ -141,15 +141,15 @@ A Pawley fit of it then tests the lattice and nothing else:
 
 <!-- output of examples/guides/indexing.py -->
 ```text
-Rwp 0.090
-phases.0.cell.a  9.37092(12)
-phases.0.cell.c  6.88532(11)
-19 residual peaks above the curve
+Rwp 0.091
+phases.0.cell.a  9.37228(11)
+phases.0.cell.c  6.88633(11)
+21 residual peaks above the curve
 farthest from a reflection: 49.28°, +6σ, -3.0 FWHM from [3, -1, 3]
 ```
 
 This fit refines the cell, which the validation fit held.
-Its plan and background differ from the validation's too, so its Rwp of 0.090 does not compare with the validation's 0.183.
+Its plan and background differ from the validation's too, so its Rwp of 0.091 does not compare with the validation's 0.183.
 
 `FitReport.residual_peaks` lists every peak of the difference curve, with its distance from the nearest reflection in that reflection's drawn widths.
 No peak above the curve lies more than three widths from a reflection here, where a misfit of peak shape leaves its residual.

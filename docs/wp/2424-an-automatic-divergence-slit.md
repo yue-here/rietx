@@ -84,6 +84,13 @@ holds the topic as not yet validated, since no test in the repository makes this
 
 ## Handover log
 
+- **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
+  chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
+  - `PATTERN_AUTOMATIC_DIVERGENCE_SLIT` is now `PATTERN_MEASURED_WITH_AUTOMATIC_SLIT`. The old name could mean that rietx had applied one.
+  - `PATTERN_COUNT_TIME_APPLIED` is now `PATTERN_COUNTS_DIVIDED_BY_TIME`.
+  - *The rest is ruled.* Yue, the same day: "yes", to "May rietx warn about an automatic divergence slit, and leave the setting
+    to the user?". So the reader reports the slit, and `Geometry.divergence_slit` with its two values stands.
+
 - **2026-12-26** — created, and the readers' half built. `.xrdml`, `.brml`, `.uxd`, `.udf` and pdCIF
   report an automatic slit and change no value.
   - *Settled by Claude under Rule 1's third kind.* The reader does not correct the intensities. A
@@ -103,4 +110,4 @@ holds the topic as not yet validated, since no test in the repository makes this
     (`refine._reader_note_settled`). The refinement CIF states `_pd_instr_cons_illum_flag yes`.
   - *Next.* Yue approves or renames the field, its two values and the two new codes
     (`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`, `PATTERN_COUNT_TIME_APPLIED`), and says whether a file's
-    own statement should set the field.
+    own statement should set the field. (Answered 2026-12-26, the entry above.)

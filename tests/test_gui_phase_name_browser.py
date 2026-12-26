@@ -76,9 +76,7 @@ def test_a_checkout_leaves_the_interactive_tab_naming_the_phase(browser, tmp_pat
         rows.first.wait_for()
         target = page.locator(f'table.hist tbody tr[data-node]:not([data-node="{before}"])').last
         target.scroll_into_view_if_needed()
-        target.click(button="right")
-        page.locator("[role=menu] [role^=menuitem]").filter(
-            has_text=re.compile(r"^\s*Make current")).first.click()
+        target.get_by_role("button", name="Restore", exact=True).click()
         for _ in range(100):
             if client.get("/api/history")[1]["head"] != before:
                 break

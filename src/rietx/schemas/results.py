@@ -1484,12 +1484,8 @@ class PhaseMicrostructure(Base):
     strain is each term's esd with **both** free, since it is marginal over the
     other, and their pair in ``identifiability.top_correlations``.
 
-    ``separable`` does not say that.  It is the width ``TrendAnalysis``'s own
-    ``separable``: whether one of the two templates explains the width misfit
-    the fit **left over** much better than the other.  It can read ``True``
-    with only the size freed, where the strain is what is missing, and the
-    size is then wrong by many of its esds.  ``None``, no claim made, unless
-    the report ran Layer 1 and fitted a width trend.
+    The width misfit the fit **left over** is another question, and the width
+    ``TrendAnalysis`` in ``FitReport.trends`` answers it.
     """
 
     phase_index: int
@@ -1512,12 +1508,17 @@ class PhaseMicrostructure(Base):
     size_agreement: float | None = None
     #: the same ratio for the two strains
     strain_agreement: float | None = None
-    #: the width trend's own verdict on the misfit left over, or None for "not
-    #: assessed"; not a verdict on the refined size against the refined strain
-    separable: bool | None = None
-    #: |correlation| between the 1/cosθ and tanθ templates over the sampled
-    #: range, carried with ``separable`` so a reader sees how close it came
-    size_strain_collinearity: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_leftover_verdict(cls, value: Any) -> Any:
+        """Open a result or a report stored while the width trend's verdict had
+        two fields here (1.14 and earlier).  It is on the trend itself, in
+        ``FitReport.trends``."""
+        gone = {"separable", "size_strain_collinearity"}
+        if isinstance(value, dict) and gone & value.keys():
+            value = {k: v for k, v in value.items() if k not in gone}
+        return value
 
     def term(self, name: str) -> MicrostructureTerm | None:
         """The term for a coefficient name (``"lor_size"``, …), or None."""
@@ -1528,7 +1529,7 @@ class PhaseMicrostructure(Base):
 
     def __str__(self) -> str:
         """One row a term, each reading with its esd or its reason, then the
-        agreement and separability fields (WP-1545). The generic tree spent
+        agreement fields (WP-1545). The generic tree spent
         five lines on a term and printed a size as an unrounded float."""
         from .._display import MICROSTRUCTURE_HEADER, microstructure_sections, table_text
         head, rows, tail = microstructure_sections(self)

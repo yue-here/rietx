@@ -40,7 +40,7 @@ assert [(r.kind, r.atoms, f"{r.computed:.3f}", f"{r.deviation_over_sigma:+.1f}")
     ("bond", ["P3", "O5"], "1.552", "+1.2"),
     ("bond", ["P3", "O6"], "1.573", "+3.3"),
     ("bond", ["P3", "O7"], "1.526", "-1.4"),
-    ("angle", ["O5", "P3", "O6"], "110.834", "+1.4"),
+    ("angle", ["O5", "P3", "O6"], "110.833", "+1.4"),
 ]
 assert result.restraints.weight_scale == 1.0
 

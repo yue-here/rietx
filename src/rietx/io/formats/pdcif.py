@@ -37,6 +37,7 @@ from .base import (
     integral,
     is_count_per_s,
     pattern_data,
+    per_monitor,
     per_second,
     report_missing_points,
     report_varying_monitor,
@@ -79,6 +80,9 @@ _PDCIF_COUNTS = "_pd_meas_counts_total"
 #: The incident beam recorded with each point, "to calibrate the flux on the
 #: specimen" (dictionary).
 _PDCIF_MONITOR = ("_pd_meas_counts_monitor", "_pd_meas_intensity_monitor")
+#: The one for "measurements where intensity values are not counts"
+#: (dictionary), so it may hold a rate.
+_PDCIF_MONITOR_INTENSITY = "_pd_meas_intensity_monitor"
 _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
 #: A net column whose every point stands at least this many σ above zero is
 #: reported as carrying a background.  The pdCIF dictionary defines the item as
@@ -150,7 +154,7 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     number has to agree with the range and its step, or with the point count
     the block states, and the file is refused where it does not: a point too
     few would move every other one.  With a 2θ column, a file holding fewer
-    points than it states reads, with ``PATTERN_ROWS_DROPPED``.
+    points than it states reads, with ``PATTERN_FEWER_POINTS_THAN_DECLARED``.
 
     σ handling: an explicit ``…_su``/``…_esd`` column wins; then an su in
     parentheses on every intensity (``1234(35)``, the form the DDLm
@@ -169,10 +173,12 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     divided by its own (:func:`base.per_second`).
 
     A beam monitor listed beside a ``_pd_meas_*`` intensity
-    (``_pd_meas_counts_monitor``) is compared and **reported, never divided
-    by**: the dictionary has neither column corrected for the other, so where
-    the monitor changes along the scan the points are on different scales, and
-    ``PATTERN_INTENSITY_SCALED`` says so (:func:`base.report_varying_monitor`).
+    (``_pd_meas_counts_monitor``) puts the points on different scales where it
+    changes along the scan, since the dictionary has neither column corrected
+    for the other.  Raw counts with no σ are divided by it
+    (:func:`base.per_monitor`).  An intensity that may not be counts, counts
+    beside a σ, and a scan with a point that states no monitor keep their values,
+    and ``PATTERN_INTENSITY_SCALED`` says so (:func:`base.report_varying_monitor`).
     A scan with a position-sensitive detector does this at both ends, where
     fewer detector positions reach each angle.  A ``_pd_proc_*`` intensity is
     the depositor's corrected one and is asked nothing.
@@ -280,18 +286,25 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     unit = _single(chosen, "_pd_meas_units_of_intensity")
     unit = "" if unit is None else gemmi.cif.as_string(unit)
     if y_tag == _PDCIF_COUNTS:
-        # a time about to be divided out takes that much of the monitor's change
-        # with it; where it is not, the monitor counted for as long as the
-        # detector, so its correction is the time's too and one of them is said
-        divides = varies(time) and sigma is None
-        said = _monitor_varies(p, chosen, y, time if divides else None, diagnostics)
-        if divides:
-            y, sigma = per_second(y, sigma, time, tt, path=p,
-                                  field="_pd_meas_step_count_time",
-                                  diagnostics=diagnostics)
-        elif varies(time) and not said:
+        if sigma is None:
+            # a time divided out takes that much of the monitor's change with it
+            counts, rate_time = y, time if varies(time) else None
+            if rate_time is not None:
+                y, sigma = per_second(y, sigma, time, tt, path=p,
+                                      field="_pd_meas_step_count_time",
+                                      diagnostics=diagnostics)
+            tag = _monitor_tag(chosen)
+            if tag == _PDCIF_MONITOR_INTENSITY and rate_time is not None:
+                _report_monitor(p, chosen, counts, rate_time, diagnostics)
+            elif tag is not None:
+                y, sigma = per_monitor(y, sigma, _first_loop(chosen, (tag,)), tt,
+                                       counts=counts, count_time_s=rate_time, path=p,
+                                       field=tag, diagnostics=diagnostics)
+        elif not _report_monitor(p, chosen, y, None, diagnostics) and varies(time):
             # the column that gave σ describes another profile in the block, so
-            # neither is divided by a time only the counts are known to need
+            # neither is divided by what only the counts are known to need.  The
+            # monitor counted for as long as the detector, so its correction is
+            # the time's too and one of them is said
             report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
                                 diagnostics=diagnostics)
     if y_tag == _PDCIF_MEAS:
@@ -302,9 +315,9 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                 y, time, unit, path=p, diagnostics=diagnostics,
                 no_time="the block states no _pd_meas_step_count_time")
             rate = rate or sigma is not None
-        said = (_monitor_varies(p, chosen, y, None, diagnostics)
+        said = (_report_monitor(p, chosen, y, None, diagnostics)
                 if time is None or not rate else
-                _monitor_varies(p, chosen, y * time, time, diagnostics))
+                _report_monitor(p, chosen, y * time, time, diagnostics))
         if ask and sigma is None and varies(time) and integral(y) and not said:
             report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
                                 diagnostics=diagnostics)
@@ -551,13 +564,19 @@ def _stated_count(b, family: str) -> int | None:
     return int(n) if n > 0 and n == int(n) else None
 
 
-def _monitor_varies(p: Path, b, counts: np.ndarray, time: np.ndarray | None,
+def _monitor_tag(b) -> str | None:
+    """The block's beam-monitor column, or ``None``."""
+    return next((t for t in _PDCIF_MONITOR if len(b.find_loop(t))), None)
+
+
+def _report_monitor(p: Path, b, counts: np.ndarray, time: np.ndarray | None,
                     diagnostics: list[Diagnostic] | None) -> bool:
     """Whether the block's beam monitor changes along the scan, reported.
-    ``time`` is given where the intensities are, or become, a rate."""
-    tag = next((t for t in _PDCIF_MONITOR if len(b.find_loop(t))), None)
+    ``time`` is given where the intensities are a rate."""
+    tag = _monitor_tag(b)
+    unsure = tag == _PDCIF_MONITOR_INTENSITY and varies(_count_times(b, len(counts)))
     return tag is not None and report_varying_monitor(
-        counts, _first_loop(b, (tag,)), time, path=p, field=tag,
+        counts, _first_loop(b, (tag,)), time, rate_unknown=unsure, path=p, field=tag,
         diagnostics=diagnostics)
 
 

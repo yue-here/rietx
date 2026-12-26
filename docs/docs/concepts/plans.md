@@ -71,23 +71,22 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 | Constructor | Frees, in order |
 |---|---|
 | `RefinementPlan.mccusker_default` | scale and background, zero shift (the specimen displacement on a flat plate in reflection), cell, the constant width W, then U, V, X and Y; no structure |
-| `RefinementPlan.mccusker_structural` | the same, with the zero shift on every geometry, then declared extra components, coordinates, displacement parameters, and the preferred orientation, extinction and surface roughness the model declares |
+| `RefinementPlan.mccusker_structural` | the same, then declared extra components, coordinates, displacement parameters, and the preferred orientation, extinction and surface roughness the model declares |
 | `RefinementPlan.magnetic_structural` | scale and background, the magnetic moment moduli, every moment degree of freedom, then the `mccusker_structural` order with the moments still free |
 | `RefinementPlan.lab_bragg_brentano` | the `mccusker_default` order with the specimen displacement beside the zero shift, then the emission-line weights and the axial-divergence ratio S/L (H/L follows it where you set none), then surface roughness |
 | `RefinementPlan.instrument_calibrate` | the instrument on a standard: scale and background, zero shift and specimen displacement, the wavelength where a monochromator set it, the widths, line weights and the axial-divergence ratio S/L (H/L follows it where you set none), then displacement parameters; never the cell, which stays at the standard's certified value |
 | `RefinementPlan.sample_refine` | a specimen against a calibrated instrument: scale and background, specimen displacement, cell, the specimen's size and strain widths, displacement parameters and surface roughness |
 | `RefinementPlan.series_sample_refine` | each pattern of a series against a calibrated instrument held fixed: scale and background, specimen displacement, cell, then the specimen's size and strain widths; no other instrument parameter, and no displacement parameters ([How to fit a temperature series](../guides/series.md)) |
-| `RefinementPlan.profile_only` | background, zero shift, cell and widths, for a Le Bail fit or a Rietveld fit that leaves the structure alone; in Rietveld mode the first stage refines the scale too |
+| `RefinementPlan.profile_only` | background, zero shift (the specimen displacement on a flat plate in reflection), cell and widths, for a Le Bail fit or a Rietveld fit that leaves the structure alone; in Rietveld mode the first stage refines the scale too |
 | `RefinementPlan.pawley_default` | the same groups for a Pawley fit |
 | `RefinementPlan.magnetic_width` | the magnetic moment with the scale and background, then the magnetic peak widths, then both ([Magnetic peak width](../reference/magnetic-width.md)) |
 
 `Refinement.use_preset(preset)` sets a preset's parameters to refine, and `fit(data)` then refines them with any you add ([What refines](fit.md#what-refines)).
 `fit(data, plan=name)` runs the preset's own stages.
-The name `mccusker_default` follows the geometry the instrument states.
-On a `bragg_brentano` instrument it frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so the plan never frees both.
-`mccusker_structural` makes no such swap, and refines the zero shift on a flat plate too ([How to quote lattice parameters](../guides/cell.md#check-what-the-esd-leaves-out) shows what the choice does to a cell).
-It frees nothing else of `lab_bragg_brentano`: the Kα2 ratio and the axial-divergence ratios stay where you set them, which on a calibrated instrument is its calibration.
-On a capillary, a transmission plate or an unstated geometry it frees nothing geometry-specific.
+The names `mccusker_default`, `mccusker_structural`, `profile_only` and `pawley_default` follow the geometry the instrument states.
+On a `bragg_brentano` instrument each frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so none of the four frees both ([How to quote lattice parameters](../guides/cell.md#check-what-the-esd-leaves-out) shows what the choice does to a cell).
+They free nothing else of `lab_bragg_brentano`: the Kα2 ratio and the axial-divergence ratios stay where you set them, which on a calibrated instrument is its calibration.
+On a capillary, a transmission plate or an unstated geometry they free the zero shift and nothing geometry-specific.
 In a joint fit each pattern follows its own geometry ([What refines](../reference/joint.md#what-refines)).
 A plan you build yourself, or a preset you call as `RefinementPlan.mccusker_default()`, runs as written.
 
@@ -104,7 +103,7 @@ A joint fit lists every pattern's, a pattern's own value under its `pattern.<h>.
 The presets follow the order the IUCr Rietveld refinement guidelines set out {cite}`mccusker1999`.
 
 1. Background and scale first. The guidelines want good starting values for the background before the structure is touched, and the calculated pattern scaled to the observed one before anything is read off a difference plot.
-2. Peak positions next. The cell and the 2θ corrections refine before the widths and before the structure: the zero shift, and in `lab_bragg_brentano`, `sample_refine` and `series_sample_refine` the specimen displacement. The guidelines say a refinement cannot work until the calculated peak positions match the observed ones.
+2. Peak positions next. The cell and the 2θ corrections refine before the widths and before the structure: the zero shift, or on a Bragg-Brentano geometry the specimen displacement. `lab_bragg_brentano` refines both, and `sample_refine` and `series_sample_refine` refine the displacement alone. The guidelines say a refinement cannot work until the calculated peak positions match the observed ones.
 3. Then the widths, then the asymmetry. `mccusker_default` stops after the widths, and `lab_bragg_brentano` and `instrument_calibrate` continue with a stage for the line weights and axial divergence.
 4. Then the structure, coordinates before displacement parameters. The scale, the occupancies and the displacement parameters correlate with each other and are the parameters most sensitive to a background error, so they come after the positions.
 5. Everything free together at the end, which staging gives every preset.

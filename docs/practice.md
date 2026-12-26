@@ -162,7 +162,7 @@ zero shift and the specimen displacement does a sample fit refine?
 | TOPAS 5 Technical Reference | Ships a `Zero_Error` and a `Specimen_Displacement` macro. The user picks, and no advice on the choice was found (checked (manual)) |
 | McCusker et al. (1999), *J. Appl. Cryst.* 32, 36-50 | Refine the cell and the 2θ correction first, "the zero offset and the deviations in 2θ caused by displacement of the sample" (p. 42). Check that the function suits the geometry (§ 12). No preference between the two (checked) |
 | Rowles (2021), arXiv:2008.11046 § 3.4.1 | "an exact correlation between the two parameters". The two "should not be refined together", with the zero "fixed at a previously determined value" (checked, preprint) |
-| rietx | `mccusker_default`, `sample_refine` and `series_sample_refine` refine the displacement. `mccusker_structural`, `profile_only` and `pawley_default` refine the zero. `lab_bragg_brentano` and `instrument_calibrate` refine both (checked (source)) |
+| rietx | `mccusker_default`, `mccusker_structural`, `profile_only`, `pawley_default`, `sample_refine` and `series_sample_refine` refine the displacement. `lab_bragg_brentano` and `instrument_calibrate` refine both (checked (source)) |
 
 The sources that choose for a laboratory plate choose the displacement. FullProf's sequence is
 written for every geometry, and it adds the displacement beside the zero late.
@@ -991,7 +991,7 @@ WP-2058 read of GSAS-II on 2026-10-26. No new source was opened.
 | FullProf | `JCONTR(n) = 0` on the phase's LINE 19-2: the phase contributes nothing to pattern n, and has no profile block for it (checked (manual, p. 89)) |
 | GSAS-II | each phase lists the histograms it is linked to (`GSASIIstrMath.py`, checked (source)) |
 | TOPAS | the `str` is written only inside the `xdd` blocks it belongs to (recalled) |
-| rietx | every pattern has every phase. The reader of a `.pcr` gives a phase that is absent from a pattern a scale of 0 there, held (`io.projects.fullprof.to_joint`, checked (source)) |
+| rietx | every pattern has every phase. The reader of a `.pcr` gives a phase that is absent from a pattern a scale of 0 there, held (`io.projects.fullprof.to_joint_refinement`, checked (source)) |
 
 The calculated pattern is the same either way.
 

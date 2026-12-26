@@ -213,7 +213,6 @@ tanθ are one curve, so the fit trades a size against a strain at no cost in
 Rwp (Williamson-Hall's problem). With both free each esd includes that trade, and
 `identifiability.top_correlations` lists the pair. A large esd asks for a
 wider range. With one held at zero the other takes its broadening.
-`PhaseMicrostructure.separable` reads the leftover misfit.
 
 **Then read `size_agreement`.** rietx registers the Gaussian and Lorentzian
 halves of each mechanism as independent columns, where GSAS-II refines one

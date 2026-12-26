@@ -17,7 +17,7 @@ from tests.test_coordinates import make_rutile
 from tests.test_readers import _write_pdcif, write_brml, write_udf, write_uxd, write_xrdml
 from tests.test_schemas import make_lab6
 
-CODE = "PATTERN_AUTOMATIC_DIVERGENCE_SLIT"
+CODE = "PATTERN_MEASURED_WITH_AUTOMATIC_SLIT"
 AUTO = ('<divergenceSlit id="1" name="Programmable divergence slit" '
         'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
         'xsi:type="automaticDivergenceSlitType">'
@@ -283,7 +283,7 @@ def test_a_fit_repeats_the_reader_s_note_only_while_the_slit_is_undeclared(slit_
                  "_VARDIVERGENCE=V6\n_COUNTS\n"
                  + "\n".join(str(int(v)) for v in auto) + "\n", encoding="utf-8")
     pattern = rx.read_pattern(p)
-    code = "PATTERN_AUTOMATIC_DIVERGENCE_SLIT"
+    code = "PATTERN_MEASURED_WITH_AUTOMATIC_SLIT"
     assert code in [d.code for d in pattern.diagnostics]
     for slit, said in (("fixed", True), ("automatic", False)):
         ins = rx.Instrument.bragg_brentano(radiation="CuKa1")

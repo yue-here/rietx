@@ -418,7 +418,9 @@ suggestion can move has to exist and have been free, or tied to a free one. `app
 its behaviour for a caller with no models. A joint report counts the shared rows too. Where the fit refined some
 rows and held others itself, the reason says it held them (the generality review found that case).
 
-**Waits on Yue: a row a person fixed.** The suggestion stays active, and its rationale names the row and
+**Ruled 2026-12-26: a row a person fixed keeps its suggestion.** Yue answered "show", to "Should the report still suggest
+refining a parameter that you fixed?", after asking for it in clearer terms. It is shown, and it says that the caller fixed the
+parameter. Until then this waited on him: the suggestion stays active, and its rationale names the row and
 `set_vary(path, None)`, as the shift lead asked. The ruling of 2026-11-10 (WP-2208 decision 5) says "only a hold
 silences a suggestion", and since WP-2341 a hold is `vary=False`. The blind check leaned the other way: withhold it,
 with `vetoed_by` giving that true reason. Settled by Claude, blind-checked: the existence and was-free test.

@@ -73,16 +73,16 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 | Preset (`rx.PLAN_INFO`) | When |
 |---|---|
-| `mccusker_default` | after a held Pawley profile (rule 4) or to reset a bad fit: scale, background, zero, cell, widths |
+| `mccusker_default` | after a held Pawley profile (rule 4) or to reset a bad fit: scale, background, zero (displacement on Bragg-Brentano), cell, widths |
 | `mccusker_structural` | the same, then coordinates, Biso, ADPs, declared PO, extinction, roughness. The worked default (§10) |
 | `lab_bragg_brentano` | zero and displacement both (rule 5), Kα2 ratio, axial S/L. Only with one pinned outside the fit. Take S/L from a calibration or instrument file; refine only without one |
 | `instrument_calibrate` | `fit(plan=)` only: a standard, certified cell held; then `rx.save_instrument_profile` |
 | `sample_refine` | a specimen after `rx.load_instrument_profile`: only here are size and strain the sample's |
-| `pawley_default` | `mode="pawley"`: cell, zero, widths; one free intensity per reflection |
+| `pawley_default` | `mode="pawley"`: offset, cell, widths; one free intensity per reflection |
 
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so structure errors cannot reach the widths. It also gives a cell, or intensities to solve from. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`), which needs a cell and widths near the answer (Le Bail 2005, *Powder Diffr.* 20), or stops far off, `usable` True.
 
-4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**, as §10 does. The widths hold specimen broadening, the cell a flat-plate displacement. Nothing warns. Quote no size or strain.
+4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**, as §10 does. The widths hold specimen broadening, the cell a plate's zero shift. Nothing warns. Quote no size or strain.
 
 ---
 
@@ -175,19 +175,20 @@ h = float(np.median([p.fwhm for p in strong]))                           # §1 w
 instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 
 ref = rx.Refinement(structure, instrument)
-ref.use_preset("mccusker_structural")                                    # what refines, §2
-ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
-ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)
+ref.use_preset("mccusker_structural")                     # what refines, §2
+ref.fit(data, mode="pawley", two_theta_limits=limits)     # rule 4: profile first
+ref.set_vary(["instrument.profile.*", "instrument.zero_shift",
+              "instrument.geometry.sample_displacement"], False)
 result = ref.fit(data, two_theta_limits=limits)
 
-print(result)                                                            # rule 8
+print(result)                                             # rule 8
 for d in result.diagnostics:
     print(d.level, d.code, d.where, "->", d.suggestion)
 report = ref.report(plan="mccusker_structural")
-if report.abstained_reason:                                              # rule 17
+if report.abstained_reason:                               # rule 17
     print("Layer 1 abstained:", report.abstained_kind, report.abstained_reason)
-print(report.residual_peaks[:10])                                        # rule 10
-print(ref.summary(deliverable="structure", report=report))               # §4b
+print(report.residual_peaks[:10])                         # rule 10
+print(ref.summary(deliverable="structure", report=report))  # §4b
 ```
 
 **Read the Pawley fit's GoF and `ref.report().residual_peaks` before you hold its profile.** No atom causes that misfit: check cell (§1), widths, missing phases.

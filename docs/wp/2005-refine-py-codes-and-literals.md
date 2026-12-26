@@ -269,6 +269,13 @@ its tier.
 
 ## Handover log
 
+- **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
+  chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
+  - `RESTRAINTS_NOT_APPLIED` is now `RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD`.
+  - `RESTRAINT_ON_REFINED_PATH_NOT_APPLIED` is now `RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD`.
+- **2026-12-26, R_Bragg is ruled** — Yue: "yes", to "Should R_Bragg skip a reflection whose peak was hardly fitted?". He was told that
+  the half FWHM is our own number, that NAC goes from 5.7 to 3.6 %, that R_F follows it and that no fit changes.
+
 - **2026-12-25 (hunt 4)** — R_Bragg and R_F leave out a reflection of which only a tail was fitted (ghostshift runner, branch
   `hunt4-fixes-1225`). A perfect simulated NaCl read R_B 0.10 whole and 0.45 with its (420) peak excluded, since the tail's
   noise was divided by the tail's small share. `statistics.primary_line_measured` keeps a reflection where a fitted channel lies
@@ -282,7 +289,7 @@ its tier.
   not validate it.
   *Provisionally settled by Claude* under Rule 5 *Convention* and the 2026-11-22 delegation. The blind check settled it too. The
   generality review found the action sound and **sends it to Yue**, since a default moves a quoted number and the half FWHM carries no
-  approval of his. Alternatives: the centre inside a fitted channel (no number of ours), or a count of the reflections left out. GSAS-II keeps a reflection with one fitted point, RIETAN-FP drops one whose profile passes the end, and FullProf's
+  approval of his. (Approved 2026-12-26, the entry above.) Alternatives: the centre inside a fitted channel (no number of ours), or a count of the reflections left out. GSAS-II keeps a reflection with one fitted point, RIETAN-FP drops one whose profile passes the end, and FullProf's
   is opt-in (`docs/practice.md`). The entry below declined the same half for a Le Bail table's row: a blank there takes a
   number from its reader, and here it takes a noise term from a sum.
 

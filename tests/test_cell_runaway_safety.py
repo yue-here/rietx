@@ -48,7 +48,6 @@ from rietx import Instrument, Refinement
 from rietx.params.vector import (
     CELL_SAFETY_ANGLE_DEG,
     CELL_SAFETY_FRACTION,
-    CELL_SAFETY_PAD_A,
     cell_ran_away,
 )
 from rietx.refine import CellReset, _build_result, _cell_runaway_diagnostic, reset_cell_runaway
@@ -89,11 +88,14 @@ def _degenerate_pair(decoy_scale: float) -> tuple[Structure, Instrument]:
 # the window itself
 # ----------------------------------------------------------------------
 def test_a_length_is_judged_by_fraction_and_an_angle_by_degrees():
-    """Both ways about the start, and a value that is no number has left."""
-    edge = 10.0 * CELL_SAFETY_FRACTION + CELL_SAFETY_PAD_A
-    assert not cell_ran_away("a", 10.0, 10.0 + 0.99 * edge)
-    assert cell_ran_away("a", 10.0, 10.0 + 1.01 * edge)
-    assert cell_ran_away("c", 10.0, 10.0 - 1.01 * edge)
+    """Both ways about the start, and a value that is no number has left.  The
+    edge is the ±15 % and ±6° that ``CELL_RUNAWAY`` prints, with nothing added:
+    a 4 Å cell once needed 0.65 Å, over 16 %."""
+    for start in (4.0, 10.0):
+        edge = CELL_SAFETY_FRACTION * start
+        assert not cell_ran_away("a", start, start + 0.999 * edge)
+        assert cell_ran_away("a", start, start + 1.001 * edge)
+        assert cell_ran_away("c", start, start - 1.001 * edge)
     assert not cell_ran_away("beta", 93.2, 93.2 - 0.99 * CELL_SAFETY_ANGLE_DEG)
     assert cell_ran_away("beta", 93.2, 93.2 - 1.01 * CELL_SAFETY_ANGLE_DEG)
     assert cell_ran_away("a", 10.0, math.nan)

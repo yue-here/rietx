@@ -77,6 +77,7 @@ tied = ref.fit(data, plan="mccusker_structural", two_theta_limits=(15, 130))
 #
 # A flat-plate diffractometer has two corrections that shift every peak.
 # The zero shift is constant in 2θ, and the specimen displacement goes as cos θ.
+# On this instrument `mccusker_structural` refined the displacement and left the zero shift at 0.
 # The [`lab_bragg_brentano`](https://rietx.org/docs/stable/reference/plans.html#lab-bragg-brentano) plan frees both.
 # Run it from where the tied fit ended, and expect a warning about the pair.
 
@@ -114,11 +115,10 @@ both = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=(15, 130))
 #
 # Every fit committed its stages to the refinement's [history](https://rietx.org/docs/stable/concepts/fit.html#the-history).
 # [`checkout`](https://rietx.org/docs/stable/reference/history.html#checkout-branch-and-merge) returns the working state to the tied fit's last node, tie included.
-# [`set_values`](https://rietx.org/docs/stable/reference/parameter-table.html#editing-the-table) puts the zero shift at 0, and [`hold`](https://rietx.org/docs/stable/guides/hold.html#fix-the-parameter) keeps it there whatever the plan frees.
+# The zero shift stands at 0 there, and [`hold`](https://rietx.org/docs/stable/guides/hold.html#fix-the-parameter) keeps it so whatever the plan frees.
 
 # %%
 ref.checkout(tied.node_id)
-ref.set_values({"instrument.zero_shift": 0.0})
 ref.hold(["instrument.zero_shift"])
 
 # %% [markdown]
@@ -154,8 +154,7 @@ final.plot()
 
 # %% [markdown]
 # The difference curve looks as it did after notebook 02's first fit.
-# What changed is which numbers are measurements.
-# The displacement now has a usable esd, and the zero shift is a value we stated.
+# What changed is that the three oxygens share one Biso, and that the zero shift is a value we stated.
 #
 # ## The history
 #
@@ -168,7 +167,7 @@ ref.history
 # Read it from the top.
 # A straight run of stages stays in one column.
 # Where we checked out an earlier node and fitted again, the history forks, and each branch is indented one level: `├─` for the first and `└─` for the last.
-# The `set_tie`, `set_value` and `set_vary` [nodes](https://rietx.org/docs/stable/reference/history.html#action-kinds) are the three edits.
+# The `set_tie` and `set_vary` [nodes](https://rietx.org/docs/stable/reference/history.html#action-kinds) are the two edits.
 # `*` marks the node the model stands at now.
 #
 # ## The verdict for a declared purpose

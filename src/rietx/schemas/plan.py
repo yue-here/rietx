@@ -660,7 +660,7 @@ class PlanSpec(Base):
         ``resolve_plan`` under a declared geometry carries that geometry's
         additions (WP-2015), so the bare preset alone no longer matches it.
         """
-        from ..strategy.staged import PLAN_PRESETS, resolve_plan
+        from ..strategy.staged import _MODE_SUBSTITUTES, PLAN_PRESETS, resolve_plan
 
         if mode is not None:
             check_mode(mode)
@@ -676,7 +676,9 @@ class PlanSpec(Base):
                 return name
         if geometry is None:
             return None
-        for name in PLAN_PRESETS:
+        # a name that runs as another's plan under this mode is asked last, so
+        # the plan wears the name of the preset it is, as the bare pass does
+        for name in sorted(PLAN_PRESETS, key=lambda n: (n, mode) in _MODE_SUBSTITUTES):
             try:
                 plan = resolve_plan(name, mode or "rietveld", geometry)
             except ValueError:

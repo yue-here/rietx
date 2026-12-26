@@ -226,9 +226,9 @@ from .schemas.history import (
     MergedGroup,
     NodeAction,
     NodeMetrics,
+    RecordedModeAndPlan,
     RefinementState,
     ReflectionState,
-    StepSettings,
     window_of,
 )
 from .schemas.instrument import (
@@ -4744,7 +4744,7 @@ class Refinement:
         """``state`` with the project's mode and plan on record, in a project."""
         if self._project is not None:
             *_, mode, plan = self._project._settings_in_force()
-            state.settings = StepSettings(mode=mode, plan=plan and plan.model_copy(deep=True))
+            state.settings = RecordedModeAndPlan(mode=mode, plan=plan and plan.model_copy(deep=True))
         return state
 
     def _record(self, tree: RefinementTree, action: NodeAction, model: CompiledModel,
@@ -9163,10 +9163,10 @@ class Refinement:
             open, such as nothing set or an undecided background. A preset from the
             [plan presets](plans.md), a ``RefinementPlan`` or its ``PlanSpec`` names
             the stages instead, and leaves a fixed parameter fixed.
-            ``"mccusker_default"`` is read for the mode and the geometry: it runs
-            ``profile_only`` under Le Bail and ``pawley_default`` under Pawley, and on
-            a Bragg-Brentano instrument it frees the specimen displacement in place of
-            the zero shift.
+            ``"mccusker_default"`` runs ``profile_only`` under Le Bail and
+            ``pawley_default`` under Pawley. On a Bragg-Brentano instrument those three
+            and ``mccusker_structural`` free the specimen displacement in place of the
+            zero shift.
         two_theta_limits
             ``(low, high)`` in degrees 2θ, for a scan: only the channels between them
             are fitted. With all three limits ``None`` the whole pattern is.
@@ -16223,16 +16223,16 @@ def _moved_paths(table: ParameterTable, freed: Iterable[str]) -> set[str]:
 
 def _restraints_not_applied_diagnostics(structure: Structure, mode: Mode,
                                         moved: Collection[str]) -> list[Diagnostic]:
-    """``RESTRAINTS_NOT_APPLIED`` or ``RESTRAINT_ON_REFINED_PATH_NOT_APPLIED``:
+    """``RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD`` or ``RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD``:
     declared rows this fit never built (WP-2005).
 
     ``compile_model`` builds a phase's rows where that phase is fitted from its
     structure, and ``Structure.restraints`` where the whole fit is: a Le Bail or
     Pawley phase computes no intensity its atoms could be held by.  One
     diagnostic covers every row left out, since the cause is one, and its code
-    says which response it asks for.  ``RESTRAINTS_NOT_APPLIED`` is ``info``:
+    says which response it asks for.  ``RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD`` is ``info``:
     no dropped row names a parameter the fit moved, so the row would have held
-    a constant.  ``RESTRAINT_ON_REFINED_PATH_NOT_APPLIED`` is a ``warning``: one
+    a constant.  ``RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD`` is a ``warning``: one
     does (a cell edge, a width), so the answer is not the restrained one the
     caller declared.  A bond or an angle names atoms only, and the coordinates are
     fixed here, so a moving cell makes no warning of it.  A row of weight 0
@@ -16267,11 +16267,11 @@ def _restraints_not_applied_diagnostics(structure: Structure, mode: Mode,
                "structure, and Le Bail and Pawley refine them instead.")
     if not unheld:
         return [Diagnostic(
-            level="info", code="RESTRAINTS_NOT_APPLIED",
+            level="info", code="RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD",
             where=[path for path, _ in dropped], value=float(total), message=message)]
     paths = sorted({p for hit in unheld.values() for p in hit})
     return [Diagnostic(
-        level="warning", code="RESTRAINT_ON_REFINED_PATH_NOT_APPLIED",
+        level="warning", code="RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD",
         where=[*unheld, *paths], value=float(total),
         message=(message + " " + "; ".join(
             f"{row} names {', '.join(hit)}" for row, hit in unheld.items())
@@ -17341,9 +17341,9 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
       reader's note on the pattern, and every bank that compiles has passed
       :func:`~rietx.schemas.pattern.require_intensity_basis`, so a fit that
       ran would otherwise report itself refused.
-    - ``PATTERN_AUTOMATIC_DIVERGENCE_SLIT``: the model carries the slit
+    - ``PATTERN_MEASURED_WITH_AUTOMATIC_SLIT``: the model carries the slit
       (``Geometry.divergence_slit = "automatic"``).
-    - ``PATTERN_FIXED_INCIDENCE``: the instrument is a capillary, whose
+    - ``PATTERN_SCAN_AT_FIXED_INCIDENCE``: the instrument is a capillary, whose
       intensities do not read the incident angle.
 
     Handing such a note on would repeat advice already taken, for the reason
@@ -17370,9 +17370,9 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
         return slope is not None and slope <= 0.0
     if note.code == "PATTERN_INTENSITY_BASIS_UNKNOWN":
         return getattr(model, "intensity_basis", None) is not None
-    if note.code == "PATTERN_AUTOMATIC_DIVERGENCE_SLIT":
+    if note.code == "PATTERN_MEASURED_WITH_AUTOMATIC_SLIT":
         return model.automatic_slit
-    if note.code == "PATTERN_FIXED_INCIDENCE":
+    if note.code == "PATTERN_SCAN_AT_FIXED_INCIDENCE":
         return model.geometry_kind == "debye_scherrer"
     return False
 
@@ -20543,10 +20543,10 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         stages, and is refused while that leaves a choice open, such as nothing set or
         an undecided background. A preset from the [plan presets](plans.md), a
         ``RefinementPlan`` or its ``PlanSpec`` names the stages instead, and leaves a
-        fixed parameter fixed. ``"mccusker_default"`` is read for the mode and the
-        geometry: it runs ``profile_only`` under Le Bail and ``pawley_default`` under
-        Pawley, and on a Bragg-Brentano instrument it frees the specimen displacement
-        in place of the zero shift.
+        fixed parameter fixed. ``"mccusker_default"`` runs ``profile_only`` under Le
+        Bail and ``pawley_default`` under Pawley. On a Bragg-Brentano instrument those
+        three and ``mccusker_structural`` free the specimen displacement in place of
+        the zero shift.
     two_theta_limits
         ``(low, high)`` in degrees 2θ, for a scan: only the channels between them are
         fitted. With all three limits ``None`` the whole pattern is.

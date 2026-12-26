@@ -79,8 +79,7 @@ An area becomes a trigger after two of his reversals in it, or when he says so.
   apply: Claude's reading. (recorded here)
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A ruling of his applies to the case it
-  was given for, and widening one goes to him. On 2026-12-02 he reversed a second one: sessions
-  had widened his API-naming delegation (§ Delegations) to every name. A reported defect is
+  was given for, and widening one goes to him. A reported defect is
   different: its siblings are found and fixed. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md),
   [WP-2238](wp/2238-the-decision-funnel.md).
 
@@ -151,7 +150,7 @@ Claude, and listed under **Settled for you**.
   [WP-2020](wp/2020-opt-in-sets-of-bounds-and-defaults-per-scenario.md).
 - **2026-11-19, Yue.** A newly freed parameter is a cold start and runs the staged plan: "yes,
   default to staged if a new parameter is released, it is a cold start". A re-fit of a model
-  already converged runs one stage. The user can see which ran. Source:
+  already converged runs one stage. Source:
   [WP-2224](wp/2224-a-refit-of-a-converged-model-runs-one-stage.md).
 - **2026-10-23, Yue.** Accuracy comes first: "physics and best practice take precedence over
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
@@ -163,9 +162,12 @@ Claude, and listed under **Settled for you**.
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
   be later freed". On 2026-12-07 he scoped it for files: a plan replaces flags that came from
   a file ("Imported only"), and a fix set in rietx holds through any plan. On 2026-12-06 he
-  had applied it to a loaded calibration: "Clearly, we should hold them on load. Otherwise,
-  why would we even do a calibration?" Source:
+  had applied it to a loaded calibration: "Clearly, we should hold them on load." Source:
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
+
+- **2026-12-26, Yue.** On a lab flat plate presets refine the displacement and
+  hold the zero: "yes" (default: 11-16). `magnetic_structural` is Mike's.
+  [WP-2369](wp/2369-the-geometry-picked-plan-after-its-first-cut.md).
 
 ### Names and stored files
 
@@ -197,7 +199,7 @@ Claude, and listed under **Settled for you**.
 
 - **2026-12-24, Yue.** Going back in the history is "fully restoring the previous state", as in
   general software. "I'm not 100% though, since this is new territory for xrd". So a step stores
-  its excluded regions, and going back restores its settings. Source: [WP-1990](wp/1990-the-correlation-matrix-reaches-the-result.md).
+  its excluded regions, and going back restores its settings and plan (12-26: "yes"). Source: [WP-1990](wp/1990-the-correlation-matrix-reaches-the-result.md).
 
 ### Data and privacy
 
@@ -224,7 +226,7 @@ Claude, and listed under **Settled for you**.
 - **2026-12-08, Yue.** A call whose brief rates it minor never amends
   [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
   our core design rules". Where only an amendment admits an option, the option that leaves
-  the rules alone is taken, and funnel step 1 settles the call on this ruling. Source:
+  the rules alone is taken. Source:
   [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.

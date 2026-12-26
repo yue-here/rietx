@@ -443,7 +443,7 @@ def test_the_strain_leaves_the_structure_as_the_plain_file_builds_it(tmp_path):
     for dataset in (0, 1):
         structure, codes = _build(plain, dataset=dataset)
         assert _build(strained, dataset=dataset) == (
-            structure, [*codes, "IMPORT_SETTING_NOT_CARRIED"])
+            structure, [*codes, "IMPORT_FIELD_NOT_CARRIED"])
 
 
 @pytest.mark.parametrize("size", [1, -1])

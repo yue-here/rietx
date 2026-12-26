@@ -91,8 +91,8 @@ describe("the History tab", () => {
     expect(text(rows[3])).toContain("first try");
     expect(rows[4].classList.contains("cur")).toBe(true);
     expect(text(rows[4])).toContain("current");
-    // the root offers neither verb; the head cannot be restored onto itself
-    expect(rows[0].querySelectorAll("button").length).toBe(0);
+    // the root has no fit to compare; the head cannot be restored onto itself
+    expect([...rows[0].querySelectorAll("button")].map((b) => text(b))).toEqual(["Restore"]);
     const restoreHead = [...rows[4].querySelectorAll("button")].find((b) => b.textContent === "Restore")!;
     expect(restoreHead.disabled).toBe(true);
     // a fork: two edges leave n0002, one of them with a rounded turn
@@ -161,9 +161,9 @@ describe("the History tab", () => {
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     await settle();
     const items = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((el) => text(el));
-    expect(items).toEqual(["Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]);
-    const current = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')][1];
-    expect(current.getAttribute("title")).toContain('ref.checkout("n0002")');
+    expect(items).toEqual(["Compare values…", "Branch from here…", "Name…", "Note…"]);
+    const branch = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')][1];
+    expect(branch.getAttribute("title")).toContain('ref.checkout("n0002")');
   });
 
   it("shows the current node's details at the right until a row is clicked", async () => {

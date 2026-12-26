@@ -48,16 +48,16 @@ print(f"a with the tutorial's     {rx.format_su(b.value, b.stderr)}")
 print(f"difference {(a.value / b.value - 1) * 1e6:.0f} ppm, {(a.value - b.value) / a.stderr:.1f} esd")
 # guide: wavelength end
 
-# guide: displacement start
+# guide: zero start
 ref = rx.Refinement(rx.Structure.from_cif(examples_dir() / "fluorapatite.cif"), tutorial)
 ref.use_preset("mccusker_structural")
-ref.set_vary("instrument.zero_shift", False)
-ref.set_vary("instrument.geometry.sample_displacement", True)
-displaced = ref.fit(data, two_theta_limits=(15, 130))
-for label, fit in (("zero shift", other), ("displacement", displaced)):
+ref.set_vary("instrument.geometry.sample_displacement", False)
+ref.set_vary("instrument.zero_shift", True)
+shifted = ref.fit(data, two_theta_limits=(15, 130))
+for label, fit in (("displacement", other), ("zero shift", shifted)):
     edge = fit.parameter("phases.0.cell.a")
     print(f"{label:<13} a {rx.format_su(edge.value, edge.stderr)}  Rwp {fit.statistics.rwp:.4f}")
-# guide: displacement end
+# guide: zero end
 
 # The page quotes every line printed, the lambda gap, the diagonal volume esd
 # and GSAS's own cell.
@@ -65,15 +65,16 @@ lam_rietx = rx.Instrument.bragg_brentano(radiation="CuKa").source.lines[0].wavel
 assert f"{(lam_rietx / gsas.histogram().wavelengths[0] - 1) * 1e6:.0f}" == "60"
 assert result.parameter("phases.0.cell.b").vary is False
 assert result.parameter("phases.0.cell.b").stderr == result.parameter("phases.0.cell.a").stderr
-assert f"{volume.stderr_diagonal:.3f}" == "0.011"
-assert rx.format_su(a.value, a.stderr) == "9.370962(82)"
-assert rx.format_su(volume.volume, volume.stderr) == "523.629(12)"
-assert f"{result.statistics.esd_inflation:.2f}" == "2.16"  # 2.15 before the chi2_red cap of WP-2317 R6 (2026-11-28)
+# moved with the displacement in place of the zero on this geometry (WP-2369, 2026-12-25)
+assert f"{volume.stderr_diagonal:.3f}" == "0.010"
+assert rx.format_su(a.value, a.stderr) == "9.372323(76)"
+assert rx.format_su(volume.volume, volume.stderr) == "523.857(11)"
+assert f"{result.statistics.esd_inflation:.2f}" == "2.21"
 assert f"{(a.value / b.value - 1) * 1e6:.0f}" == "66"
 cell = gsas.phases[0].cell
 assert rx.format_su(cell.a, cell.esd_a) == "9.371724(36)"
-assert f"{(b.value / cell.a - 1) * 1e6:.0f}" == "-148"
-assert rx.format_su(edge.value, edge.stderr) == "9.371703(74)"
-assert f"{(edge.value / cell.a - 1) * 1e6:.0f}" == "-2"
-assert f"{(edge.value - b.value) / b.stderr:.0f}" == "17"
-assert f"{other.statistics.rwp:.4f}, {displaced.statistics.rwp:.4f}" == "0.0948, 0.0955"
+assert f"{(b.value / cell.a - 1) * 1e6:.0f}" == "-2"
+assert rx.format_su(edge.value, edge.stderr) == "9.370341(82)"
+assert f"{(edge.value / cell.a - 1) * 1e6:.0f}" == "-148"
+assert f"{(b.value - edge.value) / edge.stderr:.0f}" == "17"
+assert f"{other.statistics.rwp:.4f}, {shifted.statistics.rwp:.4f}" == "0.0955, 0.0948"

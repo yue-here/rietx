@@ -128,7 +128,7 @@ The diagnostic `FULLPROF_RHOMBOHEDRAL_RESTATED` says so, and the restated cell a
 A `.pcr` is positional and has no keyword to find its place again from, so the reader checks every count the file declares against the lines it parsed.
 
 A multi-pattern file (`NPATT`) opens as one model per pattern.
-[`fullprof.to_joint`](../reference/foreign-files.md#a-fullprof-joint-refinement) builds the structures, the instruments and the `W_PAT` weights that `rx.refine_joint` takes.
+[`fullprof.to_joint_refinement`](../reference/foreign-files.md#a-fullprof-joint-refinement) builds the structures, the instruments and the `W_PAT` weights that `rx.refine_joint` takes.
 
 The reader refuses these by name:
 
@@ -140,7 +140,7 @@ The reader refuses these by name:
 
 A smaller difference is read as fully occupied. `FULLPROF_OCCUPANCY_UNEQUAL` warns of one that the printed digits do not explain.
 A magnetic phase's scale times its squared occupancy factor is held to the nuclear phase's by the same rule.
-A phase's overall B (`Bov`) is added to each atom's B, as FullProf adds it, and `FULLPROF_OVERALL_B_ADDED` gives the value.
+A phase's overall B (`Bov`) is added to each atom's B, as FullProf adds it, and `FULLPROF_OVERALL_B_ADDED_TO_ATOMS` gives the value.
 A magnetic phase states its own `Bov`, and a file whose two phases give one site different values of `Biso` plus `Bov` is refused, with both named.
 A magnetic phase that does map is read as the moments of its nuclear phase, and reported as `FULLPROF_MAGNETIC_PHASE_READ`.
 `to_structure(nuclear_only=True)` declares that you want the nuclear phases alone.

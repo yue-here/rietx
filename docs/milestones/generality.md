@@ -280,7 +280,7 @@ clauses give the aim teeth.
    that couples the number to the path. A diagnostic's level under a purpose is then
    computed: its response where any of its `where` paths matches the purpose's globs,
    `info` elsewhere. A code whose `where` cannot carry that declares its scope in its
-   audit row (the purposes it bears on, or all), which counts beside the paths, and a code with neither fails a test rather than
+   audit row (the purposes it bears on, or all), which counts beside the paths (approved by Yue 2026-12-26, "Yes, allow B"), and a code with neither fails a test rather than
    reading `info` by default: by WP-1076's rule, a pairing nobody checked must not read as
    "not your concern". A level is never authored per code per purpose, and a new purpose
    is one row.

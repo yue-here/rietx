@@ -182,7 +182,7 @@ def test_a_mosaic_crystals_k(two_theta_m, k):
 def _incidence(path, **options):
     found: list = []
     pattern = rx.read_pattern(path, diagnostics=found, **options)
-    return pattern, [d for d in found if d.code == "PATTERN_FIXED_INCIDENCE"]
+    return pattern, [d for d in found if d.code == "PATTERN_SCAN_AT_FIXED_INCIDENCE"]
 
 
 @pytest.mark.parametrize("axis, omega, said", [
@@ -242,7 +242,7 @@ def test_a_capillary_settles_the_fixed_incidence_note(tmp_path):
     for ins, count in ((rx.Instrument.bragg_brentano(radiation="CuKa"), 1),
                        (rx.Instrument.debye_scherrer(1.5406), 0)):
         fit = rx.Refinement(_structure(), ins, history=False).fit(pattern, plan=plan)
-        assert [d.code for d in fit.diagnostics].count("PATTERN_FIXED_INCIDENCE") == count
+        assert [d.code for d in fit.diagnostics].count("PATTERN_SCAN_AT_FIXED_INCIDENCE") == count
 
 
 # ---------------------------------------------------------------- the file's own facts

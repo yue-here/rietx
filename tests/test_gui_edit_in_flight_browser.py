@@ -481,11 +481,10 @@ def test_no_click_moves_the_head_between_a_run_and_its_answer(page, served):
     held = Held(page, "**/api/run", "POST", answered=False)
     page.locator(".actions button.refine").click()
     held.wait()
-    row.click(button="right")
-    item = _item(page, "Make current").first
-    _see(item)
-    box = item.bounding_box()
-    page.mouse.click(box["x"] + 20, box["y"] + box["height"] / 2)
+    button = row.get_by_role("button", name="Restore", exact=True)
+    _see(button)
+    box = button.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.wait_for_timeout(500)
     assert not moves and _head(client) == start, "the click moved the run's start"
     page.keyboard.press("Escape")

@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — atom paths, stored files, manual and GUI name atoms by label, and the renumbering code that made dead is gone; an edit that moves a tie or a restraint to a new path says so; next are the version steps of saved plans and series, which wait on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-26 — atom paths, stored files, manual and GUI name atoms by label, and the renumbering code that made dead is gone; an edit that moves a tie or a restraint to a new path says so; saved plans and saved series are read onto labels too
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -375,16 +375,15 @@ without the picks and chose the same option on all six.
    whose text gains the case. It does not stop a fit. Alternative: `index 7`, which a `.rxt` row
    splits on its space.
 
-**Waits on Yue: two formats the 2026-12-11 approval did not name.** It covered the history,
+**Two formats the 2026-12-11 approval did not name.** Approved 2026-12-26: Yue, "15. yes", to "May the
+files that hold saved plans and saved series get a new format version?" The 2026-12-11 approval covered the history,
 project, `.rxt` and GUI-recovery formats. The saved plans (`plans.json`) and a saved series
 (`series.json` and `run.json`, whose `carry`, `held` and `plan` hold globs) came later.
 
-The last commit of leg 2's branch builds both, and it stands alone so that it can be dropped.
 Each format goes from `"1"` to `"2"`, and a `"1"` file is still read. An entry of `plans.json`
 gains `counts_atoms`, true for one a `"1"` file held, since only the project it is loaded into
 says which atom a place is. `series.json` is read against the project's head and `run.json`
-against the models that run fitted. Without that commit, loading such a plan is refused and
-such a series says that its paths count atoms. Neither format is in a release.
+against the models that run fitted. Neither format is in a release.
 
 **Found while building leg 2** (2026-12-25), each fixed there.
 
@@ -453,10 +452,10 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       (2026-12-25: histories and structure documents whose geometric restraints hold integers,
       `Phase._restraints_by_label`. Then every path: `schemas.migrate.AtomNumbering`, and
       `tests/test_stored_atom_places.py` opens a project 1.14.0 wrote.)
-- [ ] **Stored-format version bump** on each format touched, with the bump comment that is the
+- [x] **Stored-format version bump** on each format touched, with the bump comment that is the
       changelog, and the change staged in the release record and notes on the day it lands.
-      (2026-12-25: history, project 1.8, `.rxt` 2 and GUI recovery 2. Saved plans and saved
-      series wait on Yue, § Design.)
+      (2026-12-25: history, project 1.8, `.rxt` 2 and GUI recovery 2. 2026-12-26: saved plans
+      and saved series, § Design.)
 - [x] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
       (2026-12-25: a phase keeps its index. An edit that removes phase 0 carries a tie on phase 1
       to `phases.0` without a word. A renamed atom's tie follows it in silence too.)
@@ -493,6 +492,19 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-26** — Yue's answers to the decision page, built on `yue-answers-1226` by a ghostshift runner. No PR.
+  *His words:* "1a. good. b. fine. c. fine. 2. yes 3. yes 4. yes 5. yes 7. yes 8. yes 9. looks reasonable but double check for
+  agent ambiguity first. 10 yes to all 15. yes", later "yes to removals", "6. show", "Yes, allow B" and "12a, it's fine."
+  *Where each is recorded:* 2 in WP-2211 and WP-1990; 3 and 4 in WP-2006 and WP-2418; 5 in WP-2005; 6 in WP-2004 and WP-2208; 7 in WP-2424;
+  8 in WP-2369; 9 in the WP of each name; 12 in WP-2418 and `docs/milestones/generality.md` § The rule; 13 in WP-2080; 15 in § Design here.
+  *Recorded here:* (1a) a phase with a cell and no atoms shows none. (1b) The Report tab lists every peak left in the difference curve
+  with its nearest reflection, and the count of leftover peaks is grey. (1c) The names `HISTORY_OTHER_CHANNELS` and
+  `SeriesEntry.carried`. (10) The ring on the second run of a series' trend, the padlock of a group whose rows are all fixed, the axis titles of
+  a saved picture and the wizard's monochromator angle.
+  *Name changed:* `StepSettings` is now `RecordedModeAndPlan`, chosen by Claude as the other names were ("looks reasonable but double check for agent ambiguity first").
+  It is a python type, and no file stores its name.
+  *Not answered, so nothing changed:* 11, the four pieces of advice in the guides and the brucite figure. 14, undoing a start value that raised χ².
+
 - **2026-12-26** — stack 23: what an import leaves out, the facts a file states, and the unmatched-peak count joined on
   stack 22, by a ghostshift runner on `stack/2026-12-26-c4aacd-23`. No PR. Each branch's own entry is in the WP it worked on
   (1314, 1911, 2007, 2425).
@@ -524,7 +536,7 @@ npm --prefix gui test
   restraint and a restraint on a renamed atom, and the GUI shows those sentences. A new code would need a name
   from Yue and says nothing more. (2) A fix is not listed. Since WP-2341 it is the parameter's own setting and
   needs no renumbering, and a model can hold dozens.
-  *Open:* the version steps of saved plans and saved series, which wait on Yue.
+  *Open then:* the version steps of saved plans and saved series, approved later that day.
 
 - **2026-12-26** — stack 21: five branches of fixes joined on the label paths, by a ghostshift runner on
   `stack/2026-12-26-c4aacd-21`. No PR. Each branch's own entry is in the WP it worked on (1131, 1933, 1947, 2003 to 2006, 2008, 2073, 2103,
@@ -537,8 +549,8 @@ npm --prefix gui test
   alternative is a row of zeros a pattern). `layer2` matches a suggestion's glob with `fnmatchcase`, since `fnmatch.filter` read `FE1`
   as `Fe1` on Windows. Eight stored test files name their atoms by label now, and no number in them moved.
   *Waits on Yue:* the R_Bragg rule (`883ebe3c03`, WP-2005), and whether such a suggestion stays active (WP-2004). The files refused
-  by their column heading, and the code for missing points (WP-2006). Restore still waits
-  (the entry below).
+  by their column heading, and the code for missing points (WP-2006). Restore waited too
+  (the entry below). All answered on 2026-12-26.
 
 - **2026-12-26** — a plan pattern that picks no atom says so, by a ghostshift runner on `hunt5-fixes-1225`. No PR.
   *Done:* `atoms.[0-3].biso` freed four atoms by place and nothing by label, and the fit ended in silence.
@@ -570,7 +582,7 @@ npm --prefix gui test
   rename. It is Make current now, and a step stores its mode and plan (`RefinementState.settings`).
   *Waits on Yue:* whether his ruling of 2026-12-24, that going back restores the previous state in full, covers the Restore
   button and the plan. That it does is Claude's reading, and it changes his answer of 2026-11-21, "both verbs" (WP-2211,
-  Question 2). Built, not approved.
+  Question 2). Built, not approved. (Answered 2026-12-26: "yes".)
   *Listed, not fixed:* `*` crosses a dot, so a preset's `phases.*.cell.*` also reaches the rows of an atom labelled `cell`.
   A plan written in code with `atoms.[0-3].biso` matches nothing and nothing says so; the release note does.
 
@@ -590,9 +602,9 @@ npm --prefix gui test
   (5) Not every call the Console prints was Python: Windows paths, and a plan written as prose.
   `test_gui_console_python.py` reads the calls off the page's source and compiles each.
   *Settled by Claude under the ruling of 2026-12-24, asked of Yue:* that Restore moves the project there, and that the
-  plan comes back. **Built and not approved: it waits for Yue.** The maintainer answered "both verbs" on 2026-11-21
+  plan comes back. **Approved by Yue on 2026-12-26: "yes".** The maintainer answered "both verbs" on 2026-11-21
   ([WP-2211](2211-the-history-table.md), question 2): Restore loads values as pending edits, and Checkout moves the
-  head at once. `48e453927b` changes what that answer settled. The two buttons stay until Yue answers.
+  head at once. `48e453927b` changes what that answer settled. `Make current` went on 2026-12-26 with his answer.
   *Settled by Claude:* Compare values lists a renamed atom as gone and new, since no record says that it was a rename and
   a guess could join two atoms. Pending edits stay pending through a Restore, as through Make current. `...` stands for a
   plan or model in a printed call, and Copy writes the runnable form there.
@@ -649,7 +661,7 @@ npm --prefix gui test
   comes before; their species half still reaches the writer. The failures outside
   `test_gui_dist.py` pass now. `npm --prefix gui test`: 1335 passed. `svelte-check` is clean. CI's lint steps
   pass, and Vale has no alert on a changed line.
-  *Waits on Yue:* the version steps of saved plans and saved series, as leg 2 left them.
+  *The version steps of saved plans and saved series* waited on Yue then. (Approved 2026-12-26.)
   *Next:* the renumbering record (§ Tasks).
 
 - **2026-12-25** — the switch, the second of three legs of label paths, by a ghostshift runner on
@@ -690,7 +702,7 @@ npm --prefix gui test
   *Not done:* the committed page (`gui/src` changed, so main rebuilds it), and the notebooks
   `02_simple_rietveld.ipynb` and `02b_steering_a_refinement.ipynb`, which `examples/tutorials/build.py`
   rebuilds.
-  *Waits on Yue:* the version steps of saved plans and saved series (§ Design). They are this
+  *Waited on Yue, approved 2026-12-26:* the version steps of saved plans and saved series (§ Design). They are this
   branch's last commit, which can be dropped alone.
   *Next:* leg 3. Delete what § Design lists as dead: the atom half of `twins`' renumbering and of
   `_SeriesNumbering`, and the refusal of an edit that takes a named label away beside an arrival.

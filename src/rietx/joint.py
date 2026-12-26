@@ -3294,8 +3294,7 @@ class JointRefinement:
         it once.  Its microstructure block is the joint result's, read off the
         shared column (a bank's K/L in Å⁻¹ when a bank is listed, otherwise
         pattern 0's wavelength), so every pattern's report quotes the
-        same size.  The separability caveat beside it is the
-        report's own, from this pattern's 2θ range.
+        same size.
 
         The background section reads this pattern's own absorption screen,
         and its declared peaks are screened on its own rows.  The

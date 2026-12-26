@@ -96,12 +96,12 @@ def test_another_major_version_is_refused_and_left_as_it_is(served):  # noqa: F8
     session, client, root = served
     path = root / "state" / named_plans.PLANS_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps({"format_version": "2", "plans": [{"name": "Future", "new": 1}]})
+    text = json.dumps({"format_version": "3", "plans": [{"name": "Future", "new": 1}]})
     path.write_text(text, encoding="utf-8")
 
     status, payload = client.get("/api/plans/saved")
     assert status == 200 and payload["plans"] == []
-    assert "format 2" in payload["refused"]
+    assert "format 3" in payload["refused"]
 
     status, payload = client.post("/api/plans/saved", {"name": "Mine", "plan": PLAN})
     assert status == 400 and payload["error"]["code"] == "SAVED_PLANS_REFUSED"
@@ -119,3 +119,37 @@ def test_an_unreadable_file_is_refused_and_left_as_it_is(tmp_path):
     finally:
         session.close()
     assert path.read_text(encoding="utf-8") == "{not json"
+
+
+def test_a_plan_saved_before_labels_is_read_against_the_open_projects_atoms(served):  # noqa: F811
+    """A format "1" file counts atoms by their place (WP-2140), and the list it counts
+    is the one of the project it is loaded into, so the file keeps its spelling."""
+    session, client, root = served
+    path = root / "state" / named_plans.PLANS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    globs = ["phases.0.atoms.1.biso", "phases.0.atoms.[01].occ", "phases.*.atoms.*.dof.*"]
+    old = {"stages": [{"name": "sites", "turn_on": [*globs, "phases.0.atoms.L*.biso"]}]}
+    path.write_text(json.dumps({"format_version": "1", "plans": [
+        {"name": "Old", "saved_utc": "2026-12-17T10:00:00Z", "plan": old}]}), encoding="utf-8")
+
+    status, payload = client.put("/api/plan", {"saved": "Old"})
+    assert status == 200, payload
+    assert payload["plan"]["stages"][0]["turn_on"] == [
+        "phases.0.atoms.B.biso", "phases.0.atoms.La.occ", "phases.0.atoms.B.occ",
+        "phases.*.atoms.*.dof.*"]
+    # one that reached no atom while a place stood there is left out, and said
+    [said] = payload["warnings"]
+    assert "phases.0.atoms.L*.biso" in said
+
+    # a save beside it rewrites the file as "2", and the old plan is still read as it was
+    assert client.post("/api/plans/saved", {"name": "New", "plan": PLAN})[0] == 200
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert stored["format_version"] == "2"
+    assert [(e["name"], e["counts_atoms"]) for e in stored["plans"]] == [("Old", True), ("New", False)]
+    assert client.put("/api/plan", {"saved": "Old"})[1]["plan"] == payload["plan"]
+    # a plan saved now names its atoms, and a label is not read as a place
+    assert client.post("/api/plans/saved", {"name": "Labels", "plan": {
+        "stages": [{"name": "la", "turn_on": ["phases.0.atoms.L*.biso"]}]}})[0] == 200
+    status, payload = client.put("/api/plan", {"saved": "Labels"})
+    assert payload["plan"]["stages"][0]["turn_on"] == ["phases.0.atoms.L*.biso"]
+    assert payload["warnings"] == []

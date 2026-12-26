@@ -1672,7 +1672,7 @@ def bottom_probes(state):
         _see(p.locator('aside[aria-label="Node details"]'))
         _see(row.get_by_role("button", name="Compare"))
         row.click(button="right")
-        for item in ("Compare values", "Make current", "Branch from here", "Name", "Note"):
+        for item in ("Compare values", "Branch from here", "Name", "Note"):
             _see(_item(p, item))
         _item(p, "Compare values").first.click()
         aside = p.locator('aside[aria-label="Compare values"]')

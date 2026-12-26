@@ -483,14 +483,14 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "A FullProf `.pcr` with `Npr` 7 reads the same way through "
                 "`fullprof.to_instrument`, its X and Y already swapped; the "
                 "widths are instrument plus sample, so a size refined from there "
-                "is not a crystallite size. `fullprof.to_joint` builds a "
+                "is not a crystallite size. `fullprof.to_joint_refinement` builds a "
                 "multi-pattern (`NPATT`) file for `rx.refine_joint`.",
                 ("rx.read_recipe", "rx.write_recipe_tables",
                  "rx.read_gsas_prm", "rx.write_gsas_prm", "rx.read_gsas_tof_iparm",
                  "rx.read_gsas2_instprm", "rx.write_gsas2_instprm",
                  "rietx.io.projects.topas.to_instrument",
                  "rietx.io.projects.fullprof.to_instrument",
-                 "rietx.io.projects.fullprof.to_joint"),
+                 "rietx.io.projects.fullprof.to_joint_refinement"),
             ),
             (
                 "Other programs' projects",

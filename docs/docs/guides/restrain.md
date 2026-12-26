@@ -6,8 +6,8 @@ Put a `BondRestraint`, `AngleRestraint` or `ValueRestraint` in the phase's `Phas
 A restraint keeps every parameter free and adds information from chemistry, which powder data lose to peak overlap {cite}`mccusker1999,waser1963`.
 To link two parameters exactly instead, see [How to tie parameters together](tie.md).
 Restraints act in a Rietveld fit.
-A Le Bail or Pawley fit leaves them out, since it refines the intensities and holds the atoms, and `RESTRAINTS_NOT_APPLIED` on its result says so.
-Where a row it left out names a parameter the fit refined, such as a lattice parameter, the finding is the warning `RESTRAINT_ON_REFINED_PATH_NOT_APPLIED` instead.
+A Le Bail or Pawley fit leaves them out, since it refines the intensities and holds the atoms, and `RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD` on its result says so.
+Where a row it left out names a parameter the fit refined, such as a lattice parameter, the finding is the warning `RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD` instead.
 
 ## Declare the restraints
 
@@ -72,7 +72,7 @@ It refines the GSAS-II tutorial pattern that ships with rietx.
 bond ['P3', 'O5'] 1.552 +1.2
 bond ['P3', 'O6'] 1.573 +3.3
 bond ['P3', 'O7'] 1.526 -1.4
-angle ['O5', 'P3', 'O6'] 110.834 +1.4
+angle ['O5', 'P3', 'O6'] 110.833 +1.4
 ```
 
 `RefinementResult.restraints.rows` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.

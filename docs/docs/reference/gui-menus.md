@@ -230,11 +230,11 @@ parameters`.
 
 ### A node you move to
 
-`Restore` and `Make current` in History draw the node they move to, and so do `⌘Z` and `⇧⌘Z`. A
+`Restore` in History draws the node it moves to, and so do `⌘Z` and `⇧⌘Z`. A
 node keeps its values and no curve, so the curve is computed again. That took about
 0.1 s on the shipped examples.
 
-`Restore`, `Make current` and `Branch from here…` also put back the excluded regions,
+`Restore` and `Branch from here…` also put back the excluded regions,
 the 2θ range, the fit mode and the plan the node was made under, and the next run uses
 them. The status bar and the Console say what changed, such as `Excluded regions put
 back: none.` A node made by rietx 1.14 or earlier records neither its excluded regions

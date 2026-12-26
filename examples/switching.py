@@ -30,19 +30,22 @@ LIMITS = (15, 130)
 # The lines each page quotes, as the page prints them.
 # Every fitted number here moved with WP-2317 R6 (2026-11-28; the last stage stops on the
 # shift test): beq 0.382804 -> 0.382098, U -1.57916 -> -1.59458 centidegrees².
+# The TOPAS lines moved again when the preset freed the displacement (WP-2369,
+# 2026-12-25): beq 0.382683, and the displacement is a named parameter.
 TOPAS_SITES = [
-    "site O5 x O5_x 0.324668 y O5_y 0.48485 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382098",
-    "site O6 x O6_x 0.591019 y O6_y 0.468993 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382098",
-    "site O7 x O7_x 0.339853 y O7_y 0.257712 z O7_z 0.0704376 occ O ! 1.0 beq O5_biso 0.382098",
+    "site O5 x O5_x 0.324669 y O5_y 0.484848 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382683",
+    "site O6 x O6_x 0.591017 y O6_y 0.468992 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382683",
+    "site O7 x O7_x 0.33985 y O7_y 0.25771 z O7_z 0.0704388 occ O ! 1.0 beq O5_biso 0.382683",
 ]
 TOPAS_EXCERPT = [
+    "prm geom_sample_displacement 0.0632315",
     'xdd "refined.xye" xye_format',
     "  weighting = 1 / SigmaYobs^2;",
-    "  bkg @ 154.767 -172.228 123.71 -71.9987 35.2467 -15.3097",
+    "  bkg @ 154.768 -172.223 123.709 -71.999 35.2485 -15.3093",
     "  th2_offset ! 0",
-    "  th2_offset = -2*Rad*(0.0632199)*Cos(Th)/217.5;",
+    "  th2_offset = -2*Rad*(geom_sample_displacement)*Cos(Th)/217.5;",
     "str",
-    "  scale p0_scale 0.000470078 min 0",
+    "  scale p0_scale 0.000470091 min 0",
     "  a p0_cell_a 9.37331",
     "  b p0_cell_a 9.37331",
 ]
@@ -159,7 +162,9 @@ def gsas2_page(out: Path) -> None:
 def topas_page(out: Path) -> None:
     """A tie, a fixed zero shift, and the file rietx writes for TOPAS from that state."""
     data, ref = build()
-    first = ref.fit(data, plan="mccusker_structural", two_theta_limits=LIMITS)
+    # The plan object frees the zero shift.  Asked for by name, the preset frees
+    # the displacement in its place on this geometry (WP-2369).
+    first = ref.fit(data, plan=rx.RefinementPlan.mccusker_structural(), two_theta_limits=LIMITS)
     assert round(first.statistics.rwp, 4) == 0.0893
     a_free = ref.fitted_structure.phases[0].cell.a.value
     ref.tie_equal(OXYGENS)

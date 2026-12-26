@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-25 — items 4, 5, 7 and K = 0.99 are closed and item 2 is down to one question for the maintainer; a joint fit of mixed geometries routes each pattern's position correction, issue #1555 is settled, and item 8 is measured and waits on the maintainer; 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; left: the rulings on item 8, on the recipe reader's geometry and on the import form's anode
+Milestone: generality · Status: 🔄 2026-12-26 — items 4, 5, 7 and K = 0.99 are closed and item 2 is down to one question for the maintainer; a joint fit of mixed geometries routes each pattern's position correction, issue #1555 is settled, and item 8 is ruled and built (2026-12-26); 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; left: the rulings on the recipe reader's geometry and on the import form's anode
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -100,14 +100,18 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 
 ## Tasks
 
-- [ ] Bring items 2 and 8 to the maintainer, each with its measurement. Both are measured and
-      their briefs written (2026-12-25). Of item 2 only the recipe reader is left.
+- [ ] Bring item 2 to the maintainer with its measurement. Only the recipe reader is left of it, and the brief is
+      written (2026-12-25).
 - [x] Issue #1555: settled, the presets do not free the axial term (2026-12-25).
 - [x] Joint fits: `instrument_at_defaults` (item 6). Every pattern's held defaults on the
       joint result, a pattern's own keyed `pattern.<h>.` as `parameters` keys its rows, and
       `for_pattern` unscoping them (PR #2258).
 - [x] Joint fits: the per-histogram geometry addition (item 1), 2026-12-25.
 - [x] Items 3, 9 and 10 (2026-12-24, the handover log has each).
+- [x] Item 8: the maintainer said yes on 2026-12-26, and the change landed with the tutorials rebuilt (sixth entry).
+- [ ] Redraw the landing page's fluorapatite figure (`docs/landing/img/fap-light.png`, `fap-dark.png`). It prints Rwp 0.0893,
+      from the zero shift refined. The page's printed output beside it is the tutorial's and reads 0.0896 now. A new drawing
+      also takes today's axis label, so it needs the maintainer's look.
 - [ ] A joint fit says when its preset held a displacement for a shared zero. Built as the code
       `SPECIMEN_DISPLACEMENT_HELD`, which waits on the maintainer's approval (2026-12-25, fourth entry).
 - [x] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
@@ -133,6 +137,54 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
 
 ## Handover log
+
+- **2026-12-26 (sixth entry)** — item 8 is ruled and landed, by a ghostshift runner on `yue-answers-1226`. No PR.
+  - *The ruling.* Yue, 2026-12-26: "yes", to "On a laboratory flat plate, should every plan refine the specimen
+    displacement and hold the zero?". That covers (a) a joint fit of a flat plate with another geometry, already on the
+    stack, and (b) `mccusker_structural`, `profile_only` and `pawley_default`. It widens his ruling of 2026-11-16 on the
+    default plan. `magnetic_structural` is not in it: its commit (`441d72bbac`) waits for Michael Gaultois.
+  - *Evidence for the choice, planted before any fit* (hunt 10, one seed, simulated laboratory corundum, true a 4.7592 Å).
+    A specimen 0.15 mm off, the zero true at 0: the skill's §10 path with `mccusker_structural` refining the zero gave a
+    230 ppm low, 161 of its esds, at GoF 1.01. rietx said nothing: no warning, no report action, and `suggest()` was empty.
+    `mccusker_default`, which refines the displacement and no atoms, brought the 0.15 mm back at GoF 1.07.
+    The mirror case, a true zero shift and no displacement, recovers with the zero refined and goes into the displacement
+    otherwise. So neither choice is right for both, the pattern fits equally well either way, and the plate's height is the
+    one that changes with each mount. This is Rule 1's kind 3, settled by practice. Two refiners would act otherwise: one
+    with an uncalibrated goniometer and a well-mounted specimen, and one who follows FullProf's sequence.
+  - *Re-measured on this tree.* The guides cell, holder, interval, restrain and tie, and the four tutorials 01, 02, 02b
+    and 03, rebuilt on Windows and their pictures looked at. The cell guide's recipe on SRM 660c is 100 ppm short of the
+    certificate, 21 esds, where the zero gave 51 ppm and 8. The axial divergence the recipe leaves at 0 makes most of it:
+    with S/L and H/L at 0.025 it is 23 ppm. The page says so.
+  - *Tutorial 02b* no longer sets the zero shift to 0 before it holds it, since the plan leaves it there.
+
+- **2026-12-25 (fifth entry)** — `mccusker_structural`, `profile_only` and `pawley_default` refine the specimen displacement in
+  place of the zero on a declared Bragg-Brentano instrument, through `_GEOMETRY_SWAPS`. **Built ahead of Yue's answer on item 8,
+  not ruled**, on branch `ahead-offset-presets` off stack 15. The branch is in no stack and has no PR (ghostshift runner).
+  - *One commit on its own carries `magnetic_structural`.* Michael Gaultois's agent asked for it to follow the other presets
+    whichever way item 8 goes (issue #1075, 2026-12-25). It says he has not ruled on the point himself. It is not ruled here either.
+  - *A loaded calibration is where it matters most.* `load_instrument_profile` fixes the zero, so the three presets corrected no peak
+    position. Fluorapatite's a was then 731(24) ppm from GSAS's, at Rwp 0.284. With the displacement it is −2(6) ppm, at 0.091. SRM 660c's a goes
+    from −157(7) to −12(3) ppm of its certificate. A test plants 0.10 mm and gets it back within 0.001 mm, with the cell inside 1 ppm.
+  - *Found while building.* (1) A preset named by the plan it runs as: on this geometry a `profile_only` plan and a Le Bail
+    `mccusker_default` are now the same stages, so `PlanSpec.preset_name` asks the names that a mode replaces last. (2) The skill's
+    worked example held the zero for its second fit and now holds both offsets, in one line that is safe on every geometry. (3) A plan
+    object, a `PlanSpec` and a stored plan run as given and still free the zero. A project that stored one of these presets
+    on this geometry now reads as edited, as PR #1405 did for `mccusker_default`. (4) The extinction screen's own first
+    fit names `pawley_default` with no geometry, so it still frees the zero. Indexing is Michael Gaultois's area and it was left.
+  - *Against the change.* On the fluorapatite file, the only real structure in the guides, Rwp rises by 0.0003 to 0.0007. That is
+    no evidence for a default (Rule 4), but a reader will see it. With the axial divergence left out, SRM 660c is nearer its certificate with the
+    zero: −40(6) against −89(5) ppm. And fluorapatite's agreement with GSAS turns on the axial divergence. At S/L = H/L = 0, a is −148(9) ppm
+    with the zero and −2(8) with the displacement. At 0.02, which the landing page and tutorials 02 and 02b declare, it is −7(8) and +95(8). The brief
+    to the maintainer gave the first pair only. GSAS's fit made the displacement's choice, so neither pair ranks the two.
+  - *Guides re-pinned* on fluorapatite: cell, export, foreign, holder, indexing, interval, restrain and tie, and the switching page
+    for TOPAS. The cell guide's a is now 2 ppm below GSAS's,
+    where it was 148 ppm below, and the page says why that does not rank the two.
+  - *A gap in `at_bound`, older than this change.* The holder guide declares a peak over empty background. Started at 60.0°, its width falls to
+    its lower bound, and the area now ends at exactly 0 with `at_bound` False and no `FLOOR_HIT`. Eight other starts report it on both
+    trees. The guide now starts at 60.1°. Nobody has looked at why a dead peak's area can end on its limit unreported.
+  - *Owed at a yes:* the tutorials rebuilt on the Mac (`02_simple_rietveld`, `02b_steering_a_refinement`, `03_peaks_indexing_pawley` and
+    `01_quickstart` print moved numbers, and 01, 02b and 06 say in their text that the plan frees the zero). Their scripts are
+    untouched here, since a script and its notebook change together.
 
 - **2026-12-25 (fourth entry)** — Two cases of a joint fit with tied zero shifts now refine the
   specimen displacement. A finding that names a displacement the preset held is written and waits on

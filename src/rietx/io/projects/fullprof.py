@@ -5109,7 +5109,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     s = sinθ/λ, so its overall B adds to every atom's own (manual,
     Rodríguez-Carvajal 2001, p. 58; the page prints |h| without the square that
     a Bov in Å² needs). A non-zero ``Bov`` is therefore added to each ``biso``,
-    and ``FULLPROF_OVERALL_B_ADDED`` names the phase and the value. A magnetic
+    and ``FULLPROF_OVERALL_B_ADDED_TO_ATOMS`` names the phase and the value. A magnetic
     phase states its own, and the file is refused where a moment's site comes
     out with two values of ``Biso`` + ``Bov`` (:func:`magnetic_reading`).
 
@@ -5654,7 +5654,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             where = [f"{base}.biso" for base in _atom_paths.bases(i, phases[i].atoms)]
             if (bov := overall_b.get(i)) is not None:
                 diagnostics.append(Diagnostic(
-                    level="info", code="FULLPROF_OVERALL_B_ADDED",
+                    level="info", code="FULLPROF_OVERALL_B_ADDED_TO_ATOMS",
                     where=where, value=bov,
                     message=(f"Phase {ph.index} ({ph.name!r}) of {named} states "
                              f"an overall B, Bov = {bov:g} Å². FullProf adds it "
@@ -6039,7 +6039,7 @@ def _the_background(view: FullProfModel, where: str,
     def kept(why: str, suggestion: str | None = None) -> None:
         if diagnostics is not None:
             diagnostics.append(Diagnostic(
-                level="warning", code="FULLPROF_INSTRUMENT_DIFFERS",
+                level="warning", code="FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED",
                 where=["instrument.background"],
                 message=(f"{where}: {why}. The instrument passed keeps its own "
                          f"background, and the file's stays on the "
@@ -6138,7 +6138,7 @@ def to_instrument(model: FullProfModel, instrument, *,
         A list that gets one ``FULLPROF_PROFILE_ADJUSTED`` (``info``) per
         value the read raised or widened a bound for, and one for widths that
         go negative outside the range the file fits, and
-        one ``FULLPROF_INSTRUMENT_DIFFERS`` (``warning``) for the axial terms,
+        one ``FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`` (``warning``) for the axial terms,
         for ``muR`` and for the background, where the returned instrument
         computes the file's differently, and one ``FULLPROF_TIE_DROPPED``
         (``warning``) per codeword two background points share. ``None`` reads
@@ -6181,7 +6181,7 @@ def to_instrument(model: FullProfModel, instrument, *,
     and the codewords stay on ``FullProfModel.background``. An analytic background (``Nba`` 0, -1,
     -3, -4, -5) is not built, and neither are points that stop short of the
     range the file fits or share a position: the instrument passed keeps its
-    background, and ``FULLPROF_INSTRUMENT_DIFFERS`` says so. The two points
+    background, and ``FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`` says so. The two points
     :func:`write_fullprof_pcr` writes for a background it cannot state are not
     read as one.
 
@@ -6338,7 +6338,7 @@ def _differs(view: FullProfModel, out, s_l: float, d_l: float,
             + ("Set mu_r where the file's value is the specimen's" if capillary
                else f"rietx has mu_r on a debye_scherrer geometry only, and "
                     f"this one is {out.geometry.kind!r}")), mur))
-    return [Diagnostic(level="warning", code="FULLPROF_INSTRUMENT_DIFFERS",
+    return [Diagnostic(level="warning", code="FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED",
                        where=[path], value=value, message=f"{where}: {message}.")
             for path, message, value in found]
 
@@ -6376,10 +6376,10 @@ def _one_per_pattern(value, n: int, name: str, where: str) -> list:
         f"in the file's order, not {given}")
 
 
-def to_joint(model: FullProfModel, instruments, *,
-             phase=None, drop_parameter_ties: bool = False,
-             cell_limits: bool = True,
-             diagnostics: list[Diagnostic] | None = None) -> FullProfJoint:
+def to_joint_refinement(model: FullProfModel, instruments, *,
+                        phase=None, drop_parameter_ties: bool = False,
+                        cell_limits: bool = True,
+                        diagnostics: list[Diagnostic] | None = None) -> FullProfJoint:
     """The joint refinement a multi-pattern (``NPATT``) ``.pcr`` states.
 
     Parameters
@@ -6396,7 +6396,7 @@ def to_joint(model: FullProfModel, instruments, *,
         As :func:`to_structure` takes them.
     diagnostics
         A list that gets what :func:`to_structure` and :func:`to_instrument`
-        report on each pattern, and one ``FULLPROF_PHASE_NOT_IN_PATTERN``
+        report on each pattern, and one ``FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN``
         (``info``) per phase and pattern with ``JCONTR = 0``.
 
     Notes
@@ -6541,7 +6541,7 @@ def to_joint(model: FullProfModel, instruments, *,
             phases[k].append(absent)
             if diagnostics is not None:
                 diagnostics.append(Diagnostic(
-                    level="info", code="FULLPROF_PHASE_NOT_IN_PATTERN",
+                    level="info", code="FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN",
                     where=[f"pattern.{k}.phases.{i}.scale"], value=0.0,
                     message=(f"{where}: phase {stand_in[0].name!r} does not "
                              f"contribute to pattern {k + 1} (JCONTR = 0), so "

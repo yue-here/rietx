@@ -35,6 +35,12 @@ _DISPLACEMENT = "instrument.geometry.sample_displacement"
 _ZERO = "instrument.zero_shift"
 
 
+#: The general presets: each frees one peak offset, and the geometry picks it
+#: (Yue, 2026-11-16 for the first and 2026-12-26 for the other three).
+_GENERAL = ["mccusker_default", "mccusker_structural", "profile_only",
+            "pawley_default"]
+
+
 def _hand_built() -> Instrument:
     return Instrument(source=Source(lines=[EmissionLine(wavelength=1.5405929)]))
 
@@ -90,12 +96,19 @@ def _turn_on(plan) -> set[str]:
     return {glob for stage in plan.stages for glob in stage.turn_on}
 
 
+@pytest.mark.parametrize("name", _GENERAL)
 @pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
-def test_bragg_brentano_frees_the_displacement_and_holds_the_zero(mode):
-    """The default name under every mode it runs as, the Le Bail and Pawley
-    substitutions included (issue #1233's two structure-free presets).  Yue's
-    ruling of 2026-11-16: the displacement in place of the zero, never both."""
-    plan = resolve_plan("mccusker_default", mode, "bragg_brentano")
+def test_bragg_brentano_frees_the_displacement_and_holds_the_zero(mode, name):
+    """The general presets under every mode, the Le Bail and Pawley
+    substitutions of the default name included (issue #1233's two
+    structure-free presets).  Yue's ruling of 2026-11-16 on the default name:
+    the displacement in place of the zero, never both.  Only that stage
+    differs from the plan on any other geometry."""
+    plan = resolve_plan(name, mode, "bragg_brentano")
+    bare = resolve_plan(name, mode)
+    assert [(was.name, now.name) for was, now
+            in zip(bare.stages, plan.stages, strict=True) if was != now] == [
+        ("zero", "displacement")]
     stage = next(s for s in plan.stages if _DISPLACEMENT in s.turn_on)
     assert stage.name == "displacement"
     assert _ZERO not in _turn_on(plan)
@@ -107,24 +120,54 @@ def test_bragg_brentano_frees_the_displacement_and_holds_the_zero(mode):
 
 @pytest.mark.parametrize("geometry", [None, "unstated", "debye_scherrer",
                                       "flat_plate_transmission"])
+@pytest.mark.parametrize("name", _GENERAL)
 @pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
-def test_every_other_geometry_runs_the_name_as_it_stands(geometry, mode):
+def test_every_other_geometry_runs_the_name_as_it_stands(geometry, mode, name):
     """B7: with no Bragg-Brentano geometry declared, nothing geometry-specific
     is freed, so the plan is the preset's own, stage for stage."""
-    plain = resolve_plan("mccusker_default", mode)
-    assert resolve_plan("mccusker_default", mode, geometry) == plain
+    plain = resolve_plan(name, mode)
+    assert resolve_plan(name, mode, geometry) == plain
     assert _DISPLACEMENT not in _turn_on(plain)
     assert _ZERO in _turn_on(plain)
 
 
-@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
-def test_a_stored_bragg_brentano_default_is_still_named_by_its_preset(mode):
+@pytest.mark.parametrize("plan", ["lab_bragg_brentano", "instrument_calibrate"])
+def test_a_preset_for_an_offset_pinned_elsewhere_still_frees_both(plan):
+    """A certified cell, or an offset pinned outside the fit, separates the pair."""
+    built = resolve_plan(plan, "rietveld", "bragg_brentano")
+    assert {_DISPLACEMENT, _ZERO} <= _turn_on(built)
+
+
+@pytest.mark.parametrize("first, then", [
+    ("mccusker_default", "mccusker_structural"),
+    ("mccusker_structural", "profile_only"),
+])
+def test_one_general_preset_added_to_another_never_frees_both(first, then):
+    """``use_preset`` adds rows, so two names that disagree set both offsets."""
+    structure, _, _ = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.Refinement(structure, Instrument.bragg_brentano())
+    ref.use_preset(first)
+    ref.use_preset(then)
+    on = {p.path for p in ref.parameters() if p.vary}
+    assert _DISPLACEMENT in on and _ZERO not in on
+
+
+@pytest.mark.parametrize("geometry", ["bragg_brentano", "debye_scherrer"])
+@pytest.mark.parametrize("name, mode", [
+    ("mccusker_default", "rietveld"), ("mccusker_structural", "rietveld"),
+    ("profile_only", "rietveld"), ("profile_only", "lebail"),
+    ("pawley_default", "pawley")])
+def test_a_stored_preset_is_still_named_by_its_preset(name, mode, geometry):
     """The GUI menu and the ``.rxt`` ``plan`` line read the name back off the
     stored spec, which on Bragg-Brentano carries the displacement the bare
     preset lacks: given the project's mode and geometry it is still found."""
-    spec = rx.PlanSpec.from_plan(
-        resolve_plan("mccusker_default", mode, "bragg_brentano"))
-    assert spec.preset_name(mode, "bragg_brentano") == "mccusker_default"
+    spec = rx.PlanSpec.from_plan(resolve_plan(name, mode, geometry))
+    assert spec.preset_name(mode, geometry) == name
+    # the default name runs as another preset's plan under the structure-free
+    # modes, so one spec has two names and wears the preset it is
+    twin = rx.PlanSpec.from_plan(resolve_plan("mccusker_default", mode, geometry))
+    if mode != "rietveld":
+        assert twin == spec and twin.preset_name(mode, geometry) == name
 
 
 @pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
@@ -132,11 +175,9 @@ def test_a_stored_zero_only_expansion_is_no_longer_named_by_the_resolved_preset(
     """A Bragg-Brentano project created before WP-2015 stored the bare
     expansion of the default name, which frees the zero.  A fresh pick of the
     name now runs the displacement instead, so the stored plan must not wear
-    the name: given the geometry it reads as anything else (``None`` under
-    Rietveld, ``profile_only``, which has no swap, under the structure-free
-    modes)."""
+    the name: given the geometry it reads as an edited plan."""
     bare = rx.PlanSpec.from_plan(resolve_plan("mccusker_default", mode))
-    assert bare.preset_name(mode, "bragg_brentano") != "mccusker_default"
+    assert bare.preset_name(mode, "bragg_brentano") is None
     # with no geometry claimed, the bare preset is the plain match as before
     assert bare.preset_name(mode) is not None
 
@@ -185,11 +226,16 @@ def test_a_mixed_joint_fit_routes_the_correction_by_each_patterns_geometry(
     assert [(was.name, now.name) for was, now in changed] == [("zero", "zero_disp")]
 
 
-@pytest.mark.parametrize("plan", ["mccusker_structural", "profile_only"])
+@pytest.mark.parametrize("plan", ["lab_bragg_brentano", "sample_refine"])
 def test_a_preset_with_no_swap_is_unchanged_in_a_mixed_joint_fit(plan):
-    """Only the ruled name swaps, in a joint fit as in a single one."""
+    """Only the names the table lists swap, in a joint fit as in a single one."""
     built, _ = _joint_plan(["bb", "capillary"], plan=plan)
     assert built == resolve_plan(plan, "rietveld")
+
+
+def test_the_structural_preset_routes_a_mixed_joint_fit_as_the_default_does():
+    _, freed = _joint_plan(["bb", "capillary"], plan="mccusker_structural")
+    assert freed == {f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_ZERO}"}
 
 
 def test_a_joint_fit_runs_a_stored_plan_as_it_was_stored():
@@ -390,6 +436,42 @@ def test_a_bragg_brentano_fit_frees_the_displacement_and_lists_what_it_assumed(l
     assert result.instrument_at_defaults == {
         "instrument.source.lines.1.weight": 0.5,
         "instrument.geometry.goniometer_radius_mm": BRAGG_BRENTANO_RADIUS_MM}
+
+
+@pytest.mark.parametrize("name, mode", [
+    ("mccusker_structural", "rietveld"), ("profile_only", "lebail"),
+    ("pawley_default", "pawley")])
+def test_on_a_loaded_calibration_the_planted_displacement_comes_back(
+        lab, tmp_path, name, mode):
+    """A calibration loads with its zero held, so a preset that frees only the
+    zero refines no offset at all and puts it in the cell.  Noiseless data
+    from the model fitted, with a 0.10 mm displacement; the same plan freeing
+    the zero is the control."""
+    from rietx.viz.plots import plot_result
+
+    structure, ins, _ = lab
+    save = tmp_path / "calibration.json"
+    rx.save_instrument_profile(ins, save)
+    shifted = ins.model_copy(deep=True)
+    shifted.geometry.sample_displacement.value = 0.10
+    grid = np.arange(20.0, 100.0, 0.04)
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=np.asarray(
+        rx.Refinement(structure, shifted).predict(grid)).tolist())
+    truth = structure.phases[0].cell.a.value
+
+    def fit(plan):
+        ref = rx.Refinement(structure.model_copy(deep=True),
+                            rx.load_instrument_profile(save))
+        return ref.fit(data, plan=plan, mode=mode)
+
+    result = fit(name)
+    _OUT.mkdir(exist_ok=True)
+    plot_result(result, path=str(_OUT / f"wp2369_calibrated_{name}.png"))
+    a = result.parameter("phases.0.cell.a").value
+    assert result.parameter(_DISPLACEMENT).value == pytest.approx(0.10, abs=1e-3)
+    assert abs(a / truth - 1) * 1e6 < 1.0
+    bare = fit(resolve_plan(name, mode)).parameter("phases.0.cell.a").value
+    assert abs(bare / truth - 1) * 1e6 > 100.0
 
 
 @pytest.mark.parametrize("radius, start, vary, listed", [
