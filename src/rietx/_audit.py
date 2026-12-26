@@ -16825,7 +16825,16 @@ ROWS: tuple[Row, ...] = (
         evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 5: where the data do not "
                   "determine U, V and W, constrain or fix them; a standard with its certified cell "
                   "held fixed is how the fixed values are measured (lab_calibrate), and a squared "
-                  "width below zero is no width to report")),
+                  "width below zero is no width to report. On the standard itself, and only where "
+                  "the finding names U, V and W, it adds: hold U and V at 0 and refit. The same "
+                  "section says to apply 'some kind of constraint function' where free U, V and W "
+                  "give 'nonphysical results', and does not name this one. It is the constraint "
+                  "that removes the finding by arithmetic: Gamma_G^2 is then W at every angle, "
+                  "and W's bound is above zero. Its cost, measured on NIST SRM 660c (Cu Kalpha, "
+                  "instrument_calibrate, six background terms, 2026-12-26, by Claude): free, the "
+                  "Gaussian variance falls to -3.3e-4 deg^2 and GoF is 1.876; held, no finding "
+                  "and GoF 1.911. One standard. A Gaussian width that does change with angle is "
+                  "then left to X and Y")),
     Row("RESOLUTION_UNCONSTRAINED.suggestion", "suggestion", tier=2, ambiguity=3, value=1,
         evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 5, Synchrotron, names the "
                   "failure (U, V, W unconstrained on predominantly Lorentzian data) and says to "
