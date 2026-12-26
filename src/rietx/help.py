@@ -5964,7 +5964,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(
         title="Supercell displacement parameters tied to the parent",
         description=(
-            "A supercell trial holds the cell at the value derived from the parent. It "
+            "A supercell trial holds the cell at the value derived from the parent, "
+            "except where a tie of the nuclear fit moves it. It "
             "also ties the displacement parameters of the child atoms that come from one "
             "parent atom. This is always done when the parent's group cannot state the "
             "class (for example a propagation vector that lowers the crystal class), and "

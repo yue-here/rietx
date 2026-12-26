@@ -4298,7 +4298,11 @@ ROWS: tuple[Row, ...] = (
                   "crystal class, or a magnetic group whose orbit on a magnetic site is "
                   "smaller than the parent's). On that route the child cell is held at the "
                   "parent-derived cell, with one Biso per parent atom, in every trial and its "
-                  "nuclear reference; on a parent-route child only under solve_magnetic("
+                  "nuclear reference, except that a cell length the nuclear fit ties to a "
+                  "row that refines follows that tie, with any length the parent's symmetry "
+                  "sets equal to it, and the rest of the cell stays held "
+                  "(tests/test_solve_keeps_ties.py::test_a_tie_on_a_cell_length_holds_in_the_"
+                  "doubled_cell); on a parent-route child only under solve_magnetic("
                   "tie_to_parent=True), default False. Measured on development data: solved "
                   "inputs, verdicts unchanged, Ba2FeSbSe5 1.5 K (LLB G4.1) and La2O2Fe2OS2 "
                   "1.8 K (ILL D20; Oogarah, Suard & McCabe 2018, J. Magn. Magn. Mater. 446, "
@@ -4322,8 +4326,9 @@ ROWS: tuple[Row, ...] = (
                  "provisional: re-validated when the open machinery of the magnetic "
                  "candidate space lands (children of several irreps, WP-2069; multi-k "
                  "children) and when tie_to_parent's default is settled (#724). "
-                 "Ruled by Mike on PR #2327."),
-        approved="2026-12-17"),
+                 "Ruled by Mike on PR #2327 (2026-12-17); the tie clause settled by Claude "
+                 "2026-12-25 under Mike's delegation."),
+        approved="2026-12-25"),
     Row("SPACE_GROUP_SETTING_ASSUMED", "code", tier=3, ambiguity=3,
         evidence=("warning; fires when a bare H-M symbol names a group the tables hold in more "
                   "than one setting and nothing pins it: a symbol typed into a Phase, a GSAS, "
@@ -12859,6 +12864,14 @@ ROWS: tuple[Row, ...] = (
                  "with the pick; kept at the measured value, untested beyond its one family (B12, "
                  "ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.strategy.tie_carry._ROUNDING", "constant", tier=1, value=1e-09,
+        evidence=("numerical setting: tells a displacement the child's site allows from one it "
+                  "does not, and a zero coefficient from one, both on exact rationals. Measured "
+                  "over 1540 atom maps (P n m a, P 63/m m c, P 42/m n m, C 2/c, C m c m, "
+                  "I 4/m m m at six k, both nuclear routes): residuals 4.4e-16 at most, "
+                  "zeros 1.0e-16 at most, the smallest coefficient kept 0.25; no map was refused. "
+                  "tests/test_solve_keeps_ties.py::test_the_rounding_floor_sits_in_an_empty_gap "
+                  "holds the gap on those six groups, and a refusal on a built case")),
     Row("rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC", "constant", tier=3, value=6.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B 6-10 'strong' "
                   "(docstring); at N/f² (WP-2002 B12) the winner's lead is 143 on Cr2WO6 4 K "
