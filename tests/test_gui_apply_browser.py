@@ -10,7 +10,7 @@ and a reachable one lands with the Biso. Every click is a mouse click and every
 key a keyboard press (gui-checks-use-real-clicks).
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations

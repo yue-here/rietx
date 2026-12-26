@@ -12,8 +12,7 @@ Two starting states are swept: a wide window with the two sides beside each
 other, and a narrow one below the one-column threshold, where they stack.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations

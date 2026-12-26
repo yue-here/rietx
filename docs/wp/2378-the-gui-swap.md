@@ -719,6 +719,47 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-26** (ghostshift runner, branch `gui-nightly-chores`) — In a narrow window the GUI cut
+  controls and names, and it cuts none of them now. The GUI's browser tests also run in the nightly,
+  as a job of their own that reports without blocking.
+
+  *Done.*
+  1. The controls of the Peaks, Background, Structure and Map graphs ran past the graph's right edge.
+     At 1100 px a graph is 382 px wide beside the atom table. With two phases the Structure graph lost
+     its View menu at 1440 px too. A title line now breaks once its title is at its floor
+     (`next.css:.ghead`). A line that fits is as it was, at all three densities.
+  2. The Structure title is whole beside "No atoms". The Background graph's two choices stand over each
+     other where they do not share a line, so "Preview" arrives without moving the plot.
+  3. Add atom had a width of 420 px and its boxes need 463. It is as wide as its boxes now, wraps in a
+     narrower window and stays inside the window's bottom edge.
+  4. At 382 px, Settings ran off both sides, a plan's stage names were two letters long, the crystal
+     system list was cut and the plan's + Add list scrolled sideways.
+  5. `nightly.yml` has the job `browser`, and `gh workflow run nightly.yml --ref <branch> -f
+     scope=browser` runs it alone. It builds the page, installs playwright 1.66.1 with its Chromium and
+     Firefox, and stops where the full Chromium is missing, since each file would skip there.
+     `slow-due.yml` does not count such a run as a run of the slow suite.
+
+  *Found.* The two failing rows of `test_gui_agent_browser.py` needed no change here. They drive a
+  person's change of window, and the headless shell keeps the focus in every page. The lookup of the
+  full Chromium missed Windows' cache folder until `23fff2db` (WP-2385). Both pass since, alone and
+  beside two other workers.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1, the page built from this branch).
+  The window was swept at 1440, 1100, 852, 851 and 382 px on three projects: every tab, step, menu and
+  dialog, each word's ink and each control against the box that clips it.
+  `tests/test_gui_narrow_browser.py` has 10 rows, and 9 fail on the page as it was; the tenth, the
+  Structure title at 382 px, holds a floor. All `*_browser.py`, three workers: 415 passed, 10 skipped
+  (no Firefox here), in 10 min. Vitest: 1370 passed. svelte-check: 0 errors.
+  The trial of the job on GitHub is in the next entry down this list of measurements once it has run.
+
+  *Left for the maintainer's eye*, each a choice of look, all at 382 px unless said:
+  - Parameters: the units (Å, mm, ° 2θ) stand up to 84 px past the edge, and the table scrolls sideways.
+  - The filter's hint, "Filter, for example biso or Ca1", loses its last 35 px.
+  - History: Compare and Restore stand up to 87 px past the edge, in the list that scrolls sideways by
+    WP-1217.
+  - The Pattern title gives up "GoF" and "In stages" at 1100 px, by the rule that a title gives way.
+
+  *Next.* `browser` loses its `continue-on-error` after two weeks of green nights.
 - **2026-12-25** (ghostshift runner, branch `gui-page-1225`) — A limit, a restraint's target or a σ
   typed below a value in the Parameters tab was lost when it was closed with Enter, and nothing said
   so. It is kept now. Six smaller faults of the same hunt are fixed with it: rows 1, 3, 8, 9, 10, 11

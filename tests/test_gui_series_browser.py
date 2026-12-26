@@ -7,7 +7,7 @@ land. Every click is a mouse click on the element a person would press, and no
 edit in the step moves the frame's landmarks (`gui/STYLE.md` principle 4).
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations

@@ -4,7 +4,7 @@ The page draws the other phase's curve and both phases' ticks, and its title lin
 names the phase the curve leaves out. ``test_gui_cell_only.py`` holds the numbers.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations

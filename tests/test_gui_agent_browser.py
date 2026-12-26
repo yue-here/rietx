@@ -5,7 +5,7 @@ under an edit just typed; a way back that lands elsewhere; a control that moves
 when a proposal arrives; a curve nobody can tell from the last fit; a note that
 says the agent looks at a range when the person looks at everything.
 
-Skips without playwright, as every browser file does, so CI never runs it.
+Skips without playwright, as every browser file does.
 """
 
 from __future__ import annotations

@@ -17,7 +17,7 @@ esds widen the numbers.
 Each check reads ink against room: the Biso column's text against the right edge of its
 scroll box, never ``scrollWidth``. Driven through playwright, which is not a dependency,
 so the module skips where the package or a cached chromium is missing, as its siblings
-do. That includes CI.
+do.
 """
 
 from __future__ import annotations

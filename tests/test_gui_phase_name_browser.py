@@ -8,7 +8,7 @@ structure. Both now read the structure. This file checks out a node with a real
 right-click in History and reads the Interactive tab's heading.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations

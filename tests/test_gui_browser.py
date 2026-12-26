@@ -11,8 +11,7 @@ script is ``test_watch_browser.py``'s, which reads the watcher's picture the
 same way.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its two siblings do. That
-includes CI.
+the package or a cached chromium is missing, as its two siblings do.
 """
 
 from __future__ import annotations

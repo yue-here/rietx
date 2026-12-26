@@ -7,7 +7,7 @@ file that needed no change shows nothing. The routes under it are
 ``test_gui_read_notes.py``.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations
