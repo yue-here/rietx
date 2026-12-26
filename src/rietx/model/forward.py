@@ -7529,8 +7529,10 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 if fcj_on:
                     for k in range(n):
                         if valid[k] and i1[k] > i0[k]:
-                            fcj_n[il, k] = fcj_node_count(float(pos[k]), float(gamma_est[k]),
-                                                          sl_eff, hl_eff, closing=closing_precision)
+                            fcj_n[il, k] = fcj_node_count(
+                                float(pos[k]), float(gamma_est[k]), geom.axial_sl.value,
+                                geom.axial_hl.value, closing=closing_precision,
+                                floor=AXIAL_SIZING_FLOOR)
 
         frame = None
         if eqs:
@@ -7975,6 +7977,7 @@ def window_sizing(model: CompiledModel, values: dict[str, float],
     hl = float(values.get("instrument.geometry.axial_hl", 0.0))
     # the compile's floor (#774), read off the model where the compile read
     # the plan: a model holding nodes was sized with the axial term live
+    ratios = sl, hl
     if sl > 0.0 or hl > 0.0 or any(cp.fcj_n.any() for cp in model.phases):
         sl, hl = max(sl, AXIAL_SIZING_FLOOR), max(hl, AXIAL_SIZING_FLOOR)
     fcj_on = fcj_live(sl, hl)
@@ -8015,8 +8018,9 @@ def window_sizing(model: CompiledModel, values: dict[str, float],
             halves[il] = np.where(valid, half, np.nan)
             if fcj_on:
                 live = valid & (i1 > i0)
-                fcj_n[il, live] = fcj_node_counts(pos[live], gamma[live], sl, hl,
-                                                  closing=closing)
+                fcj_n[il, live] = fcj_node_counts(
+                    pos[live], gamma[live], *ratios, closing=closing,
+                    floor=AXIAL_SIZING_FLOOR)
         if component == 1 and cp.mag_rows is not None:
             # the rows the compile left out of the magnetic family stay out:
             # F_⊥ is zero there by symmetry, so they need no window at any

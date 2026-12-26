@@ -5633,8 +5633,15 @@ class ParameterTable:
                 self.entries[self._paths[path]].value = target
                 seeded.append(path)
         if seeded:
-            self._rebuild()
+            # a tied row follows here, so the compile sizes the pair's tail (WP-2012)
+            self.refresh_ties()
         return seeded
+
+    def on_floor(self, paths: list[str]) -> list[str]:
+        """The rows of ``paths`` that are free and on a floor at or above 0:
+        the ones :meth:`seed_floored` lifts, its seed permitting."""
+        rows = [self.entries[self._paths[p]] for p in paths if p in self._paths]
+        return [e.path for e in rows if e.vary and 0.0 <= e.lo and e.value <= e.lo]
 
     def _floor_seed_target(self, path: str, value: float) -> float | None:
         """What :meth:`seed_floored` would write at ``path``, or None."""

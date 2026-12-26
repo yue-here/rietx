@@ -818,7 +818,7 @@ def _fcj_constants(closing=False):
     if closing:
         return (m.CLOSING_NODES_PER_FWHM, m.CLOSING_MIN_NODES, m.CLOSING_MAX_NODES,
                 m.CLOSING_SKIP_EXTENT_FWHM_RATIO)
-    return (m.NODES_PER_FWHM, m.MIN_NODES, m.MAX_NODES, m.SKIP_EXTENT_FWHM_RATIO)
+    return (m.NODES_PER_FWHM, m.MIN_NODES, m.CLOSING_MAX_NODES, m.SKIP_EXTENT_FWHM_RATIO)
 
 
 @lru_cache(maxsize=4)
@@ -903,14 +903,6 @@ _RULE_FAILS = {
     ("synchrotron", 0.5): "NODES_PER_FWHM 6: 2.0e-3 at 2 deg, extent/FWHM 6.9 (bar 1.75e-4)",
     ("synchrotron", 1.0): "NODES_PER_FWHM 6: 4.7e-3 at 2 deg, extent/FWHM 6.9 (bar 1.75e-4)",
 }
-_CAP_FAILS = {
-    **{("lab", eta): (f"MAX_NODES 64 binds past extent/FWHM 10 (below about 6.2 deg at "
-                      f"S/L = H/L = 0.025, FWHM 0.07): {e} at 3 deg, extent/FWHM 70 "
-                      f"(bar 7.2e-4)")
-       for eta, e in ((0.0, 0.26), (0.5, 0.24), (1.0, 0.21))},
-    ("synchrotron", 0.5): "MAX_NODES 64: 4.2e-4 at 2 deg, extent/FWHM 13.5 (bar 1.75e-4)",
-    ("synchrotron", 1.0): "MAX_NODES 64: 9.9e-4 at 2 deg, extent/FWHM 13.5 (bar 1.75e-4)",
-}
 
 
 @pytest.mark.xdist_group("fcj-domain")
@@ -937,10 +929,29 @@ def test_fcj_nodes_per_fwhm_meets_the_bar(family, eta):
 
 
 @pytest.mark.xdist_group("fcj-domain")
-@pytest.mark.parametrize("family, eta", _fcj_cells(_CAP_FAILS))
-def test_fcj_max_nodes_meets_the_bar(family, eta):
-    """``MAX_NODES``: the cap, which binds on large extents at low angle."""
-    _assert_fcj_bar(family, "cap", eta)
+def test_a_tail_past_ten_fwhm_is_drawn_as_well_as_a_shorter_one():
+    """WP-2012: a cap of 64 drew these 83 cases as lumps, up to 0.26 of the
+    peak off.  ``CLOSING_MAX_NODES`` stops none of them, so what is left is
+    ``NODES_PER_FWHM``'s own error, at most 5.0e-3 (a lab Lorentzian)."""
+    rows = [r for r in _fcj_domain_cases(_fcj_constants()) if r[6] > 10]
+    assert len(rows) > 80 and {r[1] for r in rows} == {"rule"}
+    assert max(max(r[8].values()) for r in rows) < 6e-3
+
+
+def test_the_sizing_floor_spends_the_declared_cap_and_the_drawn_tail_its_own():
+    """WP-2012: a stage's room to refine the ratios into takes at most
+    ``MAX_NODES``, and a tail they draw already takes what it needs."""
+    from rietx.model.forward import AXIAL_SIZING_FLOOR as floor
+    m = fcj_module
+    at = (2.0, 0.034)
+    assert fcj_node_count(*at, floor, floor) > 4 * m.MAX_NODES
+    assert fcj_node_count(*at, 0.002, 0.002, floor=floor) == m.MAX_NODES
+    assert (fcj_node_count(*at, 0.03, 0.03, floor=floor)
+            == fcj_node_count(*at, 0.03, 0.03) > 4 * m.MAX_NODES)
+    assert fcj_node_count(*at, 0.002, 0.002, closing=True, floor=floor) > 8 * m.MAX_NODES
+    # a lab line's room is under the cap, and is the floor's own count
+    assert (fcj_node_count(21.4, 0.08, 0.0, 0.0, floor=floor)
+            == fcj_node_count(21.4, 0.08, floor, floor) > 0)
 
 
 @pytest.mark.slow  # 18-20 s serial for the 24 cells, on the fcj-domain worker

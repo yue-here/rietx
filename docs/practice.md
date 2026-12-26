@@ -98,7 +98,7 @@ tapers a peak at its cut is not checked.
 
 | Program | Method |
 |---|---|
-| rietx | FCJ, node count from `NODES_PER_FWHM` etc., frozen per stage |
+| rietx | FCJ, node count from `NODES_PER_FWHM` etc., capped at 1024, and at 64 for the room a stage leaves the ratios to grow into (`MAX_NODES`), frozen per stage |
 | GSAS-II | FCJ, Gauss-Legendre per profile point, count from the angular gap over the width, rounded up to a table, capped at 400; single precision (checked (source)) |
 | RIETAN-FP | FCJ, Gauss-Legendre per reflection, 10 to 100 nodes; Howard's model by Simpson with 3 to 9 terms (checked (manual)) |
 | TOPAS | `axial_conv` (Cheary & Coelho 1998) by `axial_n_beta` rays, no printed default |

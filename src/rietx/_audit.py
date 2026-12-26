@@ -10544,7 +10544,18 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: derived from WEIDEMAN_N with no free factor, Weideman (1994) J. "
                   "Numer. Anal. 31, 1497 (docstring)")),
     Row("rietx.model.profiles.fcj.CLOSING_MAX_NODES", "constant", tier=1, value=1024,
-        evidence=("numerical setting with a domain test (tests/test_lab_instrument.py, test_the_closing_node_rule_meets_the_bar): the closing rule, taken by a compile finer than WINDOW_AREA_TOL (the closing stage at any closing_window_tol below it, a stage run by hand, every evaluation outside a fit; the line moved from CLOSING_WINDOW_TOL on 2026-10-22), meets the tenth-of-sigma bar on lab and synchrotron peaks at every eta: worst 1.6e-4 and 9.9e-5 of the peak maximum over 8 500 cases, 0.25 and 0.81 of the bars; the cheaper 11 / 8 / 768 / 3.5e-4 sat at 0.95 (WP-2002, the seventh round's Q2, 2026-10-21)")),
+        evidence=("numerical setting with a domain test (tests/test_lab_instrument.py, test_the_closing_node_rule_meets_the_bar): the closing rule, taken by a compile finer than WINDOW_AREA_TOL (the closing stage at any closing_window_tol below it, a stage run by hand, every evaluation outside a fit; the line moved from CLOSING_WINDOW_TOL on 2026-10-22), meets the tenth-of-sigma bar on lab and synchrotron peaks at every eta: worst 1.6e-4 and 9.9e-5 of the peak maximum over 8 500 cases, 0.25 and 0.81 of the bars; the cheaper 11 / 8 / 768 / 3.5e-4 sat at 0.95 (WP-2002, the seventh round's Q2, 2026-10-21); "
+                  "since 2026-12-26 it also caps the declared rule on the tail the ratios draw "
+                  "(WP-2012, test_a_tail_past_ten_fwhm_is_drawn_as_well_as_a_shorter_one: it stops "
+                  "none of the 83 cases, tails to 167 FWHM, and the 5.0e-3 left is "
+                  "NODES_PER_FWHM's). At 64 a tail longer than 10 FWHM "
+                  "is a row of lumps, 0.21-0.26 of the peak maximum off at 3 deg, and chi2 along "
+                  "S/L has false minima, on a 0.1665 A scan (DRX_33, S/L = H/L) at 0.0177, 0.0201 "
+                  "and 0.0212. At the shipped 6 nodes a FWHM it has one minimum over 0.004 to 0.0215, "
+                  "every other row fixed, and lab_bragg_brentano from 0.02 "
+                  "stopped at Rwp 0.241 and returns 0.0723. indexing/peakfit.py's peaks follow the "
+                  "same rule and cap. GSAS-II's cap is 400, RIETAN-FP's 100 "
+                  "(docs/practice.md)")),
     Row("rietx.model.profiles.fcj.CLOSING_MIN_NODES", "constant", tier=1, value=10,
         evidence=("numerical setting with a domain test (tests/test_lab_instrument.py, test_the_closing_node_rule_meets_the_bar): the closing rule, taken by a compile finer than WINDOW_AREA_TOL (the closing stage at any closing_window_tol below it, a stage run by hand, every evaluation outside a fit; the line moved from CLOSING_WINDOW_TOL on 2026-10-22), meets the tenth-of-sigma bar on lab and synchrotron peaks at every eta: worst 1.6e-4 and 9.9e-5 of the peak maximum over 8 500 cases, 0.25 and 0.81 of the bars; the cheaper 11 / 8 / 768 / 3.5e-4 sat at 0.95 (WP-2002, the seventh round's Q2, 2026-10-21)")),
     Row("rietx.model.profiles.fcj.CLOSING_NODES_PER_FWHM", "constant", tier=1, value=12.0,
@@ -10552,7 +10563,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.profiles.fcj.CLOSING_SKIP_EXTENT_FWHM_RATIO", "constant", tier=1, value=0.0003,
         evidence=("numerical setting with a domain test (tests/test_lab_instrument.py, test_the_closing_node_rule_meets_the_bar): the closing rule, taken by a compile finer than WINDOW_AREA_TOL (the closing stage at any closing_window_tol below it, a stage run by hand, every evaluation outside a fit; the line moved from CLOSING_WINDOW_TOL on 2026-10-22), meets the tenth-of-sigma bar on lab and synchrotron peaks at every eta: worst 1.6e-4 and 9.9e-5 of the peak maximum over 8 500 cases, 0.25 and 0.81 of the bars; the cheaper 11 / 8 / 768 / 3.5e-4 sat at 0.95 (WP-2002, the seventh round's Q2, 2026-10-21)")),
     Row("rietx.model.profiles.fcj.MAX_NODES", "constant", tier=3, value=64,
-        evidence=("FCJ quadrature cap; the bar is a tenth of sigma/peak at the strongest peak of FAP.XRA (lab, 7.2e-4) and 11BM_NAC (synchrotron, 1.75e-4), in units of the peak maximum; measured 2026-10-21: "
+        evidence=("the most nodes a declared stage spends on AXIAL_SIZING_FLOOR's tail, and until "
+                  "2026-12-26 (WP-2012) the cap on every tail. The tail the ratios draw now "
+                  "follows CLOSING_MAX_NODES, so the failure below holds only for a tail the "
+                  "ratios grow into within one stage. That case, simulated: on a 0.1665 A scan like DRX_33 a pair started at 0.003 found a true 0.02, "
+                  "0.01999(1), chi2_red 0.99. "
+                  "1024 here gives the same Rwp to 1e-8 in the same iterations "
+                  "(lab_bragg_brentano, the pair freed from zero) and takes 4.2 times as long on "
+                  "11-BM NAC, 1.2 to 1.6 times on Si 640c and two 0.17-0.41 A scans. As the cap on every tail: the bar is a tenth of sigma/peak at the strongest peak of FAP.XRA (lab, 7.2e-4) and 11BM_NAC (synchrotron, 1.75e-4), in units of the peak maximum; measured 2026-10-21: "
                   "fails where it binds, past extent/FWHM 10 (lab below ~6.2 deg at S/L = H/L = "
                   "0.025, FWHM 0.07), 0.21-0.26 of the peak; synchrotron fails at eta 0.5 and 1"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
@@ -10561,9 +10579,10 @@ ROWS: tuple[Row, ...] = (
                   "is no background coefficient, plain esd): Rietveld: 32 moves 0.05 esd (SRM "
                   "660c, geometry.axial_sl), 128 changes no bit; Pawley (not SRM 660c): 32 changes no bit, 128 "
                   "changes no bit"),
-        grounds=("A numerical setting whose domain test (tests/test_lab_instrument.py, the FCJ "
-                 "section) fails over part of the domain it claims; tier 3 under B10 option 2 "
-                 "(ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh round's Q2): it stays "
+        grounds=("A numerical setting, tier 3 under B10 option 2 (ruled 2026-10-19) as the cap "
+                 "on every tail, where its domain test failed.  Its scope narrowed on 2026-12-26 "
+                 "(WP-2012), which the approval below predates and the maintainer is told of.  "
+                 "What follows was ruled for the wider scope.  Ruled on 2026-10-21 (the seventh round's Q2): it stays "
                  "for the declared stages, and a closing stage samples the answer at the closing "
                  "rule (CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 only "
                  "instrument_calibrate, a fit that frees a magnetic width, or a plan that asks "
