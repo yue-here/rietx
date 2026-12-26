@@ -1479,13 +1479,17 @@ class PhaseMicrostructure(Base):
     mixing coefficient — so nothing makes them agree and
     :attr:`size_agreement` / :attr:`strain_agreement` report whether they do.
 
-    ``separable`` is the caveat, carried **beside the number** rather than left
-    to a reader: over a narrow 2θ range the 1/cosθ and tanθ templates are
-    collinear (the Williamson-Hall problem) and a size quoted without saying so
-    is the confident wrong singleton the FitReport exists to refuse.  It is the
-    width ``TrendAnalysis``'s own ``separable``, attached when the report ran
-    Layer 1 and ``None`` — *no claim made* — otherwise; never recomputed here,
-    because a second opinion on one statistic is two statistics.
+    Over a narrow 2θ range 1/cosθ and tanθ are nearly collinear (the
+    Williamson-Hall problem).  What says whether the data settle a size *and* a
+    strain is each term's esd with **both** free, since it is marginal over the
+    other, and their pair in ``identifiability.top_correlations``.
+
+    ``separable`` does not say that.  It is the width ``TrendAnalysis``'s own
+    ``separable``: whether one of the two templates explains the width misfit
+    the fit **left over** much better than the other.  It can read ``True``
+    with only the size freed, where the strain is what is missing, and the
+    size is then wrong by many of its esds.  ``None``, no claim made, unless
+    the report ran Layer 1 and fitted a width trend.
     """
 
     phase_index: int
@@ -1508,7 +1512,8 @@ class PhaseMicrostructure(Base):
     size_agreement: float | None = None
     #: the same ratio for the two strains
     strain_agreement: float | None = None
-    #: the width trend's own separability verdict, or None for "not assessed"
+    #: the width trend's own verdict on the misfit left over, or None for "not
+    #: assessed"; not a verdict on the refined size against the refined strain
     separable: bool | None = None
     #: |correlation| between the 1/cosθ and tanθ templates over the sampled
     #: range, carried with ``separable`` so a reader sees how close it came

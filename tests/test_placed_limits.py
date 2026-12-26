@@ -275,6 +275,9 @@ def test_every_pass_of_a_le_bail_fit_reads_the_declared_limit():
 
     def recorded(*args, **kw):
         seen.append(one_pass(*args, **kw))
+        # the limit keeps the lines off the data, where a pass above the
+        # background alone would end the run at one
+        seen[-1].statistics.rwp_without_phases = None
         return seen[-1]
 
     ref._fit_pass = recorded

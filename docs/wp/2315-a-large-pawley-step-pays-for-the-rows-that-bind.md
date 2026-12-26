@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — Angle 7 measured and not built; a strain fit on coincident reflections no longer falls back to the dense solve (446 s → 28-64 s on the user's case); next: the constrained step still takes 42 % of that fit
+Milestone: unscheduled · Status: 🔄 2026-12-26 — a step over mostly overlapped peaks is solved to its minimum (1 653 reflections: 448 s to 87-134 s; 2 719: 3 788 s to 530 s); one fit measured now runs 4× longer because its old stop was false; next: the λ schedule's crawl, then the constrained step
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P3 2026-12-23 — a cost-only item once the dense fallback went; one task left, on the large-cell track the maintainer ruled to proceed
@@ -337,6 +337,13 @@ free swap under LM.
       *Done 2026-12-23. Since 1.14 a coincident pair carries no restraint, its
       block is singular at λ = 0, and nearly every such step took the dense
       route.*
+- [x] The box-only step where most peaks overlap (`interior.solve_box`).
+      *Done 2026-12-26 (10th session): the walk returned an unsolved step and
+      the shift test read it.*
+- [ ] The crawl that step uncovers: 83 to 321 last-stage iterations on a flat
+      valley, λ falling from 1 to 1e-7 and then returning to 1 on one rejected
+      step (`lm._LAMBDA_FAIL_FLOOR`, Coelho 2018 eq. 9). It serves every fit,
+      so it is measured on every family before it moves.
 - [ ] The constrained step under a tenth of the user's Stephens fit (42 % on
       2026-12-23). `lm._block_step` factorises the free block once a pass, and
       a proximal step takes 40-100 factorisations. `bccg._FaceFactors` already
@@ -388,6 +395,119 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-12-26 (10th session) — a Pawley step over mostly overlapped peaks is now solved, and one of the fits it repairs takes longer (ghostshift runner; branch `pawley-cost-1226`)
+
+A Pawley fit whose peaks nearly all overlap took minutes, and it reported convergence before it
+had converged. The solver of each step gave up short of the answer, and the stop then read that
+unfinished step. The step is now finished by a second method wherever the first would give up.
+Most fits of this kind are quicker. One is four times slower, because it no longer stops early.
+
+*The mechanism.* `bccg.projected_cg` walks from face to face of the box. On an ill-conditioned
+block it fails in two ways. At 834 reflections it fixes one variable a face and its budget goes in
+search trials. At 1 653 the free block is singular to rounding, and CG through its shifted factor
+ran 3 333 products a solve. The last undamped solve of the 1 653 fit still had 120 in χ² to fall.
+The shift test is ruled to read that step "solved over the box" (WP-2317 R6), and it was not.
+
+*Why #2539's proximal passes did not help.* `lm._proximal_block_step` runs only where a step
+crosses an inequality row. These steps cross none.
+
+*Done.*
+- `optimize/interior.py`, `solve_box`: Mehrotra's (1992) primal-dual interior point, certified by
+  the walk's own gradient test. No new dependency.
+- `projected_cg(must_settle=)` raises `Unsettled` where the walk would stop short, or where a face
+  needs a raised diagonal. `lm._solve_large_box` then takes the interior point, and the old walk if
+  that declines. `_solve_step` and `_block_step`'s re-check share it.
+- `tests/test_interior.py`: 13 rows. They count factorisations at 150, 300 and 600 columns.
+- WP-1335's `_SPARSE_FILL` has a test of the whole strain screen at both extremes.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, one BLAS thread, CPU seconds, single
+runs, other jobs beside them, so a figure repeats to about 1.5×). Synthetic: P-1, 4 000 points, a
+three-iteration plan that stops at 24 evaluations.
+
+| reflections | peaks | before | after | χ² before → after | stop before → after |
+|---|---|---|---|---|---|
+| 412 | overlapped | 1.3 | 1.4 | 3795.185, same | shift test, same |
+| 834 | overlapped | 4.9-7.1 | 4.0-5.9 | 3580.670 → 3580.668 | shift test at 4 → at 5 |
+| 1 653 | overlapped | 448-456 | 87-134 | 3403.6 → 3329.4 | shift test at 10 (false) → the cap |
+| 2 719 | overlapped | 3 788 | 530 | 3148.5 → 2983.2 | shift test at 12 (false) → at 16 |
+| 1 653 | separated | 9.7-13 | same route | same Rwp to the last digit | same |
+
+Run on to its own stop, the 1 653 fit takes 83 iterations and 320 s, to χ² 3329.08.
+
+Public patterns and cells, `pawley_default`. *In groups* is the reflections nearer than half a
+width to another. P-1 is a deliberately low symmetry. The last four rows are simulated from public
+CIFs at FAP's fitted laboratory widths, with a Lorentzian size width added.
+
+| case | intensities | in groups | before | after | largest move |
+|---|---|---|---|---|---|
+| FAP, true cell | 206 | 16 | 2.0 | 1.4 | none |
+| PbSO₄ X-ray, true cell | 384 | 174 | 2.9 | 2.2 | none |
+| PbSO₄ as P-1 | 1 387 | 1 322 | 23-30 | 21-26 | another minimum, below |
+| FAP as P-1 | 1 788 | 1 766 | 107 | 77 | Rwp 0.07393 → 0.07387 |
+| COD 2107344, 0.15° | 886 | 155 groups | 15.6 | 15.2 | none |
+| COD 2107337, 0 | 1 367 | 851 | 10.9 | 13.3 | none |
+| COD 2107337, 0.15° | 1 367 | 1 262 | 100 | 71 | 0.45 esd; group sums 0.70 |
+| COD 2107337, 0.4° | 1 367 | nearly all | 500 | **2 098** | 0.44 esd; group sums 0.24 |
+
+So none of the true cells met this below 1 000 intensities. The one of about 1 400 meets it once a size
+width of 0.15° or more is added to a laboratory instrument.
+
+*What moved, in esds.*
+- Where every old solve settled, nothing moved.
+- 834: at most 0.025 esd, group sums 0.004. Both codes sit 0.17 esd from a fit run to 1e-3 esd.
+- 1 653: the old answer is up to 0.98 esd in the cell, 1.2 in the Lorentzian width and 1.9 to 2.5
+  in the background from the converged one. The new one at the cap is up to 0.51 esd from it.
+- 2 719: the old answer is up to 0.55 esd in the cell, 0.64 in the width, 1.4 in the background and 1.0 in
+  a group's sum from the new one.
+- **The converged background is further from the truth.** The simulated c0 is 200. The old fit gives
+  −164 and the converged one −2 652, 2.2 esd off. The fit started at 200, so the old answer is near
+  partly because it had not moved. A Pawley background that falls is WP-2368's subject.
+- PbSO₄ as P-1 has four minima that mirror the angles about 90°, χ² 11 628 to 11 753. From the exactly
+  degenerate start the old code reached 11 630 and the new one 11 753. From five starts moved by
+  1e-4 both reached the same minimum each time.
+
+*Captured solves* (`bccg` problems pickled from the 412, 834 and 1 653 fits). All 69 were certified.
+A sample of 35 took 13-29 factorisations. `_TO_THE_BOUND` at 0.9, 0.99 and 0.9995 took 18-34, 13-29
+and 12-28, with the same curve to 5e-10 σ near convergence and at most one variable on another bound.
+
+*Checked* (Windows, `[dev]`). Pawley, Le Bail, strain, cross-backend, FAP acceptance and shim files with their
+slow rows: 919 passed, 383 skipped, 4 xfailed, the skips mostly rows for backends this venv lacks.
+`tests/test_acceptance_indexing.py`: 45 passed. The printed reader output is unchanged. The full suite
+was not run, and the Mac goldens were not run.
+
+*Candidates not taken.*
+- The proximal passes on the box step: 300-400 factorisations a solve at 1 653, one of three
+  captured solves failed in 40 passes, and the fit took 159 s.
+- A smaller shift in the walk's factor (1e-12, 1e-9): the solves still stop 30 to 8e7 short in χ².
+- One variable a group, or members held equal: another model. The equal-split restraint left the
+  default on 2026-12-04.
+- Stopping the walk at the singular mark: cheap, and the stop still reads an unsolved step.
+- The interior point always: 13-29 factorisations where a settled walk takes a few.
+
+*Practice* is in `docs/practice.md` § Structure-free fitting and § Reflections that coincide in d:
+GSAS-II ties only reflections its metric forces together or that agree within 1e-4 in d, and
+TOPAS leaves each intensity free. FullProf offers no Pawley. Pawley (1981) and Sivia & David (1994)
+were not read here. No program's step solver was compared.
+
+*Decisions, settled by Claude under DESIGN-RULES Rule 5 and WP-2317 R0, checked blind.*
+1. The interior point where the walk stops short. The check: a clear call. Its case against: a second
+   solver to keep, and a silent fallback to the walk if it declines, which no captured solve did.
+2. The moved numbers are a repair of a stop that broke its own rule. The check: a lean, on
+   the evidence before the 0.4° case was timed. **That case is new since the check**, so the
+   merge should weigh it.
+
+*Gotchas.*
+- `test_a_failed_guess_is_followed_by_its_flipped_signs` moved its coincident-pair row from seed 1 to
+  seed 4. Its starting guess is the box step's side, now the true minimiser's (3-13 variables from
+  the constrained answer over eight seeds, where the walk's was 6-61). From there seed 1's flips
+  cycle and take one re-check. The step is the same to 3e-15.
+- PR #2332 (tailed-profile kernels) touches no solver file. A tailed Pawley fit takes this step too.
+
+**Next:** the λ schedule. With the failed-step floor at 1e-6 in place of 0.1 the 1 653 fit stopped at 57
+iterations and χ² 3328.72, against 83 and 3329.08 (one run, in-process patch). Then the undamped
+solve, 479 s of the 0.4° case's first 553 s of step solves: a start from the last one's active set
+is refused on a dense A.
 
 ### 2026-12-23 (9th session) — Angle 7 does not pay, and a strain fit on coincident reflections loses its dense fallback (ghostshift runner; PR #2539)
 

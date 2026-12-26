@@ -159,14 +159,42 @@ def converging(pattern, tmp_path_factory):
     return result, root, states
 
 
-def test_one_pass_is_the_plain_fit_and_says_nothing(pattern):
-    """``lebail_passes=1`` is every fit made before the field: no loop, no row."""
-    plain = _refinement(1.0).fit(data=pattern, mode="lebail",
-                                 plan="profile_only", two_theta_limits=LIMITS,
-                                 telemetry=False)
-    one = _fit(_refinement(1.0), pattern, 1)
-    assert one.statistics.rwp == plain.statistics.rwp
+def test_the_default_repeats_the_plan_and_one_pass_says_nothing(pattern):
+    """A preset by name alternates up to ten passes (WP-2062);
+    ``lebail_passes=1`` is every fit made before that: no loop, no row."""
+    from rietx.schemas.plan import LEBAIL_PASSES
+    assert PlanSpec(stages=[]).lebail_passes == LEBAIL_PASSES == 10
+    assert resolve_plan("profile_only", "lebail").lebail_passes == LEBAIL_PASSES
+    named = _refinement(WORSE_START).fit(data=pattern, mode="lebail",
+                                         plan="profile_only", two_theta_limits=LIMITS,
+                                         telemetry=False)
+    first = float(re.search(r"Rwp % per pass: ([\d.]+)", _stop(named).message).group(1))
+    one = _fit(_refinement(WORSE_START), pattern, 1)
+    assert 100 * one.statistics.rwp == pytest.approx(first, abs=1e-3)
     assert not [d for d in one.diagnostics if d.code == CODE]
+
+
+def test_a_pass_above_the_background_alone_ends_the_run_and_gives_both_numbers():
+    """Peaks a third of their width beside a cell 0.1 % long: the extraction
+    fills reflections that stand where the pattern has none.  The fit converges
+    and reads usable, and a further pass recovers none (WP-2062)."""
+    data = rx.read_pattern(DATA / "qarr" / "corundum.prn")
+    a, c = 4.7588 * 1.001, 12.993 * 1.001
+    structure = lebail_scaffold("R -3 c:H", (a, a, c, 90, 90, 120))
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa", monochromator_two_theta=26.6)
+    for name, power in (("u", 2), ("v", 2), ("w", 2), ("x", 1), ("y", 1)):
+        getattr(ins.profile, name).value /= 3.0 ** power
+    ins.background = rx.auto_background(data, kind="chebyshev").background
+    result = rx.Refinement(structure, ins, history=False).fit(
+        data, mode="lebail", plan="profile_only", telemetry=False)
+    stats = result.statistics
+    assert stats.rwp > stats.rwp_without_phases
+    stop = _stop(result)
+    assert "above the background alone's" in stop.message
+    assert f"{100 * stats.rwp_without_phases:.3f} %" in stop.message
+    assert stop.level == "info" and not stop.suggestion
+    assert "Pass 1 of 1 was kept" in stop.message    # and no pass runs on from it
+    _plot(result, "lebail_above_background.png")
 
 
 @pytest.mark.xdist_group("lebail-worse")

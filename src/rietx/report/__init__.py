@@ -210,7 +210,9 @@ def _attach_separability(report: FitReport) -> None:
 
     One statistic (``TrendAnalysis.separable`` and its
     ``max_template_collinearity``), two readers: the Layer-2 action already
-    caps its confidence on it, and a reported domain size now carries it.
+    caps its confidence on it, and a reported domain size carries it.  It reads
+    the misfit left over, so it says nothing about the refined terms: their
+    marginal esds and correlation do (``PhaseMicrostructure``'s docstring).
     Per *report* rather than per phase because the trend is fitted across
     regions and is not resolved by phase — which is itself worth knowing, and
     is why the field is a caveat rather than a per-phase measurement.

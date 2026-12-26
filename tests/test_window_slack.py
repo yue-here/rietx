@@ -426,7 +426,7 @@ def test_only_a_rietveld_stage_on_sized_windows_starts_over(
             target="shift", expression="z1*(two_theta - 50)/100",
             coefficients={"z1": Parameter(value=0.0)})]
     ref = rx.Refinement(structure, ins, history=False)
-    res = ref.fit(pattern, plan=rx.RefinementPlan(stages=[
+    res = ref.fit(pattern, plan=rx.RefinementPlan(lebail_passes=1, stages=[
         rx.Stage("first", ["phases.*.scale", "instrument.background.*"], max_iter=20),
         rx.Stage("cell", ["phases.*.scale", "phases.*.cell.*"], max_iter=40)]), mode=mode)
     assert ran.count("first") == solves

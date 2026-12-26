@@ -1227,6 +1227,8 @@ so one partition has to carry what those cycles carry. That is why rietx alone h
 the intensities, and why it solves for the fixed point: plain repetition needed 17 512 cycles on
 one partition of a real neutron pattern at ten times this tolerance. Since WP-2316 a partition
 is a projected Newton solve of the same Poisson problem, 13-85 iterations on that pattern.
+Since 2026-12-26 a rietx Le Bail fit repeats its plan up to 10 times by default
+and stops at the first pass that does not lower Rwp (WP-2062, 21st session).
 
 **GSAS-II** (checked (source)). `GetFobsSq`, the Le Bail update, runs at the end of every
 derivative pass (`GSASIIstrMath.py:4808`, `:4929`) and overwrites the calculated F² with the
@@ -1297,7 +1299,13 @@ was read and run; FullProf and the papers were read.
 |---|---|---|---|---|---|
 | GSAS-II 5.8.4 | at the end of each Hessian build, at the last accepted point (`HessRefine`, `GSASIIstrMath.py:4929`); never in a trial evaluation (the call in `errRefine` is commented out, `:5172`), so the intensities are fixed through the λ search | one partition pass (`GetFobsSq`, `:3705`; `GSASIImpsubs.ComputeFobsSqCW`, lines 150-178) | each cycle's trial χ², computed with the new intensities, against the previous cycle's χ², computed with the old ones (`GSASIImath.HessianLSQ`, lines 251-374) | Δχ²/χ² < `min dM/M` = 1e-3, and a rise inside the acceptance tolerance counts; `max cyc` 3 by default (`GSASIIobj.py:20`) | checked (source), ran |
 | FullProf (manual, July 2001) | every cycle, `Jbt` = 2 (PDF p.15) | one ("using iteratively the Rietveld formula") | shifts against esds | shifts < `Eps` × esd, 0.2 advised (PDF p.77); `Dum` = 1 turns that test off under profile matching, and `Dum` = 2 stops "in case of local divergence: chi2(icycle+1)> chi2(icycle)" (PDF p.68); per-class relaxation factors scale every shift (PDF pp.13, 77) | checked (manual) |
+| Jana2006 (Cookbook for RECIPROCS 2015, the PbSO₄ example) | not stated | not stated | not stated | the example runs 0 cycles first, then blocks of 10 while background, profile and asymmetry are added in turn, Rp 11.4 to 5.4 %. Its default count and damping were not found | checked (manual) |
+| GSAS with EXPGUI (EXPGUI's Le Bail help page) | intensities still update in a run of 0 least-squares cycles | one a cycle | not stated | the page advises several 0-cycle runs before any parameter is freed, and offers a damping of the extraction | checked (manual) |
 | ARITB (Le Bail 2005, p.318) | each iteration: the extracted values become the next iteration's calculated ones while cell and profile refine | one | none stated | none stated | checked (paper) |
+
+GSAS-II's partition drops the counts that lie below the background, as rietx's does
+(`np.where(ratio > 0., …)`, `GSASIImpsubs.py:177`, checked (source), 2026-12-26). On a pattern
+with few counts between the peaks that keeps a Le Bail Rwp above a Pawley one (WP-2062).
 
 GSAS-II's acceptance test does the damping. λ starts at 0, which makes the first try a
 Gauss-Newton step. A trial worse than the previous cycle by more than the tolerance sets λ to

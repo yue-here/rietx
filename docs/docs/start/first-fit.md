@@ -180,10 +180,10 @@ then does a Rietveld fit (`mode="rietveld"`, the default) face a fair question.
 This is the IUCr guidelines' own advice for a partial or uncertain model
 {cite}`mccusker1999`. The profile it reaches can then be held for the Rietveld
 fit. `mode="lebail"` is the other structure-free fit, with the intensities
-extracted between solves instead of refined. On lab data with Lorentzian peaks
-a Le Bail fit can stop far from the minimum and still report itself usable
-([Le Bail passes](../reference/refinement.md#le-bail-passes)), so fit Pawley
-there.
+extracted between solves instead of refined. It needs a cell and widths near
+the answer, and from a poorer start it can stop far from the minimum and still
+report itself usable
+([Le Bail against Pawley](../reference/le-bail.md#le-bail-against-pawley)).
 
 There is a second reason to run one. A Pawley report flags observed peaks the
 model does not account for, so an impurity phase shows up as residual peaks at

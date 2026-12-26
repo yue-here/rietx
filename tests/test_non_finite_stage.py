@@ -160,7 +160,7 @@ def _lebail_fit(solve_patch, stages=None):
         ref = Refinement(_cubic_pair(), ins, history=False)
         result = ref.fit(_cubic_pair_pattern(), mode="lebail",
                          plan=RefinementPlan(stages=list(stages or _LEBAIL_STAGES[:3]),
-                                             closing_window_tol=None))
+                                             closing_window_tol=None, lebail_passes=1))
     return result, starts
 
 

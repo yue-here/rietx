@@ -70,8 +70,8 @@ positions.
   fluorapatite, where the instrument dominates), not a crystallite size.
   Calibrate the instrument on a standard first (`instrument_calibrate`,
   `save_instrument_profile`), or refine the sample-broadening terms and read
-  `rietx.model.microstructure`, which reports each mechanism with an esd and
-  says whether the two are separable. State K and whether β is FWHM or integral
+  `rietx.model.microstructure`, which reports each mechanism with an esd
+  (free both, or the esd leaves out their trade). State K and whether β is FWHM or integral
   breadth whenever you quote a size: they differ by ~10 % on the same data.
 * **Refusals are by name, not by silence.** A position off the end of the
   pattern, or in a gap or an excluded region, raises `ValueError` naming the

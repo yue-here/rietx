@@ -939,7 +939,7 @@ def test_the_undamped_solve_starts_from_the_last_ones_bounds(monkeypatch):
 
 
 @pytest.mark.parametrize("as_sparse", [False, True])
-@pytest.mark.parametrize("seed, lam, pair", [(1, 1e-3, None), (2, 0.1, None), (1, 0.0, 1e-4)])
+@pytest.mark.parametrize("seed, lam, pair", [(1, 1e-3, None), (2, 0.1, None), (4, 0.0, 1e-4)])
 def test_a_failed_guess_is_followed_by_its_flipped_signs(monkeypatch, seed, lam, pair,
                                                          as_sparse):
     """WP-2315, 6th session: where a pass fails by more than a rounding, the

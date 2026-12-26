@@ -26,7 +26,7 @@ from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode
 from ..schemas.pattern import is_tof_model
 
-# INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, CORRELATION_GUARD,
+# INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, LEBAIL_PASSES, CORRELATION_GUARD,
 # PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL and CLOSING_WINDOW_TOL are defined
 # beside the mirror because the pydantic fields need them at class-definition
 # time and this module is the *upper* layer; they are re-exported here, where
@@ -36,6 +36,7 @@ from ..schemas.plan import (
     CORRELATION_GUARD,
     INTERMEDIATE_FTOL,
     INTERMEDIATE_LORENTZ_WINDOW_TOL,
+    LEBAIL_PASSES,
     MAGNETIC_WIDTH_NAMES,  # noqa: F401  re-exported beside the predicate
     PHASE_SUPPORT_SIGMA,
     SHIFT_OVER_ESD_TOL,
@@ -542,12 +543,12 @@ class RefinementPlan:
     intermediate_ftol: float | None = INTERMEDIATE_FTOL
     #: the cap on Le Bail passes (WP-1323).  A pass is one whole run of the plan;
     #: extracted intensities are frozen inside a run, so intensities and profile
-    #: converge only by alternating.  ``1`` is the single run every fit made
-    #: before this field, bit for bit.  Above 1 under ``mode="lebail"``,
-    #: ``Refinement.fit`` repeats the plan, keeps the best pass and records why
-    #: it stopped (``LEBAIL_ALTERNATION_STOPPED``).  Ignored in every
-    #: other mode, where there is nothing to alternate.
-    lebail_passes: int = 1
+    #: converge only by alternating.  ``1`` is a single run, the default until
+    #: 1.15 (:data:`~rietx.schemas.plan.LEBAIL_PASSES`).  Above 1 under
+    #: ``mode="lebail"``, ``Refinement.fit`` repeats the plan, keeps the best
+    #: pass and records why it stopped (``LEBAIL_ALTERNATION_STOPPED``).
+    #: Ignored in every other mode, where there is nothing to alternate.
+    lebail_passes: int = LEBAIL_PASSES
     #: the absent-phase hold's threshold, in esds of the phase's scale against
     #: the counting noise (WP-1301, WP-1523; a caller's option since WP-2002
     #: B1, ruled 2026-10-19).  At each stage start a phase under it has every
@@ -1539,7 +1540,8 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "A known lattice with an unknown structure, or one you do not trust. Use it "
             "for indexing checks, for intensities to feed structure solution, "
             "or for a lattice parameter and width measurement that does not "
-            "depend on any structural model."),
+            "depend on any structural model. Le Bail mode needs a cell and peak "
+            "widths near the answer. From any other start use `pawley_default`."),
     ),
     "pawley_default": PlanInfo(
         title="Pawley whole-pattern",
@@ -1547,13 +1549,17 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "The same order as the Le Bail plan. The per-hkl intensities "
             "refine inside the least squares, so they carry esds. No "
             "restraint splits an overlapped group, and its members' esds say "
-            "how well the data split it."),
+            "how well the data split it. The plan frees no axial divergence, "
+            "which pulls the low-angle peaks down in 2θ."),
         modes=("pawley",),
         when_to_use=(
-            "Intensities that need uncertainties, for structure solution or a "
-            "peak-shape study. `RefinementResult.overlap_groups` lists the "
+            "The first fit without a structure, for a cell or widths from a "
+            "rough start. Also intensities that need uncertainties, for "
+            "structure solution or a peak-shape study. `RefinementResult.overlap_groups` lists the "
             "reflections too close to measure apart, with each group's summed "
-            "intensity and its esd."),
+            "intensity and its esd. For an accurate cell, give the instrument "
+            "its calibrated axial divergence first, or ask `Refinement.suggest` "
+            "whether the data call for `instrument.geometry.axial_sl`."),
     ),
     "magnetic_width": PlanInfo(
         title="Magnetic broadening (three steps)",

@@ -425,9 +425,12 @@ The peak fit, the texture columns, the bond search and the history cannot move.
   was conjugate-gradient steps through a factor of a singular block: 27 280 of them, about 81 a face, where a
   sound block needs one or two. The solve then spends its whole budget
   (`bccg._PCG_BUDGET_PER_VARIABLE`, two products a variable). A shorter walk is a change of stop, so
-  it is left for WP-2315's solver.
+  it is left for WP-2315's solver. *Repaired the same day: WP-2315's 10th session.*
 - The Le Bail gap in the report takes 86 s for 10 phases with 7 878 reflections, on 4 000 points. It
-  needs 507 cycles, and each factors a dense matrix. WP-1335 has the open task.
+  needs 507 cycles, and each factors a dense matrix. WP-1335 has the open task. The cause was read later that day:
+  about 90 plain cycles, then 414 Newton steps in which `forward._newton_partition`'s free set falls from 7 849
+  reflections to 1 243 a few at a time. The factorisations are 68 s of its 146 s (busy machine).
+  It is the face-by-face walk WP-2315 replaced for Pawley.
 - `fit_peaks` still takes 9 to 13 s for 40 peaks: scipy's TRF runs over 300 iterations at its 1e-12
   stop. A looser stop is a tolerance change.
 - A joint fit holds its Jacobian dense up to 256 MiB, by WP-2355's own switch. At 30 patterns that

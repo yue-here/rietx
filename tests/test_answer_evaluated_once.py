@@ -29,7 +29,8 @@ joint = importlib.import_module("rietx.joint")
 
 pytestmark = pytest.mark.xdist_group("answer-evaluated-once")
 
-SHORT = rx.RefinementPlan(stages=[
+#: one Le Bail pass, since the counts here are of one run of the plan
+SHORT = rx.RefinementPlan(lebail_passes=1, stages=[
     rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"], max_iter=40),
     rx.Stage("cell", ["phases.*.cell.*"], max_iter=40),
 ])

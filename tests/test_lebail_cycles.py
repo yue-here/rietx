@@ -532,9 +532,9 @@ def test_a_settled_second_partition_does_not_undo_a_cut_first_one(pattern, monke
 
     monkeypatch.setattr(CompiledModel, "lebail_update", cut_first)
     # declared, not inherited: off by default since WP-2222, and the cut lands
-    # on the closing stage's first partition
+    # on the closing stage's first partition, of the one pass
     plan = rx.RefinementPlan(stages=[Stage("bkg", ["instrument.background.*"])],
-                             closing_window_tol=CLOSING_WINDOW_TOL)
+                             closing_window_tol=CLOSING_WINDOW_TOL, lebail_passes=1)
     result = _refinement(pattern).fit(pattern, mode="lebail", plan=plan, telemetry=False)
     assert len(result.stages[-1].lebail_cycles_run) == 2
     assert result.stages[-1].lebail_settled is False

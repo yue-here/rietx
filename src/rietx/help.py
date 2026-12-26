@@ -4453,7 +4453,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "other parameters. The alternation stops at a fixed point when Rwp no longer "
             "falls. If a pass raised Rwp, or the pass limit arrived while Rwp was still "
             "falling, the answer depends on the starting state. The kept pass is the "
-            "best one. Where the limit stopped it, allow more passes."
+            "best one. Where the limit stopped it, allow more passes. The passes "
+            "also stop at one whose Rwp is above the background alone's. Compare the two "
+            "numbers. A start with the cell or the widths too far off does this, and "
+            "`pawley` mode can fit from it."
         ),
     ),
     "LEBAIL_CYCLES_AT_CAP": HelpEntry(
@@ -7412,7 +7415,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How the fit treated the peak intensities. `rietveld` computes them from "
             "the structure; `lebail` and `pawley` extract them from the pattern and "
-            "refine no structure. In a `rietveld` fit, a phase whose "
+            "refine no structure. `pawley` refines them in the least squares. `lebail` "
+            "shares the counts out between solves, so it needs a cell and widths near "
+            "the answer and ends at a higher Rwp. In a `rietveld` fit, a phase whose "
             "`Phase.intensities` is `pawley` refines one intensity per reflection. "
             "One whose value is `extracted` takes them from a table held from an "
             "earlier extraction. The field still reads `rietveld` for such a fit."

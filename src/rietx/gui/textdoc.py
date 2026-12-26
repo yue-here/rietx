@@ -288,7 +288,7 @@ class ParsedDocument:
     #: value here rather than the absence of one
     tolerance: float | None = None
     tolerance_set: bool = False
-    #: the ``passes`` line (WP-1323), ``None`` when absent: one pass is the default
+    #: the ``passes`` line (WP-1323), ``None`` when absent, which is the default cap
     passes: int | None = None
     #: the ``support`` line's value (WP-2002, B1), and whether it appeared at
     #: all, for ``tolerance``'s reason: ``none`` (no absent-phase hold) is a
@@ -530,8 +530,8 @@ def _render_plan(doc: ProjectDoc, geometry: str | None = None,
     lines.append(f"tolerance {tol}".ljust(34)
                  + "# intermediate_ftol: every declared stage but the last "
                    "('none' = converge them all)")
-    # shown only above its default, like ``guard``: a Le Bail job's cap, which
-    # an edit through the document would otherwise reset to one pass
+    # shown only away from its default, like ``guard``: a Le Bail job's cap,
+    # which an edit through the document would otherwise reset
     if spec.lebail_passes != PlanSpec().lebail_passes:
         lines.append(f"passes {spec.lebail_passes}".ljust(34)
                      + "# lebail_passes: Le Bail runs this plan up to N times, "

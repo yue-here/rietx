@@ -9614,10 +9614,12 @@ class Refinement:
         a poor start Rwp rose monotonically over 15-20 passes, from a good one
         it fell to a fixed point (#210, WP-1323's baseline table).  Hence the
         rule, which is the reporter's and not a tuned one: stop at the first
-        pass that does not lower Rwp, never while it still falls, and answer
-        with the pass that had the lowest.  What a plan that is not a descent
+        pass that does not lower Rwp, or that is above the Rwp of the background
+        alone, and answer with the pass that had the lowest.  What a plan that is not a descent
         has at pass *k* is a state, so the best pass is *restored* rather than
-        merely reported.
+        merely reported.  A start with the peaks narrower than their
+        misplacement ends above the background alone, and the passes after it
+        only cost time.
         """
         best = None            # (rwp, result, state, head, pass number, fit view)
         rows: list[float] = []
@@ -9671,12 +9673,21 @@ class Refinement:
                 if gain is not None and gain <= LEBAIL_CONVERGED_REL:
                     reason = "converged"
                     break
+                alone = result.statistics.rwp_without_phases
+                if alone is not None and rwp > alone:
+                    # the phases fit worse than none.  No such start measured
+                    # came below the background in the passes that followed
+                    # (WP-2062), and a second pass over the runaway widths
+                    # took 265 s on NAC, the first 13 s
+                    reason = "above_background"
+                    break
             _, result, state, head, kept, fit_view = best
             if kept != len(rows):
                 self._keep_pass(result, state, head, fit_view)
             self._mark_passes(spans, kept)
             result.diagnostics.append(_lebail_stop_diagnostic(
-                reason, kept, rows, plan.lebail_passes))
+                reason, kept, rows, plan.lebail_passes,
+                result.statistics.rwp_without_phases))
             if recorder is not None:
                 # the last pass wrote its own; the answer is the kept one
                 recorder.write_summary(result)
@@ -16165,7 +16176,7 @@ LEBAIL_CONVERGED_REL = 1e-4
 
 
 def _lebail_stop_diagnostic(reason: str, kept: int, rows: list[float],
-                            cap: int) -> Diagnostic:
+                            cap: int, alone: float | None = None) -> Diagnostic:
     """``LEBAIL_ALTERNATION_STOPPED``: why the passes stopped, and which was kept (WP-1323).
 
     One ``info`` record whatever the reason (WP-2005, settled 2026-11-22):
@@ -16175,11 +16186,16 @@ def _lebail_stop_diagnostic(reason: str, kept: int, rows: list[float],
     beside the kept one's, so a caller who wants a gate on the rise (issue
     #1830) writes it.  A run that hit the cap with Rwp still falling is
     truncated rather than finished, and one that wandered has a
-    start-state-dependent answer; the reason says which.
+    start-state-dependent answer; the reason says which.  ``alone`` is the Rwp
+    of the background alone, printed where a pass above it stopped the run.
     """
     table = ", ".join(f"{100 * r:.3f}" for r in rows)
     said = {"converged": "reached a fixed point",
             "non_monotone": "stopped at the first pass that did not lower Rwp",
+            "above_background": ("stopped at a pass whose Rwp is above the "
+                                 "background alone's"
+                                 + ("" if alone is None else
+                                    f" ({100 * alone:.3f} %)")),
             "cap": f"reached the cap of {cap} passes with Rwp still falling"}[reason]
     return Diagnostic(
         level="info",
@@ -16189,6 +16205,7 @@ def _lebail_stop_diagnostic(reason: str, kept: int, rows: list[float],
         suggestion={
             "converged": None,
             "non_monotone": None,
+            "above_background": None,
             "cap": ("Raise plan.lebail_passes, or continue from this state "
                     "with another fit()."),
         }[reason],

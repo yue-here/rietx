@@ -177,8 +177,8 @@ CLAIMS: dict[str, Callable[[], None]] = {
 NOT_CLAIMS: dict[str, str] = {
     "The starting width is within ×2": "a tolerance the agent applies; no package constant",
     "McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36": "a citation",
+    "Le Bail 2005, *Powder Diffr.* 20": "a citation",
     "no occupancy above 1": "physics, not a package setting",
-    "NIST SRM 660c": "a reference material's name, the trap's source (WP-2352)",
 }
 
 
