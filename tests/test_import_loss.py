@@ -627,3 +627,46 @@ def test_a_gsas_preferred_orientation_is_a_warning_naming_the_file(tmp_path):
     notes = []
     gsas.to_structure(model, diagnostics=notes)
     assert not [n for n in notes if n.code == CODE_INTENSITY]
+
+
+# --- the instrument files: GSAS .prm and GSAS-II .instprm ------------------------
+
+def _prm_records(path):
+    from rietx.io.instrument_profile import _ins_records
+    return _ins_records(path.read_text(encoding="latin-1"))
+
+
+_PRMS = sorted(p for p in DATA.rglob("*") if p.suffix.lower() in (".prm", ".inst"))
+
+
+@pytest.mark.parametrize("path", _PRMS, ids=lambda p: p.name)
+def test_every_record_of_a_prm_is_sorted(path):
+    from rietx.io.instrument_profile import _unknown_prm_records
+    assert not _unknown_prm_records(_prm_records(path))
+
+
+def test_a_prm_record_nobody_sorted_is_named(tmp_path):
+    from rietx.io.instrument_profile import read_gsas_prm
+    text = (DATA / "11bm_gsas.prm").read_text(encoding="latin-1")
+    line = next(row for row in text.splitlines(keepends=True) if "INAME" in row)
+    end = line[len(line.rstrip("\r\n")):]
+    card = f"{'INS  1ABSCOR':<12}{'   0.120000E+01':<68}"[:len(line) - len(end)] + end
+    path = tmp_path / "one.prm"
+    path.write_bytes(text.replace(line, line + card).encode("latin-1"))
+    notes, before = [], []
+    read_gsas_prm(DATA / "11bm_gsas.prm", diagnostics=before)
+    read_gsas_prm(path, diagnostics=notes)
+    [note] = [n for n in notes if n.where == ["ABSCOR"]]
+    assert "0.120000E+01, not read" in note.message
+    assert len(notes) == len(before) + 1
+
+
+def test_an_instprm_item_nobody_sorted_is_named(tmp_path):
+    from rietx.io.instrument_profile import read_gsas2_instprm
+    text = (DATA / "gsas2_hb2a.instprm").read_text(encoding="utf-8")
+    path = tmp_path / "one.instprm"
+    path.write_text(text.rstrip("\n") + "\nNewTerm:0.3\n", encoding="utf-8", newline="\n")
+    notes = []
+    read_gsas2_instprm(path, diagnostics=notes)
+    assert any(n.code == "GSAS2_INSTPRM_FIELD_NOT_READ" and "NewTerm" in n.message
+               for n in notes)
