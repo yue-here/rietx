@@ -9,8 +9,8 @@ a body has no restraint rows, so no ``deviation_over_sigma`` speaks for it.
 **The check.**  Per body, two short refinements from the fitted state, each an
 internal trial (``telemetry=False``, no history):
 
-* the **body** arm: the body's own DOFs (origin, rotation, torsions) and the
-  caller's ``free`` globs;
+* the **body** arm: the body's own DOFs (origin, rotation, and the torsions and
+  Z-matrix internals the caller's fit refined) and the caller's ``free`` globs;
 * the **released** arm: the body removed and its heavy atoms' coordinates
   freed, held near the template by soft restraints on every template bond and
   bonded angle among them (observational restraints, Waser 1963, *Acta Cryst.*
@@ -34,10 +34,15 @@ backend, solver).  A tie, variable-bearing tie or hold on a path of the released
 body — or of a later body of its phase, whose index the removal shifts — cannot
 mean the same thing in the released arm and is dropped there; the row's
 ``dropped`` lists each.  The arm's own rider ties are declared after that
-drop, so it never reaches them.  The body arm's glob ``torsions.*.twist``
-frees the body's torsions (WP-1808, #823), and it frees a Z body's internals
-whose ``vary`` the model sets (WP-1814), with that body's torsions the model
-frees likewise.
+drop, so it never reaches them.  The body arm frees the body's origin and rotation, and
+only those of its torsions (WP-1808, #823) and Z internals (WP-1814) that a stage
+of the caller's fit freed, read off ``StageResult.freed`` and, after a
+``run_stage`` ladder, off the rows its last stage left free; the same rule for a
+plain and a Z body.  It does not read ``BodyTorsion.vary`` or an internal's
+``vary``: a fit does not write them back, so they do not say what was refined,
+and a torsion the caller fixed at a wrong value, freed here, could fit the data
+and give a false all-clear (R8, ruled by Yue 2026-12-15; after the 2026-12-05
+ruling that a parameter a person fixed is never freed later by the package).
 
 **What riding by tie is.**  The tie is on the coordinate DOFs, which are
 displacements in fractional coordinates, so at a held cell the parent–H
@@ -463,6 +468,13 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
         trial._free_paths = []
         for path, source in ties.items():
             trial.tie(path, source)
+    # an arm frees its globs and nothing else.  A row the caller set to refine
+    # (``vary=True``) is free in every fit, and one no stage names refuses the
+    # fit (WP-2341), so each such row outside the globs is held where it stands
+    table = trial._table_for(trial.structure)
+    named = set(table.would_free(list(globs)))
+    trial._pin(p for p in table.would_free(table.paths_with_setting(True))
+               if p not in named)
     res = trial.fit(data, mode=ref._mode, telemetry=False,
                     two_theta_limits=ref._two_theta_limits,
                     plan=RefinementPlan(stages=[
@@ -522,6 +534,11 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         delta_bic,
     )
 
+    # every path any stage of the caller's fit freed (R8), and every row the
+    # last one left free: a ``run_stage`` result holds its own stage alone, and
+    # ``freed`` names only what a stage added to the rows already free
+    refined = ({path for st in ref.result_.stages for path in st.freed}
+               | {p.path for p in ref.result_.parameters if p.vary})
     base: Structure = ref.fitted_structure.model_copy(deep=True)
     rows: list[BodyMisfitRow] = []
     diagnostics: list[Diagnostic] = []
@@ -532,19 +549,20 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         index = {lab: j for j, lab in enumerate(labels)}
         for b, body in enumerate(phase.rigid_bodies):
             bb = f"phases.{ip}.rigid_bodies.{b}"
-            # a Z body's internals free in the model are the body's own DOFs
-            # too (WP-1814): the body arm refines them, so the comparison is
-            # the flexible body against the released atoms
+            # the body's own torsions and Z internals are the body arm's DOFs
+            # only where the caller's fit refined them (R8, Yue's ruling of
+            # 2026-12-15 on #2187): read off the fit's StageResult.freed, the
+            # same rule for a plain and a Z body.  BodyTorsion.vary and an
+            # internal's vary say what the model declares, not what the fit
+            # refined, and a torsion the caller held at a wrong value would
+            # be freed here, fit the data and give a false all-clear
             internals = [f"{bb}.zmatrix.{k}.{name}"
                          for k, line in enumerate(body.zmatrix)
-                         for name, p in line.internals() if p.vary]
-            # a torsion beside a Z body's internals is freed only where the
-            # model frees it, as the internals are: a held torsion beside a
-            # varied dihedral about its bond would refuse the stage
-            # (RIGID_BODY_TORSION_REACH) in a model that fits
-            twists = ([f"{bb}.torsions.{t}.twist"
-                       for t, tor in enumerate(body.torsions) if tor.vary]
-                      if body.zmatrix else [f"{bb}.torsions.*.twist"])
+                         for name, _p in line.internals()
+                         if f"{bb}.zmatrix.{k}.{name}" in refined]
+            twists = [f"{bb}.torsions.{t}.twist"
+                      for t in range(len(body.torsions))
+                      if f"{bb}.torsions.{t}.twist" in refined]
             _, res_a, _ = _fit(ref, base.model_copy(deep=True), data,
                                [*free, f"{bb}.origin.dof.*", f"{bb}.rotation.*",
                                 *twists, *internals], max_iter)

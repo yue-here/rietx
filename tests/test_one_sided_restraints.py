@@ -357,6 +357,90 @@ def test_an_unturned_torsion_or_a_rigid_body_stays_silent():
         Structure(phases=[folded]), [None]) == []              # nothing searched
 
 
+# --------------------------- Z-matrix internals fold a body too (WP-1814, R2)
+ZCHAIN_RULE = {("N", "O"): 3.0, ("Li", "O"): 1.0}
+
+
+def _zchain_phase(dihedral: float = 180.0, r5: float = 1.5) -> Phase:
+    """The six-atom chain N0–C1–C2–C3–C4–O5 as a Z-matrix body (bonds 1.5 Å,
+    angles 110°, every dihedral ``dihedral``) in a 20 Å P1 cell, every
+    internal free.  At 180° N0···O5 is 6.204 Å; at 0° the dihedrals fold the
+    chain to 0.228 Å, under a 3.0 Å minimum (the rigid-body audit's probe)."""
+    from rietx.schemas.structure import ZLine
+
+    P = Parameter
+    lines = [ZLine(atom="N0"), ZLine(atom="C1", b=0, r=P(value=1.5, vary=True))]
+    lines.append(ZLine(atom="C2", b=1, c=0, r=P(value=1.5, vary=True),
+                       angle=P(value=110.0, vary=True)))
+    for k, lab in ((3, "C3"), (4, "C4"), (5, "O5")):
+        lines.append(ZLine(atom=lab, b=k - 1, c=k - 2, d=k - 3,
+                           r=P(value=r5 if k == 5 else 1.5, vary=True),
+                           angle=P(value=110.0, vary=True),
+                           dihedral=P(value=dihedral, vary=True)))
+    seed = Atom(label="Li", species="Li", x=P(value=0.9), y=P(value=0.9), z=P(value=0.9))
+    phase = Phase(name="p", space_group="P1", cell=Cell.cubic(20.0), atoms=[seed])
+    return add_body(phase, "zchain", [ln.atom for ln in lines],
+                    ["N", "C", "C", "C", "C", "O"], None, (0.5, 0.5, 0.5),
+                    zmatrix=lines)
+
+
+def _zchain_run(dihedral: float, r5: float = 1.5) -> tuple[Structure, list]:
+    """The Z chain listed extended and answered at ``dihedral`` (and ``r5``)."""
+    start = _zchain_phase()
+    start.restraints = anti_bump_restraints(start, ZCHAIN_RULE, margin=CHAIN_MARGIN)
+    answer = _zchain_phase(dihedral, r5)
+    answer.restraints = list(start.restraints)
+    return Structure(phases=[answer]), [start]
+
+
+def _n0_o5(phase: Phase) -> float:
+    x = {a.label: np.array([a.x.value, a.y.value, a.z.value]) * 20.0 for a in phase.atoms}
+    return float(np.linalg.norm(x["N0"] - x["O5"]))
+
+
+def test_z_internals_that_fold_a_body_warn_that_its_contacts_are_unchecked():
+    """R2 (rigid-body audit, 2026-12-03): the dihedrals of a Z-matrix body fold
+    the chain onto itself as a torsion does, and no row or stale report holds
+    it, so the body is counted by ``body_own_rows`` and the warning names the
+    internals that moved, the way it names a torsion that turned.  The plain
+    chain's warning above is the positive arm."""
+    from rietx.model.restraints import body_own_rows, stale_anti_bump_pairs
+    from rietx.refine import _body_contacts_unchecked_diagnostics
+
+    structure, since = _zchain_run(0.0)
+    phase = structure.phases[0]
+    assert _n0_o5(since[0]) == pytest.approx(6.204, abs=1e-3)
+    assert _n0_o5(phase) == pytest.approx(0.228, abs=1e-3)
+    assert phase.restraints                         # neighbouring molecules are listed
+    assert stale_anti_bump_pairs(phase) == []
+    assert body_own_rows(phase) == {"zchain": 0}
+    (d,) = _body_contacts_unchecked_diagnostics(structure, since)
+    assert d.code == "RESTRAINT_BODY_CONTACTS_UNCHECKED" and d.level == "warning"
+    assert d.where == [f"p {k}" for k in ("N0", "C1", "C2", "C3", "C4", "O5")]
+    assert d.value == 3.0
+    assert "3 Z-matrix internal(s) moved during the run" in d.message
+    assert "line 3 (C3) dihedral 180.0° → 0.0°" in d.message
+    assert "torsion(s)" not in d.message
+    assert "contacts inside the molecule are not checked" in d.message
+    assert "hold the Z-matrix internal" in d.suggestion
+
+
+def test_a_moved_z_length_counts_and_unmoved_z_internals_stay_silent():
+    """A length counts as an internal that moved (it can fold nothing alone,
+    but the check reads values, not geometry, as for a torsion); a Z body
+    whose internals all kept their values stays silent, and a −180° dihedral
+    written back as 180° did not move."""
+    from rietx.refine import _body_contacts_unchecked_diagnostics
+
+    (d,) = _body_contacts_unchecked_diagnostics(*_zchain_run(180.0, r5=1.6))
+    assert "1 Z-matrix internal(s) moved during the run" in d.message
+    assert "line 5 (O5) r 1.500 Å → 1.600 Å" in d.message
+    assert _body_contacts_unchecked_diagnostics(*_zchain_run(180.0)) == []
+    unturned, since = _zchain_run(180.0)
+    since[0] = _zchain_phase(-180.0).model_copy(update={"restraints": since[0].restraints})
+    assert _body_contacts_unchecked_diagnostics(unturned, since) == []
+
+
 # ------------------------------- a site body is one molecule (WP-1816, #1987)
 SITE_RULE = {("C", "C"): 3.0, ("C", "N"): 3.0, ("C", "O"): 3.0,
              ("N", "O"): 3.0, ("N", "N"): 3.0, ("O", "O"): 3.0}

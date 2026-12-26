@@ -111,6 +111,30 @@ def riding_parents(body) -> dict[str, str]:
     return out
 
 
+def _moved_by(zmatrix, h: int) -> list[tuple[int, str]]:
+    """The lines a change of line ``h``'s length ``r`` moves, as ``(line, role)``.
+
+    A length moves the atom of line ``h`` along the ray from its ``b``, P, so
+    a line placed from it moves unless the change leaves its frame alone
+    (the placement of ``fragments.zmatrix_points``).  As ``b`` it always moves (its own length is measured
+    from that atom).  As ``c`` it moves unless the line's ``b`` is P, since
+    the angle is read from the unit vector b→c and that vector keeps its
+    direction.  As ``d`` it moves unless P is the line's ``b`` or ``c``,
+    since the half-plane through b, c and d then holds the whole ray.  A line
+    a moved line places moves with it, and is found by testing that line.
+    """
+    p = zmatrix[h].b
+    out = []
+    for k, z in enumerate(zmatrix):
+        if z.b == h:
+            out.append((k, "b"))
+        elif z.c == h and z.b != p:
+            out.append((k, "c"))
+        elif z.d == h and p not in (z.b, z.c):
+            out.append((k, "d"))
+    return out
+
+
 def set_riding_lengths(body, classes: Mapping[str, str], radiation: str):
     """A copy of ``body`` with each riding H at its class's length from its parent.
 
@@ -126,7 +150,11 @@ def set_riding_lengths(body, classes: Mapping[str, str], radiation: str):
 
     On a Z-matrix body (WP-1814) the parent is the H line's ``b`` and the
     length is that line's ``r``, held: the line's angle and dihedral keep the
-    direction, and the template is rewritten from the Z-matrix.
+    direction, and the template is rewritten from the Z-matrix.  An H another
+    line is placed from in a way that a new length would move (``_moved_by``)
+    is refused before any line is rewritten, naming the H and each line, since
+    a riding length that moves another line's point (an atom or a dummy) is
+    not a riding H.
     """
     from ..schemas.structure import RigidBody, ZLine, zmatrix_template
 
@@ -136,12 +164,29 @@ def set_riding_lengths(body, classes: Mapping[str, str], radiation: str):
             raise ValueError(f"rigid body {body.name!r} has no atoms {unknown}")
         doc = body.model_dump()
         index = {z["atom"]: k for k, z in enumerate(doc["zmatrix"]) if z["atom"] is not None}
-        for h, cls in classes.items():
+        length = {h: riding_length(cls, radiation) for h, cls in classes.items()}
+        # the first line has no length to set, and is refused below; an H
+        # already at its length moves nothing
+        moved = [(h, refs) for h in classes
+                 if (z := body.zmatrix[index[h]]).b is not None
+                 and z.r.value != length[h]
+                 and (refs := _moved_by(body.zmatrix, index[h]))]
+        if moved:
+            def line(k):
+                lab = body.zmatrix[k].atom
+                return f"line {k} ({lab})" if lab is not None else f"line {k} (a dummy)"
+            raise ValueError(
+                f"rigid body {body.name!r}: "
+                + "; ".join(f"{h!r} is the {', '.join(f'{role} of {line(k)}' for k, role in refs)}"
+                            for h, refs in moved)
+                + ", so a riding length on it would move that point too.  Place each "
+                "such line from heavy atoms (its b, c and d), then set the riding lengths")
+        for h in classes:
             line = doc["zmatrix"][index[h]]
             if line["b"] is None:
                 raise ValueError(f"rigid body {body.name!r}: {h!r} is the Z-matrix's "
                                  "first atom and has no parent to ride on")
-            line["r"] = {**line["r"], "value": riding_length(cls, radiation), "vary": False}
+            line["r"] = {**line["r"], "value": length[h], "vary": False}
         lines = [ZLine.model_validate(z) for z in doc["zmatrix"]]
         doc["template"] = zmatrix_template(lines, body.zmatrix_origin)
         doc["riding"] = sorted(set(body.riding) | set(classes), key=list(body.atoms).index)
