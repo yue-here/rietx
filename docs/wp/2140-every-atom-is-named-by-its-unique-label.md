@@ -493,6 +493,16 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-26** — stack 22: the TOPAS and FullProf work, the closing batch, the counting times and the automatic slit joined
+  on stack 21, by a ghostshift runner on `stack/2026-12-26-c4aacd-22`. No PR. Each branch's own entry is in the WP it worked on
+  (1911, 1941, 1949, 2006, 2012, 2073 to 2075, 2326, 2382, 2394, 2402, 2424 and this one). `main` with PR #2646 is in.
+  *Where they met:* the table of what each project writer does with every instrument field did not hold
+  `Geometry.divergence_slit`. All five writers name it or refuse it, and the table says so now. Two branches had fixed the
+  case-blind glob in `report/layer2.py` and the sizes in the calibration guide, with the same result.
+  *Waits on Yue:* the automatic slit's names and who sets it (WP-2424), and the items of WP-1911, WP-2073 and WP-2326 listed in their entries. To drop the slit
+  setting, revert `706edc17d1`, `e7a485640d` and `e12a9e9ed8`, in that order. The readers' report of the slit stays, and its
+  advice is then to divide the data by sin θ. The reverts apply cleanly, and the tree's checks pass without the three.
+
 - **2026-12-26** — an edit says which constraints changed path, by a ghostshift runner on `closing-1226`. No PR.
   *Done:* deleting phase 0 moved a tie, a `ValueRestraint` and a structure-level restraint on phase 1 to
   `phases.0`, correctly and in silence. `Refinement.edit` now gives one `UserWarning` that lists each with its
