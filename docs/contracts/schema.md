@@ -1526,3 +1526,8 @@ status ``failed``.  An older build refuses a series holding the key.
 Also in 0.64 (WP-2243): ``SeriesResult.direction_gaps`` has rows for each phase's weight
 fraction, ``DirectionGap.path`` being ``qpa.<phase>`` and the values percent, where it held
 refined parameters alone.  No field changes.
+
+Also in 0.64 (WP-2062): ``PlanSpec.lebail_passes`` defaults to 10, where it was 1, so a Le
+Bail fit repeats its plan until Rwp stops falling.  No field changes.  A stored plan carries
+the key and runs as it was saved.  A plan stored before the key existed (0.41) is read at 10, and
+so is an ``.rxt`` plan with no ``passes`` line, which meant one pass.

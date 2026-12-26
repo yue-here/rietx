@@ -28,6 +28,7 @@ detail the test never states.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import gemmi
@@ -832,7 +833,10 @@ def test_a_neighbours_tail_is_not_absence_evidence(corundum_screen,
 
     data, cand, instrument = corundum_inputs
     pre = Refinement(structure_from_candidate(cand), instrument, history=False)
-    pre.fit(data, mode="lebail", plan=validation_plan(cand, instrument),
+    # one pass, the widths that broke it: over ten the widths go on to fit the
+    # tails better, and the first position reads 1.9σ
+    pre.fit(data, mode="lebail",
+            plan=replace(validation_plan(cand, instrument), lebail_passes=1),
             two_theta_limits=CORUNDUM_RANGE)
     frozen = pre.fitted_instrument
     fit, result = _fit_class(cand, data, frozen, "R -3 c:H", CORUNDUM_RANGE)

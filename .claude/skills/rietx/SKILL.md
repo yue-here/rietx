@@ -80,7 +80,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | `sample_refine` | a specimen after `rx.load_instrument_profile`: only here are size and strain the sample's |
 | `pawley_default` | `mode="pawley"`: cell, zero, widths; one free intensity per reflection |
 
-**Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). On broad Lorentzian lines a Le Bail fit can stop far above the minimum with `usable` True (a lab NIST SRM 660c pattern).
+**Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). Le Bail needs a cell and widths near the answer, or stops far off with `usable` True.
 
 4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**: `ref.use_preset("mccusker_structural")`, `ref.fit(data, mode="pawley")`, `ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
 
@@ -136,7 +136,7 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 |---|---|---|
 | Phase ID | every positive residual peak (rule 10); `report.lebail_gap.ratio`, Rietveld over Le Bail Rwp: ≫ 1: every line indexed, the intensity model misfits | no strong one left. Abstention on broad overlapped peaks blocks nothing |
 | QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, then absorption geometry, then impossible values. A large gap ratio means wrong fractions | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. The esd is precision, not accuracy ([judging](references/judging.md)) |
-| Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's `separable`; `BOUND_HIT` | `separable` is not `False` and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. `False` asks for a wider 2θ range |
+| Microstructure | `result.microstructure`: size (Å), Δd/d, each esd, `size_agreement`; `BOUND_HIT` | size and strain were free together, their esds are small and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. Large esds ask for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with each exchange swapped (rule 13) |
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
 | Calibration | instrument terms; the certified cell held | the cell never freed (`instrument_calibrate`, rule 5) |

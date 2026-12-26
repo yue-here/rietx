@@ -208,12 +208,12 @@ the block carries, and quote a Δd/d with its convention (rietx's is the FWHM of
 the d-spacing distribution; GSAS-II's `mustrain` is twice it, FullProf's
 apparent strain half of it before the breadth factor).
 
-**Read `separable` before either number.** Over a short 2θ range 1/cosθ and
+**Free both before you quote either number.** Over a short 2θ range 1/cosθ and
 tanθ are one curve, so the fit trades a size against a strain at no cost in
-Rwp. `PhaseMicrostructure.separable` is the width trend's own verdict and
-`size_strain_collinearity` the correlation it was decided on. `False` means collect a wider range. Refining one of the
-pair and holding the other is not a workaround: the answer then depends on
-which was held.
+Rwp (Williamson-Hall's problem). With both free each esd includes that trade, and
+`identifiability.top_correlations` lists the pair. A large esd asks for a
+wider range. With one held at zero the other takes its broadening.
+`PhaseMicrostructure.separable` reads the leftover misfit.
 
 **Then read `size_agreement`.** rietx registers the Gaussian and Lorentzian
 halves of each mechanism as independent columns, where GSAS-II refines one

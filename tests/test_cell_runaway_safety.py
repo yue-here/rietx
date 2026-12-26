@@ -449,7 +449,8 @@ def _fit_with_injected_escape(stages, *, mode, escape_at, restore_at,
             refs.append(ref)
         # the declared stages' reset; the closing stage is tests/test_closing_stage.py's
         result = ref.fit(_cubic_pair_pattern(), mode=mode,
-                         plan=RefinementPlan(stages=list(stages), closing_window_tol=None))
+                         plan=RefinementPlan(stages=list(stages), closing_window_tol=None,
+                                             lebail_passes=1))
     assert escape_at in found, "the injection never ran"
     return result
 
@@ -943,7 +944,7 @@ def test_a_negative_cell_length_in_lebail_is_caught_by_the_same_reset(monkeypatc
         Stage("widths", ["instrument.profile.u", "instrument.profile.v",
                          "instrument.profile.w"]),
         Stage("axial", ["instrument.geometry.axial_sl"]),
-    ]))
+    ], lebail_passes=1))    # the reset is one pass's; a later pass starts past it
 
     assert all(s.status == "converged" for s in result.stages)
     fired = [d for d in result.diagnostics if d.code == "CELL_RUNAWAY"]

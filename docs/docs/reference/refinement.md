@@ -56,8 +56,11 @@ A backend whose optional dependency is missing raises `ImportError` with the ins
 | Mode | Intensities | For |
 |---|---|---|
 | `"rietveld"` | computed from the structure | refining a structural model |
-| `"lebail"` | extracted from the data between solves | the best profile fit a cell and a space group can give, with no structure |
-| `"pawley"` | refined, one parameter per reflection | as Le Bail, with the intensities as parameters that carry esds |
+| `"pawley"` | refined, one parameter per reflection | a fit with no structure: a cell, widths, or intensities that carry esds |
+| `"lebail"` | extracted from the data between solves | the same fit from a cell and widths already close, for a comparison with a program that uses Le Bail |
+
+For a fit with no structure, start with `"pawley"`.
+A Le Bail fit needs a cell and peak widths near the answer, and it ends at a higher Rwp than Pawley on the same pattern ([Le Bail against Pawley](le-bail.md#le-bail-against-pawley)).
 
 Le Bail and Pawley fix every atom parameter, every phase scale and every texture coefficient, because the data do not constrain them in those modes.
 The emission-line weights and a wavelength refine in both modes: the doublet's ratio is a shape the per-reflection intensities cannot absorb.
@@ -67,58 +70,7 @@ The preset name `"mccusker_default"` runs as `profile_only` in Le Bail mode and 
 
 `RefinementResult.mode` records the mode a result was produced under, and `Capabilities.modes` lists the three.
 
-### Le Bail passes
-
-Le Bail mode extracts the intensities before and after each stage's solve and holds them fixed during it.
-One run of the plan therefore alternates between the intensities and the profile a fixed number of times, and running the plan again continues the alternation.
-The alternation does not descend one objective.
-From a good start Rwp falls to a fixed point, and from a poor one it can rise for as many passes as you allow.
-
-`RefinementPlan.lebail_passes`, mirrored by `PlanSpec.lebail_passes`, caps the passes.
-At 1, the default, `fit` runs the plan once.
-Above 1 under `mode="lebail"`, `fit` runs the plan again from where it ended and stops at the first pass that does not lower Rwp.
-A pass that lowers Rwp by less than 1e-4 of its value counts as a fixed point.
-The fit then restores the pass with the lowest Rwp, and `LEBAIL_ALTERNATION_STOPPED` in `RefinementResult.diagnostics` gives the stop reason, the Rwp of every pass and the pass kept.
-
-<!-- api-doc: no-exec — it refines the reader's own pattern -->
-```python
-import dataclasses
-
-plan = dataclasses.replace(rx.PLAN_PRESETS["profile_only"](), lebail_passes=8)
-result = ref.fit(data, mode="lebail", plan=plan)
-stop = next(d for d in result.diagnostics if d.code == "LEBAIL_ALTERNATION_STOPPED")
-print(stop.message)
-```
-
-On the 11-BM LaB<sub>6</sub> + cBN pattern, fitted from 5.1° to 25° 2θ with `profile_only` and a cap of 8, the cell start decides the shape:
-
-| Lattice parameters at start | Rwp per pass (%) | Kept |
-|---|---|---|
-| exact | 13.952, 13.936, 13.937 | pass 2, a fixed point |
-| 0.15 % short | 19.206, 14.214, 13.958, 13.938, 13.937 | pass 5, a fixed point |
-| 0.36 % long | 13.918, 13.932 | pass 1 |
-| 2 % long | 807.219, 188.584, 209.594 | pass 2 |
-
-The answer depends on the start, so check the lattice parameters and the background before you read a kept pass.
-Measured on macOS arm64 with the `[dev]` install, 2026-10-20.
-
-A background that starts too low can stall the alternation as well.
-The first extraction hands the reflections the counts the background lacks.
-Broad Lorentzian tails can hold those counts, so the background rises a little each pass and can stop short.
-The fit then comes back with `RefinementResult.usable` True.
-On a synthetic LaB<sub>6</sub> pattern with such tails, Cu Kα and a held blank, Le Bail with eight passes and Pawley gave these fits:
-
-| Start | Le Bail Rwp | Pawley Rwp |
-|---|---|---|
-| Gaussian, W = (0.6H)² | the reference | the reference |
-| half Gaussian, half Lorentzian: W = (0.6H)², X = 0.6H | 34 × | 0.99 × |
-| the reference widths, held | 7.2 × | 1.00 × |
-
-H is the median FWHM of the strongest picked peaks, and each mode is compared with its own Gaussian start.
-A measured lab pattern of NIST SRM 660c stalled from the same two starts, at 6 and 9 times.
-Pawley refines the intensities and the background in one solve, so it has no alternation to stall.
-For a structure-free fit of lab data with Lorentzian peaks, use `mode="pawley"`.
-Measured on macOS arm64 with the `[dev]` install, 2026-12-13.
+[Le Bail fits](le-bail.md) gives the passes a Le Bail fit makes and how it compares with Pawley.
 
 Calibrating an instrument on a standard whose structure is known is one staged Rietveld fit, because the structure fixes the intensities and there is nothing to alternate.
 
@@ -161,7 +113,7 @@ A `RefinementPlan` holds its stages and six settings.
 | `RefinementPlan.stages` | required | the `Stage` list, in order |
 | `RefinementPlan.correlation_guard` | 0.98 | the \|ρ\| above which a stage reports a correlated pair |
 | `RefinementPlan.intermediate_ftol` | 1e-6 | the tolerance every declared stage but the last stops at ([Stage tolerances](stopping.md)) |
-| `RefinementPlan.lebail_passes` | 1 | the cap on Le Bail passes ([Le Bail passes](#le-bail-passes)) |
+| `RefinementPlan.lebail_passes` | 10 | the cap on Le Bail passes ([Le Bail passes](le-bail.md#le-bail-passes)) |
 | `RefinementPlan.phase_support_sigma` | 3 | the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen; `None` skips the test ([Held parameters](#held-parameters)) |
 | `RefinementPlan.closing_window_tol` | `"auto"` | the share of each peak the closing stage's windows drop; `None` runs none ([The closing stage](#the-closing-stage)) |
 | `RefinementPlan.shift_over_esd_tol` | 0.1 | the last stage stops once no free parameter's undamped shift reaches this fraction of its esd; `None` stops on the solver's 1e-9 alone ([The shift test](stopping.md#the-shift-test)) |

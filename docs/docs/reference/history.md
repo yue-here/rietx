@@ -415,7 +415,7 @@ Nothing in the package writes scores, so they are free for your own bookkeeping.
 A search over strategies can score each leaf as it commits, and sort the leaves afterwards without a table of node ids anywhere else.
 
 The package writes notes in two places.
-A Le Bail fit with `RefinementPlan.lebail_passes` above 1 marks every node a pass created with `lebail_pass`, and with `lebail_kept` or `lebail_discarded`.
+A Le Bail fit with `RefinementPlan.lebail_passes` above 1, as the default is, marks every node a pass created with `lebail_pass`, and with `lebail_kept` or `lebail_discarded`.
 A series marks each pattern's root with `series_position` and `series_label`.
 It adds `series_warm_start_tree` and `series_warm_start_node`, naming where that pattern's starting values came from.
 

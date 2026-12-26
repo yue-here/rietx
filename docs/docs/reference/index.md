@@ -24,6 +24,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Plan presets](plans.md) draws each preset's stages.
 - [Stage tolerances](stopping.md) gives when each stage stops: the tolerance on the fall in cost, and the shift test on the last stage.
 - [The refinement](refinement.md) gives the calls that run a fit and where each setting goes, the fit modes, the plan and stage objects and their stored form, what each stage records, the guard findings, the event stream, cancellation and the provenance record.
+- [Le Bail fits](le-bail.md) gives the passes a Le Bail fit makes, what stops them, and how it compares with Pawley.
 - [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, and `solve_magnetic` with its answer types.
 - [Magnetic peak width](magnetic-width.md) gives `Phase.magnetic_lor_size` and `Phase.magnetic_lor_strain`, the `magnetic_width` preset, and the diagnostics that say whether a width is needed and measured.
 - [Magnetic solution](magnetic-solution.md) lists what `solve_magnetic` returns: the verdict, one trial per class, and one moment row per site.
@@ -90,6 +91,7 @@ settings
 plans
 refinement
 stopping
+le-bail
 magnetic
 magnetic-width
 magnetic-solution

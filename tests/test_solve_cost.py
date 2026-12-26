@@ -336,8 +336,9 @@ def test_a_wrong_omega_fails_the_evaluate_row(moved_case):
 def test_refuses_an_unconverged_extraction(nac):
     data, st, ins = nac
     ref = rx.Refinement(st, ins, history=False)
+    # one pass declared: a second would converge from the first's end
     result = ref.fit(data, mode="lebail", two_theta_limits=(2.0, 12.0), telemetry=False,
-                     plan=rx.RefinementPlan(stages=[rx.Stage(
+                     plan=rx.RefinementPlan(lebail_passes=1, stages=[rx.Stage(
                          "cell", ["phases.*.cell.*", "instrument.background.*"],
                          max_iter=1)]))
     assert result.status == "max_iter"

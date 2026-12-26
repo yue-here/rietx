@@ -3120,10 +3120,17 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: fires exactly when the leading class's groups fall in more than "
                   "one Laue class; lists them all and picks none")),
     Row("LEBAIL_ALTERNATION_STOPPED", "code", tier=1, ambiguity=3,
-        evidence=("a record of the opt-in alternation (plan.lebail_passes > 1): fires once "
+        evidence=("a record of the alternation (plan.lebail_passes > 1, the default since "
+                  "2026-12-26): fires once "
                   "per such run, naming why the passes stopped (fixed point, the first pass "
-                  "not lowering Rwp, or the cap) and every pass's Rwp, value the kept pass's; "
-                  "all three reasons rest on an Rwp change (LEBAIL_CONVERGED_REL, which keeps "
+                  "not lowering Rwp, or the cap) and every pass's Rwp, value the kept pass's. "
+                  "A pass above Statistics.rwp_without_phases ends the passes too, also while "
+                  "Rwp falls, and the message gives both numbers with no cause and no advice: "
+                  "a comparison of two Rwp of one pattern and one sigma, no number chosen. "
+                  "14 such starts on 10 patterns were run on without this stop until Rwp rose, two "
+                  "to seven passes each, and none came below it (WP-2062, 21st session). A phase too weak to see can end there with its cell right "
+                  "(WP-2005), and then keeps its first pass. "
+                  "The other reasons rest on an Rwp change (LEBAIL_CONVERGED_REL, which keeps "
                   "its row) and the kept pass is the best one visited, so one info record "
                   "replaces the warning on the last two; issue #1830's rejected-pass Rwp rides "
                   "in the message beside the kept one's; settled by Claude 2026-11-22, checked "
@@ -11753,7 +11760,7 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-15"),
     Row("rietx.refine.LEBAIL_CONVERGED_REL", "constant", tier=3, value=0.0001,
         evidence=("WP-1323: one family, 11-BM LaB6+cBN (cell exact 16.908 to 16.908; +0.3 % 16.969 "
-                  "to 16.967); stops the opt-in multi-pass alternation (lebail_passes > 1) and "
+                  "to 16.967); stops the multi-pass alternation (lebail_passes > 1, opt-in until 2026-12-26) and "
                   "labels a non-lowering pass converged; WP-2017 group Q (2026-11-16, Linux "
                   "x86_64): 1e-3, 1e-4 and 1e-5 under mccusker_default() at five passes are "
                   "bit-identical on LaB6+cBN, FAP and cpd-1a, because no pass's gain fell between "
@@ -11764,14 +11771,17 @@ ROWS: tuple[Row, ...] = (
                   "unreached (LaB6+cBN 13.633 to 13.670 %, cpd-1a 25.686 to 26.786 %, FAP 10.555 to "
                   "8.869 %), and lebail_tol at 1e-6 and 1e-9 is bit-identical to shipped on all three "
                   "(docs/wp/2017-batch/group_q_20261223_summary.md)"),
-        grounds=("Stops an opt-in alternation once a pass no longer lowers Rwp; kept at tier 3 "
-                 "under the 2026-11-05 ruling (Yue accepted, 2026-11-17), WP-1323's LaB6+cBN "
-                 "case being the one it was set on. The neighbouring lebail_tol was measured on "
+        grounds=("Stops the alternation, a default since 2026-12-26, once a pass no longer lowers "
+                 "Rwp. Settled again that day by Claude under the 2026-12-12 delegation "
+                 "(docs/rulings.md), checked blind: GSAS-II stops on a relative 1e-3 in chi2 and "
+                 "FullProf on the same, 5e-4 in Rwp, so 1e-4 stops later than either. "
+                 "Corundum's gains shrink slowly (1.1e-3, 1.0e-3, 3.6e-4), so a small gain does "
+                 "not mean little is left. It was set on WP-1323's LaB6+cBN case. The neighbouring lebail_tol was measured on "
                  "cpd-1a before WP-2316's Newton solve: under the old partition cycles its "
                  "Le Bail fit moved 0.76-0.82 esd either side, and it now reads 0.000 esd "
                  "(see the StageSpec:lebail_tol row), so that is no longer a failing case. "
                  "Pawley is the direction (WP-2062). No new Le Bail family is owed."),
-        approved="2026-11-17"),
+        approved="2026-12-26"),
     Row("rietx.refine.MAGNETIC_TICK_PURITY", "constant", value=0.05),
     Row("rietx.refine.LOW_ANGLE_EDGE_FWHM", "constant", tier=3, value=2.0,
         evidence=("where RefinementResult.low_angle_residual's region ends below the first "
@@ -13227,6 +13237,9 @@ ROWS: tuple[Row, ...] = (
                  "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
                  "(issuecomment-6963317985)."),
         approved="2026-11-17"),
+    Row("rietx.schemas.plan.LEBAIL_PASSES", "constant", tier=2, value=10,
+        evidence=("the value of PlanSpec.lebail_passes, whose row carries the evidence: "
+                  "a cap on passes that stop by themselves")),
     Row("rietx.schemas.plan.PHASE_SUPPORT_SIGMA", "constant", tier=3, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "
@@ -14165,8 +14178,23 @@ ROWS: tuple[Row, ...] = (
                  "case, and GSAS-II's own sequential stop leaves the same ramp's CuO cell "
                  "10.5 esd off (docs/wp/2317-probe/foreign_stops/RESULTS.md)."),
         approved="2026-11-27"),
-    Row("rietx.schemas.plan.PlanSpec:lebail_passes", "default", tier="caller", ambiguity=1, value=1,
-        evidence="opt-in: lebail_passes > 1, default 1 (one run, bit-identical to pre-WP-1323)"),
+    Row("rietx.schemas.plan.PlanSpec:lebail_passes", "default", tier=2, ambiguity=1, value=10,
+        evidence=("every surveyed program with Le Bail re-extracts in each least-squares cycle "
+                  "until chi2 settles, and one rietx pass re-extracts only between solves "
+                  "(docs/practice.md § Structure-free fitting). A cap: the passes stop at the "
+                  "first that does not lower Rwp, usually the second, and 5 of 112 fits "
+                  "reached it. Ten is the block of cycles Jana2006's cookbook runs (checked "
+                  "(manual)); GSAS-II's default is three cycles a refinement and FullProf's "
+                  "is the user's. No refiner who stops a Le Bail fit while chi2 still falls "
+                  "was found. Measured 2026-12-26 (WP-2062, 21st session; Windows x86-64, "
+                  "[dev], development data) on 26 patterns and five starts, 112 fits: a more "
+                  "than 2 esd from the best Pawley fit's in 37 at one pass and 28 at ten, "
+                  "Pawley's own 3; 1.8x the time at the median, 6.7x at most. Failing cases: "
+                  "17 fits are lost at either cap, 10 of them from widths a third of the true "
+                  "ones with the cell 0.1 % off; SRM 660c's a moved from 0.1 to 2.0 esd "
+                  "(5 ppm) off Pawley's, and one CuCr2O4 start's from 4.7 to 10. Le Bail's "
+                  "settings are Claude's to settle (docs/rulings.md, 2026-12-12), checked "
+                  "blind. 1 until 2026-12-26")),
     Row("rietx.schemas.plan.PlanSpec:phase_support_sigma", "default", tier=3, ambiguity=1, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "

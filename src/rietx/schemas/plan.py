@@ -73,6 +73,15 @@ from .common import Base, check_mode
 #: and not a mode with two positions.
 INTERMEDIATE_FTOL = 1e-6
 
+#: The cap on Le Bail passes (``PlanSpec.lebail_passes``).  Extracted
+#: intensities are fixed inside a stage's solve, so one pass is a few cycles of
+#: the method and not a converged fit, where every program with Le Bail
+#: re-extracts in each least-squares cycle (``docs/practice.md`` § Structure-free
+#: fitting).  Ten is a cap, above GSAS-II's default of three refinement
+#: cycles and at the block of ten Jana2006's cookbook runs.  The passes stop
+#: at the first that does not lower Rwp, which on most fits is the second.
+LEBAIL_PASSES = 10
+
 #: |ρ| above which a pair of free parameters is reported as highly correlated
 #: (``HIGH_CORRELATION``).  The plan, its dataclass and ``run_stage`` each held
 #: their own literal 0.98 until WP-2001.
@@ -499,11 +508,12 @@ class PlanSpec(Base):
             "0.0004 esd on a single fit, behind the closing stage, on the "
             "fluorapatite, 11-BM NAC and cpd-1a protocols (WP-2045)"))
     lebail_passes: int = Field(
-        1, ge=1, description=(
+        LEBAIL_PASSES, ge=1, description=(
             "the cap on Le Bail passes: under mode='lebail' the plan is run "
             "again from where it ended, up to this many times, stopping at the "
             "first pass that does not lower Rwp and keeping the best.  1 is a "
-            "single run; the field does nothing in any other mode (WP-1323)"))
+            "single run, the default until 1.15; the field does nothing in any "
+            "other mode (WP-1323, WP-2062)"))
     phase_support_sigma: float | None = Field(
         PHASE_SUPPORT_SIGMA, description=(
             "the absent-phase hold's threshold, in esds: at each stage start a "
