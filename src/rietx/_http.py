@@ -41,6 +41,10 @@ BROWSER_REFUSES = frozenset({
     6665, 6666, 6667, 6668, 6669, 6697, 10080})
 
 
+class PortUnavailable(OSError):
+    """The port asked for cannot be listened on.  ``rietx`` prints it as one line."""
+
+
 class LocalServer(http.server.ThreadingHTTPServer):
     """``ThreadingHTTPServer`` with room for a page's connections to wait.
 
@@ -68,6 +72,10 @@ class LocalServer(http.server.ThreadingHTTPServer):
                 self.socket = socket.socket(self.address_family, self.socket_type)
                 self.server_address = asked
                 super().server_bind()
+        except OSError as exc:
+            raise PortUnavailable(
+                f"cannot listen on port {asked[1]}: {exc.strerror or exc}; name "
+                "another with --port, or 0 for any free one") from exc
         finally:
             for sock in refused:
                 sock.close()

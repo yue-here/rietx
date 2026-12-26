@@ -1193,3 +1193,9 @@ def test_nac_is_solved_from_its_composition_through_the_race(nac):
     assert race.winner == nac.deposited[0]
     lead = res.candidates[0]
     assert nac.rmsd(lead) < 0.10
+
+
+@pytest.mark.parametrize("seconds", [-5.0, 0.0, float("nan")])
+def test_a_run_ceiling_that_would_mean_no_limit_is_refused(seconds):
+    with pytest.raises(ValueError, match="total_budget_seconds .* must be above 0"):
+        _spec(seeds=(0,), control_seeds=(), sweeps=7, total_budget_seconds=seconds)

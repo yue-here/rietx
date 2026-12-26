@@ -476,6 +476,11 @@ class SearchSpec:
             raise ValueError(f"n_unindexed={n!r}: an int, {INLIERS!r} or None")
         if isinstance(n, int) and not isinstance(n, bool) and n < 0:
             raise ValueError(f"n_unindexed={n} is negative")
+        for name in ("budget_seconds", "total_budget_seconds"):
+            v = getattr(self, name)
+            if v is not None and not v > 0.0:      # Budget reads 0 and below as no limit
+                raise ValueError(f"{name}={v} must be above 0; for a run with no "
+                                 "ceiling pass preset='full' to index_pattern")
         check_search_words(systems=self.systems, centrings=self.centrings,
                            shift_template=self.shift_template)
 

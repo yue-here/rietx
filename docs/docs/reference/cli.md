@@ -30,6 +30,7 @@ commands:
 ```
 
 An unknown command or option exits 2, and the message names the one it is close to.
+A `--port` that is out of range exits 2, and so does one already in use, except that `rietx gui` then takes a free port.
 No subcommand refines a structure.
 A refinement is a sequence of decisions about a model, and it runs from the Python API ([a first fit in Python](../start/first-fit.md)) or the GUI.
 
@@ -66,7 +67,9 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--no-validate` | skip the Pawley validation fit, which caps every candidate at `medium` |
 | `--json FILE` | also write the whole `IndexingResult` as JSON |
 
-A formula the parser cannot read, or a temperature that is not a positive finite number of kelvin, is refused before the pattern is read, as a usage error with exit code 2.
+An option the run cannot honour is refused in one line before the search, as a usage error with exit code 2.
+Examples are a wavelength or a time budget that is not above 0, a formula the parser cannot read, and a `--json` file in a folder that does not exist.
+So is a pattern file that is missing or that no reader can read.
 Anything the pattern reader repaired or assumed goes to stderr before the answer.
 A reversed scan or a dropped duplicate changes every number under it.
 
@@ -76,17 +79,19 @@ A reversed scan or a dropped duplicate changes every number under it.
 
 ```console
 $ rietx index corundum.prn --wavelength 1.540596 --ceiling
-worst case: 1518 s   (search 630 + probe 360, arithmetic on the per-system budgets; + validation 12 fits x 0.6-44 s, a measured range — the fit's cost is data-dependent)
-measured typical: 4-440 s per real dataset (searches finish their systems early far more often than not)
-a --total-budget binds within ~10 s (the longest uninterruptible stretch)
+worst case: 130 s   (the 'quick' preset stops the run at 120 s, and ~10 s is its longest uninterruptible stretch)
+with no such stop: 1518 s   (search 630 + probe 360, arithmetic on the per-system budgets; + validation 12 fits x 0.6-44 s, a measured range — the fit's cost is data-dependent)
+measured typical: 1-126 s per real dataset (searches finish their systems early far more often than not)
 ```
 
-The worst case is what the budgets permit, and a real dataset usually costs far less.
+The first line is the run you asked for: the preset's stop, or your own `--total-budget`.
+With `--preset full` there is no stop, and the worst case is the second line's 1518 s.
+A real dataset usually costs far less.
 Restricting `--systems` to where the answer can be shortens a run more than raising a budget does.
 
 ### Exit status
 
-`rietx index` exits 0 when it lists any candidate and 1 when it lists none.
+`rietx index` exits 0 when it lists any candidate, 1 when it lists none and 2 when it was asked something it cannot do.
 Exit 0 says that something was printed, not that a cell is right.
 Each row prints its grade and the caveats that hold it down, and choosing among the rows is yours.
 To branch on the grade, write the result with `--json` and read each candidate's `confidence`, or call [`IndexingResult.best_or_none`](indexing.md#the-result-object) from Python.

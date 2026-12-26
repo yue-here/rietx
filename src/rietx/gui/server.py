@@ -987,14 +987,14 @@ def scratch_copy(project: str | Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from ..cli import CommandParser
+    from ..cli import CommandParser, port_number
 
     parser = CommandParser(
         prog="rietx gui",
         description="Serve the rietx GUI for a project on localhost.")
     parser.add_argument("project", nargs="?", default=None,
                         help="a .rex project directory to open on boot")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--port", type=port_number, default=DEFAULT_PORT)
     parser.add_argument("--no-open", action="store_false", dest="open_browser",
                         help="do not open a browser window")
     parser.add_argument("--machine", action="store_true",
