@@ -2753,6 +2753,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "lower edge of Kass and Raftery's (1995) \"positive evidence\" band, so an "
             "excess inside it cannot change a ΔBIC verdict. The ΔBIC can "
             "then have either sign. Run the named fit on to convergence and compare again. "
+            "Two fits that cut their peaks at different areas can also come out in the "
+            "wrong order, each at the optimum of its own cut. The message then gives the "
+            "two cuts, and ending both fits on one is the remedy. "
             "A fit stopped on its budget can sit on its optimum, so the comparison is "
             "flagged and not refused."
         ),
@@ -2996,8 +2999,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the decisive margin, max(10, 2·ln N + d) with N the points fitted and d the "
             "tested positions where the two differ, the leading class may have no absence that is testable "
             "in this range, some classes may never have been fitted, or no class could "
-            "be screened at all. Counting longer at the positions where the leading "
-            "classes disagree, or widening the range, helps with the first two. Rwp is "
+            "be screened at all. A wider range or narrower peaks helps with the first two. "
+            "Counting longer helps only where a weak line may hide. Rwp is "
             "no guide, because it favours the class with more reflections."
         ),
     ),
@@ -3109,17 +3112,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Biso, and FullProf adds the two. This package has one B per atom, so each "
             "is read as the sum, and the message gives the value added. A limit the "
             "file puts on a Biso moves by the same amount."
-        ),
-    ),
-    "FULLPROF_OVERALL_B_NOT_ADDED": HelpEntry(
-        title="A FullProf overall B is missing from each atom's B",
-        description=(
-            "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
-            "Biso, and FullProf adds the two. This phase carries magnetic moments, and "
-            "for such a phase the reader keeps each atom's Biso alone. Every B then "
-            "starts away from the file's, and held there it biases the scale and the "
-            "moments. Add the value in the message to each B, or refine them. Where "
-            "the magnetic phase states another value, no one B gives both, so refine."
         ),
     ),
     "FULLPROF_PHASE_NOT_IN_PATTERN": HelpEntry(

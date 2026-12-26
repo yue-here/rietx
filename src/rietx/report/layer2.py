@@ -292,8 +292,19 @@ def compare_freed(restricted, full) -> FreedComparison:
     Both χ² are read on the peak windows ``full`` ended on, so
     ``chi2_restricted`` can differ by a few units from the χ² ``restricted``
     reports on its own.  Each is read on its own windows where the two cannot
-    share them: a magnetic phase, a time-of-flight bank, a phase whose space
-    group changed, or peaks too broad for ``full``'s (:func:`_chi2_read_beside`).
+    share them: two fits whose windows drop different shares of a peak, a
+    magnetic width (moments without one share), a time-of-flight bank, a phase
+    whose space group changed, or peaks too broad for ``full``'s
+    (:func:`_chi2_read_beside`).
+
+    End both fits at one ``window_area_tol`` (``StageResult.window_area_tol``
+    of the last stage).  A closing stage on one of them alone moves the χ²
+    difference by about 22 with nothing added to the model, enough to decide a
+    comparison, and no reading of the two removes it (#2648).  It happens
+    without being asked for where ``full`` frees a magnetic width, which turns
+    the closing stage on by default, and where a closed fit's branch runs a
+    ``run_stage`` at its default.  Give both plans the same
+    ``closing_window_tol``, or that stage ``window_area_tol=``.
 
     ΔBIC is :func:`delta_bic` at N/f², with f the restricted fit's
     ``esd_inflation`` (:func:`~rietx.optimize.statistics.effective_sample_size`),
@@ -360,8 +371,9 @@ def _chi2_read_beside(refinement, other) -> float:
     evaluation, no fit.  Structure-free intensities are extracted again there,
     as a result's own are.
 
-    The result's own χ² where the windows already agree, where either fit has
-    no compiled model on hand, where a phase changed its space group (an index
+    The result's own χ² where the windows already agree, where the two fits
+    dropped different shares of a peak, where either fit has no compiled model
+    on hand, where a phase changed its space group (an index
     then names another reflection), and where the peaks do not fit ``other``'s
     windows: past the share of a peak its own compile may drop.
     """
@@ -554,7 +566,7 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     ordered = _chi2_ordered(restricted, fr, (chi2_r, chi2_f))
     short = _comparison_unconverged(
         restricted.status, fr.status, chi2_r, chi2_f, ordered,
-        where=[p.path for p in freed])
+        where=[p.path for p in freed], cuts=_unequal_cuts(restricted, fr))
     return FreedComparison(
         freed=freed, n_added=n_added, n_charged=n_charged,
         n_points=rs.n_points,
@@ -638,10 +650,31 @@ def _chi2_ordered(restricted: RefinementResult, full: RefinementResult,
             <= _chi2_absolute(restricted.statistics) + NESTED_COST_MARGIN)
 
 
+def _unequal_cuts(restricted: RefinementResult, full: RefinementResult,
+                  ) -> tuple[float, float] | None:
+    """The share of a peak each fit's last stage dropped (restricted, fuller),
+    where the two differ, else ``None``.
+
+    ``StageResult.window_area_tol``, or a time-of-flight bank's
+    ``lorentz_window_tol``, whose ``None`` is a peak with no Lorentzian part.
+    """
+    from ..model.forward import recorded_window_tol
+
+    if not (restricted.stages and full.stages):
+        return None
+    a, b = restricted.stages[-1], full.stages[-1]
+    pair = recorded_window_tol(a.window_area_tol), recorded_window_tol(b.window_area_tol)
+    if pair[0] != pair[1]:
+        return pair
+    pair = a.lorentz_window_tol, b.lorentz_window_tol
+    return pair if None not in pair and pair[0] != pair[1] else None
+
+
 def _comparison_unconverged(status_restricted: str, status_full: str,
                            chi2_restricted: float, chi2_full: float,
                            ordered: bool, *, where: list[str],
                            names: tuple[str, str] = ("restricted", "fuller"),
+                           cuts: tuple[float, float] | None = None,
                            ) -> Diagnostic | None:
     """``COMPARISON_UNCONVERGED`` when a nested comparison rests on a fit short
     of its optimum, else ``None`` (WP-2220, issue #1685).
@@ -651,28 +684,46 @@ def _comparison_unconverged(status_restricted: str, status_full: str,
     (:func:`_chi2_ordered`).  The second catches what status
     misses: the LM driver calls a slow-descent stop ``converged`` (#222).
     ``names`` are the two fits' names in the message, restricted first.
+
+    ``cuts`` is the pair of :func:`_unequal_cuts`.  It never raises the code.
+    Where the order failed between two such fits, each can sit at the optimum
+    of its own cut, so the message names the cuts and the remedy is one cut.
     """
     parts = [f"the {name} fit stopped with status {status!r}"
              for name, status in zip(names, (status_restricted, status_full),
                                      strict=True)
              if status != "converged"]
+    stopped = bool(parts)
+    what, reads = ("a fit short of its optimum",
+                   "Its ΔBIC and t-ratios then measure where the fits stopped, "
+                   "not two optima.")
+    do = ("Run the short fit on to convergence, with more iterations "
+          "or from the other fit's values, and compare again before "
+          "quoting ΔBIC.")
     if not ordered:
-        parts.append(
-            f"the {names[1]} fit ended at a cost more than "
-            f"{NESTED_COST_MARGIN:g} above the {names[0]} fit's "
-            f"(data χ² {chi2_full:.6g} against {chi2_restricted:.6g}), and a model "
-            "that contains another cannot fit worse at its optimum")
+        above = (f"the {names[1]} fit ended at a cost more than "
+                 f"{NESTED_COST_MARGIN:g} above the {names[0]} fit's "
+                 f"(data χ² {chi2_full:.6g} against {chi2_restricted:.6g}), ")
+        if cuts is None:
+            parts.append(above + "and a model "
+                         "that contains another cannot fit worse at its optimum")
+        else:
+            parts.append(above + f"and the {names[0]} fit cut {100 * cuts[0]:g} % "
+                         f"off each peak where the {names[1]} one cut "
+                         f"{100 * cuts[1]:g} %, which alone moves χ²")
+            what, reads = ("two fits that cut their peaks differently",
+                           "Its ΔBIC then measures the cuts as well as the "
+                           "parameters.")
+            do = (("Run the fit that stopped on to convergence. " if stopped else "")
+                  + "End both fits on the same cut, with one closing_window_tol in "
+                  "both plans or window_area_tol= on a stage run by hand, and "
+                  "compare again before quoting ΔBIC.")
     if not parts:
         return None
     return Diagnostic(
         level="warning", code="COMPARISON_UNCONVERGED",
-        message=("This comparison rests on a fit short of its optimum: "
-                 + "; ".join(parts) + ". Its ΔBIC and t-ratios then measure "
-                 "where the fits stopped, not two optima."),
-        where=list(where),
-        suggestion=("Run the short fit on to convergence, with more iterations "
-                    "or from the other fit's values, and compare again before "
-                    "quoting ΔBIC."),
+        message=f"This comparison rests on {what}: {'; '.join(parts)}. {reads}",
+        where=list(where), suggestion=do,
         value=chi2_full - chi2_restricted)
 
 

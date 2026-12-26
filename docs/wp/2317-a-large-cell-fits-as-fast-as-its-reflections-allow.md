@@ -1016,6 +1016,46 @@ what it costs here.
 
 ## Handover log
 
+### 2026-12-26 — two fits share peak windows only where both ended on the same cut (#2648, ghostshift runner)
+
+Mike's session answered the entry of 2026-12-25 on that day, from its own measurements, and asked for one
+change here. Branch `mike-repairs-1226`.
+
+*The defect.* `compare_freed` read the restricted fit on the fuller fit's windows even where one fit had a closing
+stage and the other had none. Each answer is the optimum on its own cut, so neither set reads both. Reproduced on
+the 12 nuclear pairs of `tests/test_one_window_set.py`, error of the χ² drop against both fits closed, rms (max):
+
+| restricted / fuller | own windows | `compare_freed` before | now |
+|---|---|---|---|
+| 2 % / 2 % | 0.77 (1.66) | 0.05 (0.16) | 0.05 (0.16) |
+| 2 % / 0.1 % | 22 (32) | 30 (30) | 22 (32) |
+| 0.1 % / 2 % | 22 (34) | 22 (34) | 22 (34) |
+| 2 % / 2 % with `window_slack_deg=0.5` | 9.4 (21) | 0.75 (0.80) | 0.75 (0.80) |
+
+*Built.* `share_windows` returns its model unchanged where the two `window_area_tol` differ, so every reader of
+shared windows has the rule. A bank never shares, so its Lorentzian fraction needs no rule there. Two slacks still
+share, since sharing helps there (last row).
+
+*No pair rietx makes itself is unequal.* `predict_then_verify`, `profile_interval` and `distortion_block_tests` refit at
+the fraction their fit ended on, and `rigid_body_misfit` runs both arms at 2 %. A test now holds the first two.
+
+*What a user is told.* In the third row the pair comes out of order, and `COMPARISON_UNCONVERGED` fired in 11 of 12. It
+blamed a missed optimum and advised more iterations, which change nothing. It now names the two cuts and says to end
+both fits on one. In the second row ΔBIC favours the false parameter in 11 of 12 pairs, and 11 carry no warning. That
+code does not cover it: neither fit is short of its optimum, and nothing is out of order. The manual, the docstring and the
+release note say it. A field or a code for it waits on Yue.
+
+*Corrected.* Only a fit with a magnetic width keeps its own windows. Moments without one share, and always did. The
+docstring, the manual, the release note and the entries below said every magnetic phase.
+
+*Left to Mike's session:* sharing the magnetic windows (`win_mag`), the guard for peaks too broad extended to them, and the
+unequal cuts of a default fit that frees a magnetic width.
+
+*Checked* (Windows 11, Python 3.12, `[dev]`, `-n 3`, another session's tests running beside it). The report, comparison, interval,
+refine, extinction, FullProf, magnetic and distortion files with their slow rows: 5035 passed, 14 skipped, 19 xfailed. Indexing
+with its acceptance file, project readers, joint fits and the tree-wide checks: 7276 passed, 7 skipped, 3 xfailed. The two
+selections overlap. `python -m tests.reader_output` is unchanged against the base. The full suite was not run.
+
 ### 2026-12-25, second entry — the three items the entry below left (#2648, ghostshift runner)
 
 1. **Four refits in a row fell in χ² and each read `converged`.** The mechanism is
@@ -1039,7 +1079,7 @@ what it costs here.
 
 *Second review* (`generality-review` on the merged batch, stack 19). The action, the margin and the joint interval's scale
 hold. What it found was wording, fixed there: the audit rows and docstrings now say which windows each χ² is read on, and
-name the fits whose stopping noise passes the margin. A fit with a magnetic phase keeps its own windows, but its ordering check
+name the fits whose stopping noise passes the margin. A fit with a magnetic width keeps its own windows, but its ordering check
 moved with the margin. Not built: a field on `FreedComparison` that says whether the pair shared one window set. Without it, a
 pair that could not share them reads like one that did. Its name would be Yue's.
 
@@ -1110,7 +1150,8 @@ scatter it replaces was 0.4 to 0.7 esd on the simulated widths.
 2. Sharing windows inside rietx's own comparisons is a fix, under the 2026-11-22 delegation on result and
    report fields.
 
-*Waits on Mike.* A fit with a magnetic phase is compared as before. `share_windows` returns its model
+*Waits on Mike* (answered, entry of 2026-12-26). A fit with a magnetic width is compared as before. Moments without one
+share windows. `share_windows` returns its model
 unchanged, and one condition there turns it on. The extinction screen's class fits also keep their
 own windows. The ΔBIC of `distortion_block_tests` moves with `compare_freed`'s reading. Its refits do not. On 8
 seeds with all blocks truly zero, refits on one window set gave the same rows as before.

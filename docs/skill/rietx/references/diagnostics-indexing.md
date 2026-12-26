@@ -254,7 +254,7 @@ shows. Same split as §7c: a refutation lives on the class it refutes.
 | Code | What it means you must not do |
 |---|---|
 | `EXTINCTION_GROUPS_NOT_SEPARABLE` | (info) Pick one of the listed space groups and call it the answer. Carry the list; `structure_from_candidate(cand, space_group=…)` accepts any member. |
-| `EXTINCTION_SYMBOL_AMBIGUOUS` | Read the ranked first class as the answer. The message says which reason applies. Only a runner-up inside the decisive ΔBIC margin is fixed by better data at the same setting. |
+| `EXTINCTION_SYMBOL_AMBIGUOUS` | Read the ranked first class as the answer. The message says which reason applies. Only a runner-up inside the decisive ΔBIC margin is fixed by better data: a wider range or narrower peaks. |
 | `EXTINCTION_FORBIDDEN_INTENSITY` | Keep this class. A position it forbids carries intensity its own fit cannot account for (hkl and 2θ named). A held cell (`refine_cell=False`) off by a few 10⁻⁴ can refute the *true* class; the default refines it first. Two things it is not: a position under a neighbour's tail (untestable, WP-1077), and necessarily a violated absence — it can be an impurity line, so check the indexing result's `unmatched_observed`. A good ΔBIC does not excuse it: a testable position carrying intensity refutes the class however well it scores |
 | `EXTINCTION_CONDITIONS_PARTIAL` | (info) Read `conditions` as the complete condition list for this class. Read `space_groups`. |
 | `EXTINCTION_SCREEN_FAILED` | (error) Read the empty ranking, or any class's absence from it, as evidence about the symmetry. `screen.status` is `failed`. Validate the cell first (`index_pattern` with `data=`, §7d's sequence). |
@@ -277,6 +277,9 @@ Three things about the screen that change how you use its answer:
    badly-modelled peak tail refuting a true class, and it is measured: on
    the round-robin corundum, sham positions 1–3 FWHM below an allowed line, carrying no
    reflection at all, clear the same 3σ test on 40–50 % of probes.
+   `filled_residual_sigma` is the largest residual, in σ, in the windows a
+   tail fills. It refutes nothing: a real line raises it, and so does a
+   misplaced neighbour. Look at the pattern there.
 3. **The absence-free class winning is a result, not a failure.** On NAC (I 2₁3)
    it is the *correct* answer: I-centring already extinguishes the very
    reflections the 2₁ screws would, so those screws are invisible in principle.

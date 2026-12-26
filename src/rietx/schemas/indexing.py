@@ -2479,6 +2479,15 @@ class ExtinctionCandidate(Base):
     #: until :attr:`screened`
     tested_hkl: list[tuple[int, int, int]] = Field(default_factory=list)
     tested_two_theta: list[float] = Field(default_factory=list)
+    #: the largest net residual, in σ, over the windows left out of
+    #: :attr:`n_testable` because this class's own fit fills them with a
+    #: neighbour's tail (#2649).  Signed: observed minus this class's calculated
+    #: pattern, summed over the window the absence test reads, over the σ of the
+    #: same channels.  It refutes nothing and enters no score.  A forbidden line
+    #: under a tail raises it, and so does a neighbour the model misplaces or
+    #: misshapes, so it can be large for the true class.  ``None`` before the
+    #: class's fit, and where no window is filled
+    filled_residual_sigma: float | None = None
     #: whole-pattern Pawley fit of this class (WP-2076; Le Bail before it);
     #: ``inf`` when the class was never fitted (:attr:`screened` False) or its
     #: fit raised

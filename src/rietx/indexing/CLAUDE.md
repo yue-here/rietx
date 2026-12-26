@@ -23,8 +23,8 @@ has ranked classes, each a *list* of space groups; its singleton is
 unmeasurable. **No default path calls either `best_or_none`** (WP-2007).
 Its absence test can only speak where its own null model is silent — a σ
 threshold is counting noise, not model error, and a forbidden position inside a neighbour's tail
-measures the *profile* (WP-1077; `_model_is_quiet` and the sham-probe measurement are in
-`extinction.py`'s docstring; `n_testable` is `None` until the class's own fit runs). Its reference
+measures the *profile* (WP-1077; `_model_is_quiet`, whose tail must be drawn, so class fits end
+at the closing windows, WP-1910; `n_testable` is `None` until the class's own fit runs). Its reference
 fit is gated on the picker's envelope (`REFERENCE_NET_RWP_MAX`).
 **A raised fit is no evidence**: its class stays unscored (WP-2076). **A k is a position hypothesis
 too** (WP-1418 M-8): `kvector.py` scores k against a parent, its null is per pattern, no call picks a k

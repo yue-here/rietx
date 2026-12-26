@@ -1,6 +1,6 @@
 # WP-1910 — the extinction screen at a small cell error, and the other centring
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — the default flip and the gate (PR #939), the margin scan's rows and the PNGs (PR #1178) and the gate's texts and real-family assertions (PR #1170, `3defa3b6`, #939's follow-ups) merged; the default's confident misses cured by WP-2076; open: point 2 (Mike's), the contract's prose, the skill recipe
+Milestone: unscheduled · Status: 🔄 2026-12-25 — the default flip and the gate (PR #939), the margin scan's rows and the PNGs (PR #1178) and the gate's texts and real-family assertions (PR #1170, `3defa3b6`, #939's follow-ups) merged; the default's confident misses cured by WP-2076; high counts no longer refute the true class, and a filled window's residual is a field (answered by Mike's session, PR #2649); open: a limit that allows for the count of positions (Mike's session builds it), point 2 (Mike's), the contract's prose, the skill recipe
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-25 — was P2 for the default's confident wrong class, which WP-2076 cured; point 2 waits on Mike, and the rest is prose
@@ -339,6 +339,13 @@ and is not proposed here. No code is ported.
       the caution is not decided.*
 - [x] Land it. If the shared fit changes, the FAP, NAC and corundum rows of
       `tests/test_extinction_symbol.py` must keep their classes.
+- [x] High counts: the class fits end in a closing stage, so a neighbour's
+      tail past the 2 % cut no longer refutes the true class.
+- [x] The answers on that default at 1.4 to 4 times the time, on a strong line in
+      a window a tail fills, and on 3σ over many positions. Answered by Mike's
+      session on 2026-12-25; the handover log of 2026-12-26 has them.
+- [ ] A refutation limit that allows for how many positions are asked. Mike's
+      session builds it.
 - [ ] Mike's decision on point 2 (indexing calls are his since the
       2026-12-15 ruling in `docs/rulings.md`; re-routed by the 2026-12-20
       issue triage): a new caveat or screen diagnostic for a centring twin in
@@ -386,6 +393,46 @@ are out of its reach.
   WP-1449 (ranking on the screen).
 
 ## Handover log
+
+- **2026-12-26** (ghostshift runner, branch `mike-repairs-1226`) — The two questions of the entry below were
+  answered by Mike's session on 2026-12-25, on [PR #2649](https://github.com/yue-here/rietx/pull/2649).
+  - *The closing stage stays the default.* The absence test reads the tails, so the 2 % cut is an error in the
+    answer. On 35 measured patterns with a known space group, no answer changed at the default settings. With the
+    cell held within 0.25 %, the true class was refuted in 64 of 107 runs, where it was 74. These are that session's runs.
+  - *A line in a filled window becomes a number.* `ExtinctionCandidate.filled_residual_sigma` is the class's
+    largest residual, in σ, over the windows its own fit fills. It is signed, enters no score and refutes nothing, and
+    the screen does not abstain on it. On synthetic PbSO₄ at 10⁵ counts, the leading class `P c - a` reads 590 and the
+    true class 3.0. A line over 3σ also stands against the true class in 9 of the 35 patterns.
+  - *Not built here.* Mike's session builds the refutation limit that allows for how many positions are asked.
+    It also names two ideas for an issue of their own, measured against each other: the residual over the
+    reference fit's GoF, and #726's local baseline.
+  - *Open:* the field's name, which is in Mike's area.
+
+- **2026-12-25, second entry.** The class fits end in a closing stage, so high counts no longer refute the
+  true class. The fix is Claude's proposal and is not merged. Mike decides it, since it changes a default.
+  - *The defect.* On synthetic PbSO₄ at its true cell and instrument, 10⁵ counts at the strongest channel gave a
+    wrong class in 5 of 15 runs. The class fits stopped each peak where 2 % of its area was left. A
+    neighbour's tail past the cut was missing from the model, so `_model_is_quiet` passed the window and
+    the tail refuted the true class.
+  - *The change.* `_screen_plan` now has `closing_window_tol=CLOSING_WINDOW_TOL` (0.1 % of the area). It
+    reverses a WP-2002 choice of Claude's, which left the stage out because a screen returns no refined
+    value.
+  - *The map.* Ten structures, two wavelengths, 10⁴ to 10⁶ counts, data drawn with uncut tails. Over the
+    207 rows run both ways, right / None / wrong went from 79 / 103 / 25 to 86 / 116 / 5, and the true class was
+    refuted in 65 rows before and 5 after. No right answer was lost. What stays wrong is a chance 3σ
+    hit at 10⁴ counts, or an axial tail the declared instrument lacks.
+  - *Built and taken out.* A window a neighbour's tail fills is never read, so a class forbidding a line seen
+    at 598σ is not refuted. Reading it against twice the tail gave 2 more right answers. It also refuted the true class of
+    corundum at ×0.995 and ×0.9975 and of the synthetic P 2₁/c at ×1.0004 to ×1.0012 with the cell held,
+    where the screen had been right. This WP's non-goal on the absence test stands.
+  - *The cost.* A screen takes 1.4 to 4 times as long. The lab PbSO₄ pattern went from 119 s to 470 s on a busy
+    Windows desktop.
+  - *Re-pinned.* The lab PbSO₄ rows, the guide's ΔBIC column and the manual's corundum numbers. The corundum
+    class keeps its place at ΔBIC −30.7 on four testable lines, where it had −45.8 on six.
+  - *Checked.* The `decision-check` agent first picked both changes, then the closing stage alone once it had the
+    held-cell rows. The `generality-review` agent kept `CLOSING_WINDOW_TOL` at tier 1.
+  - *Next:* Mike's answer on the default and its cost, then on the two gaps above: a filled window, and 3σ asked
+    of up to 60 positions at once.
 
 - **2026-12-25** — The last code task here is out of date, and nothing was built for it. It asked for a
   second screen at a held cell, because the default screen named a wrong class with confidence on

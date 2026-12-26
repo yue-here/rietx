@@ -1531,3 +1531,8 @@ Also in 0.64 (WP-2062): ``PlanSpec.lebail_passes`` defaults to 10, where it was 
 Bail fit repeats its plan until Rwp stops falling.  No field changes.  A stored plan carries
 the key and runs as it was saved.  A plan stored before the key existed (0.41) is read at 10, and
 so is an ``.rxt`` plan with no ``passes`` line, which meant one pass.
+
+Also in 0.64 (#2649): ``ExtinctionCandidate.filled_residual_sigma`` is new, the largest
+residual in σ over the forbidden windows a class's own fit fills with a neighbour's tail.  It
+is ``None`` where no window is filled, on a class never fitted, and in a document stored before
+the field.  An older build refuses a screen holding the key.

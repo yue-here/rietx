@@ -64,7 +64,8 @@ Four steps, each on the same pattern and range:
 1. One shared profile fit of the absence-free lattice group, as the Pawley validation runs it ([The Pawley validation](indexing.md#the-pawley-validation)): the background, one peak-position parameter, then `W`, then `U`, `V`, `X` and `Y`.
    Every class is then fitted with that instrument frozen, so no class can make up for a missing reflection with a wider neighbour.
 2. The reference fit: the absence-free class under the same one-stage protocol as every other class, so all the χ² values compare.
-3. One Pawley fit per class, fewest absences first, freeing the background and every declared hump and nothing else.
+3. One Pawley fit per class, fewest absences first, freeing the background and every declared hump and nothing else, and ending in a closing stage.
+   The closing stage computes each peak until 0.1 % of its area is left, where the first pass stops at 2 %, so the tail a neighbour leaves at a forbidden position is in the model step 4 reads.
    A class some of whose forbidden lines cannot be tested gets a second fit: the lattice group less only its testable forbidden lines, which is what the class is scored on.
 4. The absence test at each class's testable forbidden positions, read against that class's own calculated pattern: a position carrying intensity the class cannot account for refutes it, with the reflection named.
 
@@ -186,7 +187,10 @@ The screen's diagnostics say what the answer is and why it may not be one.
 
 Removing one testable line can buy a class ΔBIC ln N at most, about 8 at a few thousand channels, so a position that shows nothing is worth ln N and no more.
 Two such positions never decide, and the d positions where the classes differ carry about d of χ² by chance, so the bar is 2·ln N + d, which grows with N where a fixed margin would not.
-When the runner-up is inside it, `EXTINCTION_SYMBOL_AMBIGUOUS` gives the bar and names the tested positions the two classes differ at, which is where counting longer would separate them.
+When the runner-up is inside it, `EXTINCTION_SYMBOL_AMBIGUOUS` gives the bar and names the tested positions the two classes differ at.
+A line seen at one of them settles it.
+A position that stays empty adds no more than ln N however long you count, and the neighbours' tails rise over the detection threshold with the counts, so a longer count can test fewer positions.
+A wider range or narrower peaks test more.
 
 Otherwise it returns `None`, with the reason in `ExtinctionScreen.diagnostics`.
 With a declared prior, only classes it leaves a member in can be returned and the margin is taken to the next such class; a class the prior emptied that the data prefer by the decisive margin makes it abstain.
@@ -212,6 +216,7 @@ A returned class still lists every space group it admits, and nothing in the pac
 | `ExtinctionCandidate.n_present` | testable forbidden positions carrying intensity: the refutation |
 | `ExtinctionCandidate.forbidden_hkl`, `ExtinctionCandidate.forbidden_two_theta` | which reflections those are, and where, ° 2θ to four decimals |
 | `ExtinctionCandidate.tested_hkl`, `ExtinctionCandidate.tested_two_theta` | every testable forbidden position, one reflection each, so a reader can see where two classes differ; empty before the class is fitted |
+| `ExtinctionCandidate.filled_residual_sigma` | the largest residual, in σ, over the forbidden windows a neighbour's tail fills; it refutes nothing, and `None` means no window is filled or the class was not fitted |
 | `ExtinctionCandidate.rwp`, `ExtinctionCandidate.gof` | the class's own Pawley fit; infinite when it was not fitted or its fit raised |
 | `ExtinctionCandidate.chi2` | the raw χ² the class is scored on: the lattice group less only its testable forbidden lines, which is its own fit when every forbidden line is testable and the reference's when none is |
 | `ExtinctionCandidate.delta_bic` | BIC of this class minus BIC of the absence-free reference; negative favours this class, and `0.0` for a class never fitted |
@@ -248,6 +253,12 @@ The third is why `n_testable` waits for the class's fit, and why it is `None` ra
 A window carrying a neighbour's tail measures how well that tail is modelled, not whether the absence holds.
 Measured on the corundum pattern over 20–90°: at sham positions 1–3 FWHM from an allowed line, where no reflection of any kind is predicted, the same 3σ test fired on 40–50 % of probes and reached 24.7σ, on the low-angle flank only, which is the unmodelled axial tail.
 Requiring the model to be quiet means no error in a neighbour's tail, not even a total one, can manufacture a refutation.
+
+A filled window can still hide a real line, so `ExtinctionCandidate.filled_residual_sigma` gives the largest residual left in one.
+It is the observed intensity minus the class's own calculated pattern, summed over the window and divided by that sum's σ.
+It can be large for the true class: on 35 measured patterns with a known space group, a residual above 3σ stood against it in 9.
+A neighbour the model puts slightly off its place is one cause.
+Look at the pattern at the class's forbidden positions before you read a large value as a line.
 
 Only testable absences enter the comparison too.
 A class whose extra absences all hide under allowed neighbours would otherwise win on parsimony alone, with no measurement behind it.
@@ -320,22 +331,22 @@ A screen that never computed a Z (cancelled, failed) does not say the density co
 
 ## On real data
 
-On the GSAS-II fluorapatite tutorial pattern over 15–90°, the screen enumerates seven classes and fits all seven in about three seconds.
+On the GSAS-II fluorapatite tutorial pattern over 15–90°, the screen enumerates seven classes and fits all seven in a few seconds.
 It ranks `P 63 - -` first, whose members are `P 63`, `P 63/m` and `P 63 2 2`, with one condition, `00l: l = 2n`; every other class but `P - - -` is refuted by named reflections.
 `best_or_none` returns `None`.
 The class rests on one testable absence, (0 0 5) at 68.0°, since (0 0 3) sits in a stronger neighbour's tail, and one line can move ΔBIC by ln N = 8.2 at most, under the bar of 2·ln N + 1 = 17.5.
-`EXTINCTION_SYMBOL_AMBIGUOUS` names that position, where counting longer would decide.
+`EXTINCTION_SYMBOL_AMBIGUOUS` names that position.
 The mirror and the twofold axes that separate the three members produce no absences, so no counting time distinguishes them, and both `EXTINCTION_GROUPS_NOT_SEPARABLE` and `LAUE_CLASS_NOT_SEPARABLE` say so, the last because `P 63 2 2` sits in a different Laue class from the other two.
 Declared enantiopure, the same screen ranks `P 63 - -` first holding `P 63` and `P 63 2 2`.
 
 α-Al₂O₃ is certified `R -3 c`.
-On the round-robin corundum pattern over 20–90°, with the widths seeded from the peak list, the screen returns `R - c -` = {`R 3 c`, `R -3 c`} at ΔBIC −45.9, with six of its ten forbidden lines testable and all six absent: the certified group listed, never chosen, beside the non-centrosymmetric partner no counting time separates from it.
+On the round-robin corundum pattern over 20–90°, with the widths seeded from the peak list, the screen returns `R - c -` = {`R 3 c`, `R -3 c`} at ΔBIC −30.7, with four of its ten forbidden lines testable and all four absent: the certified group listed, never chosen, beside the non-centrosymmetric partner no counting time separates from it.
 `ExtinctionScreen.profile_rwp` reads 0.134 there.
-Over the whole 5–150° range with the round-robin instrument's declared widths it returns `R - c -` too, at ΔBIC −74.6 on nine testable lines, with `ExtinctionScreen.profile_rwp` 0.137.
+Over the whole 5–150° range it returns `R - c -` too, at ΔBIC −58.5 on seven testable lines, with `ExtinctionScreen.profile_rwp` 0.129.
 
 Read `ExtinctionScreen.profile_rwp` before believing a refutation anyway.
 Every class is fitted with the shared instrument frozen, so a poor shared fit is a poor screen, and the quiet-model rule bounds what a neighbour can do rather than what a wrong profile can.
-Before the screen's fits moved to Pawley, that 5–150° arm refuted the certified class at four positions and returned `R - - -`, whose members exclude `R -3 c`, at a shared-fit Rwp that did not tell it apart from the 20–90° arm.
+Before the screen's fits moved to Pawley, the 5–150° range with the round-robin instrument's declared widths refuted the certified class at four positions and returned `R - - -`, whose members exclude `R -3 c`, at a shared-fit Rwp that did not tell it apart from the 20–90° arm.
 Give the screen a range and a width law its profile fit can match, and read `ExtinctionScreen.profile_rwp` to check that it did.
 
 What to do with each answer, as a procedure, is the agent skill's §7e ([For agents](agents.md) says how to get it).

@@ -8058,7 +8058,8 @@ def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
 
     ``model`` itself comes back where every window is already the same, and
     where the two cannot be paired: another grid, phase count or emission-line
-    count, or a time-of-flight bank, whose windows are sized by another rule.
+    count, another ``window_area_tol``, or a time-of-flight bank, whose windows
+    are sized by another rule.
     A reflection ``other`` does not list keeps the window ``model`` sized, and
     one ``model`` draws nowhere stays undrawn.  The declared extra peaks keep
     theirs.  Indices pair only within one space-group setting, which is the
@@ -8068,12 +8069,20 @@ def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
     select no channel, and a fit with no axial divergence has none: on its
     counts a trial that freed S/L drew no asymmetry at all.
 
-    A model with a magnetic phase comes back as it is too, so a magnetic fit
-    and its trials size their own windows as before #2648.  That is a choice
-    left open for the magnetic path's owner (docs/rulings.md, 2026-11-04) and
-    not a limit of the method.
+    Two models that drop different shares of a peak (``window_area_tol``) keep
+    their own windows.  Each answer is the optimum on its own cut, so neither
+    set reads both: with one fit of a pair closed on 0.1 % cuts, the χ² drop
+    of a truly zero parameter was off by 22 (rms) on their own windows and by
+    30 on shared ones (#2648).  Only two fits at one tolerance remove it.
+
+    A model whose phase has a magnetic width sizes that family's windows apart
+    (``CompiledPhase.win_mag``) and comes back as it is too.  A phase with
+    moments and no magnetic width has no such windows, and shares like any
+    other.  Sharing ``win_mag`` is open work for the magnetic path (#2648).
     """
     if is_tof_model(model) or is_tof_model(other):
+        return model
+    if model.window_area_tol != other.window_area_tol:
         return model
     if any(cp.win_mag is not None for m in (model, other) for cp in m.phases):
         return model

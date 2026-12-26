@@ -1495,7 +1495,8 @@ ROWS: tuple[Row, ...] = (
     Row("COMPARISON_UNCONVERGED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("read the comparison's delta_bic and t-ratios as not quotable, run the "
-                  "fit it names on to convergence and compare again"),
+                  "fit it names on to convergence, or end both fits on one peak cut where it "
+                  "names two, and compare again"),
         evidence=("arithmetic: fires exactly when either fit of a nested comparison has a "
                   "status other than 'converged', or the fuller fit's minimised cost "
                   "(data chi2 plus restraint and penalty rows, the data part read on the fuller "
@@ -1505,8 +1506,13 @@ ROWS: tuple[Row, ...] = (
                   "contains another can reproduce it, so at both optima S_full <= "
                   "S_restricted; the data chi2 alone carries no such bound; "
                   "report.layer2._chi2_ordered, on distortion.py's restart precedent); "
-                  "the margin is tiered on its own row; flags and refuses nothing, since a budget stop can "
-                  "sit on the optimum (issue #1685: max_iter=2 from Biso 8 stops at the "
+                  "where the order fails between two fits whose last stages dropped different "
+                  "shares of a peak, the message names the two cuts in place of a missed "
+                  "optimum, since each may sit at its own; silent where such a pair comes out in "
+                  "order, though the cuts alone move the chi2 drop by about 22 (rms, twelve seeds "
+                  "of one synthetic family, #2648), which compare_freed's docstring and the "
+                  "manual's comparison page say; the margin is tiered on its own row; flags and "
+                  "refuses nothing, since a budget stop can sit on the optimum (issue #1685: max_iter=2 from Biso 8 stops at the "
                   "converged chi2); raised by compare_freed, predict_then_verify's "
                   "comparison and rigid_body_misfit (WP-2220)")),
     Row("CONSTRAINT_ACTIVE", "code", tier=1, ambiguity=1,
@@ -1786,29 +1792,23 @@ ROWS: tuple[Row, ...] = (
                   "phase after all")),
     Row("FULLPROF_OVERALL_B_ADDED", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a read did: fullprof.to_structure, one per built "
-                  "phase without moments whose Bov is not 0, whose value it added to every "
+                  "phase whose Bov is not 0, whose value it added to every "
                   "biso. The FullProf manual (July 2001, p. 58) puts exp(-Bov |h|/2) on F^2; "
                   "Bov is in A^2, so |h| stands for |h|^2 = 4 s^2 and the factor on F is "
                   "exp(-Bov s^2), each atom's B raised by Bov. The printed page lacks the "
                   "square, and no FullProf run has checked it (2026-12-25). "
-                  "tests/test_projects_fullprof_overall_b.py holds each peak to that factor"),
-        grounds=("Settled 2026-12-25 (WP-2058), checked blind. No dissenter to the sum: it "
-                 "is the file's own model, stated in the one B an atom has here. A refined "
-                 "Bov also ties every B, which FULLPROF_TIE_DROPPED reports."),
+                  "tests/test_projects_fullprof_overall_b.py holds each peak to that factor. A "
+                  "phase with moments takes its nuclear Bov, answered by Mike's session on "
+                  "#1075 on 2026-12-25: the reader refuses a magnetic site whose Biso + Bov "
+                  "differs from its nuclear site's (nuclear_only=True still reads it)"),
+        grounds=("The sum was settled 2026-12-25 (WP-2058), checked blind, for a phase without "
+                 "moments; a phase with moments follows Mike's session's answer on #1075. No "
+                 "dissenter to the sum: it is the file's own model, stated in the one B an "
+                 "atom has here. A Bov the nuclear phase refines also ties every B, which "
+                 "FULLPROF_TIE_DROPPED reports; one only the magnetic phase refines is dropped "
+                 "and nothing says so."),
         response="info",
         responds="nothing: each biso is the file's own total"),
-    Row("FULLPROF_OVERALL_B_NOT_ADDED", "code", tier=1, ambiguity=1,
-        evidence=("warning; a record of what a read left out: fullprof.to_structure, one per "
-                  "phase built with moments (a Jbt 1 phase merged onto it, or Jbt 10) where "
-                  "it or its magnetic phase states a non-zero Bov. The biso values are the "
-                  "file's Biso, as before the code existed. No value where the two "
-                  "phases' Bov differ. Whether Bov joins the biso here is open, and the "
-                  "magnetic area's (WP-2058). Acts on nothing "
-                  "(tests/test_projects_fullprof_overall_b.py::"
-                  "test_a_phase_with_moments_keeps_its_b_and_says_so)"),
-        response="warning",
-        responds=("add Bov to each biso, or refine them, before comparing B, a scale or a "
-                  "moment with the file's")),
     Row("FULLPROF_BACKGROUND_STRAIGHTENED", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing, or switch the manual background to straight lines before "
@@ -1932,12 +1932,13 @@ ROWS: tuple[Row, ...] = (
         grounds=('The caller declared the nuclear subset by name and the package chose nothing '
                  'inside it.')),
     Row("FULLPROF_MAGNETIC_PHASE_READ", "code", tier=1, ambiguity=1,
-        evidence=('read the site at fullprof.py:3694: fires when a Jbt = +-1 phase (or a Jbt 10 '
+        evidence=('read fullprof.magnetic_reading: fires when a Jbt = +-1 phase (or a Jbt 10 '
                   'pair) was read onto its nuclear counterpart by magnetic_reading, which is '
                   'equal-or-refuse: same cell to _MAGNETIC_MATCH_ATOL, every magnetic atom on a '
-                  'nuclear site, Scale x f^2 equal, k = 0, axial moment matrices only, each '
-                  "condition quoted from the FullProf manual's own statement of the format "
-                  '(fullprof.py:2530-2560); the Jbt = -1 spherical form (M, phi, theta) is '
+                  'nuclear site, Scale x f^2 equal, Biso + Bov equal, k = 0, axial moment '
+                  'matrices only, each '
+                  "condition quoted from the FullProf manual's own statement of the format; "
+                  'the Jbt = -1 spherical form (M, phi, theta) is '
                   'converted only on an orthogonal cell and refused on others '
                   '(tests/test_projects_fullprof_magnetic.py::test_a_jbt_minus1_phase_on_an_orthogonal_cell_converts_the_spherical_form)'),
         grounds=("The format's own definition fixes the reading, and anything that is not that "
@@ -13907,9 +13908,17 @@ ROWS: tuple[Row, ...] = (
                   "test_the_closing_stage_meets_the_bar): its windows are within 0.1 sigma of "
                   "5e-5's at every point on SRM 660c, FAP, cpd-1a and 11-BM NAC (0.022-0.091), "
                   "and the closing answer within 0.1 plain esd of the 5e-5 fixed point on FAP, "
-                  "cpd-1a and NAC (0.008-0.019); LaB6 misses that by 0.908 esd on U from the "
-                  "Gaussian-variance clamp, which moves U at any window (WP-1955); 1.05-2.05x the "
-                  "fit time (WP-2002, the sixth round's Q1 and Q2)")),
+                  "cpd-1a and NAC (0.008-0.019); LaB6 misses that on U, by 0.908 esd on "
+                  "2026-10-21 and 0.55 on 2026-12-19, which is no window: two used reflections "
+                  "end the stage below their Gaussian-width floor and the polish drops their "
+                  "rows (WP-2084); 1.05-2.05x the fit time (WP-2002, the sixth round's Q1 and "
+                  "Q2). The extinction screen's class fits end there by default, since the "
+                  "absence test reads the tails, at 1.4 to 4 times the screen's time (Mike's "
+                  "session said yes 2026-12-25, #2649): over 207 synthetic rows at 1e4 to 1e6 "
+                  "counts the true class was refuted in 65 under the 2 % cut and 5 under this "
+                  "one (WP-1910; tests/test_extinction_counts.py holds two such patterns). An "
+                  "error in sigma grows as the square root of the counts, and the 0.1 sigma bar "
+                  "was not measured at counts that high")),
     Row("rietx.schemas.plan.CORRELATION_GUARD", "constant", tier=2, value=0.98,
         evidence=("GSAS-II 5.8.4 lists pairs above max(0.95, 0.99 x the largest), so between 0.95 "
                   "and 0.99 (GSASIImath.py:143-147, docs/practice.md); FullProf's manual advises "
@@ -16277,7 +16286,8 @@ ROWS: tuple[Row, ...] = (
     Row("COMPARISON_UNCONVERGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the one remedy for a fit short of its optimum, running "
                   "it on, and the two ways to start it (more iterations, or the other "
-                  "fit's values)")),
+                  "fit's values); for a pair out of order on two peak cuts, one cut for "
+                  "both, the only reading of the two that compares models")),
     Row("CONSTRAINT_ACTIVE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: says what a held strain cone or Gaussian width floor leaves "
                   "unmeasured, and is absent for any other constraint. The advice to restart and "
@@ -16346,9 +16356,14 @@ ROWS: tuple[Row, ...] = (
                  "(PR #939) once it listed them unranked."),
         approved="2026-10-21"),
     Row("EXTINCTION_SYMBOL_AMBIGUOUS.suggestion", "suggestion", tier=1, ambiguity=2, value=4,
-        evidence=("arithmetic: each names the measurement or rerun that would add the missing "
-                  "evidence for the reason given (counts at the disputed positions, range, a "
-                  "finished screen, the cell and wavelength); picks no class")),
+        evidence=("arithmetic: the four sites name a wider range or resolved overlap, a finished "
+                  "screen, the cell and wavelength, and, for the screen's own verdict, the range, "
+                  "narrower peaks, and counts only where a line may hide, since an empty position "
+                  "moves the BIC by ln N at most; that last text answers a close runner-up and an "
+                  "untestable class, and prints too with a reason it does not answer (classes "
+                  "never fitted, a declared prior or density the data contradict, every class "
+                  "refuted), which the message names; a raised fit standing alone is told to run "
+                  "again; picks no class")),
     Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("read both sites: a project file's names declaring the terms rietx models "
                   "from the file's value, and refining one only where the data support it. "
@@ -16389,10 +16404,6 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_OCCUPANCY_UNEQUAL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('names what each of the two causes asks for, a vacant site its occ and a '
                   'rounded Occ nothing; ranks neither')),
-    Row("FULLPROF_OVERALL_B_NOT_ADDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
-                  "and ranks neither; where the two phases' Bov differ no one B is the "
-                  "file's, and it names the refinement alone")),
     Row("FULLPROF_INSTRUMENT_DIFFERS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: for a polynomial or Chebyshev background names the "
                   "BackgroundChebyshev of as many terms as the file uses (its last with a "

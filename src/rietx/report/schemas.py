@@ -1094,7 +1094,9 @@ class FreedComparison(Base):
     band, so an excess it hides cannot change a ΔBIC verdict).  A nested model
     at its optimum cannot fit worse than the model it contains, so a
     ``False`` there proves the fuller fit short of its minimum, whatever its
-    status says.  Either reading short adds ``COMPARISON_UNCONVERGED`` to
+    status says.  Two fits that ended on different peak cuts
+    (``StageResult.window_area_tol``) are the exception: each can sit at the
+    optimum of its own cut.  Either reading short adds ``COMPARISON_UNCONVERGED`` to
     ``diagnostics``.  Nothing is refused: a fit stopped on its budget can sit
     on its optimum, and its ΔBIC is then the right one.
 
