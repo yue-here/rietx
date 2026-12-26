@@ -217,8 +217,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
     "series": (
         "The series index",
         "Load it when you have several patterns to fit together: a ramp or a "
-        "sweep as a chain, or several patterns in one joint fit. How to run "
-        "and read them is `references/series.md` (§9b).",
+        "sweep as a chain, several patterns in one joint fit, or an equation "
+        "fitted to one parameter's trajectory across a chain. How to run and "
+        "read them is `references/series.md` (§9b).",
         (
             (
                 "Several patterns",
@@ -233,6 +234,16 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                  "rx.SeriesResult.summary", "rx.SeriesEntry",
                  "rx.refine_joint", "rx.JointRefinement",
                  "rx.JointRefinement.report"),
+            ),
+            (
+                "An equation fitted to a trajectory",
+                "`rx.fit_trajectory(series, path, expression, variables)` fits "
+                "`expression` to the values of `path` along a `SeriesResult`, "
+                "weighted by their esds. The answer is a `TrajectoryFit`: each "
+                "variable with its esd, and the points it left out, with the "
+                "reason, in `skipped`.",
+                ("rx.fit_trajectory", "rx.TrajectoryFit",
+                 "rx.TrajectoryVariable", "rx.TrajectorySkip"),
             ),
         ),
     ),
