@@ -385,8 +385,13 @@ GSAS-II's own functions were run beside rietx's on sixteen Laue settings, at ver
 | `Extinction` | `Phase.extinction` | none. Both are a squared block size in µm² | 2×10<sup>−8</sup> below x = 0.25 |
 | `Mustrain` of kind `generalized` | `Phase.microstrain` | each coefficient times 1, 2, 3 or 4 | 10<sup>−12</sup> |
 
-- **Extinction** is one model evaluated two ways. GSAS-II sums a truncated series and rietx uses the closed form ([Extinction](../theory/corrections.md)). The two factors differ by at most 1.2 % in the runs, near x = 2, where x is the correction's own variable.
-- **Stephens strain** is multiplied because GSAS-II writes an integer in front of each monomial. The integer is 1 for S<sub>400</sub>, 2 for S<sub>310</sub>, 3 for S<sub>220</sub> and 4 for S<sub>211</sub>, and the same for their permutations. To enter rietx's numbers in GSAS-II, divide by it.
+The extinction is one model evaluated two ways.
+GSAS-II sums a truncated series and rietx uses the closed form ([Extinction](../theory/corrections.md)).
+The two factors differ by at most 1.2 % in the runs, near x = 2, where x is the correction's own variable.
+
+A Stephens coefficient is multiplied because GSAS-II writes an integer in front of each monomial.
+The integer is 1 for S<sub>400</sub>, 2 for S<sub>310</sub>, 3 for S<sub>220</sub> and 4 for S<sub>211</sub>, and the same for their permutations.
+To enter rietx's numbers in GSAS-II, divide by it.
 
 A term that is not carried is named with its reason in [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) or [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried):
 

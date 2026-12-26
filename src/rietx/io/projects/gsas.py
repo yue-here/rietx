@@ -536,7 +536,7 @@ class GsasHap:
     #: form for an axis along the beam and a sum over several axes.  One field
     #: chooses between the forms, and no public file with a ratio other than 1
     #: and a computed pattern says which.  GSAS-II's importer of an ``.EXP``
-    #: (``imports/G2phase.py``) reads the harmonic records alone.
+    #: (``ReadEXPPhase``) reads the harmonic records alone.
     preferred_orientation: tuple[tuple[float, tuple[float, float, float], bool, int], ...] = ()
     extinction: float | None = None
     refine_extinction: bool = False
