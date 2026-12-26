@@ -11716,6 +11716,12 @@ class Refinement:
                             "occupancy or ADP column against a background "
                             "term")
                 lines.append(f"    background.absorption: not measured ({why})")
+            if bg is not None and bg.off_region_points:
+                # the other side: absorption says how much the background could
+                # take, this what it left between the peaks
+                lines.append("    background.off_region_chi2_reduced: "
+                             f"{bg.off_region_chi2_reduced:.2f} over "
+                             f"{bg.off_region_points} channels outside the peak regions")
             if result.qpa is not None:
                 for row in result.qpa.phases:
                     if row.weight_fraction is None:

@@ -172,11 +172,12 @@ It is empty on the NAC Rietveld fit.
 
 `FitReport.summary` is the report in prose, one sentence a line.
 Layer 0 opens it, and Layer 1 adds its lines.
+The distance on the residual-peak line is `ResidualPeak.reflection_offset_fwhm` of the largest one: a misfitted reflection leaves a peak within a width or two, and a phase the model lacks usually leaves one many widths away.
 On the NAC Rietveld fit it reads:
 
 ```text
 53 misfit regions. The top 15 carry 74% of χ² and the other 38 carry 15%.
-114 residual peak(s): 67 above the calculated curve and 47 below, the largest -75σ at 13.11°.
+114 residual peak(s): 67 above the calculated curve and 47 below, the largest -75σ at 13.11°, 0.3 FWHM from the nearest reflection.
 Layer 1 read 9 of 14 regions.
 0 suggestion(s) are active.
 ```

@@ -475,6 +475,9 @@ def _residual_peak_line(peaks: list, min_peak_sigma: float) -> str:
     top = peaks[0]
     at = (f"{top.tof:.0f} µs" if isinstance(top, TOFResidualPeak)
           else f"{top.two_theta:.2f}°")
+    if top.reflection_offset_fwhm is not None:
+        # the row's own number, so a peak of no phase here reads as far off
+        at += f", {abs(top.reflection_offset_fwhm):.1f} FWHM from the nearest reflection"
     above = sum(p.height_over_sigma > 0 for p in peaks)
     return (f"{len(peaks)} residual peak(s): {above} above the calculated curve and "
             f"{len(peaks) - above} below, the largest {top.height_over_sigma:+.0f}σ "
