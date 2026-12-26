@@ -1024,6 +1024,21 @@ def test_structure_from_candidate_carries_a_dummy_atom_and_no_absences():
     assert structure_from_candidate(centred).phases[0].space_group == "F m -3 m"
 
 
+@pytest.mark.parametrize("space_group, want", [
+    (None, "R -3 m:H"), ("R -3 c", "R -3 c:H"), ("R -3 c:H", "R -3 c:H")])
+def test_a_rhombohedral_candidate_says_its_axes(space_group, want):
+    """The cell in hand is on hexagonal axes, so a bare R symbol is settled
+    here; a fit used to warn ``SPACE_GROUP_SETTING_ASSUMED`` about a symbol
+    the user never wrote."""
+    from rietx.crystallography.symmetry import setting_diagnostics
+
+    cand = _candidate(TRUE_A, cell=(4.759, 4.759, 12.993, 90.0, 90.0, 120.0),
+                      system="trigonal", centring="R", lattice_group="R -3 m")
+    symbol = structure_from_candidate(cand, space_group=space_group).phases[0].space_group
+    assert symbol == want
+    assert setting_diagnostics(symbol, source="phase", where=[]) == []
+
+
 def test_absent_reflections_reads_the_fitted_background():
     """The detector on hand-made arrays: one position with a peak, one without."""
     tt = np.arange(20.0, 25.0, 0.01)

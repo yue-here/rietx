@@ -190,6 +190,12 @@ def structure_from_candidate(candidate: CellCandidate, *,
     """
     symbol = space_group or candidate.lattice_group or lattice_group(
         candidate.system, candidate.centring)
+    from ..crystallography.symmetry import setting_alternatives
+
+    # a candidate's R lattice is on hexagonal axes, so the cell in hand fixes
+    # the setting a bare R symbol leaves open, and no fit has to assume it
+    if symbol.startswith("R") and abs(candidate.cell[5] - 120.0) < 1e-6:
+        symbol = setting_alternatives(symbol)[0] or symbol
     return lebail_scaffold(symbol, candidate.cell, name=name)
 
 
