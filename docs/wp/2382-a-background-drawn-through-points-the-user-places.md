@@ -1,8 +1,7 @@
 # WP-2382 — a background drawn through points the user places
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-20 — the hold carry for renumbered list entries landed, PR #2426; the FullProf reader item waits on a FullProf instrument builder
+Milestone: gui-overhaul · Status: ✅ 2026-12-26 — the FullProf reader builds the points a `.pcr` states, and a joint fit takes them
 Depends on: —
-Priority: P3 2026-12-17 — a feature the open milestone deferred to the port (P2); down a rung, since nothing in it can start before the maintainer picks an option
 
 ## Goal
 
@@ -475,8 +474,9 @@ matrix's written reference kinds* (`REFERENCE_KINDS`, DESIGN-RULES Rule 2).
 - Changing what the Chebyshev and P-spline do, or any of their defaults.
 - TOPAS's penalty pins (dropped in the first brief).
 - The monotone cubic, unless a real pattern shows the cubic swinging (§ Recommendation 2).
-- A points background for time-of-flight or a joint fit. The first build covers one constant-
-  wavelength pattern; the others refuse it by name.
+- A points background for time-of-flight, which refuses it by name. The first build refused it in
+  a joint fit too; that refusal was lifted on 2026-12-26 (§ On the built kind, the FullProf
+  reader).
 
 ## Tasks
 
@@ -498,7 +498,8 @@ matrix's written reference kinds* (`REFERENCE_KINDS`, DESIGN-RULES Rule 2).
       and free path into a manual background's new point numbering, a point told by its 2θ,
       and the same for the other unlabelled lists (extra components, peak equations, emission
       lines); `tests/test_entry_renumbering.py`.
-- [~] **The FullProf reader** keeps `Nba` ≥ 2 and ≤ −4 points as this background.
+- [x] **The FullProf reader** builds `Nba` ≥ 2 points as this background, with straight lines, in
+      `fullprof.to_instrument` and `to_joint`; the analytic kinds are reported.
 - [x] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
 - [x] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
       clicks.
@@ -536,6 +537,18 @@ undone until a FullProf instrument builder exists. The writer carries the points
 codeword, and a cubic curve adds `FULLPROF_BACKGROUND_STRAIGHTENED`, since FullProf joins the
 points with straight lines.
 
+*(2026-12-26)* `fullprof.to_instrument` exists since WP-2058, and it dropped the points without a
+word. It now builds them. The July 2001 manual (p. 69) says "linear interpolation between the N
+given points", so the curve is `"linear"`. A form with a formula is reported and the caller's
+background is kept. A polynomial or a Chebyshev series of n terms spans the same curves as
+`BackgroundChebyshev.with_terms(n)`, but its coefficients depend on the fitted range, which the
+file does not settle. The manual states no background outside the points, so points that stop
+short of what the file fits are reported and not built.
+
+A joint fit refused this kind because its held-point check read one pattern's fit. The check now
+runs inside the per-pattern loop. One pattern fitted jointly gives the single fit's heights within
+0.01 esd. In a two-pattern fit only the pattern with held points is named.
+
 ## Acceptance
 
 The measured claims hold on the built kind, by the probes rerun on it in place of the design
@@ -566,6 +579,24 @@ npm --prefix gui test && npm --prefix gui run check
 - Held-SNIP Biso bias: #1569, #1657; `rietx.background.snip`'s docstring.
 
 ## Handover log
+
+- **2026-12-26 (ghostshift runner, c4aacd-win)** — A FullProf file's background points now reach
+  the fit. Before, `to_instrument` dropped them and nothing said so. *Done*: the reader, multi-
+  pattern files through `to_joint`, the joint fit's refusal lifted, the manual, the help entry, the
+  skill rows and the audit rows; tests in `tests/test_projects_fullprof_instrument.py` and
+  `tests/test_background_manual.py`. `write_fullprof_pcr` now states the points' own range in place
+  of 5 to 100°, so its files read back.
+  *Settled by Claude, each checked blind*: (1) every height arrives left to the plan
+  (`vary=None`), under Yue's ruling of 2026-12-07 as `to_structure` applies it until WP-2341's task
+  B2 lands. The shift lead's brief asked for the file's codewords, and the first draft did that; the
+  blind check found that a held point would then read as the caller's own fix, which no plan frees.
+  (2) The joint fit's refusal is lifted, since its one reason was the missing check. (3) Analytic
+  forms are reported and none is converted, because the interval is not in the file. (4) Points
+  short of the file's range, or two at one 2θ, keep the caller's background with a warning; a raise
+  would refuse a file that reads today. (5) The writer's own placeholder is recognised by title,
+  points and codewords and read as no background, silently, since the write already said it. The
+  alternative, a warning, was close.
+  *Next*: nothing here. WP-2341 B2 gives the heights the file's flags with the rest.
 
 - **2026-12-20 (ghostshift runner, GUAIGUAI-7194-9db21f)** — A hold now stays on the point the
   user held. Before, adding a manual background point below a held one moved the hold onto the

@@ -3080,18 +3080,19 @@ def _pcr_one_site(sg: str, x: float, occ: float) -> list:
 
 
 def _pcr_instrument(s_l: str) -> list:
-    """What reading an X-ray pattern whose two phases state this ``S_L`` says."""
-    import rietx as rx
+    """What reading a neutron pattern whose phase states this ``S_L`` says, its
+    background points covering the file's range."""
     from rietx.io.projects.fullprof import read_fullprof_pcr, to_instrument
     from tests.fullprof_npr7 import joint_file
+    from tests.test_projects_fullprof_instrument import _neutron, _points
 
     found: list = []
     asym = f"0.0 0.0 0.0 0.0 0.0 0.0 {s_l} 0.00000"
     with tempfile.TemporaryDirectory() as tmp:
         path = joint_file(pathlib.Path(tmp),
-                          asym={(2, "PbSO4"): asym, (2, "Cu"): asym})
-        to_instrument(read_fullprof_pcr(path), rx.Instrument.bragg_brentano(),
-                      dataset=1, diagnostics=found)
+                          asym={(1, "PbSO4"): asym}, edit=_points())
+        to_instrument(read_fullprof_pcr(path), _neutron(), dataset=0,
+                      diagnostics=found)
     return found
 
 

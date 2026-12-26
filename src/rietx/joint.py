@@ -135,6 +135,7 @@ from .refine import (
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
+    _background_point_diagnostics,
     _body_contacts_unchecked_diagnostics,
     _capillary_offset_diagnostics,
     _carry_lebail,
@@ -442,8 +443,8 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (ABSENT,), "a single fit's group of the rows on the answer (WP-1990); a "
                    "joint fit calls each at the scope its own row gives"),
     "_background_point_diagnostics": (
-        (ABSENT,), "a joint fit refuses a manual background (WP-2382), so "
-                   "there is no held point to read"),
+        (PATTERN,), "a manual background's points sit on one instrument, and "
+                      "each held one is read against that pattern's counts"),
     "_qpa_esd_unavailable_diagnostics": (
         (PATTERN,), "through _quantify_phases, which partitions one "
                       "pattern's scales"),
@@ -2073,16 +2074,6 @@ class JointRefinement:
         instruments = list(instruments)
         if len(instruments) < 1:
             raise ValueError("joint needs at least one instrument")
-        # A manual background's held-point check reads one pattern's own fit
-        # (WP-2382), and a joint fit builds its report elsewhere, so the kind
-        # is refused here rather than run with its check missing.
-        if manual := [h for h, ins in enumerate(instruments)
-                      if ins.background.kind == "manual"]:
-            raise ValueError(
-                f"pattern {manual[0]}'s instrument has a manual background, which a "
-                "joint fit does not take: its held-point check reads one pattern's "
-                "fit. Fit each pattern alone, or give the joint fit a Chebyshev or "
-                "P-spline background")
         # one structure for every pattern, or one per pattern (WP-1325); each
         # distinct one is a caller's statement and is judged as one
         starts = ([structure] * len(instruments) if isinstance(structure, Structure)
@@ -4308,6 +4299,7 @@ class JointRefinement:
             per_floors.append(floored_paths(table, _hist_floors(at_bounds, h)))
             diags.extend(_extra_peak_diagnostics(
                 model, values, ticks, floors=per_floors[h]))
+            diags.extend(_background_point_diagnostics(model, table, y_calc))
             # per pattern alone (WP-2005): the pooled statistics carry none,
             # since a pooled one can hide a pattern the model does not describe
             stats.rwp_without_phases = _rwp_without_phases(

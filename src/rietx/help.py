@@ -3090,7 +3090,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "has no `mu_r`. The "
             "axial divergence is set from the file, but FullProf computes that "
             "asymmetry its own way and only below its `AsyLim` angle. Peak heights at "
-            "low angle then differ, so refine the two axial terms against your data."
+            "low angle then differ, so refine the two axial terms against your data. "
+            "The background is the file's only where the file gives it as points over "
+            "the whole range it fits. Otherwise yours stays, so check that it suits "
+            "the pattern."
         ),
     ),
     "FULLPROF_OVERALL_B_ADDED": HelpEntry(

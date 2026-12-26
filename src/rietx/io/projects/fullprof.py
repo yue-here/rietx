@@ -53,8 +53,8 @@ function, built as March-Dollase where it is one, :func:`_preferred_orientation`
 limits read onto :attr:`FullProfModel.parameter_limits`, applied as the built
 entry's ``min``/``max`` where the manual's mapping holds and reported where it
 does not, :func:`limit_readings`), and the analytic backgrounds ``Nba = 0, -1, -3, -4, -5`` (their
-coefficients read onto :attr:`FullProfModel.background_coefficients`; no
-background is built from a ``.pcr`` of any kind).
+coefficients read onto :attr:`FullProfModel.background_coefficients`, and
+reported by :func:`to_instrument`, which builds only a list of points).
 
 **A nuclear phase's options and anisotropic strain**, in both layouts
 (WP-2058). ``More`` other than 0 adds LINE 19-1, whose ``Jvi`` and ``Jdi``
@@ -208,6 +208,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ... import _atom_paths
+from ..._about import DIST_NAME
 from ..._atom_paths import SEGMENT
 from ...crystallography.symmetry import resolve_group, site_twin_merge
 from ...crystallography.twins import (
@@ -983,8 +984,8 @@ class FullProfModel:
     #: How the background is stated, from ``Nba`` (:data:`_BACKGROUND_LINES`):
     #: ``"linear_interpolation"`` (``Nba >= 2`` points), ``"polynomial_6"`` (0),
     #: ``"polynomial_6_debye"`` (-1), ``"polynomial_12"`` (-3),
-    #: ``"fourier_cosine_18"`` (-4) or ``"chebyshev_24"`` (-5). Read and
-    #: reported: no background is built from a ``.pcr``, whichever kind.
+    #: ``"fourier_cosine_18"`` (-4) or ``"chebyshev_24"`` (-5).
+    #: :func:`to_instrument` builds the points and reports the rest.
     background_kind: str | None = None
     #: An analytic ``Nba``'s LINE-17 coefficients: ``"back"`` (6, 12, 18 or 24
     #: terms of the form :attr:`background_kind` names), and under ``Nba = -1``
@@ -4366,7 +4367,7 @@ def _entry_reason(model: FullProfModel, si: int | None, entry: tuple,
             built is None or built[si].preferred_orientation is not None):
         return f"phases.{si}.preferred_orientation.r", None
     return None, ("it builds no entry of the Structure, and a limit on a "
-                  "width, the zero shift or the background is not carried")
+                  "width or the zero shift is not carried")
 
 
 def _undefined_at(entry: tuple, model: FullProfModel,
@@ -4436,9 +4437,8 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
     * the value builds no entry that refines in FullProf's units: a scale or an
       occupancy (never, since rietx refines neither in FullProf's units), a
       coordinate or a moment component (they refine through DOFs, where a bound
-      binds nothing), a profile width, the zero shift or the background (no
-      instrument or background is built from a ``.pcr``), or a magnetic
-      phase's own column;
+      binds nothing), a profile width, the zero shift or the background (none
+      is on the Structure), or a magnetic phase's own column;
     * the value's multiplier is not +1, where the manual's mapping does not hold;
     * it is on a ``Biso`` whose phase refines ``Bov`` beside it: the built
       ``biso`` holds the sum, and no fixed interval on that is the limit. A
@@ -5602,6 +5602,112 @@ def _the_polarization(view: FullProfModel, where: str) -> float:
     return (1.0 - k) / (1.0 - k + k * cthm)
 
 
+#: The background :func:`from_structure` writes where it has none to state:
+#: ``Nba = 2``, the fewest points the reader accepts, both held.
+_NO_BACKGROUND = ((5.0, 10.0), (155.0, 10.0))
+#: The title :func:`from_structure` writes, by which :func:`_the_background`
+#: tells its own placeholder from a user's two points.
+_OWN_TITLE = f"Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"
+
+def _the_background(view: FullProfModel, where: str,
+                    diagnostics: list[Diagnostic] | None):
+    """The file's background points as a ``BackgroundManual``, or ``None``
+    where the instrument passed keeps its own, reported.
+
+    Manual (July 2001) p. 69: ``Nba`` >= 2 is "linear interpolation between
+    the N given points", which is ``curve="linear"`` exactly. Every height is
+    left to the plan, as :func:`to_structure` leaves each flag of the file
+    (WP-2341 task B2). The manual states no background outside the points, so
+    points short of what the file itself fits are not built: a fit over that
+    range would be refused.
+    """
+    from ...schemas.instrument import BackgroundManual
+
+    def kept(why: str, suggestion: str | None = None) -> None:
+        if diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_INSTRUMENT_DIFFERS",
+                where=["instrument.background"],
+                message=(f"{where}: {why}. The instrument passed keeps its own "
+                         f"background, and the file's stays on the "
+                         f"FullProfModel."),
+                suggestion=suggestion))
+
+    # The words for each analytic form, and the terms of the Chebyshev
+    # background that draws the same curves. The forms are the manual's
+    # eqs 3.4 and 3.4' (p. 45). A polynomial of n terms and a Chebyshev series
+    # of n terms on any interval span the same curves, but the coefficients
+    # depend on the interval: rietx's is the fitted 2θ range, which a file read
+    # without its pattern does not give, so none is converted.
+    analytic = {
+        "polynomial_6": ("a polynomial in 2θ of 6 terms", 6),
+        "polynomial_12": ("a polynomial in 2θ of 12 terms", 12),
+        "polynomial_6_debye": ("a polynomial in 2θ of 6 terms plus 6 Debye-like "
+                               "sin(Qr)/(Qr) terms, which no rietx background "
+                               "has", None),
+        "fourier_cosine_18": ("a cosine series in 2θ, which no rietx background "
+                              "has", None),
+        "chebyshev_24": ("a Chebyshev series of 24 terms", 24),
+    }
+    points = sorted(view.background, key=lambda point: point[0])
+    if not points:
+        what, terms = analytic[view.background_kind]
+        kept(f"Nba = {view.control['nba']} is {what}",
+             None if terms is None else
+             f"Refine BackgroundChebyshev.with_terms({terms}), which draws the "
+             f"same curves.")
+        return None
+    if view.title == _OWN_TITLE and _NO_BACKGROUND == tuple(
+            (tt, v.value) for tt, v in points) and not any(
+            v.codeword for _, v in points):
+        return None     # this writer's own placeholder, which states none
+    lo, hi = points[0][0], points[-1][0]
+    if not all(math.isfinite(x) for tt, v in points for x in (tt, v.value)):
+        kept("a background point is not a finite number")
+        return None
+    if (twice := [a for (a, _), (b, _) in itertools.pairwise(points) if a == b]):
+        kept(f"two background points stand at 2θ = {twice[0]:g}°, and rietx's "
+             f"curve has one height at each position",
+             "Remove one of the two from the file.")
+        return None
+    start, step, end = (float(view.cycles[key])
+                        for key in ("thmin", "step", "thmax"))
+    if view.fitted_range is not None:
+        start, end = (float(x) for x in view.fitted_range[:2])
+    # an excluded region at either end is no part of what the file fits
+    regions = sorted(view.excluded_regions)
+    for a, b in regions:
+        if a <= start < b:
+            start = b
+    for a, b in reversed(regions):
+        if a < end <= b:
+            end = a
+    if end > start and (start < lo - abs(step) or end > hi + abs(step)):
+        kept(f"the background points run from {lo:g} to {hi:g}° 2θ and the file "
+             f"fits {start:g} to {end:g}°. FullProf's manual does not say what "
+             f"the background is outside the points",
+             "Give the file a point at each end of its fitted range.")
+        return None
+    if diagnostics is not None:
+        shared: dict[int, list[int]] = {}
+        for k, (_, v) in enumerate(points):
+            if v.code is not None:
+                shared.setdefault(v.code.number, []).append(k)
+        diagnostics.extend(Diagnostic(
+            level="warning", code="FULLPROF_TIE_DROPPED",
+            where=[f"instrument.background.h{k}" for k in tied],
+            message=(f"{where}: codeword parameter {number} ties the background "
+                     f"points at 2θ = "
+                     f"{', '.join(f'{points[k][0]:g}' for k in tied)}°, and each "
+                     f"refines alone here."),
+            suggestion="Re-declare it with Refinement.tie, one height on "
+                       "another.")
+            for number, tied in shared.items() if len(tied) > 1)
+    return BackgroundManual(
+        two_theta=[tt for tt, _ in points], curve="linear",
+        heights=[Parameter(value=v.value, vary=None) for _, v in points])
+
+
 def to_instrument(model: FullProfModel, instrument, *,
                   phase: str | None = None, dataset: int | None = None,
                   diagnostics: list[Diagnostic] | None = None):
@@ -5612,9 +5718,8 @@ def to_instrument(model: FullProfModel, instrument, *,
     model
         The file as :func:`read_fullprof_pcr` read it.
     instrument
-        What supplies everything the file does not, such as the geometry and
-        the background. A changed copy is returned, and the one passed in
-        never changes.
+        What supplies everything the file does not, such as the geometry. A
+        changed copy is returned, and the one passed in never changes.
     phase
         The phase whose peak shape to read, where the pattern's phases state
         different ones. ``None`` is refused where they differ.
@@ -5624,9 +5729,11 @@ def to_instrument(model: FullProfModel, instrument, *,
     diagnostics
         A list that gets one ``FULLPROF_PROFILE_ADJUSTED`` (``info``) per
         value the read raised or widened a bound for, and
-        one ``FULLPROF_INSTRUMENT_DIFFERS`` (``warning``) for the axial terms
-        and for ``muR``, where the returned instrument computes the file's
-        differently. ``None`` reads silently and returns the same instrument.
+        one ``FULLPROF_INSTRUMENT_DIFFERS`` (``warning``) for the axial terms,
+        for ``muR`` and for the background, where the returned instrument
+        computes the file's differently, and one ``FULLPROF_TIE_DROPPED``
+        (``warning``) per codeword two background points share. ``None`` reads
+        silently and returns the same instrument.
 
     Notes
     -----
@@ -5657,6 +5764,17 @@ def to_instrument(model: FullProfModel, instrument, *,
       the file and the instrument have 0), the
       inverse of what :func:`write_fullprof_pcr` writes (manual eqs 3.37 and
       3.38).
+
+    **The background.** A list of points (``Nba`` >= 2) comes back as a
+    :class:`~rietx.schemas.instrument.BackgroundManual` with straight lines
+    between them, as FullProf defines it. Every height is left to the plan
+    (``vary=None``), as :func:`to_structure` leaves the file's other flags,
+    and the codewords stay on ``FullProfModel.background``. An analytic background (``Nba`` 0, -1,
+    -3, -4, -5) is not built, and neither are points that stop short of the
+    range the file fits or share a position: the instrument passed keeps its
+    background, and ``FULLPROF_INSTRUMENT_DIFFERS`` says so. The two points
+    :func:`write_fullprof_pcr` writes for a background it cannot state are not
+    read as one.
 
     Refused, each naming the file and what to change: phases whose shapes
     differ with no ``phase=``; a peak shape other than ``Npr = 7``; a size or
@@ -5773,6 +5891,8 @@ def to_instrument(model: FullProfModel, instrument, *,
     if sysin or (geometry.kind == "bragg_brentano"
                  and geometry.sample_transparency.value):
         hold("geometry.sample_transparency", "SySin", -sysin * math.pi / 180.0)
+    if (background := _the_background(view, where, diagnostics)) is not None:
+        out.background = background
     if diagnostics is not None:
         diagnostics.extend(_differs(view, out, s_l, d_l, where))
     return out
@@ -6761,7 +6881,6 @@ def from_structure(structure: Structure, *,
     """
     import numpy as np
 
-    from ..._about import DIST_NAME
     from ...crystallography.symmetry import (
         expand_positions,
         get_spacegroup,
@@ -7182,7 +7301,7 @@ def from_structure(structure: Structure, *,
               and isinstance(instrument.background, BackgroundManual) else None)
     if manual is None:
         # Nba = 2, a flat two-point background — the minimum this reader accepts.
-        point_lines = ["5.0 10.0 0.0", "155.0 10.0 0.0"]
+        point_lines = [f"{tt!r} {y!r} 0.0" for tt, y in _NO_BACKGROUND]
     else:
         point_lines = []
         for k, (tt, height) in enumerate(zip(manual.two_theta, manual.heights)):
@@ -7204,7 +7323,7 @@ def from_structure(structure: Structure, *,
                          "its release notes, so the file states the curve it "
                          "can state exactly. Between points the two curves "
                          "differ.")))
-    lines: list[str] = [f"COMM Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"]
+    lines: list[str] = [f"COMM {_OWN_TITLE}"]
     control = dict(job=job, npr=7, nph=len(structure.phases), nba=len(point_lines), nex=0,
                    nsc=len(user_scatterers), nor=nor, dum=0, iwg=0, ilo=terms["ilo"],
                    ias=0, res=0, ste=0,
@@ -7221,8 +7340,13 @@ def from_structure(structure: Structure, *,
                    asylim=180.0 if any(axial) else 50.0, rpolarz=terms["rpolarz"],
                    mur2=0.0)
     lines.append(" ".join(repr(pattern[k]) for k in _PATTERN_FIELDS))
+    # The range is a placeholder, except beside a manual background: its points
+    # cover the pattern it was placed on, and no program states what the
+    # background is outside them.
+    thmin, thmax = ((5.0, 100.0) if manual is None else
+                    (float(manual.two_theta[0]), float(manual.two_theta[-1])))
     cycles = dict(ncy=1, eps=0.01, r_at=1.0, r_an=1.0, r_pr=1.0, r_gl=1.0,
-                 thmin=5.0, step=0.02, thmax=100.0, psd=0.0, sent0=0.0)
+                 thmin=thmin, step=0.02, thmax=thmax, psd=0.0, sent0=0.0)
     lines.append(" ".join(repr(cycles[k]) for k in _CYCLE_FIELDS))
     # A manual background's points travel (Nba = N); any other kind writes a
     # flat two-point placeholder, the minimum this reader accepts, so the

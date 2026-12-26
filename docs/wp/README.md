@@ -83,7 +83,6 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-23 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2369](2369-the-geometry-picked-plan-after-its-first-cut.md) | The geometry-picked plan after its first cut: joint fits, importers and the open questions | 2026-12-25 | P2 | [generality](#generality-the-audits) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-23 | P2 | [gui-overhaul](#gui-overhaul) |
-| [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-23 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
@@ -572,7 +571,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | ✅ 2026-12-19 | — | — ([2243](2243-the-series-workflow.md) soft) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 🔄 2026-12-23 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2243](2243-the-series-workflow.md) |
 | [2379](2379-the-gui-rulebooks-visual-rules-move-to-the-style-guide.md) | The GUI rulebook's visual rules move to the style guide | ✅ 2026-12-17 | — | — |
-| [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 🔄 2026-12-20 | P3 | — |
+| [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | ✅ 2026-12-26 | — | — |
 | [2386](2386-the-start-screen.md) | The start screen keeps the examples in view | ✅ 2026-12-19 | — | [2131](2131-the-start-screen-and-new-project.md), [2378](2378-the-gui-swap.md) |
 | [2387](2387-the-bottom-panel-and-the-status-bar.md) | The bottom panel and the status bar under it | ✅ 2026-12-19 | — | — |
 | [2388](2388-the-parameters-panel.md) | The Parameters panel: U^ij under its atom, names typed in the row, and no sideways scroll | ✅ 2026-12-19 | — | [2378](2378-the-gui-swap.md) |

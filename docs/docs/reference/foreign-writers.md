@@ -297,7 +297,7 @@ The fitted 2θ range, the background and every control and output switch are pro
 The writer fills them with placeholders to keep the file complete.
 A `.pcr` is positional, so every line the reader expects has to exist even where a `Structure` carries nothing for it.
 
-A manual background's points are written.
+A manual background's points are written, and the file's 2θ range is theirs.
 In place of any other kind the file holds two points at height 10, each with codeword 0, so FullProf keeps the background flat at 10 and does not refine it.
 [`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) says so whenever an `instrument=` is given, at either `strict`.
 FullProf also has polynomial and Chebyshev backgrounds, and the writer does not translate a fitted background into them.

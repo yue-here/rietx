@@ -8,6 +8,7 @@ the single-pattern file it would be predicts.
 """
 
 import math
+import re
 
 import numpy as np
 import pytest
@@ -42,6 +43,21 @@ def _xray():
 def _asym(**planted):
     names = ("pref1", "pref2", "asy1", "asy2", "asy3", "asy4", "s_l", "d_l")
     return " ".join(f"{planted.get(name, 0.0):.5f}" for name in names)
+
+
+#: Points over the neutron pattern's whole range (10 to 155.45°), the first
+#: refined, the second held, the last refined on codeword parameter 3.
+POINTS = "10.0000 210.00 11.00\n70.0000 205.00 0.00\n156.0000 190.00 31.00\n"
+
+
+def _points(rows=POINTS):
+    """The joint file's three background points, replaced."""
+    planted = "11.0000 200.00 11.00\n70.0000 205.00 21.00\n153.0000 210.00 31.00\n"
+
+    def edit(text):
+        assert text.count(planted) == 1
+        return text.replace(planted, rows)
+    return edit
 
 
 def _width(row, **planted):
@@ -100,6 +116,116 @@ def test_a_calculated_peak_stands_where_and_as_wide_as_the_file_says(tmp_path):
     assert above[-1] - above[0] == pytest.approx(fwhm, rel=0.02)
 
 
+def test_the_background_points_are_the_manual_background(tmp_path):
+    """``Nba`` >= 2 is straight lines between the points (manual p. 69), and
+    every height is left to the plan, as ``to_structure`` leaves each flag."""
+    model = read_fullprof_pcr(joint_file(tmp_path, edit=_points()))
+    found = []
+    out = to_instrument(model, _neutron(), dataset=0, diagnostics=found)
+    assert found == []
+    background = out.background
+    assert (background.kind, background.curve) == ("manual", "linear")
+    assert background.two_theta == [10.0, 70.0, 156.0]
+    assert [(p.value, p.vary) for p in background.heights] == [
+        (210.0, None), (205.0, None), (190.0, None)]
+    assert [v.vary for _, v in model.patterns[0].background] == [True, False, True]
+    structure = to_structure(model, dataset=0)
+    for phase in structure.phases:
+        phase.scale.value = 0.0
+    grid = np.arange(10.0, 155.0, 0.5)
+    np.testing.assert_allclose(
+        rx.Refinement(structure, out, history=False).predict(grid),
+        np.interp(grid, [10.0, 70.0, 156.0], [210.0, 205.0, 190.0]), rtol=1e-12)
+
+
+@pytest.mark.parametrize("rows, code, where, match", [
+    # the file fits 10 to 155.45°
+    ("11.0000 200.00 11.00\n70.0000 205.00 21.00\n156.0000 210.00 31.00\n",
+     "FULLPROF_INSTRUMENT_DIFFERS", ["instrument.background"], "11 to 156°"),
+    ("10.0000 200.00 11.00\n70.0000 205.00 21.00\n153.0000 210.00 31.00\n",
+     "FULLPROF_INSTRUMENT_DIFFERS", ["instrument.background"], "10 to 153°"),
+    ("10.0000 200.00 0.00\n10.0000 205.00 0.00\n156.0000 210.00 0.00\n",
+     "FULLPROF_INSTRUMENT_DIFFERS", ["instrument.background"], "stand at 2θ = 10°"),
+    ("10.0000 200.00 11.00\n70.0000 205.00 0.00\n156.0000 210.00 11.00\n",
+     "FULLPROF_TIE_DROPPED", ["instrument.background.h0", "instrument.background.h2"],
+     "10, 156°"),
+])
+def test_what_is_lost_of_the_background_points_is_reported(
+        tmp_path, rows, code, where, match):
+    model = read_fullprof_pcr(joint_file(tmp_path, edit=_points(rows)))
+    found = []
+    passed = _neutron()
+    out = to_instrument(model, passed, dataset=0, diagnostics=found)
+    ((level, got, at, message),) = [
+        (d.level, d.code, d.where, d.message) for d in found]
+    assert (level, got, at) == ("warning", code, where) and match in message
+    kept = code == "FULLPROF_INSTRUMENT_DIFFERS"
+    assert (out.background == passed.background) is kept
+
+
+def test_a_region_the_file_excludes_needs_no_background_point(tmp_path):
+    """Points that stop where an excluded region starts cover the fit."""
+    rows = "15.0000 200.00 11.00\n70.0000 205.00 21.00\n150.0000 210.00 31.00\n"
+    model = read_fullprof_pcr(joint_file(tmp_path, edit=_points(rows)))
+    kept = to_instrument(model, _neutron(), dataset=0)
+    model.patterns[0].excluded_regions = [(150.0, 160.0), (0.0, 15.0)]
+    built = to_instrument(model, _neutron(), dataset=0)
+    assert (kept.background.kind, built.background.kind) == ("chebyshev", "manual")
+
+
+@pytest.mark.parametrize("nba, groups, match, terms", [
+    (0, 1, "polynomial in 2θ of 6 terms", "with_terms(6)"),
+    (-3, 2, "polynomial in 2θ of 12 terms", "with_terms(12)"),
+    (-1, 3, "Debye-like", None), (-4, 3, "cosine series", None),
+    (-5, 4, "Chebyshev series", "with_terms(24)")])
+def test_an_analytic_background_is_named_and_the_callers_kept(
+        tmp_path, nba, groups, match, terms):
+    pair = ("120.000 -3.000 0.500 0.000 0.000 0.000\n"
+            "111.00 121.00 0.00 0.00 0.00 0.00\n")
+
+    def edit(text):
+        text, n = re.subn(r"^(0 7) 0 (.*Patt#: 2.*)$", rf"\1 {nba} \2", text, flags=re.M)
+        assert n == 1 and text.count(pair) == 1
+        return text.replace(pair, pair * groups)
+
+    model = read_fullprof_pcr(joint_file(tmp_path, edit=edit))
+    found, passed = [], _xray()
+    out = to_instrument(model, passed, dataset=1, diagnostics=found)
+    assert out.background == passed.background
+    (d,) = found
+    assert (d.level, d.code, d.where) == (
+        "warning", "FULLPROF_INSTRUMENT_DIFFERS", ["instrument.background"])
+    assert f"Nba = {nba}" in d.message and match in d.message
+    assert (terms in d.suggestion) if terms else d.suggestion is None
+
+
+def test_the_writers_own_placeholder_is_no_background(tmp_path):
+    """Two points stand in the file for a background it cannot state."""
+    structure = to_structure(read_fullprof_pcr(twin_files(tmp_path)[0]))
+    path, found = tmp_path / "written.pcr", []
+    fullprof.write_fullprof_pcr(structure, path, instrument=_xray())
+    passed = _xray()
+    out = to_instrument(read_fullprof_pcr(path), passed, diagnostics=found)
+    assert out.background == passed.background and found == []
+    # the same two points under the user's own title are the user's
+    path.write_text(re.sub("^COMM .*", "COMM mine", path.read_text(encoding="utf-8")),
+                    encoding="utf-8")
+    out = to_instrument(read_fullprof_pcr(path), passed)
+    assert [p.value for p in out.background.heights] == [10.0, 10.0]
+
+
+def test_a_written_manual_background_reads_back(tmp_path):
+    # points inside 5 to 100°, the range the writer states without them
+    background = rx.BackgroundManual.from_points(
+        [20.0, 30.0, 90.0], [40.0, 30.0, 25.0], curve="linear")
+    instrument = _xray()
+    instrument.background = background
+    structure = to_structure(read_fullprof_pcr(twin_files(tmp_path)[0]))
+    path = tmp_path / "written.pcr"
+    fullprof.write_fullprof_pcr(structure, path, instrument=instrument)
+    assert to_instrument(read_fullprof_pcr(path), _xray()).background == background
+
+
 def test_the_file_gives_its_terms_held_and_the_caller_keeps_the_rest(tmp_path):
     model = read_fullprof_pcr(joint_file(
         tmp_path, asym={(2, "PbSO4"): _asym(s_l=0.03, d_l=0.02),
@@ -122,7 +248,6 @@ def test_the_file_gives_its_terms_held_and_the_caller_keeps_the_rest(tmp_path):
         pytest.approx(1 / 1.8), False)
     assert out.source.dispersion == passed.source.dispersion
     assert out.geometry.goniometer_radius_mm == passed.geometry.goniometer_radius_mm
-    assert out.background == passed.background
     neutron = to_instrument(model, _neutron(), dataset=0)
     assert (neutron.source.wavelength.value, neutron.source.wavelength.vary) == (
         1.91, False)
@@ -141,20 +266,22 @@ def test_what_the_instrument_computes_differently_is_reported(tmp_path):
                   diagnostics=found)
     assert [(d.level, d.code, d.where) for d in found] == [
         ("warning", "FULLPROF_INSTRUMENT_DIFFERS", [f"instrument.{p}"])
-        for p in ("geometry.axial_sl", "geometry.mu_r")]
-    assert "AsyLim = 60°" in found[0].message
-    assert found[1].value == 0.3
+        for p in ("background", "geometry.axial_sl", "geometry.mu_r")]
+    assert "AsyLim = 60°" in found[1].message
+    assert found[2].value == 0.3
 
-    plain = read_fullprof_pcr(joint_file(tmp_path, name="plain.pcr"))
+    # pattern 2's polynomial background is the one term left, reported above
+    plain = read_fullprof_pcr(joint_file(tmp_path, name="plain.pcr",
+                                         edit=_points()))
     for dataset, instrument in enumerate((_neutron(), _xray())):
         found = []
         to_instrument(plain, instrument, dataset=dataset, diagnostics=found)
-        assert found == []
+        assert [d.where for d in found] == [["instrument.background"]] * dataset
 
 
 def test_a_moved_bound_and_a_raised_w_are_reported(tmp_path):
     shape = {(1, "PbSO4"): "0.20000 0.00000 0.00000 0.0 0.07 0.0 0.0 0"}
-    model = read_fullprof_pcr(joint_file(tmp_path, shapes=shape))
+    model = read_fullprof_pcr(joint_file(tmp_path, shapes=shape, edit=_points()))
     passed = _neutron()
     passed.profile.u.max = 0.1
     found = []
@@ -300,8 +427,9 @@ def test_a_phase_a_pattern_leaves_out_stays_out_of_the_fit(tmp_path):
     """``JCONTR = 0``: a held zero scale no plan frees, reported once by the
     reader and never by the fit's own unseen-phase codes."""
     found = []
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path)),
+    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=_points())),
                      [_neutron(), _xray()], diagnostics=found)
+    assert joint.instruments[0].background.kind == "manual"
     (row,) = [d for d in found if d.code == "FULLPROF_PHASE_NOT_IN_PATTERN"]
     assert (row.level, row.where, row.value) == (
         "info", ["pattern.0.phases.1.scale"], 0.0)
@@ -315,6 +443,7 @@ def test_a_phase_a_pattern_leaves_out_stays_out_of_the_fit(tmp_path):
     assert "pattern.1.phases.1.scale" in refined
     assert "phases.1.cell.a" in refined
     assert "pattern.0.phases.1.scale" not in refined
+    assert {f"pattern.0.instrument.background.h{k}" for k in range(3)} <= refined
     assert any("pattern.0.phases.1.scale" in s.blocked_by_hold
                for s in result.stages)
 

@@ -387,8 +387,9 @@ rietx x 0.02  y 0.05
 0.5557
 ```
 
-The instrument you pass supplies the geometry, the background and the absorption.
+The instrument you pass supplies the geometry and the absorption.
 The file supplies the terms below, and each comes back with `vary=False`.
+It also supplies the background, where it gives one as points.
 
 | FullProf | rietx |
 |---|---|
@@ -412,6 +413,23 @@ To measure a size, [calibrate the instrument on a standard](../guides/calibrate.
 FullProf computes the axial asymmetry of `S_L` and `D_L` its own way, and only below its `AsyLim` angle.
 On FullProf's fluorapatite example (`S_L` 0.03, `D_L` 0.02) the two calculations differ by 3.6 % of the largest peak, and by more at wider slits.
 Where the file's absorption `muR` and the `mu_r` of the instrument you pass differ, the difference is reported and yours is kept.
+
+A background given as points (`Nba` of 2 or more) comes back as a [`BackgroundManual`](background.md#manual-background) with straight lines between the points, as FullProf draws it.
+Every height is left to the plan (`vary=None`), and every preset plan refines them.
+To keep a point at the file's height, set it fixed with `ref.set_vary("instrument.background.h0", False)`.
+The file's own refine codes stay on `FullProfModel.background`.
+
+The points must cover what you fit.
+A pattern that runs past them is refused at the fit, so give `two_theta_limits`.
+
+In these cases the instrument you pass keeps its background, and the same warning says why:
+
+- the file gives a function of 2θ, which `Nba` of 0, −1, −3, −4 or −5 selects;
+- the points stop short of the range the file fits, because FullProf's manual does not say what the background is outside them;
+- two points share one 2θ.
+
+For a polynomial or a Chebyshev series, the warning names the `BackgroundChebyshev` that draws the same curves.
+[`FULLPROF_TIE_DROPPED`](diagnostics-projects.md#fullprof_tie_dropped) names background points that shared one codeword.
 
 `dataset=` picks one pattern of a multi-pattern file, counted from 0.
 `phase=` names the phase whose widths to read.

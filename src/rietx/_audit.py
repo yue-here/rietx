@@ -1739,16 +1739,22 @@ ROWS: tuple[Row, ...] = (
                   "is then its box")),
     Row("FULLPROF_INSTRUMENT_DIFFERS", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read could not carry: "
-                  "io.projects.fullprof.to_instrument, for the two terms it does not carry "
+                  "io.projects.fullprof.to_instrument, for the three terms it does not carry "
                   "exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
                   "otherwise, 3.6 % of the largest peak against FullProf 8.20 on one "
                   "example at S/L 0.03 and H/L 0.02 (WP-2378), more above AsyLim. "
                   "muR differing from the caller's mu_r, a 0 in either included. Reported "
                   "and never set, since FullProf's absorption factor has not been held "
-                  "against rietx's. Acts on nothing"),
+                  "against rietx's. The background, where the file's is an analytic form, "
+                  "or points that share a 2θ or stop more than one file step short of "
+                  "what the file fits: the caller's is kept, since FullProf's manual "
+                  "(July 2001) states no background outside its points and a series' "
+                  "coefficients need the fitted range, which the file does not settle "
+                  "(WP-2382). Acts on nothing"),
         response="warning",
         responds=("before quoting Biso or a phase fraction, set mu_r on a capillary to the "
-                  "specimen's value, or, for the axial terms, refine them against the data"),
+                  "specimen's value, for the axial terms refine them against the data, and "
+                  "for the background check that the instrument's own form suits the pattern"),
         scope=("all",)),
     Row("FULLPROF_PHASE_NOT_IN_PATTERN", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a build did: io.projects.fullprof.to_joint, one "
@@ -2002,7 +2008,8 @@ ROWS: tuple[Row, ...] = (
                   "refine the ion"),
         scope=("all",)),
     Row("FULLPROF_TIE_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the five sites, four in fullprof.to_structure and one in to_joint (a codeword '
+        evidence=('read the six sites, four in fullprof.to_structure, one in to_instrument (background '
+                  'points sharing a codeword) and one in to_joint (a codeword '
                   'tying a scale, a March r or a cell parameter the patterns state apart, each of '
                   'which the joint call refines per pattern), and a refined Bov, one parameter moving every B of a phase: a codeword tie the '
                   'Structure cannot hold is not carried. Arm 1 (dropped_ties) fires only under '
@@ -8971,6 +8978,12 @@ ROWS: tuple[Row, ...] = (
                   "was at hand"),
         grounds=("Past the bar the file is refused by name with both pairs, never read as rietx's.")),
     Row("rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL", "constant", value=0.0001),
+    Row("rietx.io.projects.fullprof._NO_BACKGROUND", "constant", tier=1,
+        value=((5.0, 10.0), (155.0, 10.0)),
+        evidence=("a format fact: the two flat points write_fullprof_pcr puts where the "
+                  "background has no .pcr form, since Nba = 2 is the fewest points the "
+                  "format takes, and by which its reader knows them again. It states no "
+                  "background, which EXPORT_FIELD_NOT_WRITTEN says at write")),
     Row("rietx.io.projects.fullprof._NAM_WIDTH", "constant", tier=1, value=4,
         evidence=("format layout: LINE 12's NAM is 'Character A4' (FullProf manual); measured: a "
                   "five-character GD157 stops FullProf 8.20's parse; the writer refuses longer "
@@ -15401,10 +15414,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
                   "and ranks neither; where the two phases' Bov differ no one B is the "
                   "file's, and it names the refinement alone")),
-    Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=5,
-        evidence=('read the five sites: four in fullprof.to_structure name the '
+    Row("FULLPROF_INSTRUMENT_DIFFERS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: for a polynomial or Chebyshev background names the "
+                  "BackgroundChebyshev of as many terms, which spans the same curves on any "
+                  "interval; for points it names the point to add or remove. None for a form "
+                  "rietx has no equal of")),
+    Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
+        evidence=('read the six sites: four in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
-                  'signed group), and to_joint names Declaration.shared; the DOF-path rule is tested '
+                  'signed group), to_instrument names tie for two background heights, and to_joint names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "

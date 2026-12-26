@@ -416,15 +416,50 @@ def test_the_topas_pieces_draw_the_curve_rietx_fits(curve):
         assert np.max(np.abs(drawn - design[k])) <= 1e-9, k
 
 
-def test_a_joint_fit_refuses_it_by_name():
+def _joint(seeds, held):
+    """A joint fit of ``_fit``'s broad case, one manual background a pattern."""
     from rietx.joint import JointRefinement
 
-    data, _ = _simulate(SHARP)
-    xs, hs = _clicked(np.asarray(data.intensity))
-    manual = _instrument(BackgroundManual.from_points(xs, hs))
-    with pytest.raises(ValueError, match="manual background"):
-        JointRefinement(rx.Structure(phases=[_phase(SHARP)]),
-                        [_instrument(BackgroundChebyshev.with_terms(4)), manual])
+    data, instruments, structures = [], [], []
+    for h, seed in enumerate(seeds):
+        d, k = _simulate(BROAD, seed)
+        points = BackgroundManual.from_points(
+            *_clicked(np.asarray(d.intensity)), vary=False if h in held else None)
+        s = rx.Structure(phases=[_phase(BROAD, start=True)])
+        s.phases[0].scale.value = 1.1 * k
+        data.append(d)
+        instruments.append(_instrument(points))
+        structures.append(s)
+    S = rx.Stage
+    plan = rx.RefinementPlan(stages=[
+        S("scale", ["phases.*.scale", "instrument.background.*"]),
+        S("cell", ["phases.*.cell.*"]), S("biso", ["phases.*.atoms.*.biso"])])
+    ref = JointRefinement(structures, instruments)
+    return ref, ref.fit(data, plan=plan)
+
+
+def test_a_joint_fit_of_one_pattern_draws_the_single_fits_curve():
+    """One pattern fitted jointly is that pattern fitted alone (WP-2382)."""
+    single, alone, *_ = _fit(BROAD)
+    ref, res = _joint([0], held=())
+    fitted = [p.value for p in ref.mtable.instruments[0].background.heights]
+    for value, other in zip(fitted, single.instrument.background.heights, strict=True):
+        assert abs(value - other.value) < 0.01 * other.stderr
+    one = res.for_pattern(0)
+    _plot(one, "manual_background_joint_of_one")
+    assert one.statistics.rwp == pytest.approx(alone.statistics.rwp, rel=1e-6)
+
+
+def test_a_joint_fit_reads_each_patterns_held_points():
+    """The held-point check on the pattern whose points are held, and there only."""
+    ref, res = _joint([0, 1], held={1})
+    start = _clicked(np.asarray(_simulate(BROAD, 1)[0].intensity))[1]
+    assert [p.value for p in ref.mtable.instruments[1].background.heights] == start
+    for h in range(2):
+        one = res.for_pattern(h)
+        _plot(one, f"manual_background_joint_{h}")
+        assert len(_codes(one, "BACKGROUND_POINTS_HELD")) == h
+        assert len(_codes(one, "BACKGROUND_POINT_ABOVE_DATA")) == h
 
 
 def test_a_height_no_stage_freed_is_not_reported_as_held():

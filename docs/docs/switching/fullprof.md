@@ -86,7 +86,8 @@ rietx keeps the instrument's width apart from the sample's, so that a calibrated
 `to_structure` builds the phases without their widths.
 [`fullprof.to_instrument`](../reference/instrument-files.md#a-fullprof-profile) reads the wavelengths, the zero and the `Npr = 7` widths into an instrument you pass, with X and Y already exchanged.
 It puts the whole width on the instrument, so a crystallite size refined from there means nothing.
-The background stays on the `FullProfModel`.
+A background given as points comes across too, with straight lines between them.
+A polynomial, cosine or Chebyshev background stays on the `FullProfModel`, and a warning says so.
 The widths and FullProf's anisotropic strain coefficients (`Str = 1`, `S_400` and the rest, with their Lorentzian share `XI`) stay on each phase's `profile`, under FullProf's names and in its units.
 rietx's exporters write FullProf's profile names, and nothing reads them back.
 [Names in other programs](../reference/foreign-names.md) gives each name.
