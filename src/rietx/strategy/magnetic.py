@@ -3840,7 +3840,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                           for stage in result.stages for path in stage.freed
                           if path.startswith(own + "parent_cell.cell.")]
                 dead = [g for g in dead
-                        if g in written and not fnmatch.filter(moved, g)]
+                        if g in written and not any(
+                            fnmatch.fnmatchcase(p, g) for p in moved)]
                 # a glob whose every row is held, tied or fixed did match
                 rows = [r.path for r in ref.parameters()] if dead else []
                 blocked = [g for g in dead
@@ -4062,8 +4063,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         k_runs, satellite_score, k_tie_width, parent.name)
     caveats.extend(k_caveats)
     if unstrained:
-        tied_cell = [t for t, spec in declared.ties.items() if fnmatch.filter(
-            (t, *spec.sources), f"phases.{phase}.cell.*")]
+        tied_cell = [t for t, spec in declared.ties.items() if any(
+            fnmatch.fnmatchcase(p, f"phases.{phase}.cell.*") for p in (t, *spec.sources))]
         caveats.append(
             f"nuclear_group='magnetic' lets a class refine the cell its own "
             f"symmetry allows, and {', '.join(unstrained)} did not: the nuclear "
