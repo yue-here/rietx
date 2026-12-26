@@ -1248,6 +1248,28 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-26 — PR #2646 merged, and joined to the label paths (docs, and one merge)
+
+PR #2646 (a solve keeps every phase and every tie of the nuclear fit, #2485 and #2467) merged on 2026-12-26 as
+`c2bc84f16d`. Its two entries are below. A ghostshift runner joined it to the change that names an atom by its label
+(WP-2140), on branch `closing-1226`.
+
+*Round 1* (2026-12-25, `f2e3b4a4d`) found the fix right and asked for three things. The printed left-out line named the
+solved phase as another one at k ≠ 0. The four choices were Mike's and the entry left them to Yue. The entry misquoted
+the ruling of 2026-12-05. Two points could follow: a `vary=True` variable that no stage frees refused every class in
+turn, and a tied cell kept the lattice strain at zero in silence. All five are done.
+*Round 2* (`c93e3ccaea`) asked for nothing before the merge. One point can follow: no test pins the index a second phase
+takes when it shares the solved phase's name, because the test asks for a subset. `==` there would pin it.
+
+*The join.* Three files conflicted as text: this one, `io/exporters.py` and `strategy/magnetic.py`. `strategy/tie_carry.py`
+merged without a conflict and was wrong: it read an atom by its number, and it matched patterns with
+`fnmatch.filter`, which folds case on Windows. It now goes through `rietx._atom_paths` and `fnmatchcase`.
+*Gate* (Windows, Python 3.12, `[dev]`, another session on the machine): the magnetic solve, tie and atom-path files with
+their slow rows, 20 files, 771 passed, 2 skipped, 2 xfailed. The merge that holds the join is `66a82ac72d`.
+
+*Next.* #2585, a row the caller fixed with `set_vary`, which a k ≠ 0 trial still refines. #2457 stays open for Mike's
+measurement. Whether a single-pattern fit should free a variable as a joint one does is asked of Yue.
+
 ### 2026-12-25 (2nd session) — a declared hump or extra peak bears on a moment (#1075)
 
 On branch `magnetic-notes-1225`, with no PR yet. Agreed by Mike's session on #1075 (2026-12-25). Mike has not ruled
