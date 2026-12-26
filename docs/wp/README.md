@@ -82,6 +82,8 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-23 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2369](2369-the-geometry-picked-plan-after-its-first-cut.md) | The geometry-picked plan after its first cut: joint fits, importers and the open questions | 2026-12-22 | P2 | [generality](#generality-the-audits) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-23 | P2 | [gui-overhaul](#gui-overhaul) |
+| [2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) | The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind | 2026-12-24 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
+| [2381](2381-nw2b-the-waves-a-superspace-group-allows.md) | The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind | 2026-12-24 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2384](2384-a-frozen-fit-runs-in-ci-on-linux-and-windows.md) | A frozen one-fit script runs in CI on Linux and Windows | 2026-12-22 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
@@ -946,6 +948,8 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2343](2343-disordered-pore-content-as-a-model-term.md) | Disordered pore content as a model term, for the solve cost and the fit | ✅ 2026-12-23 | — | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 | [2345](2345-a-solve-scored-against-several-patterns.md) | A solve scored against several patterns at once, X-ray and neutron | ✅ 2026-12-22 | — | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 | [2346](2346-symmetry-descent-in-the-solve.md) | Symmetry descent in the solve, from a parent solution | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) |
+| [2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) | The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind | 🔄 2026-12-24 | P3 | — ([1993](1993-nw3-satellites-at-a-real-q.md) soft) |
+| [2381](2381-nw2b-the-waves-a-superspace-group-allows.md) | The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind | 🔄 2026-12-24 | P3 | [1992](1992-nw2-magnetic-superspace-groups.md) |
 | [2400](2400-space-group-competition-in-the-solve.md) | Space-group competition in the solve (S9) | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) ([2346](2346-symmetry-descent-in-the-solve.md) soft) |
 
 ### <a id="unscheduled-a-large-cell"></a>A large cell
