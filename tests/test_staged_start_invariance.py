@@ -431,17 +431,21 @@ def test_the_lift_start_does_not_change_the_answer(family, start, monkeypatch):
     laboratories and one synchrotron (WP-1955 task 6).  Only S/L is lifted on
     these protocols, so only its start moves.  The shipped arm starts it at
     ``AXIAL_HL_START``'s 0.01 on fluorapatite, since the declared H/L is 0.02,
-    and on Si 640c, whose protocol ties the pair (WP-2012)."""
+    and sizes Si 640c's tied pair from its narrow lines, under that 0.01
+    (WP-2012).  The moved arm switches the sizing off, so its start is the one
+    asked for."""
     import rietx.model.forward as fwd
 
     shipped = _shipped_lift(family)
     expected = fwd.AXIAL_HL_START if family in ("fap", "si640c") else fwd.AXIAL_SL_START
-    assert shipped["_lifted"].get(SL) == expected, shipped["_lifted"]
+    lifted = shipped["_lifted"][SL]
+    assert 0 < lifted < expected if family == "si640c" else lifted == expected
     monkeypatch.setattr(fwd, "AXIAL_SL_START", start)
+    monkeypatch.setattr(fwd, "AXIAL_START_TAIL_FWHM", np.inf)
     moved = _lift_fit(family, tag=f"_start{start}")
     assert moved["_lifted"] == {SL: start}, moved["_lifted"]
     _assert_within_bar(_answer(shipped), _answer(moved),
-                       f"{family}, lifted S/L from {expected} against {start}")
+                       f"{family}, lifted S/L from {lifted} against {start}")
 
 
 #: where TRF starts S/L on a family whose escape from zero is rounding's choice.

@@ -67,6 +67,9 @@ SKIP_EXTENT_FWHM_RATIO = 0.02
 #: one FWHM where the ξ → 2φ map moves fastest (d2φ/dτ is largest at τ = 1)
 NODES_PER_FWHM = 6.0
 MIN_NODES = 8
+#: The most nodes a stage spends on the sizing floor (``fcj_node_count``'s
+#: ``floor``), which stands for a tail the ratios may grow to during it.  The
+#: tail the ratios draw now is not held to it (WP-2012).
 MAX_NODES = 64
 #: The same rule for a compile finer than the declared stages' windows: the
 #: closing stage, a direct ``compile_model`` and ``predict`` before a fit
@@ -76,14 +79,18 @@ MAX_NODES = 64
 #: FCJ section).  This set meets both families' bars over that domain: worst
 #: 1.6e-4 lab and 9.9e-5 synchrotron (0.25 and 0.81 of the bars over 8 500
 #: cases).  A cheaper set (11, 8, 768, 3.5e-4) sat at 0.95 of the bar; the
-#: margin is bought on one stage only.
+#: margin is bought on one stage only.  The cap serves the declared rule too.
+#: At 64 it drew a tail longer than 10 FWHM as separate lumps, up to 0.26 of
+#: the peak maximum off, and the lumps put false minima into a fit: S/L started
+#: at 0.02 on a 0.1665 Å scan stopped at one, Rwp 0.241 for 0.072 (WP-2012).
+#: A tail of 170 FWHM reaches this cap at 6 nodes a FWHM.  GSAS-II's is 400.
 CLOSING_NODES_PER_FWHM = 12.0
 CLOSING_MIN_NODES = 10
 CLOSING_MAX_NODES = 1024
 CLOSING_SKIP_EXTENT_FWHM_RATIO = 3e-4
 
 
-#: sized for every node count the closing rule can freeze (half its cap per
+#: sized for every node count a rule can freeze (half its cap per
 #: segment), so a fit's buckets never evict each other's quadrature
 @lru_cache(maxsize=CLOSING_MAX_NODES // 2 + 1)
 def _gauss_legendre_01(n: int) -> tuple[np.ndarray, np.ndarray]:
@@ -134,11 +141,11 @@ def _node_rule(closing: bool) -> tuple[float, int, int, float]:
     if closing:
         return (CLOSING_NODES_PER_FWHM, CLOSING_MIN_NODES, CLOSING_MAX_NODES,
                 CLOSING_SKIP_EXTENT_FWHM_RATIO)
-    return NODES_PER_FWHM, MIN_NODES, MAX_NODES, SKIP_EXTENT_FWHM_RATIO
+    return NODES_PER_FWHM, MIN_NODES, CLOSING_MAX_NODES, SKIP_EXTENT_FWHM_RATIO
 
 
 def fcj_node_count(two_theta_deg: float, fwhm_deg: float, sl: float, hl: float,
-                   *, closing: bool = False) -> int:
+                   *, closing: bool = False, floor: float = 0.0) -> int:
     """Frozen per-reflection quadrature size; 0 → treat peak as symmetric.
 
     The aberration acts unless both apertures are zero (:func:`fcj_live`).  A
@@ -146,7 +153,18 @@ def fcj_node_count(two_theta_deg: float, fwhm_deg: float, sl: float, hl: float,
     the uniform weight the module docstring derives.  ``closing`` takes the
     closing rule (``CLOSING_NODES_PER_FWHM`` and its three siblings), which
     ``compile_model`` asks for at any window fraction under the declared stages'.
+
+    ``floor`` sizes for ratios at least that large (``forward``'s
+    ``AXIAL_SIZING_FLOOR``), room for a stage to refine them into.  The declared
+    rule spends at most ``MAX_NODES`` on that room, and what (sl, hl) need is
+    met past it.
     """
+    if floor > 0.0:
+        room = fcj_node_count(two_theta_deg, fwhm_deg, max(sl, floor), max(hl, floor),
+                              closing=closing)
+        if closing or room <= MAX_NODES:
+            return room
+        return max(MAX_NODES, fcj_node_count(two_theta_deg, fwhm_deg, sl, hl))
     if not fcj_live(sl, hl):
         return 0
     per_fwhm, n_min, n_max, skip = _node_rule(closing)
@@ -158,7 +176,7 @@ def fcj_node_count(two_theta_deg: float, fwhm_deg: float, sl: float, hl: float,
 
 
 def fcj_node_counts(two_theta_deg: np.ndarray, fwhm_deg: np.ndarray, sl: float,
-                    hl: float, *, closing: bool = False) -> np.ndarray:
+                    hl: float, *, closing: bool = False, floor: float = 0.0) -> np.ndarray:
     """:func:`fcj_node_count` over arrays, by the same rule.
 
     For ``forward.rewindow`` (WP-2047), which sizes every reflection at once
@@ -167,6 +185,14 @@ def fcj_node_counts(two_theta_deg: np.ndarray, fwhm_deg: np.ndarray, sl: float,
     scalar, and a count sitting on a ceiling would then move every converged
     fit for nothing.
     """
+    if floor > 0.0:
+        room = fcj_node_counts(two_theta_deg, fwhm_deg, max(sl, floor), max(hl, floor),
+                               closing=closing)
+        if closing or not (room > MAX_NODES).any():
+            return room
+        return np.where(room > MAX_NODES,
+                        np.maximum(MAX_NODES, fcj_node_counts(two_theta_deg, fwhm_deg, sl, hl)),
+                        room)
     tt = np.asarray(two_theta_deg, dtype=np.float64)
     if not fcj_live(sl, hl):
         return np.zeros(tt.shape, dtype=np.int64)
