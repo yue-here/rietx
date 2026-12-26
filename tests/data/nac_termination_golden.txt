@@ -14,7 +14,7 @@ Refinement.summary: converged (rietveld)
     info: CAPILLARY_OFFSET_UNAVAILABLE at instrument.geometry.goniometer_radius_mm
   report:
     # misfit regions. The top # carry #% of χ² and the other # carry #%.
-    # residual peak(s): # above the calculated curve and # below, the largest #σ at #°.
+    # residual peak(s): # above the calculated curve and # below, the largest #σ at #°, # FWHM from the nearest reflection.
     Layer # read # of # regions.
     # suggestion(s) are active.
     region ##°: #% of χ², max|Δ|/σ=#

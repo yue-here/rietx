@@ -30,7 +30,7 @@ A Pawley fit refines each reflection's intensity, so the lattice parameters answ
 It names the correction to the peak positions, which the next section chooses.
 It also adds a stage for axial divergence, which gives the low-angle peaks a tail and pulls their apparent centres down.
 Without that stage this fit's a is 96 ppm below the certificate.
-Set `instrument.geometry.axial_hl` as [the calibration guide](calibrate.md#where-the-plan-ties-the-two-ratios) describes if you know the receiving slit's height.
+If you know the receiving slit's height, set `instrument.geometry.axial_hl` to half of it over the goniometer radius, as [the calibration guide](calibrate.md#where-the-plan-ties-the-two-ratios) describes.
 
 Look at the fit before you read the cell, with `fit.plot()`.
 A peak with no reflection under it is an impurity or a sign of the wrong cell, and a reflection with no peak anywhere can mean a space group with too few absences.
