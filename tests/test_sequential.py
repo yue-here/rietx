@@ -4273,7 +4273,8 @@ def test_the_full_cost_ranks_two_attempts_of_one_objective():
                    low_rwp, False) is True
 
 
-@pytest.mark.parametrize("change", ["sigma", "pawley", "restraints", "no_curves"])
+@pytest.mark.parametrize("change", ["sigma", "pawley", "restraints",
+                                    "stale_windows", "no_curves"])
 def test_two_attempts_of_different_objectives_fall_back_to_rwp(change):
     """S compares nothing across two objectives, so Rwp decides there."""
     from rietx.schemas.results import RestraintReport
@@ -4293,6 +4294,10 @@ def test_two_attempts_of_different_objectives_fall_back_to_rwp(change):
                                            n_restraints=2, weight_scale=1.0)
         low_rwp.restraints = RestraintReport(rows=[], restraint_chi2=0.0,
                                              n_restraints=2, weight_scale=0.5)
+    elif change == "stale_windows":
+        # its S is of the curve the frozen windows cut, not the published one
+        low_s.diagnostics = [Diagnostic(level="warning", message="cut",
+                                        code="STAGE_WINDOWS_STALE")]
     else:
         low_s.sigma = []
     assert not _same_objective(low_s, low_rwp)
