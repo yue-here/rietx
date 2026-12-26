@@ -5627,25 +5627,30 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no width or calibration from a fit of the built bank as the file's "
                   "refinement: the named coefficients were held; free them and refit first")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
-        evidence=('read the one site, topas.read_topas_inp, and the three causes it reports, '
+        evidence=('read the one site, topas.read_topas_inp, and the four causes it reports, '
                   'each a sentence quoting the statement and the number used: an existing_prm '
                   'it does not apply (_unapplied_edits, and one whose equation does not '
-                  'evaluate), a parameter with several values (_declarations), and a '
-                  'weight_percent, which no conversion builds from, read as absent behind a '
-                  'bare `: 0` (_rests_on_request). Said only '
-                  'where a slot rests on one (_Symbols.said). Every other equation is '
+                  'evaluate), a parameter with several values (_declarations), a '
+                  'weight_percent (which no conversion builds from) or a cell limit (a search '
+                  'window) whose equation does not evaluate, read as absent, and an '
+                  'emission line with no number, or a scale or occupancy with no number and no '
+                  'complete equation (_no_value), read as absent. The first '
+                  'two are said only where a slot rests on one (_Symbols.said), the rest where '
+                  'they stand. Every other equation is '
                   'evaluated and every other edit applied, checked against the reference\'s own '
                   'worked examples (tests/test_projects_topas.py, the section on what a number '
-                  'after `;:` means). In a slot the model uses, an equation it cannot evaluate '
-                  'behind a bare `: 0` is refused and never reported here (Yue, 2026-12-24)'),
-        responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name, "
+                  'after `;:` means). In a slot the structure is built from, an equation it cannot '
+                  'evaluate is refused and never reported here'),
+        responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name "
+                  "(a path ending in min or max names a limit that is missing, and its edge "
+                  "stands), "
                   "or a fit started from one, before the value is settled from a TOPAS run"),
         grounds=('TOPAS Technical Reference version 9: an existing_prm is evaluated in file '
                  'order (2.11), a local belongs to its dataset or phase (2.7), a `: 0` is replaced '
                  "by the value at the next run (2.9). In each cause the value read may differ "
                  "from the one TOPAS uses, because this reader has no loop to run the edit in, "
-                 "no evaluator for the equation, or one table where TOPAS keeps a scope per "
-                 "phase.")),
+                 "no evaluator for the equation, one table where TOPAS keeps a scope per "
+                 "phase, no body for the macro, or no `;` to end the equation at.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no value the named variable sets, nor the variable itself: it "
@@ -7440,7 +7445,7 @@ ROWS: tuple[Row, ...] = (
                   'from one line (fragments.py:166-171). '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds both arms: CO2 with +-5e-5 A noise keeps 2 rotations, CO2 bent by 1 deg '
-                  'has 3')),
+                  'has 3. RigidBodyBlock asks it of a site body with its images (#2602)')),
     Row("rietx.crystallography.fragments._COINCIDENT_A2", "constant", tier=1, value=1e-20,
         evidence=('numerical floor: a largest inertia eigenvalue under 1e-20 A^2 (atoms within '
                   '1e-10 A of each other) has no rotation axis, so the fragment gets no rotation '
@@ -8283,16 +8288,10 @@ ROWS: tuple[Row, ...] = (
                   "must be to count as on a special position). RIETAN-FP, BGMN, MAUD and "
                   "EasyDiffraction were not checked. pymatgen-core, no refinement program, uses "
                   "1e-4. The value was ruled on 2026-12-13 (WP-2006 Ruling 18, reversed). "
-                  "Besides site_orbit's snap it has two "
-                  "rigid-body uses (WP-1807, #1005). (1) params.vector._refuse_body_off_its_"
+                  "Besides site_orbit's snap it has one "
+                  "rigid-body use (WP-1807, #1005): params.vector._refuse_body_off_its_"
                   "sites holds the exact invariance miss to _BODY_SITE_MISS_FACTOR x SITE_TOL, "
-                  "the two positions' snap residuals (at most 6 x SITE_TOL, 8 chosen). (2) "
-                  "params.bodies._SNAP_REACH, the snap's reach per fractional coordinate, "
-                  "from which RigidBodyBlock._axis_tilt_bound derives the linear-body axis "
-                  "test's tilt bound in radians (a derived value, whose tier follows this "
-                  "row's); that test compared the tilt with "
-                  "this fractional tolerance itself until #1226's finding, refusing a CO2-like "
-                  "body on the P n m a mirror whose atoms all passed the site check")),
+                  "the two positions' snap residuals (at most 6 x SITE_TOL, 8 chosen)")),
     Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant", tier=3,
         value=0.001,
         evidence=("largest deviation of a symmetry-fixed angle from its value that "
@@ -12338,28 +12337,6 @@ ROWS: tuple[Row, ...] = (
                   "far below any structural distance")),
     Row("rietx.params.bodies._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
-    Row("rietx.params.bodies._SNAP_REACH", "constant", tier=2, value=0.00010000000010000001,
-        evidence=("arithmetic: site_orbit's snapped position is the mean of images each within "
-                  "SITE_TOL x (1 + _SITE_TOL_SLACK) of the typed site in every fractional "
-                  "coordinate (its step-1 test), so the mean is too, and it lies on the site's "
-                  "element. site_reach makes that a distance: |M d| is convex in d, so over the "
-                  "box it peaks at a corner, this x the cell's longest body diagonal (A). "
-                  "RigidBodyBlock._axis_tilt_bound makes that a tilt: with u the template's "
-                  "principal axis and s_i each point's offset along it from the centroid, "
-                  "n.u = sum s_i h_i / sum s_i^2 exactly (h_i the point's offset from the "
-                  "site's plane or line), so the tilt's sine is at most the reach x "
-                  "sum |s_i| / sum s_i^2. It replaces the comparison of that sine with "
-                  "SITE_TOL itself (#1226). Its tier follows SITE_TOL's: the value is SITE_TOL "
-                  "x (1 + _SITE_TOL_SLACK), the slack tier 1, and the derivation has no "
-                  "free factor, so it takes SITE_TOL's tier, 2 "
-                  "(docs/milestones/generality.md, The rule). Tested: a CO2-like body (C-O 1.16 A) on the "
-                  "P n m a mirror with an O typed up to SITE_TOL/2 off it builds at b = 6 and "
-                  "20 A, as one along the P 1 2 1 2-fold does, both refused on main; a body "
-                  "exempt from the overlap refusal builds at 0.99 x the bound and is refused "
-                  "at 1.01 x, naming its atom (tests/test_rigid_body_special.py)"),
-        grounds=("Never refuses a body whose atoms all passed the site check, and a body "
-                 "tilted past it has an atom further from the element than any snap moves a "
-                 "site, so no refiner's choice turns on it")),
     Row("rietx.params.derived._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
     Row("rietx.params.expression.MAX_DEPTH", "constant", tier="invariant", value=64,
@@ -14495,12 +14472,18 @@ ROWS: tuple[Row, ...] = (
                   "The bound is attained: under the 3-fold (x, y, z) -> (z, x, y), errors "
                   "h(1, 1, -1) and h(1, -1, -1) with h = 0.5e-3 A miss by exactly sqrt(3) x "
                   "1e-3 (a mirror cancels the rounding, 200 000 random points topped out at "
-                  "1.3e-3). add_body's default centre=True centres on the centroid's fixed part "
-                  "on a site, since the plain centroid adds (I - W) x its rounding error to "
+                  "1.3e-3). add_body's default centre=True takes the whole centroid off, except "
+                  "from a template on a site whose centroid is off the site's fixed space by at "
+                  "most half this bound, the most a mean of typed points can be: only the fixed "
+                  "part comes off there, since the rest adds (I - W) x its rounding error to "
                   "each miss (2.0e-3 on P 3, 2.4e-3 on P 6 at corner errors). Tested: every "
                   "3-decimal template is accepted on 2-, 3-, 4- and 6-fold sites, corners "
                   "included, with centring on and off (tests/test_rigid_body_special.py). Not "
-                  "covered: a template converted from 4-decimal fractional coordinates in a "
+                  "covered: a template typed off-centre, whose centroid keeps its rounding error, "
+                  "can miss by twice this at corner errors (the random trial is in WP-1816's "
+                  "handover, 2026-12-24); on a site of symmetry 3 alone a template typed more "
+                  "coarsely than 3 decimals and centred to between 0.5 and 0.58 of this, whose "
+                  "whole centroid comes off; a template converted from 4-decimal fractional coordinates in a "
                   "cell of about 20 A can miss by up to 3.5e-3 A (computed, not measured); a "
                   "genuinely asymmetric fragment misses by a bond-scale distance (WP-1807, "
                   "#1005, the maintainer's ruling 2026-10-26)"),
@@ -17659,9 +17642,9 @@ ROWS: tuple[Row, ...] = (
                   "outnumber the file's refined names, the same size in other parameters "
                   "otherwise; ranks nothing")),
     Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('names two ways to settle it: a TOPAS run, which writes the value after the '
-                  'equation of each value `where` names, and the value as a number in place of '
-                  'its equation or name, with what that costs (the tie); ranks '
+        evidence=('names two ways to settle it: a TOPAS run, which writes the value after '
+                  'each equation the message quotes, and the value as a number in place of '
+                  'its equation, name or macro, with what that costs (the tie); ranks '
                   'nothing and proposes no value')),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "

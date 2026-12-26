@@ -82,17 +82,14 @@ def bare(text: str) -> str:
     """``text`` with only its keywords, names and numbers left, offset for
     offset.  Strings, calls, equations, brace bodies and the name of a
     declaration are blanked.  What follows a declaration on its line stays."""
-    text = _topas._unquoted(text)
+    text = _topas._outside_equations(text)
     out, at = [], 0
     while m := _STOP.search(text, at):
         if m["loop"]:
             out.append(text[at:m.end()])
             at = m.end()
             continue
-        if m["eq"]:
-            end = text.find(";", m.start())
-            end = len(text) if end == -1 else end
-        elif m["prm"]:
+        if m["eq"] or m["prm"]:             # an equation's text is blank already
             end = m.end()
         else:
             end = _closes(text, m.end() - 1)
@@ -176,7 +173,7 @@ def _macro_states(bodies) -> tuple[dict[str, set[str]], set[str]]:
     for name, (parameters, body) in bodies.items():
         plain = bare(body)
         words = {m.group() for m in _ANY.finditer(plain)} - parameters
-        words |= {m[1] for m in _topas._MACRO_CALL.finditer(_topas._unquoted(body))}
+        words |= {m[1] for m in _topas._MACRO_CALL.finditer(_topas._outside_equations(body))}
         refused = {w for w in words if _coverage.stance(w) is Stance.REFUSED}
         states[name] = words - refused
         if refused or any(m.group().strip() not in parameters
@@ -199,11 +196,12 @@ def _macro_states(bodies) -> tuple[dict[str, set[str]], set[str]]:
     return states, whole
 
 
-def scan(active: str, masked: str, definitions: str, openers: list, *,
+def scan(active: str, masked: str, outside: str, definitions: str, openers: list, *,
          symbols, time_of_flight, phase_spans, march_read) -> Found:
     """Every construct with an outcome in ``active``, with its statement.
 
-    ``definitions`` is the text that still holds the file's ``macro``
+    ``outside`` is ``active`` with its strings and equations blank, where a
+    macro's name is a call.  ``definitions`` is the text that still holds the file's ``macro``
     definitions.  ``phase_spans`` is ``(start, end, name)`` of each ``str`` read
     as a phase, and ``march_read`` the spans of the March-Dollase corrections
     the reader took.  The keywords and unknown words of a time-of-flight
@@ -212,7 +210,6 @@ def scan(active: str, masked: str, definitions: str, openers: list, *,
     """
     found = Found()
     plain = bare(active)
-    unquoted = _topas._unquoted(active)
     names = {start: name for start, _, name in phase_spans}     # by opener end
     bodies = _macro_bodies(definitions)
     macro_states, whole = _macro_states(bodies)
@@ -262,10 +259,10 @@ def scan(active: str, masked: str, definitions: str, openers: list, *,
             else:
                 say(word, "", dataset, pos)
 
-        for m in _topas._MACRO_CALL.finditer(unquoted, start, end):
+        for m in _topas._MACRO_CALL.finditer(outside, start, end):
             if not any(a <= m.start() < b for a, b in march_read):
                 say(m[1], phase, dataset, m.start())
-        for m in own.finditer(unquoted, start, end) if own and not tof else ():
+        for m in own.finditer(outside, start, end) if own and not tof else ():
             if m.group() in _coverage.MACROS:
                 continue
             for word in sorted(macro_states[m.group()]):
