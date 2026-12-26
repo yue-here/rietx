@@ -3638,19 +3638,51 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     return jacobian
 
 
-def _origin_shift_columns(table: ParameterTable) -> list[int]:
-    """The free columns that only slide whole phases along their floating origins.
+def _origin_shift_candidates(table: ParameterTable) -> list[tuple[int, dict[int, list[int]]]]:
+    """``(column, {phase: its atoms})`` for each free column that could slide
+    whole phases: it moves coordinates alone, and of every atom the pattern sees.
 
-    In a polar group (P 1, P 2₁, Cc, …) moving every atom of a phase by one
-    vector along a floating direction
-    (:func:`~rietx.crystallography.wyckoff.floating_origin_basis`) multiplies
-    each F by a phase factor and leaves every |F|² as it was, so the data
-    rows of such a column are zero in truth.  Computed, they are a sum over
-    the atoms that cancels only to rounding, about 1e-16 of its terms.  The
-    solver scales each column to unit length, so it reads that noise as a
-    gradient: a P 1 phase holding one rigid body had its origin moved 4e11
-    cells in one stage, where a double no longer holds the body's shape and
-    the commit refused it (``RIGID_BODY_TEMPLATE_DRIFT``).  The rule is the one
+    An atom held at zero occupancy scatters nothing, so a column may leave it
+    behind.  :func:`_still_columns` asks what the column does at one θ.
+    """
+    moving = set(table.moving_paths)
+    seen: dict[int, list[int]] = {}
+    for e in table.entries:
+        if (row := _SITE_ROW_PATH.match(e.path)) and row.group(3) == "occ" and (
+                e.value != 0.0 or e.path in moving):
+            seen.setdefault(int(row.group(1)), []).append(int(row.group(2)))
+    out = []
+    for c, (path, extra, _own) in enumerate(
+            _column_identities(table, _column_extras(table))):
+        moved: dict[int, set[int]] = {}
+        for q in (path, *extra):
+            row = _SITE_ROW_PATH.match(q)
+            if row and row.group(3) in ("x", "y", "z"):
+                moved.setdefault(int(row.group(1)), set()).add(int(row.group(2)))
+            elif row or not (is_variable_path(q) or _SITE_PARENT_PATH.match(q)):
+                break
+        else:
+            if moved and all(ip in seen and js.issuperset(seen[ip])
+                             for ip, js in moved.items()):
+                out.append((c, {ip: seen[ip] for ip in moved}))
+    return out
+
+
+def _still_columns(table: ParameterTable, theta: np.ndarray,
+                   candidates: list[tuple[int, dict[int, list[int]]]]) -> list[int]:
+    """The candidates that at ``theta`` only slide phases along floating origins.
+
+    In a polar group (P 1, P 2₁, Cc, …) the origin along a floating direction
+    (:func:`~rietx.crystallography.wyckoff.floating_origin_basis`) is
+    arbitrary (Flack & Schwarzenbach, 1988, *Acta Cryst.* A44, 499): moving
+    every atom by one vector along it multiplies each F by a phase factor and
+    leaves every |F|² as it was, so the data rows of such a column are zero in
+    truth.  Computed, they are a sum over the atoms that cancels only to
+    rounding, about 1e-16 of its terms.  The solver scales each column to unit
+    length, so it reads that noise as a gradient: a P 1 phase holding one
+    rigid body had its origin moved 4e11 cells in one stage, where a double no
+    longer holds the body's shape and the commit refused it
+    (``RIGID_BODY_TEMPLATE_DRIFT``).  The rule is the one
     ``RigidBodyBlock._zero_still_atoms`` applies to an atom at a turn's
     centre: a partial that is zero in truth is written as an exact zero.
 
@@ -3660,52 +3692,32 @@ def _origin_shift_columns(table: ParameterTable) -> list[int]:
     column is real and only their sum is flat, which the solver's eigenvalue
     cut (``lm._solve_step``) already takes out.
 
-    The answer holds for the whole solve.  A coordinate row is affine in θ or
-    a body's, and a body's atoms follow its origin at unit rate in every
-    pose; a column reaching any other row, a formula's included, is declined.
+    Asked at each θ, because a body's internal can slide it along the axis in
+    one pose and off it once the body turns: a Z-matrix distance from a
+    leading dummy does.
     """
-    n_atoms: dict[int, int] = {}
-    for e in table.entries:
-        if (row := _SITE_ROW_PATH.match(e.path)) and row.group(3) == "x":
-            n_atoms[int(row.group(1))] = n_atoms.get(int(row.group(1)), 0) + 1
-    out: list[int] = []
-    slopes = None
-    formulas = table.derived_paths() - set(table.body_rows())
-    for c, (path, extra, _own) in enumerate(
-            _column_identities(table, _column_extras(table))):
-        moved: dict[int, set[int]] = {}
-        for q in (path, *extra):
-            row = _SITE_ROW_PATH.match(q)
-            if q in formulas or (row and row.group(3) not in ("x", "y", "z")):
-                break
-            if row:
-                moved.setdefault(int(row.group(1)), set()).add(int(row.group(2)))
-            elif not (is_variable_path(q) or _SITE_PARENT_PATH.match(q)):
-                break
-        else:
-            if not moved or any(len(js) != n_atoms[ip] for ip, js in moved.items()):
-                continue
-            if slopes is None:
-                slopes = table.local_jacobian(table.x0()).tocsc()
-            col = slopes[:, [c]].toarray().ravel()
-            if all(_slides_whole(table, col, ip, n_atoms[ip]) for ip in moved):
-                out.append(c)
+    slopes = table.local_jacobian(theta).tocsc()
+    rows = table._paths
+
+    def slides(col: np.ndarray, ip: int, atoms: list[int]) -> bool:
+        steps = np.array([[col[rows[f"phases.{ip}.atoms.{j}.{x}"]] for x in "xyz"]
+                          for j in atoms])
+        # rounding of the few products each slope is made of
+        slack = 8.0 * np.finfo(np.float64).eps * float(np.abs(steps).max())
+        if not np.abs(steps - steps[0]).max() <= slack:
+            return False
+        floating = np.array(table._phase_floats(ip)[0], dtype=np.float64).reshape(-1, 3)
+        if not len(floating):
+            return False
+        along, *_ = lapack.lstsq(floating.T, steps[0], rcond=None)
+        return bool(np.abs(floating.T @ along - steps[0]).max() <= slack)
+
+    out = []
+    for c, phases in candidates:
+        col = slopes[:, [c]].toarray().ravel()
+        if all(slides(col, ip, atoms) for ip, atoms in phases.items()):
+            out.append(c)
     return out
-
-
-def _slides_whole(table: ParameterTable, col: np.ndarray, ip: int, n: int) -> bool:
-    """Whether ``col``, ∂p/∂θ_c, moves phase ip's ``n`` atoms by one vector
-    along its floating origin (both comparisons at rounding size)."""
-    steps = np.array([[col[table._paths[f"phases.{ip}.atoms.{j}.{x}"]] for x in "xyz"]
-                      for j in range(n)])
-    slack = 8.0 * np.finfo(np.float64).eps * float(np.abs(steps).max())
-    if np.abs(steps - steps[0]).max() > slack:
-        return False
-    floating = np.array(table._phase_floats(ip)[0], dtype=np.float64).reshape(-1, 3)
-    if not len(floating):
-        return False
-    along, *_ = lapack.lstsq(floating.T, steps[0], rcond=None)
-    return bool(np.abs(floating.T @ along - steps[0]).max() <= slack)
 
 
 def _jacobian_for(model, table, backend: str):
@@ -3738,14 +3750,16 @@ def _jacobian_for(model, table, backend: str):
         raise ValueError(f"unknown backend {backend!r}; "
                          f"available: numpy, jax, {', '.join(TORCH_DEVICES)}")
 
-    still = _origin_shift_columns(table)
-    n_data = row_layout.layout(model)[0].n
+    candidates = _origin_shift_candidates(table)
+    n_table, n_data = len(table.free_paths), row_layout.layout(model)[0].n
 
     def jacobian(theta: np.ndarray) -> np.ndarray:
         J = inner(theta)
-        if still:
+        if candidates:
             # the data rows alone: a restraint or an origin row the column
             # moves is a real gradient
+            still = _still_columns(table, np.asarray(theta, dtype=np.float64)[:n_table],
+                                   candidates)
             J[:n_data, still] = 0.0
         # policy read per call, not per closure build: a `with precision_policy`
         # block around a refine must take effect on an already-built solver

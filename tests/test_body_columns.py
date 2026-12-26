@@ -269,12 +269,84 @@ def test_only_a_shift_of_the_whole_phase_is_still():
     assert norm({1: 1.0, 2: 0.5}) > 1.0
 
 
+def test_an_atom_at_zero_occupancy_does_not_hold_the_origin():
+    """A dummy atom held at occupancy 0 scatters nothing, so the body beside
+    it still slides the whole pattern-forming phase.  With its occupancy free
+    the atom can appear, and the origin is measured against it."""
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import Atom, Phase, Structure
+    from tests.test_rigid_body import BODY_GLOBS
+
+    phase = _p1_body().phases[0].model_dump()
+    phase["atoms"].append(Atom(label="Du", species="C", x=P(value=0.5), y=P(value=0.5),
+                               z=P(value=0.5), occ=P(value=0.0)).model_dump())
+    structure = Structure(phases=[Phase.model_validate(phase)])
+    norms = _solve_columns(structure, BODY_GLOBS)
+    assert [norms[p] for p in norms if ".origin." in p] == [0.0, 0.0, 0.0]
+    phase["atoms"][-1]["occ"]["value"] = 0.3
+    norms = _solve_columns(Structure(phases=[Phase.model_validate(phase)]), BODY_GLOBS)
+    assert all(norms[p] > 1.0 for p in norms if ".origin." in p)
+
+
+def test_a_distance_from_a_leading_dummy_is_measured_once_the_body_turns():
+    """The question is asked at each θ.  In P 2₁ (c unique) a Z-matrix body
+    whose first line is a dummy slides along c with line 1's ``r`` while its z
+    axis lies on c, and off c once it turns; in P 1 it slides at every pose."""
+    from rietx.crystallography.bodies import place_body_atoms
+    from rietx.model.forward import compile_model
+    from rietx.optimize.least_squares import _jacobian_for
+    from rietx.params.vector import ParameterTable
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import (
+        Atom,
+        BodyOrigin,
+        Cell,
+        Phase,
+        RigidBody,
+        Structure,
+        ZLine,
+        zmatrix_template,
+    )
+    from tests.test_rigid_body import INS, synthesize
+
+    lines = [ZLine(atom=None), ZLine(atom="A0", b=0, r=P(value=1.5)),
+             ZLine(atom="A1", b=1, c=0, r=P(value=1.4), angle=P(value=120.0)),
+             ZLine(atom="A2", b=2, c=1, d=0, r=P(value=1.3), angle=P(value=110.0),
+                   dihedral=P(value=40.0))]
+    origin = BodyOrigin(x=P(value=0.1), y=P(value=0.2), z=P(value=0.3))
+    template = zmatrix_template(lines, (0, 0, 0))
+    body = RigidBody(name="b", atoms=["A0", "A1", "A2"], template=template,
+                     origin=origin, zmatrix=lines)
+    cell = Cell(a=P(value=6.1), b=P(value=7.2), c=P(value=8.3), alpha=P(value=90.0),
+                beta=P(value=90.0), gamma=P(value=101.0))
+    atoms = [Atom(label=f"A{i}", species=e, x=P(value=0.1 * i), y=P(value=0.2 * i),
+                  z=P(value=0.3 * i)) for i, e in enumerate(("Br", "C", "O"))]
+    norms = {}
+    for group in ("P 1 1 21", "P 1"):
+        bare = Phase(name="z", space_group=group, cell=cell, atoms=atoms,
+                     scale=P(value=1e-2, min=0.0))
+        s = Structure(phases=[place_body_atoms(
+            bare.model_copy(update={"rigid_bodies": [body]}))])
+        table = ParameterTable(s, INS)
+        table.set_vary(["phases.*.rigid_bodies.*.rotation.*",
+                        "phases.*.rigid_bodies.*.zmatrix.1.r"], True)
+        model = compile_model(s, INS, synthesize(s), mode="rietveld")
+        jacobian = _jacobian_for(model, table, "numpy")
+        r = table.free_paths.index("phases.0.rigid_bodies.0.zmatrix.1.r")
+        turned = table.x0()
+        turned[table.free_paths.index("phases.0.rigid_bodies.0.rotation.0")] = 0.1
+        norms[group] = [np.linalg.norm(np.asarray(jacobian(x))[:len(model.tt), r])
+                        for x in (table.x0(), turned)]
+    assert norms["P 1 1 21"][0] == 0.0 and norms["P 1 1 21"][1] > 1.0
+    assert norms["P 1"] == [0.0, 0.0]
+
+
 def test_a_variable_that_slides_a_p1_phase_leaves_it_in_place():
     """No body, so no commit guard: before the column was an exact zero this
     fit read converged with every x at 2e11 and nothing said."""
     from rietx import Refinement
     from rietx.strategy.staged import RefinementPlan, Stage
-    from tests.test_rigid_body import INS, synthesize
+    from tests.test_rigid_body import INS, _save_fit_png, synthesize
 
     ref = Refinement(_p1_atoms(0.004), INS, history=False)
     ref.add_variable("shift", 0.0, vary=True)
@@ -282,6 +354,7 @@ def test_a_variable_that_slides_a_p1_phase_leaves_it_in_place():
         ref.tie(f"phases.0.atoms.{j}.dof.0", "vars.shift")
     result = ref.fit(synthesize(_p1_atoms()), plan=RefinementPlan(stages=[
         Stage("s", ["phases.*.scale", "instrument.background.*", "vars.shift"])]))
+    _save_fit_png(result, "p1_atoms_one_shift_variable")
     assert result.status == "converged"
     xs = [a.x.value for a in ref.fitted_structure.phases[0].atoms]
     assert xs == pytest.approx([0.104, 0.354, 0.724], abs=1e-12)
@@ -300,6 +373,7 @@ def test_a_p1_body_refines_its_turn_and_stays_where_it_was_put():
         INS,
         Q_TRUE,
         _angle_deg,
+        _save_fit_png,
         synthesize,
     )
 
@@ -307,6 +381,7 @@ def test_a_p1_body_refines_its_turn_and_stays_where_it_was_put():
     ref = Refinement(start, INS, history=False)
     result = ref.fit(synthesize(_p1_body()), plan=RefinementPlan(
         stages=[Stage("body", BODY_GLOBS, max_iter=200)]))
+    _save_fit_png(result, "p1_only_body")
     assert result.status == "converged"
     body = ref.fitted_structure.phases[0].rigid_bodies[0]
     assert body.origin.values() == start.phases[0].rigid_bodies[0].origin.values()
