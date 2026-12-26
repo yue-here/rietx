@@ -277,6 +277,9 @@ Three things about the screen that change how you use its answer:
    badly-modelled peak tail refuting a true class, and it is measured: on
    the round-robin corundum, sham positions 1–3 FWHM below an allowed line, carrying no
    reflection at all, clear the same 3σ test on 40–50 % of probes.
+   `filled_residual_sigma` is the largest residual, in σ, in the windows a
+   tail fills. It refutes nothing: a real line raises it, and so does a
+   misplaced neighbour. Look at the pattern there.
 3. **The absence-free class winning is a result, not a failure.** On NAC (I 2₁3)
    it is the *correct* answer: I-centring already extinguishes the very
    reflections the 2₁ screws would, so those screws are invisible in principle.

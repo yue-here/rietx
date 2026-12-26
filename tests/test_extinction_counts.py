@@ -99,6 +99,10 @@ def test_a_million_counts_do_not_refute_the_true_class():
     assert true.gof < 1.1, true.gof
     best = screen.best_or_none()
     assert best is None or best is true, best.symbol
+    # its filled windows hold no line, and the class that forbids nothing has none
+    assert abs(true.filled_residual_sigma) < 5.0
+    free = next(c for c in screen.candidates if c.n_absent == 0)
+    assert free.screened and free.filled_residual_sigma is None
 
 
 @pytest.mark.slow
@@ -112,3 +116,8 @@ def test_pbso4_at_a_hundred_thousand_counts_is_never_a_wrong_class():
     assert true.gof < 1.1, true.gof
     best = screen.best_or_none()
     assert best is None or best is true, best.symbol
+    # (0 1 1) lies in a window a neighbour's tail fills, so it refutes no class
+    # that forbids it.  The number says it is there, and says so of no other
+    hidden = _class_of(screen, "P c m a")
+    assert hidden.filled_residual_sigma > 100.0 and not hidden.refuted
+    assert true.filled_residual_sigma < 5.0

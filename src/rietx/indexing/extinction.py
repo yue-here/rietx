@@ -147,6 +147,7 @@ from .fom import LINE_COINCIDENCE_RTOL, lattice_group
 from .workflow import (
     ABSENT_SIGMA,
     ABSENT_WINDOW_FWHM,
+    absent_mask,
     absent_reflections,
     structure_from_candidate,
 )
@@ -1527,13 +1528,24 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         # testability is settled here, not in 3a: a position is evidence only
         # where *this class's* fitted pattern leaves the window below the
         # detection threshold, so nothing but the absence can trip the test
-        keep = np.asarray(ev["keep"], dtype=bool)
+        clear = np.asarray(ev["keep"], dtype=bool)
+        keep = clear.copy()
         if keep.any():
-            keep = keep.copy()
             keep[keep] = _model_is_quiet(
                 tt_data, np.asarray(result.y_calc),
                 np.asarray(result.y_background), np.asarray(result.sigma),
                 ev["tt"][keep], ev["fwhm"][keep], k_sigma=k_sigma)
+        # what a filled window holds beyond the model: no verdict, since a
+        # neighbour misplaced or misshapen leaves as much, so the number is
+        # reported and the reader weighs it (#2649)
+        filled = clear & ~keep
+        if filled.any():
+            _, ratio = absent_mask(
+                tt_data, np.asarray(result.y_obs), np.asarray(result.y_calc),
+                np.asarray(result.sigma), ev["tt"][filled], ev["fwhm"][filled],
+                k_sigma=k_sigma)
+            if np.isfinite(ratio).any():
+                entry.filled_residual_sigma = float(np.nanmax(ratio))
         entry.n_testable = int(keep.sum())
         tested = np.flatnonzero(keep)
         entry.tested_two_theta = [round(float(ev["tt"][j]), 4) for j in tested]

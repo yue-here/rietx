@@ -216,6 +216,7 @@ A returned class still lists every space group it admits, and nothing in the pac
 | `ExtinctionCandidate.n_present` | testable forbidden positions carrying intensity: the refutation |
 | `ExtinctionCandidate.forbidden_hkl`, `ExtinctionCandidate.forbidden_two_theta` | which reflections those are, and where, ° 2θ to four decimals |
 | `ExtinctionCandidate.tested_hkl`, `ExtinctionCandidate.tested_two_theta` | every testable forbidden position, one reflection each, so a reader can see where two classes differ; empty before the class is fitted |
+| `ExtinctionCandidate.filled_residual_sigma` | the largest residual, in σ, over the forbidden windows a neighbour's tail fills; it refutes nothing, and `None` means no window is filled or the class was not fitted |
 | `ExtinctionCandidate.rwp`, `ExtinctionCandidate.gof` | the class's own Pawley fit; infinite when it was not fitted or its fit raised |
 | `ExtinctionCandidate.chi2` | the raw χ² the class is scored on: the lattice group less only its testable forbidden lines, which is its own fit when every forbidden line is testable and the reference's when none is |
 | `ExtinctionCandidate.delta_bic` | BIC of this class minus BIC of the absence-free reference; negative favours this class, and `0.0` for a class never fitted |
@@ -252,6 +253,12 @@ The third is why `n_testable` waits for the class's fit, and why it is `None` ra
 A window carrying a neighbour's tail measures how well that tail is modelled, not whether the absence holds.
 Measured on the corundum pattern over 20–90°: at sham positions 1–3 FWHM from an allowed line, where no reflection of any kind is predicted, the same 3σ test fired on 40–50 % of probes and reached 24.7σ, on the low-angle flank only, which is the unmodelled axial tail.
 Requiring the model to be quiet means no error in a neighbour's tail, not even a total one, can manufacture a refutation.
+
+A filled window can still hide a real line, so `ExtinctionCandidate.filled_residual_sigma` gives the largest residual left in one.
+It is the observed intensity minus the class's own calculated pattern, summed over the window and divided by that sum's σ.
+It can be large for the true class: on 35 measured patterns with a known space group, a residual above 3σ stood against it in 9.
+A neighbour the model puts slightly off its place is one cause.
+Look at the pattern at the class's forbidden positions before you read a large value as a line.
 
 Only testable absences enter the comparison too.
 A class whose extra absences all hide under allowed neighbours would otherwise win on parsimony alone, with no measurement behind it.

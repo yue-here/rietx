@@ -1,6 +1,6 @@
 # WP-1910 — the extinction screen at a small cell error, and the other centring
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — the default flip and the gate (PR #939), the margin scan's rows and the PNGs (PR #1178) and the gate's texts and real-family assertions (PR #1170, `3defa3b6`, #939's follow-ups) merged; the default's confident misses cured by WP-2076; high counts no longer refute the true class (built, Mike's to approve); open: point 2 (Mike's), the contract's prose, the skill recipe
+Milestone: unscheduled · Status: 🔄 2026-12-25 — the default flip and the gate (PR #939), the margin scan's rows and the PNGs (PR #1178) and the gate's texts and real-family assertions (PR #1170, `3defa3b6`, #939's follow-ups) merged; the default's confident misses cured by WP-2076; high counts no longer refute the true class, and a filled window's residual is a field (answered by Mike's session, PR #2649); open: a limit that allows for the count of positions (Mike's session builds it), point 2 (Mike's), the contract's prose, the skill recipe
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-25 — was P2 for the default's confident wrong class, which WP-2076 cured; point 2 waits on Mike, and the rest is prose
@@ -390,6 +390,20 @@ are out of its reach.
   WP-1449 (ranking on the screen).
 
 ## Handover log
+
+- **2026-12-26** (ghostshift runner, branch `mike-repairs-1226`) — The two questions of the entry below were
+  answered by Mike's session on 2026-12-25, on [PR #2649](https://github.com/yue-here/rietx/pull/2649).
+  - *The closing stage stays the default.* The absence test reads the tails, so the 2 % cut is an error in the
+    answer. On 35 measured patterns with a known space group, no answer changed at the default settings. With the
+    cell held within 0.25 %, the true class was refuted in 64 of 107 runs, where it was 74. These are that session's runs.
+  - *A line in a filled window becomes a number.* `ExtinctionCandidate.filled_residual_sigma` is the class's
+    largest residual, in σ, over the windows its own fit fills. It is signed, enters no score and refutes nothing, and
+    the screen does not abstain on it. On synthetic PbSO₄ at 10⁵ counts, the leading class `P c - a` reads 590 and the
+    true class 3.0. A line over 3σ also stands against the true class in 9 of the 35 patterns.
+  - *Not built here.* Mike's session builds the refutation limit that allows for how many positions are asked.
+    It also names two ideas for an issue of their own, measured against each other: the residual over the
+    reference fit's GoF, and #726's local baseline.
+  - *Open:* the field's name, which is in Mike's area.
 
 - **2026-12-25, second entry.** The class fits end in a closing stage, so high counts no longer refute the
   true class. The fix is Claude's proposal and is not merged. Mike decides it, since it changes a default.
