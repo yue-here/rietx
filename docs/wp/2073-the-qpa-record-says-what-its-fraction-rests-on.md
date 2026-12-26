@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — the table and trajectory carry the molar, calibration and composition fields, and an absent phase under a held scale is documented, not flagged (no reading separates it); open: the reading of a scale its phase's width reproduces, the place of the covariance matrix (Yue's), and #1600's five pieces
+Milestone: unscheduled · Status: 🔄 2026-12-25 — the table and trajectory carry the molar, calibration and composition fields, and an absent phase under a held scale is documented, not flagged (no reading separates it); open: the reading of a scale its phase's width reproduces, the place of the covariance matrix (Yue's), and #1600's items 1, 2 and 5 and the reader's half of item 3 (Yue's)
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P2 2026-12-24 — was P3: an absent phase over nearly the cell of a real one, with its scale held, takes 26 to 29 wt% with no finding (`### Inherited`, 2026-12-24); the row and the table's caveat now name the held scale
@@ -279,6 +279,32 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2026-12-26** — A CIF written from a phase that declares its formula units now states them. Before,
+  the file gave the Z and formula of the cell's content, and `result.qpa` gave the caller's. By a
+  ghostshift runner, branch `fullprof-1226`.
+
+  *#1600 item 3, the writer's half.* `write_structure_block` writes `_cell_formula_units_Z`,
+  `_chemical_formula_sum` and `_chemical_formula_weight` from `Phase.formula_units` where it is set.
+  `cif_core.dic` defines Z as the count of the units the formula states, so the three move together.
+  A phase that declares none is written as before. Every other use of Z was checked: the density, the
+  weight fractions and the mole fraction per cell do not depend on it, and the mole fraction per
+  formula unit and the exported table already read the declared one.
+
+  *#1600 item 4, a Z that does not divide the content.* The formula is written with decimals
+  (`Cl1.3333 Na1.3333`), where the old rounding rule would have printed `Cl Na`. No warning was
+  added.
+
+  *Settled by Claude, checked blind.* (1) The declared Z moves all three items; writing Z alone would
+  contradict the dictionary. (2) No report beyond the decimals. The draft proposed a sentence in the
+  file and a warning code. The check found that a warning fires on correct input (an ordered
+  La3SrFe4O12 cell described per perovskite unit has Z = 4, and 4 does not divide 3), and that the
+  dictionary's details item is for a fractional Z.
+
+  *For Yue*: whether the CIF reader fills `Phase.formula_units` from the file. It changes `result.qpa`
+  for files read today. The rule that is safe needs three conditions: a whole Z, a formula that
+  matches the sites, and a Z that differs from the composition's own, since rietx's files state Z 1
+  for an undeclared solid solution.
 
 - **2026-12-25** — The exported phase-fraction table now carries the mole fractions, the uncertainty a
   calibrated cell mass adds, and the atoms in each cell. A series curve carries the same per point. The

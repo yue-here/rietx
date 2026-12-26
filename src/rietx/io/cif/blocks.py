@@ -28,7 +28,9 @@ the reader turns back into the stored B.
 occupancies (:func:`~rietx.optimize.qpa.phase_zmv`): ``_cell_volume`` (no su:
 a structure carries no covariance, decision 6), ``_cell_formula_units_Z``,
 ``_chemical_formula_sum`` in Hill order, ``_chemical_formula_weight`` and
-``_exptl_crystal_density_diffrn``, and an ``_atom_type`` loop.  A type symbol
+``_exptl_crystal_density_diffrn``, and an ``_atom_type`` loop.  Z is
+``Phase.formula_units`` where the caller declared one, and the formula and its
+weight are per that unit; the density does not depend on it.  A type symbol
 is the species rietx computes
 (:func:`~rietx.crystallography.scattering.written_species`): ``Cu+`` is
 written ``Cu1+``, and an ion the table lacks is written as the neutral atom
@@ -344,8 +346,9 @@ def _hill(counts: dict[str, float], z: int, reduced: bool) -> str:
 
     Carbon first and hydrogen next when there is carbon, every other element
     alphabetically, a count of one left out (``cif_core.dic``
-    CHEMICAL_FORMULA rule 5).  A composition that does not reduce to integers
-    (a partial occupancy) states its counts to four decimals.
+    CHEMICAL_FORMULA rule 5).  A composition that ``z`` does not divide into
+    integers (a partial occupancy, or a declared Z that is not a divisor)
+    states its counts to four decimals.
     """
     order = sorted(counts)
     if "C" in counts:
@@ -363,9 +366,11 @@ def _hill(counts: dict[str, float], z: int, reduced: bool) -> str:
     return " ".join(parts)
 
 
-def _reduces(counts: dict[str, float], tol: float = 0.02) -> bool:
-    """Whether every count is a positive integer to ``tol``, ``_formula_units``' test."""
-    return all(round(n) > 0 and abs(n - round(n)) <= tol for n in counts.values())
+def _reduces(counts: dict[str, float], z: int = 1, tol: float = 0.02) -> bool:
+    """Whether ``z`` divides every count into a positive integer: each count per
+    cell within ``tol`` of a multiple of ``z``, ``_formula_units``' test at z = 1."""
+    return all(round(n / z) > 0 and abs(n - z * round(n / z)) <= tol
+               for n in counts.values())
 
 
 def site_rows(phase, *, adp: str, types: list[str] | None = None,
@@ -565,15 +570,19 @@ def write_structure_block(block, phase, *, kind: str = "structure",
         for row, a in zip(rows, phase.atoms, strict=True):
             row.append("calc" if a.label in riding else "d")
     if phase.atoms and composition:
-        # zmv.z is already 1 for a composition that does not reduce
+        # A declared Z is the caller's, as it is in result.qpa (#1600), and the
+        # dictionary defines Z as the count of the units _chemical_formula_sum
+        # states. zmv.z is already 1 for a composition that does not reduce
         # (qpa._formula_units), so its molar mass is the cell's
-        z = zmv.z
+        declared = phase.formula_units
+        z = zmv.z if declared is None else declared
         chemistry = [
             ("_chemical_formula_sum",
              text("_chemical_formula_sum",
-                  _hill(zmv.element_counts, z, _reduces(zmv.element_counts)))),
+                  _hill(zmv.element_counts, z, _reduces(zmv.element_counts, z)))),
             ("_chemical_formula_weight",
-             number("_chemical_formula_weight", zmv.molar_mass)),
+             number("_chemical_formula_weight",
+                    zmv.molar_mass if declared is None else zmv.cell_mass / z)),
         ]
         after_cell.append(("_cell_formula_units_Z", str(z)))
         symmetry = [*symmetry, ("_exptl_crystal_density_diffrn",

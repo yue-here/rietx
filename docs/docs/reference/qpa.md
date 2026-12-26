@@ -146,6 +146,9 @@ A phase with a mixed or partly occupied site withholds it, whatever its counts p
 It counts unit cells, so it equals the mol % of formula units only where every phase's cell holds the same number of them; where the cells differ, declare the formula units.
 
 A solid solution's formula unit is a choice its occupancies cannot express, so declare it: `Phase.formula_units = 4` on La<sub>0.6</sub>Sr<sub>0.4</sub>FeO<sub>3</sub> gives the per-formula-unit column, `z_source` reads `"declared"`, and `molar_mass` follows the declared Z.
+A CIF written from the phase states the same Z, with the formula and its weight per that unit.
+Reading that CIF leaves `Phase.formula_units` at `None`, so declare it again.
+A Z that does not divide the cell's content gives a formula with decimals, such as `Cl1.3333 Na1.3333`.
 
 ## One basin
 

@@ -256,6 +256,56 @@ def test_a_partial_occupancy_states_its_counts_and_z_of_one(tmp_path):
     assert _loop(block, "_atom_type_number_in_cell") == ["4.0", "7.2"]
 
 
+def _atom(label, species, *numbers):
+    x, y, z, occ = (rx.Parameter(value=v) for v in numbers)
+    return rx.Atom(label=label, species=species, x=x, y=y, z=z, occ=occ)
+
+
+def _nacl():
+    return rx.Structure(phases=[rx.Phase(
+        name="NaCl", space_group="F m -3 m", cell=rx.Cell.cubic(5.6402),
+        atoms=[_atom("Na", "Na", 0.0, 0.0, 0.0, 1.0),
+               _atom("Cl", "Cl", 0.5, 0.5, 0.5, 1.0)])])
+
+
+def _ferrite():
+    """La0.6Sr0.4FeO3 on the P n m a perovskite cell, Z = 4."""
+    sites = [("La", "La", 0.03, 0.25, 0.99, 0.6), ("Sr", "Sr", 0.03, 0.25, 0.99, 0.4),
+             ("Fe", "Fe", 0.0, 0.0, 0.5, 1.0), ("O1", "O", 0.49, 0.25, 0.07, 1.0),
+             ("O2", "O", 0.28, 0.03, 0.72, 1.0)]
+    return rx.Structure(phases=[rx.Phase(
+        name="LSF", space_group="P n m a",
+        cell=rx.Cell(**{k: rx.Parameter(value=v) for k, v in dict(
+            a=5.52, b=7.8, c=5.54, alpha=90.0, beta=90.0, gamma=90.0).items()}),
+        atoms=[_atom(*site) for site in sites])])
+
+
+@pytest.mark.parametrize("build, declared, formula, weight", [
+    # by hand from the IUPAC weights: Na 22.990, Cl 35.45, La 138.905,
+    # Sr 87.62, Fe 55.845, O 15.999
+    (_nacl, None, "Cl Na", 58.44), (_nacl, 4, "Cl Na", 58.44),
+    (_nacl, 2, "Cl2 Na2", 116.88), (_nacl, 3, "Cl1.3333 Na1.3333", 77.92),
+    (_ferrite, None, "Fe4 La2.4 O12 Sr1.6", 888.94),
+    (_ferrite, 4, "Fe La0.6 O3 Sr0.4", 222.23),
+])
+def test_a_declared_z_is_the_written_z(tmp_path, build, declared, formula, weight):
+    """``cif_core.dic``: ``_cell_formula_units_Z`` counts the units
+    ``_chemical_formula_sum`` states, so the three items follow the caller's Z
+    as ``result.qpa`` does, and the density does not move (#1600)."""
+    plain, structure = build(), build()
+    structure.phases[0].formula_units = declared
+    _path, doc = _written(structure, tmp_path)
+    block = doc.sole_block()
+    z = declared or {"Cl Na": 4}.get(formula, 1)
+    assert _value(block, "_chemical_formula_sum") == formula
+    assert _value(block, "_cell_formula_units_Z") == str(z)
+    assert float(_value(block, "_chemical_formula_weight")) == pytest.approx(
+        weight, abs=0.01)
+    _path, doc = _written(plain, tmp_path)
+    density = "_exptl_crystal_density_diffrn"
+    assert _value(block, density) == _value(doc.sole_block(), density)
+
+
 def test_the_atom_type_loop_names_what_the_sites_name(tmp_path):
     _path, doc = _written(_read("cod_1000236.cif"), tmp_path)
     block = doc.sole_block()
