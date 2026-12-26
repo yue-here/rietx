@@ -320,7 +320,7 @@ series_jump.trajectory("phases.0.cell.a")
 # The 700 K pattern took its values from the plain [`warm`](https://rietx.org/docs/stable/reference/series.html#restart-ladder) attempt.
 # Started from the 600 K answer, that fit reached the cell 2 % larger on its own.
 # A step of 2 % sits near the limit of what a series reaches.
-# Over 100 noise draws of this pattern, the series, restarts included, reached the cell 64 times at 2 %, 54 times at 2.25 % and 28 times at 2.5 %.
+# Over 100 noise draws of this pattern, the series, restarts included, reached the cell 98 times at 2 %, 80 times at 2.25 % and 39 times at 2.5 %.
 # When a warm start fails, the series fits the pattern again with the whole plan from the same start.
 # That attempt is `warm_staged`, and this list shows it wherever it ran.
 #
@@ -332,7 +332,7 @@ entry = series_jump[5]
 entry.rungs_tried, entry.rwp_warm, entry.statistics.rwp
 
 # %% [markdown]
-# The warm fit stopped at its iteration limit, far from the data, so the series tried again.
+# The warm fit started with its peaks beside the measured ones and left most of the pattern unexplained, so the series tried again.
 # The whole plan fits the pattern as well as its neighbours.
 # From a start this far off, the last digit of the arithmetic can decide which attempt succeeds, so your computer may print another list.
 #
