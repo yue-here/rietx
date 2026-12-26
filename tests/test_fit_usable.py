@@ -109,6 +109,15 @@ def test_freeing_the_size_term_on_the_same_data_silences_it(broad):
     assert not _width_rows(result), [d.message for d in _width_rows(result)]
 
 
+def test_the_finding_says_how_many_lines_it_measured(broad):
+    """LaB6 has three lines from 5 to 10.5°, so the median is not of twelve."""
+    keep = (broad.tt() >= 5.0) & (broad.tt() <= 10.5)
+    short = PatternData(two_theta=broad.tt()[keep].tolist(),
+                        intensity=broad.y()[keep].tolist())
+    (row,) = _width_rows(_fit(short, PLAN_NO_WIDTHS))
+    assert "most prominent lines, 3 here" in row.message
+
+
 def test_a_correctly_declared_instrument_is_silent():
     result = _fit(_broad_pattern(0.0), PLAN_NO_WIDTHS)
     assert not _width_rows(result), [d.message for d in _width_rows(result)]

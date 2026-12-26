@@ -502,11 +502,13 @@ def _width_diagnostics(det: Detection) -> list[Diagnostic]:
 
 def refinement_width_diagnostics(measured: float,
                                  modelled: dict[int, tuple[str, float]],
+                                 n_lines: int = PEAK_WIDTH_CENSUS_N,
                                  ) -> list[Diagnostic]:
     """``PEAK_WIDTH_LAW_MISMATCH`` on a refinement: the census against the
     fitted model's own widths (WP-1336, issue #249).
 
-    ``measured`` is :func:`~rietx.indexing.peaks.width_census`'s median FWHM;
+    ``measured`` is :func:`~rietx.indexing.peaks.width_census`'s median FWHM
+    and ``n_lines`` how many lines it is of, since a short range has few;
     ``modelled`` maps a phase index to its name and the median FWHM the
     *returned* parameters give that phase at the census lines — instrument
     U,V,W,X,Y plus the phase's isotropic size and strain terms.  It fires when
@@ -563,7 +565,7 @@ def refinement_width_diagnostics(measured: float,
     return [Diagnostic(
         level="warning", code="PEAK_WIDTH_LAW_MISMATCH",
         message=(f"The measured FWHM of {measured:.4f}° (median of the "
-                 f"{PEAK_WIDTH_CENSUS_N} most prominent lines) differs by a "
+                 f"most prominent lines, {n_lines} here) differs by a "
                  f"factor of {ratio:.1f} from the {fw:.4f}° that the fitted "
                  f"widths of phase {ip} ({name}{others}) give."),
         where=[f"phases.{ip}", "instrument.profile"],
