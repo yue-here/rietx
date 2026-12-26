@@ -177,6 +177,30 @@ def _optics(measurement: ET.Element, *,
     return ",".join(dict.fromkeys(found)) or None
 
 
+def _temperature(scan: ET.Element, *, path: Path) -> float | None:
+    """The specimen temperature over the scan, K: ``nonAmbientPoints``' mean.
+
+    The schema logs a stable period by its first and last point, so the mean is
+    over ``measurementTimes`` where the scan has a duration.  Humidity shares
+    the element under another ``type``.
+    """
+    log = next((e for e in _kids(scan, "nonAmbientPoints")
+                if e.get("type") == "Temperature" and e.get("unit") == "K"), None)
+    if log is None:
+        return None
+    values = _numbers(_kid(log, "nonAmbientValues"), path=path, what="nonAmbientValues")
+    times = _numbers(_kid(log, "measurementTimes"), path=path, what="measurementTimes")
+    if values is None or not np.all(np.isfinite(values)) or np.any(values <= 0.0):
+        return None
+    if (times is not None and times.size == values.size and values.size > 1
+            and np.all(np.diff(times) >= 0.0) and times[-1] > times[0]):
+        held = np.diff(times)
+        mean = float(np.sum(held * (values[1:] + values[:-1])) / (2.0 * np.sum(held)))
+    else:
+        mean = float(np.mean(values))
+    return round(mean, 3)
+
+
 def _graphite_two_theta(measurement: ET.Element) -> float | None:
     """2θ of a graphite (00l) crystal after the specimen, or ``None``.
 
@@ -477,6 +501,8 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
                           field=f"scanAxis {axis}",
                           angle_deg=_at_one(_positions(points, "Omega", n, path=path)),
                           diagnostics=diagnostics),
+        sample_mode=(measurement.get("sampleMode") or "").lower() or None,
+        temperature_k=_temperature(scan, path=path),
         scan_axis=axis,
         anode=_text(_kid(measurement, "incidentBeamPath", "xRayTube",
                          "anodeMaterial")),
@@ -534,6 +560,7 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
 
     ranges: list[tuple[str, np.ndarray]] = []
     fixed: list[dict[str, float]] = []
+    temperatures: list[float | None] = []
     for _measurement, element in pairs:
         points = _kid(element, "dataPoints")
         if points is None:
@@ -552,6 +579,7 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
         ranges.append(((element.get("scanAxis") or "2θ"),
                        stepped if stepped is not None else np.array([0.0])))
         fixed.append(here)
+        temperatures.append(_temperature(element, path=p))
 
     varying = sorted({axis for axis in set().union(*fixed) if
                       len({f.get(axis) for f in fixed}) > 1}) if fixed else []
@@ -560,7 +588,8 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
         at = "".join(f", {a} {fixed[i][a]:.4g}°" for a in varying if a in fixed[i])
         out.append(ScanInfo(index=i, label=f"{axis} {x.min():.4g}–{x.max():.4g}°{at}",
                             n_points=int(x.size),
-                            two_theta_range=(float(x.min()), float(x.max()))))
+                            two_theta_range=(float(x.min()), float(x.max())),
+                            temperature_k=temperatures[i]))
     return out
 
 

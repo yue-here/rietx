@@ -1664,6 +1664,13 @@ def _fixed_incidence_notes(scan_axis: str) -> list:
     return found
 
 
+def _file_wavelength(stated: str) -> list:
+    """A Cu Kα fit of a file that states ``stated`` Å (WP-2425)."""
+    from tests.test_stated_facts import fitted
+
+    return fitted("CuKa", metadata={"wavelength": stated}).diagnostics
+
+
 def _polarization_fires() -> list:
     """A tube's Kα1 line alone at the preset's unpolarised K (WP-2425)."""
     from tests.test_stated_facts import fitted
@@ -3591,6 +3598,9 @@ SILENCE: dict[str, Pair] = {
         _wavelength_held, _wavelength_held_silent, "tests/test_instrument_calibrate.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
+    "WAVELENGTH_DIFFERS_FROM_FILE": Pair(
+        lambda: _file_wavelength("1.78901"), lambda: _file_wavelength("1.5406"),
+        "tests/test_stated_facts.py"),
     "PATTERN_FIXED_INCIDENCE": Pair(
         lambda: _fixed_incidence_notes("2Theta"), lambda: _fixed_incidence_notes("Gonio"),
         "tests/test_stated_facts.py"),

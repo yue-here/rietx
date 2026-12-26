@@ -4819,6 +4819,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`phases.*.parent_cell.strain.*` in a stage's `turn_on`."
         ),
     ),
+    "WAVELENGTH_DIFFERS_FROM_FILE": HelpEntry(
+        title="The pattern file states another wavelength than the fit used",
+        description=(
+            "The pattern file states a wavelength, or an anode, that is more than 1 % "
+            "from every line of the instrument. Peak positions fix d/λ alone, so every "
+            "cell length is wrong in proportion if the instrument is the wrong one. A "
+            "calibrated wavelength moves by far less than 1 %, and the closest two "
+            "anodes are 8 % apart. The fit used the instrument's."
+        ),
+    ),
     "PATTERN_FIXED_INCIDENCE": HelpEntry(
         title="The scan moved 2θ alone, so the beam met the specimen at one angle",
         description=(

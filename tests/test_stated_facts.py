@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.io.readers import list_scans
 from rietx.refine import _CRYSTAL_D, POLARIZATION_SHIFT_MIN
 from rietx.schemas.instrument import (
     _KA_DOUBLETS,
@@ -207,3 +208,68 @@ def test_a_capillary_settles_the_fixed_incidence_note(tmp_path):
         fit = rx.Refinement(_structure(), ins, history=False).fit(pattern, plan=plan)
         assert [d.code for d in fit.diagnostics].count("PATTERN_FIXED_INCIDENCE") == count
 
+
+# ---------------------------------------------------------------- the file's own facts
+@pytest.mark.parametrize("metadata, said", [
+    ({"wavelength": "1.78901"}, "The file states 1.78901 Å"),
+    ({"anode": "Co"}, "names a Co anode"),
+    ({"anode": "Co", "wavelength": "1.5406"}, None),    # the number decides
+    ({"wavelength": "1.54"}, None), ({"wavelength": "1.5444"}, None),
+    ({"wavelength": "1.5"}, None),                      # its last digit reaches 1.54
+    ({"wavelength": "0"}, None), ({"anode": "W"}, None), ({}, None)])
+def test_the_files_wavelength_is_compared(metadata, said):
+    found = [d for d in fitted("CuKa", metadata=metadata).diagnostics
+             if d.code == "WAVELENGTH_DIFFERS_FROM_FILE"]
+    assert len(found) == (said is not None)
+    if found:
+        assert said in found[0].message and "1.54059 Å" in found[0].message
+        assert found[0].where == ["instrument.source.lines.0.wavelength"]
+
+
+_LOG = ('<nonAmbientPoints type="{}" unit="{}"><measurementTimes unit="seconds">{}'
+        "</measurementTimes><nonAmbientValues>{}</nonAmbientValues></nonAmbientPoints>")
+
+
+@pytest.mark.parametrize("log, kelvin", [
+    (_LOG.format("Temperature", "K", "0", "298.000"), "298.0"),
+    # one stable period logged by its ends, then a step: 90 s at 300, 10 s to 320
+    (_LOG.format("Temperature", "K", "0 90 100", "300 300 320"), "301.0"),
+    (_LOG.format("Humidity", "%", "0", "40"), None), ("", None)])
+def test_an_xrdml_temperature_is_read(log, kelvin, tmp_path):
+    p = write_xrdml(tmp_path / "t.xrdml", non_ambient=log)
+    assert rx.read_pattern(p).metadata.get("temperature_k") == kelvin
+    (scan,) = list_scans(p)
+    assert scan.temperature_k == (None if kelvin is None else float(kelvin))
+
+
+def test_a_pdcif_temperature_is_read(tmp_path):
+    """From the pattern's block, from one other, and from neither of two others."""
+    base = _write_pdcif(tmp_path / "t.cif", {
+        "_pd_meas_2theta_scan": [10.0, 10.1, 10.2],
+        "_pd_meas_counts_total": [40, 41, 39]}).read_text(encoding="utf-8")
+    first, rest = base.split("\n", 1)
+    line = "_diffrn_ambient_temperature {}\n"
+    for text, kelvin in (
+            (f"{first}\n{line.format('294.0(5)')}{rest}", "294.0"),
+            (f"{base}\ndata_b\n{line.format('100')}", "100.0"),
+            (f"{base}\ndata_b\n{line.format('100')}data_c\n{line.format('200')}", None),
+            (f"{first}\n{line.format('0')}{rest}", None)):
+        p = tmp_path / "one.cif"
+        p.write_text(text, encoding="utf-8")
+        assert rx.read_pattern(p).metadata.get("temperature_k") == kelvin
+
+
+@pytest.mark.parametrize("mode, preset, said", [
+    ("Transmission", "flat_plate_transmission", "and the geometry."),
+    ("Reflection", "bragg_brentano", "and the geometry."),
+    ("Capillary", "bragg_brentano", "the specimen was a capillary"),
+    (None, "bragg_brentano", "The geometry is assumed.")])
+def test_an_xrdml_sample_mode_reaches_the_wizards_proposal(mode, preset, said, tmp_path):
+    from rietx.gui.imports import instrument_from_preset, suggest_instrument
+
+    hint = suggest_instrument(rx.read_pattern(
+        write_xrdml(tmp_path / "s.xrdml", sample_mode=mode)).metadata)
+    assert hint["preset"] == preset and hint["radiation"] == "CuKa"
+    assert said in hint["why"]
+    built = instrument_from_preset({k: v for k, v in hint.items() if k != "why"})
+    assert built.geometry.kind == preset

@@ -226,6 +226,7 @@ from .schemas.history import (
     window_of,
 )
 from .schemas.instrument import (
+    _KA_DOUBLETS,
     BRAGG_BRENTANO_RADIUS_MM,
     CAPILLARY_OFFSETS,
     DEBYE_SCHERRER_POLARIZATION,
@@ -14961,7 +14962,9 @@ def _polarization_diagnostics(model: CompiledModel,
             return []
         fact = (f"at K = {held:g}, a synchrotron's, and the wavelength "
                 f"{lam:.6g} Å is {line}. A tube's beam is unpolarised, K = 0.5")
-        remedy = (f"If a tube made the beam, set {_K_FIELD} to 0.5, or behind a "
+        remedy = (f"If a tube made the beam, build the instrument with "
+                  f"radiation={line.replace(' ', '').replace('α', 'a')!r}, or set "
+                  f"{_K_FIELD} to 0.5, or behind a "
                   f"crystal to {formula} ({_crystal_example('Ge (111)', lam)}). A "
                   "synchrotron beam needs no change.")
         expected = 0.5
@@ -15005,6 +15008,51 @@ def _polarization_diagnostics(model: CompiledModel,
         message=(f"The fit held the polarisation {fact}. A wrong K moves every "
                  "Biso and hardly moves Rwp."),
         suggestion=(f"{remedy} The formula is International Tables C, § 6.2."))]
+
+
+#: How far the file's wavelength and the instrument's may differ, relative,
+#: before the fit says so.  A calibration moves a wavelength by parts in a
+#: thousand at most, and the closest two anodes are 8 % apart.
+WAVELENGTH_FILE_RTOL = 0.01
+
+
+def _wavelength_file_diagnostics(model: CompiledModel) -> list[Diagnostic]:
+    """Say so where the file's wavelength is none of the instrument's (WP-2425).
+
+    The file's own number decides, and its anode's Kα1 where it states no
+    number.  A number counts to its last printed digit, so a header's ``0.7``
+    does not contradict 0.7093.  Every line of the source is compared, and an
+    anode this package holds no wavelength for is not.
+    """
+    if model.source_kind not in ("xray_cw", "neutron_cw"):
+        return []
+    stated = (model.file_states.get("wavelength") or "").strip()
+    anode = (model.file_states.get("anode") or "").strip()
+    lines = _KA_DOUBLETS.get(f"{anode.capitalize()}Ka")
+    try:
+        lam, reach = float(stated), 0.0
+        if "e" not in stated.lower():
+            reach = 0.5 * 10.0 ** -len(stated.partition(".")[2])
+    except ValueError:
+        if lines is None or model.source_kind != "xray_cw":
+            return []
+        lam, reach = lines[0], 0.0
+        said = f"The file names a {anode} anode, whose Kα1 is {lam:.6g} Å"
+    else:
+        said = f"The file states {stated} Å"
+    if not (np.isfinite(lam) and lam > 0.0):
+        return []
+    used = model.line_wavelengths[0]
+    if min(abs(line - lam) for line in model.line_wavelengths) <= max(WAVELENGTH_FILE_RTOL * lam, reach):
+        return []
+    return [Diagnostic(
+        level="warning", code="WAVELENGTH_DIFFERS_FROM_FILE",
+        where=["instrument.source.lines.0.wavelength"], value=float(used),
+        message=(f"{said}, and the fit used {used:.6g} Å. Every cell length is "
+                 "in proportion to the wavelength, so one of the two is wrong."),
+        suggestion=("Check which beam measured this pattern, and build the "
+                    "instrument with its wavelength or anode. A header can also "
+                    "keep a wavelength nobody updated; the fit used yours."))]
 
 
 #: Where a caller types K.
@@ -15651,6 +15699,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     diagnostics = diagnostics + _geometry_unstated_diagnostics(model)
     # WP-2425: a supplied polarisation the caller or the file contradicts
     diagnostics = diagnostics + _polarization_diagnostics(model, table)
+    diagnostics = diagnostics + _wavelength_file_diagnostics(model)
 
     # Surface-roughness regime fences (WP-0502): whether the fitted range can
     # see the correction at all, and whether it left its derivation's domain.

@@ -318,6 +318,7 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
         length_mm=float(length_mm) if np.isfinite(length_mm) else None,
         diagnostics=diagnostics)
     data = pattern_data(p, tt, y, sigma, **slit, **_monochromators(doc, chosen),
+                        temperature_k=_temperature(doc, chosen),
                         source_file=p.name, format="pdcif", block=chosen.name,
                         intensity_item=y_tag if net else None)
     if excluded:
@@ -457,6 +458,15 @@ def _of_the_file(doc, chosen, *tags: str) -> str | None:
         if len(others) == 1:
             return gemmi.cif.as_string(others[0]).strip()
     return None
+
+
+def _temperature(doc, chosen) -> float | None:
+    """``_diffrn_ambient_temperature``, K, or ``None``: 0 or below is none."""
+    import gemmi
+
+    value = gemmi.cif.as_number(
+        _of_the_file(doc, chosen, "_diffrn_ambient_temperature") or "?")
+    return value if np.isfinite(value) and value > 0.0 else None
 
 
 def _monochromators(doc, chosen) -> dict[str, str | None]:

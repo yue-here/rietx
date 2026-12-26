@@ -333,6 +333,7 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `temperature_k` | the specimen temperature in kelvin that the file states: a Bruker `.raw` version 3 range header, the `TEMP` line of a FullProf `XYDATA` file, `T` in an `Ins = 8` file, an HDF5 file's temperature, or the `# Temp (K) =` line of an APS 11-BM `.fxye` or `.xye` file. It is the series coordinate of an in-situ run. A value of zero or below is dropped |
 | `goniometer_radius_mm` | the goniometer radius the file records, in mm |
 | `beam_optics` | the optic elements the file lists in its beam paths, named only |
+| `sample_mode` | `reflection`, `transmission` or `capillary`, how an `.xrdml` says the specimen was mounted; the GUI's import wizard reads it |
 | `incident_angle_deg` | the angle between the beam and the specimen surface, where the scan moved 2θ alone |
 | `diffracted_beam_optics` | the part of `beam_optics` after the sample, which sets `Source.kbeta` in the GUI's import wizard |
 | `monochromator_two_theta_deg` | the 2θ in degrees of a monochromator after the sample: the file's own, or for the graphite reflection an `.xrdml` names, its Bragg angle at the file's Kα1 |
@@ -349,6 +350,6 @@ assert list(METADATA_KEYS) == [
     "wavelength", "wavelength_alpha2", "intensity_item", "intensity_unit",
     "count_time_s", "temperature_k", "goniometer_radius_mm",
     "divergence_slit", "irradiated_length_mm", "beam_optics",
-    "incident_angle_deg", "diffracted_beam_optics", "monochromator_two_theta_deg", "total_flight_path_m", "two_theta_bank_deg",
+    "sample_mode", "incident_angle_deg", "diffracted_beam_optics", "monochromator_two_theta_deg", "total_flight_path_m", "two_theta_bank_deg",
     "difc_geometric"]
 ```

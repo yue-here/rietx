@@ -3508,6 +3508,19 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-27", response="info",
         responds=("read the child's cell as the parent's carried through the transform; seed the "
                   "strain off zero with set_values and free it to test for a shear")),
+    Row("WAVELENGTH_DIFFERS_FROM_FILE", "code", tier=1, ambiguity=3,
+        evidence=("warning; the wavelength the pattern file states, or its anode's Kα1 where it "
+                  "states none, is further from every source line than WAVELENGTH_FILE_RTOL and "
+                  "than its own last printed digit (refine._wavelength_file_diagnostics, "
+                  "WP-2425). A synthetic Co Kα pattern under the Cu preset stops at Rwp 0.80 "
+                  "with nothing naming the wavelength. Bragg's law fixes d/λ alone, so a wrong "
+                  "wavelength with a cell to match fits as well"),
+        grounds=("Two statements of one fact disagree. Which is stale, the header or the "
+                 "instrument, is outside the pattern, so the fit keeps the caller's and names "
+                 "both (Rule 1, kind 3)."),
+        response="warning",
+        responds=("check which beam measured the pattern, and refit with its wavelength before "
+                  "quoting a cell")),
     Row("PATTERN_FIXED_INCIDENCE", "code", tier=1, ambiguity=3,
         evidence=("warning; the file states a scan of 2θ alone: .xrdml scanAxis 2Theta (the "
                   "schema: omega and other axes remain in a fixed position), .ras and .rasx "
@@ -11843,6 +11856,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: rounding of a fractional coordinate, 4500 ulp of 1; a merge "
                   "writes the special position's own value, and separates from it only the "
                   "last bits of a rotation's sum (WP-1990)")),
+    Row("rietx.refine.WAVELENGTH_FILE_RTOL", "constant", tier=1, value=0.01,
+        evidence=("decides whether two stated wavelengths are one. The closest two anodes held, "
+                  "Co and Fe, are 8 % apart, and a two-decimal header (1.54 for 1.5418, 0.41 "
+                  "for 0.4128) is within 0.7 %, so any value between splits alike "
+                  "(tests/test_stated_facts.py::test_the_files_wavelength_is_compared)")),
     Row("rietx.refine.POLARIZATION_SHIFT_MIN", "constant", tier=1, value=0.03,
         evidence=("decides only whether a stated crystal is worth naming. Bragg's law puts K "
                   "behind graphite (002) or Ge (111) at 0.508 to 0.512 for Ag and Mo Kα and at "
@@ -15933,6 +15951,9 @@ ROWS: tuple[Row, ...] = (
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
         approved="2026-10-27"),
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
+    Row("WAVELENGTH_DIFFERS_FROM_FILE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("one site (refine._wavelength_file_diagnostics): asks which beam measured the "
+                  "pattern and says a header can be stale; takes no action")),
     Row("PATTERN_FIXED_INCIDENCE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("one site (io.formats.base.fixed_incidence): names both specimens the scan "
                   "can have had, the instrument for one and the other scan for the other; "

@@ -678,6 +678,10 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
       whatever its wavelength: every preset here is an X-ray source, so any
       pre-fill would be that wrong one.
 
+    The geometry is Bragg-Brentano unless the file states a transmission
+    specimen (``sample_mode``).  A stated tube capillary is said and not filled
+    in, because the form's capillary takes one wavelength and no anode.
+
     ``goniometer_radius_mm`` rides along where the file records one, which is
     the actual win: two of ``bragg_brentano``'s four numbers then come from the
     file instead of from a person.
@@ -706,15 +710,28 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     # does not record the field at all says nothing, and gets the doublet
     silent = "wavelength_alpha2" not in metadata
     radiation = anode if silent or _number(metadata, "wavelength_alpha2") else anode + "1"
-    spec: dict[str, Any] = {"preset": "bragg_brentano", "radiation": radiation}
-    radius = _number(metadata, "goniometer_radius_mm")
+    # an .xrdml says how the specimen was mounted (WP-2425)
+    mode = metadata.get("sample_mode")
+    through = mode == "transmission"
+    spec: dict[str, Any] = {
+        "preset": "flat_plate_transmission" if through else "bragg_brentano",
+        "radiation": radiation}
+    # a transmission plate's only peak-moving error is the zero, so its preset
+    # takes no radius
+    radius = None if through else _number(metadata, "goniometer_radius_mm")
     if radius is not None:
         spec["goniometer_radius_mm"] = radius
     found = ([] if named is None else ["the anode"]) + ([] if matched is None else ["the wavelength"])
     if radius is not None:
         found.append("the goniometer radius")
+    if mode in ("reflection", "transmission"):
+        found.append("the geometry")
     listed = found[0] if len(found) == 1 else f"{', '.join(found[:-1])} and {found[-1]}"
-    spec["why"] = f"The header gives {listed}. The geometry is assumed."
+    spec["why"] = f"The header gives {listed}."
+    if mode == "capillary":
+        spec["why"] += " It says the specimen was a capillary, so change the geometry."
+    elif found[-1] != "the geometry":
+        spec["why"] += " The geometry is assumed."
     return spec
 
 

@@ -228,6 +228,8 @@ METADATA_KEYS: dict[str, str] = {
              "exporter writes). Recorded, never used by a fit; the import "
              "wizard pre-fills no X-ray instrument for a neutron pattern. "
              "Absent means undeclared",
+    "sample_mode": "`reflection`, `transmission` or `capillary`, how an `.xrdml` "
+                   "says the specimen was mounted",
     "incident_angle_deg": "the angle in degrees between the beam and the "
                           "specimen surface, where the scan moved 2θ alone and "
                           "the file states it",
