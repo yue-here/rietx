@@ -204,7 +204,11 @@ a row binding, the step is solved by bounded-variable least squares
 {cite}`stark1995`, so a parameter the step puts on a bound lands on it. Above
 128 parameters, a size only a Pawley block reaches, that solve grows too slow.
 There the step is projected conjugate gradients from the Cauchy point
-{cite}`more1991,lin1999`, every segment of which lowers the model. The step
+{cite}`more1991,lin1999`, every segment of which lowers the model. Where most
+peaks overlap, those stop short of the minimum. The same bounded problem is
+then solved by a primal-dual interior point
+{cite}`mehrotra1992,portugal1994`, whose step count hardly grows with the
+number of reflections ({source}`rietx.optimize.interior.solve_box`). The step
 there until 1.9 was the bound-constrained conjugate gradient of
 {cite}`coelho2005` (conjugate gradients per {cite}`hestenes1952,polak1971`).
 On the Pawley fits measured, it raised the model at most damped steps and

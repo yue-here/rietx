@@ -312,10 +312,16 @@ def _cauchy_point(H: np.ndarray, g: np.ndarray, lo: np.ndarray,
     return np.zeros_like(g)
 
 
+class Unsettled(RuntimeError):
+    """:func:`projected_cg`, told to settle, will not reach the box's
+    minimiser."""
+
+
 def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
                  budget: int | None = None,
                  check: Callable[[], None] | None = None,
-                 start: np.ndarray | None = None
+                 start: np.ndarray | None = None,
+                 must_settle: bool = False
                  ) -> tuple[np.ndarray, np.ndarray]:
     """Minimise ``½yᵀHy − gᵀy`` over ``lo ≤ y ≤ hi`` by projected conjugate
     gradients, the step :mod:`.lm` takes above its BVLS cut (WP-1953).
@@ -406,6 +412,18 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     where the walk ended at the box's minimiser; otherwise the solve runs
     again from the Cauchy point, with a budget of its own.
 
+    **``must_settle`` raises** :class:`Unsettled` **where the walk would
+    return a point short of the box's minimiser**, for a caller with another
+    route to it (WP-2315).  Ill-conditioned blocks do that two ways.  A face's
+    Newton step runs so far out of the box that the search halves it back to
+    the first bound, one variable a face, until the budget ends.  Or the block
+    is numerically singular, and CG through its factor crawls.  The second
+    raises as soon as it shows: the block needs a raised diagonal to factor,
+    H is flat along a direction, or CG through the block's own factor has not
+    reached its floor in :data:`_RESTRICTED_PRODUCTS`, where an accurate
+    factor takes one or two.  A walk that raises nothing is the walk without
+    the flag, bit for bit.
+
     Returns the step and which bound each variable was fixed on (−1 lower,
     +1 upper, 0 neither), the convention :func:`.lm._solve_step` lands
     variables exactly on.
@@ -443,6 +461,8 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
         if sparse.issparse(H) or _PRECONDITION_DENSE:
             if factored is None or not np.array_equal(free, factored):
                 factored, ilu = free, faces.factor(free)
+            if must_settle and (ilu is None or ilu.shifted):
+                raise Unsettled
         if isinstance(ilu, _Cholesky):
             # the face's Newton step, then a projected search along it
             # a reused factor's CG is capped only where the cap, not the
@@ -450,7 +470,9 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
             # face's progress, as it did with the face's own factor
             capped = (isinstance(ilu, _Restricted)
                       and _RESTRICTED_PRODUCTS < budget - spent)
-            cap = _RESTRICTED_PRODUCTS if capped else budget - spent
+            cap = (min(_RESTRICTED_PRODUCTS, budget - spent)
+                   if capped or must_settle
+                   else budget - spent)
             w, used, stalled, settled = _face_cg(H, r, rr, ilu, free, floor, cap,
                                                  check)
             spent += used
@@ -460,11 +482,18 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
                 # afresh and solve the face again from the same point
                 faces.drop()
                 factored, ilu = free, faces.factor(free)
+                if must_settle and (ilu is None or ilu.shifted):
+                    raise Unsettled
                 if not isinstance(ilu, _Cholesky):
                     continue
-                w, used, stalled, _ = _face_cg(H, r, rr, ilu, free, floor,
-                                               budget - spent, check)
+                cap = budget - spent
+                if must_settle:
+                    cap = min(cap, _RESTRICTED_PRODUCTS)
+                w, used, stalled, settled = _face_cg(H, r, rr, ilu, free, floor,
+                                                     cap, check)
                 spent += used
+            if must_settle and not settled and (stalled or spent < budget):
+                raise Unsettled
             if not np.any(w):
                 break
             y, hit, used = _projected_search(H, grad, y, w, lo, hi, budget - spent)
@@ -513,6 +542,8 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
             rz = rz_next
         if stalled:
             break
+    if must_settle and not settled_on_box:
+        raise Unsettled
     if start is not None and not settled_on_box:
         return projected_cg(H, g, lo, hi, budget=budget, check=check)
     side = np.zeros(n, dtype=np.int8)

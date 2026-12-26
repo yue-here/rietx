@@ -10515,7 +10515,7 @@ ROWS: tuple[Row, ...] = (
                   "failing case is 1e-1, which moves FAP 1.34 plain esd; 1e-4 moves it 7e-8. One "
                   "family reached (docs/wp/2017-batch/group_c_20261223_summary.md; the column counts "
                   "are in group_b_q4_20261223_summary.md). It also ends "
-                  "lm._proximal_block_step (WP-2315)"),
+                  "lm._proximal_block_step and interior.solve_box (WP-2315)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -10532,7 +10532,10 @@ ROWS: tuple[Row, ...] = (
                   "columns. WP-2315 (7th session), bigcell-pawley-120's 50 solves, macOS "
                   "arm64: caps of 5, 10, 20 and 40 took 157, 152, 151 and 148 factorisations "
                   "(1 072 refactoring every face), and every solve put the same variables "
-                  "on a bound with steps agreeing to 4e-11")),
+                  "on a bound with steps agreeing to 4e-11. Under must_settle (WP-2315) it "
+                  "also caps the CG through a face's own factor: short of the floor by then, the "
+                  "solve goes to interior.solve_box, certified to the same floor, or if that "
+                  "declines to the walk without the flag. No test varies it there")),
     Row("rietx.optimize.bccg._SMALL_FACTOR", "constant", tier=3, value=200.0,
         evidence=("Coelho (2005) J. Appl. Cryst. 38, 455, eq (2) prints 200 r_i^2 N_k < s_0 (read "
                   "2026-11-05); no value beside 200 is tried. WP-2017 group C "
@@ -10656,6 +10659,25 @@ ROWS: tuple[Row, ...] = (
                  "squares shows the gap."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5),
+    Row("rietx.optimize.interior._MAX_ITERATIONS", "constant", tier="invariant", value=60,
+        evidence=("answer-invariant while unreached: solve_box returns only a point that passes "
+                  "the box's gradient test at bccg._PCG_TOL. At the cap lm._solve_large_box takes "
+                  "the projected CG's unsettled step, and no field records it. 35 solves captured "
+                  "from Pawley fits of 412, 834 and 1 653 reflections took 13-29 factorisations "
+                  "(WP-2315, 10th session); tests/test_interior.py::"
+                  "test_an_overlapped_block_is_solved_in_a_count_that_does_not_grow asserts at "
+                  "most 30, half the cap, at 150 to 600 columns")),
+    Row("rietx.optimize.interior._TO_THE_BOUND", "constant", tier=3, value=0.995,
+        evidence=("the fraction-to-the-boundary rule; SciPy's TRF uses at least 0.995 and Ipopt "
+                  "at least 0.99 (sources checked, docs/practice.md). It moves the iteration "
+                  "count: on 35 captured Pawley solves 0.9, 0.99, 0.995 and 0.9995 took 18-34, "
+                  "13-29, 13-29 and 12-28 factorisations, none failed, at most one variable "
+                  "changed side, and the step's curve at 0.9 agreed with 0.995's to 3e-11 of "
+                  "itself on the first step and 5e-10 sigma at the last (WP-2315, 10th session). "
+                  "tests/test_interior.py's overlapped blocks reach it; no test varies it"),
+        grounds=("A solver step rule no refiner has a view on; the answer is certified by its "
+                 "own gradient."),
+        approved="2026-12-26", approved_by="checked"),
     Row("rietx.optimize.lapack._GRAM_TILE", "constant", tier="invariant", value=96,
         evidence=("answer-invariant: the rows of a block in which gram forms a normal matrix, "
                   "and the size above which it does. It regroups one sum, so it moves time and "
@@ -12503,13 +12525,15 @@ ROWS: tuple[Row, ...] = (
                   "test_the_width_fits_normal_matrix_is_the_same_in_blocks holds two block "
                   "sizes to 1e-12 (WP-2004)")),
     Row("rietx.report.strain._SPARSE_FILL", "constant", tier="invariant", value=0.25,
-        evidence=("the share of nonzero entries up to which a width fit's normal matrix is "
-                  "solved sparse. Both solves are lm._solve_step's projected CG on one model to "
-                  "one tolerance, so it moves time and no answer beyond that tolerance; "
-                  "tests/test_cost_growth.py::"
-                  "test_a_width_fits_step_is_solved_sparse_and_is_the_same_step. On 834 "
-                  "reflections sparse halved the CPU time at 0.13-0.24 and drew at 0.35-0.5 "
-                  "(WP-1335)")),
+        evidence=("the share of nonzero entries up to which a width fit's normal matrix, past "
+                  "lm.BVLS_MAX_COLUMNS, is solved sparse. Both spellings hold one model to one "
+                  "tolerance: tests/test_cost_growth.py::"
+                  "test_the_strain_screen_reads_the_same_numbers_either_way_it_solves runs the "
+                  "whole screen at 0 and at 1, with and without a binding cone, and every number "
+                  "agrees to 1e-6; test_a_width_fits_step_is_solved_sparse_and_is_the_same_step "
+                  "holds one box-only step to 1e-8. CPU seconds dense/sparse, 834 reflections, "
+                  "single runs on a busy machine: 12.5/6.5 at 0.13-0.24, 17.8/18.0 at 0.35-0.54, "
+                  "41/65 at 0.76-0.98 (WP-1335)")),
     Row("rietx.report.strain._GAIN_TOL", "constant", tier=3, value=0.02,
         evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
