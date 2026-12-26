@@ -418,7 +418,7 @@ Each count is there only where its cap was reached.
 | `trial_error.probe.<system>.index_max` | the largest Miller index the dominant-zone check searched to the end |
 
 The dominant-zone check runs only when the trial-and-error engine found nothing, and only on systems with one or two free cell parameters.
-A system with no `index_max` was not checked to the end, so its silence does not rule out a cell with one very short or very long axis.
+A system with no `index_max` was not checked to the end, so its silence does not rule out a cell with one axis much shorter or longer than the others.
 
 ### A supercell and the cell inside it
 
