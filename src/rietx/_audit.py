@@ -13151,13 +13151,15 @@ ROWS: tuple[Row, ...] = (
                   "test_the_width_fits_normal_matrix_is_the_same_in_blocks holds two block "
                   "sizes to 1e-12 (WP-2004)")),
     Row("rietx.report.strain._SPARSE_FILL", "constant", tier="invariant", value=0.25,
-        evidence=("the share of nonzero entries up to which a width fit's normal matrix is "
-                  "solved sparse. Both solves are lm._solve_step's projected CG on one model to "
-                  "one tolerance, so it moves time and no answer beyond that tolerance; "
-                  "tests/test_cost_growth.py::"
-                  "test_a_width_fits_step_is_solved_sparse_and_is_the_same_step. On 834 "
-                  "reflections sparse halved the CPU time at 0.13-0.24 and drew at 0.35-0.5 "
-                  "(WP-1335)")),
+        evidence=("the share of nonzero entries up to which a width fit's normal matrix, past "
+                  "lm.BVLS_MAX_COLUMNS, is solved sparse. Both spellings hold one model to one "
+                  "tolerance: tests/test_cost_growth.py::"
+                  "test_the_strain_screen_reads_the_same_numbers_either_way_it_solves runs the "
+                  "whole screen at 0 and at 1, with and without a binding cone, and every number "
+                  "agrees to 1e-6; test_a_width_fits_step_is_solved_sparse_and_is_the_same_step "
+                  "holds one box-only step to 1e-8. CPU seconds dense/sparse, 834 reflections, "
+                  "single runs on a busy machine: 12.5/6.5 at 0.13-0.24, 17.8/18.0 at 0.35-0.54, "
+                  "41/65 at 0.76-0.98 (WP-1335)")),
     Row("rietx.report.strain._GAIN_TOL", "constant", tier=3, value=0.02,
         evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
