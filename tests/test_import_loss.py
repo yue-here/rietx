@@ -14,6 +14,7 @@ fails where a term could be read or skipped in silence:
 from __future__ import annotations
 
 import dataclasses
+import pickle
 from pathlib import Path
 
 import pytest
@@ -114,6 +115,9 @@ _FIGURE = "a figure of the run that wrote the file, not a term of its model"
 _LABEL = "the file's own number for the block, which finds it and says nothing else"
 _ESD = "an esd of the other program's fit; rietx's own fit gives its own"
 _COUNT = "a count the reader does not need, since it reads the rows themselves"
+_USUAL = ("nearly every file states one and a structure has no place for it, so a "
+          "note would fire on every file; the value stays on the parsed model")
+_FLAG = "a refine flag, which stays on the parsed model until a plan reads it (WP-2341)"
 _DAMPING = "a damping of the other program's steps; no pattern depends on it"
 
 # --- GSAS .EXP ----------------------------------------------------------------
@@ -138,7 +142,10 @@ _EXP_CARDS = (
 
 
 def _gsas_model(tmp_path):
-    return gsas.read_gsas_exp(_exp(tmp_path, "one.EXP", *_EXP_CARDS))
+    """The profile's terms reversed, so the first is an anisotropic one."""
+    model = gsas.read_gsas_exp(_exp(tmp_path, "one.EXP", *_EXP_CARDS))
+    return _replaced(model, ("hap", ("key", (1, 1)), "profile", "terms"),
+                     lambda terms: terms[::-1])
 
 
 def _gsas_build(model, notes):
@@ -167,7 +174,7 @@ _GSAS_PLANTS = {
     "GsasHistogram.background": None,
     "GsasHistogram.rwp": 0.1, "GsasHistogram.rp": 0.1,
     "GsasBackground.coefficients": (1.0,),
-    "GsasProfile.terms": lambda t: t[:1],
+    "GsasProfile.terms": (),
     "GsasProfileTerm.degrees": 9.0,
     "GsasHap.preferred_orientation": ((0.7, (0.0, 0.0, 1.0), False, 0),),
     "GsasHap.profile": None,
@@ -195,7 +202,7 @@ _GSAS_FATES = {
         # a cubic symbol ties the lengths, so moving one alone contradicts it
         **dict.fromkeys(("a", "b", "c"), "refused"),
         **dict.fromkeys(("alpha", "beta", "gamma"), "carried"),
-        "refined": "named", "damping": _DAMPING,
+        "refined": _FLAG, "damping": _DAMPING,
         **dict.fromkeys(("esd_a", "esd_b", "esd_c", "esd_alpha", "esd_beta",
                          "esd_gamma"), _ESD),
         **dict.fromkeys(("volume", "volume_esd"), "the volume of the cell already read"),
@@ -205,15 +212,16 @@ _GSAS_FATES = {
                         "carried"),
         "multiplicity": "rietx takes it from the space group and the position",
         "uij": "refused",
-        **dict.fromkeys(("refine_occupancy", "refine_xyz", "refine_u"), "named"),
+        **dict.fromkeys(("refine_occupancy", "refine_u"), _FLAG),
+        "refine_xyz": "named",  # where symmetry fixes the coordinate it frees
         "damping": _DAMPING,
     },
     "GsasHistogram": {
         **dict.fromkeys(("data_file", "instrument_file", "wavelengths", "zero",
-                         "refine_zero", "polarization", "polarization_type",
-                         "ka2_ratio", "anode", "excluded_regions",
-                         "two_theta_range", "scale", "refine_scale",
-                         "background"), "named"),
+                         "polarization", "polarization_type", "ka2_ratio", "anode",
+                         "two_theta_range", "scale"), _USUAL),
+        **dict.fromkeys(("refine_zero", "refine_scale"), _FLAG),
+        "excluded_regions": "named", "background": "named",
         "number": "named",
         "kind": "the reader names a type it cannot read at read, from the record",
         "bank": "which bank of the data file, which read_pattern asks for itself",
@@ -223,41 +231,51 @@ _GSAS_FATES = {
         "rwp": _FIGURE, "rp": _FIGURE,
     },
     "GsasBackground": {
-        "function": "named", "n_coefficients": "named", "refined": "named",
+        "function": "named", "n_coefficients": "named", "refined": _FLAG,
         "coefficients": "the note names the function and the number of terms, "
                         "and says where the coefficients are",
         "damping": _DAMPING,
     },
     "GsasProfile": {
-        "function": "named", "terms": "named", "n_coefficients": _COUNT,
+        "function": _USUAL, "terms": "named", "n_coefficients": _COUNT,
         "cutoff": "how far the other program computes a peak; rietx has its own "
                   "window tolerance",
         "damping": _DAMPING,
     },
     "GsasProfileTerm": {
-        "name": "named", "value": "named", "refined": "named", "index": _LABEL,
+        # named where the term is an anisotropic broadening; the rest are usual
+        "name": "named", "value": "named", "refined": _FLAG, "index": _LABEL,
         "degrees": "the same number in degrees, which the note gives in the "
                    "file's own unit",
     },
     "GsasHap": {
-        **dict.fromkeys(("phase_fraction", "refine_phase_fraction", "profile",
-                         "preferred_orientation", "extinction",
-                         "refine_extinction"), "named"),
+        **dict.fromkeys(("profile", "preferred_orientation", "extinction"), "named"),
+        "phase_fraction": _USUAL,
+        **dict.fromkeys(("refine_phase_fraction", "refine_extinction"), _FLAG),
         "phase": _LABEL, "histogram": _LABEL,
     },
 }
 
 # --- GSAS-II .gpx -------------------------------------------------------------
 
+_V = gsas2.Gsas2Value
+
+
 def _gsas2_model(tmp_path):
     """The repository's PbSO4 project with its X-ray histogram alone, a texture
-    that converts, and one constraint."""
+    that converts, one constraint, an absorption and two anisotropic broadenings."""
     parsed = gsas2.read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")
     [hist] = [h for h in parsed.histograms if "Bragg" in h.geometry]
     [(key, hap)] = [(k, v) for k, v in parsed.hap.items() if k[1] == hist.name]
+    hist = dataclasses.replace(hist, sample={"Absorption": _V(0.4, False),
+                                             **{k: v for k, v in hist.sample.items()
+                                                if k != "Absorption"}})
+    row = gsas2.Gsas2Broadening(kind="uniaxial", values=(_V(0.5, False),) * 3,
+                                axis=(0, 0, 1), terms=(_V(9.0, False),) * 6)
     return dataclasses.replace(
         parsed, histograms=(hist,), hap={key: dataclasses.replace(
-            hap, texture=gsas2.Gsas2Texture(order=2, coefficients={"C(2,0)": 0.3}))},
+            hap, size=row, mustrain=dataclasses.replace(row, kind="generalized"),
+            texture=gsas2.Gsas2Texture(order=2, coefficients={"C(2,0)": 0.3}))},
         constraints=(gsas2.Gsas2Constraint("e", "Global", ((1.0, "0::A0"),)),))
 
 
@@ -266,7 +284,6 @@ def _gsas2_build(model, notes):
     return _dumped(gsas2.to_structure(model, diagnostics=notes))
 
 
-_V = gsas2.Gsas2Value
 _GSAS2_PLANTS = {
     "Gsas2Phase.space_group": "P 21 21 21",
     "Gsas2Phase.kind": "magnetic",
@@ -282,7 +299,7 @@ _GSAS2_PLANTS = {
     "Gsas2Histogram.limits": (20.0, 90.0), "Gsas2Histogram.measured_limits": (1.0, 9.0),
     "Gsas2Histogram.excluded_regions": ((20.0, 21.0),),
     "Gsas2Histogram.background": None, "Gsas2Histogram.geometry": "Bragg-Brentano2",
-    "Gsas2Histogram.sample": lambda s: {**s, "Absorption": _V(0.4, False)},
+    "Gsas2Histogram.sample": lambda s: {**s, "Absorption": _V(0.9, False)},
     "Gsas2Histogram.name": lambda name: name,
     "Gsas2Histogram.n_points": 5,
     "Gsas2Term.degrees": 9.0,
@@ -291,7 +308,7 @@ _GSAS2_PLANTS = {
     "Gsas2Hap.extinction": _V(0.1, False), "Gsas2Hap.scale": _V(0.5, False),
     "Gsas2Hap.size": None, "Gsas2Hap.mustrain": None,
     "Gsas2Hap.hstrain": (_V(1e-5, False),), "Gsas2Hap.texture": None,
-    "Gsas2Broadening.kind": "uniaxial",
+    "Gsas2Broadening.kind": "isotropic",
     "Gsas2Broadening.values": (_V(0.9, False),) * 3,
     "Gsas2Broadening.axis": (1, 1, 1), "Gsas2Broadening.terms": (_V(0.9, False),) * 6,
     "Gsas2Texture.order": 4, "Gsas2Texture.coefficients": {"C(2,0)": 0.5},
@@ -307,8 +324,8 @@ _GSAS2_FATES = {
     "Gsas2Model": {
         "phases": "refused", "histograms": "carried", "hap": "carried",
         "constraints": "named",
-        "vary_list": "the other program's names for the flags, which the note "
-                     "lists off the phase, the histogram and the pair",
+        "vary_list": "the other program's names for the flags, which stay on the "
+                     "parsed model until a plan reads them (WP-2341)",
         "esds": _ESD,
         **dict.fromkeys(("rwp", "gof", "chi2", "n_observations", "n_variables",
                          "converged"), _FIGURE),
@@ -321,59 +338,59 @@ _GSAS2_FATES = {
         "name": "carried", "cell": "carried", "atoms": "carried",
         "isotope": "carried", "space_group_from_operators": "carried",
         "space_group": "carried", "kind": "refused", "pawley": "refused",
-        "refine_cell": "named", "magnetic_partner": "named",
+        "refine_cell": _FLAG, "magnetic_partner": "named",
         "volume": "the volume of the cell already read",
         "number": _LABEL,
     },
     "Gsas2Atom": {
         **dict.fromkeys(("label", "species", "x", "y", "z", "occupancy", "uiso"),
                         "carried"),
-        "refine_flags": "named", "adp": "refused",
+        "refine_flags": _FLAG, "adp": "refused",
         "uij": "an isotropic site writes it unused; an anisotropic one is refused",
         "site_symmetry": "rietx takes it from the space group and the position",
         "multiplicity": "rietx takes it from the space group and the position",
     },
     "Gsas2Histogram": {
-        # a texture's angle needs a constant wavelength and the geometry
-        **dict.fromkeys(("kind", "terms", "limits", "excluded_regions", "background",
-                         "sample", "geometry", "gonio_radius"), "named"),
+        **dict.fromkeys(("excluded_regions", "background", "sample"), "named"),
+        **dict.fromkeys(("kind", "terms", "limits", "geometry", "gonio_radius"),
+                        _USUAL),
         "name": "the key the pair is found by, and the name in every note",
         "number": _LABEL,
-        "measured_limits": "the range the data were loaded with; the fitted one is named",
+        "measured_limits": "the range the data were loaded with; the fitted one is read",
         "temperature": "a condition of the measurement; no intensity reads it",
         "n_points": _COUNT,
     },
     "Gsas2Term": {
-        "name": "named", "value": "named", "refined": "named",
-        "initial": "the start value of a coefficient whose last value is named",
-        "degrees": "the same number in degrees, which the note gives in the "
-                   "file's own unit",
+        "name": _USUAL, "value": _USUAL, "refined": _FLAG,
+        "initial": "the start value of a coefficient whose last value is read too",
+        "degrees": "the same number in degrees",
     },
     "Gsas2Background": {
-        **dict.fromkeys(("function", "refined", "coefficients", "n_debye", "n_peaks"),
-                        "named"),
+        **dict.fromkeys(("function", "coefficients", "n_debye", "n_peaks"), "named"),
+        "refined": _FLAG,
     },
     "Gsas2Hap": {
-        **dict.fromkeys(("scale", "size", "mustrain", "hstrain",
+        **dict.fromkeys(("size", "mustrain", "hstrain",
                          "preferred_orientation", "extinction"), "named"),
+        "scale": _USUAL,
         # the texture is carried from the histograms the phase was fitted in
         **dict.fromkeys(("texture", "lebail", "used"), "carried"),
         "phase": _LABEL, "histogram": _LABEL,
     },
     "Gsas2Broadening": {
-        "kind": "named", "values": "named",
-        "axis": "an isotropic row has no axis; a uniaxial one's is named",
-        "terms": "an isotropic row writes them unused; a generalized one's are named",
+        # an isotropic row is what nearly every file states, and is silent
+        "kind": "named", "values": "named", "axis": "named",
+        "terms": "a uniaxial row writes them unused; a generalized one's are named",
     },
     "Gsas2Texture": {
-        "order": "carried", "coefficients": "carried", "refined": "named",
+        "order": "carried", "coefficients": "carried", "refined": _FLAG,
     },
     "Gsas2Constraint": {
         "kind": "named",
         **dict.fromkeys(("group", "terms", "value", "vary"),
                         "the note counts the constraints and says where they are"),
     },
-    "Gsas2Value": {"value": "named", "refined": "named"},
+    "Gsas2Value": {"value": "named", "refined": _FLAG},
 }
 
 # --- Jana .m50/.m40/.m41 --------------------------------------------------------
@@ -389,18 +406,20 @@ def _jana_build(model, notes):
 
 
 _NO_MASS = "rietx has its own atomic masses and radii, and no intensity reads them"
+_NEW = jana.Keyed([0.3], [False])
 _JANA_PLANTS = {
     "JanaModel.files": {".m50": "a", ".m40": "b", ".m41": "c"},
     "JanaModel.experiment": {"monangle": "13"}, "JanaModel.phases": [],
-    "JanaModel.constraints": ["restric O1 1"], "JanaModel.refine_commands": [],
+    "JanaModel.constraints": ["restric O1 1"], "JanaModel.refine_commands": ["fullmatrix"],
     "JanaModel.sections": ["fourier"],
     "JanaModel.scale": jana.Keyed([0.5, 0, 0, 0, 0, 0.5], [False] * 6),
     "JanaModel.extinction": jana.Keyed([0.5], [False]),
     "JanaModel.atoms": lambda atoms: [atoms[0][:2], atoms[1]],
-    "JanaModel.m41_header": {}, "JanaModel.m41_common": {},
+    "JanaModel.m41_header": {},
+    "JanaModel.m41_common": lambda s: {**s, "New parameters": _NEW},
     "JanaModel.m41_phases": lambda blocks: [
-        jana.JanaM41Phase(b.name, {t: k for t, k in b.sections.items()
-                                   if not t.startswith("Gaussian")}) for b in blocks],
+        jana.JanaM41Phase(b.name, {**b.sections, "New parameters": _NEW})
+        for b in blocks],
     "JanaPhase.cell": (9.0, 9.2, 4.3, 90.0, 90.0, 90.0),
     "JanaPhase.esdcell": (0.1,) * 6, "JanaPhase.space_group": "Pnnn",
     "JanaPhase.name": None, "JanaM41Phase.name": None,
@@ -414,8 +433,7 @@ _JANA_PLANTS = {
     "JanaAtom.xyz": (0.5, 0.0, 0.0), "JanaAtom.adp": (0.5, 0, 0, 0, 0, 0),
     "JanaAtom.keys": (False,) * 10, "JanaAtom.ai_half": 0.5,
     "JanaAtom.adp_half": (0.5,) * 6,
-    "JanaM41Phase.sections": lambda s: {
-        t: k for t, k in s.items() if not t.startswith("Gaussian")},
+    "JanaM41Phase.sections": lambda s: {**s, "New parameters": _NEW},
     "Keyed.values": [0.5] * 6, "Keyed.keys": [False] * 6,
 }
 _JANA_FATES = {
@@ -423,9 +441,10 @@ _JANA_FATES = {
         "path": "named",
         "files": "the three paths, which only a refusal names",
         "title": "the set's title; a phase carries its own name",
-        **dict.fromkeys(("wavelength", "radtype", "experiment", "autkeys",
-                         "constraints", "refine_commands", "scale", "m40_trailing",
-                         "m41_header", "m41_common", "m41_phases"), "named"),
+        **dict.fromkeys(("wavelength", "radtype", "experiment", "scale",
+                         "m41_header"), _USUAL),
+        **dict.fromkeys(("autkeys", "constraints", "refine_commands",
+                         "m40_trailing", "m41_common", "m41_phases"), "named"),
         "phases": "refused",
         "sections": "the names of the other programs' sections, which hold the "
                     "settings of a map or a listing",
@@ -451,7 +470,11 @@ _JANA_FATES = {
         "ai_half": "carried",  # how near one an occupancy is read as full
         "adp_half": "half the last printed digit, read only to round a tensor",
     },
-    "Keyed": {"values": "named", "keys": "named"},
+    "Keyed": {
+        "values": "the first block is the scales, which every set states; a .m41 "
+                  "section's values are named by its title",
+        "keys": _FLAG,
+    },
     "JanaM41Phase": {
         "name": "the key the block is found by, and read_jana refuses another", "sections": "named"},
 }
@@ -512,8 +535,7 @@ def test_every_record_of_a_gsas_file_is_sorted(path):
 def test_every_key_of_a_gsas2_project_is_sorted(name):
     """``_unread_keys`` names an unknown key in a note, and none is left here."""
     items = gsas2._read_tree(DATA / f"{name}.gpx")
-    corrections, settings = gsas2._unread_keys(items)
-    assert not corrections and not settings
+    assert not any(gsas2._unread_keys(items))
     kinds = {gsas2.item_kind(gsas2._labelled(item)[0]) for item in items}
     assert kinds <= set(gsas2.TREE_ITEM_STANCE)
 
@@ -533,7 +555,7 @@ def _planted_project(where, key, value):
 
 
 @pytest.mark.parametrize(("where", "key", "value", "kind"), [
-    ("phase", "RBModels", {"Residue": [{"RBId": 1}]}, "correction"),
+    ("phase", "RBModels", {"Residue": [{"RBId": 1}]}, "body"),
     ("General", "Modulated", True, "correction"),
     ("General", "Super", 1, "correction"),
     ("General", "SH Texture", {"Order": 4, "SH Coeff": [False, {"C(4,1,1)": 0.2}]},
@@ -548,10 +570,10 @@ def _planted_project(where, key, value):
     ("Sample Parameters", "Not A Key", 0, "setting"),
 ])
 def test_a_gsas2_key_the_reader_does_not_carry_is_named(where, key, value, kind):
-    corrections, settings = _planted_project(where, key, value)
-    [(text, _, _)] = corrections if kind == "correction" else settings
-    assert repr(key) in text
-    assert not (settings if kind == "correction" else corrections)
+    corrections, settings, bodies = _planted_project(where, key, value)
+    assert [len(corrections), len(settings), len(bodies)] == [
+        kind == k for k in ("correction", "setting", "body")]
+    assert all(repr(key) in text for text, _, _ in corrections + settings)
 
 
 def test_a_gsas2_broadening_is_named_by_the_row_its_model_uses():
@@ -562,8 +584,6 @@ def test_a_gsas2_broadening_is_named_by_the_row_its_model_uses():
     assert gsas2._broadening_phrase(row) == "uniaxial along (1 0 1) 0.5/0.7/1"
     row = dataclasses.replace(row, kind="generalized")
     assert gsas2._broadening_phrase(row) == "generalized 9"
-    assert gsas2._any_free(row)
-    assert not gsas2._any_free(dataclasses.replace(row, kind="isotropic"))
 
 
 def test_every_reported_key_of_a_gsas2_project_has_a_case():
@@ -587,6 +607,31 @@ def test_a_jana_section_that_states_an_intensity_is_a_warning(tmp_path):
     assert "Preferred orientation parameters' = 0.8" in warned.message
     [info] = [n for n in notes if n.code == CODE_SETTING]
     assert "New parameters' = 0.3" in info.message
+
+
+def test_a_gsas2_rigid_body_is_a_constraint_and_not_an_intensity(tmp_path):
+    """The atoms are read where their list puts them; what is lost is the tie."""
+    items = gsas2._read_tree(DATA / "gsas2_pbso4.gpx")
+    [phases] = [i for i in items if i[0][0] == "Phases"]
+    phases[1][1]["RBModels"] = {"Residue": [{"RBId": 1}]}
+    # that branch alone: the reader refuses to load a re-pickled masked array
+    path = tmp_path / "body.gpx"
+    path.write_bytes(pickle.dumps(phases, protocol=1))
+    notes = []
+    model = gsas2.read_gsas2_gpx(path, diagnostics=notes)
+    [note] = [n for n in notes if n.code == "GSAS2_GPX_CONSTRAINT_NOT_CARRIED"]
+    assert note.level == "warning" and "rigid body" in note.message
+    assert any("rigid bodies" in line for line in model.unsupported)
+
+
+def test_an_ordinary_file_says_nothing_about_its_settings(tmp_path):
+    """A note on every file would tell nobody which one to look at."""
+    built = [(gsas, gsas.read_gsas_exp(DATA / "FAP.EXP")),
+             (jana, jana.read_jana(write_set(tmp_path)))]
+    for module, model in built:
+        notes = []
+        module.to_structure(model, phase=1 if module is gsas else 0, diagnostics=notes)
+        assert not [n for n in notes if n.code in (CODE_INTENSITY, CODE_SETTING)]
 
 
 def test_an_exp_record_nobody_sorted_is_named(tmp_path):

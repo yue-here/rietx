@@ -92,11 +92,11 @@ from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 from .coverage import Stance
 from .import_loss import (
+    RATIO_UNMEASURED,
     Item,
     corrections_left_out,
     listed,
     settings_left_out,
-    site_flags,
 )
 
 #: Which description of the format this reader was written against.  Stated
@@ -1462,14 +1462,27 @@ def read_gsas2_gpx(path: str | Path, *,
             ran_histograms[data["ranId"]] = data.get("hId", "?")
 
     # each on the model too, for ``unsupported``'s reason
-    for left_out, items_ in zip((corrections_left_out, settings_left_out),
-                                _unread_keys(items)):
+    corrections, settings, bodies = _unread_keys(items)
+    for left_out, items_ in ((corrections_left_out, corrections),
+                             (settings_left_out, settings)):
         notes: list[Diagnostic] = []
         left_out(notes, str(p), items_, held="The keys are in the file only.")
         for note in notes:
             line = "the file states " + "; ".join(text for text, _, _ in items_)
             reported.append(line)
             own[line] = note
+    if bodies:
+        line = f"rigid bodies of {', '.join(bodies)}"
+        reported.append(line)
+        # a constraint, so the constraints' code: the atoms themselves are read
+        own[line] = Diagnostic(
+            level="warning", code="GSAS2_GPX_CONSTRAINT_NOT_CARRIED",
+            message=(f"{p}: a rigid body places atoms of {', '.join(bodies)}. The "
+                     f"atoms are read at the positions their list gives, and "
+                     f"nothing ties them together."),
+            suggestion="Declare the body on Phase.rigid_bodies, or restrain its "
+                       "distances and angles.",
+            where=["constraints"])
 
     rvals = covariance.get("Rvals", {}) if isinstance(covariance, dict) else {}
     model = Gsas2Model(
@@ -1670,13 +1683,15 @@ KEY_STANCES: dict[str, dict[str, tuple]] = {
 }
 
 #: The REPORTED keys that change the intensities the file computed.
-_KEYS_OF_INTENSITY = frozenset({"RBModels", "Super", "Modulated", "SH Texture",
+_KEYS_OF_INTENSITY = frozenset({"Super", "Modulated", "SH Texture",
                                 "Babinet", "Flack", "Twins", "BackFile"})
 
 
-def _unread_keys(items: list[list]) -> tuple[list[Item], list[Item]]:
+def _unread_keys(items: list[list]) -> tuple[list[Item], list[Item], list[str]]:
     """What the dictionaries of the tree state under a key this reader does not
-    carry: the corrections, and the settings with the unknown keys last."""
+    carry: the corrections, the settings with the unknown keys last, and the
+    phases that hold a rigid body."""
+    bodies: list[str] = []
     corrections: list[Item] = []
     settings: list[Item] = []
     unknown: set[str] = set()
@@ -1695,7 +1710,9 @@ def _unread_keys(items: list[list]) -> tuple[list[Item], list[Item]]:
             if row[0] is not Stance.REPORTED:
                 continue
             off = row[2](value) if len(row) > 2 else not _states(value)
-            if not off:
+            if not off and key == "RBModels":
+                bodies.append(owner)
+            elif not off:
                 (corrections if key in _KEYS_OF_INTENSITY else settings).append(
                     (f"{row[1]} ({key!r}) on {owner}", "", ""))
 
@@ -1726,7 +1743,7 @@ def _unread_keys(items: list[list]) -> tuple[list[Item], list[Item]]:
     if unknown:
         settings.append(("keys this reader does not know: "
                          + listed(sorted(unknown), 20), "", ""))
-    return corrections, settings
+    return corrections, settings, bodies
 
 
 def _report(model: Gsas2Model, diagnostics: list[Diagnostic],
@@ -1819,7 +1836,7 @@ def _report(model: Gsas2Model, diagnostics: list[Diagnostic],
 def _left_out(model: Gsas2Model, chosen: Gsas2Phase,
               diagnostics: list[Diagnostic]) -> None:
     """Name what the file states of ``chosen`` and its histograms beyond the
-    structure (WP-1911).  A term at its off state is not named."""
+    structure (WP-1911), by :mod:`.import_loss`'s rule."""
     named = model.path or "<model>"
     corrections: list[Item] = []
     settings: list[Item] = []
@@ -1837,35 +1854,22 @@ def _left_out(model: Gsas2Model, chosen: Gsas2Phase,
         if (po := hap.preferred_orientation) is not None and po[1] != 1.0:
             corrections.append((
                 f"a March-Dollase ratio of {po[1]:g} along "
-                f"({' '.join(str(v) for v in po[3])})",
+                f"({' '.join(str(v) for v in po[3])}) ({RATIO_UNMEASURED})",
                 "phases.0.preferred_orientation", at))
         if hap.extinction is not None and hap.extinction.value:
             corrections.append((f"an extinction of {hap.extinction.value:g}",
                                 "phases.0.extinction", at))
-        if hap.scale is not None:
-            settings.append((f"a phase fraction of {hap.scale.value:g}",
-                             "phases.0.scale", at))
         for words, row, unit, path in (
-                ("size", hap.size, "µm", "phases.0.lor_size"),
-                ("microstrain", hap.mustrain, "×10⁻⁶", "phases.0.lor_strain")):
-            if row is not None:
-                settings.append((f"{words} {_broadening_phrase(row)} {unit}",
-                                 path, at))
+                ("size", hap.size, "µm", ""),
+                ("microstrain", hap.mustrain, "×10⁻⁶", "phases.0.microstrain")):
+            if row is not None and row.kind != "isotropic":
+                settings.append((f"an anisotropic {words}: "
+                                 f"{_broadening_phrase(row)} {unit}", path, at))
         if any(v.value for v in hap.hstrain):
             settings.append((
                 "a lattice strain of " + ", ".join(f"{v.value:g}" for v in hap.hstrain)
                 + ", which moves the cell away from the one read",
                 "phases.0.cell", at))
-        free = [words for words, flag in (
-            ("the phase fraction", hap.scale and hap.scale.refined),
-            ("the size", hap.size and _any_free(hap.size)),
-            ("the microstrain", hap.mustrain and _any_free(hap.mustrain)),
-            ("the lattice strain", any(v.refined for v in hap.hstrain)),
-            ("the March-Dollase ratio", po is not None and po[2]),
-            ("the texture", hap.texture is not None and hap.texture.refined),
-            ("the extinction", hap.extinction and hap.extinction.refined)) if flag]
-        if free:
-            settings.append((f"refine flags on {', '.join(free)}", "", at))
     for hist in model.histograms:
         if model.hap and hist.name not in fitted:
             continue
@@ -1874,53 +1878,22 @@ def _left_out(model: Gsas2Model, chosen: Gsas2Phase,
             entry = hist.sample.get(name)
             if entry is not None and entry.value:
                 corrections.append((f"{words} of {entry.value:g} ({name})", path, at))
-        stated = [f"{n} {hist.sample[n].value:g}" for n in _SAMPLE_SETTINGS
-                  if n in hist.sample and hist.sample[n].value]
-        if stated:
-            settings.append((f"the sample parameters {', '.join(stated)}",
-                             "instrument.geometry", at))
-        terms = [f"{t.name} {t.value:g}" for t in hist.terms if t.value]
-        if terms:
-            settings.append((f"the {hist.kind} instrument parameters "
-                             f"{', '.join(terms)}", "instrument", at))
-        if hist.geometry:
-            settings.append((f"the {hist.geometry} geometry"
-                             + (f" with a {hist.gonio_radius:g} mm radius"
-                                if hist.gonio_radius else ""),
-                             "instrument.geometry", at))
-        if hist.limits:
-            settings.append(("a fitted range of {:g} to {:g}".format(*hist.limits)
-                            , "", at))
         if hist.excluded_regions:
             settings.append(("excluded regions " + ", ".join(
                 f"{lo:g} to {hi:g}" for lo, hi in hist.excluded_regions), "", at))
-        free = [t.name for t in hist.terms if t.refined]
-        free += [n for n, v in hist.sample.items() if v.refined]
-        if hist.background is not None and hist.background.refined:
-            free.append("the background")
-        if free:
-            settings.append((f"refine flags on {', '.join(free)}", "", at))
-    if free := site_flags(chosen.refine_cell, chosen.atoms,
-                          coordinates="refine_xyz", displacement="refine_u",
-                          occupancy="refine_occupancy", moment="refine_moment"):
-        settings.append((free, "", ""))
     corrections_left_out(diagnostics, named, corrections,
                          held="The numbers are on model.hap[...] and "
                               "model.histograms[...].sample.")
     settings_left_out(diagnostics, named, settings,
-                      held="The numbers are on model.phases, model.histograms "
-                           "and model.hap.")
+                      held="The numbers are on model.histograms and model.hap.")
 
 
-#: The sample parameters that change an intensity, and the ones that do not:
-#: the scale and the shifts of the 2θ axis.
+#: The sample parameters that change an intensity.
 _SAMPLE_CORRECTIONS = (
     ("Absorption", "an absorption", "instrument.geometry"),
     ("SurfRoughA", "a surface roughness", "instrument.geometry.surface_roughness"),
     ("SurfRoughB", "a surface roughness", "instrument.geometry.surface_roughness"),
 )
-_SAMPLE_SETTINGS = ("Scale", "DisplaceX", "DisplaceY", "Shift", "Transparency",
-                    "Layer Disp")
 
 
 def _rows(row: Gsas2Broadening) -> tuple[Gsas2Value, ...]:
@@ -1928,10 +1901,6 @@ def _rows(row: Gsas2Broadening) -> tuple[Gsas2Value, ...]:
     if row.kind == "generalized":
         return row.terms
     return row.values[:1] if row.kind == "isotropic" else row.values
-
-
-def _any_free(row: Gsas2Broadening) -> bool:
-    return any(v.refined for v in _rows(row))
 
 
 def _broadening_phrase(row: Gsas2Broadening) -> str:

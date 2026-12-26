@@ -96,11 +96,11 @@ from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 from .coverage import Stance
 from .import_loss import (
+    RATIO_UNMEASURED,
     Item,
     corrections_left_out,
     listed,
     settings_left_out,
-    site_flags,
 )
 
 if TYPE_CHECKING:
@@ -1472,10 +1472,15 @@ def _report(model: GsasModel, diagnostics: list[Diagnostic],
                 pass
 
 
+#: The coefficients of an anisotropic broadening, zero in an isotropic fit.
+_ANISOTROPIC_TERMS = frozenset({"stec", "ptec", "L11", "L22", "L33", "L12", "L13",
+                                "L23"})
+
+
 def _left_out(model: GsasModel, chosen: GsasPhase,
               diagnostics: list[Diagnostic]) -> None:
     """Name what the file states of ``chosen`` and its histograms beyond the
-    structure (WP-1911).  A term at its off state is not named."""
+    structure (WP-1911), by :mod:`.import_loss`'s rule."""
     named = model.path or "<model>"
     corrections: list[Item] = []
     settings: list[Item] = []
@@ -1487,76 +1492,30 @@ def _left_out(model: GsasModel, chosen: GsasPhase,
             if ratio != 1.0:
                 corrections.append((
                     f"a March-Dollase ratio of {ratio:g} along "
-                    f"({' '.join(f'{v:g}' for v in axis)})",
+                    f"({' '.join(f'{v:g}' for v in axis)}) ({RATIO_UNMEASURED})",
                     "phases.0.preferred_orientation", at))
         if hap.extinction:
             corrections.append((f"an extinction parameter of {hap.extinction:g}",
                                 "phases.0.extinction", at))
-        if hap.phase_fraction is not None:
-            settings.append((f"a phase fraction of {hap.phase_fraction:g}",
-                             "phases.0.scale", at))
-        if hap.profile is not None:
-            settings.append((_profile_phrase(hap.profile),
-                             "instrument.profile", at))
-        flags = [
-            *(["the phase fraction"] if hap.refine_phase_fraction else []),
-            *(["the extinction"] if hap.refine_extinction else []),
-            *(["the March-Dollase ratio"]
-              if any(row[2] for row in hap.preferred_orientation) else []),
-            *(hap.profile.refined_names if hap.profile else ())]
-        if flags:
-            settings.append((f"refine flags on {', '.join(flags)}", "", at))
+        terms = [f"{t.name} {t.value:g}" for t in (hap.profile.terms if hap.profile
+                                                   else ())
+                 if t.name in _ANISOTROPIC_TERMS and t.value]
+        if terms:
+            settings.append((f"an anisotropic broadening ({', '.join(terms)})",
+                             "phases.0.microstrain", at))
     for hist in model.histograms:
-        at = f"histogram {hist.number}"
-        lines = "/".join(f"{w:g}" for w in hist.wavelengths)
-        if lines:
-            settings.append((f"wavelength {lines} Å"
-                             + (f" ({hist.anode})" if hist.anode else ""),
-                             "instrument.source", at))
-        if hist.ka2_ratio:
-            settings.append((f"a Kα2/Kα1 ratio of {hist.ka2_ratio:g}",
-                             "instrument.source", at))
-        if hist.polarization is not None:
-            settings.append((
-                f"a polarization of {hist.polarization:g} (type "
-                f"{hist.polarization_type})", "instrument.source.polarization", at))
-        if hist.zero:
-            settings.append((f"a zero of {hist.zero:g} in the file's unit", "instrument.zero_shift", at))
-        if hist.two_theta_range:
-            settings.append(("a fitted range of {:g} to {:g}".format(
-                *hist.two_theta_range), "", at))
-        if hist.excluded_regions:
+        # GSAS writes the end of the fitted range as a region too (to 1000)
+        first, last = hist.two_theta_range or (float("-inf"), float("inf"))
+        inside = [(lo, hi) for lo, hi in hist.excluded_regions
+                  if lo > first and hi < last]
+        if inside:
             settings.append(("excluded regions "
-                             + ", ".join(f"{lo:g} to {hi:g}"
-                                         for lo, hi in hist.excluded_regions), "", at))
-        if hist.scale is not None:
-            settings.append((f"a histogram scale of {hist.scale:g}",
-                             "phases.0.scale", at))
-        if hist.data_file or hist.instrument_file:
-            settings.append((
-                "the files " + " and ".join(
-                    f for f in (hist.data_file, hist.instrument_file) if f), "", at))
-        free = [*(["the zero"] if hist.refine_zero else []),
-                *(["the scale"] if hist.refine_scale else []),
-                *(["the background"]
-                  if hist.background and hist.background.refined else [])]
-        if free:
-            settings.append((f"refine flags on {', '.join(free)}", "", at))
-    if free := site_flags(chosen.cell.refined, chosen.atoms,
-                          coordinates="refine_xyz", displacement="refine_u",
-                          occupancy="refine_occupancy"):
-        settings.append((free, "", ""))
+                             + ", ".join(f"{lo:g} to {hi:g}" for lo, hi in inside),
+                             "", f"histogram {hist.number}"))
     corrections_left_out(diagnostics, named, corrections,
                          held="The numbers are on model.hap[...].")
     settings_left_out(diagnostics, named, settings,
-                      held="The numbers are on model.phases, model.histograms "
-                           "and model.hap.")
-
-
-def _profile_phrase(profile: GsasProfile) -> str:
-    """A profile function and its coefficients that are not zero."""
-    terms = ", ".join(f"{t.name} {t.value:g}" for t in profile.terms if t.value)
-    return f"profile function {profile.function}" + (f" ({terms})" if terms else "")
+                      held="The numbers are on model.histograms and model.hap.")
 
 
 #: Uiso (Å²) → Biso (Å²).  GSAS stores U on the ``ATmmmB`` record and rietx's

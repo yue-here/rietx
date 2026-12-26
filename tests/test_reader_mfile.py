@@ -666,20 +666,19 @@ def test_a_build_says_each_kind_under_its_own_code(tmp_path):
     """Fixed keys and repairs are infos of their own; JANA_NOT_CARRIED holds only what is left."""
     diags: list[Diagnostic] = []
     jana.to_structure(jana.read_jana(write_set(tmp_path)), phase=1, diagnostics=diags)
-    assert _codes(diags) == ["JANA_PRINTED_DIGIT_REPAIRED", "IMPORT_SETTING_NOT_CARRIED"]
+    assert _codes(diags) == ["JANA_PRINTED_DIGIT_REPAIRED"]
     repaired = _info(diags, "JANA_PRINTED_DIGIT_REPAIRED")
     assert "ai of Na1, Cl1 read as fully occupied" in repaired.message
     assert repaired.where == ["phases.0.atoms.Na1.occ", "phases.0.atoms.Cl1.occ"]
 
 
 def test_clauses_that_read_the_same_on_every_file_are_cut(tmp_path):
-    """The .m50 cell against the .m41's, stated f' and f'' and the volume
-    fractions fire on every such file.  What the file set beyond the structure
-    is IMPORT_SETTING_NOT_CARRIED's, with the file's own values."""
+    """The .m50 cell against the .m41's, stated f' and f'', the volume
+    fractions and the .m41 sections on the model fire on every such file."""
     diags: list[Diagnostic] = []
     jana.to_structure(jana.read_jana(write_set(tmp_path)), phase="Alpha",
                       diagnostics=diags)
-    text = " ".join(d.message for d in diags if d.code != "IMPORT_SETTING_NOT_CARRIED")
+    text = " ".join(d.message for d in diags)
     for clause in (".m50 cell", "f'", "volume fractions", "Gaussian parameters",
                    "stay on the model"):
         assert clause not in text

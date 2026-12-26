@@ -12,11 +12,16 @@ Two cases differ in what the caller does next, so each has a code:
   term and the built structure has none, such as a preferred orientation, an
   extinction or an absorption.  rietx computes another pattern from the same
   sites until the caller declares the term.
-* :data:`CODE_SETTING` (info): the file states an instrument or refinement
-  setting that a ``Structure`` has no place for, such as a peak width, a zero
-  shift, a fitted range or a refine flag.
+* :data:`CODE_SETTING` (info): the file departs from the usual refinement in a
+  way a ``Structure`` has no place for, such as an excluded region, an
+  anisotropic broadening or a phase the fit did not use.  A record or key the
+  reader does not know is named here too.
 
 A term at its off state is not named, since leaving it out changes nothing.
+What nearly every file states is not named either: the wavelength, the peak
+widths, the zero, the fitted range, the scale and the refine flags.  A
+diagnostic that fires on every file tells nobody which file to look at
+(docs/rulings.md, 2026-10-23), and those values stay on the parsed model.
 
 ``tests/test_import_loss.py`` holds both halves of the check.  Every field a
 reader parses is sorted there into carried, named, refused or silent with a
@@ -31,13 +36,17 @@ from ...schemas.common import Diagnostic
 
 #: The file's intensities used this term and the built structure has none.
 CODE_INTENSITY = "IMPORT_CORRECTION_NOT_CARRIED"
-#: The file states this setting and the built structure has no place for it.
+#: The file departs from the usual here and the built structure has no place for it.
 CODE_SETTING = "IMPORT_SETTING_NOT_CARRIED"
 
 #: ``(what the file states, the dot-path it would sit on, the histogram,
 #: pattern or phase it belongs to)``.  An empty string is "no path" and "the
 #: whole file".
 Item = tuple[str, str, str]
+
+#: What a named March-Dollase ratio says of itself.  No output of GSAS or GSAS-II
+#: in the repository measures which way their ratio runs.
+RATIO_UNMEASURED = "rietx's r may be this or its inverse, which has not been measured"
 
 #: How many owners a message spells out before it counts the rest.
 _MOST_OWNERS = 3
@@ -52,22 +61,22 @@ def corrections_left_out(diagnostics: list[Diagnostic] | None, named: str,
             level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
             message=(f"{named}: the file's calculated intensities include {said}. "
                      f"The structure built here holds none of this. {held}"),
-            suggestion="Declare each term on the structure or the instrument, "
-                       "then refine it.",
+            suggestion="Declare each term rietx models, starting from the file's "
+                       "value, and refine it only where your data support it.",
             where=where))
 
 
 def settings_left_out(diagnostics: list[Diagnostic] | None, named: str,
                       items: Iterable[Item], *, held: str) -> None:
-    """Name the settings the file states and a ``Structure`` cannot hold."""
+    """Name where the file departs from the usual and a ``Structure`` cannot."""
     said, where = _said(items)
     if diagnostics is not None and said:
         diagnostics.append(Diagnostic(
             level="info", code="IMPORT_SETTING_NOT_CARRIED",
             message=(f"{named}: the file also states {said}. "
                      f"The structure built here holds none of this. {held}"),
-            suggestion="Set the instrument, the fitted range and the stages of "
-                       "the refinement yourself.",
+            suggestion="Read each one in the file or on the reader's model, and "
+                       "declare what your own fit needs.",
             where=where))
 
 

@@ -35,12 +35,11 @@ print([note.code for note in notes])
 gsas_exp 0.1005
 ['GSAS_EXP_BACKGROUND_NOT_CARRIED']
 fap P 63/m 7
-['GSAS_EXP_SPECIES_NORMALISED', 'GSAS_EXP_COORDINATES_SYMMETRY_FIXED', 'IMPORT_SETTING_NOT_CARRIED']
+['GSAS_EXP_SPECIES_NORMALISED', 'GSAS_EXP_COORDINATES_SYMMETRY_FIXED']
 ```
 
 `FAP.EXP` is GSAS's own refinement of the bundled fluorapatite pattern.
-The read reported the background function rietx does not carry.
-The build reported two repairs of its own, and what the file states beyond the structure.
+The read reported the background function rietx does not carry, and the build reported two repairs of its own.
 The phase scale is a start value of 1e-3, since every program normalises its scale its own way. The file's own scales stay on the parsed model.
 
 Dispatch is on the content of the file and never on its extension.
@@ -132,13 +131,14 @@ For a format that reports only at build, that tuple is always empty and says not
 ### What a structure leaves out
 
 A project file states a whole experiment, and `to_structure` builds the phases.
-Two codes name the rest, with the file's own values:
+Two codes name what you would otherwise miss, with the file's own values:
 
 - [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried), a warning. The file's fit used a term that changes the intensities, such as a March–Dollase ratio, an extinction or an absorption. The structure built here has none, so rietx computes other intensities until you declare the term. A CIF that counts attached hydrogens without giving their positions is named here too.
-- [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried), an info. It lists the wavelengths, widths, shifts, fitted range and refine flags. It also lists every record or key the reader does not know.
+- [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried), an info. The file departs from the usual refinement, for example with an excluded region, an anisotropic broadening or a phase the fit did not use. It also names every record or key the reader does not know.
 
 A term at its off state, such as a ratio of 1, is not named.
-A note spells out three histograms and counts the others.
+Neither is what nearly every file states: the wavelength, the peak widths, the zero, the fitted range, the scale and the refine flags.
+A structure holds none of these. Read them on the parsed model, and set up your own instrument and stages.
 
 ### The registry entry
 

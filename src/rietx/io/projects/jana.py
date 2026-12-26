@@ -99,7 +99,7 @@ from typing import TYPE_CHECKING
 
 from ... import _atom_paths
 from ...schemas.common import Diagnostic
-from .import_loss import Item, corrections_left_out, listed, settings_left_out
+from .import_loss import Item, corrections_left_out, settings_left_out
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -1329,70 +1329,49 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
             diagnostics.append(labels_renamed(named, label, renames, labels))
         _report_build(model, chosen, label, labels, diagnostics, not_carried=not_carried,
                       frozen=frozen, snapped=snapped, moved=moved)
-        _left_out(model, index, m41, [atom.label for atom in structure.phases[0].atoms],
-                  diagnostics)
+        _left_out(model, m41, diagnostics)
     return structure
 
 
-#: Words of a ``.m41`` section title that name an intensity term.  The manuals
-#: in reach list no closed set of titles, so a section is sorted by its own
-#: title, and one with none of these words is named with its title and values.
+#: Words of a ``.m41`` section title that name an intensity term, and words that
+#: name what every set states: the axis, the background and the peak shape.  The
+#: manuals in reach list no closed set of titles, so a section is sorted by its
+#: own title, and one with none of these words is named with its values.
 _INTENSITY_TITLES = ("orientation", "texture", "absorption", "roughness",
                      "extinction")
+_USUAL_TITLES = ("shift", "background", "gaussian", "lorentzian", "asymmetry")
+
+#: REFINE commands that say how the run iterates.
+_ITERATION_COMMANDS = ("cycles", "damp")
 
 
-def _left_out(model: JanaModel, index: int, m41: dict[str, Keyed],
-              labels: list[str], diagnostics: list[Diagnostic]) -> None:
-    """Name what the set states beyond the structure of phase ``index`` (WP-1911)."""
+def _left_out(model: JanaModel, m41: dict[str, Keyed],
+              diagnostics: list[Diagnostic]) -> None:
+    """Name what the set states beyond the structure (WP-1911), by
+    :mod:`.import_loss`'s rule."""
     named = model.path
     corrections: list[Item] = []
     settings: list[Item] = []
-    if model.wavelength is not None:
-        settings.append((f"a wavelength of {model.wavelength:g} Å",
-                         "instrument.source", ""))
-    if model.radtype is not None:
-        kind = {1: "X-rays", 2: "neutrons"}.get(model.radtype, "unknown")
-        settings.append((f"radtype {model.radtype} ({kind})", "instrument.source", ""))
-    if model.experiment:
-        settings.append((", ".join(f"{k} {v}" for k, v in model.experiment.items()),
-                         "instrument.source.polarization", ""))
-    if model.scale is not None and any(model.scale.values):
-        settings.append(("phase scales of " + ", ".join(
-            f"{v:g}" for v in model.scale.values), "phases.0.scale", ""))
-    if model.m41_header:
-        settings.append(("the .m41 keywords " + ", ".join(
-            f"{k} {v}" for k, v in model.m41_header.items()), "instrument", ""))
     # a single-phase file may keep its phase sections in the common part
-    sections = {**model.m41_common, **m41}
-    for title, keyed in sections.items():
+    for title, keyed in {**model.m41_common, **m41}.items():
         key = _title_key(title)
-        if key == CELL_TITLE:
+        if key == CELL_TITLE or not any(keyed.values):
             continue
-        stated = (f"{title!r} = " + " ".join(f"{v:g}" for v in keyed.values)
-                  if any(keyed.values) else None)
-        if stated and any(word in key for word in _INTENSITY_TITLES):
+        stated = f"{title!r} = " + " ".join(f"{v:g}" for v in keyed.values)
+        if any(word in key for word in _INTENSITY_TITLES):
             corrections.append((stated, "", ""))
-        elif stated:
-            settings.append((stated, "instrument.profile", ""))
-    if model.refine_commands:
-        settings.append(("the REFINE commands " + "; ".join(model.refine_commands),
-                         "", ""))
-    free = [f"{title!r}" for title, keyed in sections.items() if any(keyed.keys)]
-    if model.scale is not None and any(model.scale.keys):
-        free.append("the scales")
-    for words, part in (("occupancy", slice(0, 1)), ("coordinates", slice(1, 4)),
-                        ("displacement", slice(4, None))):
-        sites = [label for atom, label in zip(model.atoms[index], labels)
-                 if any(atom.keys[part])]
-        if sites:
-            free.append(f"the {words} of {listed(sites)}")
-    if free:
-        settings.append((f"refine keys on {'; '.join(free)}", "", ""))
+        elif not any(word in key for word in _USUAL_TITLES):
+            settings.append((f"the .m41 section {stated}, which this reader does "
+                             f"not know and which may change intensities", "", ""))
+    commands = [c for c in model.refine_commands
+                if not c.lower().startswith(_ITERATION_COMMANDS)]
+    if commands:
+        settings.append(("the REFINE commands " + "; ".join(commands), "", ""))
     corrections_left_out(diagnostics, named, corrections,
                          held="The numbers are on model.m41_common and "
                               "model.m41_phases.")
     settings_left_out(diagnostics, named, settings,
-                      held="The numbers are on the model read_jana returned.")
+                      held="They are on the model read_jana returned.")
 
 
 def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[str],

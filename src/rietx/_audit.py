@@ -256,6 +256,8 @@ TABLES: dict[str, tuple[str, ...]] = {
     ),
     "codes, ranks and orders whose numbers only label or sort": (
         "io.instrument_profile._PRCF_TYPE_REFUSALS",
+        "io.projects.fullprof._ILO_FACTORS",
+        "io.projects.fullprof._IWG_WEIGHTS",
         "io.projects.fullprof._STR_REFUSED",
         "model.tof_spectrum.SPECTRUM_TYPES",
         "optimize.least_squares._TRF_TERMINATION",
@@ -1832,25 +1834,31 @@ ROWS: tuple[Row, ...] = (
                   "there, since its pattern differs from rietx's"),
         scope=('all',)),
     Row("IMPORT_CORRECTION_NOT_CARRIED", "code", tier=1, ambiguity=1,
-        evidence=("a record of what a build left out (io/projects/import_loss."
-                  "corrections_left_out): each project reader and structure_from_cif "
-                  "pass it a term the file states away from its off state and the "
-                  "built structure lacks (a March-Dollase ratio, an extinction, an "
-                  "absorption, a roughness, attached hydrogens with no coordinates). "
-                  "The value is the file's own, and no number of ours is compared"),
+        evidence=("a record of what a build left out. The project readers pass "
+                  "io/projects/import_loss.corrections_left_out a term the file's own "
+                  "refinement used away from its off state and the built structure "
+                  "lacks (a March-Dollase ratio, an extinction, an absorption, a "
+                  "roughness). crystallography/cif.py names hydrogens the CIF counts "
+                  "and gives no coordinates. The value is the file's own, and no number "
+                  "of ours is compared. A CIF's orientation and extinction are "
+                  "IMPORT_SETTING_NOT_CARRIED's: a CIF is read for its structure, often "
+                  "for another specimen, where a project file is the refinement itself"),
         grounds=("Leaving the term out changes the calculated intensities, by the term's "
                  "own definition in the format's documentation or the CIF dictionary."),
         response='warning',
-        responds=('declare the term before refining Biso, the scale or a fraction, which '
-                  'take up its intensities')),
+        responds=('hold back Biso, the scale and a fraction until the term is declared, or '
+                  'say it is missing')),
     Row("IMPORT_SETTING_NOT_CARRIED", "code", tier=1, ambiguity=1,
         evidence=("a record of what a build left out (io/projects/import_loss."
-                  "settings_left_out): the instrument, range, scale and refine flags a "
-                  "file states and a Structure has no field for, with the file's values, "
-                  "and any record or key no row of the reader's table sorts"),
+                  "settings_left_out): where the file departs from the usual refinement "
+                  "and a Structure has no field for it (an excluded region, an "
+                  "anisotropic broadening, a phase not used, a lattice strain), and any "
+                  "record or key no row of the reader's table sorts. What nearly every "
+                  "file states (wavelength, widths, zero, range, scale, refine flags) "
+                  "stays on the parsed model and fires nothing"),
         grounds="The schema has no field for them on a structure.",
         response='info',
-        responds='set the instrument, the range and the stages from the values named'),
+        responds='read the values named, and declare what the fit needs'),
     Row("EXPORT_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write left out, at either strict "
                   "(io/projects/export_loss.not_written and _left_out): "
@@ -2152,6 +2160,8 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_GPX_CONSTRAINT_NOT_CARRIED", "code", tier=1, ambiguity=1,
         evidence=('read gsas2._report: fires when the project states constraints; '
                   'none is applied, all stay on model.constraints, the equivalences are counted. '
+                  'read_gsas2_gpx raises it too for a phase with RBModels, whose atoms are read '
+                  'at their listed positions and tied to nothing. '
                   'The built model has more free parameters than the refinement the file records '
                   '(tests/test_projects_gsas2.py::test_the_constraints_are_resolved_into_names)'),
         grounds='The Structure carries no constraint field, so the loss is forced and named.',
@@ -15452,14 +15462,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: each names the measurement or rerun that would add the missing "
                   "evidence for the reason given (counts at the disputed positions, range, a "
                   "finished screen, the cell and wavelength); picks no class")),
-    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1,
-        ambiguity=3, value=1,
-        evidence=("read the site: it names declaring each term the message lists, and picks "
-                  "no value; the file's own is in the message")),
-    Row("IMPORT_SETTING_NOT_CARRIED.suggestion", "suggestion", tier=1,
-        ambiguity=3, value=1,
-        evidence=("read the site: it names the three things the caller sets and picks no "
-                  "value")),
+    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
+        evidence=("read both sites: a project file's names declaring the terms rietx models "
+                  "from the file's value, and refining one only where the data support it. "
+                  "A CIF's names adding the counted hydrogens as atoms. Neither picks a value")),
+    Row("IMPORT_SETTING_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("read the site: it names reading each value and picks none")),
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read export_loss.not_written: it passes on its caller's words, and "
                   "each caller has its own row (rietx.io.projects.*.from_structure and, "
@@ -15522,9 +15530,10 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_GPX_BACKGROUND_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read gsas2.py:1404: 'Choose a background and refine it' names no background "
                   "and ranks none (auto_background is the caller's verb)")),
-    Row("GSAS2_GPX_CONSTRAINT_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('read gsas2.py:1462: names tie_equal for each equivalence and leaves the other '
-                  'constraints to the caller')),
+    Row("GSAS2_GPX_CONSTRAINT_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+        evidence=('read both sites: tie_equal for each equivalence, leaving the other '
+                  'constraints to the caller; and for a rigid body, declaring it or '
+                  'restraining its geometry, the two ways rietx holds one')),
     Row("GSAS2_GPX_PHASE_MAGNETIC.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('read gsas2.py:1423: points to a magCIF read with Structure.from_cif; the only '
                   'site that has a suggestion is the magnetic-phase warning')),
