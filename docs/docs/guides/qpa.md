@@ -23,6 +23,9 @@ NAC    98.65 ± 0.12 wt%
 CaF2    1.35 ± 0.12 wt%
 ```
 
+The six background terms suit this synchrotron pattern.
+For yours, let [`auto_background`](check.md#size-the-background-from-the-diagnostics) choose them, because a background with too few terms leaves misfit that a minor phase can take up.
+
 Each row is a `PhaseQuantity`, with the fraction, its esd, the refined scale and the Z·M and V it was computed from.
 The esd is propagated through the covariance of all the scales.
 With two phases the fractions sum to 1, so their esds are equal.
@@ -117,9 +120,84 @@ Freeing that width moves the fraction to 1.60 wt % and lowers Rwp from 0.090 to 
 The second profile then confirms it: the range is one stretch around the fit, so the fraction has one answer.
 A point is admissible when its χ² is within {{ FRACTION_PROFILE_DCHI2 }} × χ²<sub>red</sub> × f² of the lowest χ² found, f being the Bérar-Lelann factor.
 Every profile of a fit with an esd carries a `QPA_FRACTION_RANGE` info record, whose value is the farthest admissible fraction's distance from the fit's, in the esd's 95 % half-widths.
-Below 1 the profile confirms the esd.
-Well above 1 the esd describes only the basin the fit stopped in, and you should quote the range rather than the value.
+
+Read `fit_admissible` before you quote either number.
+
+- When it is `True` and the info record's value is below 1, the profile confirms the esd.
+- When it is `True` and the value is well above 1, the esd describes only the basin the fit stopped in.
+  Quote the range.
+- When it is `False`, quote neither the fraction nor the range.
+  The pattern prefers a width the fit did not have, as here, or a very broad one that stands in for a missing piece of background.
+  `profile.points` gives the width at each admissible point.
+  At a width near the lines' own, free that width as above.
+  At several degrees or more, give the background more terms or [declare the hump](hump.md), then fit and profile again.
+  Until then the range is no guide: a 1 wt % phase can read as [tens of wt %](../reference/qpa.md#one-basin).
+
 Without `axes=`, it uses the phase's width terms that were free in the last fit, and refuses if none was.
+
+## Correct a phase whose crystallites lie flat
+
+Plates and needles do not settle at random when a powder is pressed into a holder.
+Reflections from the plates' faces come out too strong and the others too weak, and the phase's fraction goes wrong with them.
+Suspect it for micas, clays, hydroxides, carbonates and anything else that cleaves.
+
+Sample 2 of the IUCr round robin on quantitative analysis holds corundum, zincite, fluorite and brucite, weighed at 21.27, 19.94, 22.53 and 36.26 wt %.
+Brucite cleaves into plates parallel to (001).
+This fits it without a correction:
+
+```{literalinclude} ../../../examples/guides/qpa.py
+:language: python
+:start-after: "# guide: texture start"
+:end-before: "# guide: texture end"
+```
+
+<!-- output of examples/guides/qpa.py -->
+```text
+corundum   17.6 ± 0.8 wt%   R_Bragg 0.096
+zincite    15.2 ± 0.4 wt%   R_Bragg 0.060
+fluorite   17.3 ± 0.6 wt%   R_Bragg 0.052
+brucite    49.9 ± 0.9 wt%   R_Bragg 0.249
+Mg Biso 19.8(14) Å²
+```
+
+Brucite comes out 14 wt % too high.
+No warning says why, so look for three signs in one phase:
+
+- its `r_bragg` is well above the other phases';
+- the plot's difference curve is off at that phase's lines, high for some indices and low for others;
+- a Biso is far from its usual 0.3 to 2 Å², because it absorbed the intensity error.
+
+A wrong structure, or few large grains in the beam, leaves the same signs.
+The test is to declare the orientation along the axis the crystal's habit gives and see whether the signs go.
+`axis` is the hkl of the plate face, or of the needle's long direction:
+
+```{literalinclude} ../../../examples/guides/qpa.py
+:language: python
+:start-after: "# guide: march start"
+:end-before: "# guide: march end"
+```
+
+<!-- output of examples/guides/qpa.py -->
+```text
+corundum   22.0 ± 0.3 wt%   R_Bragg 0.054
+zincite    19.6 ± 0.2 wt%   R_Bragg 0.036
+fluorite   22.4 ± 0.2 wt%   R_Bragg 0.027
+brucite    36.0 ± 0.3 wt%   R_Bragg 0.062
+March-Dollase r 0.6570(32)
+```
+
+Every fraction is now within 0.8 wt % of the weighed one.
+On a flat plate in reflection, r below 1 means plates and r above 1 needles.
+In a capillary or in transmission the two swap.
+An r within a few esds of 1 says the pattern shows no orientation along that axis.
+
+Refine r before the atoms, as here.
+In a single `mccusker_structural` fit the Biso values are freed first and take up the intensity error, so r stops at 0.982(18) and brucite at 48.8 wt %.
+Once r is refined, `mccusker_structural` can free the atoms too, and it gives brucite 37.4 wt %.
+
+The correction describes one axis and a moderate effect.
+When r is far from 1, mount the specimen again from the side or the back, or spin it in a capillary.
+[Spherical harmonics](../reference/data.md#spherical-harmonics-texture) describe an orientation with no single axis.
 
 ## Correct for microabsorption
 
@@ -141,7 +219,10 @@ CaF2  µR 0.0014  1.41 -> 1.42 wt%
 
 The radii here are assumed, to show the call.
 At 0.414 Å both phases absorb so little that the correction moves each fraction by about 0.001 wt %, which shows only as the last printed digit rounding the other way.
-With Cu Kα and a heavy phase it can move a fraction by several wt %.
+With Cu Kα and an iron-bearing phase the effect is far larger.
+In sample 4 of the round robin, corundum, magnetite and zircon weighed at 50.46, 19.64 and 29.90 wt % [come out at about 75, 5 and 21 wt %](../reference/qpa.md#the-brindley-regime), and no diagnostic names the cause.
+Brindley's correction does not rescue such a specimen.
+Grind it finer, or measure it at a wavelength the heavy phase absorbs less, such as Co Kα for an iron-bearing one or Mo Kα.
 
 The corrected fraction is reported beside the uncorrected one, and the esd belongs to the uncorrected one: the radii's uncertainty is not statistical.
 Above µR = {{ BRINDLEY_MU_R_FENCE }} the correction is outside the regime Brindley derived it for, and `BRINDLEY_OUTSIDE_REGIME` names the phases.

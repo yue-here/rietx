@@ -6,7 +6,8 @@ one fails `tests/test_examples.py`.
 
 Data: the GSAS-II tutorial NAC (Na2Ca3Al2F14) scan from APS 11-BM with its
 CaF2 impurity, and the NAC structure from COD entry 1000236, both shipped in
-`rietx.examples`.
+`rietx.examples`.  The preferred-orientation section fits sample 2 of the IUCr
+round robin, from `_round_robin.py` beside this script.
 """
 
 # guide: start
@@ -81,6 +82,34 @@ print(f"admissible {100 * again.range_low:.2f} to {100 * again.range_high:.2f} w
       f" fit admissible: {again.fit_admissible}")
 # guide: profile end
 
+# guide: texture start
+from _round_robin import sample_2  # noqa: E402
+
+mixture, structure, instrument = sample_2()  # corundum, zincite, fluorite and brucite
+
+
+def show_with_r_bragg(result):
+    for row, fit in zip(result.qpa.phases, result.phase_agreement):
+        print(f"{row.name:<9} {100 * row.weight_fraction:5.1f} ± {100 * row.weight_fraction_stderr:.1f} wt%"
+              f"   R_Bragg {fit.r_bragg:.3f}")
+
+
+plain = rx.Refinement(structure, instrument).fit(mixture, plan="mccusker_structural")
+show_with_r_bragg(plain)
+b = plain.parameter("phases.3.atoms.Mg.biso")
+print(f"Mg Biso {rx.format_su(b.value, b.stderr)} Å²")
+# guide: texture end
+
+# guide: march start
+structure.phases[3].preferred_orientation = rx.PreferredOrientation(axis=(0, 0, 1))
+textured = rx.Refinement(structure, instrument)
+textured.fit(mixture, plan="mccusker_default")  # frees no atom
+oriented = textured.run_stage(mixture, rx.Stage("orientation", ["phases.3.preferred_orientation.r"]))
+show_with_r_bragg(oriented)
+r = oriented.parameter("phases.3.preferred_orientation.r")
+print(f"March-Dollase r {rx.format_su(r.value, r.stderr)}")
+# guide: march end
+
 # guide: brindley start
 radii = nac_and_fluorite()
 radii.hold(["phases.1.atoms.*.biso"])
@@ -108,3 +137,16 @@ assert [d.code for d in profile.diagnostics] == ["QPA_FRACTION_RANGE"]
 default = nac_and_fluorite().fit(data, plan="mccusker_default", two_theta_limits=(2, 24))
 assert f"{100 * default.qpa.phases[1].weight_fraction:.2f}" == "1.38"
 assert abs(sum(row.weight_fraction for row in held_result.qpa.phases) - 1.0) < 1e-12
+# The page: one fit of the structural plan stops with r near 1, because the plan
+# frees Biso before the orientation.  After the stage above it does not.
+from _round_robin import WEIGHED  # noqa: E402
+
+one_go = rx.Refinement(structure, instrument).fit(mixture, plan="mccusker_structural")
+stuck = one_go.parameter("phases.3.preferred_orientation.r")
+atoms_too = textured.fit(mixture, plan="mccusker_structural")
+assert [rx.format_su(p.value, p.stderr) for p in (b, r, stuck)] == ["19.8(14)", "0.6570(32)", "0.982(18)"]
+assert [f"{x.statistics.rwp:.3f}" for x in (plain, oriented, one_go)] == ["0.167", "0.136", "0.167"]
+assert f"{100 * one_go.qpa.phases[3].weight_fraction:.1f}" == "48.8"
+assert f"{100 * atoms_too.qpa.phases[3].weight_fraction:.1f}" == "37.4"
+assert max(abs(100 * q.weight_fraction - w) for q, w in zip(oriented.qpa.phases, WEIGHED)) < 0.8
+assert max(abs(100 * q.weight_fraction - w) for q, w in zip(plain.qpa.phases, WEIGHED)) > 13
