@@ -155,6 +155,151 @@ approval. Candidates, from what rietx already has:
   by 6.5, 8.9, 6.4 and 21.5 esd without it, all `converged`. Carrying is not the cause, so
   WP-2003 widened nothing and this WP's fix is the whole answer. The probes are kept:
   `docs/wp/2003-batch/measure-2026-11-29/` (`lebail_chain_probe.py`, `lebail_single_probe.py`).
+- **2026-12-23, from #2531 (Mike's report, scan half; ghostshift runner, measured, nothing built): a
+  line whose centre lies past `REFLECTION_MARGIN_DEG` is left off the list though its tail reaches
+  the data.** Checked against the tree at `34159f957`: `generation_window` still adds a fixed 0.5°
+  at each end, and only a live `tail_extent` widens it. The time-of-flight half is Mike's. This is
+  the Rietveld case, where the structure fixes the missing intensity. #1843 fits the Le Bail
+  intensity of an off-data line that is already listed, and #2532 changes a stage's movement slack.
+  Neither lists more lines. PR #1577 measured the same constant for WP-2017 group P on SRM 660c,
+  FAP, cpd-1a and NAC. It found at most 0.19σ and 0.06 esd, and settled its question 35: the
+  answer's move decides, against a bar of 0.1 plain esd, with the σ beside it. By that bar 0.5°
+  passes on its four families. It fails here on seven of the 16 settled refits below, and on the
+  Ba₂FeSbSe₅ ramp.
+
+  *How often* (macOS arm64, `[dev]`, compiled tier on). The end states of the 183 Rietveld fits that
+  the constant-wavelength acceptance tests (indexing's left out) and four real-data series and
+  magnetic test files run on 50 real patterns, each redrawn with a 20° margin at the shipped 2 %
+  windows, σ the pattern's own:
+
+  | Largest missing tail | Fits | Patterns |
+  |---|---|---|
+  | over 0.1σ | 82 | 28 |
+  | over 1σ | 36 | 14 |
+
+  Every one is at the high-angle end. The 14 are neutron: the twelve temperatures of Ba₂FeSbSe₅
+  (2.3-5.0σ at 81.9°, peaks 0.75° wide), LaMnO₃ (1.6σ at 156.0°, 1.7° wide) and PbSO₄ (1.1σ at
+  155.8°, 1.4° wide). Lab patterns miss up to 0.5σ, the worst having a peak 1.1° wide at 150°.
+  Synchrotron patterns miss under 0.05σ, their margin being 5 to 80 peak widths.
+
+  *What it does to the answer.* 17 of those fits were polished to a fixed point under each margin.
+  In plain esds, the largest shift of any scale is 0.18, of any Biso 0.29 and of any cell length
+  0.17, brucite left out. Widths move most: 0.83 (D1B Ba₆Co₆ClO₁₆, `profile.x`) and 0.57 (cpd-2,
+  `gauss_size`). Over the Ba₂FeSbSe₅ ramp `profile.u` moves 0.3-0.5 and the ordered moment 0.01.
+  Brucite's Stephens block moves 3.8, but its wide arm had not settled after 14 rounds. χ² falls on
+  most (LaMnO₃ by 29, and over its last degree from 29 to 9.5 on 20 points). It rises on Ba₆Co₆ClO₁₆
+  (reduced χ² 1.192 to 1.201) and slightly on Ba₂FeSbSe₅ (45.14 to 45.16).
+
+  *Where it starts to matter.* Synthetic ceria, Cu Kα₁, strongest line 10 000 counts over 60, the
+  data ending 0.65° below (4 2 2). Noise-free truth, converged windows, bias in the esds of a
+  Poisson draw:
+
+  | Peak width at the end | Margin in widths | Biso, Lorentzian peaks | Biso, Gaussian peaks |
+  |---|---|---|---|
+  | 0.14° (100 nm) | 3.6 | 0.06 | 0.00 |
+  | 0.24° (50 nm) | 2.1 | 0.25 | 0.00 |
+  | 0.38° (30 nm) | 1.3 | 0.70 | 0.00 |
+  | 0.56° (20 nm) | 0.9 | 1.5 | 0.02 |
+  | 1.1° (10 nm) | 0.4 | 5.2 | 0.44 |
+  | 2.2° (5 nm) | 0.2 | 14.5 | 2.5 |
+
+  A scan starting 0.65° above the strongest line, (1 1 1), is worse: scale 0.5 esd at 0.19° wide,
+  7.6 at 0.83° and 39 at 1.6°, Lorentzian.
+
+  *A width-aware margin, tried in a scratch copy.* A line is listed when its own window, the one the
+  compile already sizes, reaches the data. The margin never falls below 0.5°. On the same fits the
+  largest missing tail falls from 5.0σ to 0.16σ (LaMnO₃). The list grows by a median 1.8 % (at most
+  21 %) and the window points by 0.9 % (at most 23 %). At the 1e-3 closing windows it grows far
+  more, 1772 to 3068 lines on `bigcell`. The first trial took the last angle whose window reaches
+  the data. tan θ diverges at 180°, so it listed FAP to 180° (437 lines) where the reach that is
+  contiguous from the data end needs 340. The numbers here are the contiguous reach's. The timings
+  are the first trial's, whose lists are never shorter, over three interleaved rounds of
+  `bench_refinement.py`:
+
+  | Case | 0.5° | Width-aware |
+  |---|---|---|
+  | `nac`, the shortest | 0.32-0.34 s | 0.35-0.36 s |
+  | `cpd-1a` | 1.37-1.46 s | 1.50-1.55 s |
+  | `hkust1-structural` | 1.10-1.13 s | 1.14-1.17 s |
+  | `bigcell-structural` | 5.35-5.58 s | 5.31-5.35 s |
+  | `bigcell-pawley` | 2.88-2.91 s | 2.91-2.95 s |
+
+  WP-2002 built such a rule at the closing stage's 1e-3 windows and reverted it, because it freed a
+  scale-B ridge. That does not recur: on `test_scale_b_ridge.py`'s pattern both staging orders keep
+  iron's Biso held and corundum at 69.2 wt %, with and without the closing stage.
+
+  *Why Rietveld only.* In a structure-free fit each added line is a free intensity on a sliver of
+  data. On FAP the contiguous list moves the Le Bail cell by 0.5 esd and leaves the Pawley cell
+  where it was. The first trial's list to 180° moved the Le Bail cell by 3.0 esd. That half belongs
+  to #1843's rule. **The compile's mode does not say which kind a fit is.** `SolveCost.from_pawley`
+  compiles in Rietveld mode and then frees every intensity, so it must ask for the 0.5° list by
+  name.
+
+  *Practice.* `docs/practice.md` § Reflections past the fitted range has it. FullProf's margin above
+  the range scales with the width (3 × `Wdt` × FWHM). TOPAS's is a fixed 0.5° the user can set.
+  GSAS-II drops a line centred outside the limits and its tail with it (re-read in `GSASIIstrIO.py`,
+  5.8.4).
+
+  *Kind, and recommendation.* An arithmetic setting under Rule 5 (*Arithmetic accuracy*), and Rule
+  1's first kind for a Rietveld phase: the structure fixes the line and its tail, so the data are
+  not asked. A competent refiner could object only in a structure-free fit. Build the width-aware
+  list for Rietveld phases, floor 0.5°, the reach contiguous from the data end, leaving
+  structure-free lists and the solve cost alone.
+
+  *What it would move.* 117 of 182 of these fits change a digit. In the acceptance suites and
+  thirteen neighbouring files 8 of 555 tests fail, every one passing on main. The two strict xfails
+  of `test_reflection_margin_meets_the_bar` now pass. One neutron width pin moves by 8e-6. The
+  runaway of `test_the_hostile_pairs_runaway_reports_its_stale_windows` no longer runs away. The
+  other four are traced here, with a fifth that the first trial failed.
+
+  *The three FAP rows of `test_texture_floor_and_value_against_a_cost_rebuilt_at_r`.* The quantity
+  is `chi2_floor`, the χ² left with every intensity free. It must not depend on the March-Dollase r,
+  and it reads 241154.03, 241130.87 and 241071.38 for the three starting textures against 241071.06
+  rebuilt at r = 0.6. At 0.5° all read 242801.71. The added lines enter the solve with columns down
+  to 3e-7 of the largest. `lstsq` cuts directions on the unscaled matrix, so r decides how many it
+  keeps (rank 227 or 231). A plain 20° margin fails the same way (241653.12 against 241459.84). With
+  the columns scaled to unit norm and a cut of 1e-8 the floor is 239813.3116 at every r. So it is
+  the solve cost's own weakness, which a longer list exposes.
+
+  *`test_the_roughness_seed_does_not_change_the_answer` (FAP).* The two starts' scales, 0.00129856
+  and 0.00130117, differ by 0.013 of an esd against a bar of 0.01. On main they differ by 0.006. A
+  plain 20° margin gives the same digits as the contiguous reach. Both starts stop just short of one
+  minimum. With the last stage at `ftol` 1e-13 they agree to 8e-5 esd.
+
+  *`test_the_pitschke_start_picks_between_two_answers_on_corundum`.* The first trial failed it by
+  0.46 esd and the contiguous reach passes it, but rounding decides. Over 12 changes of the starting
+  w by 1e-14 it fails 0 times at 0.5°, 4 times with the contiguous reach and 12 times at 20°. In a
+  failing run the shipped start stalls after about 106 evaluations with roughness off and reports
+  `converged`. Its scale is 0.0027134, against 0.0027208 for the same model from c = 0. A tighter
+  `ftol` does not free it. Refitted without the roughness block, both ends reach one minimum within
+  0.003 esd. It is a solver stall, near WP-2412's subject, and its cause was not traced further.
+
+  *Do two starts freeze different lists?* Not in these rows. Both starts compile the same list at
+  every stage, and the 20° margin, whose list does not depend on the widths, fails both. Starts that
+  differ in width do. Six fits were started at 0.7 and 1.4 times their widths. After one stage the
+  lists differ on five (LaMnO₃ 285 and 296 lines). After a second they agree on four. Sample 4 keeps
+  201 and 206, and FAP 341 and 340. In both the two starts end at widths 4 to 12 esd apart, and at
+  0.5° too. The gap between the two starts after two stages, the largest over scale, Biso, cell,
+  coordinates and `profile.x`, in plain esd:
+
+  | Fit | 0.5° | Contiguous reach | 20° |
+  |---|---|---|---|
+  | LaMnO₃ | 0.013 | 0.021 | 0.024 |
+  | PbSO₄ neutron | 0.054 | 0.032 | 0.032 |
+  | Ba₆Co₆ClO₁₆ | 0.056 | 0.057 | 0.057 |
+  | FAP | 0.78 | 0.78 | 0.78 |
+  | corundum | 1.06 | 1.05 | 1.05 |
+  | CPD sample 4 | 2.64 | 2.65 | 2.64 |
+
+  A staged plan already recompiles at each stage, so no other way of sizing the list is needed.
+  Sizing it from the closing stage's windows would lengthen it and would not repair either row.
+
+  *Task, waiting on the maintainer.* It changes a default for every Rietveld fit and reopens his
+  ruling of 2026-10-22 (keep 0.5° until WP-2017's second pass). If yes: after #1843, #2532 and #1577
+  merge, since all three edit `forward.py` or this constant's audit row, build it in
+  `compile_model`, keep the solve cost on the 0.5° list, tighten the FAP seed row's last stage,
+  settle the corundum stall, add the ceria case as a test and re-pin in one change. Scripts and
+  tables: `~/.cache/ghostshift/rietx/issue-2531/` (scratch).
 
 ## Non-goals
 
