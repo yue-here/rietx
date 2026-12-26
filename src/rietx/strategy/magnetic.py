@@ -284,20 +284,14 @@ SOLVE_SEED_TILT = _moments.SEED_TILT
 #: statement the child asymmetric unit is larger than the parent's, so its
 #: coordinates are the parameters the magnetic-supercell rung (WP-1327)
 #: measured as the unstable ones.
-#:
-#: **q refines beside the cell**, for a modulated Pawley phase carried beside
-#: the magnetic one (WP-2420), as in every preset's cell stage.  Left out, a q
-#: set to refine had every class refused, and one left to the plan stood at the
-#: nuclear fit's value while its cell moved.
 SOLVE_STAGE_PATHS: tuple[tuple[str, ...], ...] = (
     ("phases.*.atoms.*.moment.dof0", "phases.*.scale",
      "instrument.background.c*"),
     ("phases.*.atoms.*.moment.dof*", "phases.*.scale",
      "instrument.background.c*"),
     ("phases.*.atoms.*.moment.dof*", "phases.*.scale",
-     "instrument.background.c*", "phases.*.cell.*", Q_GLOB,
-     "instrument.zero_shift", "phases.*.atoms.*.biso",
-     "instrument.profile.u", "instrument.profile.x"),
+     "instrument.background.c*", "phases.*.cell.*", "instrument.zero_shift",
+     "phases.*.atoms.*.biso", "instrument.profile.u", "instrument.profile.x"),
 )
 
 #: The names of :data:`SOLVE_STAGE_PATHS`' stages, in order.
@@ -3443,10 +3437,16 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     # when it chose the plan, and the winner then runs one (_close); a
     # caller's plan keeps its own (WP-2002)
     package_plan = plan is None
+    # a modulated Pawley phase's q places its satellites as its cell places the
+    # main reflections, so they refine together, as in a preset's cell stage
+    # (WP-2420).  Named only where a phase has one: a glob that frees nothing is
+    # a caveat below
+    with_q = [Q_GLOB] if any(p.modulation is not None for p in structure.phases) else []
     plan = plan or RefinementPlan(stages=[
         # a row tied to a named variable refines through it, or it would stand
         # at the value the nuclear fit gave it without the moment
-        Stage(name, with_drivers(list(paths), declared))
+        Stage(name, with_drivers(
+            [*paths, *(with_q if "phases.*.cell.*" in paths else [])], declared))
         for name, paths in zip(SOLVE_STAGE_NAMES, SOLVE_STAGE_PATHS, strict=True)],
         closing_window_tol=None)
     if any(c != 0 for k_try in ks for c in k_try):

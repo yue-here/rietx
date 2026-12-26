@@ -277,6 +277,7 @@ def test_a_carried_phases_modulation_vector_refines(vary):
     ref.set_vary(qz, vary)
     solution = rx.solve_magnetic(ref, data, **KW)
     assert solution.best.bns_number == S.A_TYPE_BNS
+    assert not [c for c in solution.caveats if "freed no parameter" in c]
     assert all(trial._result.parameter(qz).vary for trial in solution.trials)
     # the wrong classes misfit the first phase, so only the winner's q is judged
     q = solution.best._result.parameter(qz)
