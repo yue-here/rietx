@@ -1015,7 +1015,8 @@ def suggest_actions(attributions: list[RegionAttribution],
             rationale += (
                 " while both axial apertures are 0, so the model draws no "
                 "asymmetry: take S/L from a standard's calibration, or add a "
-                "stage freeing S/L to the plan and run it again, since the "
+                "stage freeing S/L with tie_axial_ratios='auto' to the plan "
+                "and run it again (S/L beside an H/L of 0 overshoots), since the "
                 "widths and positions fitted without it have absorbed part "
                 "of it")
         actions.append(SuggestedAction(

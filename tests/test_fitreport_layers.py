@@ -448,6 +448,9 @@ def test_asymmetry_at_zero_apertures_is_named(truth):
     action = _asymmetry_action(report)
     assert action is not None
     assert "axial apertures are 0" in action.rationale
+    # the stage a reader adds by hand ties H/L as the action's own does: S/L
+    # freed beside an H/L of 0 landed at 0.045 for a true 0.03
+    assert "tie_axial_ratios='auto'" in action.rationale
 
 
 def test_declared_apertures_borrow_no_nominal_column(truth):
