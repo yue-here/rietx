@@ -43,7 +43,12 @@ The conversions below the table are the ones the code applies.
 The GSAS-II `.gpx` reader and the TOPAS reader each build a `Structure` from the cell, the atoms and their displacement parameters.
 GSAS-II's instrument names come from its `.instprm` file, which `rietx` reads and writes separately.
 TOPAS's instrument and profile names, and FullProf's profile, zero and wavelength names, are written by rietx's exporters and not read back.
-A TOPAS file's size and strain macros, its 2θ corrections and its preferred orientation are reported when the file is read, and not carried.
+A TOPAS file's size and strain macros and its 2θ corrections are reported when the file is read, and not carried.
+
+A TOPAS file's March-Dollase preferred orientation is read into `Phase.preferred_orientation`, with its axis, r and refine flag.
+The reader takes the macro `PO(…)` or `Preferred_Orientation(…)`, and the correction written out over `str_hkl_angle` in `scale_pks`.
+It compares an equation with the March-Dollase one by value, so a different equation is reported and not read.
+A second direction (`PO_Two_Directions`), a spherical-harmonics series and a second correction in one `str` are reported and not read.
 
 ## Conversions
 

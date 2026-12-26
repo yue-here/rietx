@@ -14,7 +14,7 @@ The models differ from each other because the formats do, and each one changes a
 | Field | Holds |
 |---|---|
 | `TopasModel.path` | the file it was read from |
-| `TopasModel.phases` | the phases the file states, with their sites and refine flags |
+| `TopasModel.phases` | the phases the file states, with their sites, refine flags and March-Dollase preferred orientation |
 | `TopasModel.r_wp`, `TopasModel.gof` | the run's own figures, stated at top level above every block. `None` where the file states none there or several, since `Tr_wp` can hang off each dataset as well |
 | `TopasModel.r_wp_all`, `TopasModel.gof_all` | every such value in file order, since a multi-dataset file states one per dataset |
 | `TopasModel.n_datasets` | how many `xdd`-family blocks the file opens, a data-file macro (`RAW(…)`, `XYE(…)`, `TOF_XYE(…)`) counting as one. More than one means the phases belong to different patterns |

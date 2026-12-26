@@ -1,6 +1,6 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628); Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-26 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628), and a TOPAS file carries a texture; Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
 Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
@@ -623,8 +623,11 @@ land alone before the transform exists.
 - [ ] A width or a shift peak equation written into TOPAS (`lor_fwhm`, `gauss_fwhm`,
       `th2_offset`) rather than refused. It needs a TOPAS run, and the same run measures an
       absorption and a sec θ factor there.
-- [ ] #732 items 7 and 9: the TOPAS writer's hkl-table output, and a
-      March-Dollase preferred orientation, which it names and does not write
+- [ ] #732 item 7: the TOPAS writer's hkl-table output
+- [x] #732 item 9: a March-Dollase preferred orientation in a TOPAS file, written and read back,
+      with a spherical-harmonics texture and a chosen f′ and f″ written *(2026-12-26)*
+- [ ] One TOPAS run at zero iterations of a phase with r = 0.6, a phase with a texture and an f′/f″
+      pair, against rietx's pattern: nothing the 2026-12-26 entry writes has been run in TOPAS
 - [ ] Tests: per writer and per fact, an oracle reading the written file the
       target's way, held to its measurement table first
 - [ ] Skill: `references/api.md`'s "All four formats write back" passage
@@ -669,6 +672,34 @@ land alone before the transform exists.
   keywords (specification only, per ATTRIBUTION.md).
 
 ## Handover log
+
+- **2026-12-26** (ghostshift runner, branch `topas-po-1226`) — A TOPAS file now carries a phase's
+  preferred orientation and texture, so TOPAS can compute the intensities rietx does. Before this, a
+  plain `write_topas_inp` left both out, and only a caller who passed `diagnostics=[]` was told.
+  - *March-Dollase, written.* `scale_pks` holds the equation of the Technical Reference (version 5,
+    § 11.5.4, p. 142) over `str_hkl_angle`, in every kind of file. The sum over equivalent planes is
+    spelled out with `Mi` and `M`, because the manual does not say in words that `Multiplicities_Sum`
+    divides by M. The `PO` macro is not used, because its r is not defined in words either. An
+    independent evaluator agrees with rietx's factor to 1e-10 on seven crystal systems.
+  - *March-Dollase, read.* `TopasPhase.preferred_orientation` comes from `PO(…)`,
+    `Preferred_Orientation(…)` or an equation equal to March-Dollase's by value. r is taken as the
+    equation's. Two statements in the manual and published use support that, and no run does. The
+    forms with two directions or a harmonic series are reported as before.
+  - *Texture, written with `instrument=`.* It is rietx's own series, as polynomials in `H K L`. The
+    coefficients are for the written cell. The reader reports it and does not take it back.
+  - *f′ and f″.* A pair in `Dispersion.overrides`, and `dispersion=None`, are written as
+    `f0_f1_f11_atom`. rietx's own table is still not written. The `.prm` and `.instprm` writers name
+    a chosen pair.
+  - *A sibling defect.* A term the TOPAS writer always names (extinction, a magnetic-only width, r)
+    lost its tie under `free=` and was written as a held number. It is now an equation.
+  - *The table.* `tests/test_export_loss.py` sorts every field of `Phase`, `Atom` and `Instrument`
+    for each writer: written, refused, named, or silent with a reason. A new field fails there until
+    somebody sorts it. No row is silent about a term that moves the pattern, except where no file of
+    that format can hold it for any model. "Named" still means a call without `diagnostics=` is not
+    told. That is the maintainer's to change, since a call that works today would raise.
+  - *Not generalised.* rietx's model holds one March axis, so two directions with a fraction have
+    nothing to write.
+  - Next: the TOPAS run in § Tasks.
 
 - **2026-12-24, second entry** (ghostshift runner, PR #2628) — A model that rietx writes for another
   program can hold things the file cannot. Each writer now either refuses such a model or says what
