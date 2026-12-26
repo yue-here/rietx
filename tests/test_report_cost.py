@@ -115,6 +115,8 @@ def test_the_width_fits_normal_matrix_is_the_same_in_blocks(monkeypatch):
     jac = np.random.default_rng(1).random((len(drawn.group), 3))
     for j in (None, jac):
         got = drawn.normal(planes, amp, j, resid)
+        assert max(strain_mod._BLOCK_POINTS,
+                   np.median(drawn.lay.i1 - drawn.lay.i0)) < len(model.tt) / 5
         monkeypatch.setattr(strain_mod, "_BLOCK_POINTS", len(model.tt))
         whole = drawn.normal(planes, amp, j, resid)
         monkeypatch.undo()

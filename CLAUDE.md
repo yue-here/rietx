@@ -692,7 +692,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `phases.i.atoms.j.adp.k` patterns from `wyckoff.adp_basis`, freed by the
   `phases.*.atoms.*.adp.*` glob every displacement stage carries alongside `…biso`. Unlike
   coordinate DOFs they are **absolute** (U = Σₖ θₖ·Bₖ), enforcing the site symmetry exactly; a
-  tensor outside the allowed subspace raises rather than being symmetrised. Three representations,
+  tensor outside the allowed subspace raises, unsymmetrised, bar a fit's own
+  (`twins.keep_landed_tensors`). Three representations,
   all named in `crystallography/adp.py`: the stored CIF **U^ij**; the fractional-space **U\*** =
   U^ij·a\*ᵢa\*ⱼ that the structure factor uses (U\* is what transforms as R·U·Rᵀ, making `Rᵀh` on
   the parent *identically* the image's tensor); **U_cart**, where eigenvalues and U_eq are
