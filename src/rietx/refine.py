@@ -190,6 +190,7 @@ from .params.vector import (
     _is_wavelength,
     _tie_text,
     cell_ran_away,
+    clear_fixed_site_flags,
     is_literal_path,
     is_variable_path,
     landed,
@@ -3927,6 +3928,17 @@ def _one_call(method):
     return marked
 
 
+def _landed_diagnostics(landed) -> list[Diagnostic]:
+    """``SITE_DOFS_RENUMBERED`` for each site :func:`clear_fixed_site_flags` cleared."""
+    out: list[Diagnostic] = []
+    for base in dict.fromkeys(b for b, _, _ in landed):
+        axes = ", ".join(a for b, a, _ in landed if b == base)
+        Refinement._say_on_site(base, [
+            f"vary=True on {axes} was dropped (the fit ended on a position that "
+            f"fixes every coordinate)"], out)
+    return out
+
+
 class Refinement:
     """Refine ``structure`` + ``instrument`` against a powder pattern.
 
@@ -3988,6 +4000,9 @@ class Refinement:
         #: verb that takes a structure in merges its twin sites and the next
         #: ``fit``/``run_stage`` says so (:meth:`_drain_twin_findings`).
         self._twin_findings: list[Diagnostic] = []
+        #: ``(site path, axis, Parameter)`` this call's fit carried onto a
+        #: position that fixes it (:meth:`_settle_landed_sites`)
+        self._landed_sites: list[tuple[str, str, Parameter]] = []
         self._merge_twins()
         # A magnetic group has to be a symmetry of the structure it decorates
         # (issue #597).  Judged here, where a statement enters a fit, and not
@@ -5468,17 +5483,9 @@ class Refinement:
         returns ``[]`` and records nothing.
         Opt-in: construction and ``fit()`` still refuse, as before.
         """
-        from .params.vector import fixed_sites_asking_to_vary
-
         structure = self.structure.model_copy(deep=True)
-        cleared: list[str] = []
-        # the table's own list, so the verb clears exactly what it refuses
-        for base, site in fixed_sites_asking_to_vary(structure):
-            for axis in ("x", "y", "z"):
-                param = getattr(site, axis)
-                if param.vary:
-                    param.vary = False
-                    cleared.append(f"{base}.{axis}")
+        cleared = [f"{base}.{axis}" for base, axis, _
+                   in clear_fixed_site_flags(structure)]
         if cleared:
             self.edit(structure=structure, label="fix_special_positions")
         return sorted(cleared)
@@ -7777,6 +7784,7 @@ class Refinement:
     # fitting
     # ------------------------------------------------------------------
     def _prepare_table(self, *, restore: bool) -> ParameterTable:
+        self._landed_sites = []
         table = ParameterTable(self.structure, self.instrument)
         self._declare_variables(table)
         table.set_vary(["*"], False)
@@ -7851,7 +7859,24 @@ class Refinement:
         held = list(self._held)
         self._write_back(table)
         self._held = held
+        self._settle_landed_sites()
         self._record_free_paths(table, kept)
+
+    def _settle_landed_sites(self) -> None:
+        """Clear ``vary=True`` on a site this call has carried onto a fixed position.
+
+        The fit's table keeps the freedoms the site began with, so the solve
+        may end where the symmetry allows none.  Every table built from the
+        models after that refuses the flag: the call raised with its answer in
+        hand, or returned a result whose report and summary raised (WP-2418).
+        A free path on a direction the position fixes is dropped already
+        (:meth:`_carry_twin_moves`), and this is the same rule on the flag.
+        A later stage that moves the site off again gets the flag back.  A
+        site the caller states there is still refused, at the call's start.
+        """
+        for _, _, param in self._landed_sites:
+            param.vary = True
+        self._landed_sites = clear_fixed_site_flags(self.structure)
 
     def _record_free_paths(self, table: ParameterTable,
                            kept: Iterable[str] = ()) -> None:
@@ -10437,6 +10462,7 @@ class Refinement:
         kept = (_multiplicity_kept_diagnostics(self.structure,
                                                orbit_split_of(fresh))
                 if mode == "rietveld" else [])
+        kept += _landed_diagnostics(self._landed_sites)
         if capped is not None and settled is not False:
             kept = kept + [_lebail_at_cap(stage.name, capped)]
         return fresh, kept, curves

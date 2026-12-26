@@ -881,3 +881,74 @@ def test_an_interval_after_a_return_holds_what_the_fit_held(noisy):
     back = ref.profile_interval(noisy, "phases.1.scale")
     assert back.fit_is_minimum
     assert back.upper == pytest.approx(live.upper, rel=1e-3)
+
+
+# ------------------------------------- a site carried onto a fixed position
+#
+# The fit's table keeps the freedoms a site began with, and every table built
+# from the models afterwards refused what the solve had done: ``fit`` raised
+# with its answer in hand, and ``run_stage`` returned a result whose report,
+# summary and next call raised (the eighth hunt's F3).
+
+BS = "phases.0.atoms.Bs"
+FREE_BS = rx.Stage("bs", [f"{BS}.dof.*"], ftol=1e-15)
+
+
+def _inversion_pair(x: float, occ: float = 0.5, free: bool = True) -> rx.Structure:
+    """The toy with Bs beside its inversion centre, (0, 0, 1/2), the truth's place."""
+    phase = _toy(0.25)
+    bs = phase.atoms[1]
+    for axis, value in zip("xyz", (x, x, 0.5 + x), strict=True):
+        setattr(bs, axis, P(value=value, vary=free))
+    bs.occ = P(value=occ)
+    return rx.Structure(phases=[phase])
+
+
+@pytest.fixture(scope="module")
+def on_the_centre() -> rx.PatternData:
+    truth = rx.Refinement(_inversion_pair(0.0, 1.0, free=False), _instrument())
+    return rx.PatternData(two_theta=GRID, intensity=truth.predict(GRID))
+
+
+@pytest.mark.parametrize("call", ["fit", "run_stage"])
+def test_a_fit_that_lands_on_a_fixed_position_keeps_its_answer(on_the_centre, call):
+    ref = rx.Refinement(_inversion_pair(0.012), _instrument())
+    res = (ref.fit(on_the_centre, plan=rx.RefinementPlan([FREE_BS])) if call == "fit"
+           else ref.run_stage(on_the_centre, FREE_BS))
+    bs = ref.structure.phases[0].atoms[1]
+    assert abs(bs.x.value) < 1e-5 and res.statistics.rwp < 0.002
+    assert [bs.x.vary, bs.y.vary, bs.z.vary] == [False] * 3
+    (said,) = [d for d in res.diagnostics if d.code == "SITE_DOFS_RENUMBERED"]
+    assert said.where == [BS] and "vary=True on x, y, z was dropped" in said.message
+    ref.report()
+    ref.summary()
+    ref.parameters()
+    again = ref.fit(on_the_centre, plan=rx.RefinementPlan(
+        [rx.Stage("scale", ["phases.*.scale"])]))
+    assert again.statistics.rwp == pytest.approx(res.statistics.rwp, rel=0.05)
+    assert "SITE_DOFS_RENUMBERED" not in {d.code for d in again.diagnostics}
+
+
+def test_a_stated_fixed_site_is_still_refused(on_the_centre):
+    """What a caller declares is refused before any work, as it was."""
+    ref = rx.Refinement(_inversion_pair(0.0, 1.0), _instrument())
+    with pytest.raises(ValueError, match="fully fixed special position"):
+        ref.fit(on_the_centre, plan=rx.RefinementPlan([FREE_BS]))
+
+
+def test_a_later_stage_that_leaves_the_position_gets_the_flag_back():
+    ref = rx.Refinement(_inversion_pair(0.012), _instrument())
+    bs = ref.structure.phases[0].atoms[1]
+    for value, vary in ((0.0, False), (0.0, False), (0.02, True)):
+        for axis, base in zip("xyz", (0.0, 0.0, 0.5), strict=True):
+            getattr(bs, axis).value = base + value
+        ref._settle_landed_sites()
+        assert [bs.x.vary, bs.y.vary, bs.z.vary] == [vary] * 3
+
+
+def test_a_joint_fit_that_lands_there_reports(on_the_centre):
+    joint = rx.JointRefinement(_inversion_pair(0.012), [_instrument(), _instrument()])
+    res = joint.fit([on_the_centre] * 2, plan=rx.RefinementPlan([FREE_BS]))
+    assert "SITE_DOFS_RENUMBERED" in {d.code for d in res.diagnostics}
+    joint.report(0)
+    joint.report(1)

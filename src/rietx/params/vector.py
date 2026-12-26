@@ -1308,6 +1308,23 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
     return found
 
 
+def clear_fixed_site_flags(structure: Structure) -> list[tuple[str, str, Parameter]]:
+    """Set ``vary=False`` on every free coordinate of a fully fixed site.
+
+    :func:`fixed_sites_asking_to_vary` names the sites, so this clears exactly
+    what a table over ``structure`` would refuse.  Returns ``(base path, axis,
+    Parameter)`` for each flag cleared, in walk order.
+    """
+    cleared: list[tuple[str, str, Parameter]] = []
+    for base, site in fixed_sites_asking_to_vary(structure):
+        for axis in ("x", "y", "z"):
+            param = getattr(site, axis)
+            if param.vary:
+                param.vary = False
+                cleared.append((base, axis, param))
+    return cleared
+
+
 def _refuse_fixed_but_free(bases: list[str]) -> None:
     """Refuse every site that asks for a free coordinate it cannot have.
 

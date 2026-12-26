@@ -30,7 +30,7 @@ the end of every call. The split-site test reads the fit's own split
   the fit started from (`refine._fitted_sites`), so the last task below needs no format change. The calls after a
   return read the same counts (`Refinement._settle_split`).
 - **2026-12-24, from WP-1990: `fit` can raise after it has converged.** An atom with `vary=True` coordinates that lands
-  on a fully fixed position is refused by the closing table build. Not fixed.
+  on a fully fixed position is refused by the closing table build. Fixed 2026-12-26 (`Refinement._settle_landed_sites`).
 
 ## Non-goals
 
@@ -56,6 +56,12 @@ the end of every call. The split-site test reads the fit's own split
 - [ ] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
       torsion angles it was built with, and not from the result's: those rows read 0 after every
       commit, and the result carries no orientation. Found by reading on 2026-12-24, not measured.
+- [x] `fit` returns its result where an atom with `vary=True` coordinates ends on a fully fixed position.
+- [ ] The same for an anisotropic tensor. An atom that lands on a mirror carrying a small U12 the mirror forbids
+      (O1 of the toy from y = 0.262, U12 = 1e-4 Å²) makes `fit` raise after it has converged. A U12 of 3e-4 Å² stops
+      the atom short, so the window is narrow. A table built from the working models has to read such a site where
+      the fit began (`ParameterTable(site_positions=)`), in `_freeze_answer`, `_table_for`, `_prepare_table` and the
+      report's veto. Snapping the tensor instead would change the answer.
 
 ## Acceptance
 
