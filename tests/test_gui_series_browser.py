@@ -1109,7 +1109,9 @@ def test_a_failed_pattern_says_so_and_why(browser, failed_gui):
     page.close()
 
 
-#: The pixels of a canvas's plot area in the ink its points are drawn in.
+#: The pixels of a canvas's plot area in the ink its points are drawn in. A ring
+#: is 1.4 px of line, so where it lands between pixels none is wholly covered:
+#: the colour is compared at any cover above a third, never the cover itself.
 PANEL_INK = """(cv) => {
   const probe = document.createElement('canvas').getContext('2d');
   probe.fillStyle = getComputedStyle(cv).getPropertyValue('--plot-obs').trim();
@@ -1118,7 +1120,7 @@ PANEL_INK = """(cv) => {
   const d = cv.getContext('2d').getImageData(left, 0, cv.width - left, cv.height).data;
   let n = 0;
   for (let i = 0; i < d.length; i += 4)
-    if (d[i + 3] === 255 && d[i] === ink[0] && d[i + 1] === ink[1] && d[i + 2] === ink[2]) n++;
+    if (d[i + 3] > 85 && [0, 1, 2].every((k) => Math.abs(d[i + k] - ink[k]) <= 4)) n++;
   return n;
 }"""
 
