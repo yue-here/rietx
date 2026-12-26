@@ -219,7 +219,7 @@ from ...crystallography.twins import (
 )
 from ...schemas.common import Diagnostic, Parameter
 from ..formats.base import decode
-from ._held_widths import gaussian_negative_above, hold_at
+from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -5495,11 +5495,33 @@ def _the_phase(view: FullProfModel, phase: str | None, where: str
     return chosen[0]
 
 
-def _total_widths(ph: FullProfPhase, where: str) -> dict[str, float]:
-    """rietx's U, V, W, X, Y for ``ph``'s ``Npr = 7`` total widths, or a
-    refusal naming what they leave out (:func:`to_instrument`)."""
-    from ...model.profiles.caglioti import lorentzian_negative_above
+def _fitted_range(view: FullProfModel) -> tuple[float, float] | None:
+    """The 2θ range the file fits, less an excluded region at either end.
 
+    ``None`` where it states none: :func:`write_fullprof_pcr` writes a
+    placeholder (:data:`_NO_RANGE`), since it is given no pattern.
+    """
+    start, end = (float(view.cycles[key]) for key in ("thmin", "thmax"))
+    if view.title == _OWN_TITLE and (start, end) == _NO_RANGE:
+        return None
+    if view.fitted_range is not None:
+        start, end = (float(x) for x in view.fitted_range[:2])
+    regions = sorted(view.excluded_regions)
+    for a, b in regions:
+        if a <= start < b:
+            start = b
+    for a, b in reversed(regions):
+        if a < end <= b:
+            end = a
+    return (start, end) if end > start else None
+
+
+def _total_widths(ph: FullProfPhase, where: str,
+                  fitted: tuple[float, float] | None
+                  ) -> tuple[dict[str, float], list[str]]:
+    """rietx's U, V, W, X, Y for ``ph``'s ``Npr = 7`` total widths and the
+    words for each that goes negative outside ``fitted``, or a refusal naming
+    what they leave out (:func:`to_instrument`)."""
     of = f"{where}: phase {ph.name!r}"
     npr = int(ph.control["npr"])
     if npr != 7:
@@ -5538,21 +5560,20 @@ def _total_widths(ph: FullProfPhase, where: str) -> dict[str, float]:
         raise FullProfPcrError(f"{of} states a width that is not a finite number")
     stated = (f"U = {u:g}, V = {v:g}, W = {w:g}, GauSiz = {ig:g}, X = {x:g}, "
               f"Y = {y:g}")
-    if widths["w"] < 0.0 or (
-            edge := gaussian_negative_above(widths["u"], v, widths["w"])) < 180.0:
-        at = "at 2θ = 0°" if widths["w"] < 0.0 else f"above 2θ = {edge:.3f}°"
+    inside = [f"{name} is negative at 2θ = 0°" for name, value in (
+        ("Gaussian FWHM²", widths["w"]), ("Lorentzian FWHM", y)) if value < 0.0]
+    outside: list[str] = []
+    if not inside:
+        inside, outside = judge_spans(negative_spans(**widths), fitted)
+        if inside:
+            inside[-1] += (f", inside the {fitted[0]:g} to {fitted[1]:g}° the "
+                           f"file fits")
+    if inside:
         raise FullProfPcrError(
-            f"{of} states {stated}, whose Gaussian FWHM² is negative {at}, and "
-            f"a negative variance is not a shape. Refine the instrument profile "
-            f"from rietx's own start instead")
-    if y < 0.0 or (edge := lorentzian_negative_above(widths["x"],
-                                                     widths["y"])) < 180.0:
-        at = "at 2θ = 0°" if y < 0.0 else f"above 2θ = {edge:.3f}°"
-        raise FullProfPcrError(
-            f"{of} states {stated}, whose Lorentzian FWHM is negative {at}, "
-            f"and a negative width is not a shape. Refine the instrument "
-            f"profile from rietx's own start instead")
-    return widths
+            f"{of} states {stated}, whose {' and '.join(inside)}. A negative "
+            f"width is not a shape. Refine the instrument profile from rietx's "
+            f"own start instead")
+    return widths, outside
 
 
 def _the_wavelengths(view: FullProfModel, where: str) -> tuple[float, float, float]:
@@ -5605,6 +5626,10 @@ def _the_polarization(view: FullProfModel, where: str) -> float:
 #: The background :func:`from_structure` writes where it has none to state:
 #: ``Nba = 2``, the fewest points the reader accepts, both held.
 _NO_BACKGROUND = ((5.0, 10.0), (155.0, 10.0))
+#: The ``Thmin`` and ``Thmax`` :func:`from_structure` writes where it has no
+#: range to state.
+_NO_RANGE = (5.0, 100.0)
+
 #: The title :func:`from_structure` writes, by which :func:`_the_background`
 #: tells its own placeholder from a user's two points.
 _OWN_TITLE = f"Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"
@@ -5670,19 +5695,9 @@ def _the_background(view: FullProfModel, where: str,
              f"curve has one height at each position",
              "Remove one of the two from the file.")
         return None
-    start, step, end = (float(view.cycles[key])
-                        for key in ("thmin", "step", "thmax"))
-    if view.fitted_range is not None:
-        start, end = (float(x) for x in view.fitted_range[:2])
-    # an excluded region at either end is no part of what the file fits
-    regions = sorted(view.excluded_regions)
-    for a, b in regions:
-        if a <= start < b:
-            start = b
-    for a, b in reversed(regions):
-        if a < end <= b:
-            end = a
-    if end > start and (start < lo - abs(step) or end > hi + abs(step)):
+    step = abs(float(view.cycles["step"]))
+    start, end = _fitted_range(view) or (lo, hi)
+    if start < lo - step or end > hi + step:
         kept(f"the background points run from {lo:g} to {hi:g}° 2θ and the file "
              f"fits {start:g} to {end:g}°. FullProf's manual does not say what "
              f"the background is outside the points",
@@ -5728,7 +5743,8 @@ def to_instrument(model: FullProfModel, instrument, *,
         :func:`to_structure` takes it.
     diagnostics
         A list that gets one ``FULLPROF_PROFILE_ADJUSTED`` (``info``) per
-        value the read raised or widened a bound for, and
+        value the read raised or widened a bound for, and one for widths that
+        go negative outside the range the file fits, and
         one ``FULLPROF_INSTRUMENT_DIFFERS`` (``warning``) for the axial terms,
         for ``muR`` and for the background, where the returned instrument
         computes the file's differently, and one ``FULLPROF_TIE_DROPPED``
@@ -5781,7 +5797,9 @@ def to_instrument(model: FullProfModel, instrument, *,
     strain model that adds width; ``Asy1`` to ``Asy4`` other than 0; an
     instrument of the other radiation; ``SyCos`` or ``SySin`` on another
     geometry; an ``Ilo`` other than 0 or 3; and a width that goes negative
-    below 2θ = 180°.
+    inside the 2θ range the file fits. One that goes negative only outside it
+    draws no peak of the file's, so it is read and
+    ``FULLPROF_PROFILE_ADJUSTED`` names the angle.
     """
     from ...model.profiles.caglioti import _MIN_GAMMA_G2
     from ...schemas.instrument import EmissionLine, Instrument, ProfileTCHZ
@@ -5815,7 +5833,8 @@ def to_instrument(model: FullProfModel, instrument, *,
             f"rietx does not compute (manual p. 70), so the intensities would "
             f"differ at every angle. Ilo 0 and 3 are read")
     ph = _the_phase(view, phase, where)
-    widths = _total_widths(ph, where)
+    fitted = _fitted_range(view)
+    widths, outside = _total_widths(ph, where, fitted)
     s_l, d_l = _stated(ph, "s_l"), _stated(ph, "d_l")
     if s_l < 0.0 or d_l < 0.0:
         raise FullProfPcrError(
@@ -5882,6 +5901,11 @@ def to_instrument(model: FullProfModel, instrument, *,
          floor=_MIN_GAMMA_G2)
     hold("profile.x", "Y", widths["x"], floored=True)
     hold("profile.y", "X", widths["y"])
+    if outside and diagnostics is not None:
+        diagnostics.append(dip_outside(
+            "FULLPROF_PROFILE_ADJUSTED", where, outside,
+            "the fit it came from" if fitted is None else
+            f"the {fitted[0]:g} to {fitted[1]:g}° the file fits"))
     hold("geometry.axial_sl", "S_L", s_l)
     hold("geometry.axial_hl", "D_L", d_l)
     if sycos or (geometry.kind == "bragg_brentano"
@@ -7343,7 +7367,7 @@ def from_structure(structure: Structure, *,
     # The range is a placeholder, except beside a manual background: its points
     # cover the pattern it was placed on, and no program states what the
     # background is outside them.
-    thmin, thmax = ((5.0, 100.0) if manual is None else
+    thmin, thmax = (_NO_RANGE if manual is None else
                     (float(manual.two_theta[0]), float(manual.two_theta[-1])))
     cycles = dict(ncy=1, eps=0.01, r_at=1.0, r_an=1.0, r_pr=1.0, r_gl=1.0,
                  thmin=thmin, step=0.02, thmax=thmax, psd=0.0, sent0=0.0)

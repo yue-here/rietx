@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 
+from ...schemas.common import Diagnostic
+
 
 def hold_at(param, value: float, *, floored: bool = False) -> list[str]:
     """Set ``param`` to a file's ``value``, held, widening its box to take it.
@@ -58,3 +60,61 @@ def gaussian_negative_above(u: float, v: float, w: float) -> float:
     # the smaller positive root, 2w / (-v + sqrt(disc)), exact for u = 0 too
     t = 2.0 * w / (-v + math.sqrt(disc))
     return 2.0 * math.degrees(math.atan(t))
+
+
+def negative_spans(u: float, v: float, w: float, x: float, y: float
+                   ) -> dict[str, tuple[float, float]]:
+    """Where a file's widths are negative on 0 to 180° 2θ, by width.
+
+    ``"Gaussian FWHM²"`` and ``"Lorentzian FWHM"`` each map to the ``(start,
+    end)`` in degrees 2θ of their negative stretch, and a width that never goes
+    negative is absent. W and X are not negative here (each ``to_instrument``
+    refuses those first), so a width has at most one stretch.
+    """
+    from ...model.profiles.caglioti import lorentzian_negative_above
+
+    spans: dict[str, tuple[float, float]] = {}
+    start = gaussian_negative_above(u, v, w)
+    if start < 180.0:
+        end = 180.0
+        if u > 0.0:     # the larger root of the quadratic in tanθ
+            t = (-v + math.sqrt(max(v * v - 4.0 * u * w, 0.0))) / (2.0 * u)
+            end = 2.0 * math.degrees(math.atan(t))
+        spans["Gaussian FWHM²"] = (start, end)
+    start = lorentzian_negative_above(x, y)
+    if start < 180.0:
+        spans["Lorentzian FWHM"] = (start, 180.0)
+    return spans
+
+
+def judge_spans(spans: dict[str, tuple[float, float]],
+                fitted: tuple[float, float] | None) -> tuple[list[str], list[str]]:
+    """``(inside, outside)``: the words for each negative stretch that meets the
+    2θ range a file fits, and for each that does not.
+
+    One rule for every project reader (WP-2326): a width is judged where there
+    is data, so a stretch inside the file's own range is the caller's to refuse
+    and one outside it draws no peak. ``fitted=None`` puts nothing inside: it is
+    for a file this package wrote from a fit, whose range the file cannot state.
+    """
+    inside: list[str] = []
+    outside: list[str] = []
+    for name, (start, end) in spans.items():
+        words = f"{name} is negative " + (
+            f"above 2θ = {start:.3f}°" if end >= 180.0 else
+            f"from 2θ = {start:.3f} to {end:.3f}°")
+        met = fitted is not None and start < fitted[1] and end > fitted[0]
+        (inside if met else outside).append(words)
+    return inside, outside
+
+
+def dip_outside(code: str, where: str, outside: list[str], fitted: str) -> Diagnostic:
+    """The note for widths :func:`judge_spans` found negative outside ``fitted``."""
+    return Diagnostic(
+        level="info", code=code,
+        where=["instrument.profile.u", "instrument.profile.v",
+               "instrument.profile.w", "instrument.profile.x",
+               "instrument.profile.y"],
+        message=(f"{where}: the {' and the '.join(outside)}, outside {fitted}. The "
+                 f"widths are the file's, and they describe no peak there. A fit "
+                 f"that reaches it reports RESOLUTION_NOT_POSITIVE."))

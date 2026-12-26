@@ -181,7 +181,7 @@ from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
 from . import coverage as _coverage
-from ._held_widths import gaussian_negative_above, hold_at
+from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -613,6 +613,9 @@ class TopasModel:
     #: Why a ``TCHZ_Peak_Type`` argument, an ``Rs`` or a ``Radius(…)`` has no
     #: value (:attr:`_Symbols.unread`), for :func:`to_instrument`'s refusal.
     _unread: dict = field(default_factory=dict, repr=False, compare=False)
+    #: ``dataset -> (start_X, finish_X)`` (:func:`_fitted_ranges`), the range
+    #: :func:`to_instrument` judges a width in.
+    _ranges: dict = field(default_factory=dict, repr=False, compare=False)
 
 
 def strip_comments(text: str) -> str:
@@ -3293,6 +3296,26 @@ def _dataset_at(openers: list, offset: int) -> int | None:
     return n - 1 if n else None
 
 
+def _fitted_ranges(unquoted: str, symbols: dict[str, float], openers: list
+                   ) -> dict:
+    """The 2θ range each dataset states with ``start_X`` and ``finish_X``.
+
+    A dataset stating one of the two is open at the other end of the axis, and
+    one stating neither, or a value this reader cannot resolve, is left out.
+    """
+    stated: dict = {}
+    unread = set()
+    for m in re.finditer(r"\b(start_X|finish_X)\b(?=\s)", unquoted):
+        at = _dataset_at(openers, m.start())
+        read = _read_tail(unquoted[m.end():], symbols)
+        if read is None or read.value is None:
+            unread.add(at)
+            continue
+        stated.setdefault(at, {}).setdefault(m.group(1), []).append(read.value)
+    return {at: (min(ends.get("start_X", [0.0])), max(ends.get("finish_X", [180.0])))
+            for at, ends in stated.items() if at not in unread}
+
+
 #: The block openers that start a **phase**, whose name ``phase=`` takes.
 _PHASE_OPENERS = ("str", "STR", "hkl_Is", "xo_Is", "d_Is")
 
@@ -4426,6 +4449,7 @@ def read_topas_inp(path: str | Path, *,
     # (WP-1455): a structure import never fails on a profile it does not use.
     model.tchz = _tchz_calls(_unquoted(active), active, symbols, openers)
     model._unread = symbols.unread
+    model._ranges = _fitted_ranges(_unquoted(active), symbols, openers)
     model.phase_datasets = _phase_datasets(active, openers)
     # Set before the site-count guard's refusal has a chance to fire, so that on
     # every path where a model exists at all it carries its own coverage.
@@ -5549,7 +5573,8 @@ def to_instrument(model: TopasModel, instrument, *,
         file's. ``None`` reads the file's where it states one.
     diagnostics
         A list that gets one ``TOPAS_PROFILE_ADJUSTED`` (``info``) per profile
-        parameter the read raised or widened a bound for. ``None`` reads
+        parameter the read raised or widened a bound for, and one for widths
+        that go negative outside the range the file fits. ``None`` reads
         silently and returns the same instrument.
 
     Notes
@@ -5596,9 +5621,11 @@ def to_instrument(model: TopasModel, instrument, *,
       variance (three zero-cycle runs, issue #1650) and ``ProfileTCHZ`` has no
       such term, so the widths would be wrong; for a negative X what TOPAS does
       is not measured;
-    - a Gaussian FWHM² U·tan²θ + V·tanθ + W that goes negative below
-      2θ = 180° (a W or V that is zero to rounding does not), and a
-      Lorentzian FWHM X/cosθ + Y·tanθ that does;
+    - a Gaussian FWHM² U·tan²θ + V·tanθ + W that goes negative inside the 2θ
+      range the file fits (a W or V that is zero to rounding does not), and a
+      Lorentzian FWHM X/cosθ + Y·tanθ that does. The range is the dataset's
+      ``start_X`` and ``finish_X``, or 0 to 180° where it states neither. A
+      width negative only outside it is read, and reported;
     - a value that is not finite;
     - with no ``radius_mm``: two different secondary radii (an ``Rs`` and a
       ``Radius`` disagreeing, or two datasets' radii), a radius stated in
@@ -5614,7 +5641,7 @@ def to_instrument(model: TopasModel, instrument, *,
     does. ``diagnostics`` names the file's value and what was moved, as
     :func:`to_structure` reports its repairs.
     """
-    from ...model.profiles.caglioti import _MIN_GAMMA_G2, lorentzian_negative_above
+    from ...model.profiles.caglioti import _MIN_GAMMA_G2
     from ...schemas.instrument import ProfileTCHZ
 
     where = model.path or "<model>"
@@ -5709,7 +5736,7 @@ def to_instrument(model: TopasModel, instrument, *,
     widths = tchz_widths(values)
     if -1e-9 * sum(abs(v) for v in values) < widths["w"] < 0.0:
         # W = slot 3 + slot 4 where the two cancel: rounding, not a negative
-        # variance (the same part in 1e9 as gaussian_negative_above)
+        # variance (the same part in 1e9 as _held_widths.gaussian_negative_above)
         widths["w"] = 0.0
     if widths["w"] < 0.0 or widths["x"] < 0.0:
         name = "w" if widths["w"] < 0.0 else "x"
@@ -5725,20 +5752,24 @@ def to_instrument(model: TopasModel, instrument, *,
                "profile is refused rather than clamped. ")
             + "Refine the instrument profile from this package's own start "
             "instead")
-    gauss_edge = gaussian_negative_above(widths["u"], widths["v"], widths["w"])
-    if gauss_edge < 180.0:
+    # Judged in the 2θ range the file fits (WP-2326). A dataset stating none is
+    # judged on the whole axis, as a time-of-flight bank with no window is.
+    ranges = [model._ranges.get(ds) for ds in {c.dataset for c in calls}]
+    fitted = ((0.0, 180.0) if None in ranges else
+              (min(a for a, _ in ranges), max(b for _, b in ranges)))
+    inside, outside = judge_spans(negative_spans(**widths), fitted)
+    if inside:
         raise ValueError(
-            f"{where}: TCHZ_Peak_Type{tuple(values)} gives U = {widths['u']:g}, "
-            f"V = {widths['v']:g} and W = {widths['w']:g}, whose Gaussian FWHM² "
-            f"U·tan²θ + V·tanθ + W is negative above 2θ = {gauss_edge:.3f}°. "
-            f"{_TOPAS_ABSOLUTE_VARIANCE}Refine the instrument profile from this "
-            f"package's own start instead")
-    edge = lorentzian_negative_above(widths["x"], widths["y"])
-    if edge < 180.0:
-        raise ValueError(
-            f"{where}: TCHZ_Peak_Type{tuple(values)} gives X = {widths['x']:g} and "
-            f"Y = {widths['y']:g}, whose Lorentzian FWHM X/cosθ + Y·tanθ is "
-            f"negative above 2θ = {edge:.3f}°, and a negative width is not a shape")
+            f"{where}: TCHZ_Peak_Type{tuple(values)} gives "
+            + ", ".join(f"{n.upper()} = {v:g}" for n, v in widths.items())
+            + f", whose {' and '.join(inside)}"
+            + ("" if None in ranges else
+               f", inside the {fitted[0]:g} to {fitted[1]:g}° the file fits")
+            + ". "
+            + (_TOPAS_ABSOLUTE_VARIANCE if inside[0].startswith("Gaussian") else
+               "A negative width is not a shape. ")
+            + "Refine the instrument profile from this package's own start "
+              "instead")
 
     radius = _the_radius(model, where, radius_mm, in_scope, datasets_named,
                          chosen=dataset is not None or phase is not None)
@@ -5766,6 +5797,10 @@ def to_instrument(model: TopasModel, instrument, *,
                 message=(f"{where}: TCHZ_Peak_Type gives {name.upper()} = "
                          f"{stated:g}, " + "; and ".join(moved) + ". The value "
                          "is held (vary=False).")))
+    if outside and diagnostics is not None:
+        diagnostics.append(dip_outside(
+            "TOPAS_PROFILE_ADJUSTED", where, outside,
+            f"the {fitted[0]:g} to {fitted[1]:g}° the file fits"))
     if radius is not None:
         out.geometry.goniometer_radius_mm = radius
     return out

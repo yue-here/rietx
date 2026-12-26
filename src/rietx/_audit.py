@@ -1730,7 +1730,10 @@ ROWS: tuple[Row, ...] = (
                   "instrument moved to take the file's value. Fires exactly when the "
                   "stored value or a bound differs from what the file or the caller "
                   "stated (tests/test_projects_fullprof_instrument.py::"
-                  "test_a_moved_bound_and_a_raised_w_are_reported)"),
+                  "test_a_moved_bound_and_a_raised_w_are_reported), and once where a "
+                  "width is negative only outside the 2θ range the file fits "
+                  "(_held_widths.judge_spans, arithmetic on the file's own range; "
+                  "test_a_width_negative_only_outside_the_files_range_is_read)"),
         grounds=("The value is the file's and is held, so a moved bound is idle until a "
                  "stage frees the parameter, and the message gives the old bound to "
                  "restore. No refiner would drop the file's value for it."),
@@ -5295,9 +5298,12 @@ ROWS: tuple[Row, ...] = (
                   "bound of the caller's instrument moved to take the file's value: W's and "
                   "X's min to the value itself (never past their floors), any other min "
                   "to value - (|value| + 1), any max to value + (|value| + 1). Fires exactly when the stored "
-                  "value or a bound differs from what the file or the caller stated, and on "
-                  "nothing else; no number of this code's own decides it "
-                  "(tests/test_topas_tchz.py::test_each_adjustment_is_reported_on_the_channel)"),
+                  "value or a bound differs from what the file or the caller stated, and "
+                  "once where a width is negative only outside the start_X to finish_X the "
+                  "file states (_held_widths.judge_spans); no number of this code's own "
+                  "decides it (tests/test_topas_tchz.py::"
+                  "test_each_adjustment_is_reported_on_the_channel, "
+                  "test_a_width_is_judged_in_the_range_the_file_fits)"),
         grounds=("The value is the file's and is held, so a moved bound is idle until a "
                  "stage frees the parameter. Dissenter: a caller who set the bound from "
                  "a calibration and would rather be refused; the message gives the old "
@@ -8978,6 +8984,10 @@ ROWS: tuple[Row, ...] = (
                   "was at hand"),
         grounds=("Past the bar the file is refused by name with both pairs, never read as rietx's.")),
     Row("rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL", "constant", value=0.0001),
+    Row("rietx.io.projects.fullprof._NO_RANGE", "constant", tier=1, value=(5.0, 100.0),
+        evidence=("a format fact: the Thmin and Thmax write_fullprof_pcr puts where it is "
+                  "given no pattern, and by which its reader knows that a file of its own "
+                  "states no range. No width or background is judged against it")),
     Row("rietx.io.projects.fullprof._NO_BACKGROUND", "constant", tier=1,
         value=((5.0, 10.0), (155.0, 10.0)),
         evidence=("a format fact: the two flat points write_fullprof_pcr puts where the "

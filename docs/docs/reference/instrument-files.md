@@ -13,6 +13,10 @@ Freeing the zero shift or a bank's DIFC beside a free cell reopens the correlati
 
 Each reader and writer takes `diagnostics=`, the TOPAS profile (`topas.to_instrument`) included: where it raises a W between 0 and 1e-8 to the Γ_G² floor, or widens the min/max box of the instrument you pass to take a value, it says so as [`TOPAS_PROFILE_ADJUSTED`](diagnostics-projects.md#topas_profile_adjusted).
 The FullProf profile (`fullprof.to_instrument`) reports the same two changes as [`FULLPROF_PROFILE_ADJUSTED`](diagnostics-projects.md#fullprof_profile_adjusted).
+Both codes also name a width that goes negative outside the range the file fits.
+A `.prm`, an `.instprm` and a saved profile state no such range.
+They are read where the Gaussian variance goes negative at some angle, with no note.
+A fit whose pattern reaches that angle reports [`RESOLUTION_NOT_POSITIVE`](diagnostics-refinement.md#resolution_not_positive).
 Pass a list and the reader's assumptions and dropped fields come back in it.
 Pass none and the read is silent and returns the same instrument.
 [Diagnostics: reading files](diagnostics-files.md) gives every code this page names.
@@ -349,7 +353,7 @@ A file with several datasets can state a profile and a radius for each, and an i
 - calls stating different values, naming what tells them apart: datasets (`dataset=` chooses), phases (`phase=` chooses), or a phase's own call against a dataset-level one;
 - a negative W (value 3 plus value 4), which this package's profile bounds at zero. TOPAS 6 takes the absolute value of a negative Gaussian variance (measured in three zero-cycle runs, [issue #1650](https://github.com/yue-here/rietx/issues/1650)), and `ProfileTCHZ` has no such term, so the widths would be wrong;
 - a negative X, which the profile also bounds at zero. What TOPAS does with a negative X has not been measured;
-- a Gaussian variance U·tan²θ + V·tanθ + W that turns negative below 2θ = 180° (a coefficient that is zero to rounding does not count), for the reason given for W, the message giving the angle, and a Lorentzian width X/cosθ + Y·tanθ that does;
+- a Gaussian variance U·tan²θ + V·tanθ + W that turns negative inside the range the dataset fits, from its `start_X` to its `finish_X`, or anywhere below 2θ = 180° where it states neither (a coefficient that is zero to rounding does not count), for the reason given for W, the message giving the angle, and a Lorentzian width X/cosθ + Y·tanθ that does;
 - with neither `dataset=` nor `phase=`, a file where only some datasets or phases state the call, or only some datasets state a radius, since no dataset or phase of the file then states the instrument that would come back;
 - unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, a radius that is not positive, or a `Radius(a, b)` with two different values, whose argument order has not been measured.
 
@@ -443,7 +447,7 @@ For a polynomial or a Chebyshev series, the warning names the `BackgroundChebysh
 - an instrument of the other radiation, a neutron pattern with a second wavelength, or a refined wavelength that differs from `Lambda1`;
 - `SyCos` or `SySin` on a geometry other than `bragg_brentano`, or a positive `SySin`, which is a negative transparency;
 - an `Ilo` other than 0 or 3, because rietx does not compute those Lorentz-polarisation factors;
-- a Gaussian variance or a Lorentzian width that turns negative below 2θ = 180°.
+- a Gaussian variance or a Lorentzian width that turns negative inside the 2θ range the file fits.
 
 [A FullProf joint refinement](foreign-files.md#a-fullprof-joint-refinement) builds every pattern of a multi-pattern file in one call.
 

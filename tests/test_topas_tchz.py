@@ -290,6 +290,29 @@ def test_the_refusal_says_what_was_measured_about_a_negative_variance(
         assert "absolute value" not in message
 
 
+@pytest.mark.parametrize("cards, read", [
+    ("start_X 10\n finish_X 140", True), ("finish_X = 100 + 40;", True),
+    ("start_X 10\n finish_X 150", False), ("start_X 10", False),
+    ("finish_X nope", False), ("", False)])
+def test_a_width_is_judged_in_the_range_the_file_fits(tmp_path, cards, read):
+    """The dataset's ``start_X`` and ``finish_X``. A file stating no end is
+    judged to 180° (WP-2326)."""
+    call = ("TCHZ_Peak_Type(!a, -0.001, !b, 0.0, !c, 0.01, !d, 0.0, !e, 0.008, "
+            "!f, 0.001)")      # negative above 144.903°
+    model = _with_call(tmp_path, f"{cards}\n  {call}")
+    ref, _ = case_nacl_xray()
+    if not read:
+        with pytest.raises(ValueError, match=r"negative above 2θ = 144\.903°"):
+            topas.to_instrument(model, ref.fitted_instrument)
+        return
+    found = []
+    out = topas.to_instrument(model, ref.fitted_instrument, diagnostics=found)
+    assert out.profile.u.value == -0.001
+    (d,) = [d for d in found if "negative" in d.message]
+    assert (d.level, d.code) == ("info", "TOPAS_PROFILE_ADJUSTED")
+    assert "above 2θ = 144.903°" in d.message and "140° the file fits" in d.message
+
+
 def test_a_gaussian_variance_that_is_negative_only_to_rounding_is_read(tmp_path):
     """The positive arm of the V and U check: a coefficient a part in 1e9 of
     the largest is rounding, so slots that cancel to it do not refuse a file,

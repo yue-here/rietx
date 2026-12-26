@@ -58,6 +58,10 @@ once measured.
   (WP-2375 § Context), so it was left. Item 1 decides one rule for every reader: refuse inside
   the file's own range, and past it either refuse or read and say so.
   Of the 61 profiles counted in #1650, 5 are negative only outside their range.
+  *(2026-12-26: done for the two project readers. The `.pcr` and `.inp` readers judge a width in
+  the range the file fits and note a dip outside it, as `read_gsas_tof_iparm` does over its time
+  window. The `.prm`, `.instprm` and saved-profile readers still read a Gaussian dip without a
+  note. They have no diagnostic code for it, and the name is Yue's to pick.)*
 
 ## Non-goals
 
@@ -85,6 +89,24 @@ it or refused with the measured reason.
 - Issues #1650, #732; WP-1455 (PR #1646).
 
 ## Handover log
+
+- **2026-12-26 (ghostshift runner, c4aacd-win)** — A `.pcr` rietx writes after an ordinary fit
+  reads back, whatever its widths do past the data. Items 1 to 3 (the TOPAS runs) are untouched and
+  still need the reporter's TOPAS licence. *Reproduced* on `2f50c061b1`: U = −2.4e-4, V = 7.9e-4,
+  W = 3.8e-3 deg² is refused by `fullprof.to_instrument`. `read_gsas_prm`, `read_gsas2_instprm` and
+  `load_instrument_profile` read the same three without a word. *Done*: `_held_widths.negative_spans`
+  and `judge_spans`, one rule for both project readers. The range is `Thmin` to `Thmax` or the
+  fitted-range line of a `.pcr`, less an excluded region at either end, and `start_X` to `finish_X`
+  of an `.inp`. A dip that closes below the range is now outside it too.
+  *Settled by Claude, checked blind*: (1) refuse inside the range and read outside it, on
+  `recipe.py`'s and the time-of-flight reader's precedent. (2) The 5 to 100° `write_fullprof_pcr`
+  states without a pattern is a placeholder, so it counts as no range. (3) The note reuses
+  `FULLPROF_PROFILE_ADJUSTED` and `TOPAS_PROFILE_ADJUSTED`, widened. `RESOLUTION_NOT_POSITIVE` was the
+  first draft; the check found its row is a warning, and one code keeps one level.
+  *Differs from the check*: it leaned to reading an `.inp` with no range. This keeps the refusal,
+  since 46 of the 61 profiles counted in #1650 go negative inside the range they fit,
+  where TOPAS draws the absolute value. That and the Lorentzian refusal of the `.prm` and `.instprm`
+  readers wait on Yue with the code's name.
 
 - **2026-12-01** — created, from the 2026-12-01 issue triage (issue #1650). Checked against
   the tree at `adc4fcd79`: as in Context. No open WP owns it: WP-1455 closes ✅ with #1646

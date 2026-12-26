@@ -3077,7 +3077,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "to 1e-8, the smallest Gaussian variance this package holds. Or the "
             "instrument you passed had a min or max the file's value lies outside, "
             "and the bound was moved to take the value. The value is held either way. "
-            "The bound matters only if a later stage frees the parameter."
+            "The bound matters only if a later stage frees the parameter. The same note "
+            "names a width that goes negative outside the range the file fits. It is "
+            "read as stated, and a fit that reaches those angles warns."
         ),
     ),
     "FULLPROF_INSTRUMENT_DIFFERS": HelpEntry(
@@ -6415,7 +6417,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and the bound was moved to take the value: W's and X's min to the value "
             "itself, any other bound to the value plus or minus (|value| + 1). The "
             "value is held either way. The bound matters only if a later stage frees "
-            "the parameter."
+            "the parameter. The same note names a width that goes negative outside "
+            "the range the file fits. It is read as stated, and a fit that reaches "
+            "those angles warns."
         ),
     ),
     "TOPAS_SPECIES_NORMALISED": HelpEntry(

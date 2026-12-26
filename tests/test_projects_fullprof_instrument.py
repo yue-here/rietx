@@ -324,6 +324,48 @@ def _p2_zero(sycos="0.00000", sysin="0.00000", slot="0.00000 0.00"):
         f"-0.02000 51.00 {sycos} 0.00 {sysin} 0.00 {slot} 0")
 
 
+@pytest.mark.parametrize("planted, words", [
+    # past the file's 155.45°, and between two angles below its 10°
+    (dict(u=-0.0065, v=0.0, w=0.3, gausiz=0.0), "is negative above 2θ = 163.253°"),
+    (dict(u=1.0, v=-0.06, w=0.0005, gausiz=0.0),
+     "is negative from 2θ = 1.146 to 5.725°"),
+    (dict(y=0.1, x=-0.101), "Lorentzian FWHM is negative above 2θ = 163.861°"),
+])
+def test_a_width_negative_only_outside_the_files_range_is_read(
+        tmp_path, planted, words):
+    """A width is judged where the file has data (WP-2326)."""
+    shape = {(1, "PbSO4"): _width(SHAPES[1], **planted)}
+    model = read_fullprof_pcr(joint_file(tmp_path, shapes=shape, edit=_points()))
+    found = []
+    out = to_instrument(model, _neutron(), dataset=0, diagnostics=found)
+    (d,) = found
+    assert (d.level, d.code) == ("info", "FULLPROF_PROFILE_ADJUSTED")
+    assert words in d.message and "10 to 155.45° the file fits" in d.message
+    for column, name in (("u", "u"), ("x", "y")):
+        if column in planted:
+            assert getattr(out.profile, name).value == planted[column]
+    # the same file fitting past the dip is refused
+    model.patterns[0].fitted_range = (1.0, 170.0)
+    with pytest.raises(ValueError, match="inside the 1 to 170° the file fits"):
+        to_instrument(model, _neutron(), dataset=0)
+
+
+def test_a_fits_own_export_reads_back_whatever_its_widths_do_past_the_data(tmp_path):
+    """A fit over 20 to 100° left Γ_G² negative above 161°. The writer is
+    given no pattern, so its file states no range of its own."""
+    instrument = _xray()
+    for name, value in (("u", -2.4e-4), ("v", 7.9e-4), ("w", 3.8e-3)):
+        getattr(instrument.profile, name).value = value
+    structure = to_structure(read_fullprof_pcr(twin_files(tmp_path)[0]))
+    path, found = tmp_path / "written.pcr", []
+    fullprof.write_fullprof_pcr(structure, path, instrument=instrument)
+    out = to_instrument(read_fullprof_pcr(path), _xray(), diagnostics=found)
+    assert out.profile.u.value == -2.4e-4
+    (d,) = found
+    assert d.code == "FULLPROF_PROFILE_ADJUSTED"
+    assert "negative above 2θ = 160.925°" in d.message
+
+
 @pytest.mark.parametrize("dataset, kw, call, match", [
     (1, dict(shapes={(2, "Cu"): _width(SHAPES[2], u=0.03)}), {},
      r"state different U.*Pass phase="),
@@ -334,7 +376,8 @@ def _p2_zero(sycos="0.00000", sysin="0.00000", slot="0.00000 0.00"):
      r"Asy1 = 0\.2.*axial_sl"),
     (0, dict(asym={(1, "PbSO4"): _asym(s_l=-0.1)}), {}, r"S_L = -0\.1"),
     (0, dict(shapes={(1, "PbSO4"): _width(SHAPES[1], v=-2.0)}), {},
-     r"Gaussian FWHM² is negative above"),
+     r"Gaussian FWHM² is negative from 2θ = 24\.880 to 166\.541°, inside the 10 "
+     r"to 155\.45° the file fits"),
     (0, dict(shapes={(1, "PbSO4"): _width(SHAPES[1], w=-0.5)}), {},
      r"Gaussian FWHM² is negative at"),
     (0, dict(shapes={(1, "PbSO4"): _width(SHAPES[1], x=-0.5)}), {},
