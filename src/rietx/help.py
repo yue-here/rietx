@@ -2734,8 +2734,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The file writes an atom type in a form that the scattering tables do not "
             "read. Examples are a site label in the type-symbol field and a charge "
             "written before its digit. The reader rewrote the symbol to the standard "
-            "form and kept the ion where the file gave one. The meaning is unchanged, "
-            "but the species spelling in the model now differs from the file."
+            "form and kept the ion where the file gave one. A file with no type symbols "
+            "has its species read off the atom labels, as the CIF dictionary says: "
+            "Fe3+17 is Fe3+, and C1A is C."
         ),
     ),
     "COMPARISON_UNCONVERGED": HelpEntry(

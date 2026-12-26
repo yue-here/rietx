@@ -1469,6 +1469,8 @@ ROWS: tuple[Row, ...] = (
                   "charge ('O-2', 'Ni+3') or a site label in the type column ('O1') was "
                   'respelled to the canonical element-then-charge form, and only where the '
                   'respelling resolves in the form-factor table; element and charge are kept; '
+                  'A file with no type symbol has the species read off the label by the core '
+                  "dictionary's component 0 (cif._label_species: 'Fe3+17' is Fe3+, 'C1A' is C). "
                   "'T1' (a zeolite T site) and unresolvable symbols pass through to fail by name "
                   '(tests/test_robustness_external.py, tests/test_cif_sites_coincide.py; fires '
                   'on tests/data/cod_9007744.cif). Practice: GSAS-II 5.8.4 respells every type '
