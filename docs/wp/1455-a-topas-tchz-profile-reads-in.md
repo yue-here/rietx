@@ -187,6 +187,10 @@ macro, with the fragment left to the caller and the help entries.
       anticipating what callers would need."
       *Done 2026-12-26: occupancy, B, coordinate, scale and cell, whatever the
       form. A wavelength line warns and never refuses without a `: 0`.*
+- [ ] Read a number written with a point and no digit before its exponent.
+      `scale 1.e-3` reads as 1.0 with no word, since `_NUM` stops at the 1.
+      `test_topas_tchz.py::test_a_slot_equation_that_is_not_read_whole_is_refused`
+      uses `5.e-3` as its form that does not read, so it changes in the same commit.
 
 ## Acceptance
 
@@ -210,6 +214,54 @@ definition otherwise. The WP says which bar was used.
   (the diagnostic flood that hid the radius finding).
 
 ## Handover log
+
+- **2026-12-26** — A TOPAS input file can state a number in a form rietx cannot read, such as a
+  macro of the user's own. rietx put its default in that place with a warning or with no word. An
+  occupancy of 1 for a stated 0.5 changes B and the weight fractions, and nothing in the result
+  shows it. Such a file is now refused. One error lists every value to change, with its line, what
+  stopped it and what to type, so a person or an agent mends the file once. The cost is that a file
+  which opened with a wrong default now needs an edit first. No real file on this machine that opened
+  before is refused. PR #2631.
+  - *The ruling.* Yue, 2026-12-26, asked which values to refuse: "Use your best judgment based on
+    anticipating what callers would need." It is in `docs/rulings.md` § Delegations. The five items of
+    2026-12-24 that waited in `### Inherited` are settled by Claude under it, and are gone from there.
+  - *Refused at the read* (`_refuse_unreadable`): occupancy, B with `ADPs` and `u_ij`, coordinate, moment,
+    scale and cell, stated as an equation the reader cannot evaluate, a macro call, a name alone, or an
+    equation with no `;`. Also a macro the file defines that states one of these, a `site` or a whole
+    `str`, where the block states none (`_macro_cards`). *Refused by `to_structure`:* a skipped `str`
+    block with a cell in any form.
+  - *Said and read on:* `la` and `lo` with no `: 0`. `TopasModel.wavelength` is None where it depends on
+    the unread one. No code in `src/` reads that field, so nothing else had to change. A
+    `weight_percent`, a cell limit, and an occupancy that may or may not be stated (`occ Ni n` with `n`
+    declared nowhere, `occ Ni q 0.5` under `prm q`) are said too.
+  - *Settled by Claude under the delegation, checked blind by a decision-check agent.* The scale refuses
+    at the read as a cell does. It is a starting value, but it is also the weight fraction before a
+    fit, and main already refused one whose equation did not evaluate. `la` with a `: 0` still
+    refuses, by Yue's words of 2026-12-24, though a line without one now warns. The error explains 20 values
+    in full and the first of every other kind, then gives line numbers. The checker agreed on every call and
+    found gaps in the first version: a named value before a macro, a macro that states a whole card,
+    `occ Ni @ beq 0.4` read as both numbers, and four sentences that led to a wrong edit. All are fixed.
+  - *Generality* (the generality-review agent, before the fixes named here). `TOPAS_VALUE_UNSETTLED`: weak, `responds` named no
+    wavelength. *Answer:* it does now. Its `.suggestion`: weak, wrong for an occupancy. *Answer:* those
+    carry their own. The refusal set and `_macro_cards`: weak, a moment and a skipped block's cell inside a macro
+    were lost. *Answer:* both refuse. `_occupancy_stated`: weak, `occ Ni q @ 0.5` and `q = 0.5;` had no
+    word. *Answer:* they have. `_reference_wavelength` and the 20: hold. The rows were not judged again.
+  - *Review.* A fresh agent read the diff and probed it, in place of `/code-review`. It reported eleven
+    findings, each reproduced. Nine are fixed with tests. The worst were in this session's own code: a file with its
+    own `macro Cubic`, and a macro that opens another block, were refused. Declined: `occ Ni @ num_posns 4`
+    reads 4, since a flag is followed by a value (settled in #2630). Left: `scale 1.e-3`, the open task.
+    Its random edits of small files raised only `TopasInpError`, on the final code too (16 784 files).
+  - *Not generalised.* `to_instrument` and the time-of-flight readers still name the first value only.
+    The sites of a skipped block are read once it is named. Directives and loops refuse on their own. An `la`
+    or `lo` inside a macro is not looked for. A chain of about 1000 macros or parameters, each naming the
+    next, ends in a `RecursionError`.
+  - *Real files.* 19 `.inp` files were read before and after: 8 in `tests/data` and 11 public Durham
+    tutorials on this disk. One was refused before and still is. It places every atom through macros of its own, and its
+    error now lists 222 values in about 6 kB.
+  - *Measured* (Windows 11, `[dev]` venv, this branch with #2630 at `809090c2f` merged in, which holds main
+    `9c7553938`). @@MEASURED@@
+  - *Next.* The `1.e-3` task. Yue's item in `### Inherited`, an absent cell line, decides whether this file
+    can close. The shift lead starts the nightly on this branch after it is synced.
 
 - **2026-12-24 (fourth session)** — A TOPAS input file can name its parameters as it likes, and
   rietx took some of those names for keywords. An occupancy written `= q;`, with `q` declared as
