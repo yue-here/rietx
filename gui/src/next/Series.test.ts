@@ -115,6 +115,18 @@ describe("the Patterns step", () => {
     expect(button("Run series").disabled).toBe(true);
   });
 
+  it("takes no edit and claims no empty list before the server's list is here", async () => {
+    let answer: (s: SeriesSetup) => void = () => {};
+    series.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    await boot();
+    expect(button("Add files…").disabled).toBe(true);
+    expect(document.querySelector(".empty")).toBeNull();
+    answer(setupOf([pattern("a", 1), pattern("b", 2)]));
+    await settle();
+    expect(document.querySelectorAll("table.rows tbody tr").length).toBe(2);
+    expect(button("Add files…").disabled).toBe(false);
+  });
+
   it("lists the files with their count and span, and sorts by the typed coordinate", async () => {
     stored = setupOf([pattern("T300", 300, 5, 49.9), pattern("T100", null, 4.5, 50)]);
     await boot();

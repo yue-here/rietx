@@ -11,7 +11,6 @@ import inspect
 import json
 import shutil
 import threading
-import time
 from typing import get_args
 
 import pytest
@@ -252,26 +251,34 @@ def test_auto_asks_when_the_person_has_gone_on(window):
 
 
 @pytest.mark.parametrize("mode", get_args(attached.AgentMode))
-def test_a_proposal_waits_for_a_running_fit_and_then_asks(window, mode):
+def test_a_proposal_waits_for_a_running_fit_and_then_asks(window, mode, monkeypatch):
     session, state, _ = window
     session.agent_mode({"mode": mode})
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.002)
     session._state = "running"
+    # the fit ends once the proposal waits for it, never after a set time: a
+    # proposal slower than that time would meet an idle window (#2588)
+    asked, wait_for = threading.Event(), session._cond.wait_for
+
+    def seen(predicate, timeout=None):
+        asked.set()  # the lock is held here, so `end` runs only once this waits
+        return wait_for(predicate, timeout)
+
+    monkeypatch.setattr(session._cond, "wait_for", seen)
 
     def end():
-        time.sleep(0.3)
+        asked.wait(30)
         with session._cond:
             session._state = "idle"
             session._cond.notify_all()
 
     thread = threading.Thread(target=end)
     thread.start()
-    started = time.monotonic()
     out = live.propose(copy, "while you fitted", title="A try")
     thread.join()
-    assert time.monotonic() - started >= 0.25
+    assert asked.is_set()
     assert out.status == "waiting"
     assert out.waiting_because == WAITING["approval" if mode == "approval" else "running"]
 

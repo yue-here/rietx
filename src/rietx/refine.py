@@ -56,6 +56,7 @@ from .crystallography.structure_factor import (
     phase_orbit_split,
 )
 from .crystallography.symmetry import (
+    TWIN_COORD_TOL,
     reflection_label,
     reflection_label_row,
     resolve_group,
@@ -9241,8 +9242,9 @@ class Refinement:
         the steps before it, for the curve drawn there (WP-1990).  The calls
         that follow a return take the same counts, or each would compare a
         refit at 10 O per cell with an answer at 12.  A site the history cannot
-        tell, or one the return has merged onto its position, is counted
-        afresh.  A tree moved to a step keeps the step's id until something
+        tell is counted afresh, with a warning where a replay draws it at
+        another count.  One the return has merged onto its position is counted
+        afresh too.  A tree moved to a step keeps the step's id until something
         asks, since a move wants the values alone.  ``data`` serves a tree that
         holds no fitted pattern: without one a doubtful count stays due.
         """
@@ -9264,11 +9266,45 @@ class Refinement:
             return
         # as the step stored them: a site merged or edited since differs
         sites = _sites_of(structure)
+        kept = found.split or [phase_orbit_split(p) for p in structure.phases]
+        self._warn_unsure_counts(step.id, found.unsure, kept, sites)
         for path in found.unsure:
             _, ip, _, j = path.split(".")
             sites[int(ip)][int(j)] = ()
-        self._answer_split = (
-            found.split or [phase_orbit_split(p) for p in structure.phases], sites)
+        self._answer_split = (kept, sites)
+
+    def _warn_unsure_counts(self, node_id: str, unsure: Iterable[str], kept: list,
+                            sites: list) -> None:
+        """Say which sites the calls from here count otherwise than a replay does.
+
+        For :meth:`_settle_split`, so once per return.  :func:`_fitted_sites`
+        draws an ``unsure`` site at the count nearest the step's Rwp, and a call
+        takes the coordinates' own.  A site changed since the return is the
+        caller's statement, and is not named.
+        """
+        now, said = _sites_of(self.structure), []
+        for path in sorted(unsure):
+            _, ip, _, j = path.split(".")
+            ip, j = int(ip), int(j)
+            phase = self.structure.phases[ip]
+            drawn = len(kept[ip][j][0])
+            fresh = len(phase_orbit_split(phase)[j][0])
+            if now[ip][j] == sites[ip][j] and drawn != fresh:
+                occ = phase.atoms[j].occ.value
+                said.append(
+                    f"site {phase.atoms[j].label!r} of phase {phase.name!r} at "
+                    f"{fresh} positions in the cell ({fresh * occ:g} atoms), where "
+                    f"a replay of the step draws it at {drawn} ({drawn * occ:g} "
+                    "atoms)")
+        if said:
+            warnings.warn(
+                f"step {node_id} ends with an atom on a special position, and its "
+                "history does not say how many images its fit counted there. Calls "
+                "from this "
+                f"step count {'; '.join(said)}. If it is a split pair, state it "
+                f"more than {TWIN_COORD_TOL:g} (fractional) from the special "
+                "position, and the next fit counts the larger number.",
+                UserWarning, stacklevel=4)
 
     def _split_now(self) -> list:
         """Each site's orbit split for a compile starting from this state.
@@ -10177,7 +10213,7 @@ class Refinement:
         ``curves`` is the stage's own evaluation at its answer
         (``_StageHold.curves``), read rather than repeated (WP-2354, C2).
         """
-        from .report import build_report
+        from .report import _built
 
         result = _build_result(
             model, table, outcome.theta, mode=mode, status=outcome.status,
@@ -10197,11 +10233,11 @@ class Refinement:
         # direction folds here as it does in ``report()`` (WP-2230)
         covariance = (result, table, outcome.theta, outcome.stderr_internal,
                       outcome.correlation, outcome.discarded_subspace)
-        report = build_report(result, model=model,
-                              values=table.decode(outcome.theta), plan=plan,
-                              structure=self.structure, instrument=self.instrument,
-                              free_paths=list(table.free_paths),
-                              covariance=covariance)
+        report = _built(result, rung=True, model=model,
+                        values=table.decode(outcome.theta), plan=plan,
+                        structure=self.structure, instrument=self.instrument,
+                        free_paths=list(table.free_paths),
+                        covariance=covariance)
         return report.for_stage(name)
 
     def _retry_specimen_absorption(self) -> None:

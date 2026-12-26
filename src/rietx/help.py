@@ -4771,9 +4771,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_DEAD_CHANNELS": HelpEntry(
         title="A run of channels measured nothing",
         description=(
-            "A short run of channels reads far below the local background, and its error "
+            "A run of channels reads far below the local background, and its error "
             "bars shrank with it. This is the signature of a dead or masked detector "
-            "cell. Weights go as one over the squared error, so those channels outvote "
+            "cell, or of a gap between detector modules that a program filled with one "
+            "value. Weights go as one over the squared error, so those channels outvote "
             "live ones and pull the background down to meet them. Exclude the interval "
             "before you fit."
         ),

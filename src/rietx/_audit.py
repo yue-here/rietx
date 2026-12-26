@@ -6164,12 +6164,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS", "constant", tier=1, value=3,
         evidence=("arithmetic: the decimals a message quotes an interval to; the interval is "
                   "widened outward to them, so it contains the run at any value")),
-    Row("rietx.background.diagnostics._DEAD_REPAIR_PASSES", "constant", tier=1, value=6,
-        evidence=("a numerical setting: the cap of a fixed-point loop that settles on pass 2 or 3 "
-                  "on every fixture and synthetic measured (WP-1415); each pass repairs about one 3 "
-                  "deg window, and a reportable run is under 1 deg. "
-                  "tests/test_data_support.py::test_the_repair_cap_decides_no_run doubles it and "
-                  "finds the same runs")),
     Row("rietx.background.diagnostics._W_LA1", "constant", tier=1, value=1.47638,
         evidence=("physics: tabulated emission wavelength, Bearden (1967) Rev. Mod. Phys. 39, 78 "
                   "(docstring)")),
@@ -9862,6 +9856,14 @@ ROWS: tuple[Row, ...] = (
                  "squares shows the gap."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5),
+    Row("rietx.optimize.lapack._GRAM_TILE", "constant", tier="invariant", value=96,
+        evidence=("answer-invariant: the rows of a block in which gram forms a normal matrix, "
+                  "and the size above which it does. It regroups one sum, so it moves time and "
+                  "no answer beyond rounding, at any block size (Higham 2002, section 3.5). It "
+                  "keeps OpenBLAS's syrk off every logical core from 13 cores up; at 12 or fewer "
+                  "a block still runs threaded. tests/test_lapack_fallback.py::"
+                  "test_gram_is_the_plain_product_to_its_rounding_bound holds it to that bound "
+                  "and to numpy's own bits up to one block (WP-1335)")),
     Row("rietx.optimize.least_squares._CHAIN_RANK_RTOL", "constant", tier="invariant",
         value=1e-10,
         evidence=("answer-invariant: it chooses between a directional peak-chain column per "
