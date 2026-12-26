@@ -416,15 +416,22 @@ def test_a_path_is_judged_by_what_a_commit_holds_never_the_disk(monkeypatch):
     from tests import code_references as cr
 
     # a directory-only rule over a directory absent from the disk, as
-    # `docs/docs/_generated/` is in CI's clean checkout
-    assert not (ROOT / "kernels" / "target").exists()
-    assert cr.generated("kernels/target") and rulebook_problems(
-        "src/rietx/io/CLAUDE.md", "A rule about `kernels/target`.") == []
+    # `docs/docs/_generated/` is in CI's clean checkout.  The path is planted
+    # under `__pycache__/` beneath a parent no checkout has, so no build can
+    # put it on the disk, as the crate's build puts `kernels/target` there
+    absent = "planted_absent/__pycache__/"
+    assert not (ROOT / "planted_absent").exists()
+    assert cr.generated(absent) and rulebook_problems(
+        "src/rietx/io/CLAUDE.md", f"A rule about `{absent}`.") == []
     # a file on disk that no commit holds: under an ignored `*.rex/`, in a
     # directory of its own, so no other test sees it
     stray = ROOT / "planted_stray.rex" / "x.md"
     assert cr.generated("planted_stray.rex/x.md")
     monkeypatch.setattr(cr, "generated", lambda rel: False)
+    # without the rule the planted directory is missing, so the pass above
+    # was git's answer and not a token the check skips
+    assert rulebook_problems("src/rietx/io/CLAUDE.md", f"A rule about `{absent}`.") == [
+        f"`{absent}`: no directory of that name"]
     stray.parent.mkdir()
     try:
         stray.write_text("x", encoding="utf-8")
@@ -433,6 +440,36 @@ def test_a_path_is_judged_by_what_a_commit_holds_never_the_disk(monkeypatch):
     finally:
         shutil.rmtree(stray.parent)
     assert len(found) == 1 and "no file" in found[0], found
+
+
+# Crates only the kernel crate's build scripts use: cargo-about leaves them out
+# of kernels/LICENSE-3RD-PARTY.md (`ignore-build-dependencies`), since the
+# wheel carries nothing of them.
+_KERNEL_BUILD_ONLY = {"autocfg", "pyo3-build-config", "target-lexicon"}
+
+
+def test_the_kernel_wheel_s_licences_name_every_locked_crate_at_its_version():
+    """`kernels/LICENSE-3RD-PARTY.md` is generated from `kernels/Cargo.lock` (its
+    header has the command), so a dependency added or bumped without
+    regenerating it would ship a wheel whose notices miss a crate or name
+    another version.  Every locked crate but the build-only ones is named in a
+    heading at its locked version, no heading names one the lock lacks, and the
+    wheel's metadata lists the file."""
+    import tomllib
+
+    kernels = ROOT / "kernels"
+    lock = tomllib.loads((kernels / "Cargo.lock").read_text(encoding="utf-8"))
+    locked = {(p["name"], p["version"]) for p in lock["package"]
+              if p["name"] != "rietx-kernels" and p["name"] not in _KERNEL_BUILD_ONLY}
+    text = (kernels / "LICENSE-3RD-PARTY.md").read_text(encoding="utf-8")
+    named = {(name, version) for head in re.findall(r"^## (.+) \([^)]+\)$", text, re.M)
+             for name, version in re.findall(r"`([^`]+)` ([^,\s]+)", head)}
+    assert named == locked, (
+        "regenerate kernels/LICENSE-3RD-PARTY.md (its header has the command): "
+        f"locked but not named {sorted(locked - named)}, named but not locked "
+        f"{sorted(named - locked)}")
+    project = tomllib.loads((kernels / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "LICENSE-3RD-PARTY.md" in project["project"]["license-files"]
 
 
 def test_template_declares_both_handover_entry_forms():
