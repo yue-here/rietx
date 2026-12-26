@@ -899,6 +899,32 @@
     min-width: 0;
   }
 
+  /* Narrower than the two choices side by side, Type stands over the band's
+     choice, and the state word takes the room left beside one of them. A line
+     kept for the word would be empty until a preview, and one that came with
+     it would move the plot (WP-2378) */
+  .bggraph {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 38em) {
+    .gctl {
+      display: contents;
+    }
+
+    .gctl > .vg {
+      color: var(--muted);
+    }
+
+    .gctl > .vg:first-child:not(:last-child) {
+      order: -1;
+    }
+
+    .gtitle {
+      min-width: 5em;
+    }
+  }
+
   .view {
     flex: 1 1 auto;
     min-height: 0;

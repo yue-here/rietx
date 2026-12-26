@@ -835,7 +835,8 @@
 
 <div class="mapgraph">
   <div class="ghead">
-    <div class="gtitle">
+    <div class="gtitle" title={header ? [titleLabel, titleX].filter(Boolean).join(", ")
+      : empty ? "No patterns yet. Add them in the Patterns step." : failure}>
       {#if header}
         <b>{titleLabel}</b>{#if titleX}<span>{titleX}</span>{/if}
       {:else if empty}<span>No patterns yet. Add them in the Patterns step.</span>
@@ -898,6 +899,10 @@
      last of them is cut (B1) */
   .ghead .gtitle {
     min-width: 0;
+  }
+
+  .gtitle > :first-child {
+    margin-left: 0;
   }
 
   .view {
