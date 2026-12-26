@@ -99,9 +99,10 @@ def _strings(path):
 
 
 #: What opens a line in those texts and is not a keyword: macro definitions,
-#: names a definition or a declaration gives, a species, and prose.
+#: names a definition or a declaration gives, a species, a group, and prose.
 _NOT_KEYWORDS = {"macro", "if", "keep", "keep2", "keepme", "drop", "drop2", "k",
-                 "apa", "tite", "tof_axis", "Ni", "Edit", "XY", "Cal"}
+                 "apa", "tite", "tof_axis", "Ni", "Cc",
+                 "Next", "and", "Edit", "XY", "Cal"}
 
 
 def test_every_keyword_the_tests_write_is_sorted():
@@ -307,7 +308,7 @@ def test_a_dummy_str_keeps_its_sites(read):
     ("scale_pks = 3;", "phase scaling"),
     ("PO(0.5, 1,, 1 1 1)", "preferred orientation"),
     ("Inner", "phase scaling"),
-    ("site B1 x 0.5 y 0 z 0 occ O 1 beq 1", "macro of the file's own"),
+    ("scale 2", "macro of the file's own"),        # beside the block's own scale
     ("rigid point_for_site A1 ux 0", "macro of the file's own"),
 ])
 def test_what_a_macro_of_the_file_states_is_named(read, body, words):
@@ -315,6 +316,12 @@ def test_what_a_macro_of_the_file_states_is_named(read, body, words):
     _, notes, _ = read(f"macro Inner {{ scale_pks = 2; }}\nmacro Mine {{ {body} }}\n"
                        f"{_STR}Mine\n")
     assert re.search(words, _said(notes, "TOPAS_FEATURES_NOT_IMPORTED"))
+
+
+def test_a_site_in_a_macro_of_the_file_is_refused(read):
+    """Nothing else states it, so the model would be a site short."""
+    with pytest.raises(topas.TopasInpError, match="macro the file defines, which states"):
+        read(f"macro Mine {{ site B1 x 0.5 y 0 z 0 occ O 1 beq 1 }}\n{_STR}Mine\n")
 
 
 @pytest.mark.parametrize("text", [
@@ -441,6 +448,8 @@ _FATES = {
         "cell": "refused",
         "scale": "the block's refusal rests on its cell and its sites",
         "weight_percent": "the block's refusal rests on its cell and its sites",
+        "_unread": "what the block's refusal quotes beside its cell and its sites",
+        "_hidden_site": "refused",
     },
     "TopasEmissionLine": dict.fromkeys(("area", "wavelength", "lo_ref"),
                                        _NO_INSTRUMENT),
@@ -491,6 +500,7 @@ _PLANTS = {
     ("TopasSite", "stated"): lambda v: {},
     ("SkippedBlock", "cell"): lambda v: {"a": 4.0},
     ("SkippedBlock", "scale"): 2.0, ("SkippedBlock", "weight_percent"): 2.0,
+    ("SkippedBlock", "_unread"): lambda v: ["a value"],
     ("TopasTCHZ", "args"): lambda v: ("other", *v[1:]),
     ("TopasTCHZ", "values"): lambda v: (0.02, *v[1:]),
     ("TopasTCHZ", "vary"): lambda v: (True, *v[1:]),
