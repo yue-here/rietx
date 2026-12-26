@@ -197,8 +197,8 @@ Fluorapatite's published group, P 6₃/m, is one of the three.
 A Rietveld fit needs atoms, and rietx has no public call yet that finds them from intensities.
 Two routes lead on from here:
 
-- **A known structure of the same type.** Search a database by the cell, the space group and the formula. `Structure.from_cif` reads the entry, and a Rietveld fit refines it from your cell.
-- **Another program that solves structures.** It needs the cell, the space group and |F|² for each reflection.
+- Start from a known structure of the same type. Search a database by the cell, the space group and the formula. `Structure.from_cif` reads the entry, and a Rietveld fit refines it from your cell.
+- Use another program that solves structures. It needs the cell, the space group and |F|² for each reflection.
 
 `Refinement.extracted_phase` gives the |F|² values, from a Pawley fit in the group you chose:
 
