@@ -138,8 +138,8 @@ used. Sources under GPL were **studied only**; no GPL code has been ported.
 - Hill & Howard (1987). *J. Appl. Cryst.* 20, 467–474 — QPA scale-factor relation.
 - Le Bail, Duroy & Fourquet (1988). *Mater. Res. Bull.* 23, 447–452 — Le Bail intensity extraction.
 - Coelho, A. A. (2005). *J. Appl. Cryst.* 38, 455–461; (2018) 51, 210–218 & 428–435 —
-  minimizer design ideas (bound-constrained solves, adaptive Marquardt). Algorithms
-  reimplemented from the papers; TOPAS itself is proprietary and was not consulted as code.
+  minimizer design ideas (bound-constrained solves, adaptive Marquardt). The Marquardt
+  schedule is reimplemented from the paper; TOPAS itself is proprietary and was not consulted as code.
 - Toby, B. H. & Von Dreele, R. B. (2013). *J. Appl. Cryst.* 46, 544–549 — GSAS-II;
   cited for the *practice* of adding explicit broad peaks to the refined background
   (`Instrument.background_peaks`), alongside TOPAS's cell-less "peaks phase"
