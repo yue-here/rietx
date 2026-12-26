@@ -188,9 +188,38 @@ They are (0 0 5) at 68° and (0 0 7) at 103°.
 A line seen at either would refute `P 63 - -`, and an empty position adds no more however long you count.
 
 No counting time separates the three members of `P 63 - -`, since they predict the same reflections at the same positions.
-Choose among them with chemistry, or carry all three into a structure solution.
+Choose among them with chemistry, or carry all three to the next step.
 Pass the one you choose as `space_group=` to `structure_from_candidate` for the next fit.
 Fluorapatite's published group, P 6₃/m, is one of the three.
+
+## Go on to a structure
+
+A Rietveld fit needs atoms, and rietx has no public call yet that finds them from intensities.
+Two routes lead on from here:
+
+- **A known structure of the same type.** Search a database by the cell, the space group and the formula. `Structure.from_cif` reads the entry, and a Rietveld fit refines it from your cell.
+- **Another program that solves structures.** It needs the cell, the space group and |F|² for each reflection.
+
+`Refinement.extracted_phase` gives the |F|² values, from a Pawley fit in the group you chose:
+
+```{literalinclude} ../../../examples/guides/indexing.py
+:language: python
+:start-after: "# guide: intensities start"
+:end-before: "# guide: intensities end"
+```
+
+<!-- output of examples/guides/indexing.py -->
+```text
+325 reflections
+(0, 0, 4)    |F|² 1.00 of the strongest
+(0, 0, 2)    |F|² 0.41 of the strongest
+(3, 0, 0)    |F|² 0.39 of the strongest
+(0, 0, 6)    |F|² 0.30 of the strongest
+```
+
+The scale is arbitrary, and the table carries no esd.
+Where reflections overlap, the pattern measures only their sum, so their separate values are weak.
+Bring the solution back as a CIF, and start its Rietveld fit from `ref.fitted_instrument`, which holds the zero shift and the peak shape this fit found.
 
 ## See also
 

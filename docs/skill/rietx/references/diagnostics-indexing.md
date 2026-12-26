@@ -207,7 +207,7 @@ if klass is not None:
         cell, space_group=klass.space_groups[0])
 ```
 
-Six things about that sequence are load-bearing:
+Seven things about that sequence are load-bearing:
 
 1. **Pass the pattern, not only the peaks.** It is what turns the Pawley
    validation on, and validation is what catches the oversized cell no figure of
@@ -236,6 +236,9 @@ Six things about that sequence are load-bearing:
    solution works in.
 6. **`cell` is the conventional setting** (monoclinic: b unique, β obtuse);
    the search's own is `engine_cell`. One lattice? `same_lattice` on `af`.
+7. **No public call solves the structure yet.** Read an isotypic entry with
+   `Structure.from_cif`, or take |F|² to a solving program from a Pawley fit
+   in the chosen group: `ref.extracted_phase(0).extracted_intensities`.
 
 The reverse direction closes too. A wrong cell leaves peaks many widths
 from any reflection in `FitReport.residual_peaks`. Pick peaks and run
