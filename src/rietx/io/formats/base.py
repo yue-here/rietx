@@ -1111,9 +1111,10 @@ def divergence_slit(kind: str | None, *, path: str | Path, field: str,
                      f"slit's times sin θ. They were read as they are.{note}"),
             where=["intensity"],
             suggestion=("Unless a program has converted this file to a fixed "
-                        "slit, divide each intensity and its σ (√counts where "
-                        "the pattern has none) by sin θ before a Rietveld fit. "
-                        "Uncorrected, Biso and phase fractions come out wrong.")))
+                        "slit, set instrument.geometry.divergence_slit = "
+                        "'automatic' on a bragg_brentano instrument before a "
+                        "Rietveld fit. Uncorrected, Biso and phase fractions "
+                        "come out wrong.")))
     return dict(divergence_slit=kind, irradiated_length_mm=length_mm)
 
 

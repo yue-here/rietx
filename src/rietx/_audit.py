@@ -3474,22 +3474,26 @@ ROWS: tuple[Row, ...] = (
                   "strain off zero with set_values and free it to test for a shear")),
     Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT", "code", tier=1, ambiguity=3,
         evidence=('warning; fires when the file states a slit that keeps the irradiated length '
-                  "constant, in the format's own word for one: .xrdml "
+                  "constant: .xrdml "
                   'automaticDivergenceSlitType, .brml a primary-side VarSlitInfoData in Mode '
                   'FixedSampleIllumination, .uxd _VARDIVERGENCE V<mm>, .udf DivergenceSlit '
-                  'Automatic, pdCIF _pd_instr_cons_illum_flag yes. No number is weighed. ITC C '
+                  'Automatic (inferred from the documented word Fixed), pdCIF _pd_instr_cons_illum_flag yes. No number is weighed. ITC C '
                   '2.3.1 calls it a theta-compensating slit and says the intensities must be '
-                  'corrected; TOPAS (Variable_Divergence), HighScore (Convert Divergence Slit), '
-                  'BGMN (HSlitW as a function of zweiTheta) and WinMProf each have the '
-                  'correction. The reader applies none: a scan the vendor program converted '
-                  'can still state the slit it was measured with, so the file cannot say which '
-                  'it is. Read on five public scans: three .xrdml, one .brml, one '
-                  '.uxd (WP-2424); a fixed slit on eight others stays silent'),
+                  'corrected; TOPAS, MAUD, BGMN and WinMProf correct the calculated peaks and '
+                  'HighScore converts the data, each when its user says so, and no term was found '
+                  'in GSAS-II (docs/practice.md § An automatic divergence slit). The reader '
+                  'applies none, since whether a scan the vendor program converted still states '
+                  'the slit it was measured with is not known (WP-2424). Schema 2.1 of .xrdml '
+                  'documents <counts> as not yet corrected, which settles that element alone. '
+                  'Silent once Geometry.divergence_slit is automatic '
+                  '(refine._reader_note_settled). Read on five public scans (WP-2424) and in '
+                  'tests/test_divergence_slit.py'),
         grounds=("The file's own statement of the slit, quoted; the sin(theta) it implies is "
                  'geometry (alpha R / sin(theta) = constant).'),
         response='warning',
         responds=('hold back Biso and phase fractions until it is known whether the file was '
-                  'converted to a fixed slit since; if it was not, correct it before the fit'),
+                  'converted to a fixed slit since; if it was not, set Geometry.divergence_slit '
+                  'to automatic and fit again'),
         scope=('qpa', 'structure')),
     Row("PATTERN_COLUMNS_IGNORED", "code", tier=1, ambiguity=3,
         evidence=("warning; fires exactly when the xy reader's rows hold more than three "
@@ -15820,8 +15824,8 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
     Row("PATTERN_AUTOMATIC_DIVERGENCE_SLIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names the condition the file cannot settle (converted since or not) before the "
-                  "remedy, which is ITC C 2.3.1's: divide by the sin(theta) the slit put in, sigma "
-                  "with it; takes no action itself")),
+                  "remedy, which is to set Geometry.divergence_slit, the factor sin(theta) of ITC C "
+                  "2.3.1 on the calculated peaks; takes no action itself")),
     Row("PATTERN_COLUMNS_IGNORED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("one site (xy.py:648-649): if column 3 is not the esd of column 2, export "
                   "two or three columns. Conditional on the writer's fact, prescribes no "

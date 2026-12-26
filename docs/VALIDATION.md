@@ -384,6 +384,14 @@ Flat-plate absorption (thin specimen).
 
 **State:** not yet validated.
 
+### `automatic_divergence_slit`
+
+Automatic (variable) divergence slit.
+
+**Verified by:** unit tests `tests/test_divergence_slit.py::test_the_factor_is_the_beam_an_automatic_slit_lets_through`, `tests/test_divergence_slit.py::test_the_declared_slit_recovers_biso_and_the_fractions`
+
+**State:** not yet validated.
+
 ### `surface_roughness`
 
 Surface roughness (Suortti, Pitschke).

@@ -212,7 +212,8 @@ A reader reports the slit where the file states one, with [`PATTERN_AUTOMATIC_DI
 
 The other formats are silent on the point as rietx reads them.
 A Bruker `.raw` has slit fields whose meaning no public document gives, and no Rigaku file measured with an automatic slit has been found.
-A program that converts a scan to a fixed slit can leave the statement in the file, so check that before you correct it.
+A program that converts a scan to a fixed slit can leave the statement in the file.
+Where nothing has converted it, set [`Geometry.divergence_slit`](instrument.md#divergence-slit) to `"automatic"` for a Rietveld fit.
 
 The package never subtracts an estimated background from the intensities.
 Hold a measured background additively with `BackgroundFixedPlusChebyshev`, or refine it under a smoothness penalty with `BackgroundPSpline` ([Background models](background.md)).
@@ -333,7 +334,8 @@ assert list(METADATA_KEYS) == [
     "source_file", "format", "block", "title", "sample", "x_label",
     "scan_axis", "declared_axis", "scan", "scan_count", "probe", "anode",
     "wavelength", "wavelength_alpha2", "intensity_item", "intensity_unit",
-    "count_time_s", "temperature_k", "goniometer_radius_mm", "beam_optics",
+    "count_time_s", "temperature_k", "goniometer_radius_mm",
+    "divergence_slit", "irradiated_length_mm", "beam_optics",
     "diffracted_beam_optics", "total_flight_path_m", "two_theta_bank_deg",
     "difc_geometric"]
 ```

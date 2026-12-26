@@ -4808,7 +4808,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "low, often negative, and wrong phase fractions. Le Bail and Pawley fits "
             "are not affected in their cell. The reader changed no value, because a "
             "file converted to a fixed slit can still name the slit it was measured "
-            "with."
+            "with. `Geometry.divergence_slit` tells a fit of the slit."
         ),
     ),
     "PATTERN_COLUMNS_IGNORED": HelpEntry(

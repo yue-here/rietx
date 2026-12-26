@@ -35,10 +35,48 @@ has a "Divergence Slit" drive record whose meaning no public document gives.
   illumination length Q is widest at 2θ = 90°. Q = 20 mm needs an opening of 4° there, which most
   slits cannot reach.
 
+**What the programs do** is in `docs/practice.md` § An automatic divergence slit. TOPAS, MAUD, BGMN
+and WinMProf multiply the calculated peaks. HighScore, and Profex for a FullProf file, convert the
+data. GSAS-II and FullProf have no term that a search found.
+
+**The design.** `Geometry.divergence_slit` is `"fixed"` (default, multiplies nothing) or
+`"automatic"`, which multiplies every calculated Bragg intensity by sin θ on the seam that holds the
+flat-plate factor. Its page is `docs/docs/theory/corrections.md` § An automatic divergence slit,
+which says what stays outside: the peak shape, the slit's largest opening and the background.
+
+**Converting the data instead** was compared and not built. It gives the same fit where σ is
+converted too: GoF 1.010 both ways on the synthetic scan, and every Biso within 0.01 esd. Where the
+converted file keeps no σ, the Poisson fallback weighs it wrongly, and GoF reads 1.51. The converted
+intensities are not counts, so no later step can tell.
+
+**Not built.**
+- The correction is not switched on by a file's own statement (§ Handover log).
+- The GUI's instrument panel has no control for the field. It shows no wrong value.
+- The TOPAS, FullProf, `.prm` and `.instprm` writers refuse the setting or say that it is lost.
+  A TOPAS file could state it exactly. That needs a run of TOPAS to check.
+- The TOPAS `.inp` reader reports `Variable_Divergence` as not mapped and does not set the field.
+- The `.xrdml` 2.1 `<divergenceCorrections>` are named in the report where the slit is automatic.
+  They are not applied. No real file that holds them was found.
+
+**Measured on a real pair.** A. Le Bail's page on NAC measured one Na2Ca3Al2F14 specimen on a Bruker D8 with
+both slits (https://www.cristal.org/powdif/low_fwhm_and_rp.html, files `nac-test-2.uxd` and
+`nac-test-5.uxd`; no licence is stated, so neither file is in the repository). The reference is a
+single-crystal refinement (Courbion & Férey 1988, *J. Solid State Chem.* 76, 426), six B values of
+0.60 to 2.16 Å². Both fits ran the same plan over 15-139° 2θ.
+
+| scan | field | Rwp | mean B − reference (Å²) | rms (Å²) |
+|---|---|---|---|---|
+| fixed slit | `fixed` | 0.125 | −0.02 | 0.12 |
+| automatic, 6 mm | `automatic` | 0.138 | −0.10 | 0.22 |
+| automatic, 6 mm | `fixed` | 0.180 | −2.41, all six negative | 2.44 |
+
+The esds are 0.08 to 0.42 Å². One specimen and one diffractometer are the whole domain. The matrix
+holds the topic as not yet validated, since no test in the repository makes this comparison.
+
 ## Tasks
 
 - [x] The readers name the slit a file states (`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`)
-- [ ] The correction, declared on the instrument's geometry
+- [x] The correction, declared on the instrument's geometry
 
 ## Acceptance
 
@@ -51,3 +89,10 @@ has a "Divergence Slit" drive record whose meaning no public document gives.
   - *Settled by Claude under Rule 1's third kind.* The reader does not correct the intensities. A
     scan that the vendor's program converted to a fixed slit can still state the slit it was
     measured with, so the file cannot say which it holds.
+- **2026-12-26, later** — the correction built: `Geometry.divergence_slit`. *Verified* against the slit's geometry
+  solved without approximation, against differences and the traced backends
+  (`test_cross_backend.py`, `automatic_slit`), and by recovery: planted Biso 0.5 comes back at
+  0.47 to 0.70(14), where the undeclared slit gives −2.1 to −2.8.
+  - *Next.* Yue approves or renames the field, its two values and the two new codes
+    (`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`, `PATTERN_COUNT_TIME_APPLIED`), and says whether a file's
+    own statement should set the field.

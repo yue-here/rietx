@@ -816,7 +816,7 @@ def _slit_read(key: str) -> list:
         p = pathlib.Path(tmp) / "slit.uxd"
         p.write_text(f"_FILEVERSION=2\n_DRIVE='COUPLED'\n{key}\n_STEPTIME=1.0\n"
                      "_STEPSIZE=0.02\n_START=10.0\n_COUNTS\n 47 37 49 43\n",
-                     encoding="utf-8")
+                     encoding="utf-8", newline="\n")
         rx.read_pattern(p, diagnostics=found)
     return found
 

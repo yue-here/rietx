@@ -323,6 +323,26 @@ Surveyed 2026-10-26 for WP-2052 (issue #1088); the GSAS-II lines re-read 2026-11
 | GSAS-II | no | `SurfaceRough` | SRA = SRB = 0, not refined |
 | BGMN, MAUD, EasyDiffraction | no | no | |
 
+## An automatic divergence slit
+
+Surveyed 2026-12-26 for WP-2424, in the programs' public documents and in MAUD's repository.
+The slit keeps the irradiated length constant, so the intensity is a fixed slit's times sin θ.
+
+| Program | The slit | Where it acts |
+|---|---|---|
+| TOPAS 5 | macros `Variable_Divergence(c, v)` for a constant sample length, or its parts `Variable_Divergence_Intensity` (`scale_pks = Sin(Th)`) and `Variable_Divergence_Shape` (Technical Reference, checked (manual)) | the calculated peaks |
+| MAUD | the option `getAutomaticSlit()` of the Bragg-Brentano geometry, `lp *= Math.sin(positionHalf)` in `GeometryBraggBrentano.java` (checked (source)) | the calculated peaks |
+| BGMN | the slit width `HSlitW` as a function of `zweiTheta`; N. Döbelin's lesson 3 gives it for a constant 15 mm (checked (manual)) | the calculated peaks, by ray tracing |
+| WinMProf | multiplies the calculated pattern by sin θ; its author calls that better than dividing the data (A. Le Bail's page on low-FWHM data, checked (manual)) | the calculated peaks |
+| HighScore Plus | *Convert Divergence Slit*, automatic to fixed (checked (manual)) | the data |
+| Profex, writing for FullProf | converts the data, since "Fullprof expects all scans to be measured with a fixed divergence slit" (Profex 4 UI reference, checked (manual)) | the data |
+| FullProf | no term found; the current manual could not be opened | not found |
+| GSAS-II 5.8 | a repository search for "divergence" and "slit" finds the fixed slit of the fundamental-parameters box alone | not found |
+
+No program was found that corrects a pattern because its file names the slit. In each, the user states
+the slit or runs the conversion. McCusker *et al.* (1999, p. 37) do not recommend such slits for a
+Rietveld refinement.
+
 ## Peak-width limits
 
 | Program | U, V, W, X, Y limits | Negative width | Sample-broadening limits |

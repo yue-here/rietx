@@ -1,11 +1,21 @@
-"""The automatic divergence slit (WP-2424): what each format states of it."""
+"""The automatic divergence slit (WP-2424): what each format states of it, and
+the sin θ a fit multiplies the calculated intensities by when it is declared."""
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 import rietx as rx
+from rietx import Parameter
+from rietx.model.divergence_slit import automatic_slit_intensity
+from rietx.model.forward import compile_model
+from rietx.params.vector import ParameterTable
+from rietx.schemas.instrument import Geometry
+from rietx.strategy.staged import RefinementPlan, Stage
+from tests.test_coordinates import make_rutile
 from tests.test_readers import _write_pdcif, write_brml, write_udf, write_uxd, write_xrdml
+from tests.test_schemas import make_lab6
 
 CODE = "PATTERN_AUTOMATIC_DIVERGENCE_SLIT"
 AUTO = ('<divergenceSlit id="1" name="Programmable divergence slit" '
@@ -115,3 +125,169 @@ def test_a_file_that_states_no_slit_says_nothing(tmp_path):
         drive="COUPLED", marker="_COUNTS", steptime=1.0, stepsize=0.02,
         start=10.0, rows=[(c,) for c in (40, 41, 39)])])
     assert _read(p)[1:] == ({}, [])
+
+
+# -------------------------------------------------------------- the correction
+def test_the_factor_is_the_beam_an_automatic_slit_lets_through():
+    """Against the geometry itself: the divergence α that covers a length L of
+    a flat specimen, from the two half-beams' intersections with its surface
+    (Cheary, Coelho & Cline 2004, eq. 8), solved without the small-angle form.
+    The power on the specimen goes as α."""
+    from scipy.optimize import brentq
+
+    two_theta = np.linspace(5.0, 150.0, 59)
+    for length, radius in ((6.0, 200.5), (10.0, 240.0), (20.0, 240.0)):
+        def excess(alpha, theta):
+            half = np.sin(alpha / 2) * radius
+            return (half / np.sin(theta - alpha / 2)
+                    + half / np.sin(theta + alpha / 2) - length)
+
+        alpha = np.array([brentq(excess, 1e-9, 1.9 * t, args=(t,), xtol=1e-14)
+                          for t in np.radians(two_theta / 2)])
+        ratio = alpha / automatic_slit_intensity(two_theta)
+        assert np.ptp(ratio) / ratio.mean() < 1.2e-3, (length, radius)
+
+
+def _specimen(background=0.0):
+    """LaB6 and rutile, whose strongest lines sit at different angles."""
+    s = rx.Structure(phases=[make_lab6().phases[0].model_copy(deep=True),
+                             make_rutile().phases[0].model_copy(deep=True)])
+    s.phases[0].scale.value, s.phases[1].scale.value = 1e-3, 5e-3
+    for ph in s.phases:
+        for a in ph.atoms:
+            a.biso.value = 0.5
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa", goniometer_radius_mm=240.0)
+    ins.profile.w.value = 6e-3
+    ins.background = rx.BackgroundChebyshev(coefficients=[
+        Parameter(value=v) for v in (background, 0.0, 0.0, 0.0)])
+    return s, ins
+
+
+def _calculated(s, ins, tt):
+    pattern = rx.PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    model = compile_model(s, ins, pattern, mode="rietveld")
+    table = ParameterTable(s, ins)
+    return model, table, model.evaluate(table.decode(table.x0()))
+
+
+def test_only_the_bragg_intensity_is_multiplied_and_fixed_changes_nothing():
+    s, ins = _specimen()
+    ins.source.lines = ins.source.lines[:1]
+    tt = np.arange(20.0, 100.0, 0.01)
+    model, table, fixed = _calculated(s, ins, tt)
+    auto_ins = ins.model_copy(deep=True)
+    auto_ins.geometry.divergence_slit = "automatic"
+    auto_model, _, auto = _calculated(s, auto_ins, tt)
+    stated = ins.model_copy(deep=True)
+    stated.geometry.divergence_slit = "fixed"
+    assert np.array_equal(_calculated(s, stated, tt)[2], fixed)
+    assert isinstance(model._absorption(tt), float) and model._absorption(tt) == 1.0
+
+    # one factor per reflection, at its Bragg angle: under a peak of one line
+    # the ratio is flat, and equals sin θ_B
+    first = int(np.argmax(fixed * (tt < 25.0)))          # LaB6 100, alone
+    near = slice(first - 8, first + 9)
+    ratio = auto[near] / fixed[near]
+    assert np.ptp(ratio) < 1e-12
+    assert ratio.mean() == pytest.approx(np.sin(np.radians(tt[first] / 2)), rel=2e-4)
+
+    # the background takes none
+    for i in (ins, auto_ins):
+        i.background.coefficients[0].value = 40.0
+    for ph in s.phases:
+        ph.scale.value = 0.0
+    assert np.array_equal(_calculated(s, ins, tt)[2], _calculated(s, auto_ins, tt)[2])
+
+
+@pytest.mark.parametrize("kind,slit,words", [
+    ("bragg_brentano", "variable", "'fixed' or 'automatic'"),
+    ("debye_scherrer", "automatic", "flat specimen in reflection"),
+    ("flat_plate_transmission", "automatic", "flat specimen in reflection"),
+    ("unstated", "automatic", "flat specimen in reflection")])
+def test_a_slit_the_geometry_cannot_have_is_refused(kind, slit, words):
+    with pytest.raises(ValueError, match=words):
+        Geometry(kind=kind, goniometer_radius_mm=240.0, divergence_slit=slit)
+
+
+@pytest.fixture(scope="module")
+def slit_scans():
+    """One specimen counted twice, with each slit.  The automatic scan is made
+    from the fixed one's calculated curve, background included, times sin θ
+    channel by channel: the experiment, not the model's own factor."""
+    s, ins = _specimen(background=60.0)
+    tt = np.arange(20.0, 110.0, 0.02)
+    _, _, y = _calculated(s, ins, tt)
+    assert 2e3 < y.max() < 2e4
+    sine = np.sin(np.radians(tt / 2))
+    rng = np.random.default_rng(2424)
+    # the same count rate at 2θ = 35°, where the two slits' openings agree
+    auto = rng.poisson(y * sine / np.sin(np.radians(17.5))).astype(float)
+    return s, ins, tt, rng.poisson(y).astype(float), auto, sine
+
+
+PLAN = RefinementPlan(stages=[
+    Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+    Stage("cell", ["phases.*.cell.*", "instrument.profile.w"]),
+    Stage("biso", ["phases.*.atoms.*.biso"])])
+
+
+def _fit(s, ins, tt, y, *, sigma=None, slit="fixed"):
+    ins = ins.model_copy(deep=True)
+    ins.geometry.divergence_slit = slit
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=list(map(float, y)),
+                          sigma=None if sigma is None else list(map(float, sigma)))
+    fit = rx.Refinement(s.model_copy(deep=True), ins, history=False)
+    res = fit.fit(data, plan=PLAN)
+    biso = {p.path: (p.value, p.stderr) for p in res.parameters if "biso" in p.path}
+    return res, biso, np.array([p.weight_fraction for p in res.qpa.phases])
+
+
+@pytest.mark.xdist_group("divergence-slit")
+def test_the_declared_slit_recovers_biso_and_the_fractions(slit_scans):
+    s, ins, tt, fixed, auto, _ = slit_scans
+    _, _, truth = _fit(s, ins, tt, fixed)
+    res, biso, fractions = _fit(s, ins, tt, auto, slit="automatic")
+    assert res.statistics.gof == pytest.approx(1.0, abs=0.05)
+    for path, (value, esd) in biso.items():
+        assert abs(value - 0.5) < 4 * esd, (path, value, esd)
+        assert esd < 0.2
+    assert fractions == pytest.approx(truth, abs=2e-3)
+
+    # the same scan read as a fixed-slit one
+    _, wrong, _ = _fit(s, ins, tt, auto)
+    assert all(value < -2.0 for value, _ in wrong.values()), wrong
+
+
+@pytest.mark.xdist_group("divergence-slit")
+def test_converting_the_data_agrees_only_where_sigma_is_converted_too(slit_scans):
+    """The rival.  Dividing y and σ by sin θ is the same fit up to where the
+    background is multiplied; √y of the converted intensities is not."""
+    s, ins, tt, _, auto, sine = slit_scans
+    res, biso, _ = _fit(s, ins, tt, auto, slit="automatic")
+    sigma = np.sqrt(np.maximum(auto, 1.0))
+    same, converted, _ = _fit(s, ins, tt, auto / sine, sigma=sigma / sine)
+    assert same.statistics.gof == pytest.approx(res.statistics.gof, abs=0.01)
+    for path, (value, esd) in biso.items():
+        assert abs(converted[path][0] - value) < esd, path
+    poisson, _, _ = _fit(s, ins, tt, auto / sine)
+    assert poisson.statistics.gof > 1.2
+
+
+@pytest.mark.xdist_group("divergence-slit")
+def test_a_fit_repeats_the_reader_s_note_only_while_the_slit_is_undeclared(slit_scans,
+                                                                          tmp_path):
+    s, _, tt, _, auto, _ = slit_scans
+    p = tmp_path / "v.uxd"
+    p.write_text(f"_FILEVERSION=2\n_DRIVE='COUPLED'\n_STEPTIME=1.0\n"
+                 f"_STEPSIZE={tt[1] - tt[0]:.6f}\n_START={tt[0]:.6f}\n"
+                 "_VARDIVERGENCE=V6\n_COUNTS\n"
+                 + "\n".join(str(int(v)) for v in auto) + "\n", encoding="utf-8")
+    pattern = rx.read_pattern(p)
+    code = "PATTERN_AUTOMATIC_DIVERGENCE_SLIT"
+    assert code in [d.code for d in pattern.diagnostics]
+    for slit, said in (("fixed", True), ("automatic", False)):
+        ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+        ins.geometry.divergence_slit = slit
+        fit = rx.Refinement(s.model_copy(deep=True), ins, history=False)
+        res = fit.fit(pattern, plan=PLAN)
+        assert (code in [d.code for d in res.diagnostics]) is said

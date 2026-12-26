@@ -344,6 +344,12 @@ FEATURES: dict[str, Feature] = {
             "method § µR, µt, and what $\\Delta R_{wp}$ judges",
         ),
     ),
+    "automatic_divergence_slit": Feature(
+        "Automatic (variable) divergence slit",
+        theory=(
+            "corrections § An automatic divergence slit",
+        ),
+    ),
     "surface_roughness": Feature(
         "Surface roughness (Suortti, Pitschke)",
         parameters=(

@@ -734,6 +734,44 @@ def _state_capillary_offsets():
     return model, table, {}
 
 
+def _state_automatic_slit():
+    """A Bragg-Brentano specimen behind an automatic divergence slit (WP-2424).
+
+    sin θ rides on ``_absorption``, which each analytic column applies for
+    itself, so a structural column that left it out would be wrong by a factor
+    of 6 across the pattern.  A finite µt sits beside it, since the two multiply.
+    """
+    from rietx.schemas.instrument import Instrument
+    from rietx.schemas.pattern import PatternData
+    from tests.test_backend_shim import _free
+    from tests.test_coordinates import make_rutile
+
+    structure = make_rutile()
+    structure.phases[0].scale.value = 8.0e-3
+    ins = Instrument.bragg_brentano(radiation="CuKa", goniometer_radius_mm=240.0,
+                                    mu_t=0.4)
+    ins.geometry.divergence_slit = "automatic"
+    ins.source.dispersion = None    # declined, not inherited
+    ins.profile.w.value = 8e-3
+    grid = np.arange(20.0, 100.0, 0.02)
+    empty = PatternData(two_theta=grid.tolist(),
+                        intensity=np.zeros_like(grid).tolist())
+    sim = compile_model(structure, ins, empty, mode="rietveld",
+                        window_area_tol=WINDOW_AREA_TOL)
+    sim_table = ParameterTable(structure, ins)
+    y = sim.evaluate(sim_table.decode(sim_table.x0())) + 20.0
+    pattern = PatternData(two_theta=sim.tt.tolist(), intensity=y.tolist())
+
+    table = ParameterTable(structure, ins)
+    _free(table, ["phases.0.scale", "phases.0.cell.a", "instrument.zero_shift",
+                  "instrument.geometry.sample_displacement",
+                  "phases.0.atoms.*.biso", "phases.0.atoms.*.dof.*"])
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    return model, table, {}
+
+
 def _state_extra_components():
     """An additive background peak, all three parameters free.
 
@@ -1976,6 +2014,7 @@ CONFIGS = {"families": _state_families,
            "toy_linear": _state_toy_linear,
            "toy_formula": _state_toy_formula,
            "capillary_offsets": _state_capillary_offsets,
+           "automatic_slit": _state_automatic_slit,
            "extra_components": _state_extra_components,
            "extra_components_tied": _state_extra_components_tied,
            "extra_peak": _state_extra_peak,
@@ -2027,6 +2066,7 @@ CONFIG_PARAMS = [
     _config("toy_formula"),
     _config("toy_torsion"),
     _config("capillary_offsets"),
+    _config("automatic_slit"),
     _config("extra_components"),
     _config("extra_components_tied"),
     _config("extra_peak"),

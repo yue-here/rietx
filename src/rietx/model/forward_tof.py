@@ -524,6 +524,7 @@ class CompiledTOFModel:
     #: a *frozen scalar* correction ran, and on this arm none did.
     mu_r: ClassVar[float] = 0.0
     mu_t: ClassVar[None] = None
+    automatic_slit: ClassVar[bool] = False
     roughness: ClassVar[None] = None
     radius_mm: ClassVar[None] = None
     #: **Deliberately not one of the constant-wavelength geometry kinds.**  The
