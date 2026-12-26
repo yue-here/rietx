@@ -172,6 +172,24 @@ def test_cell_reads_only_the_exchange_rows_that_name_a_cell(fitted):
     assert "exchangeability: 2 row(s)" in structure and "biso ~" in structure
 
 
+def test_the_exchange_rows_print_the_highest_r2_first(fitted):
+    """The scan lists the atoms before the instrument, so six Biso rows at a
+    few percent hid a zero shift the cell imitates completely."""
+    from rietx.schemas.results import ExchangeRow
+
+    _ref, result, _report = fitted
+    rows = [ExchangeRow(held=f"phases.0.atoms.O{i}.biso", r2=0.01 * i)
+            for i in range(6)]
+    rows.append(ExchangeRow(held="instrument.zero_shift", r2=0.998,
+                            partners={"phases.0.cell.a": 0.9}))
+    ident = result.identifiability.model_copy(update={"exchangeability": rows})
+    lines = [ln.strip() for ln in
+             _rows(fitted, "structure", identifiability=ident).splitlines() if "R²=" in ln]
+    lines = lines[-5:]
+    assert lines[0] == "instrument.zero_shift ~ phases.0.cell.a (R²=1.00)"
+    assert lines[1] == "phases.0.atoms.O5.biso ~ no one parameter (R²=0.05)"
+
+
 @pytest.mark.parametrize("deliverable", NEW)
 def test_a_series_refuses_each_new_deliverable_naming_refinement_summary(deliverable):
     with pytest.raises(ValueError, match="decided on one pattern") as err:
