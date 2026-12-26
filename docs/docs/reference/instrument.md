@@ -483,6 +483,13 @@ So the reader reports the slit ([`PATTERN_AUTOMATIC_DIVERGENCE_SLIT`](diagnostic
 A saved instrument profile keeps the field, so use one profile per slit setting.
 [An automatic divergence slit](../theory/corrections.md#an-automatic-divergence-slit) gives the equation and what it leaves out.
 
+A fixed slit's beam grows longer than the specimen below 2θ₀ = 2·asin(R·δ/L), with δ the slit's opening in radians, R the goniometer radius and L the specimen's length along the beam.
+A 1° slit at R = 240 mm overfills a 20 mm specimen below 24°.
+Lines below 2θ₀ are measured too weak, by sin θ/sin θ₀, and rietx has no term for it.
+Start the fitted range above 2θ₀, or measure with a narrower slit.
+In a simulated mixture of 5.71 wt% gypsum, whose strongest line lies at 11.6°, leaving the overfilled range in gave 4.57(9) wt%.
+Correct the counts for the detector's dead time before reading the file: losing 10 % of the strongest line lowered Biso by 0.1 Å² in a simulated corundum.
+
 ### Absorption
 
 The absorption coefficients are plain floats rather than parameters, and their off states differ.
