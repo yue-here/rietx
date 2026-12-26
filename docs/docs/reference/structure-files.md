@@ -136,7 +136,8 @@ Where the file states the multiplicity (`_atom_site_symmetry_multiplicity`, or t
 The forward model would otherwise put twice the atoms in the cell, and the same code names the move.
 A stated multiplicity the site cannot reach, or one larger than the coordinates give, moves nothing and reports [`CIF_SITE_MULTIPLICITY_DISAGREES`](diagnostics-structures.md#cif_site_multiplicity_disagrees).
 Many files, those SHELXL-97 wrote among them, put the order of the site symmetry in that column, 1 for a general position.
-Where every stated number is that order and a general position states 1, the column agrees with the coordinates and nothing is reported.
+The column is read as orders where every stated number fits as one, and either a general position states 1 or the file names SHELXL as the program that wrote it.
+Each number then gives its multiplicity, that of the general position divided by the order.
 
 The multiplicity decides how many atoms a site puts in the cell, so it sets the ZMV and every weight fraction.
 Compare it against the file's own `_atom_site_symmetry_multiplicity`.

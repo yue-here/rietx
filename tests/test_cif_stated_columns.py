@@ -143,6 +143,29 @@ def test_a_column_that_is_not_the_orders_throughout_is_still_named(
     assert all(f"{label}" in d.message for label in named)
 
 
+@pytest.mark.parametrize("tag", ["_computing_structure_refinement", "_audit_creation_method",
+                                 "_refine_ls_extinction_method"])
+def test_shelxl_orders_are_read_where_every_site_is_special(tmp_path, tag):
+    """With no general site the numbers could be either, and the file naming
+    SHELXL settles it: 3 and 2 are orders, and no site was named as wrong."""
+    text = _cif([FE, O_EXACT], {MULT: ["3", "2"]})
+    _, found = _read(tmp_path, text)
+    assert "CIF_SITE_MULTIPLICITY_DISAGREES" in [d.code for d in found]
+    _, found = _read(tmp_path, text.replace(
+        "loop_", f"{tag} 'SHELXL-97 (Sheldrick, 1997)'\nloop_", 1))
+    assert not [d for d in found if "MULTIPLICITY" in d.code or "SNAPPED" in d.code]
+
+
+def test_one_site_printed_off_its_position_does_not_unmake_the_orders(tmp_path):
+    """The other sites say the column holds orders, so 2 on a site 1e-3 off 6e
+    means 6 positions: it is moved there, and no other site is named."""
+    near = ("O1", "O", "0.6875", "0.8135", "0.2500")
+    phase, found = _read(tmp_path, _cif([FE, near, ("O2", *O_FAR[1:])],
+                                        {MULT: ["3", "2", "1"]}))
+    assert [_multiplicity(phase, k) for k in ("Fe1", "O1", "O2")] == [4, 6, 12]
+    assert [d.code for d in found] == ["SITE_SNAPPED_TO_SPECIAL_POSITION"]
+
+
 def test_a_wyckoff_number_is_never_read_as_an_order(tmp_path):
     """``2a`` and ``1a`` count positions, so the relation is not looked for there."""
     wy = "_atom_site_Wyckoff_symbol"

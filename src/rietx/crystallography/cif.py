@@ -2611,7 +2611,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     # Before either, a site the file printed to its own rounding of a special
     # position is read on it (CIF_PRINTED_ROUNDING), which reports nothing.
     _read_rounded_sites_on_position(sg, atoms, site_statements)
-    stated_diagnostics = _snap_to_stated_multiplicity(sg, atoms, site_statements, path=path)
+    stated_diagnostics = _snap_to_stated_multiplicity(
+        sg, atoms, site_statements, path=path, shelxl=_names_shelxl(source))
     if diagnostics is not None:
         diagnostics.extend(stated_diagnostics)
     atoms = _merge_twins(path, sg, cell, atoms, diagnostics)
@@ -3141,16 +3142,31 @@ def _read_rounded_sites_on_position(sg, atoms: list[Atom], stated: dict[str, dic
                 update={"value": float(value)}))
 
 
-def _states_site_symmetry_orders(sg, atoms: list[Atom], stated: dict[str, dict]) -> bool:
+#: Where a CIF names the program that wrote its atom list.
+_REFINED_BY_TAGS = ("_audit_creation_method", "_computing_structure_refinement",
+                    "_refine_ls_extinction_method")
+
+
+def _names_shelxl(block) -> bool:
+    return any("shelxl" in v.lower() for tag in _REFINED_BY_TAGS
+               for v in block.find_values(tag))
+
+
+def _states_site_symmetry_orders(sg, atoms: list[Atom], stated: dict[str, dict],
+                                 *, shelxl: bool = False) -> bool:
     """Whether the multiplicity column holds the order of the site symmetry.
 
     SHELXL-97 wrote that number under the multiplicity's tag, 1 for a general
     position, and the core dictionary (3.3.0, ``_atom_site.site_symmetry_order``)
     relates the two: order × multiplicity = the general position's multiplicity.
-    True where every site that states a number satisfies that and a site on the
-    general position states 1, which no multiplicity of a general position is.
-    Where every stated site is special the numbers could be either, and a number
-    read off a Wyckoff symbol is always a multiplicity, so both are ``False``.
+    True where every site that states a number satisfies that, on its coordinates
+    or on a position within the stated-multiplicity snap's reach of them, and one
+    of two things says the numbers are orders: a site on the general position
+    states 1, which no multiplicity of a general position is, or the file names
+    SHELXL as its writer (``shelxl``).  With neither, a file of special sites only
+    could mean either: P 4/n read at its other origin swaps its 2- and 4-fold
+    sites, and 2 × 4 is the general 8.  A number read off a Wyckoff symbol is
+    always a multiplicity.
     """
     general = len(sg.operations())
     if general == 1:
@@ -3161,19 +3177,28 @@ def _states_site_symmetry_orders(sg, atoms: list[Atom], stated: dict[str, dict])
         want = row.get("multiplicity")
         if want is None:
             continue
+        xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
         try:
-            have = site_orbit(sg, np.array([atom.x.value, atom.y.value,
-                                            atom.z.value])).multiplicity
+            have = site_orbit(sg, xyz).multiplicity
         except ValueError:
             continue
-        if row.get("wyckoff") or want * have != general:
+        if row.get("wyckoff"):
             return False
+        if want * have != general:
+            try:
+                have = site_orbit(
+                    sg, xyz, tol=CIF_STATED_MULTIPLICITY_SNAP_TOL).multiplicity
+            except ValueError:
+                return False
+            if want * have != general:
+                return False
         states_one |= want == 1
-    return states_one
+    return states_one or shelxl
 
 
 def _snap_to_stated_multiplicity(sg, atoms: list[Atom], stated: dict[str, dict],
-                                 *, path: str) -> list[Diagnostic]:
+                                 *, path: str, shelxl: bool = False,
+                                 ) -> list[Diagnostic]:
     """Put a site on the special position its own row says it occupies.
 
     Where the file states a multiplicity smaller than the one the stored
@@ -3188,19 +3213,22 @@ def _snap_to_stated_multiplicity(sg, atoms: list[Atom], stated: dict[str, dict],
     ``CIF_SITE_MULTIPLICITY_DISAGREES`` names the site: the coordinates and the
     stated multiplicity are telling different things.
 
-    A column that holds the order of the site symmetry states no multiplicity, so
-    nothing is moved or named on it (:func:`_states_site_symmetry_orders`).
+    A column that holds the order of the site symmetry
+    (:func:`_states_site_symmetry_orders`) states a multiplicity through it, the
+    general position's over the order, and is read as that.
     """
     import numpy as np
 
-    if _states_site_symmetry_orders(sg, atoms, stated):
-        return []
+    general = (len(sg.operations())
+               if _states_site_symmetry_orders(sg, atoms, stated, shelxl=shelxl) else None)
     moved: list[tuple[str, float, int, str]] = []
     disagree: list[tuple[str, int, int, str]] = []
     for j, atom in enumerate(atoms):
         want = stated.get(atom.label, {}).get("multiplicity")
         if want is None:
             continue
+        if general is not None and want:
+            want = general // want
         xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
         try:
             have = site_orbit(sg, xyz).multiplicity
