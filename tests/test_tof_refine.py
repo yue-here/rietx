@@ -937,13 +937,13 @@ def test_the_layer_clause_joins_a_summary_that_ends_a_sentence(tof_fit,
     assert text.endswith(". Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED + ".")
     # positive arm: with a Layer 0 summary that ends mid-sentence, the clause
     # still joins with "; ", so the test cannot pass by always opening a
-    # sentence.  Layer 0's own summary ends one since a bank has a census
-    # (#1978), so the arm strips its stop.
+    # sentence.  Layer 0's own summary ends on the background line, which a
+    # bank prints on every fit (#1059), so the arm strips its stop.
     import rietx.report.layer0 as layer0_module
 
-    census = layer0_module._residual_peak_line
-    monkeypatch.setattr(layer0_module, "_residual_peak_line",
-                        lambda *a, **k: census(*a, **k).rstrip("."))
+    clause = layer0_module.background_clause
+    monkeypatch.setattr(layer0_module, "background_clause",
+                        lambda bg: clause(bg).rstrip("."))
     assert ref.report().summary.endswith(
         "; Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED)
 

@@ -172,7 +172,7 @@ assert spec.max_volume == 600.0
 The model refuses, as `SearchSpec` does, rather than narrowing in silence.
 It raises a `ValidationError` naming the live vocabulary for an unknown crystal system, centring, shift template, preset or space-group symbol, and for a centring its system does not take.
 An empty centring list is refused: leave the key out to keep the default set, and drop a system through `systems`.
-A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative time budget (`preset="full"` asks for a run with no whole-run ceiling), d-spacing or volume floor, and `n_search_lines` below 2.
+A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative time budget (ask `preset="full"` for no ceiling), d-spacing or volume floor, and `n_search_lines` below 2.
 
 `SearchSpecSpec.shift_allowance_deg` takes the shift's amplitude, `ShiftScreen.allowance_deg`, never the scatter `ShiftScreen.sigma_sys_deg`.
 An assumed window caps every candidate ([The systematic shift, and the window it opens](peaks.md#the-systematic-shift-and-the-window-it-opens)).
@@ -365,15 +365,15 @@ The ranking puts corroboration first: every candidate at least two engines found
 ### The lattice symmetry, and its ambiguities
 
 `CellCandidate.bravais` is a `BravaisOpinion`: two independent readings of the same Niggli-reduced cell, each at its own kind of tolerance.
-gemmi's is an obliquity in degrees, swept over 0.5°, 1°, 2° and 3°, and spglib's a distance in Å, the cell's own esd, so a disagreement between them is information about the cell rather than a bug in either.
+gemmi's is an obliquity in degrees, swept over 0.5°, 1°, 2° and 3°, and spglib's a distance in Å, the cell's own esd, so a disagreement between them is information about the cell.
 
 | Field | Holds |
 |---|---|
 | `BravaisOpinion.system` | the symmetry that survives the whole sweep: the lower of gemmi's answer at 0.5° and spglib's |
 | `BravaisOpinion.system_loosest` | the highest symmetry either method reported at any tolerance |
-| `BravaisOpinion.obliquity_deg` | how far the cell is from that symmetry: the smallest obliquity, in degrees, at which gemmi reports it, and `None` where gemmi does not within 3° |
+| `BravaisOpinion.obliquity_deg` | the smallest obliquity, in degrees, at which gemmi reports that symmetry, or `None` above 3° |
 | `BravaisOpinion.system_gemmi`, `BravaisOpinion.system_spglib` | gemmi's answer at 0.5°, and spglib's |
-| `BravaisOpinion.ambiguous` | whether `system_loosest` is higher than `system`, a symmetry that appears only at a loose tolerance |
+| `BravaisOpinion.ambiguous` | whether `system_loosest` is higher than `system` |
 | `BravaisOpinion.methods_disagree` | whether those two differ |
 | `BravaisOpinion.reduced_cell` | the Niggli-reduced, primitive cell the symbols refer to |
 
@@ -381,8 +381,7 @@ Either flag raises [`INDEX_BRAVAIS_AMBIGUOUS`](diagnostics-indexing.md#index_bra
 
 A powder pattern carries only the length of a reciprocal vector, so distinct lattices can produce the same line positions {eq}`idx-hnf`.
 Those are reported, never resolved, as `AmbiguityPartner` entries.
-The search walks the derivative lattices of index 2 to 4.
-No partner above index 4 is sought, so an empty list says nothing about one, and `Provenance.notes["max_ambiguity_index"]` records the limit.
+The search walks the derivative lattices of index 2 to 4 (`Provenance.notes["max_ambiguity_index"]`), so an empty list says nothing about a higher index.
 A partner counts when it indexes at least as many observed lines with a mean discrepancy no more than 1.5 times worse, and no extra line it predicts inside the measured range is missing from the pattern.
 
 | Field | Holds |
@@ -396,29 +395,27 @@ A partner counts when it indexes at least as many observed lines with a mean dis
 | `AmbiguityPartner.discriminating_two_theta` | where each would have to appear or be absent, ° 2θ |
 
 A partner that survived has no missing extra line inside the measured range, so its discriminating reflections lie outside it, up to 1.5 times the top of the range or below its bottom.
-They say where to measure again, which makes the ambiguity something to act on.
+They say where to measure again.
 A partner raises [`INDEX_GEOMETRIC_AMBIGUITY`](diagnostics-indexing.md#index_geometric_ambiguity) on the candidate.
 The walk finds only larger cells, so a smaller rival with the same line positions is not reported.
 
-The walk is expensive and runs only on the checked candidates, after validation, on whatever the clock leaves.
+The walk runs only on the checked candidates, after validation, on whatever the clock leaves.
 A candidate the walk never reached has an empty `CellCandidate.ambiguity`, and the gate reads that as a question not asked ([The confidence gate](#the-confidence-gate)).
 
 ### What a size cap left out
 
-The engines bound their own work by size as well as by time.
-A cap that ends a system's search leaves that system incomplete, and [`INDEX_SEARCH_INCOMPLETE`](diagnostics-indexing.md#index_search_incomplete) says so.
-A cap that drops single trials does not end the search, and `IndexingResult.engine_stats` counts what it dropped.
-Each count is there only where its cap was reached.
+A cap that ends a system's search leaves it incomplete, and [`INDEX_SEARCH_INCOMPLETE`](diagnostics-indexing.md#index_search_incomplete) says so.
+A cap that drops single trials does not, and `IndexingResult.engine_stats` counts what it dropped, only where the cap was reached.
 
 | Key | Counts |
 |---|---|
-| `svd.<system>.calls_at_iteration_cap` | random starts that had not settled when their iterations ran out |
-| `svd.<system>.calls_at_box_cap` | random starts given up because their cell needs too large a table of hkl |
-| `<engine>.<system>.cells_over_reflection_cap` | cells refused because they predict too many reflections in the measured range |
+| `svd.<system>.calls_at_iteration_cap` | random starts that ran out of iterations |
+| `svd.<system>.calls_at_box_cap` | random starts whose cell needs too large a table of hkl |
+| `<engine>.<system>.cells_over_reflection_cap` | cells that predict too many reflections in the measured range |
 | `trial_error.probe.<system>.index_max` | the largest Miller index the dominant-zone check searched to the end |
 
-The dominant-zone check runs only when the trial-and-error engine found nothing, and only on systems with one or two free cell parameters.
-A system with no `index_max` was not checked to the end, so its silence does not rule out a cell with one axis much shorter or longer than the others.
+The dominant-zone check runs where trial and error found nothing, on systems with one or two free cell parameters.
+Without an `index_max` it did not finish, and a cell with one very different axis is not ruled out.
 
 ### A supercell and the cell inside it
 
@@ -439,7 +436,7 @@ Nothing else in the order changes.
 A non-significant test does not establish the null, so extras seen above chance but not significantly leave the verdict `"undecided"`.
 The check needs only the peak list, so it runs on a bare list too.
 
-Which pairs are asked is a question about the lines, not the volumes (indexing thresholds 1.12).
+Which pairs are asked is a question about the lines, not the volumes.
 A cell is asked as the larger one whenever every observed line the smaller cell indexes it indexes too, and its own line set is the denser.
 That reaches a sublattice pair, and it reaches pairs that are not: a cubic I cell at √2 the edge of a cubic F truth, whose primitive volume is 5.66 times the truth's, and a trigonal description with the truth's own volume, which outranked it on a synthetic silicon pattern.
 
