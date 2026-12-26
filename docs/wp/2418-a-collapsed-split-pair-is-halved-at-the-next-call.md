@@ -82,6 +82,13 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ## Handover log
 
+### 2026-12-26 (later) — two rulings
+
+- *The warning on a tensor the fit moved.* Yue: "12a, it's fine". A caller's displacement tensor that the site's symmetry forbids is an
+  error, and one a fit left when both halves of a split atom landed on a mirror warns. He asked whether the sentence has to
+  stand at the top level of the rulebook, and it does not: `twins.keep_landed_tensors`' docstring holds it. The clause in the root `CLAUDE.md` is
+  still there, since a runner does not edit that file. The cut is handed to the shift lead as a patch.
+
 ### 2026-12-26 (fixed positions) — what a fit left on a special position survives a tensor, an edit, a series and a joint refit
 
 Ghostshift runner, branch `fixed-positions-1226`, on `stack/2026-12-26-c4aacd-24`. An atom refined as a split pair can

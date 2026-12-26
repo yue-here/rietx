@@ -673,6 +673,12 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
+  chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
+  - `IMPORT_SETTING_NOT_CARRIED` is now `IMPORT_FIELD_NOT_CARRIED`.
+  - `Gsas2Phase.phase_texture_order` is now `Gsas2Phase.harmonic_texture_order`.
+  - `IMPORT_CORRECTION_NOT_CARRIED` and `refine_commands` stand.
+
 - **2026-12-26, third entry** (ghostshift runner, branch `gsas-corrections-1226`) — a structure built
   from a `.gpx` carries its March-Dollase ratio, extinction and Stephens strain.
   **What it means:** someone who opens a GSAS-II refinement of a textured or strained sample starts from

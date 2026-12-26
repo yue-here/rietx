@@ -492,6 +492,19 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-26** — Yue's answers to the decision page, built on `yue-answers-1226` by a ghostshift runner. No PR.
+  *His words:* "1a. good. b. fine. c. fine. 2. yes 3. yes 4. yes 5. yes 7. yes 8. yes 9. looks reasonable but double check for
+  agent ambiguity first. 10 yes to all 15. yes", later "yes to removals", "6. show", "Yes, allow B" and "12a, it's fine."
+  *Where each is recorded:* 2 in WP-2211 and WP-1990; 3 and 4 in WP-2006 and WP-2418; 5 in WP-2005; 6 in WP-2004 and WP-2208; 7 in WP-2424;
+  8 in WP-2369; 9 in the WP of each name; 12 in WP-2418 and `docs/milestones/generality.md` § The rule; 13 in WP-2080; 15 in § Design here.
+  *Recorded here:* (1a) a phase with a cell and no atoms shows none. (1b) The Report tab lists every peak left in the difference curve
+  with its nearest reflection, and the count of leftover peaks is grey. (1c) The names `HISTORY_OTHER_CHANNELS` and
+  `SeriesEntry.carried`. (10) The ring on the second run of a series' trend, the padlock of a group whose rows are all fixed, the axis titles of
+  a saved picture and the wizard's monochromator angle.
+  *Name changed:* `StepSettings` is now `RecordedModeAndPlan`, chosen by Claude as the other names were ("looks reasonable but double check for agent ambiguity first").
+  It is a python type, and no file stores its name.
+  *Not answered, so nothing changed:* 11, the four pieces of advice in the guides and the brucite figure. 14, undoing a start value that raised χ².
+
 - **2026-12-26** — stack 23: what an import leaves out, the facts a file states, and the unmatched-peak count joined on
   stack 22, by a ghostshift runner on `stack/2026-12-26-c4aacd-23`. No PR. Each branch's own entry is in the WP it worked on
   (1314, 1911, 2007, 2425).
@@ -536,8 +549,8 @@ npm --prefix gui test
   alternative is a row of zeros a pattern). `layer2` matches a suggestion's glob with `fnmatchcase`, since `fnmatch.filter` read `FE1`
   as `Fe1` on Windows. Eight stored test files name their atoms by label now, and no number in them moved.
   *Waits on Yue:* the R_Bragg rule (`883ebe3c03`, WP-2005), and whether such a suggestion stays active (WP-2004). The files refused
-  by their column heading, and the code for missing points (WP-2006). Restore still waits
-  (the entry below).
+  by their column heading, and the code for missing points (WP-2006). Restore waited too
+  (the entry below). All answered on 2026-12-26.
 
 - **2026-12-26** — a plan pattern that picks no atom says so, by a ghostshift runner on `hunt5-fixes-1225`. No PR.
   *Done:* `atoms.[0-3].biso` freed four atoms by place and nothing by label, and the fit ended in silence.
@@ -569,7 +582,7 @@ npm --prefix gui test
   rename. It is Make current now, and a step stores its mode and plan (`RefinementState.settings`).
   *Waits on Yue:* whether his ruling of 2026-12-24, that going back restores the previous state in full, covers the Restore
   button and the plan. That it does is Claude's reading, and it changes his answer of 2026-11-21, "both verbs" (WP-2211,
-  Question 2). Built, not approved.
+  Question 2). Built, not approved. (Answered 2026-12-26: "yes".)
   *Listed, not fixed:* `*` crosses a dot, so a preset's `phases.*.cell.*` also reaches the rows of an atom labelled `cell`.
   A plan written in code with `atoms.[0-3].biso` matches nothing and nothing says so; the release note does.
 
@@ -589,9 +602,9 @@ npm --prefix gui test
   (5) Not every call the Console prints was Python: Windows paths, and a plan written as prose.
   `test_gui_console_python.py` reads the calls off the page's source and compiles each.
   *Settled by Claude under the ruling of 2026-12-24, asked of Yue:* that Restore moves the project there, and that the
-  plan comes back. **Built and not approved: it waits for Yue.** The maintainer answered "both verbs" on 2026-11-21
+  plan comes back. **Approved by Yue on 2026-12-26: "yes".** The maintainer answered "both verbs" on 2026-11-21
   ([WP-2211](2211-the-history-table.md), question 2): Restore loads values as pending edits, and Checkout moves the
-  head at once. `48e453927b` changes what that answer settled. The two buttons stay until Yue answers.
+  head at once. `48e453927b` changes what that answer settled. `Make current` went on 2026-12-26 with his answer.
   *Settled by Claude:* Compare values lists a renamed atom as gone and new, since no record says that it was a rename and
   a guess could join two atoms. Pending edits stay pending through a Restore, as through Make current. `...` stands for a
   plan or model in a printed call, and Copy writes the runnable form there.
@@ -648,7 +661,7 @@ npm --prefix gui test
   comes before; their species half still reaches the writer. The failures outside
   `test_gui_dist.py` pass now. `npm --prefix gui test`: 1335 passed. `svelte-check` is clean. CI's lint steps
   pass, and Vale has no alert on a changed line.
-  *Waits on Yue:* the version steps of saved plans and saved series, as leg 2 left them.
+  *The version steps of saved plans and saved series* waited on Yue then. (Approved 2026-12-26.)
   *Next:* the renumbering record (§ Tasks).
 
 - **2026-12-25** — the switch, the second of three legs of label paths, by a ghostshift runner on
@@ -689,7 +702,7 @@ npm --prefix gui test
   *Not done:* the committed page (`gui/src` changed, so main rebuilds it), and the notebooks
   `02_simple_rietveld.ipynb` and `02b_steering_a_refinement.ipynb`, which `examples/tutorials/build.py`
   rebuilds.
-  *Waits on Yue:* the version steps of saved plans and saved series (§ Design). They are this
+  *Waited on Yue, approved 2026-12-26:* the version steps of saved plans and saved series (§ Design). They are this
   branch's last commit, which can be dropped alone.
   *Next:* leg 3. Delete what § Design lists as dead: the atom half of `twins`' renumbering and of
   `_SeriesNumbering`, and the refusal of an edit that takes a named label away beside an arrival.

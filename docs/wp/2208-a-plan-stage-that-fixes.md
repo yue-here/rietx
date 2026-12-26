@@ -223,7 +223,9 @@ stage included.
      leaves fixed as "already refined by the staged plan", so a suggestion to refine a profile
      the caller fixed stays active. A `hold` still vetoes it. Alternative: a deliberate fix
      silences suggestions on its paths, as a hold does, with its own reason. *Ruled by Yue
-     2026-11-10: stands; only a hold silences a suggestion.*
+     2026-11-10: stands; only a hold silences a suggestion.* *Since WP-2341 fixing a parameter makes that
+     hold, so the question came back. Ruled by Yue 2026-12-26: "show". A parameter the caller fixed keeps its
+     suggestion, which says so (WP-2004).*
 
   *Review.* `/code-review high --fix` found ten; eight fixed in one commit: `StageResult.fixed`
   names only free paths a fix took (it had listed rows already fixed or held); the plan checks

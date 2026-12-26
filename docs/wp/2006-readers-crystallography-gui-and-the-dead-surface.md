@@ -356,6 +356,19 @@ reading defaults.
 
 ## Handover log
 
+### 2026-12-26 (later) — a code of its own for missing points, and two rulings on readers
+
+*Built.* `base.report_missing_points` reports `PATTERN_FEWER_POINTS_THAN_DECLARED`. It shared `PATTERN_ROWS_DROPPED`, whose rows
+rietx leaves out, where these are points the file never held. Yue, on the new names: "looks reasonable but double check for agent ambiguity first". He was shown `PATTERN_POINTS_MISSING`.
+Three fresh agents read the names alone, and Claude chose the longer one from what they misread. The code names a column in
+`where`, so a series counts it under that path (`sequential.PLACED_IN_ITS_PATTERN`'s rule). `PATTERN_COUNT_TIME_APPLIED` is now
+`PATTERN_COUNTS_DIVIDED_BY_TIME`.
+
+*Ruled by Yue the same day.* "yes" to "May rietx refuse a file that it would misread?": (a) a text file or a `.chi` whose heading states Q,
+d, radians or a distance, and (b) a `.rxt` document that gives one setting twice. Main reads both today, so the refusal was his to give.
+"yes" to "May rietx divide raw counts by a counting time that varies along the scan?", and to the same for a CIF's beam
+monitor (WP-2418).
+
 ### 2026-12-26 (ghostshift runner) — five reader faults and two wordings of the fifth hunt
 
 Branch `hunt5-fixes-1225` on stack 20, no PR. Each item has a test that failed before.

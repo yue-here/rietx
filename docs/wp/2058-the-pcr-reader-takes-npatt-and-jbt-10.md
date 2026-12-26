@@ -1,6 +1,6 @@
 # WP-2058 — the FullProf `.pcr` reader takes three control flags, `Jbt ±10` and `NPATT`
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — F1, F2, F3a merged; `More`, `Str = 1`, `to_instrument` and the joint build on branch `pcr-build-1225`; two names and the FullProf comparison open
+Milestone: unscheduled · Status: 🔄 2026-12-25 — F1, F2, F3a merged; `More`, `Str = 1`, `to_instrument` and the joint build on branch `pcr-build-1225`; the FullProf comparison open
 Track: Coming from another code
 Depends on: — (#193 for TOF patterns, fenced)
 Priority: P3 2026-10-26 — a reader with a workaround (rebuild the model by hand); none of FullProf's 94 example `.pcr` files reads today, and a contributor's dataset needs F2 and F3
@@ -132,7 +132,7 @@ bounds, or a report only.
 - [x] F3a, second part: `More` (LINE 19-1, LINES 20 to 21-2) and `Str = 1` (LINES 36 to 38) on a nuclear phase, in both layouts.
   2026-12-25: from the July 2001 manual, checked against public files; handover log.
 - [x] F3b: the joint build — `W_PAT` to `weights`, `JCONTR = 0` per the 2026-11-16 settlement, per-pattern sample and orientation terms declared per pattern (`Declaration`, WP-2300; the WP's `SharingMap.per_histogram` is that now) with an info diagnostic. `refine_multi`/`MultiHistogramRefinement` are `refine_joint`/`JointRefinement` since v1.14, and `refine_joint` takes one `Structure` per pattern (WP-1325), which `dataset=N` gives, except that a `JCONTR = 0` phase is absent from its pattern's `Structure` while `refine_joint` needs the same phases in every pattern (`params/multi.py`), so F3b adds it back at a held zero scale. Open before it: whether this reader returns instruments at all (handover 2026-12-20).
-  2026-12-25: `fullprof.to_joint`, with `fullprof.to_instrument` for the instruments; handover log. The name `to_joint` and its result's, `FullProfJoint`, wait on Yue.
+  2026-12-25: `fullprof.to_joint`, with `fullprof.to_instrument` for the instruments; handover log. Named `to_joint_refinement` since 2026-12-26.
 - [ ] Tests: per flag, a synthetic file reading to the same `Structure` as its zero-flag twin apart from the stated field, and a wrong `Nre` line count refused; F2's `Jbt 0` + `Jbt 1` pair against one `Jbt 10` and one `Jbt −10` phase, moments equal to 1e-12 in crystal axes, and a flipped moment changing `predict()`; F3's two-pattern file (X-ray CW + neutron CW) whose per-histogram `predict()` equals the two single-pattern files read alone; FullProf black-box comparisons where the oracle runs. Re-run the example census and record the new first-refusal table.
   2026-12-25: all but two parts done. Open: the FullProf black-box comparison and the example census, where the program and its files are.
 - [x] `_audit` rows and `help.py` entries for each new code; `io/CLAUDE.md`'s `.pcr` notes; `docs/practice.md` survey.
@@ -158,6 +158,14 @@ outside the new scope still refuses by name.
 - Issue #1066; companions #1063 (mCIF), #1068 (single crystal), #193 (TOF).
 
 ## Handover log
+
+- **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
+  chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
+  - `fullprof.to_joint` is now `fullprof.to_joint_refinement`, the pick Yue was shown. `FullProfJoint` stands.
+  - `FULLPROF_INSTRUMENT_DIFFERS` is now `FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`.
+  - `FULLPROF_PHASE_NOT_IN_PATTERN` is now `FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN`.
+  - `FULLPROF_OVERALL_B_ADDED` is now `FULLPROF_OVERALL_B_ADDED_TO_ATOMS`.
+  - `FULLPROF_PROFILE_ADJUSTED` stands.
 
 - **2026-12-25** (ghostshift runner, branch `silent-reads-1225`, no PR of its own) — A FullProf phase's overall B (`Bov`) is now added to every atom's B. `to_structure` dropped it without a word, so each B came back too low by it. The two public files that state one (0.52 Å²) carry moments, so they keep their values and now warn. No public file yet exercises the sum.
 
