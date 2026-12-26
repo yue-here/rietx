@@ -371,6 +371,9 @@ ABSENT = "absent"
 #: source, so each belongs to the pattern, never to the fit.
 DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     # -- per pattern: the pattern's radiation -------------------------------
+    "_landed_diagnostics": (
+        (SPECIMEN,), "the patterns share one set of coordinates, so a site that "
+                     "ended on a fixed position did so once (WP-2418)"),
     "_joint_standard_widths": (
         (SPECIMEN,), "joint-only (WP-2358): standard_width_diagnostics, told once "
                      "for a shared size and by pattern for one declared per "
