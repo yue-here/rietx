@@ -208,7 +208,16 @@ def _refused_cases() -> dict:
                                   "extracted_intensities": ExtractedIntensities(
                                       hkl=[(1, 0, 0)], f_squared=[1.0])},
         "propagation_vector": {"propagation_vector": ("0", "0", "1/2")},
+        "modulation": {"modulation": _modulation()},
     }
+
+
+def _modulation():
+    from rietx.schemas.modulation import Modulation, ModulationVector
+
+    return Modulation(vectors=[ModulationVector(
+        line="(0,0,γ)", qz=P(value=0.31, vary=True))],
+                      satellite_orders=(1,))
 
 
 def _peak_equation():

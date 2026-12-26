@@ -1030,6 +1030,26 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "phases.*.cell.alpha": _CELL_ANGLE,
     "phases.*.cell.beta": _CELL_ANGLE,
     "phases.*.cell.gamma": _CELL_ANGLE,
+    # the stored form's own family (``schemas.modulation.Q_GLOB``): spelled
+    # out, since the skill's vocabulary walk reads help keys as literals
+    "phases.*.modulation.vectors.*.q*": HelpEntry(
+        title="Modulation vector component",
+        description=(
+            "`qx`, `qy` or `qz` of the modulation vector q: the value itself, in units "
+            "of a*, b* or c* of the phase's conventional cell. It places every satellite "
+            "H + m·q as the cell places the main reflections, so a cell stage refines "
+            "it. The line Phase.modulation declares says which components are free, "
+            "which follow another (`qy` = `qx` on (α,α,0)) and which are exact (`qx` = "
+            "1/2 on (1/2,0,γ)); only a free one can be set or refined. Two limits on its "
+            "esd: it holds for the minimum the fit found, and another start can end "
+            "in another minimum at an equal Rwp, so refit from starts either side; "
+            "and the satellites take the phase's own peak width, so where they are "
+            "broader than the main reflections the esd leaves that misfit out."
+        ),
+        unit=None, default=None,
+        typical="between 0 and 1",
+        anchor="theory/peak-positions.html#a-refined-modulation-vector",
+    ),
     # the parent cell's edges are cell lengths and angles too: ``phases.*.cell.a``
     # claims them on purpose, since fnmatch's ``*`` spans the dots
     # (``phases.0.parent_cell.cell.a``), and ``tests/test_help.py`` pins that
@@ -4492,6 +4512,30 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "particle-size analysis, and not from peak broadening; for an unmeasured phase, "
             "reach one of its reflections or remove it. With a structure-free phase, "
             "quote the fractions uncorrected, with that caveat."
+        ),
+    ),
+    "MODULATION_MORE_THAN_ONE_VECTOR": HelpEntry(
+        title="More than one modulation vector",
+        description=(
+            "Phase.modulation holds one vector. A structure with two has mixed "
+            "satellites at q1 ± q2 that nothing in rietx computes yet. Two vectors that "
+            "a symmetry operation relates, such as (α,0,0) and (0,α,0) in a tetragonal "
+            "group, can come from domains that each carry one, or from one crystal "
+            "that carries both. If the pattern shows no satellite at q1 ± q2 of two such "
+            "vectors, declare one, and the reflection list generates the satellites of "
+            "every arm. If it does, or if no operation relates the two, rietx cannot fit "
+            "all of the phase's satellites yet."
+        ),
+    ),
+    "MODULATION_WITH_PROPAGATION_VECTOR": HelpEntry(
+        title="Modulation beside a propagation vector",
+        description=(
+            "Phase.propagation_vector is the commensurate k hypothesis on the nuclear "
+            "cell: satellites with no refinable position. Phase.modulation declares a "
+            "vector whose free components refine. One order label serves both, so on one phase "
+            "the satellites of k would be drawn at the positions of q. "
+            "Keep the propagation vector for a k with no refinable part, or the "
+            "modulation for a q that refines."
         ),
     ),
     "MOMENT_ANGLE_STATIONARY": HelpEntry(

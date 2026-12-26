@@ -319,6 +319,24 @@ def refuse_magnetic_phase(phase, fmt: str, why: str | None = None) -> None:
         f"group")
 
 
+def refuse_modulation(phase, fmt: str) -> None:
+    """Refuse, by name, a phase carrying ``Phase.modulation`` (WP-2420).
+
+    The writers' common check: no format rietx writes is given a refined
+    modulation vector, so the file would hold the average phase and read back
+    without its satellites.
+    """
+    mod = getattr(phase, "modulation", None)
+    if mod is None:
+        return
+    raise ValueError(
+        f"phase {phase.name!r} cannot be written to {fmt}: it declares a "
+        f"modulation on {mod.vector.line}, which rietx does not write there, so "
+        f"the file would read back without its satellites. The Structure's own "
+        f"JSON (Structure.model_dump_json) carries it; to write the average "
+        f"phase, set its modulation to None first")
+
+
 def refuse_propagation_vector(phase, fmt: str, why: str) -> None:
     """Refuse, by name, a phase carrying ``Phase.propagation_vector``.
 
@@ -332,6 +350,7 @@ def refuse_propagation_vector(phase, fmt: str, why: str) -> None:
     with none, measured), so the message points at the ``Structure``'s own
     JSON, which does.
     """
+    refuse_modulation(phase, fmt)
     k = getattr(phase, "propagation_vector", None)
     if k is None:
         return

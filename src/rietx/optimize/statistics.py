@@ -1752,7 +1752,7 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
         # time-of-flight model has no ``_phase_cell`` (axis-blind, above)
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = np.asarray(d_spacings(model.phases[ip].reflections.index, *cell),
+        d = np.asarray(d_spacings(model._row_index(model.phases[ip], values), *cell),
                        dtype=np.float64)
         for k in np.flatnonzero(seen):
             peaks, edges = [], []

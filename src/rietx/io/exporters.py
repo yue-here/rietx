@@ -220,7 +220,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         # H + m·k (WP-1326), which is what the d-spacing and every angle below
         # must be computed from
         order = cp.reflections.satellite_order
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(model._row_index(cp, values), *cell)
         if model.axis == "tof":
             # a bank (#1985): one row per reflection, placed in µs.  Rietveld
             # with structure intensities is the only mode a bank compiles, and
@@ -1134,6 +1134,11 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         raise ValueError(f"refinement_cif_doc(): phase_index={phase_index} names no "
                          f"phase; the structure has {len(structure.phases)}, "
                          f"numbered from 0")
+    from ..crystallography.symmetry import refuse_modulation
+
+    for ip, phase in enumerate(structure.phases):
+        if phase_index in (None, ip):
+            refuse_modulation(phase, "a refinement CIF")
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()

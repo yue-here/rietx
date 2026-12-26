@@ -218,6 +218,7 @@ from .schemas.instrument import (
     Instrument,
 )
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
+from .schemas.modulation import component_parameters, refuse_lattice_vector, tie_owner
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
@@ -3579,6 +3580,33 @@ def _refuse_read_only(project: str | None, verb: str) -> None:
             "is refining it.")
 
 
+def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: str) -> None:
+    """Refuse ``verb`` on a modulated phase whose intensities are not Pawley's (WP-2420).
+
+    **From the structure**, every satellite is zero, since no structure factor
+    reads ``Phase.modulation``: the fit converged and listed q as refined at its
+    start value.  **By Le Bail**, q stays near its start: on a planted pattern
+    (three noise draws, four starts) it ended 2 to 11 esd from the planted value,
+    always on the side it came from, with nothing fired, where Pawley ended
+    within 1 esd from each.  With q held at the planted value the cell does the
+    same, up to 13 esd.  A Pawley phase (``intensities="pawley"``) beside
+    Rietveld ones is fitted as it should be.
+    """
+    modes = phase_modes(structure, mode)
+    named = [ph.name for ph, m in zip(structure.phases, modes, strict=True)
+             if ph.modulation is not None and m != "pawley"]
+    if not named:
+        return
+    why = ("Le Bail leaves q near the value it starts from"
+           if mode == "lebail" else
+           "intensities taken from the structure are zero on every satellite")
+    raise ValueError(
+        f"{verb}: phase(s) {named} declare a modulation, whose satellites only Pawley "
+        f"intensities fit here: {why}. Use mode='pawley', or set the phase's "
+        "intensities='pawley' to fit it beside Rietveld phases. For the average "
+        "phase alone, set its modulation to None")
+
+
 def _refuse_without_phases(structure: Structure, verb: str) -> None:
     """Refuse ``verb`` on a phase-free model, naming the ways forward.
 
@@ -5801,6 +5829,7 @@ class Refinement:
         for path, value in values.items():
             by_path[path].value = float(value)
         table.refresh_ties()  # dependents follow their sources (b←a, x←dof)
+        self._refuse_lattice_q(table)
         self._write_back(table)
         if any(_is_wavelength(p) for p in values):
             self.structure = with_own_width(self.structure, self.instrument.source)
@@ -5815,6 +5844,20 @@ class Refinement:
             action=NodeAction(kind="set_value", values=dict(values)),
             state=self._edit_state())
         self._head_id = node.id
+
+    def _refuse_lattice_q(self, table: ParameterTable) -> None:
+        """Refuse an edit that moves a modulation vector onto the reciprocal
+        lattice, before it is written: no fit accepts that q
+        (:func:`~rietx.schemas.modulation.refuse_lattice_vector`)."""
+        values = {e.path: e.value for e in table.entries
+                  if ".modulation.vectors." in e.path}
+        if not values:
+            return
+        for ip, phase in enumerate(self.structure.phases):
+            rows = component_parameters(f"phases.{ip}", phase)
+            q = [values[path] for path, _, _ in rows]
+            if q != [p.value for _, p, _ in rows]:
+                refuse_lattice_vector(phase, q)
 
     def _refuse_value_edits(self, table: ParameterTable,
                             values: dict[str, float]) -> dict:
@@ -5957,7 +6000,7 @@ class Refinement:
             elif entry.locked:
                 dropped.append(f"{path} (now structurally fixed)")
             elif entry.tie is not None:
-                dropped.append(f"{path} (now tied by symmetry to "
+                dropped.append(f"{path} (now tied by {tie_owner(path)} to "
                                f"{', '.join(p for p, _ in entry.tie.terms)})")
             elif missing:
                 dropped.append(f"{path} (source {missing[0]} no longer exists)")
@@ -5992,7 +6035,7 @@ class Refinement:
             if entry is None:
                 dropped.append(f"{path} (no such parameter)")
             elif entry.tie is not None:
-                dropped.append(f"{path} (now tied by symmetry to "
+                dropped.append(f"{path} (now tied by {tie_owner(path)} to "
                                f"{', '.join(p for p, _ in entry.tie.terms)})")
             elif entry.locked:
                 dropped.append(f"{path} (now structurally fixed)")
@@ -6065,7 +6108,7 @@ class Refinement:
             # ``_applied_ties``, not ``_ties``: the question is whose tie is in
             # force on this row, and after a symmetry collision the register
             # still names the user's while the table holds the space group's
-            kind = "a user tie" if path in self._applied_ties else "symmetry"
+            kind = "a user tie" if path in self._applied_ties else tie_owner(path)
             if role == "source":
                 raise ValueError(
                     f"{path!r} follows {sources} ({kind}), so it carries no "
@@ -6073,7 +6116,7 @@ class Refinement:
                     "name a variable, which may follow other variables")
             raise ValueError(
                 f"{path!r} already follows {sources} ({kind}); "
-                f"{'untie it first' if kind == 'a user tie' else 'symmetry outranks a user tie'}")
+                f"{'untie it first' if kind == 'a user tie' else f'{kind} outranks a user tie'}")
         return entry
 
     def add_variable(self, name: str, value: float, *, vary: bool | None = None,
@@ -6480,7 +6523,7 @@ class Refinement:
                 raise _unknown_path_error(glob, known, self.instrument)
             if entry.tie is not None:
                 raise ValueError(
-                    f"{glob!r} is tied by symmetry, not by this refinement, and "
+                    f"{glob!r} is tied by {tie_owner(glob)}, not by this refinement, and "
                     "cannot be released")
             raise ValueError(f"{glob!r} is not tied")
         # a pattern naming no parameter at all, against the table rather than
@@ -7071,6 +7114,7 @@ class Refinement:
         from .strategy.suggest import Candidate, build_suggestion
 
         mode = mode or self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "suggest")
         limits = two_theta_limits or self._two_theta_limits
         includes = [include] if isinstance(include, str) else list(include)
         # a bare string is one pattern, as ``include`` takes it: split into
@@ -9020,6 +9064,8 @@ class Refinement:
         :func:`_refuse_flags` refuses before any work (WP-2341).
         """
         _refuse_without_phases(self.structure, "fit")
+        # a mode that cannot fit a modulated phase is said before the flags are
+        _refuse_modulation_outside_pawley(self.structure, mode, "fit")
         table = self._table_for(self.structure)
         flags = _read_flags(table, self.structure, self.instrument, mode)
         _refuse_flags([flags], mode)
@@ -9497,6 +9543,7 @@ class Refinement:
         if refit is not None:
             stamp["refit"] = refit
         _refuse_without_phases(self.structure, "fit")
+        _refuse_modulation_outside_pawley(self.structure, mode, "fit")
         if not plan.stages:
             # Refused here, before a history tree is created or an event is
             # emitted, because the assertion this replaces fired *after* the
@@ -10353,6 +10400,8 @@ class Refinement:
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
+        _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
+                                          "run_stage")
         _refuse_without_atoms(self.structure, mode or self._mode, "run_stage()")
         self._retry_specimen_absorption()
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
@@ -10704,6 +10753,8 @@ class Refinement:
             check_mode(mode)
         require_two_theta(data, "Refinement.evaluate()", instrument=self.instrument)
         _refuse_without_phases(self.structure, "evaluate")
+        _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
+                                          "evaluate")
         _refuse_without_atoms(self.structure, mode or self._mode, "evaluate()")
         return self._evaluated(data, mode, two_theta_limits).result_
 
@@ -10864,6 +10915,7 @@ class Refinement:
             grid, "Refinement.predict() on a bare flight-time array with no "
                   "fitted pattern to take a basis from")
         mode = self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "predict")
         _refuse_without_atoms(self.structure, mode, "predict()")
         structure_free = _frees_intensities(phase_modes(self.structure, mode))
         if structure_free and self._model is None and not self._have_answer():
@@ -11356,6 +11408,7 @@ class Refinement:
             lines += _exchangeability_lines(result)
         elif deliverable == "cell":
             lines += _cell_lines(result)
+            lines += _modulation_lines(result)
             lines += _exchangeability_lines(result, about=".cell.")
         elif deliverable == "microstructure":
             lines += _microstructure_lines(result)
@@ -11632,6 +11685,8 @@ class Refinement:
             require_two_theta(data, "Refinement.reflection_table()",
                               instrument=self.instrument)
             _refuse_without_phases(self.structure, "reflection_table")
+            _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
+                                              "reflection_table")
             return self._evaluated(data, mode, two_theta_limits).reflection_table()
         if mode is not None:
             raise ValueError(
@@ -11682,6 +11737,7 @@ class Refinement:
                     f"list. Give it its atoms, or pass the pattern with "
                     f"mode='lebail' or mode='pawley'.")
         mode = mode or self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "reflection_table")
         if _frees_intensities(phase_modes(self.structure, mode)):
             raise ValueError(
                 "a range with no pattern cannot list intensities that come "
@@ -12047,6 +12103,23 @@ def _cell_lines(result: RefinementResult) -> list[str]:
             text += f"; V = {_number(v.volume, v.stderr)} Å³"
         lines.append(f"    phases.{i}.cell: {text.lstrip()}")
     return lines
+
+
+def _modulation_lines(result: RefinementResult) -> list[str]:
+    """``cell``: a refined modulation vector's components, the free and the
+    tied with their esds, and the limit those esds have (WP-2420)."""
+    from ._display import _number
+
+    rows = [p for p in result.parameters
+            if ".modulation.vectors." in p.path and (p.vary or p.stderr is not None)]
+    if not rows:
+        return []
+    return [*(f"    {p.path}: {_number(p.value, p.stderr)} r.l.u."
+              + ("" if p.vary else " (tied)") for p in rows),
+            "      the esd is for the minimum this fit found: refit from starts either "
+            "side to look for another",
+            "      it leaves out any width the satellites have beyond the main "
+            "reflections'"]
 
 
 def _exchangeability_lines(result: RefinementResult, about: str | None = None) -> list[str]:
@@ -16832,7 +16905,8 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
     for ip in carriers:
         cp = model.phases[ip]
         cell = model._phase_cell(ip, values)
-        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
+        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values),
+                                        values=values)
         tt = np.asarray(tt_lines[0], dtype=np.float64)
         on = np.isfinite(tt) & (tt >= lo) & (tt <= hi)
         f = np.broadcast_to(np.asarray(model._intensity_factor(
@@ -18273,7 +18347,8 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     change it.
 
     A node whose Rietveld model holds a phase that states a cell and no atoms
-    is refused, as :meth:`Refinement.evaluate` refuses it.
+    is refused, as :meth:`Refinement.evaluate` refuses it, and so is one whose
+    modulated phase is not fitted by Pawley.
 
     The curve is on the channels the node's fit counted, whatever ``data``
     excludes: a node records its range and its excluded regions.  One from
@@ -18282,6 +18357,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     (``HISTORY_OTHER_CHANNELS``).
     """
     node = tree[node_id]
+    _refuse_modulation_outside_pawley(node.state.structure, node.state.mode, "replay")
     _refuse_without_atoms(node.state.structure, node.state.mode, "replay()")
     result, model, *_ = _replay_parts(tree, node_id, _on_step_regions(node, data))
     result.diagnostics += _other_channels_diagnostics(node, model, result)

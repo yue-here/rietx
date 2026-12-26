@@ -152,6 +152,7 @@ from ..crystallography.magnetic.supercell import (
 )
 from ..crystallography.symmetry import resolve_group
 from ..schemas.common import Diagnostic
+from ..schemas.modulation import Q_GLOB
 from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
@@ -3315,6 +3316,13 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             f"hypothesis tool — satellites, no moments — and a moment model "
             f"cannot sit beside it. Drop it and pass k= instead, which states "
             f"the same k for this workflow to build a supercell from.")
+    if parent.modulation is not None:
+        raise ValueError(
+            f"solve_magnetic(): phase {parent.name!r} declares a modulation on "
+            f"{parent.modulation.vector.line}. This workflow tests commensurate "
+            f"models, each in a supercell, and cannot carry a modulation vector "
+            f"into one. Set the phase's modulation to None, and pass k= for a "
+            f"commensurate k near it.")
     if rows := [r for r in structure.restraints if r.weight > 0.0]:
         raise ValueError(
             f"solve_magnetic(): the structure's restraints list holds "
@@ -3429,10 +3437,16 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     # when it chose the plan, and the winner then runs one (_close); a
     # caller's plan keeps its own (WP-2002)
     package_plan = plan is None
+    # a modulated Pawley phase's q places its satellites as its cell places the
+    # main reflections, so they refine together, as in a preset's cell stage
+    # (WP-2420).  Named only where a phase has one: a glob that frees nothing is
+    # a caveat below
+    with_q = [Q_GLOB] if any(p.modulation is not None for p in structure.phases) else []
     plan = plan or RefinementPlan(stages=[
         # a row tied to a named variable refines through it, or it would stand
         # at the value the nuclear fit gave it without the moment
-        Stage(name, with_drivers(list(paths), declared))
+        Stage(name, with_drivers(
+            [*paths, *(with_q if "phases.*.cell.*" in paths else [])], declared))
         for name, paths in zip(SOLVE_STAGE_NAMES, SOLVE_STAGE_PATHS, strict=True)],
         closing_window_tol=None)
     if any(c != 0 for k_try in ks for c in k_try):

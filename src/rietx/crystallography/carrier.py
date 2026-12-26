@@ -102,6 +102,8 @@ REFUSED: dict[str, str] = {
                    "of the parent's orbits, which the child's group can split",
     "extracted_intensities": "the table is per reflection of the parent's "
                              "orbits, which the child's group can split",
+    "modulation": "a modulation's q is stated in the parent's reciprocal axes, "
+                  "and this module does not restate it in a child cell",
 }
 
 #: Per atom: what the builder states, what arrives, what is refused.
@@ -116,7 +118,8 @@ ATOM_CARRIED = {"occ": "a site property, with its bounds",
                                   "negative one is refused where the child "
                                   "splits the site's orbit"}
 ATOM_REFUSED = {"aniso": "a tensor turns with each image's rotation",
-                "moment": "the parent already states a magnetic structure"}
+                "moment": "the parent already states a magnetic structure",
+}
 
 
 class BlockNotCarried(ValueError):
@@ -286,7 +289,8 @@ def carry_blocks(parent: Phase, basis, *, verb: str,
     m = _matrix(basis)
     n = abs(_determinant(m))
     for field in ("texture", "rigid_bodies", "restraints", "peak_equations",
-                  "tables", "distortion_modes", "magnetic_symmetry", "parent_cell"):
+                  "tables", "distortion_modes", "magnetic_symmetry", "parent_cell",
+                  "modulation"):
         value = getattr(parent, field)
         if value not in (None, [], (), {}):
             fix = None

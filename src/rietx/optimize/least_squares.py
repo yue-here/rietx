@@ -4058,7 +4058,7 @@ def gaussian_width_inequalities(model: CompiledModel, table: ParameterTable,
             continue
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d_refl, tt_lines = model._cell_block(cp, cell, lams)
+        d_refl, tt_lines = model._cell_block(cp, cell, lams, values=values)
         theta, masks = [], []
         for il, tt in enumerate(tt_lines):
             tt = np.asarray(tt, dtype=np.float64)
@@ -4176,7 +4176,7 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
             d_ph[table._paths[f"phases.{ip}.lor_strain"]] = 0.0
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d_refl, tt_lines = model._cell_block(cp, cell, lams)
+        d_refl, tt_lines = model._cell_block(cp, cell, lams, values=values)
         # a lor_fwhm equation adds to Γ_L in both components (WP-2153)
         term = _equation_width_rows(
             model, table, C, derived, values, x0, ip, "lor_fwhm", d_refl, tt_lines,

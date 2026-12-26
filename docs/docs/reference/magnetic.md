@@ -68,10 +68,11 @@ The note quotes both for the best and the runner-up, and says when they tie, sin
 The ranking means nothing in two cases, and the note says so.
 With k = 0 the satellites coincide with the nuclear reflections, so a Le Bail extraction absorbs the magnetic intensity into the nuclear intensities.
 A k = 0 structure and a nuclear misfit then look alike, and a pattern of the same specimen above its ordering temperature is what separates them.
-On an X-ray pattern, intensity at G ± k is a superstructure reflection, at the same positions and with a different meaning.
+On an X-ray pattern, intensity at G ± k is a superstructure reflection, not a magnetic one.
 
-To test a candidate, declare it as `Phase.propagation_vector` and refine in Le Bail or Pawley mode, where the satellites become reflections that can take intensity, and whether they do is the measurement.
+To test a candidate, declare it as `Phase.propagation_vector` and refine in Le Bail or Pawley mode, where the satellites become reflections, and whether they take intensity is the measurement.
 To rank a grid of k first, call `rietx.indexing.ksearch.search_kvector`; {ref}`ch-k-search` gives its chance level.
+To refine the vector, see [Modulated phases](modulation.md).
 
 ### Forbidden lattice points
 

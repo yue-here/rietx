@@ -2419,6 +2419,48 @@ def _point_above_silent() -> list:
     return _held_points(1.0)
 
 
+# ------------------------------------------------------- the modulation schema
+
+def _modulation_codes(build) -> list:
+    """The codes a ``Phase.modulation`` refusal names: each is a ``ValueError``
+    whose message opens with its code (``schemas.modulation._refused``)."""
+    import re
+    from types import SimpleNamespace
+
+    try:
+        build()
+    except ValueError as exc:
+        return [SimpleNamespace(code=c)
+                for c in re.findall(r"\b(MODULATION_[A-Z0-9_]+):", str(exc))]
+    return []
+
+
+def _mvec():
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.modulation import ModulationVector
+
+    return ModulationVector(line="(0,0,γ)", qz=Parameter(value=0.31, vary=True))
+
+
+def _mod(n=1):
+    from rietx.schemas.modulation import Modulation
+
+    return Modulation(vectors=[_mvec()] * n, satellite_orders=(1,))
+
+
+def _mod_phase(k=None):
+    import rietx as rx
+
+    P = rx.Parameter
+    return rx.Phase(
+        name="M", space_group="P m m m",
+        cell=rx.Cell(a=P(value=4.0), b=P(value=5.0), c=P(value=6.0), alpha=P(value=90.0),
+                     beta=P(value=90.0), gamma=P(value=90.0)),
+        atoms=[rx.Atom(label="Ti", species="Ti", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.0))],
+        propagation_vector=k, modulation=_mod())
+
+
 def _distortion_totals_at(*vectors) -> list:
     """``distortion_totals``' diagnostics on the hexagonal P 1 child at each amplitude vector."""
     from types import SimpleNamespace
@@ -2551,6 +2593,12 @@ SILENCE: dict[str, Pair] = {
         _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
+    "MODULATION_MORE_THAN_ONE_VECTOR": Pair(
+        lambda: _modulation_codes(lambda: _mod(n=2)),
+        lambda: _modulation_codes(lambda: _mod(n=1)), "tests/test_modulation.py"),
+    "MODULATION_WITH_PROPAGATION_VECTOR": Pair(
+        lambda: _modulation_codes(lambda: _mod_phase(k=(0, 0, "1/2"))),
+        lambda: _modulation_codes(lambda: _mod_phase()), "tests/test_modulation.py"),
     "MOMENT_ANGLE_FLAT_ROTATION": Pair(
         _flat_rotation_fires, _flat_rotation_silent, "tests/test_magnetic.py"),
     "MOMENT_MINIMA_TIED": Pair(

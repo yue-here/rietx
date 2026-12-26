@@ -92,7 +92,8 @@ PURPOSES: dict[str, Purpose] = {
              "path lies outside what its result numbers are (sequential.SeriesResult)."),
     ),
     "cell": Purpose(
-        depends=("phases.*.cell.*", "instrument.zero_shift",
+        depends=("phases.*.cell.*", "phases.*.modulation.vectors.*.q*",
+                 "instrument.zero_shift",
                  "instrument.geometry.sample_displacement",
                  "instrument.geometry.sample_transparency",
                  "instrument.geometry.capillary_offset_*", "instrument.geometry.axial_*",

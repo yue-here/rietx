@@ -630,6 +630,10 @@ def write_structure_block(block, phase, *, kind: str = "structure",
 
 def structure_document(structure, *, created: str | None = None) -> gemmi.cif.Document:
     """One block per phase, each named uniquely (:func:`block_name`)."""
+    from ...crystallography.symmetry import refuse_modulation
+
+    for phase in structure.phases:
+        refuse_modulation(phase, "a CIF")
     doc = gemmi.cif.Document()
     taken: set[str] = set()
     for i, phase in enumerate(structure.phases):

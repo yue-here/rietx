@@ -89,7 +89,11 @@ from ..crystallography.neutron import b_coh as neutron_b_coh
 from ..crystallography.neutron import (
     normalize_species as neutron_normalize_species,
 )
-from ..crystallography.satellites import merge_satellites, satellite_reflections
+from ..crystallography.satellites import (
+    merge_satellites,
+    satellite_reflections,
+    satellite_rows,
+)
 from ..crystallography.scattering import normalize_species
 from ..crystallography.spherical_harmonics import (
     TextureBasis,
@@ -319,6 +323,10 @@ def moving_position_families(moving_paths: set[str] | None, ip: int,
     this parameter move?" is ``moving_paths``).
     """
     if moving_paths is None:
+        return None
+    if any(p.startswith(f"phases.{ip}.modulation.") for p in moving_paths):
+        # a modulation's q moves each satellite by its own order and direction
+        # (WP-2420), a shape no family below has, so no claim is made
         return None
     out = []
     if "instrument.zero_shift" in moving_paths:
@@ -1504,6 +1512,49 @@ class RowBlock:
                         + (frozenset(int(f) for f in np.unique(w)),))
 
 
+@dataclass(frozen=True)
+class CompiledModulation:
+    """A modulated phase's q at a stage: the rows frozen, q free (WP-2420).
+
+    The rows (``hkl``, ``m``) are the merged reflection list's, frozen at
+    compile like every other row; what moves inside a least-squares run is
+    q, whose free and tied components are read from ``values`` at ``paths``.  So
+    a row's index H + m·q, and through it its d, follow q smoothly, while the set of
+    rows does not change (the frozen-per-stage invariant).  A main row has
+    m = 0 and its index is H exactly, whatever q is.  The satellite position
+    is de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.*
+    A**37**, 625.
+
+    Every reader of a row's d takes the index from
+    :meth:`CompiledModel._row_index`, never from the reflection list, whose own
+    is the one q had at the compile.  One reader keeps that one for the stage:
+    the monomials of a Stephens width, which are exact at the next compile.
+
+    ``paths`` names the components that move and ``axes`` their unit rows,
+    (len(paths), 3).  ``exact`` is (3,), the line's fraction where a component
+    is exact and zero where it moves: an exact one is read from the line and
+    never from ``values``.  ``hkl`` is (N, 3) float and ``m`` (N, 1) float.
+    """
+    paths: tuple[str, ...]
+    exact: np.ndarray
+    axes: np.ndarray
+    hkl: np.ndarray
+    m: np.ndarray
+
+    def key(self, values) -> tuple[float, ...]:
+        """The components that move, for a memo key."""
+        return tuple(float(values[p]) for p in self.paths)
+
+    def index(self, values):
+        """(N, 3): every row's index H + m·q at ``values``."""
+        xp = get_backend()
+        q = xp.asarray(self.exact, dtype=np.float64)
+        for path, axis in zip(self.paths, self.axes, strict=True):
+            q = q + values[path] * xp.asarray(axis, dtype=np.float64)
+        return (xp.asarray(self.hkl, dtype=np.float64)
+                + xp.asarray(self.m, dtype=np.float64) * q)
+
+
 @dataclass
 class CompiledPhase:
     reflections: ReflectionSet
@@ -1715,6 +1766,10 @@ class CompiledPhase:
     # above keep their values for the readers outside the forward model:
     # ``nuclear_mask`` is the block's nuclear support, the same array.
     rows: RowBlock | None = None
+    # WP-2420.  A modulated phase's q, whose components move every satellite row's
+    # index during a run (:class:`CompiledModulation`); ``None`` on every
+    # other phase, whose positions read ``reflections.index`` as before.
+    modulation: CompiledModulation | None = None
 
 
 @dataclass
@@ -2240,9 +2295,10 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        d = d_spacings(self._row_index(cp, values), *cell)
         out = []
         for lam in self.line_lambdas(values):
-            bragg = cp.reflections.two_theta(cell, lam)
+            bragg = two_theta_deg(d, lam)
             out.append((bragg, self.apparent_two_theta(bragg, values, phase=ip)))
         return out
 
@@ -2329,7 +2385,7 @@ class CompiledModel:
         eq = cp.peq.equations[target]
         cell = self._phase_cell(ip, values)
         if d is None:
-            d = d_spacings(cp.reflections.index, *cell)
+            d = d_spacings(self._row_index(cp, values), *cell)
         if drawn is None:
             drawn = self.apparent_two_theta(tt_bragg, values)
         xp = get_backend()
@@ -2460,7 +2516,8 @@ class CompiledModel:
             return None
         eq = peq.equations[target]
         cell = self._phase_cell(ip, values)
-        d, tt_lines = self._cell_block(cp, cell, self.line_lambdas(values))
+        d, tt_lines = self._cell_block(cp, cell, self.line_lambdas(values),
+                                       values=values)
         frame = peq.frame.at(cell)
         peaks = (self.phase_peaks(ip, values) if target == "intensity_factor"
                  else None)
@@ -2541,7 +2598,8 @@ class CompiledModel:
         lams = self.line_lambdas(values)
         out: dict[int, list[tuple]] = {}
         for ip, cp in enumerate(self.phases):
-            _d, tt_lines = self._cell_block(cp, self._phase_cell(ip, values), lams)
+            _d, tt_lines = self._cell_block(cp, self._phase_cell(ip, values), lams,
+                                            values=values)
             rows = []
             for tt in tt_lines:
                 theta = 0.5 * np.asarray(tt, dtype=np.float64)
@@ -2604,7 +2662,23 @@ class CompiledModel:
             out[il] = out[0] / order
         return out
 
-    def _cell_block(self, cp: "CompiledPhase", cell: tuple, lams: list):
+    def _row_index(self, cp: "CompiledPhase", values=None):
+        """Every row's reciprocal-space index at ``values``.
+
+        ``cp.reflections.index`` (the same object, so every unmodulated phase
+        reads exactly what it read before), or, on a modulated phase, H + m·q
+        at the q in ``values`` (:class:`CompiledModulation`, WP-2420).
+        """
+        if cp.modulation is None:
+            return cp.reflections.index
+        if values is None:
+            raise ValueError(
+                "a modulated phase's row index needs the values its q is read "
+                "from; pass values")
+        return cp.modulation.index(values)
+
+    def _cell_block(self, cp: "CompiledPhase", cell: tuple, lams: list,
+                    values=None):
         """(d, [2θ_Bragg per emission line]) — the cell and λ together.
 
         One block rather than two memo slots because they share their input and
@@ -2618,10 +2692,11 @@ class CompiledModel:
             # a batch of cell columns (WP-1945): each column's d is its own
             # call, so a degenerate cell raises as it would alone, and every
             # later block broadcasts the (K, n) result
-            d = np.stack([d_spacings(cp.reflections.index, *one)
+            index = self._row_index(cp, values)
+            d = np.stack([d_spacings(index, *one)
                           for one in _column_cells(cell)])
         else:
-            d = d_spacings(cp.reflections.index, *cell)
+            d = d_spacings(self._row_index(cp, values), *cell)
         return d, [two_theta_deg(d, lam) for lam in lams]
 
     def _memo(self, cp: "CompiledPhase", slot: str, key_fn, build):
@@ -3510,7 +3585,7 @@ class CompiledModel:
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         lams = [float(v) for v in self.line_lambdas(values)]
-        _d, tt_lines = self._cell_block(cp, cell, lams)
+        _d, tt_lines = self._cell_block(cp, cell, lams, values=values)
         tt = np.asarray(tt_lines[0], dtype=np.float64)
         out = (np.asarray(cp.reflections.multiplicity, dtype=np.float64)
                * np.asarray(lorentz_polarization(
@@ -3618,11 +3693,15 @@ class CompiledModel:
                 # the cell was read before the key: a batched one says so
                 # here, as a varied read inside the key would (WP-1945)
                 raise _BatchedRead("cell")
-            return (tuple(float(c) for c in cell)
-                    + tuple(float(x) for x in lams))
+            key = (tuple(float(c) for c in cell)
+                   + tuple(float(x) for x in lams))
+            # WP-2420: a modulated phase's d also follow its q, so the key
+            # carries them; every other phase's key is unchanged
+            return key if cp.modulation is None else key + cp.modulation.key(values)
 
         d, tt_bragg_lines = self._memo(
-            cp, "cell", cell_key, lambda: self._cell_block(cp, cell, lams))
+            cp, "cell", cell_key,
+            lambda: self._cell_block(cp, cell, lams, values=values))
 
         if cp.mode in ("lebail", "pawley"):
             # extracted by partitioning (Le Bail) or refined as θ (Pawley) —
@@ -4410,7 +4489,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, uaniso, astar = self._site_values(ip, values, cell)
 
         def grads(sites):
@@ -4508,7 +4587,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, _u, _a = self._site_values(ip, values, cell)
         stol = 1.0 / (2.0 * np.asarray(d, dtype=np.float64))
         return d_magnetic_f2_d_dofs(cp.mag_members, cp.mag_seg, cp.mag_counts,
@@ -4542,7 +4621,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, _u, _a = self._site_values(ip, values, cell)
         stol = 1.0 / (2.0 * np.asarray(d, dtype=np.float64))
         return magnetic_f2_angle_block(cp.mag_members, cp.mag_seg, cp.mag_counts,
@@ -4567,7 +4646,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         moved = self._f2_derivative_chain(ip, values, cell, d, df2)
         if not self.mag_split(ip):
             return [moved]
@@ -4598,7 +4677,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         # a satellite or a parent-forbidden row has no nuclear structure
         # factor, so it has no derivative of one either — the same mask
         # ``_nuclear_f2`` applies to the forward model, applied here so the
@@ -4732,7 +4811,7 @@ class CompiledModel:
             return None
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         gstar = reciprocal_metric_tensor(*cell)
         r = values[f"phases.{ip}.preferred_orientation.r"]
         _P, dP = march_dollase_and_dr(cp.po_members, cp.po_seg, cp.po_counts,
@@ -4757,7 +4836,7 @@ class CompiledModel:
         t = cp.tex_paths.index(path)
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         dP = self._texture_harmonics(ip, cell)[:, t] * float(cp.tex_weights[t])
         return self._multiplier_columns(ip, values, cell, d, dP)
 
@@ -5568,7 +5647,7 @@ class CompiledModel:
             # from phase_peaks' product, which folds preferred orientation in.
             cell = tuple(values[f"phases.{ip}.cell.{key}"]
                          for key in ("a", "b", "c", "alpha", "beta", "gamma"))
-            d = d_spacings(cp.reflections.index, *cell)
+            d = d_spacings(self._row_index(cp, values), *cell)
             f2 = np.asarray(self._total_f2(ip, d, values, cell),
                             dtype=np.float64)
             i_calc = np.asarray(cp.reflections.multiplicity,
@@ -6314,6 +6393,13 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
             phase.space_group, cell, lam_gen, hi_eff,
             phase.propagation_vector, two_theta_min=gen_min)
         refl = merge_satellites(refl, satellites)
+    if getattr(phase, "modulation", None) is not None:
+        # WP-2420: the satellites of the declared orders at a real q, the rows
+        # of ``satellite_rows``, merged exactly as WP-1326's are;
+        # ``CompiledModulation`` then lets their index follow q during the run
+        satellites = _modulation_satellites(phase, group, cell, lam_gen, hi_eff,
+                                            gen_min, refl)
+        refl = merge_satellites(refl, satellites)
     magnetic_mask = magnetic_group = None
     if magnetic_wanted(phase, source):
         magnetic_group = phase.magnetic_symmetry.group()
@@ -6322,6 +6408,55 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
             magnetic_group=magnetic_group)
         refl, magnetic_mask = merge_magnetic(refl, extra)
     return refl, satellites, magnetic_mask, magnetic_group
+
+
+def _modulation_satellites(phase, group, cell, lam_gen: float, hi_eff: float,
+                           gen_min: float, refl) -> ReflectionSet:
+    """The satellites of a modulated phase as a ReflectionSet (WP-2420).
+
+    The rows are :func:`~rietx.crystallography.satellites.satellite_rows`'
+    at the stored q, for the declared ``satellite_orders``, under ``group``,
+    the phase's three-dimensional group: its Laue group's orbits, which take every arm of
+    q's star, so each row is one Pawley column whatever q becomes (a Laue
+    operation keeps d).  **No row is dropped for an absence**, as for
+    WP-1326's.  q is real by type, so a row that meets another only at a
+    rational value stays its own row, whatever value q has.
+    """
+    from ..schemas.modulation import refuse_lattice_vector
+
+    mod = phase.modulation
+    vec = mod.vector
+    refuse_lattice_vector(phase)
+    rows = satellite_rows(group, cell, lam_gen, (gen_min, hi_eff),
+                          q=vec.vector(), lambdas=vec.values(),
+                          harmonics=mod.satellite_orders)
+    return ReflectionSet(
+        hkl=rows.hklm[:, :3].astype(np.int64), multiplicity=rows.multiplicity,
+        d=rows.d, spacegroup=refl.spacegroup,
+        satellite_order=rows.hklm[:, 3].astype(np.int64),
+        propagation_vector=tuple(float(x) for x in vec.q()))
+
+
+def _compiled_modulation(phase, ip: int, refl) -> CompiledModulation | None:
+    """The phase's :class:`CompiledModulation` over the merged list, or
+    ``None`` where it declares no modulation (WP-2420)."""
+    from ..schemas.modulation import COMPONENTS, component_parameters
+
+    mod = getattr(phase, "modulation", None)
+    if mod is None:
+        return None
+    exact, paths, axes = np.zeros(3), [], []
+    rows = component_parameters(f"phases.{ip}", phase)
+    for c, (path, _p, rule) in enumerate(rows):
+        if rule is not None and not rule.terms:
+            exact[c] = float(rule.const)
+        else:
+            paths.append(path)
+            axes.append(np.eye(len(COMPONENTS))[c])
+    return CompiledModulation(
+        paths=tuple(paths), exact=exact, axes=np.array(axes, dtype=np.float64),
+        hkl=np.asarray(refl.hkl, dtype=np.float64),
+        m=np.asarray(refl.hklm[:, 3], dtype=np.float64).reshape(-1, 1))
 
 
 def _row_block(refl, nuclear_support: np.ndarray | None, *, magnetic: bool,
@@ -7414,6 +7549,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                              magnetic=magnetic_mask is not None,
                              mag_split=mag_split)
         cp.nuclear_mask = cp.rows.contributions[0].support
+        cp.modulation = _compiled_modulation(phase, ip, refl)
         if magnetic_mask is not None:
             cp.magnetic = compile_magnetic_sites(phase, sites.ops)
             if cp.magnetic is not None and len(refl.index):
@@ -7695,8 +7831,14 @@ def _tail_switch(inst_tail, shape: str, box_on: bool) -> None:
 
 def _refuse_extracted(phase, ip: int) -> None:
     """Refuse an hkl phase (``intensities="extracted"``) where its table
-    cannot stand in for |F|²: a moment or a propagation vector, whose
-    intensities the table holds no row for."""
+    cannot stand in for |F|²: a moment, a propagation vector or a modulation,
+    whose intensities the table holds no row for."""
+    if phase.modulation is not None:
+        raise ValueError(
+            f"phases.{ip} ({phase.name!r}) holds extracted intensities and declares a "
+            "modulation; a held |F|² table has no row for a satellite. Set the phase's "
+            "intensities='pawley' and extracted_intensities=None to fit the satellites, "
+            "or set its modulation to None to keep the table")
     if phase.magnetic_symmetry is not None or phase.propagation_vector is not None:
         raise ValueError(
             f"phases.{ip} ({phase.name!r}) holds extracted intensities and "
@@ -7757,11 +7899,12 @@ def _refuse_peak_equations(phase, ip: int, mode: str) -> None:
             f"phases.{ip} ({phase.name!r}): an intensity_factor peak equation "
             f"under {mode}, whose extracted intensities would absorb it. Drop "
             "the equation for this fit, or fit in Rietveld mode")
-    if phase.propagation_vector is not None:
+    if phase.propagation_vector is not None or phase.modulation is not None:
         raise ValueError(
             f"phases.{ip} ({phase.name!r}): peak equations on a phase with a "
-            "propagation vector. A satellite reflection carries no hkl of the "
-            "phase's lattice for the equation to read")
+            f"{'propagation vector' if phase.modulation is None else 'modulation'}. "
+            "A satellite reflection carries no hkl of the phase's lattice for "
+            "the equation to read")
 
 
 def window_sizing(model: CompiledModel, values: dict[str, float],

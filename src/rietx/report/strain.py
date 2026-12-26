@@ -168,7 +168,7 @@ def _components(model: CompiledModel, values: dict[str, float], ip: int
                  for k in ("a", "b", "c", "alpha", "beta", "gamma"))
     # the position a row's peak sits at — H + m·k on a satellite (WP-1326),
     # never the parent, whose (0, 0, 0) would be d = ∞
-    d = np.asarray(d_spacings(cp.reflections.index, *cell), dtype=np.float64)
+    d = np.asarray(d_spacings(model._row_index(cp, values), *cell), dtype=np.float64)
     aniso = np.asarray(model.strain_width(ip, values, d)) \
         if cp.strain_monomials is not None else np.zeros(len(d))
     # the whole tanθ coefficient, isotropic part included: a Stephens block

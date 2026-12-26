@@ -1,0 +1,215 @@
+# WP-2420 — a real modulation vector refined with the cell, by profile alone
+
+Milestone: unscheduled · Status: 🔄 2026-12-22 — built with this file, in one draft PR
+Track: Data and metadata in, a structure out
+Depends on: 1993 (the satellite rows); 2380 soft (the forward seam, merged as PR #2337)
+Priority: P3 2026-12-22 — a user with an incommensurate phase has no other way in rietx to refine its vector; ruled in on #678, and built by its contributor
+
+## Goal
+
+A phase declares one modulation vector on its line and the orders of satellite to fit.
+A Pawley fit of a constant-wavelength pattern then refines the cell and the vector's free
+components together, each with its esd. No structural model of the modulation is involved,
+and none is stored.
+
+## Context
+
+**The ruling** ([#678, 2026-12-22](https://github.com/yue-here/rietx/issues/678#issuecomment-7969104042)), where
+"N-W4a" is that thread's name for this WP:
+
+> **Ask 5, the fence: yes for N-W4a only.** The profile-only rung may be built: the cell and
+> the modulation vector refined with esds, Pawley rows at a real q, no structural model.
+> N-W4b, N-W5, N-W6 and N-W10 stay fenced for now.
+>
+> **Ask 3, the stored form: yes for the part N-W4a needs.** It stores a list of modulation
+> vectors, and more than one is refused by name for now. The waves' form is not decided.
+> Your correction shows it still lacks crenels, Legendre terms and the superspace group, so
+> please bring those fields before a PR stores any wave.
+>
+> **Ask 4, library PRs beside the superspace PR: yes,** as long as they touch different
+> files. One superspace PR at a time still holds.
+>
+> N-W4a needs its own WP, cut with its build.
+
+Asks 3 to 5 are in the
+[comment of 2026-12-17](https://github.com/yue-here/rietx/issues/678#issuecomment-7804882629),
+read with the [correction of 2026-12-22](https://github.com/yue-here/rietx/issues/678#issuecomment-7957635388).
+No open WP owned this: WP-1993 owns the rows and no fit, WP-2380 and WP-2381 (PR #2333) own
+the seam and the allowed waves. #1452 asked for this rung.
+
+**The stored form** (`schemas/modulation.py`), provisional by declaration:
+
+- `Phase.modulation` is a `Modulation` or `None`. `None` changes nothing.
+- `Modulation.vectors` is a list of `ModulationVector`. A second is refused by name
+  (`MODULATION_MORE_THAN_ONE_VECTOR`), because nothing computes its mixed satellites q₁ ± q₂.
+- `ModulationVector.line` declares the line, as `(0,0,γ)` or `(1/2,0,γ)`, and
+  `ModulationVector.qx`, `qy` and `qz` hold the components of q, each a `Parameter` with the
+  value itself in units of a\*, b\* and c\*
+  ([Yue's ruling on the names, 2026-12-24](https://github.com/yue-here/rietx/pull/2528#issuecomment-8033586406)).
+  The line says which are free, tied (`qy` = `qx` on `(α,α,0)`) or exact (`qx` = ½ on
+  `(1/2,0,γ)`), and the parameter table treats them as it treats the edges of a cell. An exact
+  component is read from the line's fraction, never from the stored float. A tied or an exact
+  one may be left out, and one that disagrees with the line is refused, by more than the
+  tolerance of a tied cell length (`SYMMETRY_LENGTH_RTOL`), here in reciprocal lattice units.
+- `Modulation.satellite_orders` declares the orders |m| that get Pawley rows. It is a choice
+  of reflections and not a term of a wave. It comes from this step's row of the 2026-12-17
+  table ("the vectors, the declared harmonics, λ refined"), and has no default because the
+  cut in |m| is chosen per pattern (Dušek et al. 2001).
+
+**Left out on purpose.** Waves, crenels, Legendre terms, a parity rule and the superspace group
+are not decided. Neither is the section t₀ of a commensurate q: positions do not depend on it,
+so a profile fit cannot read it, and the structure factor that can is N-W5's or N-W6's.
+
+**How it works.** `compile_model` merges `satellite_rows`' rows for the declared orders into the
+phase's reflection list, as WP-1326 merges those of a rational k, and the seam labels each by its
+order. `CompiledModulation` then makes each row's index H + m·q follow q during a run. The set of
+rows is frozen for a stage, as every reflection list is. Every reader of a row's position (the
+peaks, the ticks, the tabulated d, the strain report) takes the index at the current q, and a
+test fails on a new reader of the compiled one. A stage that frees q sizes its peak windows with the
+uniform slack, because q moves a satellite by its own order and direction.
+
+Every preset's cell stage frees q unless its `vary` is `False`, and a `fit()` that names no plan
+frees it only where `vary` is `True` (WP-2341). That is the convention for a cell edge (Rule 5)
+and rietx's own choice, tier 3. A refiner can be named who would not: one with q known from a
+single crystal and a laboratory pattern with few weak satellites. `vary=False` or
+`Refinement.hold` serves that case, the manual says so, and `StageResult.freed` records what was
+freed.
+
+**Only Pawley.** A fit from the structure would draw every satellite at zero. Le Bail leaves q
+near its start: on the planted pattern (three noise draws, starts from 0.304 to 0.313) it ended
+2 to 11 esd from 0.31, on the side it came from, with nothing fired, and Pawley ended within
+1 esd from every start. Both are refused by name. The first is tier 1, arithmetic, and
+nobody would want it for q. The second is a limit of this rung, which the ruling gives as Pawley
+rows, and not a claim that every refiner would refuse it: Le Bail fits of modulated phases are
+published practice (Dušek et al. 2001). Holding q does not make it safe here. With q held at the
+planted value and the cell started 0.05 % away, Le Bail left the cell up to 13 esd off, on the
+side it started from, where Pawley ended within 2.4 esd from both sides (three noise draws).
+Without satellites the same Le Bail fit ended within 2.6 esd, as Pawley did. That user can take
+Pawley here. Lifting the refusal is additive.
+
+**Tiers.** Both codes are tier 1 and kind 1. A refiner may want either phase, two vectors or
+a commensurate one beside an incommensurate one, and nobody would want what this code would draw
+for it: the first without its mixed satellites, the second with k's satellites at q's positions.
+A q that puts every declared satellite on a main reflection is refused on the same ground.
+
+**Reference.** None exists that verifies or validates a refined q on real data: a published q is
+another program's answer under another protocol. The arithmetic is verified by a planted q
+recovered from both sides, by the positions of a rational k found by a second path, and by every
+fixture without a modulation staying bit-identical. The topic ships not yet validated.
+
+**Two limits a user has to know**, stated in the manual and in `rietx.help` on the parameter:
+
+1. The esd holds for the minimum the fit found. On the
+   laboratory pattern of LaTaO₄ at 483 K (Mo Kα, orders 1 to 3), starts from 0.4540 to 0.4565
+   ended at α = 0.45676(18), and starts at 0.4570 and 0.4580 at 0.45905(19), 13 esd away. Rwp was
+   0.0787 for both.
+2. Satellites take the phase's own peak width, the main reflections' law. On the D20
+   pattern of Ca₂CoN₂ at 5 K the isolated satellites were 1.70 times as wide as the fit drew them
+   and the main reflections 1.05 times, so the q esd there leaves the shape misfit out.
+
+## Non-goals
+
+- Waves and any structure factor of a modulation (N-W4b, N-W5, N-W6, N-W10): fenced on #678.
+- More than one vector.
+- A width of the satellites' own (N-W8 on #678). The seam has the slot, and nothing fills it here.
+- A scan of χ² over each component of q that finds other minima and gives an interval. It is a helper with
+  its own evidence to gather, and a later WP.
+- A time-of-flight bank: `compile_tof_model` refuses a modulated phase by name.
+
+## Tasks
+
+- [x] `schemas/modulation.py`, `Phase.modulation`, the two refusals by name
+- [x] The rows at a real q in `compile_model`, their index following q, `qx`, `qy` and `qz` in the
+  table and in every preset's cell stage
+- [x] Refused by name: a fit from the structure or by Le Bail, a moment model, a propagation
+  vector, a q on the lattice, the time-of-flight arm, peak equations, held |F|², a setting
+  change, a child cell, `solve_magnetic`, every CIF and project writer
+- [x] Tests: the planted q from both sides (with obs/calc/diff PNGs), the moved rows and ticks,
+  the second path at ½, each refusal
+- [x] Manual (`reference/modulation.md`, theory § A refined modulation vector), help, schema note
+- [x] Skill: one row for the two codes (`references/neutron.md`), and the `Phase` fields in
+  the generated API index. The limits on the esd are in the manual and the help, not in the skill.
+
+## Acceptance
+
+A q planted in a synthetic pattern is recovered within 4 esd from more than 100 esd either side,
+with the cell, and every fixture that declares no modulation is bit-identical.
+
+```sh
+.venv/bin/python -m pytest tests/test_modulation.py tests/test_satellite_rows.py tests/test_forward_seam.py
+.venv/bin/python -m ruff check src tests examples
+```
+
+## References
+
+- Dušek, M., Petříček, V., Wunschel, M., Dinnebier, R. E. & van Smaalen, S. (2001).
+  *J. Appl. Cryst.* **34**, 398 (p. 399, the cut in |m|).
+- de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.* A**37**, 625.
+- Howieson et al. (2020), *Adv. Funct. Mater.* **30**, 2004667 (LaTaO₄, the q at 483 K).
+- Werhahn et al. (2026), *Nat. Commun.* **17**, 11331 (Ca₂CoN₂, the q at 5 K).
+
+## Handover log
+
+- **2026-12-26** — The class name is settled, and Le Bail with q held has been measured.
+
+  *Decided.* The schema class keeps `ModulationVector`. The superspace class of that name in
+  `crystallography/superspace/operators.py` is now `ModulationLine`, because it describes the line
+  a vector may move along (Yue, #2528). It has no alias, since the superspace package is internal.
+  Earlier entries here and in WP-1993 and WP-1418 use its old name.
+
+  *Measured.* § Only Pawley said that holding q would remove the bias of Le Bail. It moves to the
+  cell instead: up to 13 esd on the planted pattern, with the numbers under § Only Pawley. The
+  refusal stays as it was.
+
+  *Merged.* `main` at `c5177e0a8c`. `refinement_cif_doc` can now write one phase's block, so it
+  refuses a modulated phase only where that phase is written.
+
+  *Found in review of the merge.* `main` now carries every phase of the nuclear fit into
+  `solve_magnetic` (#2485), and that solve's last stage freed the cell and not q. With `qz` set to
+  refine, every class was refused. With it left to the plan, q stood at the nuclear fit's value
+  while its cell moved. The stage now frees q too, as every preset's cell stage does. `replay` also
+  drew a step of a structure-mode history with every satellite at zero, and now refuses it as
+  `evaluate` does.
+
+- **2026-12-24** — A user now sets, frees and reads `qx`, `qy` and `qz` of a modulation vector.
+  Before this the draft stored only the free numbers of the line, under the name `lambdas`.
+
+  *Decided.* The names are Yue's ruling on #2528, because a diffraction user reads lambda as a
+  wavelength. That the first independent component is the free one, and that a value which
+  contradicts the line is refused, was answered on the PR before it was built. `lambdas` was never on
+  `main`, so nothing is migrated.
+
+  *Measured.* On `(1/2-α,α,0)` with `qx` = 0.23 planted and the start 0.003 away, `qx` comes back
+  within 4 esd, `qy` is ½ − `qx` with the same esd, and `qz` stays 0. Ten lines give the vector
+  that the superspace line gives at the same letters.
+
+  *Found in review.* `set_values` accepted a q on the reciprocal lattice, such as `qz` = 1, and
+  recorded it. The structure check then refused that node when the file was read, so the whole
+  history and the GUI project could not be opened. The edit is now refused before it is recorded.
+  A stored node that holds such a q by another route opens, and the next compile refuses the q
+  by name.
+
+  *Also since the review of 2026-12-24.* The data-support census takes its d through
+  `_row_index`, and `test_cross_backend.py` has a modulated Pawley row.
+
+  *Open.* `ModulationVector` is also the name of a class in
+  `crystallography/superspace/operators.py`. Which of the two is renamed is asked on the PR.
+
+- **2026-12-22** — A phase can now carry a real modulation vector, and a Pawley fit refines it
+  with the cell. Before this, rietx placed satellites only at a rational k that could not move.
+
+  *Done.* The stored form, the rows, the λ parameter, the refusals, the manual page and the tests.
+  Built first on the seam's branch with the waves, then cut down to what the ruling allows: no
+  wave, section, crenel, parity rule or superspace group is stored, and exact values of λ went
+  into the line.
+
+  *Measured.* The planted q (0.31, started +0.003 and −0.006 away) comes back as 0.30999(1) from
+  both sides. The two limits above, on public patterns. With Le Bail the same planted q ended 2 to
+  11 esd away.
+
+  *Gotchas.* A reflection list keeps the index q had at its compile. Five kinds of reader took d
+  from it (ticks, the reflection table, the strain report, the peak equations and some analytic
+  columns) and stayed behind when λ moved. `CompiledModel._row_index` is the one to call.
+
+  *Next.* The maintainer's review. Then a helper that scans χ² over λ, which limit 1 asks for,
+  and a satellite width, which limit 2 does. Each is its own WP.

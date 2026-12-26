@@ -536,6 +536,14 @@ class CompiledTOFModel:
     # ------------------------------------------------------------------
     # the axis: honest names, and refusals where an angle was expected
     # ------------------------------------------------------------------
+    def _row_index(self, cp, values=None):
+        """:meth:`rietx.model.forward.CompiledModel._row_index` for a bank.
+
+        The reflection list's own: :func:`compile_tof_model` refuses a
+        modulated phase, so no row here moves with a q (WP-2420).
+        """
+        return cp.reflections.index
+
     @property
     def grid(self) -> np.ndarray:
         """The fit abscissa as measured — µs here, degrees on the CW model."""
@@ -1352,6 +1360,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                  f"phases[{ip}].propagation_vector = None; magnetic scattering "
                  f"on a bank is a later rung of the time-of-flight track "
                  f"(yue-here/rietx issue #193).")
+        _require(getattr(phase, "modulation", None) is None,
+                 f"compile_tof_model(): phases.{ip} declares a modulation and "
+                 f"this arm builds no satellite reflections: the time-of-flight "
+                 f"model generates the nuclear list only, so q would be read by "
+                 f"nothing. Set "
+                 f"phases[{ip}].modulation = None, or fit a constant-wavelength "
+                 f"pattern.")
         _require(phase.microstrain is None,
                  f"compile_tof_model(): phases.{ip} declares a Stephens "
                  f"anisotropic-strain block and this arm cannot apply it: "

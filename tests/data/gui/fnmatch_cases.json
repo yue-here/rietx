@@ -437,6 +437,10 @@
    ]
   },
   {
+   "pattern": "phases.*.modulation.vectors.*.q*",
+   "matches": []
+  },
+  {
    "pattern": "instrument.profile.w",
    "matches": [
     34

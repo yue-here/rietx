@@ -221,6 +221,7 @@ _FRAME_FIELDS = (
     ("texture", "spherical-harmonic texture coefficients are referred to the old axes"),
     ("microstrain", "Stephens strain coefficients multiply monomials of the old hkl"),
     ("propagation_vector", "a propagation vector is in the old reciprocal axes"),
+    ("modulation", "a modulation vector is in the old reciprocal axes"),
     ("magnetic_symmetry", "a magnetic group's operations are in the old axes"),
     ("distortion_modes", "mode amplitudes are absolute against a base in the old cell"),
 )

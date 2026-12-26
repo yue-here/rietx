@@ -196,6 +196,7 @@ from .refine import (
     _reader_diagnostics,
     _refined_y,
     _refuse_flags,
+    _refuse_modulation_outside_pawley,
     _refuse_part_of_a_rotation,
     _refuse_unreadable_rows,
     _refuse_without_atoms,
@@ -2705,6 +2706,7 @@ class JointRefinement:
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s in self.mtable.structures:
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
+            _refuse_modulation_outside_pawley(s, mode, "refine_joint")
             _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
         data = list(data)
         n = self.n_patterns

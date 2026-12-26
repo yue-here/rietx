@@ -6386,8 +6386,9 @@ class GuiSession:
             # a foreign writer refuses what its format cannot state (FullProf's
             # S_L/D_L for rietx's axial divergence, an absorption TOPAS has no
             # measured mapping for), in words naming the field: those words are
-            # the answer, and the dialog shows them
-            if kind not in _EXPORT_FOREIGN:
+            # the answer, and the dialog shows them.  The CIF writer refuses a
+            # modulated phase the same way (WP-2420)
+            if kind not in _EXPORT_FOREIGN and kind != "cif":
                 raise
             raise GuiError(str(exc), code="EXPORT_UNAVAILABLE", status=409) from None
         except OSError as exc:
@@ -7995,6 +7996,28 @@ def _follow_cell_ties(tree: dict, path: str, value: float) -> None:
             cell[name]["value"] = value
 
 
+def _follow_modulation_line(tree: dict, path: str) -> None:
+    """Move every component a modulation's line ties to ``path`` with it.
+
+    :func:`_follow_cell_ties` for ``qx``, ``qy`` and ``qz`` (WP-2420): on the
+    line ``(α,α,0)`` ``qy`` follows ``qx``, and the schema refuses one left
+    behind.  A value typed on an exact or a tied component moves nothing, and
+    the schema's refusal names the line.
+    """
+    from ..schemas.modulation import component_rules
+
+    match = re.fullmatch(r"phases\.(\d+)\.modulation\.vectors\.(\d+)\.(q[xyz])", path)
+    if match is None:
+        return
+    vector = tree["phases"][int(match[1])]["modulation"]["vectors"][int(match[2])]
+    rules = component_rules(vector["line"])
+    free = {n: vector[n]["value"] for n, rule in rules.items() if rule is None}
+    if match[3] in free:
+        for name, rule in rules.items():
+            if rule is not None and rule.terms:
+                vector[name]["value"] = rule.value(free)
+
+
 def _limit_and_restraint_edit(refinement, limits: dict, restraints: dict,
                               values: dict) -> tuple[Structure | None,
                                                      Instrument | None]:
@@ -8039,6 +8062,7 @@ def _limit_and_restraint_edit(refinement, limits: dict, restraints: dict,
         if value is not None:
             stored["value"] = value
             _follow_cell_ties(tree, path, value)
+            _follow_modulation_line(tree, path)
         touched["instrument" if path.startswith("instrument.") else "structure"] = True
     if restraints:
         from ..schemas.structure import ValueRestraint

@@ -709,6 +709,9 @@ _EDITS = {
     "particle_radius_um": lambda ph: {"particle_radius_um": 2.0},
     "formula_units": lambda ph: {"formula_units": 2},
     "propagation_vector": lambda ph: {"propagation_vector": ("0", "0", "1/2")},
+    "modulation": lambda ph: {"modulation": rx.Modulation(
+        vectors=[rx.ModulationVector(line="(0,0,γ)", qz=_p(0.31))],
+        satellite_orders=(1,))},
     "magnetic_symmetry": lambda ph: dict(_magnetic()),
     "restraints": lambda ph: {"restraints": [rx.BondRestraint(
         atom_i=0, atom_j=0, target=4.0, sigma=0.01)]},
@@ -748,7 +751,8 @@ for _fates in _FATES.values():
     _fates.update({
         **dict.fromkeys(("symmetry_operations", "magnetic_lor_size",
                          "magnetic_lor_strain", "magnetic_symmetry",
-                         "propagation_vector", "distortion_modes", "parent_cell"),
+                         "propagation_vector", "modulation", "distortion_modes",
+                         "parent_cell"),
                         "refused"),
         **dict.fromkeys(("particle_radius_um", "formula_units"), _NOT_THE_PATTERN),
         "floating_origin": "it fixes the origin of rietx's own fit, and the "

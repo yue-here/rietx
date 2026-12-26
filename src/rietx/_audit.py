@@ -2816,6 +2816,25 @@ ROWS: tuple[Row, ...] = (
                   "qpa.microabsorption_skipped says the Brindley correction could not run (a "
                   "phase without a radius, or no attenuation entry at this wavelength); the "
                   "fractions are then the uncorrected ones; gates nothing")),
+    Row("MODULATION_MORE_THAN_ONE_VECTOR", "code", tier=1, ambiguity=1,
+        evidence=("not built: no code computes the mixed satellites q1 ± q2 of a "
+                  "second vector, so a (3+2)D phase would be drawn without them; fires "
+                  "on any second vector, in the list or by a two-bracket line "
+                  "(tests/test_modulation.py)"),
+        response="error",
+        responds=("declare one vector where a symmetry operation of the phase relates the "
+                  "two and the pattern shows no satellite at q1 ± q2 (domains that each "
+                  "carry one arm of a star); otherwise the phase cannot be fitted whole yet"),
+        scope=("all",)),
+    Row("MODULATION_WITH_PROPAGATION_VECTOR", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: one order label m serves both satellite sets, so the "
+                  "satellites of k would be placed at H + m·q; fires when a phase "
+                  "declares both "
+                  "(tests/test_modulation.py)"),
+        response="error",
+        responds=("keep propagation_vector for a commensurate k with no refinable part, "
+                  "or the modulation for a q that refines"),
+        scope=("all",)),
     Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
         responds=("read the named moment angles as conditional on the rotation left free, "
                   "not as a symmetry direction; quote each by its profile interval as "
@@ -7266,7 +7285,16 @@ ROWS: tuple[Row, ...] = (
                   "test_an_indexing_candidate_still_builds). Measured 2026-11-19: 25351 tie "
                   "checks over the fast suite, round-off at most 1e-14 relative and real "
                   "disagreements 1e-4 and up; indexing acceptance candidates at most 1.9e-16, "
-                  "so any value from 1e-12 to 1e-4 refuses the same inputs (WP-2150)")),
+                  "so any value from 1e-12 to 1e-4 refuses the same cells (WP-2150). "
+                  "Second use (#2528), absolute and in reciprocal lattice units: a stored "
+                  "component of a modulation vector that its line ties or holds exactly. "
+                  "There the value does decide: a fraction typed to five decimals is read as "
+                  "the line's and one typed to four is refused, so 0.33333 passes for 1/3 and "
+                  "0.3333 does not. A component tied by a factor of 2 can miss at five decimals. "
+                  "What a passed value moves is at most lambda m 1e-5 a*/cos(theta) in 2theta, "
+                  "3.5e-4 deg at order 1 and 1.0e-3 deg at order 3 for a 4 A edge at 2.4067 A "
+                  "and low angle. A refusal names both values and says to leave the component "
+                  "out")),
     Row("rietx.crystallography.symmetry.TWIN_COORD_TOL", "constant", tier=1, value=0.0005,
         evidence=("arithmetic on the gate's role: under the one gate the reach decides only "
                   "whether atoms that would overfill one place are the same place, so the "

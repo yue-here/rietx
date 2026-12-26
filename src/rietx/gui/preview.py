@@ -210,8 +210,8 @@ def _edited(project, base: _Base, edits: dict[str, float]) -> Iterator[None]:
     """``base.table`` with ``edits`` applied and its ties and derived rows
     refreshed, put back on exit.
 
-    The refusal is ``set_values``' own (``Refinement._refuse_value_edits``),
-    so the preview and the apply cannot disagree.
+    The refusals are ``set_values``' own (``Refinement._refuse_value_edits``
+    and ``_refuse_lattice_q``), so the preview and the apply cannot disagree.
     """
     table = base.table
     try:
@@ -222,6 +222,10 @@ def _edited(project, base: _Base, edits: dict[str, float]) -> Iterator[None]:
         for path, value in edits.items():
             by_path[path].value = value
         table.refresh_ties()
+        try:
+            project.refinement._refuse_lattice_q(table)
+        except ValueError as exc:
+            raise GuiError(str(exc), where=sorted(edits)) from None
         yield
     finally:
         for e, old in zip(table.entries, base.stored):
