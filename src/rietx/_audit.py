@@ -6897,7 +6897,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("Equal to GHOST_TOL_DEG by definition: a line known less well than the "
                   "prediction it is matched to cannot confirm it. On 1 108 fitted lines of 17 "
                   "monochromated Cu patterns it drops 2.0 %; without it two failed fits on "
-                  "FAP.XRA matched every parent, 32 of that pattern's 35 raw matches (WP-1442)"),
+                  "FAP.XRA matched every parent, 32 of that pattern's 35 raw matches (WP-1442)"
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
+                  "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
+                  "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
+                  "and a leak planted at 0.14 is found on 18 of 18. 0.075 and 0.3 change nothing"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6907,7 +6912,13 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.background.diagnostics.GHOST_MATCH_K", "constant", tier=3, value=3.0,
         evidence=("3 combined esds, which can only widen the 0.15 deg floor; at or under the "
                   "floor for 93.7 % of parent-line pairs on the 17 monochromated Cu patterns "
-                  "(WP-1442). Its own value has no sweep"),
+                  "(WP-1442). Its own value has no sweep"
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
+                  "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
+                  "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
+                  "and a leak planted at 0.14 is found on 18 of 18. 1.5 and 6 change neither; "
+                  "the made-up wavelength's most is 5 and 4 against 5"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6920,7 +6931,14 @@ ROWS: tuple[Row, ...] = (
                   "reached 2 on the worst pattern; an injected K-beta image scored at least 6 "
                   "at a ratio of 0.10 on six of them (WP-1442, WP-1447). At 0.15, near an "
                   "unfiltered tube, the least was 5, which is the bar with no margin; at 0.05 "
-                  "the least was 2, so a weak leak is missed on some patterns"),
+                  "the least was 2, so a weak leak is missed on some patterns"
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
+                  "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
+                  "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
+                  "and a leak planted at 0.14 is found on 18 of 18. A made-up wavelength reaches "
+                  "the bar of 5 on 5 of 3582 draws, all on FAP, the pattern with the most lines "
+                  "(184), so the control no longer stays under the bar. No real line reaches it"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6929,7 +6947,14 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-22"),
     Row("rietx.background.diagnostics.GHOST_N_PARENTS", "constant", tier=3, value=8,
         evidence=("The eight strongest lines are searched, since a copy of a weak line is "
-                  "under the noise. No sweep; GHOST_MIN_PARENTS was calibrated with it at 8"),
+                  "under the noise. No sweep; GHOST_MIN_PARENTS was calibrated with it at 8"
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
+                  "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
+                  "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
+                  "and a leak planted at 0.14 is found on 18 of 18. 4 finds no leak, since the "
+                  "bar is 5; 16 finds all, and the made-up wavelength's most rises to 8 on one "
+                  "pattern, past the bar"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6940,7 +6965,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("The ceiling is 1.6 times the largest tabulated 3d K-beta/K-alpha ratio "
                   "(Hoelzer et al. 1997 Table VI, 0.137 to 0.152), so the factor is rietx's; "
                   "an image injected into corundum is found through 0.24 and not from 0.26 "
-                  "(WP-1442). The 0.005 floor keeps noise-level lines out and has no sweep"),
+                  "(WP-1442). The 0.005 floor keeps noise-level lines out and has no sweep"
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
+                  "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
+                  "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
+                  "and a leak planted at 0.14 is found on 18 of 18. A lower end of 0.0025 or "
+                  "0.01 changes nothing; the upper end was not moved"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6951,7 +6982,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("Swept at 1.3, 1.5, 2.0 and 3.0: the control's maximum count is 4 at each, "
                   "and an injected leak at a ratio of 0.10 scores 5 at 1.3 and 1.5 and 6 at "
                   "2.0 and 3.0, one more than the bar needs. 2.0 is the widest at which \"a "
-                  "common ratio\" still means something, which is a judgement (WP-1442)"),
+                  "common ratio\" still means something, which is a judgement (WP-1442)"
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
+                  "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
+                  "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
+                  "and a leak planted at 0.14 is found on 18 of 18. 1 and 4 change neither; the "
+                  "made-up wavelength's most is 1 and 5 against 5"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -6962,7 +6999,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("A floor on the match window for the error of the predicted position: about "
                   "0.02 deg at 60 deg from the K-beta wavelength table, plus any unmodelled "
                   "2theta shift. No sweep; the control behind GHOST_MIN_PARENTS was drawn "
-                  "with it"),
+                  "with it"
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on the fitted peak lists of 18 Cu "
+                  "patterns, the CPD round robin's 16, SRM 660c and FAP, development data; it "
+                  "moves no fitted number): As shipped the real K-beta gathers at most 2 parents "
+                  "and a leak planted at 0.14 is found on 18 of 18. 0.075 and 0.3 change "
+                  "neither; the made-up wavelength's most is 4 and 6 against 5"),
         grounds=("The exclusion this number serves is kept, with a switch on every entry "
                  "point that applies it (flag_contamination) and the lines and evidence in "
                  "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
@@ -9924,8 +9967,10 @@ ROWS: tuple[Row, ...] = (
                  "result (PAWLEY_OFF_DATA_RIDGED); no surveyed program has one, and GSAS-II's "
                  "help says not to refine reflections outside the limits, so the ridge is "
                  "rietx's way of keeping the 0.5 deg margin of the reflection list finite.  "
-                 "1 keeps a runaway under a thousand medians (709 measured) and moves no cell by a "
-                 "measurable amount; split from the overlap weight in WP-2062 so the overlap "
+                 "1 keeps a runaway under a thousand medians (709 measured) and moves the cell of a "
+                 "phase the data see well by under 0.04 esd; a phase of 1 wt % with lines just past "
+                 "the data moves by up to 1.5 of its reported esd over weights 0 to 4 (WP-2228 owns "
+                 "that case); split from the overlap weight in WP-2062 so the overlap "
                  "rows could go to 0 (ruled 2026-12-04)"),
         approved="2026-12-04", approved_by="checked"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_LAMBDA", "constant", tier=2, value=0.0,
@@ -11814,9 +11859,8 @@ ROWS: tuple[Row, ...] = (
                   "development data), with the exact identity 1/cos^2 = 1 + tan^2 as the truth"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
-                  "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
-                  "is no background coefficient, plain esd): no value changes a bit, so ordinary "
-                  "fits do not test this number"),
+                  "FAP, cpd-1a and 11-BM NAC, development data): no parameter row, evaluation "
+                  "count or code changes. The correlations it masks were not compared"),
         grounds=("WP-2050's measured margins: at the closing stage of brucite, corundum, "
                  "zincite and fluorite the flat triple reads 0.004-0.47x the cut, brucite's "
                  "zero-shift/displacement direction >= 31x, and SRM 660c, FAP, NAC and the "
@@ -12787,7 +12831,16 @@ ROWS: tuple[Row, ...] = (
                   "model-free list on 12 and opening every gate put it there on 12 among 6.5 entries "
                   "for 2.4; and on 8 as unreadable (all fluorite and zincite), where the list held "
                   "the cause on none and would have held it on 8, first on 2, among 5.8 entries for "
-                  "1.8. The 0.35 is rietx's own and no other value was tried."),
+                  "1.8. The 0.35 is rietx's own and no other value was tried."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 0.175 abstains on 50 and lists it on 24, among 65; 0.7 "
+                  "abstains on 17 and lists it on 45, among 155. The share of entries that are "
+                  "the cause stays near a quarter at all three, so a higher bar lists more "
+                  "causes and more else beside them"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
@@ -12804,7 +12857,14 @@ ROWS: tuple[Row, ...] = (
                   "entries for 2.4; and on 8 as unreadable (all fluorite and zincite), where the list "
                   "held the cause on none and would have held it on 8, first on 2, among 5.8 entries "
                   "for 1.8. Opening this bar alone lists the cause on 4 of the 8, first on one. The "
-                  "0.4 is rietx's own."),
+                  "0.4 is rietx's own."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 0.2 abstains on 26 and lists it on 36, among 118; 0.8 abstains "
+                  "on 45 and lists it on 26, among 82"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
@@ -12822,7 +12882,14 @@ ROWS: tuple[Row, ...] = (
                   "held the cause on none and would have held it on 8, first on 2, among 5.8 entries "
                   "for 1.8. It is there to keep a converged fit, which has a region or two over the "
                   "noise by chance, from abstaining. None of the 5 as fitted abstained; how many of "
-                  "them rest on this bar was not measured. The 0.2 is rietx's own."),
+                  "them rest on this bar was not measured. The 0.2 is rietx's own."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 0.1 abstains on 30 and lists it on 36, among 118; 0.4 abstains "
+                  "on 25 and lists it on 37, among 119"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
@@ -12838,7 +12905,14 @@ ROWS: tuple[Row, ...] = (
                   "readings that passed the gates were wrong, against 82 % of the 99 that failed; at "
                   "0.6 FWHM 49 % of 68 against 85 % of 79; at 2 FWHM passing means nothing (100 % of "
                   "68, 94 % of 65). Of the readings this gate refused, alone or with others, 88 % of 60, 92 % of 40 and 93 "
-                  "% of 41 were wrong. The 1e4 is rietx's own."),
+                  "% of 41 were wrong. The 1e4 is rietx's own."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 5000 and 20000 leave every count as it is, and 5000 changes "
+                  "one list"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
@@ -12848,7 +12922,15 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-23"),
     Row("rietx.report.schemas.MIN_COEF_SIGNIFICANCE", "constant", tier=3, value=3.0,
         evidence=("The fits behind the 2026-12-23 ruling test the four region gates and not this bar. "
-                  "3 sigma is a common bar and rietx's own choice here."),
+                  "3 sigma is a common bar and rietx's own choice here."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 1.5 lists it on 37, among 193; 6 lists it on 28, among 53. So "
+                  "the number sets how long the list is, and no value has the cause more often "
+                  "without more others"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It sets "
                  "BasisCoefficient.significant, and so which regions make an asymmetry suggestion. It "
@@ -12859,7 +12941,14 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-23"),
     Row("rietx.report.schemas.MIN_REGION_CHI2_RED", "constant", tier=3, value=1.5,
         evidence=("Not tested by the fits behind the 2026-12-23 ruling, whose count of right and "
-                  "wrong readings leaves out every region this gate refused. The 1.5 is rietx's own."),
+                  "wrong readings leaves out every region this gate refused. The 1.5 is rietx's own."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 0.75 changes no list; 3 abstains on 26 and lists it on 38, "
+                  "among 119"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It leaves a region close "
                  "to the noise unread. The region's chi2_reduced and its coefficients are fields "
@@ -12875,7 +12964,14 @@ ROWS: tuple[Row, ...] = (
                   "0.6 FWHM 49 % of 68 against 85 % of 79; at 2 FWHM passing means nothing (100 % of "
                   "68, 94 % of 65). Of the readings this gate refused, alone or with others, 8 % of "
                   "12 were wrong at 0.05-0.2 FWHM, so these fits do not show that it helps. The 0.5 "
-                  "is rietx's own."),
+                  "is rietx's own."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 0.25 abstains on 27 and lists it on 37, among 123; 0.75 "
+                  "abstains on 35 and lists it on 30, among 89"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
@@ -12889,7 +12985,13 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO", "constant", tier=3, value=2.0,
         evidence=("How many times more residual sum of squares the runner-up template must leave. No "
                   "fit behind the 2026-12-23 ruling isolates it: the comment beside the constant "
-                  "gives a span of 1.0 to 10 on one dataset. The 2 is rietx's own."),
+                  "gives a span of 1.0 to 10 on one dataset. The 2 is rietx's own."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 1 and 4 leave the counts as they are and change 6 lists and 1"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It withholds nothing: it "
                  "sets TrendAnalysis.separable, which caps a trend suggestion at confidence 0.3 and "
@@ -12968,7 +13070,14 @@ ROWS: tuple[Row, ...] = (
                   "68, 94 % of 65). Of the readings this gate refused, alone or with others, 98 % of "
                   "62, 88 % of 73 and 93 % of 55 were wrong. It does not detect every large shift: "
                   "the linear fit to an isolated Gaussian line moved by s reads s*exp(-2 ln2 "
-                  "(s/FWHM)^2), which is never more than 0.36 FWHM. The 0.4 is rietx's own."),
+                  "(s/FWHM)^2), which is never more than 0.36 FWHM. The 0.4 is rietx's own."
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_report_summary.md, by "
+                  "Claude at cb7c37db1; half and twice, on 75 reports with one known error "
+                  "planted in five converged standards, CPD corundum and fluorite, SRM 660c, FAP "
+                  "and 11-BM NAC, development data; it moves no fitted number): as shipped the "
+                  "report abstains on 28 and lists the planted cause on 36 of 70, among 118 "
+                  "other entries. 0.2 abstains on 37 and lists it on 29, among 90; 0.8 abstains "
+                  "on 24 and lists it on 38, among 128"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
@@ -13785,7 +13894,9 @@ ROWS: tuple[Row, ...] = (
                   "FAP 0.12 and 0.097, 11-BM NAC 0.0085 and 0.035, cpd-1a 0.83 and 8.1, both "
                   "fluorite's lor_strain, where the weight fractions move by at most 0.05 wt % "
                   "and SRM 660c's a by under 0.1 ppm. So the start still reaches a default fit's "
-                  "answer on three families"),
+                  "answer on three families. On cpd-1a the cause is the width twin hold, since "
+                  "the trace stays behind a closing stage; on the other two it is the default's "
+                  "own end"),
         grounds=("The maintainer delegated this tier to the lead on 2026-10-23 ('use your best "
                  "judgement'), on the generality judge's reading that an answer-invariant claim "
                  "has no conditional form (MAGNETIC_SIZING_FLOOR's precedent): tier 3, with "
@@ -14322,7 +14433,13 @@ ROWS: tuple[Row, ...] = (
                   "a majority of the fitted points with Gamma_L > Gamma_G.  The named "
                   "alternative, the pseudo-Voigt fraction eta > 0.5, would warn on 4 of the 8 "
                   "`rietx compare` reference fits instead of 1, NAC among them, where U, V and "
-                  "W come out physical and well determined"),
+                  "W come out physical and well determined"
+                  "; WP-2017, 2026-12-26 "
+                  "(docs/wp/2017-batch/pass_20261226_lorentzian_summary.md, by Claude at "
+                  "cb7c37db1; the eight `rietx compare` standards, development data; it moves no "
+                  "fitted number): the share of Lorentzian points is 1.000 on SRM 660c and 0.41, "
+                  "0.29, 0.19 and 0.17 on the four CPD patterns, so 0.75 warns where 0.5 does "
+                  "and 0.25 adds zincite and fluorite; FAP, NAC and 11-BM LaB6 read 0"),
         grounds=("No source prints the number, so the half is our own reading; the line was "
                  "approved as it stands and the alternative is recorded beside it."),
         approved="2026-12-12"),

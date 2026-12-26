@@ -194,6 +194,8 @@ GHOST_N_PARENTS = 8
 #: pattern would remove that dependence and costs ~1.4 % of the peak fit it
 #: rides on; it is written up in WP-1447 rather than built, the fixed bar
 #: having measured at zero false findings here, on the maintainer's call.
+#: On FAP, a 19th pattern and the richest (184 lines), 5 of 199 made-up
+#: wavelengths reach 5; its real Kβ reaches 1 (WP-2017, 2026-12-26).
 #: *(Chosen: WP-1447, 2026-09-22 — a fixed bar over a control run per
 #: pattern)*
 #: WP-1447's machinery, :func:`ghost_control`, now draws that control and its

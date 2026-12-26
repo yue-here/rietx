@@ -104,6 +104,14 @@ approval. Candidates, from what rietx already has:
 
 ### Inherited
 
+- **2026-12-26, from WP-2017: the same ridge moves the cell of a 1 wt % phase.** In a Pawley fit
+  of IUCr CPD cpd-1a, two corundum reflections, (3 -1 -14) and (1 0 16), lie 0.24° and 0.59° past
+  the data's end at 150°. Corundum is 1.15 wt % of that specimen. Its c axis reads 12.9818 Å with
+  the ridge off, 12.9863 Å at the shipped weight of 1 and 12.9912 Å at 4, against a reported esd
+  of 0.0065 Å. FAP and NAC move under 0.001 esd between half and twice the weight. The weight
+  stays at 1: the pure corundum pattern's c/a favours none, and without the ridge such an
+  intensity has run to 1e8 (settled by Claude, checked blind). The sweep is
+  `docs/wp/2017-batch/pass_20261226_summary.md`.
 - **2026-12-16, from WP-2351: Pawley's off-data ridge biases a phase's strongest line
   once the range end cuts it, with or without a tail.** On `docs/wp/2351-measure/`'s
   synthetic three-phase Cu Kα pattern (30-60°, `pawley_default`, no tail drawn or

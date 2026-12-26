@@ -155,9 +155,10 @@ PLACED = {
         report.schemas.MATURITY_MIN_MISFIT_SHARE report.schemas.MAX_GRAM_CONDITION
         report.schemas.MIN_COEF_SIGNIFICANCE report.schemas.MIN_REGION_CHI2_RED
         report.schemas.MIN_REGION_R2 report.schemas.SEPARABILITY_MIN_SS_RATIO
-        report.schemas.VALIDITY_RADIUS_FWHM schemas.instrument.PSPLINE_LAMBDA_SMOOTH""",
+        report.schemas.VALIDITY_RADIUS_FWHM schemas.instrument.PSPLINE_LAMBDA_SMOOTH
+        strategy.staged.RESOLUTION_LORENTZIAN_MAJORITY""",
     "open": """
-        background.select.ARPLS_DW_FLOOR strategy.staged.RESOLUTION_LORENTZIAN_MAJORITY""",
+        background.select.ARPLS_DW_FLOOR""",
     "off": """
         background.auto.AUTO_BACKGROUND_SEED_PERCENTILE background.select.CHEBYSHEV_MAX_ORDER
         background.select.DW_STOP background.select.PEAK_MASK_BASELINE_LAMBDA
@@ -182,8 +183,6 @@ PLACED = {
 NOTES = {
     "background.select.ARPLS_DW_FLOOR": "sets one printed number nothing in the package reads; "
     "whether to keep the number is the maintainer's",
-    "strategy.staged.RESOLUTION_LORENTZIAN_MAJORITY": "a majority, by the word of McCusker et "
-    "al. (1999); decides one warning and no number",
 }
 
 

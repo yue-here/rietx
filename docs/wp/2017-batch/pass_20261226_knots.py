@@ -68,7 +68,7 @@ def _build(family: str):
     return inp.data, inp.structure, inp.instrument, inp.plan, kw, None
 
 
-def blank(task) -> dict:
+def blank(task, keep: bool = False) -> dict:
     _quiet()
     import rietx as rx
     from rietx.background.auto import auto_background
@@ -101,6 +101,8 @@ def blank(task) -> dict:
         res = ref.fit(data, plan=plan, **kw)
         row.update(rows={k: list(v) for k, v in w._rows(res).items()}, rwp=res.statistics.rwp,
                    status=res.status)
+        if keep:
+            row["result"] = res
     except Exception as exc:  # noqa: BLE001  a refused fit is a result of the sweep
         row["error"] = f"{type(exc).__name__}: {str(exc).splitlines()[0]}"
     return row
