@@ -158,7 +158,7 @@ p006  warm    5 evaluations
 
 The first pattern runs the whole plan from your starting model.
 Every later one starts from its neighbour's answer and runs the plan as a single stage, about a third of the work here.
-When a warm fit diverges or its Rwp rises well above the series median, the pattern is fitted again from the neighbour's answer with the whole plan, and then from your starting model.
+When a warm fit raises, diverges, carries an `error` diagnostic or fits no better than the background alone, the pattern is fitted again from the neighbour's answer with the whole plan, and then from your starting model.
 `entry.rung` says which of the three attempts gave its values: `warm`, `warm_staged` or `cold`.
 
 `carry=` limits which parameters start from the neighbour's answer.
