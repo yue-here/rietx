@@ -5898,7 +5898,12 @@ ROWS: tuple[Row, ...] = (
                   "(tests/test_held_phase.py collapsed_fit); until B14 the restore joined "
                   "StageResult.held unmarked; the joint runner restores on the same statistic "
                   "(joint._joint_answer_significance, WP-2003 C10, ruled by the maintainer "
-                  "2026-11-03, 2003-batch/batch.md C10 q2 (a))"),
+                  "2026-11-03, 2003-batch/batch.md C10 q2 (a)). Since 2026-12-26 a phase an "
+                  "earlier stage walked and a later one no longer sees goes back to where the fit "
+                  "began and joins the field on the stage that holds it (tests/test_held_phase.py "
+                  "_walked_inputs; a cement series whose portlandite cell went 4.911 to 4.773 A in "
+                  "one stage and was held there); settled by Claude under B1's ground, with a blind "
+                  "check"),
         grounds=("A cell chased into noise is no measurement, so a refiner puts it back where "
                  "the data last constrained it; kept with the hold and the release (B1, ruled "
                  "2026-10-19), the moment direction's with the moment actions (B2, ruled "
@@ -6271,9 +6276,11 @@ ROWS: tuple[Row, ...] = (
                   "on it one property of every file read as rows of 1 of N; WP-2373). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
                   "half cut and five-pattern minimum had no measurement behind them and kept "
                   "planted's FLOOR_HIT, 63 of 248, silent. The summary prints one line naming "
-                  "three rows and the field, the worst level first and the largest count within a "
+                  "three codes and the field, the worst level first and the largest count within a "
                   "level (since 2026-12-24, settled by Claude under generality.md's Attention "
-                  "rule; C6 ruled the top counts); the reading is its help entry "
+                  "rule; C6 ruled the top counts), each code by its first row and how many more "
+                  "it has (since 2026-12-26, settled by Claude under the 2026-11-22 delegation, "
+                  "with a blind check: one unseen phase filled the three places); the reading is its help entry "
                   "(2003-batch/batch.md, C6, ruled by the maintainer 2026-11-03)")),
     Row("rietx.schemas.sequential.SeriesResult.direction_gaps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: under direction='both', every path's forward-minus-backward value "

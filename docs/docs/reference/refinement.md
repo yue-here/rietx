@@ -356,7 +356,7 @@ for stage in result.stages:
 | `StageResult.tied` | each parameter `Stage.tie_axial_ratios` tied, with the one it follows |
 | `StageResult.strain_start_moved` | each Stephens DOF of a block the stage moved onto the isotropic ray before solving, with the value it held when the stage first moved it; `{}` when nothing moved ([Positivity cone](../theory/microstructure.md#the-positivity-cone-the-seed-and-the-guard)) |
 | `StageResult.cell_reset` | the free cell parameters this stage put back at their starting values because their phase's cell left the safety window ([`CELL_RUNAWAY`](diagnostics-refinement.md#cell_runaway) says more) |
-| `StageResult.collapsed` | the parameters in `held` put back at their starting values because the stage's first solve found them flat ([Held parameters](#held-parameters)) |
+| `StageResult.collapsed` | the parameters in `held` put back at their starting values because the stage's first solve found them flat, or at the value the fit began with because an earlier stage had moved a phase no longer seen ([Held parameters](#held-parameters)) |
 | `StageResult.moment_flat_axes`, `StageResult.moment_turned` | magnetic sites whose moment direction the stage held about a flat axis ([Magnetic refinement](magnetic.md#directions-a-powder-cannot-see)) |
 | `StageResult.moment_angle_tests` | each round of the stationary-angle test, one `MomentAngleTest` per round; `None` when no test ran ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)) |
 
@@ -422,6 +422,10 @@ Beside a phase fitted by Pawley, the phase must also fail the screen.
 If the phase appears while a stage solves, the stage lifts the hold, solves a second time, and lists the parameters in `StageResult.released`.
 It never solves a third time.
 `n_iterations` counts both solves, and `cost_initial` is still the cost the stage started at.
+An early stage can take an absent phase for a present one while the background is still rough, and refine its cell on that misfit.
+When a stage's answer no longer sees the phase, its held parameters go back to the values the fit started from, or to the seed a stage gave them.
+If that happens at the last stage, the stage solves once more with the phase held there.
+`StageResult.collapsed` of the stage that holds them lists them.
 A displacement hold is never lifted within a stage, because a phase with one d-spacing in range keeps it whatever the solve does.
 
 The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirrored by `PlanSpec.phase_support_sigma`.

@@ -926,6 +926,9 @@ class _StageHold:
     #: plan starts its support hold from it too.  ``None`` outside Rietveld
     #: mode, where the result reads the screen itself.
     significance: np.ndarray | None = None
+    #: the part of :attr:`held` that belongs to a phase the answer could not
+    #: see, which the plan puts back where the fit began (WP-1301)
+    support_held: list[str] = dataclasses.field(default_factory=list)
     #: ``StageResult.window_loss`` (WP-2047): measured on the stage's own
     #: frozen model at its answer, which only ``_run_stage`` still holds
     window_loss: float | None = None
@@ -980,6 +983,19 @@ def _improved_on_fresh_windows(model: CompiledModel, found: dict[str, float],
 
     before, after = rwp(model, found), rwp(rewindow(model, answer), answer)
     return bool(np.isfinite(after) and after < before)
+
+
+def _without_scales(hold: _StageHold) -> list[str]:
+    """The columns the support hold took, less any that moves a phase scale,
+    which is held only for a phase with no line in range (WP-1958)."""
+    return [p for p in hold.support_held
+            if not any(q.endswith(".scale") for q in (p, *hold.reach.get(p, ())))]
+
+
+def _and_held(collapsed: list[str], put_back: list[str], held: list[str]) -> list[str]:
+    """``StageResult.collapsed`` with the columns put back where the fit began
+    that this stage holds there."""
+    return [*collapsed, *(p for p in put_back if p in held and p not in collapsed)]
 
 
 def _summed_work(outcome, first):
@@ -8096,7 +8112,8 @@ class Refinement:
                    window_area_tol: float | None = None,
                    lorentz_window_tol: float | None = None,
                    refined_before: frozenset[str] = frozenset(),
-                   later_stages: tuple[Stage, ...] = ()):
+                   later_stages: tuple[Stage, ...] = (),
+                   fit_start: tuple | None = None):
         """One stage (:meth:`_solve_stage`), solved once more on fresh
         windows when its frozen ones dropped more than its window tolerance
         at its answer (WP-2317 R7).
@@ -8143,6 +8160,12 @@ class Refinement:
         handover of that date).  A declared
         ``window_slack_deg`` does not exempt it, the slack being about windows.
         ``StageResult.pawley_regrouped`` records the count.
+
+        ``fit_start`` is where the plan began (``ParameterTable.fit_start``).
+        A phase the **last** stage's answer cannot see goes back there and the
+        stage is solved once more with it held, where an earlier stage had
+        moved it; between stages :meth:`_run_plan` puts it back at no cost.
+        ``None`` for :meth:`run_stage`, whose own start is the only one.
         """
         kw = dict(correlation_guard=correlation_guard, events=events,
                   cancel=cancel, stage_index=stage_index, n_stages=n_stages,
@@ -8204,57 +8227,26 @@ class Refinement:
                 lebail_run=first_hold.lebail_run + hold.lebail_run,
                 origins=[*first_hold.origins, *hold.origins])
         elif stale_windows or regrouped:
-            first, first_hold = outcome, hold
-            # the stage again, from its answer: no seed (a row the solve put
-            # back on its floor is where the data put it, WP-1938) and no
-            # aperture lift (every path it left free is refined, WP-1955)
-            again = dataclasses.replace(stage, seed=None, strain_seed=None)
-            model, outcome, guard, freed, hold = self._solve_stage(
-                again, data, mode, table, model, limits,
-                prior_significance=first_hold.significance,
-                refined_before=frozenset(refined_before | set(table.free_paths)),
-                **kw)
-
-            # A path the second solve can move again is a measurement of this
-            # answer, as a later stage's is (``_build_result``'s CELL_RUNAWAY
-            # rule): the first solve's reset or collapse of it leaves the
-            # record, which keeps ``cell_reset`` and ``collapsed`` disjoint
-            # from ``freed`` and keeps CELL_RUNAWAY from withholding its esd
-            moving_now = set(table.moving_paths)
-
-            def joined(a, b, key=lambda x: x):
-                kept = [x for x in a if key(x) not in moving_now]
-                return kept + [x for x in b if x not in kept]
-
-            outcome = dataclasses.replace(_summed_work(outcome, first),
-                                          cost_initial=first.cost_initial)
-            settled = [x for x in (first_hold.lebail_settled, hold.lebail_settled)
-                       if x is not None]
-            hold = dataclasses.replace(
-                hold, window_refit_loss=first_loss if stale_windows else None,
-                pawley_regrouped=regrouped or None,
-                # what the stage did before the refit stays on its record:
-                # its seeds, what it put back, the Le Bail cycles it ran
-                seeded=first_hold.seeded,
-                tied={**first_hold.tied, **hold.tied},
-                strain_start_moved={**hold.strain_start_moved,
-                                    **first_hold.strain_start_moved},
-                # the second solve's own fix finds these already fixed, so
-                # it names none of them (``fixed`` counts what left the free set)
-                fixed=list(dict.fromkeys([*first_hold.fixed, *hold.fixed])),
-                cell_runaway=joined(first_hold.cell_runaway, hold.cell_runaway,
-                                    key=lambda c: c[0]),
-                cell_reset=joined(first_hold.cell_reset, hold.cell_reset),
-                collapsed=joined(first_hold.collapsed, hold.collapsed),
-                cell_runaway_unresolved=_merge_unresolved(
-                    [(d, e) for d, e in first_hold.cell_runaway_unresolved
-                     if d not in moving_now],
-                    hold.cell_runaway_unresolved),
-                lebail_run=first_hold.lebail_run + hold.lebail_run,
-                lebail_settled=all(settled) if settled else None,
-                # every solve's origin rows, the refit's after the first's
-                # (``_StageHold.origins``, WP-2029)
-                origins=[*first_hold.origins, *hold.origins])
+            model, outcome, guard, freed, hold = self._solve_again(
+                stage, data, mode, table, model, limits, outcome, hold,
+                refined_before,
+                dict(window_refit_loss=first_loss if stale_windows else None,
+                     pawley_regrouped=regrouped or None), **kw)
+        if fit_start is not None:
+            # a row a stage seeds or lifts off a singular start goes back to
+            # the seed, the place the fit looks for it from
+            fit_start[0].update(hold.seeded)
+        put_back = (table.put_back(fit_start, _without_scales(hold))
+                    if fit_start is not None and stage_index == n_stages
+                    and outcome.non_finite is None else [])
+        if put_back:
+            model, outcome, guard, freed, hold = self._solve_again(
+                stage, data, mode, table, model, limits, outcome, hold,
+                refined_before,
+                dict(window_refit_loss=hold.window_refit_loss,
+                     pawley_regrouped=hold.pawley_regrouped), **kw)
+            hold = dataclasses.replace(hold, collapsed=_and_held(
+                hold.collapsed, put_back, hold.held))
         if events is not None:
             # additive on the existing kind (history/events.py's rule)
             events.emit("stage_end", stage=stage.name, status=outcome.status,
@@ -8266,6 +8258,64 @@ class Refinement:
                         window_loss=hold.window_loss,
                         window_refit_loss=hold.window_refit_loss,
                         pawley_regrouped=hold.pawley_regrouped)
+        return model, outcome, guard, freed, hold
+
+    def _solve_again(self, stage: Stage, data: PatternData, mode: Mode,
+                     table: ParameterTable, model: CompiledModel,
+                     limits: tuple[float, float] | None, first, first_hold,
+                     refined_before: frozenset[str], why: dict, **kw):
+        """``stage`` solved once more from the values the table holds, on a fresh
+        compile, as one record with the ``first`` solve.  ``why`` is the
+        :class:`_StageHold` fields that say what asked for it."""
+        # the stage again, from its answer: no seed (a row the solve put
+        # back on its floor is where the data put it, WP-1938) and no
+        # aperture lift (every path it left free is refined, WP-1955)
+        again = dataclasses.replace(stage, seed=None, strain_seed=None)
+        model, outcome, guard, freed, hold = self._solve_stage(
+            again, data, mode, table, model, limits,
+            prior_significance=first_hold.significance,
+            refined_before=frozenset(refined_before | set(table.free_paths)),
+            **kw)
+
+        # A path the second solve can move again is a measurement of this
+        # answer, as a later stage's is (``_build_result``'s CELL_RUNAWAY
+        # rule): the first solve's reset or collapse of it leaves the
+        # record, which keeps ``cell_reset`` and ``collapsed`` disjoint
+        # from ``freed`` and keeps CELL_RUNAWAY from withholding its esd
+        moving_now = set(table.moving_paths)
+
+        def joined(a, b, key=lambda x: x):
+            kept = [x for x in a if key(x) not in moving_now]
+            return kept + [x for x in b if x not in kept]
+
+        outcome = dataclasses.replace(_summed_work(outcome, first),
+                                      cost_initial=first.cost_initial)
+        settled = [x for x in (first_hold.lebail_settled, hold.lebail_settled)
+                   if x is not None]
+        hold = dataclasses.replace(
+            hold, **why,
+            # what the stage did before the refit stays on its record:
+            # its seeds, what it put back, the Le Bail cycles it ran
+            seeded=first_hold.seeded,
+            tied={**first_hold.tied, **hold.tied},
+            strain_start_moved={**hold.strain_start_moved,
+                                **first_hold.strain_start_moved},
+            # the second solve's own fix finds these already fixed, so
+            # it names none of them (``fixed`` counts what left the free set)
+            fixed=list(dict.fromkeys([*first_hold.fixed, *hold.fixed])),
+            cell_runaway=joined(first_hold.cell_runaway, hold.cell_runaway,
+                                key=lambda c: c[0]),
+            cell_reset=joined(first_hold.cell_reset, hold.cell_reset),
+            collapsed=joined(first_hold.collapsed, hold.collapsed),
+            cell_runaway_unresolved=_merge_unresolved(
+                [(d, e) for d, e in first_hold.cell_runaway_unresolved
+                 if d not in moving_now],
+                hold.cell_runaway_unresolved),
+            lebail_run=first_hold.lebail_run + hold.lebail_run,
+            lebail_settled=all(settled) if settled else None,
+            # every solve's origin rows, the refit's after the first's
+            # (``_StageHold.origins``, WP-2029)
+            origins=[*first_hold.origins, *hold.origins])
         return model, outcome, guard, freed, hold
 
     def _tie_axial_ratios(self, stage: Stage, table: ParameterTable) -> dict[str, str]:
@@ -9080,6 +9130,7 @@ class Refinement:
             # Le Bail and Pawley read the screen alone, which the result
             # measures on its own compile as it always has
             significance=support if mode == "rietveld" else None,
+            support_held=[p for p in support_held if p in final_held],
             window_loss=loss, rwp=stage_rwp, curves=(y_stage, y_bkg),
             lebail_run=lebail_run,
             lebail_settled=lebail_settled, movement_slack=movement_slack,
@@ -10255,6 +10306,11 @@ class Refinement:
         #: the last stage's ``_StageHold.significance`` (WP-1523), which the
         #: result's ``PHASE_UNCONSTRAINED`` quotes
         answer_significance = None
+        #: where a phase the data never saw goes back to (WP-1301): the values
+        #: this fit was handed, not the ones a stage walked it to
+        fit_start = table.fit_start()
+        #: what the last stage boundary put back there, for the next record
+        put_back: list[str] = []
         #: per moment path, the first stage that refined it with no magnetic
         #: width moving: (stage index and name, |m|, esd) (WP-1343)
         moment_held: dict[str, tuple] = {}
@@ -10299,7 +10355,7 @@ class Refinement:
                     window_area_tol=window_tol,
                     lorentz_window_tol=lorentz_tol,
                     refined_before=frozenset(refined_before),
-                    later_stages=tuple(stages[k:]))
+                    later_stages=tuple(stages[k:]), fit_start=fit_start)
             refined_before.update(table.free_paths)
             # WP-1343: each moment's rung at this boundary, kept for
             # ``RefinementResult.magnetic_width_rungs``.  Read off what moves
@@ -10395,7 +10451,8 @@ class Refinement:
                 termination=outcome.termination or None,
                 seeded=hold.seeded, tied=hold.tied,
                 strain_start_moved=hold.strain_start_moved,
-                cell_reset=hold.cell_reset, collapsed=hold.collapsed,
+                cell_reset=hold.cell_reset,
+                collapsed=_and_held(hold.collapsed, put_back, hold.held),
                 # checked, trivially: one pattern has no elsewhere
                 unreached_patterns={},
                 moment_angle_tests=outcome.moment_angle_tests,
@@ -10457,6 +10514,20 @@ class Refinement:
                        if final else ())],
                     stage_results if final else stage_results[-1:],
                     curves=hold.curves)
+            if not final:
+                # A phase this answer could not see was walked by the stages
+                # that took it for seen, on misfit its lines overlap.  Its
+                # values go back to what the caller handed in, before the next
+                # stage compiles, so its windows sit where it will be looked for.
+                # One that fell out of sight in the stage's last solve is still
+                # free, and the next stage's hold would take it as walked
+                back = _without_scales(hold)
+                if hold.significance is not None:
+                    back += [p for p in _unsupported_phase_paths(
+                                 model, table, hold.significance,
+                                 sigma=plan.phase_support_sigma)
+                             if not p.endswith(".scale")]
+                put_back = table.put_back(fit_start, back)
         diagnostics.extend(restated.values())
         # the converged vector's own findings, and nothing earlier: the same
         # ``guard`` object ``_build_result`` projects ``at_bound`` from

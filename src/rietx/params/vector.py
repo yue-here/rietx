@@ -6747,6 +6747,46 @@ class ParameterTable:
         self._precommit_anchor = {}
         self._precommit_torsions = {}
 
+    def fit_start(self) -> tuple[dict[str, float], dict[str, np.ndarray], list[tuple]]:
+        """The values, moment frames and body anchors now, for :meth:`put_back`."""
+        return self.decode(self.x0()), self.moment_frames(), self.body_anchors()
+
+    def put_back(self, start: tuple[dict[str, float], dict[str, np.ndarray], list[tuple]],
+                 paths: Iterable[str]) -> list[str]:
+        """Put ``paths`` back at ``start``, an earlier :meth:`fit_start`.
+
+        :meth:`restore_stage_start` across any number of commits: a body among
+        ``paths`` gets the anchor it had at ``start``, where that method steps
+        back over the last commit alone.  Returns the paths that had moved;
+        where none had, nothing is written.
+        """
+        values, frames, anchors = start
+        wanted = set(paths)
+        moved = {p for p in wanted
+                 if self.entries[self._paths[p]].value != values[p]}
+        for (bbase, _, block), (q0, r0, axes, phi0) in zip(
+                self._bodies, anchors, strict=True):
+            # a commit composes a turn into the anchor and zeroes the DOF, so
+            # the DOF's own value never says that the body turned
+            turned = wanted & set(block.rotation_paths(bbase))
+            if turned and not np.array_equal(block.q0, q0):
+                block.restore_anchor(q0, r0, axes)
+                self._precommit_anchor.pop(bbase, None)
+                moved |= turned
+            twists = self._anchored_torsions.get(bbase, [])
+            back = [t for t, q in enumerate(twists)
+                    if q in wanted and block.phi0[t] != phi0[t]]
+            if back:
+                now = block.phi0.copy()
+                now[back] = phi0[back]
+                block.restore_torsions(now)
+                self._precommit_torsions.pop(bbase, None)
+                moved |= {twists[t] for t in back}
+        if not moved:
+            return []
+        self.restore_stage_start(values, sorted(wanted), frames)
+        return sorted(moved)
+
     def stderr_physical(self, theta: np.ndarray, stderr_internal: np.ndarray,
                         correlation: np.ndarray | None = None, *,
                         discarded: DiscardedSubspace | None = None

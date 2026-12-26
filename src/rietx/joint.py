@@ -135,6 +135,7 @@ from .refine import (
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_chi2_share,
+    _and_held,
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
@@ -1753,6 +1754,45 @@ def _restore_stage_start(models, mtable, start_values: list[dict[str, float]],
     mtable._rebuild_columns()
     if moved:
         mtable.push_moment_frames(models)
+
+
+def _put_back_multi(models, mtable, fit_starts: list[tuple], held: list[str],
+                    reach: dict[str, list[str]]) -> list[str]:
+    """Every ``held`` column back where the fit began, in each pattern's own
+    table (``ParameterTable.put_back``, WP-1301).  ``held`` belongs to phases no
+    pattern that carries the column can see.  A column moving a scale stays,
+    the single runner's rule (``refine._without_scales``).  Returns the columns
+    that had moved."""
+    held = [p for p in held
+            if not any(q.endswith(".scale") for q in (p, *reach.get(p, ())))]
+    moved: set[str] = set()
+    for h, table in enumerate(mtable.tables):
+        own = {e.path for e in table.entries}
+        paths = {b: p for p in held
+                 if (b := mtable._unscope(h, p)) is not None and b in own}
+        moved.update(paths[b] for b in table.put_back(fit_starts[h], paths))
+    if moved:
+        mtable._rebuild_columns()
+        mtable.push_moment_frames(models)
+    return [p for p in held if p in moved]
+
+
+def _solved_twice(first: StageResult, second: StageResult) -> StageResult:
+    """The record of a last stage solved again after a phase was put back
+    (:func:`_put_back_multi`): the answer's, with the work of both and what the
+    first did before it, as ``Refinement._solve_again`` joins them."""
+    counts = ("n_iterations", "n_constraint_truncations",
+              "n_degenerate_cell_probes", "n_lapack_fallbacks")
+    return second.model_copy(update={
+        "cost_initial": first.cost_initial,
+        **{c: getattr(first, c) + getattr(second, c) for c in counts},
+        "seeded": first.seeded, "tied": {**first.tied, **second.tied},
+        "strain_start_moved": {**second.strain_start_moved,
+                               **first.strain_start_moved},
+        "fixed": list(dict.fromkeys([*first.fixed, *second.fixed])),
+        "collapsed": list(dict.fromkeys(
+            [p for p in first.collapsed if p not in second.freed]
+            + second.collapsed))})
 
 
 def _reset_cell_runaway_multi(mtable, start_values: list[dict[str, float]]
@@ -3494,13 +3534,21 @@ class JointRefinement:
         n_stages = len(stages)
         # what an earlier stage left free: the aperture lift's gate (WP-1955)
         refined_before: set[str] = set()
-        for index, (stage, ftol, shift_tol, window_tol, lorentz_tol) in enumerate(
-                zip(stages, plan.stage_ftols(),
-                    # only the LM driver runs the shift test (WP-2317 R6)
-                    plan.stage_shift_tols() if self._solver == "lm"
-                    else [None] * len(stages),
-                    plan.stage_window_tols(), plan.stage_lorentz_window_tols(),
-                    strict=True), start=1):
+        # where a phase no pattern sees goes back to (WP-1301), the single
+        # runner's rule (``_run_plan``)
+        fit_starts = [t.fit_start() for t in self.mtable.tables]
+        put_back: list[str] = []
+        schedule = list(zip(stages, plan.stage_ftols(),
+                            # only the LM driver runs the shift test (WP-2317 R6)
+                            plan.stage_shift_tols() if self._solver == "lm"
+                            else [None] * len(stages),
+                            plan.stage_window_tols(),
+                            plan.stage_lorentz_window_tols(), strict=True))
+        # the last stage joins the list once more where its answer put a phase
+        # back (below), so the loop reads the list as it goes
+        for turn, (stage, ftol, shift_tol, window_tol, lorentz_tol) in enumerate(
+                schedule, start=1):
+            index = min(turn, n_stages)
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 freed = self.mtable.set_vary(stage.turn_on, True)
                 # what the glob matched and a hold refused (WP-1435): here only
@@ -3945,7 +3993,7 @@ class JointRefinement:
                 rwp, rows = self._stage_end_rows(models, outcome.theta,
                                                  braggs=braggs)
                 self._origin_stages.extend((stage.name, o) for o in stage_origins)
-                stage_results.append(StageResult(
+                this_stage = StageResult(
                     name=stage.name, status=outcome.status,
                     n_iterations=outcome.n_iterations,
                     cost_initial=outcome.cost_initial, cost_final=outcome.cost_final,
@@ -3967,9 +4015,13 @@ class JointRefinement:
                     blocked_by_hold=blocked_by_hold, fixed=fixed,
                     kept_by_setting=kept_by_setting,
                     moment_angle_tests=outcome.moment_angle_tests,
-                    cell_reset=cell_reset, collapsed=restored,
+                    cell_reset=cell_reset,
+                    collapsed=_and_held(restored, put_back, held),
                     window_loss=max(losses) if losses else None, rwp=rwp,
-                    termination=outcome.termination or None))
+                    termination=outcome.termination or None)
+                if turn > n_stages:
+                    this_stage = _solved_twice(stage_results.pop(), this_stage)
+                stage_results.append(this_stage)
                 if stream is not None:
                     stream.emit("stage_end", stage=stage.name, status=outcome.status,
                                 n_iterations=outcome.n_iterations,
@@ -3979,6 +4031,26 @@ class JointRefinement:
                                 held=list(held), released=list(released),
                                 n_patterns=self.n_patterns, patterns=rows,
                                 window_loss=stage_results[-1].window_loss)
+                for h, (first, _, _) in enumerate(fit_starts):
+                    # a seeded row goes back to its seed (``_run_stage``)
+                    first.update({b: start_values[h][b] for p in seeded
+                                  if (b := self.mtable._unscope(h, p)) in first})
+                back = [p for p in support_held if p in still]
+                if support is not None and index < n_stages:
+                    # and one that fell out of sight in the last solve, still
+                    # free (the single runner's rule)
+                    back += _unsupported_paths_multi(
+                        self.mtable, _joint_unsupported_phases(
+                            models, self.mtable, phase_support_sigma, support))
+                put_back = (_put_back_multi(models, self.mtable, fit_starts, back,
+                                            held_reach)
+                            if not stopped and turn <= n_stages else [])
+                if put_back and index == n_stages:
+                    # nothing follows to solve from there, so this stage does,
+                    # with no seed, as the single runner's ``_solve_again``
+                    schedule.append((dataclasses.replace(
+                        stage, seed=None, strain_seed=None),
+                        ftol, shift_tol, window_tol, lorentz_tol))
 
         assert models is not None and outcome is not None
         # the result's curves and statistics from a compile at the values it

@@ -2173,7 +2173,8 @@ class StageResult(Base):
     #: ``phase_support_sigma`` there collapsed with its phase.  A moment
     #: direction whose turn no longer moves the pattern went flat while the
     #: stage ran.  The first solve's values for them were the walk, not a
-    #: measurement, and are gone.
+    #: measurement, and are gone.  A held column of a phase an earlier stage
+    #: walked is here too, on the stage that holds it back where the fit began.
     #:
     #: A subset of :attr:`held`, which also carries the columns held at stage
     #: start, so a column in ``held`` and not here was held before anything

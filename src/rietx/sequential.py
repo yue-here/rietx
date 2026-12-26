@@ -1595,6 +1595,39 @@ def _floor_unsupported_moments(structure: Structure,
     return out, [path for path, *_rest in scales]
 
 
+def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
+                         diagnostics: Sequence[Diagnostic]) -> Structure:
+    """The carry source with every phase this pattern could not see as it
+    was handed in, its scale apart (WP-1301's rule along the series).
+
+    The fit puts back what it held.  A phase that falls out of sight in the
+    last solve ends free, and its cell and widths are where the noise left them:
+    on a real cell-cycling series such widths, handed on, sent the next pattern
+    to its evaluation cap and the chain to another answer.  The pattern's own
+    entry keeps them, as :func:`_floor_unsupported_moments` keeps a modulus.
+    So along a chain the successor looks for the phase at the cell it had when
+    last seen, or at the declared one.  The scale is carried as fitted: it is
+    the one number the pattern did measure.  Returns the structure unchanged,
+    and no copy, where every phase is seen.
+    """
+    unseen = {int(p.split(".")[1]) for d in diagnostics
+              if d.code == "PHASE_UNCONSTRAINED"
+              for p in d.where if p.startswith("phases.")}
+    out = structure
+    for ip in sorted(unseen):
+        began = {p.name: p for p in handed_in.phases}.get(structure.phases[ip].name)
+        # a site the fit merged is another numbering, so that phase is left
+        if began is None or ([a.label for a in began.atoms]
+                             != [a.label for a in structure.phases[ip].atoms]):
+            continue
+        if out is structure:
+            out = structure.model_copy(deep=True)
+        phase = began.model_copy(deep=True)
+        phase.scale.value = structure.phases[ip].scale.value
+        out.phases[ip] = phase
+    return out
+
+
 def _entry_from_result(index: int, label: str, x: float | None,
                        result: RefinementResult) -> SeriesEntry:
     def copied(record):
@@ -2665,8 +2698,13 @@ class SequentialRefinement:
                 # floored are recorded in the series' (WP-1991)
                 own = entry.pattern_paths or {}
                 to_series = {p: s for s, p in own.items()}
+                # a pattern kept from the cold rung began at the declared
+                # model, and the last pattern that saw the phase is nearer
+                carried = _unseen_as_handed_in(
+                    models[k][0], previous[0] if best_rung == "cold" and previous
+                    else best_ref._handed_in, best.diagnostics)
                 carried, floored_own = _floor_unsupported_moments(
-                    models[k][0],
+                    carried,
                     [r.model_copy(update={"path": own.get(r.path, r.path)})
                      for r in entry.magnetic])
                 pending_floor = [to_series.get(p, p) for p in floored_own]
@@ -2852,6 +2890,8 @@ class SequentialRefinement:
                 _keep_held_values(ref, hold_source, hold_vars or {},
                                   (self.structure, self.instrument), self.carry)
         _carry_variables(ref, previous_vars or {}, self.carry)
+        # what a phase this pattern cannot see hands on (_unseen_as_handed_in)
+        ref._handed_in = ref.structure.model_copy(deep=True)
         if isinstance(plan, _FlagPlan):
             # outside the guard below: a setting nobody made is the caller's
             # to answer, never a rung that lost
