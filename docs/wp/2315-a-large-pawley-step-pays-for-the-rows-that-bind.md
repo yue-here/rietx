@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — a step over mostly overlapped peaks is solved to its minimum (1 653 reflections: 448 s to 87-134 s; 2 719: 3 788 s to 530 s); one fit measured now runs 4× longer because its old stop was false; next: the λ schedule's crawl, then the constrained step
+Milestone: unscheduled · Status: 🔄 2026-12-26 — a step over mostly overlapped peaks is solved to its minimum (1 653 reflections: 448 s to 87-134 s; 2 719: 3 788 s to 530 s); one fit measured now runs 4× longer because its old stop was false; the damping rule was measured on every family and stays; next: the constrained step
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P3 2026-12-23 — a cost-only item once the dense fallback went; one task left, on the large-cell track the maintainer ruled to proceed
@@ -340,10 +340,11 @@ free swap under LM.
 - [x] The box-only step where most peaks overlap (`interior.solve_box`).
       *Done 2026-12-26 (10th session): the walk returned an unsolved step and
       the shift test read it.*
-- [ ] The crawl that step uncovers: 83 to 321 last-stage iterations on a flat
+- [x] The crawl that step uncovers: 83 to 321 last-stage iterations on a flat
       valley, λ falling from 1 to 1e-7 and then returning to 1 on one rejected
-      step (`lm._LAMBDA_FAIL_FLOOR`, Coelho 2018 eq. 9). It serves every fit,
-      so it is measured on every family before it moves.
+      step (`lm._LAMBDA_FAIL_FLOOR`, Coelho 2018 eq. 9). *Measured 2026-12-26
+      (11th session) and kept: no rule tried beats today's by more than a
+      change of the start does. The length of the crawl is mostly chance.*
 - [ ] The constrained step under a tenth of the user's Stephens fit (42 % on
       2026-12-23). `lm._block_step` factorises the free block once a pass, and
       a proximal step takes 40-100 factorisations. `bccg._FaceFactors` already
@@ -395,6 +396,100 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-12-26 (11th session) — the damping rule stays: no other rule is measurably better, and how long a flat fit crawls is mostly chance (ghostshift runner; branch `lm-damping-1226`)
+
+When a trial step makes the fit worse, the solver shortens the next one through a damping
+constant, λ. The 10th session's one-run patch raised λ less after a failed step, and a slow
+1 653-reflection fit finished in 57 iterations in place of 83. This session measured that patch and
+four other rules on every public family. Ordinary fits gained nothing. On the slow fits, moving the
+start by 1e-4 changes the work as much as changing the rule does. No code changed.
+
+*What the rule is.* λ starts at 0 in each stage. The normal matrix is scaled to a unit diagonal (Moré
+1978). Coelho (2018) eq. 9 has four branches:
+- a rejected step sets λ to 10·max(λ, 0.1), so a first rejection gives 1;
+- an accepted step at or under its predicted gain multiplies λ by 0.2 to 0.5;
+- an accepted step that overshoots raises λ, though χ² fell;
+- when most of the last ten steps overshot, λ falls tenfold.
+
+The paper prints 0.1 and never varies it.
+
+*What others do.* GSAS-II 5.8.4 starts at 0, and its first rejection sets 1e-3
+(`docs/practice.md` § Structure-free fitting). FullProf damps nothing and scales its shifts. TOPAS's
+rule is Coelho's. Nielsen (1999), read in Madsen, Nielsen & Tingleff (2004), eq. 2.21, sets λ from
+the ratio of actual to predicted gain, and starts it at 1e-6 to 1. Transtrum & Sethna
+(2012, § 2.1) raise λ by 1.5 to 2 and lower it by 3 to 5. They find that no one method wins on every problem.
+
+*Method.* `lm.minimize` was recompiled with its λ updates routed to a chosen rule. The bench is 17
+to 18 public patterns under eight plans (each case's own, five presets, Le Bail and Pawley). The starts
+are good, 0.3, 1 and 3 % off in the cell, 3× off in the widths, and four seeded random mixes. *Same*
+means χ² within one reduced χ² of today's answer. Floors of 0.07 and 0.15 in place of 0.1 are the
+**null arms**: they carry no idea, so what they change is chance.
+
+| rule | fits | path differs | worse | better | evaluations | Jacobians |
+|---|---|---|---|---|---|---|
+| first rejection 1e-3 (GSAS-II's; floor 1e-4) | 1 159 | 405 | 14 | 17 | +0.9 % | −1.1 % |
+| null, floor 0.07 | 1 117 | 354 | 11 | 12 | 0.0 % | 0.0 % |
+| null, floor 0.15 | 1 036 | 273 | 8 | 13 | −0.4 % | −0.1 % |
+| first rejection 1e-5 (the one-run patch) | 829 | 66 | 0 | 0 | +0.5 % | −2.8 % |
+| Nielsen, from 1e-3 | 264 | all | 3 | 8 | +0.8 % | −0.2 % |
+| Nielsen, from 1e-6 | 787 | all | 18 | 22 | +1.0 % | −1.4 % |
+| delayed gratification, ×1.5 / ÷5 | 227 | all | 1 | 7 | +15.6 % | −1.9 % |
+| today's without the overshoot branch | 1 201 | 5 | 0 | 0 | +1.6 % | +2.0 % |
+
+The work columns count the fits that took another path and landed the same. The arms ran on different
+sets of starts, so compare each with today's rule and never with each other. The one-run patch ran on few
+random starts, which may be why it shows no loss. From good starts and cells 0.3 % off, the 1e-3 rule was never
+worse. All its losses come from random mixes and from cells 3 % off, where most of the null arms' do too.
+
+Joint, series, magnetic, Stephens, texture and large simulated cells (14 cases, two starts each) land
+the same under the 1e-3 rule. The cpd-1 series falls from 894 evaluations to 745, and CuCr₂O₄'s
+from 247 to 171. The Cr₂WO₆ magnetic fit rises from 691 to 813, and LaMnO₃'s second start from 326 to 445.
+
+*The slow Pawley fits*, in evaluations. Starts 1 and 2 are the first with seeded cell errors under 1e-4.
+
+| fit | start | today | 1e-3 | null 0.07 | null 0.15 |
+|---|---|---|---|---|---|
+| 1 653, simulated | 0 | 85 | 57 | 66 | 68 |
+| | 1 | 102 | 82 | 100 | — |
+| | 2 | 63 | 54 | — | — |
+| COD 2107344, 0.4° | 0 | 297 | 146 | 188 | — |
+| | 1 | 174 | 160 | 151 | 212 |
+| | 2 | 212 | 256 | 163 | 193 |
+| COD 2107337, 0.4° | 0 | 403 | 200 | 568 | unfinished, stopped by hand at 3 090 CPU s |
+| | 1 | 196 | 366 | — | — |
+
+COD 2107337 is the case that decided it. From start 0 today's rule took 1 671 CPU s and the 1e-3 rule 276 s.
+From start 1 today's rule took 314 s and the 1e-3 rule 1 021 s. So the
+10th session's 500 s to 2 100 s is one draw from a wide spread. The χ² of the runs on it spans 3 609 to 3 622.
+
+At 412, 834 and 1 240 reflections, and on COD 2107337 at 0.15°, no step is rejected and the floor is never
+read. Nielsen's rule from 1e-6 was the quickest on the 1 653 fit (21 evaluations), on one start. On COD
+2107337 it took 249 and stopped 10.5 lower in χ². Neither was repeated from a second start.
+
+*Decision, settled by Claude under DESIGN-RULES Rule 5 and WP-2317 R0, checked blind.* Today's rule stays. The
+check leaned the same way, asked for the null arms on the slow fits, and named what would flip it: the 1e-3
+rule beating them on both. On the 1 653 fit it did, in all three starts. On the two COD fits it did not.
+The landing bar was changed from "no worse anywhere" to "no worse than the null arms" after the bench ran
+and before the slow fits' null arms did, because the null arms fail the first bar too. The runner-up is the
+1e-3 rule. It would also need the maintainer's approval, since its audit row is dated for 0.1 and it reaches every user's default.
+
+*The overshoot branch fires more than the record says.* It fired in 30 of 1 199 bench fits under today's
+rule, and in one series. Two of the 30 began from a good start (SRM 660c `mccusker_structural` and cpd-2's own
+plan), and a third is a Le Bail fit. WP-2017 saw it on none of its 13 starts. Without it every fit
+landed the same, and one moved by more than 0.2 esd. That bears on the open question of removing it. It was
+left in place.
+
+*Checked.* With the 1e-3 rule patched in, 38 solver, Pawley, joint, series, magnetic, cross-backend and
+acceptance files ran with their slow rows: 1 238 passed and 2 failed. The two failures expect today's path:
+a magnetic fit cut at three iterations, and a runaway the patch no longer reaches. Both pass on the tree
+as it stands. No source file changed, so no golden moved.
+
+*Not measured.* Nielsen's rule with the overshoot branch, delayed gratification with it, and ×2 / ÷3 away
+from the 1 653 fit. The null arms show the bench cannot separate rules this close.
+
+**Next:** the constrained step under the user's Stephens fit. The crawl itself is open only as a question
+about the stop: these fits walk a valley that changes χ² by a few units in 3 600.
 
 ### 2026-12-26 (10th session) — a Pawley step over mostly overlapped peaks is now solved, and one of the fits it repairs takes longer (ghostshift runner; branch `pawley-cost-1226`)
 
