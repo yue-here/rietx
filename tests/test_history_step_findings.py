@@ -206,7 +206,12 @@ def test_a_phase_held_as_unseen_stays_unseen_on_the_step():
     data = _drawn(*_ordered_over_parent(0.0, 0.0, absent=True, mode="structure"), 1)
     ref = rx.Refinement(*_ordered_over_parent(4e-4, 0.3 * 3e-4))
     ref.hold("phases.1.scale")
-    fit = ref.fit(data, mode="rietveld", plan="mccusker_default")
+    # both cells freed from the declared start: from one phase first (WP-2426)
+    # the fit lands where the redrawn reading is the lower of the two
+    plan = rx.RefinementPlan.mccusker_default()
+    for stage in plan.stages:
+        stage.one_phase_first = False
+    fit = ref.fit(data, mode="rietveld", plan=plan)
     again = _redrawn(ref, data, ref._head_id)
     assert _codes(fit)["PHASE_UNCONSTRAINED"] == [["phases.1.cell.a"]]
     assert _codes(again)["PHASE_UNCONSTRAINED"] == [["phases.1.cell.a"]]

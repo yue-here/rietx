@@ -439,6 +439,10 @@ class StageSpec(Base):
         "S/L, from this stage on.  \"auto\" = where no slit height is "
         "declared (H/L at 0), never over a ratio the caller fixed, set to "
         "refine (H/L), held or tied; false = leave the pair as it is"))
+    one_phase_first: bool = Field(False, description=(
+        "solve the stage for each phase alone first and start it from the one "
+        "that lowers chi-squared most, before it frees every phase its turn_on "
+        "reaches; does nothing where fewer than two phases are seen"))
 
     @field_validator("tie_axial_ratios", mode="before")
     @classmethod
@@ -463,7 +467,8 @@ class StageSpec(Base):
                    restraint_weight_scale=stage.restraint_weight_scale,
                    window_slack_deg=stage.window_slack_deg,
                    lorentz_window_tol=stage.lorentz_window_tol,
-                   tie_axial_ratios=stage.tie_axial_ratios)
+                   tie_axial_ratios=stage.tie_axial_ratios,
+                   one_phase_first=stage.one_phase_first)
 
     def to_stage(self) -> Any:
         from ..strategy.staged import Stage
@@ -476,7 +481,8 @@ class StageSpec(Base):
                      restraint_weight_scale=self.restraint_weight_scale,
                      window_slack_deg=self.window_slack_deg,
                      lorentz_window_tol=self.lorentz_window_tol,
-                     tie_axial_ratios=self.tie_axial_ratios)
+                     tie_axial_ratios=self.tie_axial_ratios,
+                     one_phase_first=self.one_phase_first)
 
 
 class PlanSpec(Base):

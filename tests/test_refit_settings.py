@@ -284,14 +284,14 @@ def test_a_leave_one_out_refit_runs_on_the_answers_windows(data):
 def test_each_stage_field_is_carried_by_a_refit_or_its_own():
     """A new :class:`Stage` field is asked which it is, here."""
     own = {"name", "turn_on", "turn_off", "max_iter", "seed", "strain_seed",
-           "tie_axial_ratios"}
+           "tie_axial_ratios", "one_phase_first"}
     fields = {f.name for f in dataclasses.fields(Stage)}
     assert set(REFIT_CARRIES) | own == fields
     assert not set(REFIT_CARRIES) & own
     ran = Stage("last", ["a.*"], turn_off=["a.b"], max_iter=3, ftol=1e-4, seed=0.3,
                 strain_seed=5.0, restraint_weight_scale=2.0, window_slack_deg=0.1,
                 lebail_cycles=7, lebail_tol=1e-3, lorentz_window_tol=0.05,
-                tie_axial_ratios="auto")
+                tie_axial_ratios="auto", one_phase_first=True)
     stage = refit_stage(ran, "refit", ["c"])
     assert {f: getattr(stage, f) for f in REFIT_CARRIES} == \
         {f: getattr(ran, f) for f in REFIT_CARRIES}

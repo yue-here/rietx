@@ -866,6 +866,8 @@ class _StageHold:
     strain_start_moved: dict[str, float] = dataclasses.field(default_factory=dict)
     #: ``StageResult.tied`` (WP-2012), riding here for the same reason
     tied: dict[str, str] = dataclasses.field(default_factory=dict)
+    #: ``StageResult.first_phase`` (WP-2426), decided before the solve
+    first_phase: int | None = None
     #: one :class:`CellReset`, ``(path, solved_value, start_value)``, for
     #: every free cell parameter :func:`reset_cell_runaway` put back this
     #: stage, after either solve — empty on every stage that never leaves the
@@ -3211,6 +3213,44 @@ def _phases_reached(columns: list[str], reach: dict[str, list[str]]) -> set[int]
             if (m := _PHASE_PREFIX.match(name))}
 
 
+def _best_alone(table, freed: list[str], was_free: list[str],
+                phases: list[int], solve, reset) -> int | None:
+    """Leave ``table`` at the lowest-χ² answer among ``phases`` tried alone.
+
+    ``Stage.one_phase_first``'s choice (WP-2426), for a single and a joint
+    table: ``freed`` is what the stage frees, ``was_free`` what is free
+    already, and ``solve`` runs one solve of the table's free set from the
+    values it holds.  A trial moves no value until it is chosen.  The χ² each
+    reaches decides, and the calculated intensity is not read: a strong phase
+    whose cell is 1 % off fits a small scale and can look the weaker.  Known
+    limit: one too far off to move alone leaves the lead to a weaker phase,
+    which can lose an answer the plain stage finds (round-robin mixture CPD-4,
+    corundum 1 % short; WP-2426).  ``reset`` is
+    the stage's own runaway test on the start values: a chosen cell that ran
+    away goes back to its start, as it would after the stage.  Returns the
+    phase, or ``None`` with nothing moved where there are fewer than two.
+    """
+    start = table.decode(table.x0())
+    best = None
+    for ip in phases if len(phases) > 1 else ():
+        table.set_vary(freed, False)
+        alone = [p for p in freed if not (m := _PHASE_PREFIX.match(_unscoped(p)))
+                 or int(m.group(1)) == ip]
+        table.set_vary([*was_free, *alone], True)
+        outcome = solve()
+        if (outcome.non_finite is None
+                and (best is None or outcome.cost_final < best[1].cost_final)):
+            best = ip, outcome, alone
+    table.set_vary(freed, False)
+    if best is not None:
+        table.set_vary([*was_free, *best[2]], True)
+        table.commit(best[1].theta)
+        reset(table, start)
+        table.set_vary(freed, False)
+    table.set_vary(was_free, True)
+    return None if best is None else best[0]
+
+
 #: An occupancy path.  With :data:`_DISPLACEMENT_PATH` (an anisotropic ADP
 #: column reaches the U^ij components it drives, so ``biso|adp`` alone would
 #: keep it), the paths a column may move and still be left out of the
@@ -3755,7 +3795,8 @@ def _recorded_stage(action: NodeAction, name: str = "") -> Stage:
                  # the Lorentzian window tolerance the stage was handed,
                  # a Stage field, so a coarse stage compiles its windows
                  lorentz_window_tol=action.lorentz_window_tol,
-                 tie_axial_ratios=action.tie_axial_ratios)
+                 tie_axial_ratios=action.tie_axial_ratios,
+                 one_phase_first=action.one_phase_first)
 
 
 def _recorded_settings(action: NodeAction) -> dict[str, float | None]:
@@ -7956,6 +7997,50 @@ class Refinement:
             take_back_tie()
             raise
 
+    def _lead_with_one_phase(self, stage: Stage, table: ParameterTable,
+                             model: CompiledModel | None, data: PatternData,
+                             mode: Mode, limits, *, ftol=None, sigma=None,
+                             lorentz_window_tol=None, cancel=None) -> int | None:
+        """Start ``stage`` from the one phase that explains the most (WP-2426).
+
+        ``Stage.one_phase_first``'s act.  Each phase the globs reach is solved
+        alone from here on one compile, and the table takes the values of the
+        solve that reached the lowest χ².  Returns that phase's index, or
+        ``None`` where fewer than two phases are there to choose from.  A
+        phase under ``sigma``, the plan's ``phase_support_sigma``, is left
+        out: the stage would hold its cell.
+        """
+        freed = table.would_free(stage.turn_on)
+        reached = sorted(_phases_reached(freed, {}))
+        if len(reached) < 2:
+            return None
+        was_free = list(table.free_paths)
+        table.set_vary(freed, True)
+        self._write_back(table)
+        table.reframe_moments(self.structure)
+        trial = _compile_for(
+            self.structure, self.instrument, data, mode=mode, limits=limits,
+            moving_paths=set(table.moving_paths), orbit_split=self._orbit_split,
+            restraint_weight_scale=stage.restraint_weight_scale,
+            window_slack=stage.window_slack_deg,
+            window_area_tol=recorded_window_tol(None),
+            lorentz_window_tol=lorentz_window_tol)
+        table.push_moment_frames(trial)
+        if model is not None and any(cp.mode != "rietveld" for cp in trial.phases):
+            _carry_lebail(model, trial)
+        if trial.pawley is not None:
+            trial.build_pawley_restraint()
+        support = trial.phase_support(table.decode(table.x0()))
+        return _best_alone(
+            table, freed, was_free,
+            [ip for ip in reached if sigma is None or support[ip] >= sigma],
+            lambda: run_least_squares(
+                trial, table, max_iter=stage.max_iter, stage=stage.name,
+                compute_uncertainties=False, backend=self._backend,
+                solver=self._solver, cancel=cancel,
+                **({} if ftol is None else {"ftol": ftol})),
+            reset_cell_runaway)
+
     def _run_stage(self, stage: Stage, data: PatternData, mode: Mode,
                    table: ParameterTable, model: CompiledModel | None,
                    limits: tuple[float, float] | None,
@@ -8023,6 +8108,10 @@ class Refinement:
                   window_area_tol=window_area_tol,
                   lorentz_window_tol=lorentz_window_tol,
                   later_stages=later_stages)
+        first_phase = (self._lead_with_one_phase(
+            stage, table, model, data, mode, limits, ftol=ftol,
+            sigma=phase_support_sigma, lorentz_window_tol=lorentz_window_tol,
+            cancel=cancel) if stage.one_phase_first else None)
         # where the stage found the model, for the test below and the restart
         found, found_frames = table.decode(table.x0()), table.moment_frames()
         found_anchors = table.body_anchors()
@@ -8127,6 +8216,7 @@ class Refinement:
                 # every solve's origin rows, the refit's after the first's
                 # (``_StageHold.origins``, WP-2029)
                 origins=[*first_hold.origins, *hold.origins])
+        hold = dataclasses.replace(hold, first_phase=first_phase)
         if events is not None:
             # additive on the existing kind (history/events.py's rule)
             events.emit("stage_end", stage=stage.name, status=outcome.status,
@@ -10258,6 +10348,7 @@ class Refinement:
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
                 seeded=hold.seeded, tied=hold.tied,
+                first_phase=hold.first_phase,
                 strain_start_moved=hold.strain_start_moved,
                 cell_reset=hold.cell_reset, collapsed=hold.collapsed,
                 # checked, trivially: one pattern has no elsewhere
@@ -10308,7 +10399,8 @@ class Refinement:
                     # off a bank, where no schedule applies and a
                     # constant-wavelength node's api_call keeps its text
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
-                    tie_axial_ratios=stage.tie_axial_ratios)
+                    tie_axial_ratios=stage.tie_axial_ratios,
+                    one_phase_first=stage.one_phase_first)
                 carry_action_constraints(action, acted_on)
                 self._record(
                     tree, action, model, table, outcome,
@@ -10750,7 +10842,8 @@ class Refinement:
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
-                seeded=hold.seeded, tied=hold.tied, cell_reset=hold.cell_reset,
+                seeded=hold.seeded, tied=hold.tied,
+                first_phase=hold.first_phase, cell_reset=hold.cell_reset,
                 strain_start_moved=hold.strain_start_moved,
                 collapsed=hold.collapsed,
                 moment_angle_tests=outcome.moment_angle_tests,
@@ -10796,6 +10889,7 @@ class Refinement:
                     lorentz_window_tol=(stage.lorentz_window_tol
                                         if _is_tof(model) else None),
                     tie_axial_ratios=stage.tie_axial_ratios,
+                    one_phase_first=stage.one_phase_first,
                 ), model, table, outcome, diagnostics, [stage_result],
                     curves=hold.curves)
 

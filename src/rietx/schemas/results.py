@@ -2111,6 +2111,13 @@ class StageResult(Base):
     #: field; every runner writes a mapping, and an empty one is a stage that
     #: tied nothing.
     tied: dict[str, str] | None = None
+    #: the phase, by index, this stage solved alone before it freed every
+    #: phase (``Stage.one_phase_first``, WP-2426): of the phases the data see,
+    #: the one that lowered χ² most.  The stage's starting cost is read after
+    #: that solve, and :attr:`n_iterations` leaves the trials out.  ``None``
+    #: where the stage did not ask or had fewer than two
+    #: phases to choose from, and on a result stored before the field.
+    first_phase: int | None = None
     #: each DOF of a Stephens block this stage **moved onto the isotropic
     #: ray** before solving, at the value the block held when the stage first
     #: moved it (WP-2018 C12, ruled by the maintainer 2026-11-17).  That is

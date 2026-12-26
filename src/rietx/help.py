@@ -6858,6 +6858,19 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
         typical="auto on the stage that refines S/L",
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
     ),
+    "one_phase_first": HelpEntry(
+        title="Start from one phase alone",
+        description=(
+            "Before this stage frees every phase its names reach, it tries each phase "
+            "alone and starts from the one that lowers χ² most. The presets set it on "
+            "the stage that frees the unit cells, bar `pawley_default`. Without it, a weak phase whose cell "
+            "is free can move onto the lines of a strong phase whose cell is still off, "
+            "and stay there. `StageResult.first_phase` records the phase. It does "
+            "nothing where the data show fewer than two of the phases."
+        ),
+        default="false",
+        typical="true on the stage that frees the cells",
+    ),
 }
 
 #: One entry per ``io.formats.base.READER_OPTIONS`` key.  ``ReaderOption.help``
@@ -8272,6 +8285,15 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "axial-divergence ratio H/L onto S/L, where no slit height is declared. The "
             "tie stays for later stages and later fits, which record an empty mapping. "
             "`None` means a result stored before the field."
+        ),
+    ),
+    "StageResult.first_phase": HelpEntry(
+        title="Phase the stage started from",
+        description=(
+            "The index of the phase this stage solved alone before it freed every "
+            "phase, where `one_phase_first` asked for that. It is the phase that "
+            "lowered χ² most when each was tried alone. `None` means the stage did not "
+            "ask, or fewer than two phases were there to choose from."
         ),
     ),
     "StageResult.strain_start_moved": HelpEntry(

@@ -5971,6 +5971,20 @@ ROWS: tuple[Row, ...] = (
         grounds=("Ruled by the maintainer 2026-11-30 on #1910: both lab presets tie S/L = H/L "
                  "where no slit height is declared, and hold a declared H/L."),
         approved="2026-11-30"),
+    Row("rietx.schemas.results.StageResult.first_phase", "action", tier=2, ambiguity=1,
+        evidence=("practice for a hand refinement puts major phases before minor (ETH Zurich "
+                  "HighScore tutorial 2021, step 8; docs/practice.md), and no source found argues "
+                  "for the reverse; no program found does it by itself. The pick has no threshold: "
+                  "of solves of one residual from one start, the lowest chi2. It sets where the stage "
+                  "starts, and the stage then frees every phase's cell. Planted 2 wt% minors with "
+                  "the major's cell 0.3-1 % off (WP-2426, 2026-12-26, Windows x86-64): the minor's "
+                  "cell ended wrong in 29 of 528 fits without it and 1 of 528 with it. With both cells "
+                  "off, 12 of 452 ended wrong with no code on the phase, and 1 with it; "
+                  "PHASE_UNCONSTRAINED on the phase rose from 21 to 40. Real round-robin mixtures "
+                  "(CPD-1a to 1h, 2 and 4) at 14 corundum offsets each: 1 of 140 wrong either way. "
+                  "Fixed: CPD-1c at +0.6 %. Known failing cases, right without it: CPD-4 at -1 % and "
+                  "fluorapatite with 2 % quartz at -1 %, where the trials pick a weaker phase"),
+        grounds=("Awaits the maintainer: it changes a default for every mixture (WP-2426).")),
     Row("rietx.schemas.results.StageResult.strain_start_moved", "action", tier=3, ambiguity=1,
         evidence=("WP-2018 C12: under LM a caller's Stephens block that starts a stage "
                   "outside its cone (the drop test of strain_cone_outside) had its cone "
@@ -14438,6 +14452,10 @@ ROWS: tuple[Row, ...] = (
                   "refine_axial_asymmetry, whose act is StageResult.tied's row; strategy.refit._collapse, "
                   "cherry_pick, predict_then_verify and solve_magnetic pass a declared value on, and resolve_plan reaches neither "
                   "preset by default (read 2026-12-23)")),
+    Row("rietx.schemas.plan.StageSpec:one_phase_first", "default", tier="caller", ambiguity=1, value=False,
+        evidence=("opt-in: a stage tries one phase alone only where it says True; the stages that "
+                  "say it are the presets' cell stages, whose act is StageResult.first_phase's row "
+                  "(WP-2426, read 2026-12-26)")),
     Row("rietx.schemas.plan.StageSpec:restraint_weight_scale", "default", tier=1, ambiguity=1, value=1.0,
         evidence=("arithmetic: c_w = 1 is the identity, every restraint at the σ its caller "
                   "declared (bit-identical to pre-WP-1074)")),

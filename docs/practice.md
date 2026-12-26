@@ -263,6 +263,26 @@ RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail 
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
 
+### Which phase of a mixture goes first
+
+| Source | What it says or does | Checked |
+|---|---|---|
+| ETH Zurich, HighScore Rietveld tutorial (2021), step 8 | "refine the more abundant phases and more important parameters first, others later"; scale and unit cell of "all major phases (maybe >15-20%)", then the minor phases | manual ([PDF](https://ethz.ch/content/dam/ethz/special-interest/erdw/geopetro/highpressure-dam/documents/HighScore_Rietvel_refinement_tutorial_2nd.pdf)) |
+| Halvorsen et al. (2025), *J. Occup. Environ. Hyg.* 22, 248 | scale and unit cells of the phases over 20 wt% first | search excerpt only |
+| HighScore Plus, automatic mode | frees a phase's lattice parameters only above a "Minimum Weight Percentage", 5 | search excerpt of slides only |
+| BGMN manual (2005) §9.4 | one step for all phases; limits on the cell "especially for those phases with small contents" | manual |
+| BGMN with Profex (Döbelin & Kleeberg 2015) | the order runs over parameter types, never over phases | manual |
+| RADAR-PD (arXiv 2605.12478, on GSAS-II) | the main phase's scale and cell first, by itself, in a phase search | manual |
+| NIST TN 1884 | "There is no fixed order"; a sequential refinement "reduces the likelihood of problems" | manual |
+| Toby (2024) ([open copy](https://pmc.ncbi.nlm.nih.gov/articles/PMC10840306/)) | picks the next parameter by the largest predicted gain; phases are not discussed | manual |
+| rietx, since WP-2426 | the presets' `cell` stage tries each phase's cell alone, starts from the one that lowers χ² most, then frees every cell | source |
+
+Not found: a statement on phase order in McCusker et al. (1999), the TOPAS, FullProf or GSAS-II
+documents searched. Not held, so not read: Young (1993), Hill & Howard (1987), Bish & Post (1993),
+Madsen et al. (2001), Scarlett et al. (2002) and León-Reina et al. (2009). No source found puts a
+minor phase first, and no Rietveld program found frees cells phase by phase on its own.
+Surveyed 2026-12-26 for WP-2426.
+
 ### When a fit stops
 
 | Program | Stopping rule | Default |
