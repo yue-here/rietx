@@ -1005,9 +1005,9 @@ def _with_background_width_humps(instrument: Instrument) -> Instrument:
 
     Freeing a hump per class (:func:`_screen_plan`) must not let it narrow onto
     a forbidden line and explain a real violation away.  So each hump's width is
-    floored, for the screen only, at the width
-    :func:`~rietx.strategy.staged.check_hump_width` already calls a background
-    width: ``HUMP_MIN_WIDTH_MULT`` times the instrument FWHM at its position.
+    floored, for the screen only, at
+    :data:`~rietx.strategy.staged.HUMP_MIN_WIDTH_MULT` times the instrument FWHM
+    at its position, the narrowest width read as background.
     """
     from ..model.components import COMPONENT_AGGREGATE
     from ..strategy.staged import HUMP_MIN_WIDTH_MULT

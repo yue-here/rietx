@@ -30,6 +30,14 @@ A fit's cost is ``fit_start`` to ``fit_end``: a sum of stage spans leaves out
 whatever runs between stages (a stage report, a recompile), which can be most
 of it.  The stage reports' own share is counted, because ``fit_end`` carries
 ``stage_report_seconds`` when a fit built them (WP-1335).
+
+**A structure solution is not a fit** (WP-1997).  It opens with ``solve_start``
+and closes with ``solve_end``, and its units (race rounds, seeds, control seeds,
+``score`` units, a consensus per group) ride ``stage_start``/``stage_end``.  A
+``score`` unit is a placement with no free parameter, scored once with no
+search.  A run with a solve and no fit prints its solves, its units and its
+``solve_step`` heartbeats where a fit's run prints fits, stages and
+evaluations, so its line never reads ``fits 0``.
 """
 
 from __future__ import annotations
@@ -93,6 +101,14 @@ class RunSummary(Base):
     #: Rwp of the first and last ``stage_end``/``fit_end`` that carries one.
     first_rwp: float | None = None
     last_rwp: float | None = None
+    #: ``solve_start`` and ``solve_end`` events: structure solutions, whose
+    #: units are the run's ``stage_start``/``stage_end`` pairs (WP-1997).
+    n_solves: int = 0
+    n_solves_ended: int = 0
+    #: ``solve_end.status`` → count (``done``, ``budget``, ``cancelled``).
+    solve_statuses: dict[str, int] = Field(default_factory=dict)
+    #: ``solve_step`` events, the heartbeat inside a solve's unit.
+    n_solve_steps: int = 0
 
     def __str__(self) -> str:
         lines = []
@@ -102,20 +118,35 @@ class RunSummary(Base):
                if self.n_fits_ended else "")
         if self.n_fits_ended and self.stage_report_seconds is not None:
             fit += f", {self.stage_report_seconds:.2f} s of it stage reports"
-        lines.append(f"  fits {self.n_fits} ({self.n_fits_ended} ended{fit})"
-                     f"   stages {self.n_stage_ends} ended "
-                     f"({self.n_stage_starts} started)   evals {self.n_evals}")
+        # a solve with no fit: its stages are its units (module docstring)
+        solve = bool(self.n_solves or self.n_solves_ended) and not self.n_fits
+        status = ", ".join(f"{k} {v}" for k, v in self.solve_statuses.items())
+        solves = (f"  solves {self.n_solves} ({self.n_solves_ended} ended"
+                  f"{': ' + status if status else ''})")
+        if solve:
+            lines.append(f"{solves}   units {self.n_stage_ends} ended "
+                         f"({self.n_stage_starts} started)   "
+                         f"heartbeats {self.n_solve_steps}")
+        else:
+            lines.append(f"  fits {self.n_fits} ({self.n_fits_ended} ended{fit})"
+                         f"   stages {self.n_stage_ends} ended "
+                         f"({self.n_stage_starts} started)   evals {self.n_evals}")
+            if self.n_solves or self.n_solves_ended:
+                lines.append(f"{solves}   heartbeats {self.n_solve_steps}")
         if self.first_rwp is not None:
             lines.append(f"  Rwp first {self.first_rwp:.4f}   "
                          f"last {self.last_rwp:.4f}")
+        # a solve's units evaluate no least-squares residual and end on no
+        # termination criterion, so their columns would read 0 and (absent)
+        evals = not solve or self.n_evals
         if self.stages:
             width = max(12, *(len(s.stage) for s in self.stages))
-            lines.append(f"  {'stage':<{width}}  {'n':>4}  {'seconds':>9}  "
-                         f"{'evals':>6}")
+            lines.append(f"  {'unit' if solve else 'stage':<{width}}  {'n':>4}  "
+                         f"{'seconds':>9}" + (f"  {'evals':>6}" if evals else ""))
             for s in self.stages:
                 lines.append(f"  {s.stage:<{width}}  {s.count:>4}  "
-                             f"{s.seconds:>9.2f}  {s.n_evals:>6}")
-        if self.terminations:
+                             f"{s.seconds:>9.2f}" + (f"  {s.n_evals:>6}" if evals else ""))
+        if self.terminations and not (solve and set(self.terminations) == {"(absent)"}):
             lines.append("  termination: " + ", ".join(
                 f"{k} {v}" for k, v in self.terminations.items()))
         if self.held:
@@ -187,6 +218,8 @@ def _summarize_run(header: dict | None, events: list[dict]) -> RunSummary:
     times = [r["t"] for r in ([header] if header else []) + events
              if isinstance(r.get("t"), (int, float))]
     n_fits = n_fits_ended = n_starts = n_ends = n_evals = 0
+    n_solves = n_solves_ended = n_solve_steps = 0
+    solve_statuses: Counter = Counter()
     fit_seconds = 0.0
     report_seconds: float | None = None
     fit_open: float | None = None
@@ -239,6 +272,13 @@ def _summarize_run(header: dict | None, events: list[dict]) -> RunSummary:
             n_evals += 1
             if stage is not None:
                 stage_evals[stage] += 1
+        elif kind == "solve_start":
+            n_solves += 1
+        elif kind == "solve_end":
+            n_solves_ended += 1
+            solve_statuses[data.get("status") or "(absent)"] += 1
+        elif kind == "solve_step":
+            n_solve_steps += 1
         if kind in ("stage_end", "fit_end") and data.get("rwp") is not None:
             rwps.append(float(data["rwp"]))
 
@@ -258,6 +298,8 @@ def _summarize_run(header: dict | None, events: list[dict]) -> RunSummary:
         held=dict(held.most_common()),
         first_rwp=rwps[0] if rwps else None,
         last_rwp=rwps[-1] if rwps else None,
+        n_solves=n_solves, n_solves_ended=n_solves_ended,
+        solve_statuses=dict(solve_statuses), n_solve_steps=n_solve_steps,
     )
 
 

@@ -49,9 +49,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ._page import DPI, FONT_SIZE, check_annotate
 from .plots import (
-    BASE,
-    _check_annotate,
     _check_ax,
     _dress,
     _figure_class,
@@ -255,7 +254,7 @@ def plot_strain_surface(structure, *, phase: int | None = None,
                         path: str | Path | None = None, style: str = "light",
                         title: str | None = None,
                         figsize: tuple[float, float] | None = None,
-                        font_size: float = BASE, dpi: int = 150, annotate: bool = True,
+                        font_size: float = FONT_SIZE, dpi: int = DPI, annotate: bool = True,
                         ax=None):
     """Draw a phase's Stephens block as a surface over reciprocal-space directions.
 
@@ -295,7 +294,7 @@ def plot_strain_surface(structure, *, phase: int | None = None,
     from ..crystallography.stephens import S_NAMES, reciprocal_frame
 
     hue = _palette(style)
-    _check_annotate(annotate)
+    check_annotate(annotate)
     _check_ax(ax, plot_strain_surface, projection="3d", figsize=figsize, dpi=dpi, path=path)
     ph = _phase_of(structure, phase)
     try:

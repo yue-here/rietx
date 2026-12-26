@@ -455,6 +455,19 @@ def _clashing_step_silent() -> list:
     return _shared_number(("a",)) + _shared_number(("a", "a"))
 
 
+def _other_channels(*excluded: tuple) -> list:
+    """The one-stage fit of the synthetic LaB₆, replayed with ``excluded`` out."""
+    import rietx as rx
+    from tests.test_refine_synthetic import perturbed_models, synthesize
+    ref = rx.Refinement(*perturbed_models())
+    data = synthesize()
+    fit = ref.fit(data, plan=rx.RefinementPlan([rx.Stage("scale", ["phases.*.scale"])]))
+    # a step made before steps recorded their regions
+    ref.history[fit.node_id].state.excluded_regions = None
+    now = data.model_copy(update={"excluded_regions": list(*excluded)})
+    return rx.replay(ref.history, fit.node_id, now).diagnostics
+
+
 def _last_line(tail: str) -> list:
     """The load of a one-line log with ``tail`` after it."""
     from rietx.history.tree import RefinementTree
@@ -984,7 +997,7 @@ def _path_not_run_silent() -> list:
 def _unrecovered(status: str, *codes: str) -> list:
     """``SEQUENTIAL_UNRECOVERED``'s builder on one synthetic entry kept after
     every rung, ending ``status`` and carrying each of ``codes`` at the level
-    ``MODEL_FAR_FROM_DATA`` really has (``error``) or, for a ``code`` spelled
+    a rejection needs (``error``) or, for a ``code`` spelled
     ``warning:CODE``, at warning."""
     from rietx.schemas.common import Diagnostic
     from rietx.schemas.results import Statistics
@@ -1008,7 +1021,7 @@ def _unrecovered_fires() -> list:
     """Kept after every rung: diverged, or converged under an error-level
     code (WP-2003, C2 q5)."""
     return (_unrecovered("diverged")
-            + _unrecovered("converged", "MODEL_FAR_FROM_DATA"))
+            + _unrecovered("converged", "PATTERN_TOTAL_SCATTERING"))
 
 
 def _strong_absorber(species: str) -> list:
@@ -2537,6 +2550,9 @@ SILENCE: dict[str, Pair] = {
         _clashing_step_fires, _clashing_step_silent, "tests/test_history.py"),
     "HISTORY_EARLIER_TREE_SKIPPED": Pair(
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
+    "HISTORY_OTHER_CHANNELS": Pair(
+        functools.partial(_other_channels, ((10.0, 11.0),)), _other_channels,
+        "tests/test_history_step_findings.py"),
     "HISTORY_LAST_LINE_SKIPPED": Pair(
         _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
     "JANA_CONSTRAINTS_NOT_CARRIED": Pair(

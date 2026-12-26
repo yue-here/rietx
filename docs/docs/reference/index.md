@@ -4,7 +4,7 @@ Reference pages list names you look up: the API, the parameters, the plans, the 
 
 Most of them are built from the code that owns their facts, so they match the version this manual was built from.
 
-- [API: everyday calls](api.md), [API: techniques](api-techniques.md) and [API: everything else](api-types.md) ([M to Z](api-types-m-z.md)) give each exported name with its signature or fields.
+- [API: everyday calls](api.md), [API: results and series](api-results.md) and [API: indexing and export](api-indexing-export.md) give the everyday calls with their signatures, their fields and, where they are written, their Parameters; [API: techniques](api-techniques.md) and [API: everything else](api-types.md) ([M to Z](api-types-m-z.md)) give every other exported name with its signature or fields.
 - [The command line](cli.md) gives each `rietx` subcommand with its options, its output and its routes.
 - [Patterns and structures](data.md) gives the fields of `PatternData`, `Structure`, `Phase`, `Cell`, `Atom` and `Parameter`.
 - [The instrument](instrument.md) gives the fields of `Instrument`: its constructors, the X-ray, neutron and time-of-flight sources, the geometry, the peak width, the background and declared extra peaks.
@@ -26,6 +26,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The refinement](refinement.md) gives the calls that run a fit and where each setting goes, the fit modes, the plan and stage objects and their stored form, what each stage records, the guard findings, the event stream, cancellation and the provenance record.
 - [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, and `solve_magnetic` with its answer types.
 - [Magnetic peak width](magnetic-width.md) gives `Phase.magnetic_lor_size` and `Phase.magnetic_lor_strain`, the `magnetic_width` preset, and the diagnostics that say whether a width is needed and measured.
+- [Magnetic solution](magnetic-solution.md) lists what `solve_magnetic` returns: the verdict, one trial per class, and one moment row per site.
 - [Modulated phases](modulation.md) gives `Phase.modulation`: a modulation vector whose free components refine with the cell, the satellite orders a Pawley fit carries, and the limits on the vector's esd.
 - [Peak lists for indexing](peaks.md) gives what `pick_peaks` and `fit_peaks` return and refuse, the fields of a `PeakList` and an `ObservedPeak`, the peak flags, and whether a list can be indexed, with its systematic-shift screen.
 - [The indexing search and its result](indexing.md) gives what `index_pattern` takes and refuses, its engines, presets and search settings, and the fields of an `IndexingResult` and each `CellCandidate`, with the confidence gate and its caveats.
@@ -39,11 +40,11 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Expressions](expressions.md) gives the grammar a parametric equation is written in: its operators, functions and conditions, the spellings it refuses, how it is evaluated and differentiated, and the conformance table every evaluator answers.
 - [The refinement result](result.md) gives what a `RefinementResult` carries beside the refined values: the agreement statistics, the structure R-factors, the observation count, the identifiability evidence, the restraint and absorption records, the diagnostics and the printed views.
 - [The fit range record](fit-range.md) gives the `FitRange` a result carries: what the file held, what the limits and excluded regions cut, and the spans, with the reflections each one holds.
-- [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult` and the report's unmatched-peak rows holds, and what it means when it is empty.
+- [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult` and the report's residual-peak rows holds, and what it means when it is empty.
 - [Series result fields](result-fields-series.md) says the same for each field of a `SeriesResult` and a `SeriesEntry`.
 - [Derived quantities](derived.md) gives the distances, angles, cell volumes, crystallite sizes and microstrain a fit computes, with their esds.
 - [Phase fractions](qpa.md) gives the weight fractions a Rietveld fit reports, the width profile that tests whether a fraction is determined, and the Brindley microabsorption correction.
-- [The fit report](report.md) gives the fields of a `FitReport`: the misfit regions and unmatched peaks, the attribution and its gates, the trends, texture and strain readings, the suggested actions and the report at each stage.
+- [The fit report](report.md) gives the fields of a `FitReport`: the misfit regions and residual peaks, the attribution and its gates, the trends, texture and strain readings, the suggested actions and the report at each stage.
 - [Report evidence](report-evidence.md) gives the report's background, esd and Le Bail gap sections.
 - [Model comparison](comparison.md) gives `Refinement.suggest`, `compare_freed`, the cumulative Δχ² and split localisation of two fits, and the rigid-body check.
 - [Diagnostic codes](diagnostics.md) lists every code, each linked to the section that explains it.
@@ -66,6 +67,8 @@ Most of them are built from the code that owns their facts, so they match the ve
 :hidden:
 
 api
+api-results
+api-indexing-export
 api-techniques
 api-types
 api-types-m-z
@@ -90,6 +93,7 @@ refinement
 stopping
 magnetic
 magnetic-width
+magnetic-solution
 modulation
 peaks
 indexing

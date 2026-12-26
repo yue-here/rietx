@@ -72,8 +72,10 @@ For this pattern, 11-BM's scan of the same capillary empty peaks near 5.0° 2θ,
 A scan of the beam path with no capillary shows no feature at all.
 Without such a check, a hump is three parameters that lower Rwp.
 
-A hump narrower than {{ HUMP_MIN_WIDTH_MULT }} times the instrumental peak width at its position is reported as [`HUMP_TOO_NARROW`](../reference/diagnostics-corrections.md#hump_too_narrow).
-That width belongs to a reflection, so model it as a second phase instead.
+`result.hump_width_ratios` gives the hump's width divided by the instrumental peak width at its position.
+This halo is hundreds of them wide.
+A value near 1 belongs to a reflection, so model it as a second phase instead.
+rietx sets no limit between the two, because a real feature can be a few peak widths wide.
 
 ## Read the fitted position with care
 

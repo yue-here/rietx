@@ -164,13 +164,13 @@ def test_handed_on_curves_are_a_fresh_evaluations_bits(pattern, monkeypatch,
         return np.array_equal(np.asarray(a), np.asarray(b))
 
     def spy_record(self, tree, action, model, table, outcome, diagnostics,
-                   **kw):
+                   stages, **kw):
         values = table.decode(outcome.theta)
         y, b = model.evaluate_with_background(values)
         assert same(kw["curves"][0], y) and same(kw["curves"][1], b)
         checked["_record"] += 1
         return record(self, tree, action, model, table, outcome, diagnostics,
-                      **kw)
+                      stages, **kw)
 
     def spy_final(self, model, table, outcome, *a, frozen=None, **kw):
         values = table.decode(outcome.theta)

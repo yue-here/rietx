@@ -27,6 +27,7 @@ References
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -375,6 +376,12 @@ QPA_COLUMNS = (
 )
 
 
+def _rests_on_scale(row) -> bool:
+    """Whether a row's ``conditional_on`` names its phase's own scale."""
+    return any(re.search(r"(^|\.)phases\.\d+\.scale$", p)
+               for p in row.conditional_on or ())
+
+
 def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
     lines = [
         "Quantitative phase analysis — Hill & Howard (1987) ZMV weight "
@@ -392,17 +399,26 @@ def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
             + ".")
     if qpa.esd_basis is not None:
         lines.append(f"weight_fraction_esd: {qpa.esd_basis}")
-    resting = [q for q in qpa.phases if q.conditional_on]
+    # a row with no fraction has nothing to be conditional: its cause is above
+    resting = [q for q in qpa.phases
+               if q.conditional_on and q.weight_fraction is not None]
     if resting:
         # WP-2073: what the fraction rests on, from the record (never a
-        # threshold: the number is stated and the reader judges it)
+        # threshold: the number is stated and the reader judges it).  A phase's
+        # own scale on the list is a value nobody measured or one on its
+        # bound, so the support is quoted there by its field name, never as
+        # that value's distance from zero
         lines.append(
-            "Fractions conditional on paths held at a handed-in value or on a "
-            "bound at the answer, so not measured there: "
+            "Fractions conditional on paths the last stage did not refine or "
+            "left on a bound, so not measured there: "
             + "; ".join(f"{q.name} ({', '.join(q.conditional_on)}"
                         + ("" if q.support_sigma is None else
+                           f"; support_sigma={q.support_sigma:.2g}"
+                           if _rests_on_scale(q) else
                            f"; scale at most {q.support_sigma:.2g} sigma from zero")
-                        + ")" for q in resting) + ".")
+                        + ")" for q in resting) + "."
+            + (" The fractions sum to 1, so a scale named here "
+               "enters every phase's fraction." if any(map(_rests_on_scale, resting)) else ""))
     if qpa.microabsorption is not None:
         m = qpa.microabsorption
         lines.append(
@@ -1106,13 +1122,23 @@ def _moment_esds(result: RefinementResult, ip: int,
 def refinement_cif_doc(result: RefinementResult, structure: Structure,
                        instrument: Instrument, *,
                        pattern: PatternData | None = None,
-                       reflections: list[ReflectionRow] | None = None
+                       reflections: list[ReflectionRow] | None = None,
+                       phase_index: int | None = None
                        ) -> gemmi.cif.Document:
-    """Build the refinement CIF as a gemmi document (see :func:`write_refinement_cif`)."""
+    """Build the refinement CIF as a gemmi document (see :func:`write_refinement_cif`).
+
+    ``phase_index`` writes that phase's block alone, the fit and the pattern
+    on it; ``None`` writes every phase's.
+    """
+    if phase_index is not None and phase_index not in range(len(structure.phases)):
+        raise ValueError(f"refinement_cif_doc(): phase_index={phase_index} names no "
+                         f"phase; the structure has {len(structure.phases)}, "
+                         f"numbered from 0")
     from ..crystallography.symmetry import refuse_modulation
 
-    for phase in structure.phases:
-        refuse_modulation(phase, "a refinement CIF")
+    for ip, phase in enumerate(structure.phases):
+        if phase_index in (None, ip):
+            refuse_modulation(phase, "a refinement CIF")
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
@@ -1124,6 +1150,8 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
     # refined value whose su is unknown, never a fixed one (WP-2219)
     no_su = [p.path for p in result.parameters if p.stderr is None]
     for ip, phase in enumerate(structure.phases):
+        if phase_index not in (None, ip):
+            continue
         block = doc.add_new_block(block_name(phase.name, ip, taken))
         # the structure block, its operation loop included: the geometry
         # loops' symmetry codes below index it
@@ -1155,7 +1183,7 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # _atom_site labels, and a code is resolved against that block's symop
         # loop.  Nothing is written when the fit produced no table.
         _write_geometry_loops(block, result, ip)
-        if ip == 0:
+        if len(doc) == 1:
             # refinement scalars + the pattern loop live on the first block, so
             # a single-phase export is one self-contained block that both
             # read_pdcif (pattern) and structure_from_cif (structure) re-read

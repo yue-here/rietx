@@ -8,9 +8,9 @@ Load it when something declined to answer — an abstention, a caveat, a failed 
 
 | Signal | Meaning | Correct agent response |
 |---|---|---|
-| `PAWLEY_OVERLAP_UNRESOLVED`, `STEPHENS_ESD_FACE_DEPENDENT`, `TEXTURE_NOT_POSITIVE`, `ADP_NOT_POSITIVE_DEFINITE`, `RIGID_BODY_UNSUPPORTED`, `ROUGHNESS_UNCONSTRAINED`, `INDEX_ABSTAINED` (no candidate at all), `INDEX_INLIER_RETRY`, `INDEX_WEAK_LINE_RETRY`, `INDEX_SYSTEMS_NOT_COVERED`, `EXTINCTION_SCREEN_UNRELIABLE`, `EXTINCTION_GROUPS_NOT_SEPARABLE`, `LAUE_CLASS_NOT_SEPARABLE` | See the explanation. | It holds everything this file would say |
+| `STEPHENS_ESD_FACE_DEPENDENT`, `TEXTURE_NOT_POSITIVE`, `ADP_NOT_POSITIVE_DEFINITE`, `RIGID_BODY_UNSUPPORTED`, `ROUGHNESS_UNCONSTRAINED`, `INDEX_ABSTAINED` (no candidate at all), `INDEX_INLIER_RETRY`, `INDEX_WEAK_LINE_RETRY`, `INDEX_SYSTEMS_NOT_COVERED`, `EXTINCTION_SCREEN_UNRELIABLE`, `EXTINCTION_GROUPS_NOT_SEPARABLE`, `LAUE_CLASS_NOT_SEPARABLE` | See the explanation. | It holds everything this file would say |
 | `report.abstained_reason` is set | The global maturity gate refused Layer 1 | Branch on `abstained_kind` (WP-1057). `"immature"`: fix the fit from Layer 0, and do not read `attribution`. `"unreadable"`: read each region's `gate_failures` beside its `r2`. Mostly `gram_condition` alone at a high `r2` goes with peaks too broad to resolve, and is no evidence that the model is wrong, and for phase-ID work it is a stopping point (§4b). Only the texture suggestion survives abstention |
-| An `unmatched_obs` row has `flank.on_flank` | `rietx.help.explain("UnmatchedPeak.flank")` names the five causes and what separates them | Do not add a phase on it |
+| A residual peak has `flank.on_flank` | `rietx.help.explain("ResidualPeak.flank")` names the five causes and what separates them | Do not add a phase on it |
 | `region.gates_passed is False` | A gate refused the region | Read `region.gate_failures` (table below). The coefficients are there for transparency and are not causes |
 | A trend is reported non-separable | Two angular templates (e.g. size vs strain) are collinear over this range | Do not pick one. Extend the range or report both |
 | `STEPHENS_STRAIN_NOT_POSITIVE` | See the explanation. | After the `lm` refit, `CONSTRAINT_ACTIVE` says the cone bound. `lm` holds the cone at the fitted reflections only, and neither it nor this check reads other hkl, so S_HKL carried there (a strain-surface render) can give a negative σ² |
@@ -54,6 +54,6 @@ all:
 | `GateFailure.code` | Meaning | Correct response |
 |---|---|---|
 | `no_significant_misfit` | this region's local χ²_red is at the noise floor | Nothing. A report full of these is what a good fit looks like |
-| `local_r2` | the basis explains too little of a real misfit | Suspect what the basis cannot express: an unmatched peak (Layer 0), the background shape, the peak shape |
+| `local_r2` | the basis explains too little of a real misfit | Suspect what the basis cannot express: a foreign line (`report.residual_peaks`), the background shape, the peak shape |
 | `gram_condition` | the edit directions are indistinguishable on these merged peaks | Do not pick one coefficient. A wider range or better resolution separates them |
 | `outside_validity_radius` | the fitted offset is past the 0.4·FWHM linearisation radius | **Re-detect, never shift**: the fitted offset is neither a value nor a bound. In most regions at once, suspect the cell or a gross zero or displacement |

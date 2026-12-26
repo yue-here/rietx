@@ -77,6 +77,7 @@ import math
 import re
 
 from .._writer import ProjectInUseError
+from ..crystallography.twins import carry_constraints, numbering_moves
 from ..optimize.cancel import RefinementCancelled
 from ..schemas.interval import (
     PARAMETER_INTERVAL_BRACKET_GROWTH,
@@ -226,6 +227,28 @@ def _refined_row(refinement, result, path: str):
                          f"({why})")
     raise ValueError(f"{path!r} was not free in the last fit, so the fit is no "
                      "minimum along it to profile from; free it and fit again")
+
+
+def _named_here(refinement, result, path: str) -> tuple[str | None, list[str]]:
+    """``path`` and the rows the answer stage held, as the refits name them.
+
+    The result's rows keep the site DOF numbering the fit started with, and a
+    refit's table is numbered from where the fit ended.  On a site that landed
+    on a mirror the result's ``dof.1`` is y and the refit's is z (WP-2418).
+    ``None`` for a direction the site no longer has on its own.  A held row is
+    carried as a hold, so one the position couples with a free direction stays
+    held in every refit.  A step returned to in the history has no stage record;
+    what its fit held is on the answer drawn for it, under the refits' names.
+    """
+    live, answer = refinement._answer_covariance, refinement._answer or {}
+    began = answer.get("numbered_from") if live is None else live[1].numbered_from
+    moves = {} if began is None else numbering_moves(began, refinement.structure)
+    if result.stages is None:
+        held = list(answer.get("held", ()))
+    else:
+        held = list(result.stages[-1].held) if result.stages else []
+        held = carry_constraints(moves, holds=held)[0]
+    return moves[path].path if path in moves else path, held
 
 
 def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float] | None:
@@ -489,8 +512,14 @@ def profile_interval(refinement, data, path: str, *,
                          f"least 1, not {max_refits!r}")
     # a row the caller fixed is not scanned: the refits honour the settings
     # they copy, and the profile would describe a model the caller ruled out
-    refinement._refuse_fixed_scan([path], "a profile interval")
+    here, held = _named_here(refinement, result, path)
+    refinement._refuse_fixed_scan([here or path], "a profile interval")
     row = _refined_row(refinement, result, path)
+    if here is None:
+        raise ValueError(
+            f"{path!r} has no interval: the fit moved its site onto a special "
+            "position, which fixes that direction or couples it with another; "
+            "parameters() lists the directions the site has now")
     step = row.stderr
     if step is None or not (math.isfinite(step) and step > 0.0):
         # a moment angle the stationary test left out of the covariance has
@@ -503,7 +532,7 @@ def profile_interval(refinement, data, path: str, *,
             "the profile in: the residual does not move along it, and a "
             "direction the data does not see has no interval")
     table = refinement._working_table()
-    entry = next((e for e in table.entries if e.path == path), None)
+    entry = next((e for e in table.entries if e.path == here), None)
     if entry is None:
         raise ValueError(f"{path!r} was in the last fit and is not in the model "
                          "now; fit again before profiling it")
@@ -557,20 +586,19 @@ def profile_interval(refinement, data, path: str, *,
         side, end = bounded
         ends[side] = (end, "bound")
     # what the fit's answer stage held, kept held by every refit
-    frozen = tuple(p for p in (result.stages[-1].held if result.stages else ())
-                   if p != path)
-    split_turn = _pinned_turn(table, path, frozen)
+    frozen = tuple(p for p in held if p != here)
+    split_turn = _pinned_turn(table, here, frozen)
     with head_restored(refinement, writes=record):
         for sign, limit in ((-1, lo), (1, hi)):
             if sign in ends:
                 continue
-            ends[sign] = _walk(refinement, data, path, row.value, sign, limit,
+            ends[sign] = _walk(refinement, data, here, row.value, sign, limit,
                                step, cut, chi2_fit, max_refits, points,
                                record=record, cancel=cancel,
                                limit_stop="period" if sign in half_turn else "bound",
                                frozen=frozen, split_turn=split_turn,
-                               displacement=(path in table.anchored_dof_paths
-                                             or table._body_increment_kind(path)
+                               displacement=(here in table.anchored_dof_paths
+                                             or table._body_increment_kind(here)
                                              is not None))
 
     lowest = min([chi2_fit, *(p.chi2 for p in points if p.chi2 is not None)])

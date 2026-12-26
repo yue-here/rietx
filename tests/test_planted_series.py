@@ -150,18 +150,21 @@ def test_the_background_step_is_the_largest_step_of_its_constant(planted):
         f"largest step instrument.background.c0 ({at - 1}, {at})")
 
 
-def test_the_blank_frame_carries_model_far_from_data_and_an_unconstrained_phase(planted):
+def test_the_blank_frame_is_stepped_over_and_carries_an_unconstrained_phase(planted):
     """Not a high Rwp: with the Bragg signal gone a background-dominated
     frame's ``rwp_over_median`` reads 0.97 here, and its Rwp (0.048) is far
-    under the 0.8 bar group K removed.  What marks it is ``MODEL_FAR_FROM_DATA``
+    under the 0.8 bar group K removed.  What marks it is ``carried`` ``False``
     (the fit is no better than the background alone, Hamilton's test) beside
-    the frame's own ``PHASE_UNCONSTRAINED``.  The error is what lets the next
-    pattern seed from the frame before it, so the scale's largest step is no
-    longer at the blank frame (it was, before WP-2017 group K)."""
+    the frame's own ``PHASE_UNCONSTRAINED``.  The next pattern seeds from the
+    frame before it, so the scale's largest step is not at the blank frame.
+    The frame is not called failed (WP-2005)."""
     at = EVENT_AT["bad"]
-    assert surfaced(planted, "bad", at) == f"MODEL_FAR_FROM_DATA on entry {at}"
+    assert surfaced(planted, "bad", at) == f"entry {at} not carried on"
     sig = signals(planted)
-    assert sig["model_far_from_data"] == [at]
+    assert sig["not_carried"] == [at] and sig["unrecovered"] == []
+    blank = planted.entries[at].statistics
+    assert blank.rwp == pytest.approx(blank.rwp_without_phases, rel=1e-3)
+    assert "SEQUENTIAL_UNRECOVERED" not in {code for code, _ in sig["codes"]}
     assert sig["phase_unconstrained"] == [at]
     assert planted.entries[at + 1].seeded_from == at - 1
     assert "phases.0.scale" not in {
@@ -297,8 +300,9 @@ def test_a_full_length_null_surfaces_no_event_on_any_seed():
     """60-100 s: five 248-pattern null chains.  It was a strict xfail while the
     blank frame was read off a largest step of the scale, which landed on the
     event's index by chance on seed 1 (87->88); WP-2017 group K reads it off
-    ``MODEL_FAR_FROM_DATA`` on the frame, which no null chain carries on any
-    of seeds 0-4 (measured on Linux x86_64, 2026-11-19)."""
+    the chain's own test of the frame against its background, which no null
+    chain fails on any of seeds 0-4 (measured on Linux x86_64, 2026-11-19, at
+    the channel count; at the effective count since WP-2005)."""
     at = default_events(248)
     for seed in range(5):
         result = refine(null_series(248, seed=seed))
