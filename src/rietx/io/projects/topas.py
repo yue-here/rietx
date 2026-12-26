@@ -272,7 +272,12 @@ def _unquoted(text: str) -> str:
 #: symmetry with nothing raised.
 _SG_SUFFIX: dict[str, str] = {"Z": ":2", "S": ":1", "R": ":R", "H": ":H"}
 
-_NUM = r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?"
+#: A number has digits on at least one side of its point: ``1.e-3``, ``5.`` and
+#: ``.5`` are numbers. A pattern that wants a digit after the point stops at the
+#: 1 of ``1.e-3``. The value is then wrong, and the write-back backtick after it
+#: is lost with its refine flag. An ``e`` with no digits after it is no exponent,
+#: so ``1.exclude`` is 1 and then a keyword.
+_NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 
 #: One background coefficient as a file writes it: an optional ``@``, the
 #: number, the write-back backtick, and the ``_esd``/``_LIMIT_*`` annotation a
@@ -2795,7 +2800,8 @@ def _with_edits(declared: dict[str, _Declared], edits,
     for name, op, expr, statement, _ in edits:
         read = out[name].read
         before = f"({read.expr if read.expr is not None else repr(read.value)})"
-        expr = re.sub(rf"\b{re.escape(name)}\b", lambda m: before, expr)
+        expr = _EQUATION_NAME.sub(
+            lambda m: before if m.group() == name else m.group(), expr)
         if op:
             expr = f"{before}{op}({expr})"
         vary = read.vary
@@ -2875,10 +2881,11 @@ def _reach(read: _Read, symbol_reads: dict[str, _Read]) -> set[str]:
     return {ref for ref in out if ref in symbol_reads}
 
 
-#: A name in an equation; ``4.8e-5`` holds none, because ``e`` follows a digit.
+#: A name in an equation; ``4.8e-5`` holds none, because ``e`` follows a digit,
+#: and the exponent of ``1.e-5`` is none by the lookahead (``2.a`` is 2 a).
 #: A function's name matches too, since ``k (1 + x)`` is a product over ``k``
 #: and reads like a call: a caller keeps the names the file declares.
-_EQUATION_NAME = re.compile(rf"\b{_NAME}\b")
+_EQUATION_NAME = re.compile(rf"\b(?!(?<=\d\.)[eE][-+]?\d){_NAME}\b")
 
 
 #: What an equation may hold for :func:`_resolve` to evaluate it, for a refusal.
