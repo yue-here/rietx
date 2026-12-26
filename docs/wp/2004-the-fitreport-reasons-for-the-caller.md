@@ -346,6 +346,21 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-26 (hunt 10, L1) — `suggest()` ranks the polarisation fraction and does not pick it: the maintainer's to confirm (ghostshift runner, branch `feedback-ranking-1226`, its last commit)
+
+K is fixed by the beam optics, and a wrong Biso, absorption or roughness raises the same gain on it. Where K is in the leading
+group, `best_or_none()` is now `None`, and the sentence says to set K from the optics, fix it and ask again. A ranking default is
+the maintainer's, so this is one commit that can be dropped. Right / wrong / no pick, the plant being the truth:
+
+| Fits | K a candidate, as before | K not a candidate | K ranked, no pick (built) |
+|---|---|---|---|
+| Biso wrong, 12 simulated and 73 public | 46 / 27 / 12 | 72 / 7 / 6 | 46 / 5 / 34 |
+| its imitators, 38 simulated | 3 / 18 / 17 | 0 / 22 / 16 | 0 / 4 / 34 |
+
+The 3 right picks lost are fits whose planted error was K. The blind `decision-check` chose the built form over taking K out,
+as a lean, because taking it out names Biso where the cause is absorption or K. `generality-review`: it holds. The wavelength and
+the emission-line weights are instrument facts too and were not generalised to.
+
 ### 2026-12-26 (hunt 10, L2 and the seven) — a wrong Biso is named after the scale has refined (ghostshift runner, branch `feedback-ranking-1226`, on `hunt10-1226`)
 
 **The written design is changed for one template.** v0.2 (`f53f8daea2`) fitted every angular template alone through the

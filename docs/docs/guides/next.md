@@ -91,6 +91,7 @@ nothing clears the noise floor — the fit is converged for every separable held
 
 Nothing clears the noise floor: the one Biso left falls under it, so the summary says so and `groups` is empty.
 `best_or_none()` returns `None` for the same reason: it names a parameter only when the top group clears the floor, is resolved and has a positive `delta_bic`.
+It never names `instrument.polarization`, because the beam optics fix that fraction: set it from them and fix it, and the next ranking leaves it out.
 Where a group does clear the floor, it reads `delta_bic` on the top group only, and a lower group that ΔBIC admits is yours to weigh from `groups`.
 
 The candidate held back by a bound is extinction.

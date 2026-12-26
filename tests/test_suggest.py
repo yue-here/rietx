@@ -744,6 +744,23 @@ def test_best_or_none_gates():
     assert best is not None and best.path == "instrument.zero_shift"
 
 
+def test_the_polarisation_leads_and_is_never_the_answer():
+    """WP-2004: the optics fix K, and Biso, absorption and roughness imitate it."""
+    k = "instrument.polarization"
+    top = CandidateGroup(members=[_candidate(k)], gain=120.0, resolved=True,
+                         delta_bic=104.0)
+    biso = CandidateGroup(members=[_candidate("phases.0.atoms.0.biso")],
+                          gain=100.0, resolved=True, delta_bic=90.0)
+    assert _result([top, biso]).best_or_none() is None       # and none promoted
+    assert _result([biso, top]).best_or_none().path == "phases.0.atoms.0.biso"
+    # the sentence says the same thing, and gives the next call
+    jac, r = _planted(signal=30.0)
+    said = _build(jac, r, [0, 1, 2], [(k, 3, {})])
+    assert said.groups[0].delta_bic > 0 and said.best_or_none() is None
+    assert said.summary.startswith(f"{k} leads: ")
+    assert "known from the beam optics" in said.summary
+
+
 @pytest.mark.parametrize("delta_bic", [-1.3, 0.0])
 def test_best_or_none_never_names_what_delta_bic_refuses(delta_bic):
     """WP-1998: the resolved leader of a result whose own ΔBIC refuses it is

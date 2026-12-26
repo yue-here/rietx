@@ -40,6 +40,7 @@ from ..optimize.statistics import (
     one_parameter_gains,
 )
 from ..schemas.suggest import (
+    KNOWN_FROM_THE_OPTICS,
     SUGGEST_ABSORPTION_MAX,
     SUGGEST_GROUP_R2,
     SUGGEST_MIN_GAIN,
@@ -441,7 +442,8 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
 
     A resolved leader ΔBIC refuses is said to *lead*, never to be freed next
     (WP-1998): :meth:`~rietx.schemas.suggest.SuggestionResult.best_or_none`
-    returns ``None`` for it, and the sentence says the same thing.  The
+    returns ``None`` for it, and the sentence says the same thing.  So with a
+    leading group that holds the polarisation fraction (WP-2004).  The
     candidates a bound kept below the floor are counted in the tail only when
     there are any, so a box that changed nothing changes no text.  So are the
     groups ``top_n`` cut, whose members are in no list (WP-2115).
@@ -464,11 +466,12 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
     dbic = top.delta_bic
     said = ("ΔBIC undefined, since the predicted χ² is not positive"
             if dbic is None else f"ΔBIC {dbic:+.1f}")
+    optics = any(pc.path == KNOWN_FROM_THE_OPTICS for pc in top.members)
     share = top.gain / chi2 if chi2 > 0.0 else 0.0
     gain = (f"Δχ² {top.gain:.3g} "
             f"({'under 1%' if share < 0.01 else f'{share:.0%}'} of χ²)")
     if top.resolved:
-        verb = ("free {} next" if dbic is not None and dbic > 0.0
+        verb = ("free {} next" if dbic is not None and dbic > 0.0 and not optics
                 else "{} leads")
         head = (verb.format(top.members[0].path)
                 + f": predicted {gain}, {said}")
@@ -485,4 +488,9 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
                  + (f"N={n_rows}" if n_eff is None else
                     f"N_eff={n_eff:.0f} ({n_rows} rows over the squared "
                     f"esd inflation)"))
+    if optics:
+        head += (f"; {KNOWN_FROM_THE_OPTICS} is known from the beam optics, and a "
+                 "wrong Biso, absorption or surface roughness looks the same: set "
+                 "it from the optics, fix it with set_vary(path, False), and ask "
+                 "again")
     return f"{head} ({tail})"
