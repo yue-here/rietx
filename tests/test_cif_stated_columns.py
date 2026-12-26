@@ -143,6 +143,31 @@ def test_a_column_that_is_not_the_orders_throughout_is_still_named(
     assert all(f"{label}" in d.message for label in named)
 
 
+@pytest.mark.parametrize("tag", ["_computing_structure_refinement", "_audit_creation_method",
+                                 "_refine_ls_extinction_method"])
+def test_shelxl_orders_are_read_where_every_site_is_special(tmp_path, tag):
+    """With no general site the numbers could be either, and the file naming
+    SHELXL settles it: 3 and 2 are orders, and no site was named as wrong."""
+    text = _cif([FE, O_EXACT], {MULT: ["3", "2"]})
+    _, found = _read(tmp_path, text)
+    assert "CIF_SITE_MULTIPLICITY_DISAGREES" in [d.code for d in found]
+    _, found = _read(tmp_path, text.replace(
+        "loop_", f"{tag} 'SHELXL-97 (Sheldrick, 1997)'\nloop_", 1))
+    assert not [d for d in found if "MULTIPLICITY" in d.code or "SNAPPED" in d.code]
+
+
+def test_one_site_printed_off_its_position_does_not_unmake_the_orders(tmp_path):
+    """The other sites say the column holds orders, so 2 on a site 1e-3 off 6e
+    means 6 positions: it is moved there, and no other site is named."""
+    near = ("O1", "O", "0.6875", "0.8135", "0.2500")
+    phase, found = _read(tmp_path, _cif([FE, near, ("O2", *O_FAR[1:])],
+                                        {MULT: ["3", "2", "1"]}))
+    assert [_multiplicity(phase, k) for k in ("Fe1", "O1", "O2")] == [4, 6, 12]
+    assert [d.code for d in found] == ["SITE_SNAPPED_TO_SPECIAL_POSITION"]
+    # the file says 2, so the message says what its 6 is
+    assert "order of the site symmetry, 12 over the multiplicity" in found[0].message
+
+
 def test_a_wyckoff_number_is_never_read_as_an_order(tmp_path):
     """``2a`` and ``1a`` count positions, so the relation is not looked for there."""
     wy = "_atom_site_Wyckoff_symbol"
@@ -317,6 +342,26 @@ def test_a_label_gives_the_species_where_no_type_is_stated(tmp_path, label, spec
     read, notes = _by_label(tmp_path, label, types)
     assert read == species
     assert len(notes) == 1 and repr(label) in notes[0] and repr(species) in notes[0]
+
+
+def test_labels_read_as_one_species_share_one_note(tmp_path):
+    """A file with no type column has a raw form per atom; a note per atom said one
+    thing 32 times on a file that is right (COD 9015625)."""
+    path = tmp_path / "many.cif"
+    path.write_text(
+        "data_l\n_cell_length_a 4\n_cell_length_b 4\n_cell_length_c 4\n"
+        "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
+        "_space_group_name_H-M_alt 'P 1'\nloop_\n_atom_site_label\n"
+        "_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n"
+        "Pb1 0 0 0\n" + "".join(f"S{k} 0.{k} 0.5 0.5\n" for k in range(1, 7)),
+        encoding="utf-8")
+    found: list = []
+    rx.Structure.from_cif(path, diagnostics=found)
+    assert [d.code for d in found] == ["CIF_SPECIES_NORMALISED"] * 2
+    assert "'Pb1'" in found[0].message
+    assert "'S1', 'S2', 'S3', 'S4' and 2 more" in found[1].message
+    assert "were read as 'S'" in found[1].message
+    assert found[1].where == [f"phases.0.atoms.S{k}.species" for k in range(1, 7)]
 
 
 @pytest.mark.parametrize("label", ["Wat1", "OW1", "M1", "T1", "Al/Si1", "Fe"])

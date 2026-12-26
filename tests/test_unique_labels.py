@@ -394,6 +394,29 @@ def test_a_cif_whose_aniso_loop_names_a_repeated_label_is_refused(tmp_path):
         rx.Structure.from_cif(str(path), aniso=True)
 
 
+def test_alike_aniso_rows_one_per_repeated_label_are_read(tmp_path):
+    """A mixed site listed once per species under one label, its tensor repeated.
+
+    Every pairing of alike rows with the sites is one structure, so nothing is
+    left open (COD 1544565 is such a file).  A different row, or one too few,
+    still names no site.
+    """
+    rows = _ANISO + "O1 0.01 0.01 0.01 0 0 0\n"
+    path = tmp_path / "mixed.cif"
+    path.write_text(_CIF + rows, encoding="utf-8")
+    notes: list = []
+    atoms = rx.Structure.from_cif(str(path), aniso=True, diagnostics=notes).phases[0].atoms
+    assert [a.label for a in atoms] == ["Na1", "O1", "O1_3", "O1_2"]
+    assert [a.aniso is not None for a in atoms] == [False, True, True, False]
+    assert atoms[1].aniso.values() == atoms[2].aniso.values()
+    assert len(_renamed(notes)) == 1
+
+    path.write_text(_CIF + rows.replace("O1 0.01 0.01 0.01 0 0 0\n",
+                                        "O1 0.02 0.01 0.01 0 0 0\n", 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not say which site that row belongs to"):
+        rx.Structure.from_cif(str(path), aniso=True)
+
+
 def _relabelled_model(model, label_of_1: str):
     from dataclasses import replace
     phase = model.phases[0]

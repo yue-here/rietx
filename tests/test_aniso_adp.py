@@ -668,3 +668,32 @@ def test_a_tensor_already_on_its_site_symmetry_is_read_silently(tmp_path):
     assert hits == []
     assert structure.phases[0].atoms[0].aniso.values() == (
         0.0124, 0.0124, 0.0108, 0.0062, 0.0, 0.0)
+
+
+def test_a_b_ij_loop_is_read_as_the_tensor_it_states(tmp_path):
+    """B^ij is a core dictionary item, 8π²·U^ij.  It was dropped in silence, and
+    a file with no isotropic column read at the 0.5 Å² seed.  The rounding is
+    judged in the digits of the B the file prints: 0.97 and 0.49 are 2:1 to two
+    decimals, 0.97 and 0.55 are not."""
+    b = "0.97 0.97 0.85 0.49 0 0"
+    text = _ZNO.format(zn=b).replace("aniso_U_", "aniso_B_")
+    path = tmp_path / "zno_b.cif"
+    path.write_text(text, encoding="utf-8")
+    notes: list = []
+    atom = structure_from_cif(path, aniso=True, diagnostics=notes).phases[0].atoms[0]
+    u = np.array(atom.aniso.values()) * 8 * np.pi**2
+    assert u[3] == pytest.approx(u[0] / 2) and u[0] == pytest.approx(u[1])
+    assert np.all(np.abs(u - [float(v) for v in b.split()]) <= 0.005 + 1e-12)
+    assert [d.code for d in notes] == ["CIF_ADP_SYMMETRY_PROJECTED"]
+    assert "print B^ij" in notes[0].message and "(B" in notes[0].message
+
+    notes.clear()
+    atom = structure_from_cif(path, diagnostics=notes).phases[0].atoms[0]
+    assert atom.aniso is None and atom.biso.value != 0.5
+    (note,) = [d for d in notes if d.code == "CIF_ANISO_COLLAPSED"]
+    assert "B_ij" in note.message
+
+    path.write_text(text.replace("0.49", "0.55"), encoding="utf-8")
+    structure = structure_from_cif(path, aniso=True)
+    with pytest.raises(ValueError, match="not compatible with the site symmetry"):
+        ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))

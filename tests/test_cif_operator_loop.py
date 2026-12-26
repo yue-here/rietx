@@ -177,3 +177,65 @@ def test_a_centred_p1_loop_keeps_the_short_remedy(tmp_path, hm):
         structure_from_cif(path)
     assert "write 'P 1'" not in str(info.value)
     assert str(info.value).endswith("correct the symbol or the loop")
+
+
+#: P 31 2 1 with its origin moved c/3 along z, as published quartz files state
+#: it: the two-fold axis along a passes through z = 0, where the tabulated
+#: setting has it at z = 1/3.  No tabulated setting has these operations.
+_QUARTZ_OPS = ["x,y,z", "y,x,1/3-z", "-y,x-y,1/3+z", "-x,-x+y,2/3-z", "-x+y,-x,2/3+z",
+               "x-y,-y,-z"]
+_QUARTZ_SITES = [("Si1", "Si", (0.46, 0.0, 0.0)), ("O1", "O", (0.42, 0.26, -0.12))]
+
+
+def _quartz(op_list, sites=_QUARTZ_SITES, hm="P 31 2 1"):
+    text = _cif(op_list, hm, cell=(5, 5, 5.5, 90, 90, 120)).rsplit("Cu1 Cu", 1)[0]
+    if not hm:
+        text = text.replace("_space_group_name_H-M_alt ''\n", "")
+    return text + "".join(f"{label} {el} ? {x} {y} {z} 1 0.01\n"
+                          for label, el, (x, y, z) in sites)
+
+
+def _intensities(structure):
+    from rietx import Instrument, Refinement
+
+    instrument = Instrument.debye_scherrer(1.0)
+    instrument.source.dispersion = None
+    rows = Refinement(structure, instrument, history=False).reflection_table(
+        two_theta_limits=(5, 60))
+    return {(r.h, r.k, r.l): r.f_squared for r in rows}
+
+
+@pytest.mark.parametrize("hm", ["P 31 2 1", "P 3_1 2 1 (shifted origin)", ""])
+def test_a_loop_at_an_untabulated_origin_is_the_group_read(tmp_path, hm):
+    """The file's own operations act on its coordinates, not the symbol's table.
+
+    Read with the table's operations the Si site has six images, so the cell
+    held Si6O6 for Si3O6 and nothing said so (COD 9011493, a quartz).  The same
+    crystal at the tabulated origin is the reference.
+    """
+    from rietx.crystallography.structure_factor import phase_orbit_split
+
+    # a repeated row is one operation
+    path = tmp_path / "quartz.cif"
+    path.write_text(_quartz([*_QUARTZ_OPS, "x-y,-y,1-z"], hm=hm), encoding="utf-8")
+    diagnostics = []
+    structure = structure_from_cif(path, diagnostics=diagnostics)
+    phase = structure.phases[0]
+    assert diagnostics == []
+    assert phase.space_group == "P 31 2 1 [unnamed in this cell]"
+    assert len(phase.symmetry_operations) == 6
+    assert [len(rot) for rot, _ in phase_orbit_split(phase)] == [3, 6]
+
+    moved = [(label, el, (x, y, z + 1 / 3)) for label, el, (x, y, z) in _QUARTZ_SITES]
+    tabulated = tmp_path / "tabulated.cif"
+    tabulated.write_text(_quartz(_ops("P 31 2 1"), moved), encoding="utf-8")
+    reference = structure_from_cif(tabulated)
+    assert reference.phases[0].symmetry_operations is None
+    got, want = _intensities(structure), _intensities(reference)
+    assert got.keys() == want.keys()
+    assert got == pytest.approx(want, rel=1e-9)
+
+    # and its own export states the group it was read with
+    structure.to_cif(tmp_path / "back.cif")
+    again = structure_from_cif(tmp_path / "back.cif").phases[0]
+    assert again.symmetry_operations == phase.symmetry_operations
