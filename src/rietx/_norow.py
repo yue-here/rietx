@@ -133,7 +133,10 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
         if (blocked := first(sr.blocked_by_hold)) is not None:
             # the λ–cell fence's refusal is recorded there too (WP-2148)
             if declined := _quote(blocked, result, ("WAVELENGTH_NOT_FREED",)):
-                return f"the fit did not measure it.{declined}"
+                before = [s.name for s in result.stages if first(s.freed)]
+                return (f"stage {before[-1]!r} refined it and a later stage left it "
+                        "fixed, so the fit's answer does not measure it." if before
+                        else "the fit did not measure it.") + declined
             # and one another stage freed has no finding: an earlier stage's
             # record, or none, says more than a hold nobody made
             if (_bare(blocked).endswith(".wavelength")

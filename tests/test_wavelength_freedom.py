@@ -16,6 +16,8 @@ source is where it would happen — ``NeutronSource.lines`` is a property that
 builds a fresh ``EmissionLine`` per access.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -1019,11 +1021,11 @@ def test_a_stage_that_frees_every_cell_says_it_declined_lambda(cu_mixture):
 @pytest.mark.xdist_group("wavelength-mixture")
 def test_a_wavelength_freed_and_later_declined_is_not_called_the_callers_hold(
         cu_mixture):
-    """A stage freed λ, so no ``WAVELENGTH_NOT_FREED``; a later one declined it.
+    """One stage refined λ, a later one fixed it and the last declined it.
 
-    The missing row still may not be put down to a hold nobody made: what kept
-    λ out is the ``turn_off`` between the two.  A λ the caller did hold keeps
-    that reason.
+    λ ends fixed at the value the first stage left, so the fit says so and the
+    missing row quotes it.  It used to say nothing, and the row put λ down to a
+    hold nobody made.  A λ the caller did hold keeps that reason.
     """
     from rietx.strategy.staged import RefinementPlan, Stage
 
@@ -1040,12 +1042,14 @@ def test_a_wavelength_freed_and_later_declined_is_not_called_the_callers_hold(
             ref.hold(WL)
         result = ref.fit(cu_mixture, plan=plan)
         assert WL in result.stages[-1].blocked_by_hold
-        assert "WAVELENGTH_NOT_FREED" not in _codes(result)
+        assert ("WAVELENGTH_NOT_FREED" in _codes(result)) is not hold
         with pytest.raises(KeyError) as no_row:
             result.parameter(WL)
         return str(no_row.value)
 
-    assert "stage 'cells' fixed it, through its turn_off" in reason(hold=False)
+    left = reason(hold=False)
+    assert "stage 'lam' refined it and a later stage left it fixed" in left
+    assert "WAVELENGTH_NOT_FREED" in left and "set to stay fixed" not in left
     assert "set to stay fixed" in reason(hold=True)
 
 
@@ -1334,6 +1338,18 @@ def _codes(result):
     return {d.code for d in result.diagnostics}
 
 
+def _with_ni(*, ceo2_free=True, scale=0.2, ppm=0.0, **kw):
+    """Si fixed by the caller, CeO₂, and a Ni cell nobody fixed, ``ppm`` off."""
+    st = _start(ceo2_free=ceo2_free, **kw)
+    ni = _ni_unseen()
+    for length in ("a", "b", "c"):
+        row = getattr(ni.cell, length)
+        row.vary, row.value = None, 3.5238 * (1 + ppm * 1e-6)
+    ni.scale.value = scale
+    st.phases.append(ni)
+    return st
+
+
 @pytest.mark.xdist_group("wavelength-mixture")
 def test_a_support_hold_is_not_a_standard_at_the_solve(cu_mixture):
     """The run's own hold of an unseen phase's cell does not admit a flat λ.
@@ -1379,19 +1395,20 @@ def test_a_refined_wavelength_is_refused_not_frozen_when_its_standard_is_freed(
 def test_a_wavelength_declined_then_refined_is_not_reported_as_fixed(cu_mixture):
     """``WAVELENGTH_NOT_FREED`` speaks of the fit, not of one stage of it.
 
-    The first stage declines λ beside a free CeO₂ cell and an undecided Si
-    one, and says so on its own record; the second fixes CeO₂'s, so no cell is
-    free and it refines λ as a fit of fixed cells always has.  The result used
-    to say that λ "stayed fixed" beside
-    ``WAVELENGTH_CALIBRATION``'s esd for the same path.
+    The first stage declines λ beside a fixed Si cell and an undecided CeO₂
+    one, with Ni's free, and says so on its own record; the second frees
+    CeO₂'s too, so every cell is decided and λ refines.  The result used to
+    say that λ "stayed fixed" beside ``WAVELENGTH_CALIBRATION``'s esd for the
+    same path.
     """
     from rietx.strategy.staged import RefinementPlan, Stage
 
     plan = RefinementPlan(stages=[
         Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
-        Stage("all", [CEO2_A, WL]),
-        Stage("std", [WL], turn_off=[CEO2_A])])
-    result = Refinement(_start(si_free=None, ceo2_free=None), _ds(1.5406), history=False).fit(cu_mixture, plan=plan)
+        Stage("ni", ["phases.2.cell.*", WL]),
+        Stage("all", [CEO2_A, WL])])
+    result = Refinement(_with_ni(ceo2_free=None, scale=1e-9), _ds(1.5406),
+                        history=False).fit(cu_mixture, plan=plan)
     assert result.stages[1].blocked_by_hold == [WL]
     assert WL in result.stages[2].freed
     assert "WAVELENGTH_CALIBRATION" in _codes(result)
@@ -1998,3 +2015,252 @@ def test_the_not_freed_text_says_a_phase_is_absent_only_when_one_is(cu_mixture):
     assert "scale is fixed at 0" in said("rietveld", si_scale=0.0)
     for mode in ("rietveld", "lebail"):
         assert "scale" not in said(mode, si_free=None).replace("sets the scale", "")
+
+
+# -- a standard beside another cell (review round 4 of PR #1575) ---------------
+
+NI_A = "phases.2.cell.a"
+_SCALES = ("phases.*.scale", "instrument.background.*")
+
+
+def _two_stage(*free, off=(), before=()):
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    return RefinementPlan(stages=[
+        Stage("scale_bkg", list(_SCALES)),
+        *([Stage("before", list(before))] if before else []),
+        Stage("lam", [*free, WL], turn_off=list(off))])
+
+
+def _hexagonal(a, c):
+    """The mixture's second phase with a hexagonal cell: ``vary`` of a and of c."""
+    st = _with_ni()
+    ph = st.phases[2]
+    ph.space_group = "P 6/m m m"
+    ph.cell = ph.cell.model_copy(update={
+        "a": Parameter(value=3.0, vary=a), "b": Parameter(value=3.0, vary=a),
+        "c": Parameter(value=5.0, vary=c), "gamma": Parameter(value=120.0)})
+    return st
+
+
+def _monoclinic(beta):
+    """Lengths fixed by the caller, β as given."""
+    st = _with_ni()
+    ph = st.phases[2]
+    ph.space_group = "P 1 2/m 1"
+    ph.cell = ph.cell.model_copy(update={
+        **{k: Parameter(value=v, vary=False) for k, v in zip("abc", (5.0, 6.0, 7.0), strict=True)},
+        "beta": Parameter(value=100.0, vary=beta)})
+    return st
+
+
+@pytest.mark.parametrize("build, moved, pinned", [
+    # CeO₂'s cell is free in every row, and Si's is the caller's standard
+    (lambda: _mixture(), (), True),
+    (lambda: _hexagonal(True, True), (), True),
+    (lambda: _hexagonal(False, False), (), True),
+    (lambda: _hexagonal(False, True), (), True),
+    (lambda: _with_ni(), (), False),                       # undecided
+    (lambda: _hexagonal(False, None), (), False),          # fixed in part
+    (lambda: _hexagonal(True, None), (), False),           # free in part
+    (lambda: _monoclinic(False), (), True),
+    (lambda: _monoclinic(None), (), False),                # an undecided angle
+    (lambda: _with_ni(scale=0.0), (), True),               # not in the pattern
+    (lambda: _mixture(ceo2_free=None), ("1",), False),     # refined, now fixed
+    (lambda: _mixture(ceo2_free=False), ("1",), True),     # decided by the caller
+    (lambda: _mixture(ceo2_free=None), (), True),          # no cell free or moved
+    (lambda: _mixture(si_free=None), (), False),           # no standard at all
+], ids=["alone", "free", "fixed", "part fixed, part free", "undecided", "part fixed",
+        "part free", "angle fixed", "angle undecided", "scale 0", "moved",
+        "moved, then set", "none free", "no standard"])
+@pytest.mark.parametrize("joint", [False, True])
+def test_every_cell_beside_a_standard_must_be_decided(build, moved, pinned, joint):
+    """One rule, over each state a cell can be in: λ refines beside a fixed
+    standard only where every other cell is free or fixed by the caller too.
+
+    A joint fit with every λ free has the same answers, but one: with no cell
+    free and one undecided, a single pattern refines λ against both cells as
+    it always has, and a joint fit refuses, as it always has.
+    """
+    st = build()
+    if not joint:
+        table = ParameterTable(st, _ds(1.5406))
+        table.set_fit_mode("rietveld")
+        table._stage_moved = {f"phases.{ip}.cell.a" for ip in moved}
+        assert (WL in table.set_vary([WL], True)) is pinned
+        table.entries[table._paths[WL]].vary = True
+        table._rebuild()
+        if pinned:
+            table.check_wavelength_against_cell()
+        else:
+            with pytest.raises(ValueError, match="cannot"):
+                table.check_wavelength_against_cell()
+        return
+    mt = JointRefinement(st, [_ds(1.5406), _ds(0.7107)]).mtable
+    mt.set_fit_mode("rietveld")
+    for table in mt.tables:
+        table._stage_moved = {f"phases.{ip}.cell.a" for ip in moved}
+    if pinned and st.phases[1].cell.a.vary is not None:
+        assert len(mt.set_vary([WL], True)) == 2
+    else:
+        with pytest.raises(ValueError, match="cannot vary|hold one"):
+            mt.set_vary([WL], True)
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_an_undecided_cell_keeps_lambda_fixed_beside_a_standard():
+    """Si fixed and right, CeO₂ free, Ni 1000 ppm wrong and fixed by nobody.
+
+    λ used to refine and come back 920 ppm wrong at an esd of 20 ppm: the
+    stronger Ni pattern pulled it to Ni's error.  The finding is a warning, says
+    nobody fixed Ni and gives both calls, and is not the no-standard one.
+    """
+    data = _ni_synth()
+    result = Refinement(_with_ni(ppm=1000.0), _ds(1.5406), history=False).fit(
+        data, plan=_two_stage(CEO2_A))
+    assert WL not in {p.path for p in result.parameters}
+    [said] = [d for d in result.diagnostics if d.code == "WAVELENGTH_NOT_FREED"]
+    assert said.level == "warning"
+    assert "beside a cell you fixed" in said.message
+    assert "Phase 2's cell stays where it is (phases.2.cell.a = 3.527324 A)" in said.message
+    assert "nobody fixed it: free it in the same stage as the wavelength" in said.message
+    assert 'call hold("phases.2.cell.*")' in said.message
+    assert "nothing sets the scale" not in said.message
+    assert "Fix the cell of a standard" not in said.suggestion
+    # both calls it names work
+    for free, hold in ((["phases.2.cell.*"], None), ([], "phases.2.cell.*")):
+        ref = Refinement(_with_ni(ppm=0.0 if hold else 1000.0), _ds(1.5406), history=False)
+        if hold:
+            ref.hold(hold)
+        rows = {p.path: p for p in ref.fit(data, plan=_two_stage(CEO2_A, *free)).parameters}
+        assert abs(_z(rows[WL], LAM_CU)) < 4.0
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_a_cell_refined_then_fixed_keeps_lambda_fixed_beside_a_standard(cu_mixture):
+    """CeO₂ refined against the wrong λ, then fixed in the stage that frees λ.
+
+    Its cell had taken up the error of the declared λ, and beside a true Si it
+    pulled λ back to 281 ppm from the truth at an esd of 3 ppm.
+    """
+    result = Refinement(_start(ceo2_free=None), _ds(1.5406), history=False).fit(
+        cu_mixture, plan=_two_stage(before=[CEO2_A], off=[CEO2_A]))
+    assert WL not in {p.path for p in result.parameters}
+    [said] = [d for d in result.diagnostics if d.code == "WAVELENGTH_NOT_FREED"]
+    assert "beside a cell you fixed" in said.message
+    assert "Phase 1's cell (phases.1.cell.a = " in said.message
+    assert "was refined by an earlier stage of this fit" in said.message
+    assert "free it in the same stage as the wavelength" in said.message
+    assert "nobody fixed it" not in said.message
+
+
+@pytest.mark.parametrize("case", ["undecided", "refined then fixed"])
+def test_a_wavelength_set_to_refine_is_refused_before_the_fit(cu_mixture, case):
+    """``vary=True`` on λ in the two cases above: refused, and no stage runs."""
+    ins = _ds(1.5406)
+    ins.source.lines[0].wavelength.vary = True
+    if case == "undecided":
+        st, plan, says = _with_ni(), _two_stage(CEO2_A), 'hold("phases.2.cell.*")'
+    else:
+        st = _start(ceo2_free=None)
+        plan = _two_stage(before=[CEO2_A], off=[CEO2_A])
+        says = "Phase 1's cell (phases.1.cell.a = 5.413806 A) was refined by an earlier stage"
+    ref = Refinement(st, ins)
+    with pytest.raises(ValueError, match="is set to refine") as said:
+        ref.fit(cu_mixture, plan=plan)
+    assert says in str(said.value) and "beside a cell you fixed" in str(said.value)
+    assert ref.history is None or len(ref.history.order) <= 1      # nothing ran
+    assert ref.structure.phases[1].cell.a.value == st.phases[1].cell.a.value
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_a_joint_fit_refuses_every_lambda_beside_an_undecided_cell(cu_mixture, mo_mixture):
+    """Si fixed and true, CeO₂ 500 ppm wrong, fixed by nobody, freed by no stage.
+
+    With both λ free the fit returned converged, each λ 480 ppm wrong at an
+    esd of 4–5 ppm.  Freed in λ's stage, CeO₂ comes right with them.
+    """
+    data = [cu_mixture, mo_mixture]
+
+    def joint():
+        return JointRefinement(_start(ceo2_free=None), [_ds(1.5406), _ds(0.7107)])
+
+    with pytest.raises(ValueError, match="beside a cell you fixed") as said:
+        joint().fit(data, plan=_two_stage(), telemetry=False)
+    assert "Phase 1's cell stays where it is" in str(said.value)
+    assert 'hold("phases.1.cell.*")' in str(said.value)
+    # refined in one stage and fixed in λ's, the cell is no better
+    with pytest.raises(ValueError, match="was refined by an earlier stage"):
+        joint().fit(data, plan=_two_stage(before=[CEO2_A], off=[CEO2_A]), telemetry=False)
+    rows = {p.path: p for p in joint().fit(
+        data, plan=_two_stage(CEO2_A), telemetry=False).parameters}
+    assert abs(_z(rows[f"pattern.0.{WL}"], LAM_CU)) < 4.0
+    assert abs(_z(rows[f"pattern.1.{WL}"], LAM_MO)) < 4.0
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_an_unseen_phase_keeps_no_wavelength_fixed(cu_mixture, mo_mixture):
+    """A listed phase the data hold nothing of, its cell 1000 ppm wrong.
+
+    It adds nothing to the pattern, so λ refines beside Si whether or not
+    anybody decided its cell: in a plan, in the next ``run_stage``, in a refit
+    the package runs on the answer, in a step drawn again and in a joint fit.
+    """
+    from rietx.refine import replay
+    from rietx.strategy.staged import Stage
+
+    def start():
+        return _with_ni(ppm=1000.0, scale=1e-9)
+
+    ref = Refinement(start(), _ds(1.5406))
+    result = ref.fit(cu_mixture, plan=_two_stage(CEO2_A))
+    assert "WAVELENGTH_NOT_FREED" not in _codes(result)
+    esd = result.parameter(WL).stderr
+    assert abs(result.parameter(WL).value - LAM_CU) < 4 * esd
+    drawn = replay(ref.history, ref.history.head, cu_mixture)
+    assert WL in {p.path for p in drawn.parameters}
+    again = ref.fit(cu_mixture, plan=_two_stage(CEO2_A))
+    assert WL in {p.path for p in again.parameters}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")          # "cannot be freed ... stay fixed"
+        for path in (CEO2_A, "phases.1.scale", "phases.2.scale"):
+            interval = ref.profile_interval(cu_mixture, path)
+            assert interval.fit_is_minimum and not [p for p in interval.points if p.error]
+
+    staged = Refinement(start(), _ds(1.5406), history=False)
+    staged.run_stage(cu_mixture, Stage("scale_bkg", list(_SCALES)))
+    last = staged.run_stage(cu_mixture, Stage("lam", [CEO2_A, WL]))
+    assert WL in {p.path for p in last.parameters}
+
+    joint = JointRefinement(start(), [_ds(1.5406), _ds(0.7107)]).fit(
+        [cu_mixture, mo_mixture], plan=_two_stage(CEO2_A), leave_one_out=True,
+        telemetry=False)
+    assert {f"pattern.{h}.{WL}" for h in (0, 1)} <= {p.path for p in joint.parameters}
+    assert not [d for d in joint.diagnostics if d.code == "BANK_LEAVE_ONE_OUT"
+                and "did not run" in d.message]
+
+
+def test_a_fixed_cell_at_scale_zero_is_told_to_refine_its_scale(cu_mixture):
+    """The remedy is the scale: the cell is fixed already."""
+    st = _start(si_scale=0.0)
+    st.phases[0].scale.vary = False
+    result = Refinement(st, _ds(1.5406), history=False).fit(
+        cu_mixture, plan=_two_stage(CEO2_A))
+    [said] = [d for d in result.diagnostics if d.code == "WAVELENGTH_NOT_FREED"]
+    assert 'set_vary("phases.0.scale", True)' in said.message
+    assert "refine the scale of phase 0" in said.suggestion
+    assert "Fix the cell of a standard" not in said.message + said.suggestion
+
+
+def _ni_synth():
+    """The Cu mixture with four times as much Ni as either other phase."""
+    st = _with_ni()
+    st.phases[1].cell = _mixture().phases[1].cell
+    ins = _ds(LAM_CU)
+    tt = np.arange(20.0, 110.0, 0.04)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    model = compile_model(st, ins, blank, mode="rietveld")
+    table = ParameterTable(st, ins)
+    y = model.evaluate(table.decode(table.x0()))
+    y = np.random.default_rng(31).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())

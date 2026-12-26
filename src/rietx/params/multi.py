@@ -2813,8 +2813,12 @@ class MultiParameterTable:
         unpinned = [p for p in combined_paths if _is_wavelength(_unscoped(p))
                     and any(pins[h] is None for h in self._hists_of(p))]
         if unpinned:
+            # with a standard in reach, an undecided cell is what refuses it
+            reach = self.wavelength_pin_sets(blocks=False)
             check_wavelength_freedom(
                 unpinned, n_wavelengths, len(self.tables), cell_shared=cell_shared,
+                blocked=[p for p in unpinned
+                         if all(reach[h] for h in self._hists_of(p))],
                 notes=[n for h in sorted({h for p in unpinned for h in self._hists_of(p)
                                           if pins[h] is None})
                        for n in self.tables[h].unpinned_notes()])
@@ -2845,7 +2849,8 @@ class MultiParameterTable:
                 for pins in self.wavelength_pin_sets(freed=freed, moving=moving)]
 
     def wavelength_pin_sets(self, *, freed: int | None = None,
-                            moving: Collection[str] = ()) -> list[tuple[str, ...]]:
+                            moving: Collection[str] = (),
+                            blocks: bool = True) -> list[tuple[str, ...]]:
         """Per pattern, all that pins its d scale (:func:`wavelength_pin_sets`).
 
         The joint fence's one predicate, read by the refusal in the column
@@ -2864,6 +2869,9 @@ class MultiParameterTable:
         read as free in each pattern that owns them, so a clause worded after
         the last stage names the pin the fence admitted λ against and not a
         phase the run froze (review of PR #1575, item 2).
+
+        ``blocks=False`` leaves out :meth:`ParameterTable.cell_blocks`, to ask
+        whether an undecided cell is all that keeps a standard from pinning.
         """
         held: list[bool] = []
         cells: list[dict[object, str | None]] = []
@@ -2892,7 +2900,21 @@ class MultiParameterTable:
                     None if path is None
                     else path if shared else f"pattern.{h}.{path}")
             cells.append(own)
-        return wavelength_pin_sets(held, cells, columns)
+        blocked = [blocks and bool(table.cell_blocks(moving=own, undecided_pins=undecided))
+                   for table, own in zip(self.tables, owned, strict=True)]
+        return wavelength_pin_sets(held, cells, columns, blocked)
+
+    def settle_cells(self) -> None:
+        """A stage's free set is settled: ask the wavelength fence of it, and
+        remember the cells it moves (:meth:`ParameterTable.note_moving_cells`).
+
+        The rebuilds before this one still counted a cell the last stage's own
+        hold fixed as free, since the stage may be about to lift that hold."""
+        for table in self.tables:
+            table.settle_cells()
+        self._rebuild_columns()
+        for table in self.tables:
+            table.note_moving_cells()
 
     def _undecided_cells_pin(self, freed: Collection[int],
                              moving: Sequence[Collection[str]]) -> bool:

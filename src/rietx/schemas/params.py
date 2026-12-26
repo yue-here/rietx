@@ -25,8 +25,9 @@ reasons make a row un-refinable and they are distinguishable on purpose:
   (WP-1435, WP-2341), or through ``Phase.floating_origin``, which holds one
   coordinate per floating-origin direction (WP-1912; ``origin_axis`` says
   which).  The only one a caller both created and can lift;
-* ``needs_held_cell`` — a wavelength beside a free cell, with no phase's whole
-  cell fixed by the caller in this pattern (WP-2148: one phase's is enough).
+* ``needs_held_cell`` — a wavelength beside a free cell, where the caller fixed
+  no phase's whole cell in this pattern, or left another cell neither free nor
+  fixed (WP-2148).
   The only *dynamic* one: another parameter's state decides it.
 
 :attr:`ParameterRow.refinable` is the single predicate over the five, so a
@@ -183,7 +184,8 @@ class ParameterRow(Base):
     esd: float | None = None
     mode_fixed: bool = False
     #: A wavelength that cannot be freed **right now**: a cell in this pattern
-    #: is free and the caller fixed no phase's whole cell.  The fourth
+    #: is free, and either the caller fixed no phase's whole cell or another
+    #: cell is neither free nor fixed by the caller.  The fourth
     #: held-reason, and the only *dynamic* one: unlike ``locked`` it is not a
     #: fact about the parameter, and unlike ``mode_fixed`` it is undone by
     #: holding the cell rather than by changing the mode.  It exists because
@@ -192,9 +194,9 @@ class ParameterRow(Base):
     #: be false while ``held_because`` said nothing (the defaulted-``False``
     #: failure WP-1076 removes).  Since WP-2148 it is the fence's own predicate
     #: (``ParameterTable.wavelength_pin``): one phase whose whole cell the
-    #: caller fixed, a standard in the mixture, pins the scale, whatever the
-    #: others do.  An undecided cell (``vary=None``) pins it only while no cell
-    #: is free.
+    #: caller fixed, a standard in the mixture, pins the scale where every
+    #: other cell is free or fixed by the caller too.  An undecided cell
+    #: (``vary=None``) pins it only while no cell is free.
     needs_held_cell: bool = False
     #: The rigid body whose map writes this row (WP-1805), or ``None``.  A
     #: body atom's x, y, z are locked like a symmetry-fixed coordinate, and
@@ -307,6 +309,7 @@ class ParameterRow(Base):
                     "stage's turn_on frees it until unhold()")
         if self.needs_held_cell:
             return ("a free wavelength beside a free cell needs a phase's whole "
-                    "cell held by you (vary=False) in this pattern: "
+                    "cell held by you (vary=False) in this pattern, and every "
+                    "other cell free or held by you too: "
                     "d = lambda/(2 sin theta) fixes only the product")
         return ""

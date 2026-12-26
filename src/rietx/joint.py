@@ -3194,6 +3194,8 @@ class JointRefinement:
         # the anti-bump phases as the run starts, which the stale-pair search
         # at the answer reads against (the single runner's ``stale_since``)
         stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
+        for table in self.mtable.tables:
+            table.forget_stages()
         self.mtable.set_vary(["*"], False)
         # each pattern's orbit split, decided once from the coordinates the
         # fit starts at and handed to every compile below, the single runner's
@@ -3299,6 +3301,9 @@ class JointRefinement:
                         self.mtable.set_vary(dead, False)
                         gone = set(dead)
                         freed = [p for p in freed if p not in gone]
+                # the λ fence on the set this stage leaves free, before its own
+                # holds (``Refinement._solve_stage``, WP-2148)
+                self.mtable.settle_cells()
                 # the single runner's refusal (``_run_stage``, WP-1805): a body
                 # turn free in two directions of three, in any pattern's table
                 named = self.mtable._canonical
@@ -3636,6 +3641,14 @@ class JointRefinement:
                                 self.mtable, support_held, held_reach):
                             support[h][ip] = decided[h][ip]
                 answer_significance = support
+                # what no pattern's answer sees keeps no λ fixed there in the
+                # next stage (``Refinement._solve_stage``)
+                cut = (np.nextafter(0.0, 1.0) if phase_support_sigma is None
+                       else phase_support_sigma)
+                for h, table in enumerate(self.mtable.tables):
+                    table.note_unseen(ip for ip, z in enumerate(
+                        () if support is None or mode != "rietveld" else support[h])
+                        if z < cut)
                 runaway_diag = _cell_runaway_diagnostic(cell_runaway, unresolved)
                 answer_runaway = [] if runaway_diag is None else [runaway_diag]
                 if runaway_diag is not None:
@@ -4557,6 +4570,10 @@ class JointRefinement:
             # measured against (WP-2148)
             sub.mtable.write_settings(
                 sorted(sub.mtable.rows_with_setting(True)), None)
+            # and a cell the answer left undecided, of a phase it could not
+            # see, was judged there
+            for table in sub.mtable.tables:
+                table.cells_judged = True
             # the answer's one-number axial pair, or H/L would stay put while
             # its S/L moved (WP-2012); the dropped pattern's goes with it
             ties = {}
