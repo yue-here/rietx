@@ -540,10 +540,10 @@ The method's failure mode is accidental agreement, so the evidence is reported i
 | `ReflectionPairScreen.z`, `ReflectionPairScreen.p_value` | the standardised gap from that null, and the empirical p |
 | `ReflectionPairScreen.null_replicates`, `ReflectionPairScreen.seed` | how many replicates (200), and the seed that drew them |
 | `ReflectionPairScreen.scatter_deg` | scatter of the clustered pairs about the reported amplitude, ° 2θ |
-| `ReflectionPairScreen.refuted_templates` | templates the data reject: their concentration is not significant (p above 0.01) and under 60 % of the best template's count |
+| `ReflectionPairScreen.n_clustered_by_template` | the same count under each template, `constant`, `cos_theta` and `sin_2theta` |
 | `ReflectionPairScreen.declined_reason` | why no shift was reported, when none was |
 
-A shift is reported only when the concentration clears z ≥ 4 and p ≤ 0.01 with at least three pairs in agreement.
+A shift is reported only when the concentration clears z ≥ 4 with at least three pairs in agreement.
 When the screen declines, `ShiftScreen.source` reads `"unavailable"` and `ShiftScreen.pairs` still carries the evidence and the reason.
 On the published benchmark's bare twenty-line position lists the pairs number one to seven, and the screen declines.
 
@@ -551,5 +551,6 @@ On the fluorapatite list of 135 usable lines the pair screen took about two seco
 It examined 3721 candidate triples, admitted 100 pairs and clustered 31, against a null of 8.8 ± 1.9 (z = 11.5, and p = 0.005, the smallest 200 replicates can give).
 `constant` and `cos_theta` tied at 31 clustered pairs each with amplitudes of −0.038° and −0.036°, `cos_theta` named best on the tighter cluster, `separable` false, and the allowance 0.038°.
 
-The pair method may refute a cause and may not choose between the two that stay collinear.
-Read `ReflectionPairScreen.refuted_templates` as "not this one", never as "so that one".
+The pair method does not name a cause.
+Read the ratios of `ReflectionPairScreen.n_clustered_by_template`: a cause that gathers a third of the most pairs fits the shift less well, and two within a pair of each other are not told apart.
+A cause is treated as separate only where no other reaches 60 % of its count.

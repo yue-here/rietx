@@ -336,29 +336,20 @@ PAIR_NULL_REPLICATES = 200
 #: z ≈ 0.  So 4 admits all seven real lists at a measured false-positive rate of
 #: 1 in 3600, and the gap on either side of it is wide rather than tuned.
 PAIR_MIN_Z = 4.0
-#: Empirical p a concentration must also clear, and the **only** gate used when
-#: judging a *losing* template.  z and p say the same thing while the null counts
-#: are many and spread; they part company when the counts are few and discrete,
-#: where the null's own σ can collapse to a fraction of a count and make z an
-#: artefact of the draw rather than a measurement.  That is not hypothetical: it
-#: let ``sin_2theta`` escape refutation on SRM 660c at k = 3 against a null mean of
-#: 1.2, on one rng sequence and not another.  So detection requires **both** bars
-#: — z carries the measured false-positive rate, p carries the robustness — and
-#: refutation, which lives entirely in the small-count regime, uses p alone.
-PAIR_MAX_P = 0.01
 #: Pairs that must agree before an amplitude is quoted at all, independent of the
 #: null.  Dong (1999) §3: "at least three reflection pairs should be used and the
 #: calculated zero shifts ... should be close to one another."
 PAIR_MIN_CLUSTERED = 3
-#: A template is **refuted** only if its concentration is both insignificant
-#: (below :data:`PAIR_MIN_Z`) *and* this far below the winner's.  The second half
-#: is what stops a one-pair difference reading as evidence: on zircon
-#: ``constant`` reaches k = 7 against ``cos_theta``'s 8, which straddles the z bar
-#: and would report the zero-point cause refuted on the strength of a single
-#: accidental pair.  Measured across the corpus the real separation is not
-#: marginal — ``sin_2theta`` sits at 0.30-0.50 of the winner wherever a shift
-#: exists — so a bar at 0.6 refutes transparency everywhere it should and never
-#: separates the two collinear templates.
+#: Share of the leading template's clustered pairs at which another template
+#: still **competes** with it.  Where one competes, the shift's cause is not
+#: nameable (``ShiftScreen.separable``), so its law is adopted into the search
+#: only if the competing laws predict the same correction
+#: (``workflow._adopt_measured_shift``).  A margin rather than a comparison: on
+#: zircon ``constant`` reaches k = 7 against ``cos_theta``'s 8, one accidental
+#: pair.  Across the corpus ``sin_2theta`` sits at 0.30-0.50 of the winner
+#: wherever a shift exists.  Mike's session measured the adoption on 1 439
+#: simulated lists carrying a shift (#1059, 2026-12-26): at 0.6 a single law is
+#: left on one list, the right one; at 0.95 on 234, of which 83 are the wrong law.
 PAIR_REFUTE_K_FRACTION = 0.6
 #: Standard errors of the fitted amplitude carried into
 #: :attr:`ShiftScreen.allowance_deg` on top of the amplitude itself.  **One
@@ -1539,13 +1530,23 @@ class ReflectionPairScreen(Base):
     seed: int
     #: scatter (° 2θ) of the clustered pairs about the reported amplitude
     scatter_deg: float
-    #: templates the pair evidence **refutes** — those whose own concentration is
-    #: not significant.  The method may refute (``sin_2theta`` collapses from
-    #: k = 10 to 3 on corundum) and may **not** choose between ``constant`` and
-    #: ``cos_theta``, which tie to within one pair on every dataset measured.
-    refuted_templates: list[str] = Field(default_factory=list)
+    #: :attr:`n_clustered` under each template of :data:`SHIFT_TEMPLATES`.  Their
+    #: ratios are what the pairs say about the cause: on corundum
+    #: ``sin_2theta`` gathers 3 pairs where the others gather 10, and
+    #: ``constant`` and ``cos_theta`` tie to within one pair on every dataset
+    #: measured.  Empty on a record written before thresholds 1.15.
+    n_clustered_by_template: dict[str, int] = Field(default_factory=dict)
     #: why no shift was reported, when none was
     declined_reason: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_refuted_templates(cls, data):
+        """A record written before thresholds 1.15 still loads.  Its list of
+        templates called refuted has no field now (#1059, 2026-12-26)."""
+        if isinstance(data, dict) and "refuted_templates" in data:
+            data = {k: v for k, v in data.items() if k != "refuted_templates"}
+        return data
 
 
 class ShiftScreen(Base):

@@ -176,7 +176,7 @@ the cell, so Dong (1999) gives its **magnitude** from the peak list alone;
 `ShiftScreen.allowance_deg` is what a window must span. Four rules (stories in
 the appendix): **the magnitude is knowable with no reference and the
 cause is not** (`constant` and `cos_theta` concentrate identically — the screen
-may refute `sin_2theta` and never choose between the others); **detection is
+reports each one's pair count; one within 0.6 of the first blocks adoption); **detection is
 concentration against a seeded structureless null** (the published false-pair
 rule admits a zero-shift pattern at chance); **a window
 wider than the shift manufactures a confident wrong singleton**, so headroom

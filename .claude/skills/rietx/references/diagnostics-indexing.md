@@ -34,7 +34,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `INDEX_SEARCH_INCOMPLETE` | Read "no cell found" as "no cell exists". `search_complete[system]` says which systems it covered. Raise `budget_seconds` only when the message says "within … s per system" (Measured: WP-1449). |
 | `INDEX_DOMINANT_ZONE` | Conclude the pattern cannot be indexed. |
 | `INDEX_SHIFT_ALLOWANCE` | (info) Quote the winning cell as it stands (Measured: +1400 ppm on a certified pattern). Re-fit with `shift_template` and quote that cell. |
-| `INDEX_SHIFT_FROM_PAIRS` | (info) Read the reported amplitude as naming a *cause*: `constant` and `cos_theta` are collinear over an ordinary range, so `best` is not an attribution. Read `pairs.refuted_templates` for what the data *do* reject. |
+| `INDEX_SHIFT_FROM_PAIRS` | (info) Read the reported amplitude as naming a *cause*: `constant` and `cos_theta` are collinear over an ordinary range, so `best` is not an attribution. `pairs.n_clustered_by_template` has the pairs agreeing under each cause. |
 
 ### Peaks you name (`rx.fit_peaks`)
 

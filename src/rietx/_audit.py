@@ -13592,7 +13592,6 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-23"),
     Row("rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG", "constant", value=0.01),
     Row("rietx.schemas.indexing.PAIR_MAX_M", "constant", value=8),
-    Row("rietx.schemas.indexing.PAIR_MAX_P", "constant", value=0.01),
     Row("rietx.schemas.indexing.PAIR_MIN_CLUSTERED", "constant", tier=2, value=3,
         evidence=("Dong (1999) §3 asks for at least three reflection pairs with close zero "
                   "shifts")),
@@ -17428,7 +17427,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
     "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",
     "rietx.schemas.indexing.PAIR_MAX_M",
-    "rietx.schemas.indexing.PAIR_MAX_P",
     "rietx.schemas.indexing.PAIR_MIN_Z",
     "rietx.schemas.indexing.PAIR_NULL_REPLICATES",
     "rietx.schemas.indexing.PAIR_REFUTE_K_FRACTION",

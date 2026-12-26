@@ -1507,10 +1507,11 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
     which is why they are separate codes rather than one code with a flag.
     """
     p = shift.pairs
-    named = (" The cause is not named: "
-             + ("no template was refuted." if not p.refuted_templates
-                else f"{', '.join(p.refuted_templates)} refuted, "
-                     "the rest indistinguishable over this range."))
+    counts = p.n_clustered_by_template
+    top = max(counts.values(), default=0)
+    named = (" The cause is not named. Pairs agreeing under each: "
+             + ", ".join(f"{t} {k} ({k / top:.2f} of the most)"
+                         for t, k in counts.items()) + "." if top else "")
     return Diagnostic(
         level="info", code="INDEX_SHIFT_FROM_PAIRS",
         message=(f"A systematic shift of {shift.allowance_deg:.4f}° 2θ was "
