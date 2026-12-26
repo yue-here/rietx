@@ -22,7 +22,7 @@ import math
 import numpy as np
 import pytest
 
-from rietx.crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
+from rietx.crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion, resolve
 from rietx.crystallography.lattice import d_spacings
 from rietx.crystallography.scattering import f0
 from rietx.crystallography.structure_factor import (
@@ -37,6 +37,7 @@ from rietx.crystallography.symmetry import (
     reflection_orbits,
 )
 from rietx.schemas.common import Parameter
+from rietx.schemas.instrument import Dispersion
 from rietx.schemas.structure import AnisoU, Atom, Cell, Phase
 
 #: f′, f″ at Cu Kα1 (International Tables for Crystallography Vol. C,
@@ -883,3 +884,60 @@ def test_a_wavelength_off_the_table_is_said_and_never_blocks():
     assert diag.value is None
     assert "overrides" in diag.suggestion
     assert "set Dispersion()" not in diag.suggestion
+
+
+# ----------------------------------------------------------------------
+# an override nothing uses
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("key", ["zn", " Zn", "ZN"])
+def test_an_override_key_is_read_as_the_element_it_names(key):
+    """The key passed the check as Zn and then matched no atom, in silence."""
+    d = Dispersion(overrides={key: (-3.0, 0.5)})
+    assert d.overrides == {"Zn": (-3.0, 0.5)}
+    assert resolve(["Zn2+"], 1.5, d.overrides) == {"Zn2+": -3.0 + 0.5j}
+
+
+def test_two_override_keys_for_one_element_are_refused():
+    with pytest.raises(ValueError, match="twice"):
+        Dispersion(overrides={"Zn": (-3.0, 0.5), "zn": (-2.0, 0.5)})
+
+
+def _overridden(element):
+    from tests.test_refine_synthetic import perturbed_models, synthesize
+
+    structure, instrument = perturbed_models()
+    instrument.source.dispersion = Dispersion(overrides={element: (-3.0, 0.5)})
+    return structure, instrument, synthesize()
+
+
+@pytest.mark.parametrize("verb", ["fit", "run_stage", "joint"])
+def test_an_override_for_an_element_no_atom_is_warns(verb):
+    """``Dispersion(overrides={"Ni": ...})`` on a model with no nickel changed
+    nothing and nothing said so.  It warns and is kept, because one calibrated
+    instrument serves several specimens."""
+    import rietx as rx
+
+    structure, instrument, data = _overridden("Ni")
+    stage = rx.Stage("scale", ["phases.*.scale"])
+    plan = rx.RefinementPlan([stage])
+    with pytest.warns(UserWarning, match=r"Dispersion\.overrides.* for Ni, and no atom") as said:
+        if verb == "joint":
+            result = rx.JointRefinement(structure, [instrument, instrument]).fit(
+                [data, data], plan=plan)
+        elif verb == "fit":
+            result = rx.Refinement(structure, instrument, history=False).fit(data, plan=plan)
+        else:
+            result = rx.Refinement(structure, instrument, history=False).run_stage(data, stage)
+    assert len([w for w in said if "overrides" in str(w.message)]) == (
+        2 if verb == "joint" else 1)            # each pattern has an instrument
+    assert result is not None
+
+
+def test_an_override_an_atom_uses_is_not_warned_about(recwarn):
+    import rietx as rx
+
+    structure, instrument, data = _overridden("La")
+    assert any(a.species.startswith("La") for a in structure.phases[0].atoms)
+    rx.Refinement(structure, instrument, history=False).fit(
+        data, plan=rx.RefinementPlan([rx.Stage("scale", ["phases.*.scale"])]))
+    assert not [w for w in recwarn if "overrides" in str(w.message)]

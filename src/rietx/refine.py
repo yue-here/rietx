@@ -642,6 +642,32 @@ def _refined_y(answer: dict[str, float], start: dict[str, float],
         or INSTRUMENT_Y in table.moving_paths)
 
 
+def _warn_unused_overrides(structure: Structure, instrument: Instrument,
+                           pattern: int | None = None) -> None:
+    """Warn of each ``Dispersion.overrides`` element no atom of the model is.
+
+    Its pair changes nothing.  It is kept and not refused, since one calibrated
+    instrument serves several specimens.  Called by a public verb, whose caller
+    the warning is raised at.
+    """
+    from .crystallography.dispersion import normalize_element
+
+    source = instrument.source
+    if source.kind != "xray_cw" or source.dispersion is None \
+            or not source.dispersion.overrides:
+        return
+    held = dict.fromkeys(normalize_element(a.species)
+                         for p in structure.phases for a in p.atoms)
+    unused = [e for e in source.dispersion.overrides if e not in held]
+    if unused:
+        of = "" if pattern is None else f" of pattern {pattern}"
+        warnings.warn(
+            f"Dispersion.overrides{of} gives f' and f'' for {', '.join(unused)}, "
+            f"and no atom in this model is {' or '.join(unused)}, so "
+            f"{'they change' if len(unused) > 1 else 'it changes'} nothing. The "
+            f"model's elements are {', '.join(held)}.", UserWarning, stacklevel=3)
+
+
 def _names_entries(structure: Structure) -> bool:
     """Whether a restraint of ``structure`` names entries by dot-path."""
     return bool(structure.restraints) or any(
@@ -9716,6 +9742,8 @@ class Refinement:
         require_matched_axis(data, "Refinement.fit()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.fit()")
+        if mode == "rietveld":
+            _warn_unused_overrides(self.structure, self.instrument)
         if mode == "rietveld" and _names_entries(self.structure):
             table = self._table_for(self.structure)
             table.set_vary(["*"], False)      # a fit frees what its stages name
@@ -10613,6 +10641,8 @@ class Refinement:
             check_origin_ties(table)   # before the stage writes (WP-2029)
             stage, wavelength_note, tube_wavelength = settle_stage(
                 stage, table, self.instrument)
+            if mode == "rietveld":
+                _warn_unused_overrides(self.structure, self.instrument)
             if mode == "rietveld" and _names_entries(self.structure):
                 _refuse_unreadable_rows(self.structure, table,
                                         phase_modes(self.structure, mode))
