@@ -240,12 +240,6 @@ def _read(tmp_path, body, tail="", head=""):
 
 
 @pytest.mark.parametrize("body, r, axis, vary", [
-    # the macro, Technical Reference version 5 p. 217 and version X p. 18
-    ("PO(@, 0.8, , 1 0 4)", 0.8, (1, 0, 4), True),
-    ("Preferred_Orientation(po1, 0.8`_0.004 min 0.1 max =1;, , 0 0 1)", 0.8, (0, 0, 1), True),
-    ("PO(!po1, 0.8, ang1, -1 1 0)", 0.8, (-1, 1, 0), False),
-    ("PO(, 0.8,, 1 0 4)", 0.8, (1, 0, 4), None),
-    ("prm k 0.4\n PO(po1, = 2 k;, , 1 0 4)", 0.8, (1, 0, 4), True),
     # the equation, version 5 § 11.5.4 p. 142
     ("str_hkl_angle ang1 1 0 0\n prm p1 0.8 min 0.0001 max 2\n scale_pks = "
      "Multiplicities_Sum(((p1^2 Cos(ang1)^2 + Sin(ang1)^2 / p1)^(-1.5)));",
@@ -264,14 +258,19 @@ def test_the_forms_people_write_are_read(tmp_path, body, r, axis, vary):
     assert built.r.vary is None and built.r.min == rx.PreferredOrientation(axis=axis).r.min
 
 
+#: March-Dollase as the manual writes it, at r = 0.8 on (1 0 0).
+_MARCH = ("str_hkl_angle ang1 1 0 0\n scale_pks = Multiplicities_Sum("
+          "(0.8^2*Cos(ang1)^2 + Sin(ang1)^2/0.8)^(-1.5));")
+
+
 @pytest.mark.parametrize("body, named", [
     ("PO_Two_Directions(a, 0.8, , 1 0 0, b, 0.7, , 0 0 1, w, 0.3)", "PO_Two_Directions"),
-    ("PO(@, 0.8, , 1 0 4)\n PO(@, 0.7, , 0 0 1)", "PO"),
-    ("PO(@, 0.8, , 1 0 4)\n PO_Spherical_Harmonics(sh, 4)", "PO"),
-    ("PO(@, 0.8, , 1 0 -1 4)", "PO"),          # four indices
-    ("PO(@, 0, , 1 0 4)", "PO"),               # the pole of the March factor
-    ("PO(@, 0.8, , 0 0 0)", "PO"),             # no direction
-    ("PO($po1, 0.8, , 1 0 4)", "PO"),          # an argument of a macro not here
+    # the manual does not say whether its argument is r or 1/r
+    ("PO(@, 0.8, , 1 0 4)", "PO"),
+    ("Preferred_Orientation(po1, 0.8 min 0.1 max =1;, , 0 0 1)", "Preferred_Orientation"),
+    (_MARCH + "\n PO(@, 0.7, , 0 0 1)", "PO"),
+    (_MARCH.replace("ang1", "a1") + "\n" + _MARCH, "scale_pks"),   # two directions
+    (_MARCH.replace("1 0 0", "0 0 0"), "scale_pks"),               # no direction
     # 1/r is another equation
     ("str_hkl_angle ang1 1 0 0\n scale_pks = Multiplicities_Sum("
      "(0.8^2*Cos(ang1)^2 + Sin(ang1)^2*0.8)^(-1.5));", "scale_pks"),
@@ -295,28 +294,14 @@ def test_what_is_not_one_march_direction_stays_reported(tmp_path, body, named):
     assert to_structure(model).phases[0].preferred_orientation is None
 
 
-def test_a_file_that_defines_its_own_po_is_not_read_as_the_library(tmp_path):
-    model = _read(tmp_path, "PO(@, 0.8, , 1 0 4)",
-                  head="macro PO(c, v, a, hkl) { scale_pks = v; }\n")
-    assert model.phases[0].preferred_orientation is None
-
-
 def test_another_scale_pks_beside_it_stays_reported(tmp_path):
-    model = _read(tmp_path, "PO(@, 0.8, , 1 0 4)\n scale_pks = D_spacing;")
-    assert model.phases[0].preferred_orientation == ((1, 0, 4), 0.8)
+    model = _read(tmp_path, _MARCH + "\n scale_pks = D_spacing;")
+    assert model.phases[0].preferred_orientation == ((1, 0, 0), 0.8)
     assert [h.keywords for h in model.coverage.reported] == [("scale_pks",)]
 
 
-def test_a_loop_over_the_phases_gives_each_its_own(tmp_path):
+def test_a_loop_over_the_phases_is_reported(tmp_path):
     """``for strs { PO(…) }`` is version X's own example (p. 18)."""
-    model = _read(tmp_path, "", tail=(
-        _HEAD.format("two") + " site B x 0 y 0 z 0 occ Al 1 beq 0.5\n"
-        "for strs { PO(@, 0.8, , 1 0 4) }\n"), head='xdd "a.xy"\n')
-    assert [p.preferred_orientation for p in model.phases] == [((1, 0, 4), 0.8)] * 2
-
-
-def test_a_loop_that_cannot_be_placed_is_reported_and_not_refused(tmp_path):
-    """No dataset stands above it, so which phases it reaches is not in the text."""
     model = _read(tmp_path, "", tail="for strs { PO(@, 0.8, , 1 0 4) }\n")
     assert model.phases[0].preferred_orientation is None
     assert "PO" in {k for h in model.coverage.reported for k in h.keywords}

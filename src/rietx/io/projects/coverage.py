@@ -282,9 +282,11 @@ FEATURES: tuple[Feature, ...] = (
     _f("preferred orientation", Stance.REPORTED,
        "a texture model", "normals_plot", "normals_plot_min_d",
        changes_numbers=True,
-       why="this reader takes one March-Dollase direction for a phase "
-           "(topas_texture.read_march), and rietx's model has no place for a "
-           "second.  The Technical Reference cites Järvinen (1993) for its "
+       why="this reader takes one March-Dollase direction written as its "
+           "equation (topas_texture.read_march).  The Technical Reference does "
+           "not say whether the PO macro's argument is that equation's r or "
+           "1/r, and no TOPAS output has measured it.  rietx's model has no "
+           "place for a second direction.  The Technical Reference cites Järvinen (1993) for its "
            "harmonics but states neither their normalisation nor their frame, "
            "and no TOPAS output has measured them.  A form not read is "
            "dropped, and the intensities it explained are not",

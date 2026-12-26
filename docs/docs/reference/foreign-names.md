@@ -45,10 +45,11 @@ GSAS-II's instrument names come from its `.instprm` file, which `rietx` reads an
 TOPAS's instrument and profile names, and FullProf's profile, zero and wavelength names, are written by rietx's exporters and not read back.
 A TOPAS file's size and strain macros and its 2θ corrections are reported when the file is read, and not carried.
 
-A TOPAS file's March-Dollase preferred orientation is read into `Phase.preferred_orientation`, with its axis, r and refine flag.
-The reader takes the macro `PO(…)` or `Preferred_Orientation(…)`, and the correction written out over `str_hkl_angle` in `scale_pks`.
-It compares an equation with the March-Dollase one by value, so a different equation is reported and not read.
-A second direction (`PO_Two_Directions`), a spherical-harmonics series and a second correction in one `str` are reported and not read.
+A March-Dollase preferred orientation written as its equation over `str_hkl_angle` in `scale_pks` is read into `Phase.preferred_orientation`, with its axis, r and refine flag.
+The reader compares the equation with the March-Dollase one by value, so a different equation is reported and not read.
+The macros `PO(…)` and `Preferred_Orientation(…)` are reported and not read, because TOPAS's manual does not say whether their number is r or 1/r.
+Set `Phase.preferred_orientation` yourself after reading such a file.
+A second direction, a spherical-harmonics series and a second correction in one `str` are reported and not read.
 
 ## Conversions
 

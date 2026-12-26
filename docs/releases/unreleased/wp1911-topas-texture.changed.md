@@ -4,7 +4,7 @@
   untextured powder. `diagnostics=[]` named the loss, and a call without it said nothing. An f′ and
   f″ given in `Dispersion.overrides`, and `source.dispersion = None`, are written too. The file
   uses the Technical Reference's equations and has not been run in TOPAS.
-- `read_topas_inp` reads a March-Dollase correction into `Phase.preferred_orientation`, from
-  `PO(…)`, `Preferred_Orientation(…)` or the equation written out. It used to report one and drop it.
+- `read_topas_inp` reads a March-Dollase correction written as its equation, as rietx writes it, into
+  `Phase.preferred_orientation`. The macro `PO(…)` is still reported and not read.
 - `write_gsas_prm` and `write_gsas2_instprm` name an f′ and f″ you chose in `diagnostics=`, since
   neither file can hold one.

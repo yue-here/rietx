@@ -627,7 +627,7 @@ land alone before the transform exists.
 - [x] #732 item 9: a March-Dollase preferred orientation in a TOPAS file, written and read back,
       with a spherical-harmonics texture and a chosen f′ and f″ written *(2026-12-26)*
 - [ ] One TOPAS run at zero iterations of a phase with r = 0.6, a phase with a texture and an f′/f″
-      pair, against rietx's pattern: nothing the 2026-12-26 entry writes has been run in TOPAS
+      pair, and the first phase again with `PO(0.6, …)`, against rietx's pattern: nothing the 2026-12-26 entry writes has been run in TOPAS
 - [ ] Tests: per writer and per fact, an oracle reading the written file the
       target's way, held to its measurement table first
 - [ ] Skill: `references/api.md`'s "All four formats write back" passage
@@ -681,10 +681,12 @@ land alone before the transform exists.
     spelled out with `Mi` and `M`, because the manual does not say in words that `Multiplicities_Sum`
     divides by M. The `PO` macro is not used, because its r is not defined in words either. An
     independent evaluator agrees with rietx's factor to 1e-10 on seven crystal systems.
-  - *March-Dollase, read.* `TopasPhase.preferred_orientation` comes from `PO(…)`,
-    `Preferred_Orientation(…)` or an equation equal to March-Dollase's by value. r is taken as the
-    equation's. Two statements in the manual and published use support that, and no run does. The
-    forms with two directions or a harmonic series are reported as before.
+  - *March-Dollase, read.* `TopasPhase.preferred_orientation` comes from an equation equal to
+    March-Dollase's by value, at two values of its name. `PO(…)` is reported as before. The manual
+    does not say whether its argument is r or 1/r, and a foreign number is measured against the
+    program's own output, never adopted from its prose (root CLAUDE.md § Conventions). The blind
+    check sent it to the maintainer, since a reader would be picking a reading. The code that reads
+    the macro, with its tests, is the parent of the commit "WP-1911: the PO macro stays reported".
   - *Texture, written with `instrument=`.* It is rietx's own series, as polynomials in `H K L`. The
     coefficients are for the written cell. The reader reports it and does not take it back.
   - *f′ and f″.* A pair in `Dispersion.overrides`, and `dispersion=None`, are written as
@@ -697,9 +699,15 @@ land alone before the transform exists.
     somebody sorts it. No row is silent about a term that moves the pattern, except where no file of
     that format can hold it for any model. "Named" still means a call without `diagnostics=` is not
     told. That is the maintainer's to change, since a call that works today would raise.
+  - *Settled by Claude with a blind check:* March-Dollase as the equation with its sum spelled out;
+    an equation read by value; the texture as rietx's series; only a chosen f′ and f″ written; the
+    `.prm` and `.instprm` note; the tie as an equation. The check leaned to `Multiplicities_Sum` for
+    the first, unless the manual prints the loop. It does (Table 3.1, p. 16). The check also asked
+    for a diagnostic where a free cell meets a texture. The file's header says it instead, since the
+    effect is a tenth of a coefficient's esd and the row would fire on every textured export.
   - *Not generalised.* rietx's model holds one March axis, so two directions with a fraction have
     nothing to write.
-  - Next: the TOPAS run in § Tasks.
+  - Next: the TOPAS run in § Tasks, with one file that uses `PO(…)`.
 
 - **2026-12-24, second entry** (ghostshift runner, PR #2628) — A model that rietx writes for another
   program can hold things the file cannot. Each writer now either refuses such a model or says what

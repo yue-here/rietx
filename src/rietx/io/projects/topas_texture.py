@@ -25,12 +25,13 @@ TOPAS 5 *Technical Reference* (Bruker DOC-M88-EXX066 V5, October 2014):
 
 No file written here has been run in TOPAS.
 
-The reader takes back that form, the manual's, and the library macro
-``Preferred_Orientation(c, v, ang, hkl)`` or ``PO(…)``, documented as "based on
-March (1932)" with the March parameter as ``v`` (p. 217). It takes one
-direction per phase, which is what :class:`~rietx.PreferredOrientation` holds.
-``PO_Two_Directions``, a second direction and every other ``scale_pks`` stay in
-``model.coverage``. No macro body was read.
+The reader takes back that form and the manual's, one direction per phase, which
+is what :class:`~rietx.PreferredOrientation` holds. The library macro
+``Preferred_Orientation(c, v, ang, hkl)`` or ``PO(…)`` is reported in
+``model.coverage`` and not read. The manual documents it as "based on March
+(1932)" (p. 217) and does not say whether ``v`` is r or 1/r, and no TOPAS output
+has measured it. ``PO_Two_Directions``, a second direction and every other
+``scale_pks`` stay there too. No macro body was read.
 
 A spherical-harmonics texture is written the same way (:func:`texture_items`),
 as rietx's own series over ``H``, ``K``, ``L`` and ``D_spacing``, which § 11.5
@@ -50,13 +51,12 @@ from .topas_refined import Affine, Expr, RefinedSet, number
 #: The path of the March parameter under its phase, and the key it is read by.
 R_KEY = "preferred_orientation.r"
 
-_MARCH_CALL = re.compile(r"\b(?:Preferred_Orientation|PO)\s*\(")
 _OTHER_TEXTURE = re.compile(
-    r"\b(?:PO_Two_Directions|PO_Spherical_Harmonics)\s*\(|\bspherical_harmonics_hkl\b")
+    r"\b(?:Preferred_Orientation|PO|PO_Two_Directions|PO_Spherical_Harmonics)\s*\("
+    r"|\bspherical_harmonics_hkl\b")
 _ANGLE = re.compile(r"\bstr_hkl_angle\s+([A-Za-z_]\w*)\s+([-+]?\d+)\s+([-+]?\d+)"
                     r"\s+([-+]?\d+)(?![\w.])")
 _SCALE_PKS = re.compile(r"\bscale_pks\s*=([^;]*);")
-_HKL = re.compile(r"\s*([-+]?\d+)\s+([-+]?\d+)\s+([-+]?\d+)\s*")
 
 #: Angles (radians) an equation is compared with the March factor at, and the
 #: relative difference allowed: the two are the same arithmetic, so it is
@@ -227,14 +227,13 @@ def _harmonic_polynomial(degree: int, coef, rule, cell) -> str:
 
 # ----------------------------------------------------------------- reading
 
-def read_march(text: str, symbols, *, own_macro: bool):
+def read_march(text: str, symbols):
     """``((h, k, l), read, spans)`` for the one March-Dollase correction ``text``
     states, or None.
 
     ``text`` is a ``str`` block with its strings blanked. ``read`` is the
     :class:`~.topas._Read` of r and ``spans`` the statements read, as offsets
-    into ``text``. ``own_macro``: the file defines a macro of the library's
-    name, so a call to it states nothing known.
+    into ``text``.
     """
     from . import topas
 
@@ -245,13 +244,7 @@ def read_march(text: str, symbols, *, own_macro: bool):
     text = "".join(blanked)
     if _OTHER_TEXTURE.search(text):
         return None
-    calls = list(_MARCH_CALL.finditer(text))
     found = []
-    for m in calls:
-        got = None if own_macro else _read_call(text, m, symbols)
-        if got is None:
-            return None
-        found.append(got)
     angles = {}
     for m in _ANGLE.finditer(text):
         angles[m[1]] = (tuple(int(v) for v in m.groups()[1:]), m.span())
@@ -272,20 +265,6 @@ def _usable(r) -> bool:
     from ...schemas.structure import MARCH_R_MIN
 
     return r is not None and math.isfinite(r) and r >= MARCH_R_MIN
-
-
-def _read_call(text: str, call: re.Match, symbols):
-    from . import topas
-
-    args = topas._call_args(text, call.end() - 1)
-    if args is None or len(args) != 4 or not (hkl := _HKL.fullmatch(args[3])):
-        return None
-    read = topas._read_tail(f"{args[0]} {args[1]}", symbols)
-    if (read is None or not topas._ARG_EQUATION_REST.fullmatch(read.rest)
-            or not _usable(read.value)):
-        return None
-    return (tuple(int(v) for v in hkl.groups()), read,
-            [(call.start(), _after_call(text, call.end()))])
 
 
 def _after_call(text: str, start: int) -> int:

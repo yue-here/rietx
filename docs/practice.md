@@ -543,7 +543,8 @@ Surveyed 2026-12-24 for WP-2004, on when the report may name an axis.
 - TOPAS (Technical Reference, version 5, § 11.5.4, p. 142, read 2026-12-26). The user states the axis as
   the indices of a plane. The equation is (r² cos²α + sin²α/r)^(−3/2), averaged over the equivalent planes,
   so r means what it means in rietx and in GSAS. It does not depend on the specimen's geometry. The `PO`
-  macro takes one axis and `PO_Two_Directions` takes two with a fraction.
+  macro takes one axis and `PO_Two_Directions` takes two with a fraction. The manual does not say
+  whether the macro's argument is r or 1/r.
 
 So practice tries axes and keeps the best scorer, or takes the axis from the user's knowledge of the
 habit. No source found says when two axes score too close to choose. rietx keeps the trial over

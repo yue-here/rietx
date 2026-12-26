@@ -415,8 +415,8 @@ class TopasPhase:
     #: (``"preferred_orientation.r"``) were stated (name and equation), as
     #: :attr:`TopasSite.stated`.
     stated: dict = field(default_factory=dict)
-    #: The March-Dollase correction as ``((h, k, l), r)``, from ``PO(…)`` or its
-    #: equation (:mod:`.topas_texture`). ``None`` where the ``str`` states none
+    #: The March-Dollase correction as ``((h, k, l), r)``, from its equation
+    #: (:mod:`.topas_texture`). ``None`` where the ``str`` states none
     #: this reader reads; one it does not read is in ``TopasModel.coverage``.
     preferred_orientation: tuple[tuple[int, int, int], float] | None = None
 
@@ -1476,24 +1476,6 @@ def _bears_on_the_model(body: str) -> bool:
 
 
 def expand_for_loops(active: str, path) -> str:
-    """:func:`_expanded`, with a loop that states a ``PO(…)`` expanded too.
-
-    The March macro is the one phase-level macro this reader builds from
-    (:mod:`.topas_texture`). Where such a loop cannot be placed it is left as
-    written, and its macro is reported and not read, as every loop holding
-    macros alone is.
-    """
-    from .topas_texture import _MARCH_CALL
-
-    if _MARCH_CALL.search(active):
-        try:
-            return _expanded(active, path, _MARCH_CALL)
-        except TopasInpError:
-            pass
-    return _expanded(active, path)
-
-
-def _expanded(active: str, path, also: re.Pattern | None = None) -> str:
     """Expand ``for xdds { … }`` and ``for strs [N to M] { … }`` textually.
 
     The reference defines ``for $object_type { … }`` as "a pre-processor loop
@@ -1547,8 +1529,7 @@ def _expanded(active: str, path, also: re.Pattern | None = None) -> str:
                 f"is not something it can place.")
     loops = [(m, close) for m, close in _top_level_loops(quoted)
              if m["kind"] in ("xdds", "strs")
-             and (_bears_on_the_model(quoted[m.end():close - 1])
-                  or (also is not None and also.search(quoted[m.end():close - 1])))]
+             and _bears_on_the_model(quoted[m.end():close - 1])]
     if not loops:
         return active
     if hit := _UNSEEN_DATASETS.search(quoted):
@@ -3982,8 +3963,6 @@ def read_topas_inp(path: str | Path, *,
     #: The statements of each March-Dollase correction read, so the scans below
     #: do not report what the phase carries.
     march_read: list[tuple[int, int]] = []
-    own_march = re.search(r"\bmacro\s+(?:Preferred_Orientation|PO)\b",
-                          stripped) is not None
     for index, opener in enumerate(openers):
         if opener["kw"] in _DATASET_OPENERS:
             dataset = 0 if dataset is None else dataset + 1
@@ -4058,7 +4037,7 @@ def read_topas_inp(path: str | Path, *,
         # parameter rather than invoking a convolution. The stances are
         # `coverage`'s; the scan is this module's, because the mask is.
         march = None if dataset in model.time_of_flight else read_march(
-            _unquoted(chunk), symbols, own_macro=own_march)
+            _unquoted(chunk), symbols)
         march_spans = []
         if march is not None:
             axis, read, march_spans = march
