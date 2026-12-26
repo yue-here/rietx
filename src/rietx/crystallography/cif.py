@@ -2288,8 +2288,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     Species are passed through :func:`normalize_cif_species`, so the two wild
     type-symbol forms (``"O1"``, ``"O-2"``) arrive refinable instead of
     failing at the first stage compile.  Pass ``diagnostics=`` a list to
-    record what changed: each distinct rewritten form appends one
-    ``CIF_SPECIES_NORMALISED`` diagnostic naming the substitution, with
+    record what changed: each species the rewritten forms came to appends one
+    ``CIF_SPECIES_NORMALISED`` diagnostic naming the forms, with
     ``where`` carrying every affected atom path.
 
     A **bracketed** H-M label beside an operation loop is a phase carrying its
@@ -2776,10 +2776,21 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             diagnostics.append(renamed.model_copy(update={"where": [
                 f"{_atom_paths.base(0, atoms, index[new])}.label"
                 for _, _, new in renames if new in index]}))
+        # one line per reading, not per label: a file with no type column has a
+        # different raw form for every atom (``S1`` … ``S14``, all read as S)
+        readings: dict[tuple[str, str], tuple[list[str], list[str]]] = {}
         for raw, (canonical, note, labels) in rewrites.items():
+            raws, atoms_of = readings.setdefault((canonical, note), ([], []))
+            raws.append(raw)
+            atoms_of.extend(labels)
+        for (canonical, note), (raws, labels) in readings.items():
+            named = ", ".join(repr(raw) for raw in raws[:4])
+            if len(raws) > 4:
+                named += f" and {len(raws) - 4} more"
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_SPECIES_NORMALISED",
-                message=(f"Species {raw!r} in {path} was read as "
+                message=(f"Species {named} in {path} "
+                         f"{'was' if len(raws) == 1 else 'were'} read as "
                          f"{canonical!r} ({note})."),
                 where=[f"{_atom_paths.base(0, atoms, index[label])}.species"
                        for label in labels if label in index]))

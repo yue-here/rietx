@@ -342,6 +342,25 @@ def test_a_label_gives_the_species_where_no_type_is_stated(tmp_path, label, spec
     assert len(notes) == 1 and repr(label) in notes[0] and repr(species) in notes[0]
 
 
+def test_labels_read_as_one_species_share_one_note(tmp_path):
+    """A file with no type column has a raw form per atom; a note per atom said one
+    thing 32 times on a file that is right (COD 9015625)."""
+    path = tmp_path / "many.cif"
+    path.write_text(
+        "data_l\n_cell_length_a 4\n_cell_length_b 4\n_cell_length_c 4\n"
+        "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
+        "_space_group_name_H-M_alt 'P 1'\nloop_\n_atom_site_label\n"
+        "_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n"
+        "Pb1 0 0 0\n" + "".join(f"S{k} 0.{k} 0.5 0.5\n" for k in range(1, 7)),
+        encoding="utf-8")
+    found: list = []
+    rx.Structure.from_cif(path, diagnostics=found)
+    assert [d.code for d in found] == ["CIF_SPECIES_NORMALISED"] * 2
+    assert "'S1', 'S2', 'S3', 'S4' and 2 more" in found[1].message
+    assert "were read as 'S'" in found[1].message
+    assert found[1].where == [f"phases.0.atoms.S{k}.species" for k in range(1, 7)]
+
+
 @pytest.mark.parametrize("label", ["Wat1", "OW1", "M1", "T1", "Al/Si1", "Fe"])
 def test_a_label_of_no_one_element_is_left_as_written(tmp_path, label):
     assert _by_label(tmp_path, label) == (label, [])
