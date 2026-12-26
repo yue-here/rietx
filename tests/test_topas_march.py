@@ -278,6 +278,12 @@ def test_the_forms_people_write_are_read(tmp_path, body, r, axis, vary):
     # the sum and not the mean
     ("str_hkl_angle ang1 1 0 0\n scale_pks = Sum((0.8^2*Cos(ang1)^2 + "
      "Sin(ang1)^2/0.8)^(-1.5), Mi = 0, Mi < M, Mi = Mi+1);", "scale_pks"),
+    # March-Dollase at the stored p1 and not at another, so a free p1 is not r
+    ("str_hkl_angle ang1 1 0 0\n prm p1 0.8\n scale_pks = Multiplicities_Sum("
+     "(0.8^2*Cos(ang1)^2 + Sin(ang1)^2/p1)^(-1.5));", "scale_pks"),
+    # r is a function of the name
+    ("str_hkl_angle ang1 1 0 0\n prm k 0.4\n scale_pks = Multiplicities_Sum("
+     "((2*k)^2*Cos(ang1)^2 + Sin(ang1)^2/(2*k))^(-1.5));", "scale_pks"),
     # beside the March factor, a function of the d-spacing
     ("str_hkl_angle ang1 1 0 0\n scale_pks = Multiplicities_Sum(D_spacing*"
      "(0.8^2*Cos(ang1)^2 + Sin(ang1)^2/0.8)^(-1.5));", "scale_pks"),

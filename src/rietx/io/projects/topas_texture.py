@@ -337,15 +337,25 @@ def _read_equation(inner: str, angles: dict, symbols):
         eq.names = {**table, angle: a}
         return eq(d)
 
-    try:
-        r = at(0.0, 1.0) ** (-1.0 / 3.0)
-        if not _usable(r):
-            return None
+    def march(r: float) -> bool:
         for a in _TEST_ANGLES:
             want = (r * r * math.cos(a) ** 2 + math.sin(a) ** 2 / r) ** -1.5
             for d in (1.0, 2.3):
                 if abs(at(a, d) - want) > _SAME * want:
-                    return None
+                    return False
+        return True
+
+    try:
+        r = at(0.0, 1.0) ** (-1.0 / 3.0)
+        if not _usable(r) or not march(r):
+            return None
+        # a name must be r itself, at another value too: one that is r only as
+        # stored would refine as something else
+        if refs:
+            table[refs[0]] = 1.25 * r
+            if len(refs) != 1 or not march(1.25 * r):
+                return None
+            table[refs[0]] = symbols[refs[0]]
     except (_Unreadable, ArithmeticError, ValueError, TypeError):
         return None
     hkl, span = angles[angle]
@@ -353,7 +363,8 @@ def _read_equation(inner: str, angles: dict, symbols):
     def is_r(v) -> bool:
         return isinstance(v, (int, float)) and abs(v - r) <= _SAME * r
 
-    if name := next((n for n in refs if is_r(table[n])), None):
+    if refs:
+        (name,) = refs
         doubt = getattr(symbols, "doubts", {}).get(name, ())
         if doubt:
             symbols.said.update(dict.fromkeys(doubt))
