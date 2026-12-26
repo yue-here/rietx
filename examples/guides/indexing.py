@@ -82,6 +82,17 @@ print("best_or_none:", screen.best_or_none())
 print(f"{screen.candidates[0].symbol} holds", ", ".join(screen.candidates[0].space_groups))
 # guide: screen end
 
+# guide: intensities start
+chosen = structure_from_candidate(first, space_group="P 63/m")
+ref = rx.Refinement(chosen, instrument)
+ref.fit(data, mode="pawley", plan="pawley_default")
+table = ref.extracted_phase(0).extracted_intensities
+print(len(table.hkl), "reflections")
+strongest = sorted(zip(table.f_squared, table.hkl), reverse=True)[:4]
+for f_squared, hkl in strongest:
+    print(f"{str(hkl):<12} |F|² {f_squared / strongest[0][0]:.2f} of the strongest")
+# guide: intensities end
+
 # The page quotes every line printed above; these pin the numbers its prose
 # quotes beside them.
 assert result.fom_panel_disagrees
