@@ -1192,36 +1192,94 @@ def report_varying_time(intensity: Any, count_time_s: np.ndarray, *,
                     "Else export the scan in counts per second with esds.")))
 
 
+def _monitor_varies(intensity: Any, monitor: Any, count_time_s: Any,
+                    ) -> tuple[np.ndarray, np.ndarray] | None:
+    """The monitor of each point, per second where a time is given, and which
+    points state one, or ``None`` where it does not change: no point moves by
+    its own √y, which is also what a monitor's own counting noise does unless it
+    counts less than the detector.  ``intensity`` is in counts.  A monitor of
+    zero, or none stated, at a point is a change, since nothing puts that point
+    on the others' scale."""
+    m = np.asarray(monitor, dtype=np.float64)
+    y = np.asarray(intensity, dtype=np.float64)
+    if m.size != y.size:
+        return None
+    with np.errstate(invalid="ignore"):
+        ok = np.isfinite(m) & (m > 0)
+    if not ok.any():                # a column of zeros or nulls states no monitor
+        return None
+    given = m if count_time_s is None else m / np.asarray(count_time_s, dtype=np.float64)
+    off = np.abs(given[ok] / np.median(given[ok]) - 1.0) * np.sqrt(np.maximum(y[ok], 0.0))
+    return None if ok.all() and not np.any(off >= 1.0) else (given, ok)
+
+
+def per_monitor(intensity: Any, sigma: Any, monitor: Any, x: np.ndarray, *,
+                counts: Any, count_time_s: Any = None, path: str | Path, field: str,
+                diagnostics: list[Diagnostic] | None,
+                ) -> tuple[np.ndarray, np.ndarray | None]:
+    """Counts taken under a beam that changes along the scan, on one scale.
+
+    A point's count is proportional to the beam it was given, which the monitor
+    counted: ``y·M/m`` with σ scaled the same way, for a point's monitor m and
+    the scan's median M, so the numbers stay near the counts.  It is
+    :func:`per_second` for the beam and keeps each point's own weight.  The
+    monitor's own counting noise is not added to σ: it is small where the
+    monitor counts more than the detector.  Only for a format that says its
+    counts are raw.
+
+    ``counts`` are the counts themselves.  ``count_time_s`` is given where
+    ``intensity`` is those counts per second; the monitor is then taken per
+    second too, since it counted for as long as the detector.  Where the monitor
+    does not change (:func:`_monitor_varies`) both columns come back as they
+    were given.  So they do where a point states none, which
+    :func:`report_varying_monitor` then says.
+    """
+    y = np.asarray(intensity, dtype=np.float64)
+    varied = _monitor_varies(counts, monitor, count_time_s)
+    if varied is None:
+        return y, sigma
+    given, ok = varied
+    if not ok.all():
+        report_varying_monitor(counts, monitor, count_time_s, path=path, field=field,
+                               diagnostics=diagnostics)
+        return y, sigma
+    s = (np.sqrt(np.maximum(y, POISSON_FLOOR_COUNTS)) if sigma is None
+         else np.asarray(sigma, dtype=np.float64))
+    typical = float(np.median(given))
+    unit = "" if count_time_s is None else " a second"
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="PATTERN_COUNTS_DIVIDED_BY_MONITOR",
+            message=(f"{Path(path).name} was measured under a beam monitor that "
+                     f"counted {given.min():.6g} to {given.max():.6g}{unit} at a point "
+                     f"({field}), over 2θ = {np.min(x):.4g}–{np.max(x):.4g}°. Each "
+                     "intensity and its σ were divided by the point's own monitor "
+                     f"count and multiplied by the median one, {typical:.6g}{unit}."),
+            where=["intensity", "sigma"],
+            suggestion=None))
+    return y * typical / given, s * typical / given
+
+
 def report_varying_monitor(intensity: Any, monitor: Any, count_time_s: Any = None, *,
                            path: str | Path, field: str,
                            diagnostics: list[Diagnostic] | None) -> bool:
     """Say that the beam monitor recorded with each point changes along the scan
-    beside intensities the format says are not corrected.  Nothing is changed.
-    Returns whether it was said.
+    beside intensities the format says are not corrected, where they may not be
+    raw counts or a point states no monitor (:func:`per_monitor` divides the
+    rest).  Nothing is changed.  Returns whether it was said.
 
     A point's count is proportional to the beam it was given, so points with
     different monitor counts are on different scales: the end of a scan with a
     position-sensitive detector, which fewer detector positions reach, reads low
     in both.  ``intensity`` is in counts.  ``count_time_s`` is given where the
-    pattern is those counts per second; the monitor is then compared per second.  Silent, as
-    :func:`report_varying_time` is, where no point moves by its own √y, which is
-    also what a monitor's own counting noise does unless it counts less than the
-    detector.  A monitor of zero, or none stated, at a point is said as well,
-    since nothing puts that point on the others' scale."""
+    pattern is those counts per second; the monitor is then compared per second.
+    Silent where it does not change (:func:`_monitor_varies`)."""
     if diagnostics is None:
         return False
-    m = np.asarray(monitor, dtype=np.float64)
-    y = np.asarray(intensity, dtype=np.float64)
-    if m.size != y.size:
+    varied = _monitor_varies(intensity, monitor, count_time_s)
+    if varied is None:
         return False
-    with np.errstate(invalid="ignore"):
-        ok = np.isfinite(m) & (m > 0)
-    if not ok.any():                # a column of zeros or nulls states no monitor
-        return False
-    given = m if count_time_s is None else m / np.asarray(count_time_s, dtype=np.float64)
-    off = np.abs(given[ok] / np.median(given[ok]) - 1.0) * np.sqrt(np.maximum(y[ok], 0.0))
-    if ok.all() and not np.any(off >= 1.0):
-        return False
+    given, ok = varied
     # a time divided out leaves the monitor per second to divide by
     unit = "" if count_time_s is None else " counts per second"
     by = "its monitor count" if count_time_s is None else "its monitor count per second"
@@ -1230,7 +1288,7 @@ def report_varying_monitor(intensity: Any, monitor: Any, count_time_s: Any = Non
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{Path(path).name} records a beam monitor beside each intensity "
                  f"({field}), from {given[ok].min():.6g} to {given[ok].max():.6g}{unit}"
-                 + (f", and none at {none} of {m.size} points" if none else "")
+                 + (f", and none at {none} of {ok.size} points" if none else "")
                  + ". The format states such intensities uncorrected, so the points "
                  "are on different scales. They were read as they are."),
         where=["intensity", "sigma"],

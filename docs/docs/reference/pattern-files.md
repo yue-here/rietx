@@ -184,8 +184,10 @@ The pdCIF reader does the same for `_pd_meas_intensity_total`, and for counts be
 
 A beam monitor that changes from point to point does the same.
 A scan with a position-sensitive detector has fewer counts at both ends, where fewer detector positions reach each angle, and its monitor column falls with them.
-The pdCIF reader keeps the values of a `_pd_meas_*` intensity and reports its `_pd_meas_counts_monitor` or `_pd_meas_intensity_monitor` column with `PATTERN_INTENSITY_SCALED`.
-Divide each intensity and its σ by the point's monitor count before the fit.
+The pdCIF reader divides `_pd_meas_counts_total` and its σ by the point's `_pd_meas_counts_monitor` or `_pd_meas_intensity_monitor`, multiplies all of them by the median monitor count, and reports [`PATTERN_COUNTS_DIVIDED_BY_MONITOR`](diagnostics-files.md#pattern_counts_divided_by_monitor).
+A monitor that moves no point by its own √counts is left alone.
+Three cases keep their values and are reported with `PATTERN_INTENSITY_SCALED`: `_pd_meas_intensity_total`, counts beside a column that gives σ, and a scan with a point that states no monitor count.
+There, divide each intensity and its σ by the point's monitor count before the fit.
 
 The fallback's floor is where a scaled column goes wrong.
 An intensity between 0 and 1, or below 0, is no count, and √max(y, 1) gives it σ = 1.

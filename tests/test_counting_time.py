@@ -276,18 +276,28 @@ def test_every_monitor_item_read_is_the_dictionary_s():
         assert f"'{tag}'" in text
 
 
-def test_pdcif_counts_beside_a_monitor_that_changes_are_kept_and_said(tmp_path):
-    """The counts stay the file's, with the Poisson σ of a count."""
-    pat, found = _psd(tmp_path, counts_total=SUMMED, counts_monitor=MONITOR)
+@pytest.mark.parametrize("column", ["counts_monitor", "intensity_monitor"])
+def test_pdcif_counts_beside_a_monitor_that_changes_are_divided_by_it(column, tmp_path):
+    """Both columns fall at the scan's ends, and the true level is one number."""
+    pat, found = _psd(tmp_path, counts_total=SUMMED, **{column: MONITOR})
+    k = np.median(MONITOR) / MONITOR
+    assert pat.intensity == pytest.approx(list(SUMMED * k))
+    assert pat.sigma == pytest.approx(list(np.sqrt(np.maximum(SUMMED, 1.0)) * k))
+    (said,) = found
+    assert (said.code, said.level) == ("PATTERN_COUNTS_DIVIDED_BY_MONITOR", "info")
+    assert f"25000 to 2e+06 at a point (_pd_meas_{column})" in said.message
+    pull = (np.asarray(pat.intensity) - 320.0) / np.asarray(pat.sigma)
+    assert abs(np.mean(pull[FRAMES > 5])) < 0.3
+    # undivided, the ends read low
+    assert SUMMED[:20].mean() < 0.2 * 320.0
+
+
+def test_an_intensity_not_defined_as_counts_keeps_its_values_beside_a_monitor(tmp_path):
+    pat, found = _psd(tmp_path, intensity_total=SUMMED, counts_monitor=MONITOR)
     assert pat.intensity == list(SUMMED) and pat.sigma is None
-    assert np.asarray(pat.sig()) == pytest.approx(np.sqrt(np.maximum(SUMMED, 1.0)))
     (said,) = found
     assert (said.code, said.level) == ("PATTERN_INTENSITY_SCALED", "warning")
     assert "_pd_meas_counts_monitor), from 25000 to 2e+06." in said.message
-    # the suggestion, done, puts the points on one scale
-    k = np.median(MONITOR) / MONITOR
-    y, s = SUMMED * k, np.sqrt(np.maximum(SUMMED, 1.0)) * k
-    assert abs(np.mean(((y - 320.0) / s)[FRAMES > 5])) < 0.3
 
 
 @pytest.mark.parametrize("column", ["counts_monitor", "intensity_monitor"])
@@ -303,13 +313,16 @@ def test_a_monitor_that_follows_the_counting_time_is_taken_out_with_it(tmp_path)
                       counts_monitor=1e6 * TIMES)
     assert [d.code for d in found] == ["PATTERN_COUNT_TIME_APPLIED"]
     assert pat.intensity == pytest.approx(list(COUNTS / TIMES))
-    # a beam that decayed besides is said, per second
+    # a beam that decayed besides is divided out too, per second
     decay = np.linspace(1.0, 0.5, N)
-    _, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
-                    counts_monitor=1e6 * TIMES * decay)
-    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED",
-                                       "PATTERN_COUNT_TIME_APPLIED"]
-    assert "from 500000 to 1e+06 counts per second" in found[0].message
+    pat, found = _psd(tmp_path, counts_total=COUNTS, step_count_time=TIMES,
+                      counts_monitor=1e6 * TIMES * decay)
+    assert [d.code for d in found] == ["PATTERN_COUNT_TIME_APPLIED",
+                                       "PATTERN_COUNTS_DIVIDED_BY_MONITOR"]
+    assert "counted 500000 to 1e+06 a second" in found[1].message
+    k = np.median(decay) / decay / TIMES
+    assert pat.intensity == pytest.approx(list(COUNTS * k))
+    assert pat.sigma == pytest.approx(list(np.sqrt(COUNTS) * k))
 
 
 def test_one_correction_is_asked_for_where_the_time_changes_too(tmp_path):

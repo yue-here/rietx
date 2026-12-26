@@ -4909,6 +4909,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "relative esds."
         ),
     ),
+    "PATTERN_COUNTS_DIVIDED_BY_MONITOR": HelpEntry(
+        title="Counts were divided by each point's own beam-monitor count",
+        description=(
+            "The incident beam, or the share of the detector that reached an angle, "
+            "changed along the scan, and the file stores raw counts beside the beam "
+            "monitor's count at each point. So the counts of two regions are on "
+            "different scales. The reader divided every point and its esd by that "
+            "point's monitor count, then multiplied all of them by the median one. A point "
+            "measured with more beam keeps its smaller relative esd."
+        ),
+    ),
     "PATTERN_DEAD_CHANNELS": HelpEntry(
         title="A run of channels measured nothing",
         description=(
@@ -4987,7 +4998,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "factor for the whole pattern, a channel width can vary along it. The reader "
             "cannot tell which case this is, so re-export in counts or supply the esds "
             "before you quote a number from the fit. Where the message names a beam monitor, "
-            "the values are counts already: divide each and its esd as the message says."
+            "the reader left the values as the file has them: divide each and its esd as the "
+            "message says."
         ),
     ),
     "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(

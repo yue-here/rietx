@@ -3641,6 +3641,27 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds=('read the intensities as counts per second; nothing to do'),
         scope=('all',)),
+    Row("PATTERN_COUNTS_DIVIDED_BY_MONITOR", "code", tier=1, ambiguity=1,
+        evidence=('info; fires when a pdCIF lists _pd_meas_counts_total with no sigma beside a '
+                  'beam monitor that changes along the scan, and records that y and sigma were '
+                  "divided by the point's monitor and multiplied by the median one (base.py "
+                  'per_monitor). The dictionary defines the counts as raw and sends "point-wise '
+                  'corrections" of the incident beam to _pd_meas.counts_monitor (cif_pd.dic, '
+                  '_pd_calib_incident_intensity.incident_counts). It is '
+                  'silent, and nothing is divided, while no point would move by its own sigma: '
+                  '|m/median(m) - 1| sqrt(y) < 1, the resolution of the count itself, '
+                  "PATTERN_INTENSITY_SCALED's rule. An intensity not defined as counts, counts "
+                  'beside a sigma, and a scan with a zero or missing monitor at a point keep '
+                  'their values under PATTERN_INTENSITY_SCALED. Yue approved the division on '
+                  '2026-12-26. No real file with such a column is held: '
+                  'tests/test_counting_time.py is synthetic'),
+        grounds=("Counts c under a beam that gave m monitor counts estimate c/m: arithmetic on "
+                 "what the format says it stores, as a counting time is. The median only sets the "
+                 "common scale. No competent refiner fits the undivided counts, since points "
+                 'taken under different beams share no scale.'),
+        response='info',
+        responds=('read the intensities as counts at the median monitor count; nothing to do'),
+        scope=('all',)),
     Row("PATTERN_DEAD_CHANNELS", "code"),
     Row("PATTERN_DUPLICATE_POINTS", "code", tier=1, ambiguity=1,
         evidence=('info; fires exactly when a 2theta (or flight-time) value repeats with an '
@@ -3741,9 +3762,11 @@ ROWS: tuple[Row, ...] = (
                   "base.py report_varying_monitor is a site too: a pdCIF whose _pd_meas_counts_monitor "
                   "or _pd_meas_intensity_monitor changes between points beside a _pd_meas "
                   "intensity, which the dictionary says should be uncorrected (cif_pd.dic 2.5.0, "
-                  "2026-09-08). The counts are raw and the scale is known, but points differ in it. "
+                  "2026-09-08), where the reader does not divide by it "
+                  "(PATTERN_COUNTS_DIVIDED_BY_MONITOR): an intensity not defined as counts, counts "
+                  "beside a sigma, or a point with a zero or missing monitor. "
                   "The values are kept, with the counting-time site's silence rule on the "
-                  "monitor, and a point with a zero or missing monitor is always reported; where "
+                  "monitor, and a zero or missing monitor is always reported; where "
                   "the time is divided out, the monitor is compared per second; synthetic files "
                   "only (tests/test_counting_time.py, WP-2418). "
                   "The tenth, fullprof_ins0.py, reports a WinPLOTR header "

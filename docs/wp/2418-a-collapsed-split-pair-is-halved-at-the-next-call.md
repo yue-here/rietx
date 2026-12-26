@@ -129,6 +129,11 @@ joint fit and the bodies were blind.
 - A changing monitor is reported and not divided out. This departs from the counting time, which is divided
   out: dividing changes numbers read today, needs a new public code, and no real file is held to check it. A real file
   reopens it.
+  *2026-12-26, the maintainer reversed it:* "yes", to "The same for a CIF's beam-monitor column". Raw counts with no σ
+  are divided by the point's monitor count and multiplied by the median one, under
+  `PATTERN_COUNTS_DIVIDED_BY_MONITOR`. An intensity not defined as counts, counts beside a σ, and a scan with a point
+  that states no monitor are reported as before. The monitor's own counting noise is not added to σ (settled by
+  Claude; the message gives the monitor's range). No real file is held.
 
 *Siblings found and left*, each a fit whose answer the next build refuses. The bodies: an atom O1 (½ occupied, y from
 0.262) in a two-atom body, true y ¼; and the same body tilted across the mirror with its midpoint landing on it. The
