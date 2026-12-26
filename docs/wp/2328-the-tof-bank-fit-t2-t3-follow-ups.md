@@ -367,6 +367,38 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-26, second entry** — The refusal of a reflection list too large to hold now gives the start that
+  would fit, or says that none does. Mike asked for it on #2173 (2026-12-26 22:57Z) with two conditions: the
+  number uses the same margin before the range, so a pattern cropped there passes, and where no start inside
+  the range would fit the message says so and prints no time. Branch `tof-earliest-1226`, a ghostshift runner.
+  *The number.* `Start the range at 2775 µs or later, with the same end`, for a 40 Å cell on a bank whose
+  range starts at 2000 µs. `symmetry._refuse_large_range` searches whole µs with the refusal's own test, so
+  nothing is enumerated and the refusal takes 2 ms. With several phases it is the start they all fit, and the
+  cell named is the one that needs the latest. The latest start tried keeps the 10 channels a fit needs.
+  *One index to spare.* The printed start leaves room for one more index on each axis, 0.7 % of this cell. At
+  the exact limit a cell that grew by a few parts in 10⁴ would be refused at the next stage, after the first
+  had run. So the number is a little later than the earliest that passes, and the message says "or later" and
+  never "earliest". A range too short to leave the room is given the exact start. Settled by Claude under
+  Mike's first condition. The alternative is the exact start.
+  *No start fits.* `No later start that keeps 10 channels of the fitted range makes the list short enough, so
+  the cell is the likely fault: it is collapsed or mis-scaled. Otherwise the bank's DIFC, DIFA or TZERO is
+  wrong.` A range that ends before the pattern does adds a third cause, `or the range ends too early: at 2100
+  µs, where the pattern runs to 19995 µs`, since a sound 40 Å cell is refused there. The cause "a large cell
+  is being fitted to a high resolution" is left out there, since its cure is the narrower range.
+  *The angle scan* has the same two messages in 2θ: `End the range at 2θ = 71.71° or lower` for a 200 Å cell
+  with Cu Kα, to 0.01°. The end allows for the zero, the geometry's shift and the wider index range of a
+  propagation vector. A phase with its own shift equation can be refused twice, since its list is generated
+  again past the shift, and the second message gives the lower end. `generate_reflections` called with no
+  pattern, the structure search included, keeps its own words.
+  *What the limit does not say.* It bounds memory. At 2775 µs the 40 Å cell lists 324 000 reflections and one
+  compile took 99 s on this machine, so a range that passes can still be a slow fit.
+  *Generality review:* the audit row stands at its tier, and the spare index needs none. The third cause,
+  "with the same end" (the margin before the range grows with its end) and the shift equation are its
+  findings.
+  *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): the grid, satellite, series-policy and flight-time
+  test files with the tree-wide checks, fast rows, 523 passed and 1 skipped, then nine of those files again on
+  the final text, 351 passed and 1 skipped. ruff passes, and the standard fit prints what it did before.
+
 - **2026-12-26** — The refusal of a reflection list too large to hold now gives a time-of-flight user the
   number to change: the flight time their range starts at, beside d_min. Mike asked for it on #2173
   (answer of 2026-12-26), since `PatternData.crop` and `excluded_regions` take µs there. A structure
@@ -387,7 +419,7 @@ unit, and each other task is ticked or declined with its reason.
   calibration that gives no increasing d, already give both units. "Widen the fitted range" for a phase with
   no line in it prints no position. The structure search and the Fourier map take no bank. In reverse,
   no scan's message prints a d and asks for degrees without giving them.
-  *Open with Mike:* whether the message should also give the earliest start that would fit.
+  *Asked of Mike:* whether the message should also give the earliest start that would fit. Yes: the entry above.
   *Generality review:* the warning's suggestion row holds at tier 1. The 10-channel condition and the
   row's wording are its findings.
   *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): the files that name the flight-time model, slow rows
