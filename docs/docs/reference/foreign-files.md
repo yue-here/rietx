@@ -137,7 +137,7 @@ Two codes name what you would otherwise miss, with the file's own values:
 - [`IMPORT_SETTING_NOT_CARRIED`](diagnostics-projects.md#import_setting_not_carried), an info. The file departs from the usual refinement, for example with an excluded region, an anisotropic broadening or a phase the fit did not use. It also names every record or key the reader does not know.
 
 A term at its off state, such as a ratio of 1, is not named.
-Neither is what nearly every file states: the wavelength, the peak widths, the zero, the fitted range, the scale and the refine flags.
+Neither is what most files state: the wavelength, the peak widths, the zero, the fitted range, the scale and the refine flags.
 A structure holds none of these. Read them on the parsed model, and set up your own instrument and stages.
 
 ### The registry entry

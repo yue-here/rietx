@@ -1172,8 +1172,9 @@ def test_to_structure_reports_a_species_rewrite_through_diagnostics(
     model = read_fullprof_pcr(_pcr(tmp_path, "diag.pcr", _phase()))
     diagnostics = []
     structure = to_structure(model, diagnostics=diagnostics)
-    assert [d.code for d in diagnostics] == ["FULLPROF_SPECIES_NORMALISED"]
-    (recorded,) = diagnostics
+    repairs = [d for d in diagnostics if d.code.startswith("FULLPROF_")]
+    assert [d.code for d in repairs] == ["FULLPROF_SPECIES_NORMALISED"]
+    (recorded,) = repairs
     assert recorded.level == "info"
     assert recorded.where == ["phases.0.atoms.Cr.species"]
     assert "'CR'" in recorded.message and "'Cr'" in recorded.message

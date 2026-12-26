@@ -387,6 +387,12 @@ same reason. Rules the pattern readers do not need:
   partitioned against the spec's own phase tree by test, so a keyword without a
   stance fails rather than being dropped in silence. Support for a construct
   arrives by moving its row; until then every import that meets it says so.
+- **Every parsed field has a fate, and the fate is measured** (WP-1911).
+  `tests/test_import_loss.py` sorts each into carried, named, refused or silent
+  with a reason, and plants another value to check. A build names what it lacks
+  through `projects/import_loss.py`: a term of the file's intensities is a
+  warning, an unusual setting or an unsorted record an info. What nearly every
+  file states stays silent on the model.
 - **A reader that *runs* what it reads resolves an allow-list, and refuses a
   name rather than a record** (WP-1118). A `.gpx` is a sequence of pickles, so
   loading one calls whatever it names: `projects/gsas2.ALLOWED_GLOBALS` is the
