@@ -492,6 +492,16 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-26** — stack 21: four branches of fixes joined on the label paths, by a ghostshift runner on
+  `stack/2026-12-26-c4aacd-21`. No PR. Each branch's own entry is in the WP it worked on (1933, 1947, 2003 to 2005, 2008, 2073, 2103,
+  2115, 2243, 2378, 2385 and this one).
+  *Where they met:* the new tests, documents and examples name atoms by label. The stopped-run test sent `restart`, a key the GUI's server has
+  refused since stack 19; no page sends it. A run stopped partway reports only the rows its finished stages freed as "already
+  refined". A suggestion on a row the person fixed is active in `report(plan=)`, and the GUI shows it without its Apply button, with the
+  row's own reason. One help sentence of the series failed the prose lint.
+  *Waits on Yue:* the R_Bragg rule (`883ebe3c03`, WP-2005), and whether such a suggestion stays active (WP-2004). Restore still waits
+  (the entry below).
+
 - **2026-12-25** — merged into stack 20 beside the joint fit's new verbs, by a ghostshift runner on
   `stack/2026-12-25-c4aacd-20`. No PR.
   *Done:* what stacks 18 and 19 wrote by place is on labels (5 test files and one example).
