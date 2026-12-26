@@ -154,6 +154,7 @@ _PACKAGE = pathlib.Path(__file__).resolve().parent
 #: a row has no ``approved``, so nothing reads as an approval nobody gave.  The
 #: row still says the case for its value.  It only shrinks.
 AWAITING_APPROVAL: dict[str, str] = {
+    "rietx.params.vector.CELL_SAFETY_PAD_A": "the maintainer",
     "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
 }
 
@@ -12155,12 +12156,9 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.params.vector.CELL_SAFETY_FRACTION", "constant", tier=3, value=0.15,
         evidence=("thirty times TOPAS's 0.5 % per iteration (Tech Ref Version 9 § 2.17 "
-                  "Table 2-1); worst honest single-stage "
+                  "Table 2-1; its 0.05 A pad is CELL_SAFETY_PAD_A); worst honest single-stage "
                   "move 2.8e-4 over "
-                  "WP-1110's 51 transitions, and over the 298 fits and 2 432 solves of WP-2017's "
-                  "group A no plan's cell reached 5 % plus 0.05 A; applied as CELL_RUNAWAY prints "
-                  "it, a bare 15 %: TOPAS's 0.05 A pad, added until 2026-12-26 and named in no "
-                  "message, is gone; WP-1110's trigger: a visible phase sharing its cell "
+                  "WP-1110's 51 transitions; WP-1110's trigger: a visible phase sharing its cell "
                   "with a 2 % trace copy ran 4.16 -> 3803 A in one stage; fired in none of "
                   "WP-1523's 104 fits"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
@@ -12172,6 +12170,23 @@ ROWS: tuple[Row, ...] = (
         grounds=("A trigger for the reset only, set where no honest stage reaches (B8, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.params.vector.CELL_SAFETY_PAD_A", "constant", tier=3, value=0.05,
+        evidence=("TOPAS Tech Ref Version 9 § 2.17 Table 2-1 (checked 2026-10-19): the 0.05 A pad "
+                  "on a, b, c. Until 2026-12-24 this was CELL_WINDOW_PAD_A, shared with the "
+                  "per-stage cell window, which WP-2017 group H removed; the trigger that puts a "
+                  "runaway cell back keeps it, so a 10 A cell is reset past 1.55 A of movement and "
+                  "a 4 A one past 0.65. The 1.5 A floor the two shared is gone: it "
+                  "could act only on a cell under 1.9 A. tests/test_cell_runaway_safety.py checks "
+                  "the formula with the constant imported, so no test pins the 0.05"
+                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
+                  "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
+                  "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
+                  "is no background coefficient, plain esd): no value changes a bit, nor from "
+                  "nine starts far from the answer (pass_20261226_hard_summary.md), so ordinary "
+                  "fits do not test this number"),
+        grounds=("Part of the reset's trigger, which no honest stage reaches: the worst "
+                 "honest single-stage move is 2.8e-4 of the length. The brief ruled on 2026-10-19 "
+                 "(B8) gave the trigger as 15 % and 6 deg and did not name the pad.")),
     Row("rietx.params.vector.DISTORTION_DRIFT_TOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the write-back stores what the affine rows compute, which a "
                   "numpy sum meets to ~1e-16 (docstring); refusing past it protects a "
