@@ -164,6 +164,13 @@ with the cell, and every fixture that declares no modulation is bit-identical.
   *Merged.* `main` at `c5177e0a8c`. `refinement_cif_doc` can now write one phase's block, so it
   refuses a modulated phase only where that phase is written.
 
+  *Found in review of the merge.* `main` now carries every phase of the nuclear fit into
+  `solve_magnetic` (#2485), and that solve's last stage freed the cell and not q. With `qz` set to
+  refine, every class was refused. With it left to the plan, q stood at the nuclear fit's value
+  while its cell moved. The stage now frees q too, as every preset's cell stage does. `replay` also
+  drew a step of a structure-mode history with every satellite at zero, and now refuses it as
+  `evaluate` does.
+
 - **2026-12-24** — A user now sets, frees and reads `qx`, `qy` and `qz` of a modulation vector.
   Before this the draft stored only the free numbers of the line, under the name `lambdas`.
 

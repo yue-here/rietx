@@ -18311,7 +18311,8 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     change it.
 
     A node whose Rietveld model holds a phase that states a cell and no atoms
-    is refused, as :meth:`Refinement.evaluate` refuses it.
+    is refused, as :meth:`Refinement.evaluate` refuses it, and so is one whose
+    modulated phase is not fitted by Pawley.
 
     The curve is on the channels the node's fit counted, whatever ``data``
     excludes: a node records its range and its excluded regions.  One from
@@ -18320,6 +18321,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     (``HISTORY_OTHER_CHANNELS``).
     """
     node = tree[node_id]
+    _refuse_modulation_outside_pawley(node.state.structure, node.state.mode, "replay")
     _refuse_without_atoms(node.state.structure, node.state.mode, "replay()")
     result, model, *_ = _replay_parts(tree, node_id, _on_step_regions(node, data))
     result.diagnostics += _other_channels_diagnostics(node, model, result)

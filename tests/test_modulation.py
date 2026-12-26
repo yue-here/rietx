@@ -699,6 +699,21 @@ def test_only_pawley_intensities_fit_a_modulated_phase(mode):
             call()
 
 
+def test_a_step_is_not_replayed_without_its_satellites():
+    """``replay`` drew the first step of a structure-mode history, every satellite zero."""
+    from rietx.refine import replay
+
+    data = _planted()
+    ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument())
+    ref.fit(data, mode="pawley", plan="mccusker_default")
+    node = ref.history[ref.history.head]
+    assert replay(ref.history, node.id, data).statistics.rwp == pytest.approx(
+        node.metrics.statistics.rwp, rel=1e-3)
+    node.state.mode = "rietveld"
+    with pytest.raises(ValueError, match="^replay: .*mode='pawley'"):
+        replay(ref.history, node.id, data)
+
+
 def test_an_explicit_mode_decides_the_reflection_table():
     """The guard reads the mode the call names, not the one the object was born with."""
     ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(), history=False)

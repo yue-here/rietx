@@ -56,11 +56,12 @@ Keep the propagation vector for a commensurate k.
 Only a Pawley fit of constant-wavelength data refines a modulated phase, and every other fit is refused before it starts.
 Intensities taken from the structure are zero on every satellite, so nothing would refine q.
 Le Bail leaves q near its starting value: on a synthetic pattern it ended 2 to 11 esd from the true value, on the side it started from, where Pawley ended within 1 esd.
-Holding q does not cure it: with q held at the true value, Le Bail left the cell up to 13 esd off, on the side it started from.
+Holding q does not cure it: with q held at the true value and the cell started 0.05 % away, Le Bail left the cell up to 13 esd off, on the side it started from.
 To fit the phase beside Rietveld phases, set its `intensities` to `"pawley"`.
 
 A q that puts every declared satellite on a main reflection is refused, such as 1 on `(0,0,γ)`.
-So are a phase with moments, a peak equation, a time-of-flight bank, a change of setting and `solve_magnetic`.
+So are a phase with moments, a peak equation, a time-of-flight bank, a change of setting and `solve_magnetic` on the phase itself.
+Beside the magnetic phase, `solve_magnetic` carries a modulated Pawley phase and refines its q in every trial.
 
 No CIF and no project file (TOPAS, FullProf, GSAS or GSAS-II) is written for a modulated phase, because the file would lose q in silence.
 `Structure.model_dump_json` keeps it.

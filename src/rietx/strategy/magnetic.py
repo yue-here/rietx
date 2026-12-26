@@ -152,6 +152,7 @@ from ..crystallography.magnetic.supercell import (
 )
 from ..crystallography.symmetry import resolve_group
 from ..schemas.common import Diagnostic
+from ..schemas.modulation import Q_GLOB
 from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
@@ -283,14 +284,20 @@ SOLVE_SEED_TILT = _moments.SEED_TILT
 #: statement the child asymmetric unit is larger than the parent's, so its
 #: coordinates are the parameters the magnetic-supercell rung (WP-1327)
 #: measured as the unstable ones.
+#:
+#: **q refines beside the cell**, for a modulated Pawley phase carried beside
+#: the magnetic one (WP-2420), as in every preset's cell stage.  Left out, a q
+#: set to refine had every class refused, and one left to the plan stood at the
+#: nuclear fit's value while its cell moved.
 SOLVE_STAGE_PATHS: tuple[tuple[str, ...], ...] = (
     ("phases.*.atoms.*.moment.dof0", "phases.*.scale",
      "instrument.background.c*"),
     ("phases.*.atoms.*.moment.dof*", "phases.*.scale",
      "instrument.background.c*"),
     ("phases.*.atoms.*.moment.dof*", "phases.*.scale",
-     "instrument.background.c*", "phases.*.cell.*", "instrument.zero_shift",
-     "phases.*.atoms.*.biso", "instrument.profile.u", "instrument.profile.x"),
+     "instrument.background.c*", "phases.*.cell.*", Q_GLOB,
+     "instrument.zero_shift", "phases.*.atoms.*.biso",
+     "instrument.profile.u", "instrument.profile.x"),
 )
 
 #: The names of :data:`SOLVE_STAGE_PATHS`' stages, in order.
