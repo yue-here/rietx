@@ -227,7 +227,7 @@ _ATOM_ANISO_U = HelpEntry(
         "One component of the anisotropic displacement tensor `U^ij`, as stored in "
         "the CIF, in Å². Like the coordinates, it is tied to other entries. The "
         "refined quantities are the `adp.k` entries, which span the tensors that "
-        "the site symmetry allows. rietx refuses a tensor outside that set."
+        "the site symmetry allows. rietx refuses a tensor you state outside that set."
     ),
     unit="Å²", default=None,
     typical="0.005-0.05 Å² on the diagonal; off-diagonal components are smaller",
