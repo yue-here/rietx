@@ -93,7 +93,7 @@ A row cannot be freed for one of five reasons, and the remedy differs.
 |---|---|---|
 | `locked` | fixed by the structure: a cell angle the space group fixes, a coordinate on a fully fixed special position, the first emission line's weight, a non-primary line's wavelength, `biso` on a site with an anisotropic tensor, an atom a rigid body places, a position correction the geometry does not have, a cell row derived through `Phase.parent_cell` (`ParameterRow.carried_by` names what moves it) | nothing; for a derived cell row, free its carriers instead |
 | `tie` | an affine function of other rows, or a formula over named variables, so the freedom lives in its sources | `Refinement.untie`, if the tie is your own |
-| `mode_fixed` | refinable in principle, but the Le Bail or Pawley mode fixes it: every atom parameter, each phase's scale and a texture coefficient | switching back to `rietveld` |
+| `mode_fixed` | fixed by Le Bail or Pawley mode: each atom parameter, each phase's scale, a texture coefficient and (Pawley) a bank's incident spectrum | switching back to `rietveld` |
 | `held` | you set it `False`, so it does not move whatever a plan frees; a coordinate held to fix a polar group's origin reads `held` too, and `ParameterRow.origin_axis` names the direction | `Refinement.set_vary(path, None)`, or `True`; for an origin, `Refinement.unhold` |
 | `ParameterRow.needs_held_cell` | a wavelength, while this pattern's cell is free, since d = λ/(2 sin θ) fixes only their product | holding the cell |
 

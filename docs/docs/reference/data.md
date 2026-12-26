@@ -192,14 +192,14 @@ fig = data.plot(model=ref, two_theta_limits=(25, 40))
 
 A time-of-flight pattern comes from a spallation neutron source such as ISIS, SNS or LANSCE.
 The whole moderator spectrum reaches the specimen, and the reflections arrive in order of d-spacing.
-`Refinement.fit` refines one bank in Rietveld mode, against a `neutron_tof` instrument carrying the bank's calibration ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
+`Refinement.fit` refines one bank, in Rietveld or Pawley mode, against a `neutron_tof` instrument carrying the bank's calibration ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
 Positions come from TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, the profile is a back-to-back exponential pair whose widths are polynomials in d, and the Lorentz factor is d⁴·sin θ ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials)).
 The result carries `RefinementResult.tof` in place of `RefinementResult.two_theta`, and `RefinementResult.axis` says which ([The result](result.md)).
 
 The rest of the package is still angle-shaped, and says so.
 `refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
 The message names the axis, its unit and the entry point.
-Le Bail and Pawley extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
+Le Bail extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
 So are March-Dollase preferred orientation and Stephens anisotropic strain, rather than dropped: both are written in degrees 2θ, and on a bank every reflection shares one angle, so each has a different form there and not a different value.
 A spherical-harmonics texture is refused because only the constant-wavelength model computes it.
 Specimen absorption and Sabine extinction are not refused.

@@ -431,6 +431,8 @@ def _utcnow() -> str:
 
 
 _PHASE_PATH = re.compile(r"^phases\.(\d+)\.")
+#: the coefficients of a time-of-flight bank's incident spectrum
+_SPECTRUM_PATH = "instrument.source.incident_spectrum."
 
 
 def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
@@ -465,7 +467,17 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
     tolerance since WP-1542; not checked as the cause).  Pawley is within
     0.34σ of Rietveld on all three; Le Bail is 1.9σ and 2.8σ below it on
     FAP and SRM 1976a (combined σ; 4.3 and 11 plain esds).
+
+    **A time-of-flight bank's incident spectrum is fixed under Pawley** (#1982).
+    Each intensity multiplies the spectrum at its own peak, as it does the
+    scale, so only the spectrum's slope across a peak is left to measure it.
+    On one synthetic bank the other columns reproduce at least 99.6 % of each
+    coefficient's, whose esd is then 1.5 to 4 times its value, against 1 to 3 %
+    of it in a Rietveld fit.  That bank is the only one it was measured on.
     """
+    if path.startswith(_SPECTRUM_PATH):
+        return bool(mode) and all(m == "pawley" for m in (
+            (mode,) if isinstance(mode, str) else mode))
     if not isinstance(mode, str):
         m = _PHASE_PATH.match(path)
         if m is None or int(m.group(1)) >= len(mode):
@@ -729,8 +741,10 @@ def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
             sources = [s for s, moved in reach.items() if s != path and path in moved
                        ] or [path]
             fixed = [s for s in sources if mode_fixed_column(reach.get(s, [s]), pmodes)]
+            # a bank's incident spectrum is held by the mode too and belongs to
+            # no phase; the bank's compile refuses the row by its own rule
             held = [p for p in (path, *(p for s in fixed for p in reach.get(s, [s])))
-                    if mode_fixed_path(p, pmodes)]
+                    if mode_fixed_path(p, pmodes) and _PHASE_PATH.match(p)]
             if not held or freed.intersection(sources).difference(fixed):
                 continue
             ip = int(_PHASE_PATH.match(held[0]).group(1))
@@ -4059,6 +4073,8 @@ class Refinement:
         #: to what the caller asked to refine.
         self._held: list[str] = []
         self._pending_reflections: list[ReflectionState] = []
+        #: the fitted range those intensities were recorded on
+        self._pending_limits: tuple[float, float] | None = None
         #: each phase's orbit split, decided once at the start of a ``fit()``
         #: or ``run_stage()`` and handed to every compile that call makes, so
         #: no stage and no closing compile changes a site's multiplicity
@@ -4671,6 +4687,7 @@ class Refinement:
         if state.holds:
             self._settle_old_holds(state.holds)
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
+        self._pending_limits = state.two_theta_limits
         self._merge_twins()
         self._invalidate_fit()
         self._answer_split = None
@@ -4829,6 +4846,7 @@ class Refinement:
         ref._variables = {n: v.model_copy(deep=True)
                           for n, v in self._variables.items()}
         ref._pending_reflections = [r.model_copy(deep=True) for r in self._pending_reflections]
+        ref._pending_limits = self._pending_limits
         # and the settings the last fit ran under, so a trial's refits hold
         # an absent phase by the caller's rule (WP-2002, B1)
         ref._plan_settings = dict(self._plan_settings)
@@ -6946,12 +6964,12 @@ class Refinement:
         structure_free = any(cp.mode != "rietveld" for cp in model.phases)
         if (self._model is not None and structure_free
                 and self._model.mode == mode):
-            _carry_lebail(self._model, model)
+            _carry_lebail(self._model, model, evaluate_only=True)
             carried = True
         elif structure_free and self._pending_reflections:
             # a checkout's pending intensities seed the probe too — but
             # they stay pending: the next *stage* consumes them, not this
-            _restore_lebail(self._pending_reflections, model)
+            _restore_lebail(self._pending_reflections, model, evaluate_only=True)
             carried = True
         probe = Stage("suggest", [])
         # a Pawley probe with nothing carried partitions the data as a
@@ -6961,6 +6979,14 @@ class Refinement:
         # floor, is 9-14x the partitioned one: cold on FAP and NAC it
         # returned no suggestion at all, which reads as a converged fit.
         # A Pawley phase beside Rietveld ones (WP-2321) has the block too.
+        if _is_tof(model) and model.pawley is not None and not carried:
+            raise ValueError(
+                "a Pawley suggestion on a time-of-flight bank reads the last "
+                "fit's intensities, and this state has none: the Le Bail "
+                "partition that starts a cold one is not written on a bank "
+                "(yue-here/rietx issue #193). Run a stage first, for example "
+                "run_stage(data, Stage('background', "
+                "['instrument.background.c*']), mode='pawley').")
         if mode == "lebail" or (model.pawley is not None and not carried):
             model.lebail_update(table.decode(table.x0()),
                                 n_cycles=probe.lebail_cycles, tol=probe.lebail_tol)
@@ -7706,7 +7732,7 @@ class Refinement:
         unknown_paths = table.unknown_paths([*stage.turn_on, *stage.turn_off])
         # what the previous stage's answer held, which the support hold reads
         # as tried and flat (WP-2049, ``_unsupported_phase_paths``)
-        tried = list(self._held)
+        tried = [p for p in self._held if not p.startswith(_SPECTRUM_PATH)]
         if self._held:
             # lift the previous stage's hold before this one decides its own:
             # a phase invisible then may be plain now, and a cumulative plan
@@ -7736,6 +7762,7 @@ class Refinement:
             gone = set(fixed)
             freed = [p for p in freed if p not in gone]
         pmodes = phase_modes(self.structure, mode)
+        spectrum_hold: list[str] = []
         fixed_by_mode: list[str] = []
         if _force_fixes(pmodes):
             # never refine what ``mode_fixed_path`` force-fixes against the
@@ -7750,17 +7777,29 @@ class Refinement:
             reach = table.column_reach()
             # its own name: ``fixed`` is the turn_off record ``StageResult``
             # carries, and a force-fix is not part of it
-            # and a row set to refine that is free without this stage's glob
-            # (``run_stage`` frees one from the working state), which the
-            # mode outranks as it outranks a glob (WP-2341, clause 9)
+            # Two kinds of row are free without this stage's glob.  A row set
+            # to refine (``run_stage`` frees one from the working state): the
+            # mode outranks it as it outranks a glob (WP-2341, clause 9).  And
+            # an incident-spectrum coefficient any earlier call left free: the
+            # other force-fixed families move nothing under an intensity
+            # model, and that one's column is live
             asked = set(freed)
             candidates = [*freed, *(p for p in table.free_paths
-                                    if p not in asked and table.setting(p) is True)]
+                                    if p not in asked and (
+                                        table.setting(p) is True
+                                        or any(q.startswith(_SPECTRUM_PATH)
+                                               for q in reach.get(p, [p]))))]
             forced = {p for p in candidates
                       if mode_fixed_column(reach.get(p, [p]), pmodes)}
             if forced:
                 table.set_vary(sorted(forced), False)
                 freed[:] = [p for p in freed if p not in forced]
+                # lifted at the next stage with the holds below: left fixed, a
+                # Rietveld stage after this one kept the spectrum where it
+                # stood without a word.  Not one of them on the record as
+                # ``StageResult.held``, which is what the data could not see
+                spectrum_hold = sorted(p for p in forced if any(
+                    q.startswith(_SPECTRUM_PATH) for q in reach.get(p, [p])))
                 fixed_by_mode = sorted(p for p in forced
                                        if table.setting(p) is True)
         # a body's turn free in two directions of three has no exact re-chart
@@ -7892,7 +7931,9 @@ class Refinement:
             _carry_lebail(model, new_model)
         elif structure_free and self._pending_reflections:
             # first stage after a checkout: re-seed the per-hkl intensities
-            _restore_lebail(self._pending_reflections, new_model)
+            _restore_lebail(self._pending_reflections, new_model,
+                            values=table.decode(table.x0()),
+                            limits=self._pending_limits)
         self._pending_reflections = []
         model = new_model
 
@@ -7975,7 +8016,7 @@ class Refinement:
         if held:
             held_set = set(held)
             freed = [p for p in declared_freed if p not in held_set]
-        self._held = list(held)
+        self._held = list(held) + spectrum_hold
 
         if events is not None:
             events.emit("stage_start", stage=stage.name, turn_on=list(stage.turn_on),
@@ -8242,7 +8283,7 @@ class Refinement:
                 held = held + late_twin
                 held_reach.update(late_twin_reach)
                 width_twins_held.update(late_twins)
-            self._held = list(held) + reset_hold
+            self._held = list(held) + reset_hold + spectrum_hold
             held_set = set(held)
             freed = [p for p in declared_freed
                      if p not in held_set and p not in reset_hold]
@@ -8798,6 +8839,7 @@ class Refinement:
         tree = self.history
         start = self.snapshot()
         pending = [r.model_copy(deep=True) for r in self._pending_reflections]
+        pending_limits = self._pending_limits
         head = self._head_id
         answer_split = self._answer_split
         before = 0 if tree is None else len(tree.order)
@@ -8814,6 +8856,7 @@ class Refinement:
                                           notes={"refit_discarded": "true"})
                 self._restore_state(start)
                 self._pending_reflections = pending
+                self._pending_limits = pending_limits
                 # ``start`` is the last answer's state, so its site counts hold
                 self._answer_split = answer_split
                 if tree is not None and head is not None:
@@ -10275,11 +10318,12 @@ class Refinement:
         in the history, as the GUI preview reads them, or of the last fit
         without a history (WP-2235).  An edit such as ``set_values`` keeps
         that cut.  So ``predict(result.two_theta)`` returns ``y_calc`` bit for
-        bit too.  The
-        exception is a site the fit left on a special position
-        (``SITE_MULTIPLICITY_KEPT``), read after an edit or a checkout.
-        ``y_calc`` keeps the solve's orbit count there, and the grid then
-        counts the orbit afresh (WP-2418).  At
+        bit too.  On a grid wider than a bank's fitted range, a Pawley line
+        named by ``PAWLEY_OFF_DATA_UNDETERMINED`` is drawn at its listed
+        value, however large its esd.  The exception is a site the fit left on
+        a special position (``SITE_MULTIPLICITY_KEPT``), read after an edit or
+        a checkout.  ``y_calc`` keeps the solve's orbit count there, and the
+        grid then counts the orbit afresh (WP-2418).  At
         ``compile_model``'s default cut instead, that grid differs from
         ``y_calc`` on all 5751 channels of the fluorapatite tutorial under
         ``mccusker_default``, by up to 1.4e-3 of the strongest peak.
@@ -10375,7 +10419,7 @@ class Refinement:
                              mode=mode, moving_paths=set(table.moving_paths),
                              orbit_split=self._split_now(), **cut)
         if structure_free:
-            _carry_lebail(self._model, model)
+            _carry_lebail(self._model, model, evaluate_only=True)
         return model.evaluate(table.decode(table.x0()))
 
     def background(self, two_theta=None) -> np.ndarray:
@@ -11231,6 +11275,14 @@ class Refinement:
             raise RuntimeError(f"{verb}: call fit() first")
         ip = self._phase_index(phase, verb)
         cp = self._model.phases[ip]
+        if _is_tof(self._model):
+            raise ValueError(
+                f"{verb}: an hkl phase is not written for a time-of-flight bank, "
+                "which refuses intensities='extracted' (yue-here/rietx issue "
+                "#193)." + (
+                    "" if self.history is None or cp.mode != "pawley" else
+                    "  The refined intensities and their esds are on the "
+                    "history node: history.nodes[history.head].state.reflections"))
         if cp.mode == "lebail":
             raise ValueError(
                 f"{verb}: phase {self.structure.phases[ip].name!r} was partitioned "
@@ -13861,7 +13913,7 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
     :meth:`~rietx.model.forward.CompiledModel.structure_intensity_partition`
     refuses rather than returning a circular number.
     """
-    if model.mode != "rietveld" or not model.phases or _is_tof(model):
+    if model.mode != "rietveld" or not model.phases:
         return []
     rows = []
     for ip, (i_obs, i_calc) in enumerate(
@@ -14680,7 +14732,7 @@ def _extract_reflections(model: CompiledModel | None) -> list[ReflectionState]:
             # phase with no k: the document gains that one null and nothing
             # else, which is what makes the version bump additive.
             satellite_order=(None if order is None
-                             else [int(v) for v in order]),
+                             else [int(v) for v in np.asarray(order)]),
             intensity=[float(v) for v in cp.hkl_intensity],
             kind="pawley_refined" if is_pawley else "lebail_extracted",
             varied=is_pawley,
@@ -14734,8 +14786,79 @@ def _reflection_keys(hkl, order) -> list[tuple]:
             for h, m in zip(hkl, order, strict=True)]
 
 
-def _scatter_lebail(lookup: dict[tuple, float], cp_new) -> None:
-    """Write intensities into a freshly compiled phase, matching by (hkl, m)."""
+def _undetermined_columns(model) -> frozenset[int]:
+    """The off-data Pawley columns of a time-of-flight bank that no later stage
+    starts from: an esd over :data:`PAWLEY_UNRESOLVED_REL` of the value, or none.
+
+    A bank puts no ridge on them (``PawleyBlock.ridged``), so one its tail
+    barely reaches can run to any value, which is no place to start a solve.
+    That is all this decides: such a line is listed, named and drawn as every
+    other line past the data is.  Empty on a scan, whose ridge bounds them.
+    """
+    pb = getattr(model, "pawley", None)
+    if pb is None or pb.ridged or not pb.off_data:
+        return frozenset()
+    x = model.pawley_x0()
+    return frozenset(c for c in pb.off_data if not _starts_a_stage(
+        x[c], None if pb.stderr is None else pb.stderr[c]))
+
+
+def _starts_a_stage(value: float, stderr: float | None) -> bool:
+    """Is an intensity from a line past a bank's data known well enough to
+    start the next stage: an esd within :data:`PAWLEY_UNRESOLVED_REL` of it?"""
+    return (stderr is not None and bool(np.isfinite(stderr))
+            and stderr <= PAWLEY_UNRESOLVED_REL * abs(value))
+
+
+def _undetermined_reflections(model, ip: int) -> np.ndarray:
+    """Phase ``ip``'s reflections on an :func:`_undetermined_columns` column."""
+    out = np.zeros(len(model.phases[ip].reflections), dtype=bool)
+    if cols := _undetermined_columns(model):
+        r0, r1 = model.pawley.refl_slices[ip]
+        if r1 > r0:
+            out |= np.isin(model.pawley.refl_col[r0:r1], list(cols))
+    return out
+
+
+def _undetermined_keys(state: ReflectionState, model, values: dict[str, float],
+                       limits: tuple[float, float] | None) -> set[tuple]:
+    """:func:`_undetermined_reflections` read off a checkpoint, as match keys.
+
+    A record says what each line's value and esd are, and not which lines were
+    past the data.  ``limits`` is the range it was fitted on (``None``: all of
+    the pattern, so ``model``'s own test covers it), and a line counts as past
+    the data if it is centred outside that range or ``model``'s."""
+    pb = getattr(model, "pawley", None)
+    if pb is None or pb.ridged:
+        return set()
+    cp = model.phases[state.phase_index]
+    pos, _fwhm, on = model.pawley_peaks(state.phase_index, values)
+    if limits is not None:
+        on = on & (pos >= limits[0]) & (pos <= limits[1])
+    off = {key for key, inside in zip(_reflection_keys(
+        cp.reflections.hkl, cp.reflections.satellite_order), on, strict=True) if not inside}
+    known = dict(zip(_reflection_keys(state.hkl, state.satellite_order), zip(
+        state.intensity, state.stderr or [None] * len(state.intensity), strict=True),
+        strict=True))
+    # a member of a merged group has no esd of its own: the group's sum has it
+    for g in state.merged_groups or []:
+        known.update((key, (g.intensity, g.stderr)) for key in _reflection_keys(g.hkl, None))
+    return {key for key in off & known.keys() if not _starts_a_stage(*known[key])}
+
+
+def _unmeasured_fill(model) -> float | None:
+    """What a reflection with no recorded intensity takes where a model is only
+    evaluated: nothing on a bank, where it was outside the fit's own list, and
+    the compile's flat start (``None``) on a scan."""
+    pb = getattr(model, "pawley", None)
+    return None if pb is None or pb.ridged else 0.0
+
+
+def _scatter_lebail(lookup: dict[tuple, float], cp_new,
+                    fill: float | None = None) -> None:
+    """Write intensities into a freshly compiled phase, matching by (hkl, m).
+
+    One with no match keeps the compile's flat start, or takes ``fill``."""
     if cp_new.hkl_intensity is None:
         return
     keys = _reflection_keys(cp_new.reflections.hkl,
@@ -14744,6 +14867,8 @@ def _scatter_lebail(lookup: dict[tuple, float], cp_new) -> None:
         value = lookup.get(key)
         if value is not None:
             cp_new.hkl_intensity[i] = value
+        elif fill is not None:
+            cp_new.hkl_intensity[i] = fill
 
 
 def _copy_seeded_column(jac: np.ndarray, jac2: np.ndarray, i: int,
@@ -14773,27 +14898,47 @@ def _copy_seeded_column(jac: np.ndarray, jac2: np.ndarray, i: int,
                 f"yourself (set_values) and ask again")
 
 
-def _carry_lebail(old: CompiledModel, new: CompiledModel) -> None:
-    """Carry per-hkl intensities across a stage recompile (match by (hkl, m))."""
-    for cp_old, cp_new in zip(old.phases, new.phases, strict=True):
+def _carry_lebail(old: CompiledModel, new: CompiledModel, *,
+                  evaluate_only: bool = False) -> None:
+    """Carry per-hkl intensities across a stage recompile (match by (hkl, m)).
+
+    A solve starts a line past a bank's data flat again where the last one left
+    it poorly known (:func:`_undetermined_columns`).  With ``evaluate_only``
+    every line is drawn at its fitted value, as the reflection list has it."""
+    fill = _unmeasured_fill(new) if evaluate_only else None
+    for ip, (cp_old, cp_new) in enumerate(zip(old.phases, new.phases, strict=True)):
         if cp_old.hkl_intensity is None or cp_new.mode == "rietveld":
             continue
         keys = _reflection_keys(cp_old.reflections.hkl,
                                 cp_old.reflections.satellite_order)
+        skip = (np.zeros(len(keys), dtype=bool) if evaluate_only
+                else _undetermined_reflections(old, ip))
         lookup = {key: float(cp_old.hkl_intensity[i])
-                  for i, key in enumerate(keys)}
-        _scatter_lebail(lookup, cp_new)
+                  for i, key in enumerate(keys) if not skip[i]}
+        _scatter_lebail(lookup, cp_new, fill)
 
 
-def _restore_lebail(states: list[ReflectionState], model: CompiledModel) -> None:
-    """Re-seed per-hkl intensities from a checkpoint (match by (hkl, m))."""
+def _restore_lebail(states: list[ReflectionState], model: CompiledModel, *,
+                    evaluate_only: bool = False,
+                    values: dict[str, float] | None = None,
+                    limits: tuple[float, float] | None = None) -> None:
+    """Re-seed per-hkl intensities from a checkpoint (match by (hkl, m)).
+
+    :func:`_carry_lebail`'s rule read off a record: ``evaluate_only`` draws
+    every value it lists, and a solve passes ``values`` and the ``limits`` the
+    record was fitted on, to start a poorly known line past a bank's data flat
+    (:func:`_undetermined_keys`)."""
+    fill = _unmeasured_fill(model) if evaluate_only else None
     for state in states:
         if (not 0 <= state.phase_index < len(model.phases)
                 or model.phases[state.phase_index].mode == "rietveld"):
             continue
+        skip = (set() if evaluate_only or values is None
+                else _undetermined_keys(state, model, values, limits))
         keys = _reflection_keys(state.hkl, state.satellite_order)
-        lookup = {key: state.intensity[i] for i, key in enumerate(keys)}
-        _scatter_lebail(lookup, model.phases[state.phase_index])
+        lookup = {key: state.intensity[i] for i, key in enumerate(keys)
+                  if key not in skip}
+        _scatter_lebail(lookup, model.phases[state.phase_index], fill)
 
 
 def _recorded_pawley_stderr(states: list[ReflectionState],
@@ -14860,12 +15005,18 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     intens = model.pawley_x0()
     groups = pb.overlap_groups()
     sums = pb.group_sum_stderr or [None] * len(groups)
+    # on a bank ``PAWLEY_OFF_DATA_UNDETERMINED`` names each of these
+    off_data = frozenset() if pb.ridged else frozenset(pb.off_data)
     for (g, own), sum_esd in zip(groups, sums, strict=True):
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)
         if float(np.max(rel)) < PAWLEY_UNRESOLVED_REL:
             continue  # every member is pinned by the data — the split is real
+        if off_data.issuperset(g) and not (
+                sum_esd is not None
+                and sum_esd <= PAWLEY_UNRESOLVED_REL * float(np.sum(inten))):
+            continue  # nothing of it is measured: named as off the data instead
         labels = [_pawley_label(pb, model, structure, gi) for gi in g]
         # a lattice-merged column is several reflections (WP-2315)
         n_refl = sum(len(pb.column_members(gi)) for gi in g)
@@ -14903,26 +15054,60 @@ def _value_pm_esd(value: float, esd: float) -> str:
 
 def _pawley_off_data_diagnostics(model: CompiledModel,
                                  structure: Structure) -> list[Diagnostic]:
-    """Name, per phase, the reflections whose intensity came from the ridge.
+    """Name, per phase, the reflections centred outside the fitted data.
 
-    A reflection with no emission line centred on the fitted data is kept in
-    the list (so a stage can move it onto the data) and ridged toward zero
-    (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its reported
-    intensity is then the ridge's answer, not the data's, and nothing in the
-    value or its esd says so — the overlap rows' precedent
-    (:func:`_pawley_unresolved_diagnostics`) is to name what the restraint set.
+    On a scan such a line is kept in the list (so a stage can move it onto the
+    data) and ridged toward zero (:meth:`CompiledModel.build_pawley_restraint`,
+    WP-1459).  Its reported intensity is then the ridge's answer, not the
+    data's, and nothing in the value or its esd says so — the overlap rows'
+    precedent (:func:`_pawley_unresolved_diagnostics`) is to name what the
+    restraint set.
+
+    On a time-of-flight bank (``PawleyBlock.ridged`` is ``False``) the line is
+    fitted on its tail alone.  Its value then rests on the peak shape far from
+    the centre, and its esd, which takes the shape as right, does not say so:
+    every one is named, whatever its esd.  One whose window holds no channel
+    has no tail on the data either: it keeps the value it started from, and the
+    message says that is no measurement.
     """
     pb = model.pawley
     if pb is None or not pb.off_data:
         return []
     by_phase: dict[int, list[str]] = {}
+    shown: dict[int, list[str]] = {}
     n_refl: dict[int, int] = {}
+    unseen: dict[int, list[str]] = {}  # a bank's lines with no channel in their window
+    x0 = model.pawley_x0()
     for gi in pb.off_data:
         members = pb.column_members(gi)
         ip = members[0][0]
-        by_phase.setdefault(ip, []).append(_pawley_label(pb, model, structure, gi))
+        label = _pawley_label(pb, model, structure, gi)
+        by_phase.setdefault(ip, []).append(label)
+        sd = None if pb.stderr is None else float(pb.stderr[gi])
+        short = label.removeprefix(structure.phases[ip].name + ' ')
+        win = model.phases[ip].win[:, [k for _ip, k in members]]
+        if not (win[..., 1] > win[..., 0]).any():
+            unseen.setdefault(ip, []).append(short)
+        shown.setdefault(ip, []).append(
+            f"{short} "
+            + (_value_pm_esd(float(x0[gi]), sd) if sd is not None and np.isfinite(sd) and sd > 0
+               else f"{float(x0[gi]):.4g} (no esd)"))
         # a lattice-merged column is several reflections (WP-2315)
         n_refl[ip] = n_refl.get(ip, 0) + len(members)
+    if not pb.ridged:
+        return [Diagnostic(
+            level="warning", code="PAWLEY_OFF_DATA_UNDETERMINED", where=labels,
+            message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} are "
+                     f"centred outside the fitted flight times: {', '.join(shown[ip])}. "
+                     + (f"No part of {', '.join(unseen[ip])} reaches the data, so a value "
+                        f"there is no measurement." if ip in unseen else "")
+                     + ("" if len(unseen.get(ip, ())) == len(labels) else
+                        f"{' Each other' if ip in unseen else 'Each'} value rests on the "
+                        f"part of the line's tail that reaches the data, so its esd does "
+                        f"not cover an error in the peak shape. A large esd means the data "
+                        f"leave the line unknown.")),
+            suggestion="Widen the fitted range to measure a line whose esd is large.",
+        ) for ip, labels in by_phase.items()]
     return [Diagnostic(
         level="info", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
         message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} have "
@@ -17915,7 +18100,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
                          lorentz_window_tol=action.lorentz_window_tol)
     if state.reflections:
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
-        _restore_lebail(state.reflections, model)
+        _restore_lebail(state.reflections, model, evaluate_only=True)
 
     measured = record = significance = None
     # the model the step's solve ran on, where it can be compiled again: what

@@ -2586,9 +2586,8 @@ class Instrument(_InheritsDeclaredDefaults):
     #: (:mod:`rietx.model.forward_tof`).  What still refuses a flight time **by
     #: name** through :func:`rietx.schemas.pattern.require_two_theta` is a
     #: narrower list than "every public entry": ``Project``,
-    #: ``refine_sequential``, the background tools and the joint
-    #: fit.  A bank also refuses ``lebail``/``pawley`` mode,
-    #: and a pattern and an instrument whose axes disagree are refused through
+    #: ``refine_sequential`` and the background tools.  A bank also refuses
+    #: ``lebail`` mode, and a pattern and an instrument whose axes disagree are refused through
     #: :func:`rietx.schemas.pattern.require_matched_axis`.
     source: Source | NeutronSource | TOFSource = Field(discriminator="kind")
     geometry: Geometry = Field(default_factory=Geometry)

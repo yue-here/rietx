@@ -223,6 +223,7 @@ On a time-of-flight bank each reflection has one row, placed by `ReflectionRow.t
 `ReflectionRow.wavelength` and `ReflectionRow.two_theta` are `None` there, because a white beam has no emission line, and `ReflectionRow.line` is 0.
 The written table has a `tof` column in place of `line`, `wavelength` and `two_theta`.
 `ReflectionRow.intensity` on a bank is scale × multiplicity × \|F\|² × d⁴ sin θ × absorption × extinction.
+After a Pawley fit it is the refined intensity instead, and `ReflectionRow.f_squared` is `None`.
 The incident spectrum and the channel width multiply the pattern channel by channel, so they are not in it.
 
 `ReflectionRow.relative_intensity` compares the rows of one phase as they stand, without summing coincident reflections or a reflection's nuclear and magnetic rows.

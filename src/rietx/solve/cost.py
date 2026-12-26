@@ -131,6 +131,7 @@ from ..model.forward import d_spacings
 from ..model.preferred_orientation import march_dollase_and_dr, orbit_layout
 from ..optimize import lapack
 from ..optimize.statistics import column_rescale
+from ..schemas.pattern import is_tof_model
 from ..schemas.results import DataSupportShell
 from ..schemas.structure import MARCH_R_MIN
 
@@ -145,6 +146,10 @@ NUISANCE_RCOND = 1e-12
 Refusal = Literal["not_an_extraction", "rietveld", "unconverged", "poor",
                   "magnetic", "nonlinear", "satellite", "secondary_line_only",
                   "empty_column"]
+
+_NO_BANK = ("a solve cost is not written for a time-of-flight bank, whose "
+            "per-channel spectrum and width and flight-time axis this form does "
+            "not carry (yue-here/rietx issue #2075)")
 
 #: How many reflections a refusal names before it counts the rest.
 NAMED_REFLECTIONS = 5
@@ -686,6 +691,8 @@ class SolveCost:
         from ..params.vector import ParameterTable
 
         instrument = refinement.fitted_instrument
+        if instrument.source.kind == "neutron_tof":
+            raise ValueError("SolveCost.from_pawley: " + _NO_BANK)
         # the dummy-atom compile drops every moment, so ask the fitted one
         _refuse_magnetic_model(compile_model(
             refinement.fitted_structure, instrument, data, mode="rietveld",
@@ -768,6 +775,8 @@ class SolveCost:
         holds one.  Without either, the cost is built and an evaluation at a
         stated r is refused.
         """
+        if is_tof_model(model):
+            raise ValueError("SolveCost.from_model: " + _NO_BANK)
         if model.mode != "rietveld":
             raise ValueError(
                 f"SolveCost.from_model needs a Rietveld-mode compiled model (got "

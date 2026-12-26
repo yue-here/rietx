@@ -31,8 +31,8 @@ what they share: a cell, an instrument parameter, a parametric equation's
 coefficients.  With nothing shared it would be N single Pawley fits, and it is
 refused saying so.  Le Bail is not built here: its alternation partitions
 between solves, and the joint solve has no seam for it yet.
-A bank refuses Pawley at its own compile (``compile_tof_model``), naming
-the pattern.
+A joint Pawley fit holding a time-of-flight bank is refused, naming the
+pattern: one bank at a time takes it, through ``Refinement.fit`` (#1982).
 """
 
 from __future__ import annotations
@@ -2684,15 +2684,21 @@ class JointRefinement:
         if mixed and mode == "rietveld":
             raise NotImplementedError(
                 f"phase(s) {mixed} declare intensities='pawley', which a joint "
-                "fit does not honour beside Rietveld phases yet. Fit each pattern "
-                "with Refinement.fit, or fit every phase by Pawley with "
-                "mode='pawley'.")
+                "fit does not honour beside Rietveld phases yet. " + (
+                    "Set them back to 'structure', or fit each time-of-flight "
+                    "bank alone with Refinement.fit(mode='pawley')."
+                    if any(ins.source.kind == "neutron_tof"
+                           for ins in self.mtable.instruments) else
+                    "Fit each pattern with Refinement.fit, or fit every phase "
+                    "by Pawley with mode='pawley'."))
         held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
                        if ph.intensities == "extracted"})
         if held:
             raise NotImplementedError(
                 f"phase(s) {held} declare intensities='extracted', which a joint "
-                "fit does not honour yet. Fit each pattern with Refinement.fit.")
+                "fit does not honour yet. Fit each 2θ pattern with "
+                "Refinement.fit; a time-of-flight bank holds no extracted "
+                "intensities.")
         for s in self.mtable.structures:
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
             _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
@@ -4794,15 +4800,26 @@ def _refuse_joint_mode(mtable, mode: str) -> None:
     """
     if mode == "rietveld":
         return
+    banks = [h for h, ins in enumerate(mtable.instruments)
+             if ins.source.kind == "neutron_tof"]
     if mode == "lebail":
         raise NotImplementedError(
             "a joint fit runs in mode='rietveld' or mode='pawley'. Le Bail's "
             "partition alternates with the solve, and the joint path has no "
-            "seam for it. mode='pawley' refines the same per-reflection "
-            "intensities inside the solve and can share a cell across patterns")
+            "seam for it. " + (
+                "With a time-of-flight bank in the fit only mode='rietveld' runs"
+                if banks else
+                "mode='pawley' refines the same per-reflection "
+                "intensities inside the solve and can share a cell across patterns"))
     if mode != "pawley":
         raise ValueError(f"unknown mode {mode!r}; a joint fit runs 'rietveld' "
                          f"or 'pawley'")
+    if banks:
+        raise NotImplementedError(
+            f"mode='pawley' is not built for a joint fit holding a "
+            f"time-of-flight bank (pattern {', '.join(map(str, banks))}): fit "
+            "each bank with Refinement.fit(mode='pawley'), or the banks "
+            "together with mode='rietveld' (yue-here/rietx issue #1982)")
     dead = sorted({r.target for r in (*mtable.parametric, *mtable.expressions)
                    if mode_fixed_path(r.target, mode)})
     if dead:

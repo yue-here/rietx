@@ -116,8 +116,9 @@ class ReflectionRow:
     TZERO included, matching the tick list), and ``wavelength`` and
     ``two_theta`` are ``None``, since a white beam has no emission line and
     every reflection reaches the bank's one angle.  ``line`` is 0, the one
-    "line" :meth:`CompiledTOFModel.phase_peaks` returns.  ``intensity`` is
-    scale·multiplicity·|F|²·L·absorption·extinction, the factor the unit-area
+    "line" :meth:`CompiledTOFModel.phase_peaks` returns.  ``intensity`` is, in
+    Rietveld mode, scale·multiplicity·|F|²·L·absorption·extinction, and under
+    Pawley the refined area: in both the factor the unit-area
     profile is multiplied by.  The incident spectrum and the channel-width
     factor are per *channel* rather than per reflection
     (:meth:`CompiledTOFModel.phase_component`), so they are not in it: on a
@@ -222,18 +223,21 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         order = cp.reflections.satellite_order
         d = d_spacings(cp.reflections.index, *cell)
         if model.axis == "tof":
-            # a bank (#1985): one row per reflection, placed in µs.  Rietveld
-            # with structure intensities is the only mode a bank compiles, and
-            # it refuses a propagation vector and a moment, so every row is a
-            # "total" row carrying |F|² and no satellite order or group.
+            # a bank (#1985): one row per reflection, placed in µs.  A bank
+            # refuses a propagation vector and a moment, so every row is a
+            # "total" row with no satellite order.  Its Pawley intensities are
+            # refined, not from |F|², so they have a merged group and no |F|².
             (pos, *_widths, intensity), = model.phase_peaks(ip, values)
-            f2 = model._nuclear_f2(ip, d, values, cell)
+            f2 = (model._nuclear_f2(ip, d, values, cell)
+                  if cp.mode == "rietveld" else None)
+            group_of = _merged_group_numbers(model, ip, len(hkl))
             rows.extend(ReflectionRow(
                 phase=name, line=0, wavelength=None,
                 h=int(hkl[j][0]), k=int(hkl[j][1]), l=int(hkl[j][2]),
                 d=float(d[j]), two_theta=None, multiplicity=int(mult[j]),
-                f_squared=float(f2[j]), intensity=float(intensity[j]),
-                phase_index=ip, tof=float(pos[j]),
+                f_squared=None if f2 is None else float(f2[j]),
+                intensity=float(intensity[j]), phase_index=ip,
+                merged_group=group_of[j], tof=float(pos[j]),
             ) for j in range(len(hkl)))
             continue
         group_of = _merged_group_numbers(model, ip, len(hkl))

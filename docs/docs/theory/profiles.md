@@ -811,15 +811,15 @@ never carries. `Instrument.tof_neutron_bank` is the preset,
 `model/forward_tof.py` the forward model — eqs. {eq}`tof-type1` to
 {eq}`tof-widths` here on the calibration {eq}`pos-tof`, plus the bank's own $d^4\sin\theta$ Lorentz factor, the
 incident spectrum, the channel width and cylindrical absorption per channel —
-and `Refinement.fit` refines a bank against it in Rietveld mode.
+and `Refinement.fit` refines a bank against it in Rietveld or Pawley mode.
 The ten `ProfileTOF` coefficients are refinable parameters (`instrument.source.profile_tof.*`), and
 a phase's size and microstrain broaden a bank's peaks through
 $\gamma$ and $\sigma^2$ ({ref}`ch-microstructure`).
 
 `JointRefinement` fits several banks, or a bank beside a scan, as one residual
 ([Joint refinement](../reference/joint.md#time-of-flight-banks)).
-What is **not** written: Le Bail and Pawley
-intensity extraction on a bank (both refused by name); and the Ikeda-Carpenter pulse itself (last paragraph
+What is **not** written: Le Bail
+intensity extraction on a bank, and a Pawley phase beside Rietveld phases or in a joint fit (each refused by name); and the Ikeda-Carpenter pulse itself (last paragraph
 of this section).
 ```
 

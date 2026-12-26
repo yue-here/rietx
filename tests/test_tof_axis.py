@@ -2182,11 +2182,11 @@ def test_no_flight_time_surface_still_says_the_arm_is_unwritten():
     # the spectrum is evaluated, the legacy reader's fifth pair included
     pair = [1.0] + [0.0] * 8 + [5.0, 1e-3]
     assert float(incident_spectrum(1, pair, [3000.0])[0]) != 1.0
-    # …and Le Bail / Pawley on a bank really are refused, which is the half of
-    # every note below that is still true
-    for mode in ("lebail", "pawley"):
-        with pytest.raises(ValueError, match="not implemented for a"):
-            compile_tof_model(structure, instrument, pattern, mode=mode)
+    # …and Le Bail on a bank really is refused, which is the half of every note
+    # below that is still true; Pawley compiles since #1982
+    with pytest.raises(ValueError, match="not implemented for a"):
+        compile_tof_model(structure, instrument, pattern, mode="lebail")
+    assert compile_tof_model(structure, instrument, pattern, mode="pawley").pawley.n
 
     # (2) the prose, each surface inside the region it makes its claim in
     root = Path(__file__).resolve().parent.parent

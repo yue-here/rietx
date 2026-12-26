@@ -2513,8 +2513,16 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
     restraint rows are ∂(R·I)/∂I = R, appended below the data (and background
     penalty) rows, then the intensity-penalty diagonal (WP-2368).
     """
-    n_lines = len(model.line_wavelengths)
-    w_lines = [values[f"instrument.source.lines.{il}.weight"] for il in range(n_lines)]
+    if is_tof_model(model):
+        # a white beam has no emission line, and its Bragg sum carries the two
+        # channel factors ``CompiledTOFModel.phase_component`` applies
+        w_lines = [1.0]
+        factor = model.channel_factor(values)
+        data_w = sqrt_w if factor is None else sqrt_w * factor
+    else:
+        n_lines = len(model.line_wavelengths)
+        w_lines = [values[f"instrument.source.lines.{il}.weight"] for il in range(n_lines)]
+        data_w = sqrt_w
     pb = model.pawley
     for ip, (a, b) in enumerate(pb.phase_slices):
         r0, r1 = pb.refl_slices[ip]
@@ -2522,12 +2530,12 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
             continue      # a phase fitted from its structure owns no column (WP-2321)
         if r1 - r0 == b - a:
             for (il, k, i0, i1, omega, *_rest) in bases.entries[ip]:
-                J[i0:i1, n_table + a + k] += -sqrt_w[i0:i1] * (w_lines[il] * omega)
+                J[i0:i1, n_table + a + k] += -data_w[i0:i1] * (w_lines[il] * omega)
             continue
         # a merged column (WP-2315) is its members' columns weighted by share
         col, share = pb.refl_col[r0:r1], pb.share[r0:r1]
         for (il, k, i0, i1, omega, *_rest) in bases.entries[ip]:
-            J[i0:i1, n_table + col[k]] += -sqrt_w[i0:i1] * (w_lines[il] * share[k] * omega)
+            J[i0:i1, n_table + col[k]] += -data_w[i0:i1] * (w_lines[il] * share[k] * omega)
     n_res = 0
     if model.pawley.restraint is not None:
         # bound the write to exactly the Pawley-restraint stripe: soft-restraint
@@ -3336,7 +3344,10 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
         # ∂η/∂p, so a stage refining nothing but intensities multiplies all
         # three by zero.  Asked over ``reach``, not ``free``: a tie carries a
         # column onto paths whose names never appear in the free list.
-        need_profile = not all(_intensity_only(p, bkg_cols) for p in reach)
+        # Nor does a model with no analytic columns: a bank's Pawley block asks
+        # for Ω alone and its other columns are differences.
+        need_profile = analytic and not all(
+            _intensity_only(p, bkg_cols) for p in reach)
 
         def get_bases() -> DerivativeBases:
             nonlocal bases
@@ -5218,6 +5229,9 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
         unc = measure_uncertainties(model, table, res.x, res.jac, res.fun,
                                     probe=probe, face_jacobian=face_jacobian,
                                     backend=backend, background_esd=background_esd)
+    if unc.stderr_full is None and model.pawley is not None and not model.pawley.ridged:
+        # an earlier solve's esds would decide which of a bank's lines count as measured
+        model.pawley.stderr = model.pawley.group_sum_stderr = None
     if model.pawley is not None:
         # pin the final refined intensities into the per-phase buffers (the last
         # residual eval is not guaranteed to sit exactly at the solution)

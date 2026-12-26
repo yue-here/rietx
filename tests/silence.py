@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import importlib
 import importlib.util
 import pathlib
 import sys
@@ -1753,6 +1754,25 @@ def _basis_unknown_silent() -> list:
             + _gsas_bank(time_map=True))
 
 
+# ------------------------------------------- a bank's Pawley lines off the data
+
+
+def _pawley_bank(low: float) -> list:
+    """``_pawley_off_data_diagnostics`` on the compiled synthetic bank of
+    ``tests/test_tof_pawley.py`` with Gaussian peaks, from ``low`` to 42 000 µs;
+    nothing is solved.  (1 0 1) and (1 1 0) lie at 34 106 and 34 232 µs, and no
+    other line of the bank reaches a range that starts at 30 000."""
+    import numpy as np
+
+    from tests import test_tof_pawley as bank
+
+    cell = bank.perovskite(strain=0.0)
+    model, _table, _values = bank.compiled(
+        cell, bank.bank(gam1=0.0), bank.pattern(np.ones(len(bank.GRID))),
+        mode="pawley", limits=(low, 42000.0))
+    return importlib.import_module("rietx.refine")._pawley_off_data_diagnostics(model, cell)
+
+
 # ------------------------------------------------------- the TOPAS bank build
 
 
@@ -2576,6 +2596,9 @@ SILENCE: dict[str, Pair] = {
         _total_scattering_fires, _total_scattering_silent, "tests/test_readers.py"),
     "PATTERN_UNDERSAMPLED": Pair(
         _undersampled_fires, _undersampled_silent, "tests/test_data_support.py"),
+    "PAWLEY_OFF_DATA_UNDETERMINED": Pair(
+        functools.partial(_pawley_bank, 34300.0), functools.partial(_pawley_bank, 30000.0),
+        "tests/test_tof_pawley.py (its bank, compiled and not fitted)"),
     "PEAK_EQUATION_SHARED_ACROSS_WAVELENGTHS": Pair(
         _peak_eq_shared_fires, _peak_eq_shared_silent, "tests/test_peak_equations.py"),
     "PEAK_WIDTH_NOT_POSITIVE": Pair(

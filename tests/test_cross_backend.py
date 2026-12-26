@@ -1907,6 +1907,30 @@ def _state_pawley_penalty():
     return model, table, {}
 
 
+def _state_pawley_bank():
+    """A Pawley block on a time-of-flight bank (#1982): the intensity columns
+    carry the incident spectrum and the channel width, on type-3 peaks.
+
+    The free set is the background and the block, the columns numpy writes in
+    closed form; a bank's other columns are finite differences there.  Cut to
+    d > 3.2 Å, since a traced backend compiles each reflection's window."""
+    from rietx.model.forward_tof import compile_tof_model
+    from tests.test_tof_pawley import GRID, bank, pattern, perovskite
+
+    structure, instrument = perovskite(), bank()
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    table.set_vary(["instrument.background.c*"], True)
+    model = compile_tof_model(structure, instrument, pattern(50.0 + 0.0 * GRID),
+                              mode="pawley", tof_limits=(38000.0, 52000.0),
+                              moving_paths=set(table.moving_paths))
+    assert model.profile_kind == "pseudovoigt"
+    assert model.incident_spectrum(table.decode(table.x0())) is not None
+    assert model.channel_width is not None
+    model.build_pawley_restraint()
+    return model, table, {}
+
+
 def _state_pawley_mixed():
     """WP-2321: a Pawley phase beside a Rietveld phase.  The block owns the
     Pawley phase's columns alone (the Rietveld phase's slices are empty), the
@@ -1946,6 +1970,7 @@ CONFIGS = {"families": _state_families,
            "manual_background": _state_manual_background,
            "pawley_merged": _state_pawley_merged,
            "pawley_mixed": _state_pawley_mixed,
+           "pawley_bank": _state_pawley_bank,
            "pawley_penalty": _state_pawley_penalty,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
@@ -2053,6 +2078,7 @@ CONFIG_PARAMS = [
     _config("toy_pawley"),
     _config("pawley_merged"),
     _config("pawley_mixed"),
+    _config("pawley_bank"),
     _config("pawley_penalty"),
     _config("toy_rich"),
     _config("toy_restraints"),
@@ -3320,9 +3346,10 @@ FD_ESD_RATIO_BAR = 0.01
 #: ``extra_components`` joined when the hump's columns became the closed form
 #: (WP-2116): its other columns are a phase scale and background coefficients.
 #: ``site_cross_atom`` frees only site columns, every one ``_site_df2``'s
-#: since WP-2314 angle 4.
+#: since WP-2314 angle 4.  ``pawley_bank`` frees the background and the
+#: intensity block.
 #: Listed rather than skipped, so a column that falls back to FD here fails.
-NO_FD_CONFIGS = frozenset({"extra_components", "site_cross_atom"})
+NO_FD_CONFIGS = frozenset({"extra_components", "site_cross_atom", "pawley_bank"})
 
 
 def _fd_taken(model, table, theta, monkeypatch):

@@ -74,7 +74,7 @@ Le Bail's partition runs between solves, and the joint solve has no place for it
 In Pawley mode each pattern keeps its own block of per-reflection intensities, and no intensity is shared.
 The patterns are coupled only through what else they share: the cell, an instrument parameter, or a parametric equation's coefficients.
 A Pawley fit that shares none of these is N single fits, and `fit` refuses it with a `NotImplementedError` that says so.
-A time-of-flight bank has no Pawley mode yet, so a joint Pawley fit holding one is refused by the bank's compile, which names the pattern.
+A joint Pawley fit holding a time-of-flight bank raises `NotImplementedError` naming the pattern; fit each bank alone.
 A parametric equation on a parameter Pawley cannot refine, such as an atom's `biso`, is refused with a `ValueError`.
 
 Every stage leaves out what a single Pawley fit leaves out: each atom parameter, each phase scale and each texture coefficient.

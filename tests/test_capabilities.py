@@ -175,7 +175,8 @@ def test_the_time_of_flight_arm_does_not_deny_the_joint_bank_fit(caps):
     text = " ".join(arm.scatterer.split())
     assert "JointRefinement fits several banks" in text
     assert "several banks as one joint residual" not in text
-    assert "Le Bail and Pawley extraction on a bank are not written" in text
+    assert "Pawley with a free intensity per reflection" in text
+    assert "Le Bail extraction on a bank is not written" in text
 
 
 def test_each_radiation_reports_what_actually_differs(caps):
