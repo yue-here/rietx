@@ -1050,6 +1050,12 @@ sends `save_in`: the project's folder where the window may write there, otherwis
 choose from. *Settled by Claude under WP-1205's ruling on the two roots, which is unchanged.* The alternative was the project's own
 `exports/`, which suits an export and not a copy.
 
+*Checked* (Windows 11, Python 3.12, `[dev]` with playwright, `-n 3`, other sessions' tests running beside it). The report, comparison,
+refine, magnetic, distortion, FullProf, GUI server and tree-wide files with their slow rows: 8903 passed, 20 skipped, 25 xfailed,
+2 failed. The two failures are `test_gui_dist.py` on the committed page, which is built from the older source. They pass on a local
+build, which is not committed (`GUI_DIST_PUBLISH` is on). `python -m tests.reader_output` is unchanged against
+`mike-repairs-1226`. The full suite was not run.
+
 ### 2026-12-26 — two fits share peak windows only where both ended on the same cut (#2648, ghostshift runner)
 
 Mike's session answered the entry of 2026-12-25 on that day, from its own measurements, and asked for one
