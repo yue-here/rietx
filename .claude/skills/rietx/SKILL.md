@@ -74,7 +74,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | Preset (`rx.PLAN_INFO`) | When |
 |---|---|
 | `mccusker_default` | after a held Pawley profile (rule 4) or to reset a bad fit: scale, background, zero, cell, widths |
-| `mccusker_structural` | the same, then coordinates, Biso, ADPs, declared PO, extinction, roughness. The worked default (§10) |
+| `mccusker_structural` | the same, then declared PO, coordinates, Biso, ADPs, extinction, roughness. The worked default (§10) |
 | `lab_bragg_brentano` | zero and displacement both (rule 5), Kα2 ratio, axial S/L. Only with one pinned outside the fit. Take S/L from a calibration or instrument file; refine only without one |
 | `instrument_calibrate` | `fit(plan=)` only: a standard, certified cell held; then `rx.save_instrument_profile` |
 | `sample_refine` | a specimen after `rx.load_instrument_profile`: only here are size and strain the sample's |

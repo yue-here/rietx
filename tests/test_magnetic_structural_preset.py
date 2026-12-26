@@ -142,13 +142,17 @@ def arms(data):
 def test_the_preset_frees_the_moduli_then_the_moments_then_the_structure():
     plan = PLAN_PRESETS["magnetic_structural"]()
     names = [s.name for s in plan.stages]
-    structural = [s.name for s in RefinementPlan.mccusker_structural().stages]
+    # the nuclear stages are mccusker_structural's own, with the texture stage
+    # where this preset has always had it: after the displacement parameters
+    nuclear = RefinementPlan.mccusker_structural().stages
+    texture = next(s for s in nuclear if s.name == "preferred_orientation")
+    nuclear.remove(texture)
+    nuclear.insert([s.name for s in nuclear].index("biso") + 1, texture)
+    structural = [s.name for s in nuclear]
     assert names == [structural[0], "moment_moduli", "moments", *structural[1:]]
     assert plan.stages[1].turn_on == ["phases.*.atoms.*.moment.dof0"]
     assert plan.stages[2].turn_on == ["phases.*.atoms.*.moment.dof*"]
-    # the nuclear stages are mccusker_structural's own, glob for glob
-    assert [s.turn_on for s in plan.stages[3:]] == [
-        s.turn_on for s in RefinementPlan.mccusker_structural().stages[1:]]
+    assert [s.turn_on for s in plan.stages[3:]] == [s.turn_on for s in nuclear[1:]]
     # staging is cumulative and the closing stage frees every glob, so the
     # moments are free to the end (the closing stage declared, since WP-2222
     # turned it off by default)

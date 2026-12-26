@@ -540,6 +540,14 @@
    ]
   },
   {
+   "pattern": "phases.*.preferred_orientation.r",
+   "matches": []
+  },
+  {
+   "pattern": "phases.*.texture.*",
+   "matches": []
+  },
+  {
    "pattern": "phases.*.distortion_modes.modes.*.amplitude",
    "matches": [
     90,
@@ -557,14 +565,6 @@
     97,
     102
    ]
-  },
-  {
-   "pattern": "phases.*.preferred_orientation.r",
-   "matches": []
-  },
-  {
-   "pattern": "phases.*.texture.*",
-   "matches": []
   },
   {
    "pattern": "phases.*.extinction",

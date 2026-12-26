@@ -337,6 +337,54 @@ The rest stand unless Task 1's reading overturns one.
   invariant function needs no orbit average, so the frozen orbit serves as a
   test, not a cost.
 
+### The order
+
+*(Added 2026-12-26. **Awaiting the maintainer**: it changes a preset for every user.)*
+
+`mccusker_structural` refined a declared texture after the coordinates and Biso. With the texture held
+at none, the atoms take up its intensity error, and r or the harmonics then stay in that false minimum.
+The stage now comes before the coordinates. `PARAMETER_FAMILY_ORDER` moves with it, since a fit naming
+no plan had the same fault. `magnetic_structural` keeps its order, which is Mike's question.
+
+Synthetic patterns are judged against the planted values. A miss is r off by more than 0.05, or an atom
+more than 0.1 Å off in a fit worse than the best order's. Windows, `[dev]`, tree `cb7c37db1f`.
+
+| Set | after Biso (was) | before the atoms (now) | with the coordinates |
+|---|---|---|---|
+| March-Dollase, 8 structures, r 0.4-2, plate and capillary, 2 seeds | 47 of 320 | 1 | 2 |
+| mixtures, textured phase 3-36 wt%, off by more than 3 wt% | 36 of 192 | 0 | 0 |
+| atoms 0.1-0.5 Å off | 38 of 288 | 6 | 2 |
+| wrong element, missing atom or wrong occupancy | 89 of 216 | 78 | 81 |
+| 12-60° only | 47 of 144 | 0 | 0 |
+| extinction or roughness declared too | 12 of 144 | 0 | 0 |
+| harmonics, structure right | 38 of 288 | 4 | 4 |
+| harmonics, 12-60° only | 18 of 96 | 0 | 1 |
+| harmonics, atoms 0.2 Å off | 11 of 96 | 1 | 1 |
+| harmonics, atoms 0.5 Å off | 17 of 96 | 17 | 11 |
+
+Between coordinates and Biso the first row is 21 of 320, and in Biso's stage 23. The miss in the first
+row's second column is every order's. All 47 are at r ≤ 0.7 or r ≥ 1.5.
+
+**What the old order protected.** In the last row the two orders fail on different fits: a corundum with
+atoms 0.5 Å off fails now, untextured included, and did not before. With no texture planted and a block
+declared, both orders give the same false r on a wrong structure (largest 0.24, missing atom).
+**Before and with the coordinates are a tie**: over 1 880 pairs one fails alone 15 times and the other 12.
+The stage of its own keeps its name and the glob list as they were, and is Popa's and MAUD's order.
+
+Real data, sample CPD-2 of the round robin (weighed brucite 36.26 wt%, development data):
+
+| Fit | was | now |
+|---|---|---|
+| March-Dollase, H held | 49.4, r 0.98, Biso(Mg) 20 | 38.1, r 0.69, 1.1 |
+| harmonics order 6, H held | 55.7 | 37.2 |
+| March-Dollase, H refined | 38.2 | 36.2 |
+| harmonics order 6, H refined | 34.2 | 34.2 |
+
+SRM 1976a, corundum and zincite alone, and CPD-1a to 1h with a block declared give the same answer in
+every order. A model with no texture block still re-solves in the inert stage: over 14 measured fits (the
+eight comparison standards, CPD-1a, 1e, 1h and 2, corundum, zincite) no value moved by more than 0.007 esd.
+Not measured: a magnetic phase, neutron data, a triclinic structure.
+
 ### Licensing
 
 GSAS-II is a behavioural reference and a source of goldens; no code is
@@ -617,6 +665,12 @@ Appendix 3 tables.
   whose text is the `TECH_REF_HTML_PLAIN` string inside it.
 
 ## Handover log
+
+### 2026-12-26 — the texture refines before the atoms (awaiting approval)
+
+§ The order has the measurement and `docs/practice.md` § When preferred orientation is refined the
+survey. Two teaching sources put the texture last, so a competent refiner who would act otherwise can
+be named. The change waits for the maintainer, and `magnetic_structural` for Mike.
 
 ### 2026-10-15 (2nd session) — GSAS-II's texture reads in, and the WP closes
 

@@ -226,7 +226,9 @@ def test_every_flag_lands_in_exactly_one_stage():
 
 @pytest.mark.parametrize("name", sorted(set(PLAN_PRESETS) - {"magnetic_width"}))
 def test_the_order_never_contradicts_a_preset(name):
-    """``magnetic_width`` is left out: it frees the moment twice, by design."""
+    """``magnetic_width`` is left out: it frees the moment twice, by design.
+    ``magnetic_structural``'s texture stage is too: that preset keeps it after
+    the displacement parameters."""
     globs = [g for f in PARAMETER_FAMILY_ORDER for g in f.globs]
     rank = {}
     for i, stage in enumerate(
@@ -234,6 +236,8 @@ def test_the_order_never_contradicts_a_preset(name):
         rank.update(dict.fromkeys(stage.turn_on, i))
     last = -1
     for stage in PLAN_PRESETS[name]().stages:
+        if (name, stage.name) == ("magnetic_structural", "preferred_orientation"):
+            continue
         here = [rank[p] for p in rank if any(fnmatch.fnmatchcase(p, g) for g in stage.turn_on)]
         assert min(here) >= last, stage.name
         last = min(here)

@@ -15,7 +15,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rietx import Instrument, Parameter, PatternData
+from rietx import (
+    BackgroundChebyshev,
+    Instrument,
+    Parameter,
+    PatternData,
+    Refinement,
+    Structure,
+)
 from rietx.model.forward import compile_model
 from rietx.model.preferred_orientation import (
     cos2_alpha,
@@ -26,7 +33,11 @@ from rietx.model.preferred_orientation import (
     orbit_layout,
 )
 from rietx.params.vector import ParameterTable
-from rietx.schemas.structure import MARCH_R_MIN, PreferredOrientation
+from rietx.schemas.structure import (
+    MARCH_R_MIN,
+    PreferredOrientation,
+    SphericalHarmonicTexture,
+)
 from tests.test_coordinates import make_rutile
 
 OUT = Path(__file__).parent / "output"
@@ -230,17 +241,78 @@ def test_forward_po_changes_axial_and_equatorial_intensities():
 # -- staged plan -------------------------------------------------------
 
 
-def test_mccusker_structural_frees_po_after_displacement_before_extinction():
+def test_mccusker_structural_frees_po_before_the_atoms():
     from rietx.strategy.staged import RefinementPlan
 
     names = [s.name for s in RefinementPlan.mccusker_structural().stages]
     assert "preferred_orientation" in names
-    assert names.index("biso") < names.index("preferred_orientation")
-    assert names.index("preferred_orientation") < names.index("extinction")
+    assert names.index("profile") < names.index("preferred_orientation")
+    assert names.index("preferred_orientation") < names.index("coordinates")
+    assert names.index("coordinates") < names.index("biso") < names.index("extinction")
     po = next(s for s in RefinementPlan.mccusker_structural().stages
               if s.name == "preferred_orientation")
     # the spherical-harmonics texture is the same effect and frees beside it (WP-1960)
     assert po.turn_on == ["phases.*.preferred_orientation.r", "phases.*.texture.*"]
+
+
+@pytest.fixture(scope="module")
+def strongly_textured_brucite():
+    """Brucite plates at r = 0.5 on a flat plate, Cu Kα, Poisson counts, and the
+    untextured start: the Biso 0.5, O and the widths off their values."""
+    from tests.test_acceptance_qpa_roundrobin import brucite_phase
+
+    truth = brucite_phase()
+    truth.lor_size.value = 0.0
+    truth.preferred_orientation = _po((0, 0, 1), 0.5)
+    ins = Instrument.bragg_brentano(radiation="CuKa", goniometer_radius_mm=217.5)
+    ins.source.dispersion = None
+    ins.background = BackgroundChebyshev.with_terms(3)
+    p = ins.profile
+    p.u.value, p.v.value, p.w.value, p.x.value, p.y.value = 0.01, -0.005, 0.008, 0.02, 0.03
+    tt = np.arange(12.0, 130.0, 0.03)
+    y = Refinement(Structure(phases=[truth]), ins, history=False).predict(tt.tolist())
+    k = 2e4 / float(np.max(y))
+    counts = np.random.default_rng(0).poisson(np.asarray(y) * k + 400.0)
+    data = PatternData(two_theta=tt.tolist(), intensity=counts.astype(float).tolist())
+
+    start = brucite_phase()
+    start.lor_size.value = 0.0
+    start.scale.value *= 1.3 * k
+    for atom in start.atoms:
+        atom.biso = Parameter(value=0.5)
+    start.atoms[1].z.value += 0.004
+    ins.profile.w.value = 0.012
+    ins.profile.u.value = ins.profile.v.value = 0.0
+    return data, start, ins
+
+
+@pytest.mark.parametrize("texture", ["march", "harmonics"])
+@pytest.mark.parametrize("route", ["plan", "flags"])
+def test_a_strong_texture_is_not_taken_up_by_the_atoms(strongly_textured_brucite, texture,
+                                                       route):
+    """The planted r and structure come back.  Freed after the atoms, the fit
+    ran out of iterations at r 0.44 ± 0.11, Biso(Mg) 551 Å² against 0.70 and
+    O 1.6 Å from its place."""
+    data, start, ins = strongly_textured_brucite
+    phase = start.model_copy(deep=True)
+    if texture == "march":
+        phase.preferred_orientation = PreferredOrientation(axis=(0, 0, 1))
+    else:
+        phase.texture = SphericalHarmonicTexture(order=6)
+    ref = Refinement(Structure(phases=[phase]), ins.model_copy(deep=True), history=False)
+    ref.hold(["phases.0.atoms.H.biso", "phases.0.atoms.H.dof.*"])
+    if route == "plan":
+        result = ref.fit(data, plan="mccusker_structural")
+    else:
+        ref.use_preset("mccusker_structural")
+        result = ref.fit(data)
+    atoms = {a.label: a for a in ref.fitted_structure.phases[0].atoms}
+    assert atoms["O"].z.value == pytest.approx(0.2216, abs=0.02)
+    # order 6 is short of an r = 0.5 texture, and Biso covers the rest
+    assert atoms["Mg"].biso.value == pytest.approx(0.70, abs=1.0)
+    if texture == "march":
+        r = result.parameter("phases.0.preferred_orientation.r")
+        assert r.value == pytest.approx(0.5, abs=max(0.02, 3 * r.stderr))
 
 
 # -- analytic Jacobian -------------------------------------------------

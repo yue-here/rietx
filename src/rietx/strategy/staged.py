@@ -802,8 +802,8 @@ class RefinementPlan:
     @classmethod
     def mccusker_structural(cls) -> "RefinementPlan":
         """The McCusker order continued into the structural parameters:
-        atomic coordinates once the profile is stable, then displacement
-        parameters.  Coordinates refine as site-symmetry DOFs
+        a declared preferred orientation once the profile is stable, then
+        atomic coordinates, then displacement parameters.  Coordinates refine as site-symmetry DOFs
         (``phases.*.atoms.*.dof.*`` — WP-0301 constraint block; a special
         position contributes only its allowed directions, a fully fixed one
         contributes none, so the glob is always safe).  The displacement
@@ -821,22 +821,22 @@ class RefinementPlan:
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             *_EXTRA_COMPONENT_STAGE,
+            # A declared preferred orientation turns on *before* the atoms
+            # (WP-0307, WP-1960).  With r held at 1 a strong texture is misfit
+            # that the coordinates and Biso can take up, and the texture freed
+            # after them then stays in that false minimum.  The atoms start
+            # from a structure somebody determined and r from a guess, so the
+            # guess refines first (Popa 1992, J. Appl. Cryst. 25, 611; MAUD's
+            # "Crystal+Texture analysis" order).  The glob matches only a phase
+            # that declared a block, and r = 1 and C = 0 are the identity.
+            # Rates: docs/wp/1960-spherical-harmonics-texture.md § The order.
+            Stage("preferred_orientation", ["phases.*.preferred_orientation.r",
+                                            "phases.*.texture.*"]),
             # a child stated on mode amplitudes (WP-1419) refines them here:
             # they reparametrise its coordinates, so this is the same stage
             Stage("coordinates", ["phases.*.atoms.*.dof.*",
                                   "phases.*.distortion_modes.modes.*.amplitude"]),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
-            # March-Dollase preferred orientation (WP-0307) turns on *after* the
-            # displacement stage: r, occupancies and ADPs all rescale intensity
-            # in Q-dependent ways, so letting the structure settle first leaves
-            # PO with its own axis-angle signature to fit.  The glob matches only
-            # phases that declared a PO block; r ≡ 1 is the identity, so a start
-            # from 1.0 perturbs nothing until the data pull it off.  The
-            # spherical-harmonics texture (WP-1960) is the same effect and
-            # frees here too: its glob matches only a declared block, and
-            # C = 0 is its identity.
-            Stage("preferred_orientation", ["phases.*.preferred_orientation.r",
-                                            "phases.*.texture.*"]),
             # primary extinction (WP-0506, named secondary until WP-1451)
             # frees only a phase that declares it (``Phase.extinction``,
             # opt-in since WP-1944, as PO and roughness are).  It comes
@@ -862,7 +862,7 @@ class RefinementPlan:
         After the scale and background, the moment **moduli** refine alone
         (``…moment.dof0``), then every moment DOF, moduli and angles; the
         zero, cell, widths, coordinates and displacement parameters follow in
-        :meth:`mccusker_structural`'s order.  Staging is cumulative, so the
+        :meth:`mccusker_structural`'s order, then a declared texture.  Staging is cumulative, so the
         moments stay free in every later stage and the closing stage.  The
         precedent for each part:
 
@@ -905,6 +905,12 @@ class RefinementPlan:
         free nothing on a phase without a moment.
         """
         first, *rest = cls.mccusker_structural().stages
+        # This preset keeps the texture after the displacement parameters, the
+        # order it was measured with.  Where it belongs beside a moment is the
+        # magnetic path's own question.
+        texture = next(s for s in rest if s.name == "preferred_orientation")
+        rest.remove(texture)
+        rest.insert([s.name for s in rest].index("biso") + 1, texture)
         return cls(stages=[
             first,
             Stage("moment_moduli", ["phases.*.atoms.*.moment.dof0"]),
@@ -1417,12 +1423,14 @@ PLAN_INFO: dict[str, PlanInfo] = {
     "mccusker_structural": PlanInfo(
         title="Standard + structure",
         description=(
-            "The standard order continued into the structure. It frees the "
-            "atomic coordinates along the directions the site symmetry leaves "
-            "free. Displacement parameters follow (Biso, or the anisotropic "
-            "tensor each site declares). Then come preferred orientation "
-            "(March-Dollase or spherical-harmonics texture), extinction and "
-            "surface roughness, where the structure declares them."),
+            "The standard order continued into the structure. Preferred "
+            "orientation (March-Dollase or spherical-harmonics texture) comes "
+            "first where the structure declares it, so that the atoms do not "
+            "take up its intensity error. Then it frees the atomic coordinates "
+            "along the directions the site symmetry leaves free. Displacement "
+            "parameters follow (Biso, or the anisotropic tensor each site "
+            "declares). Then come extinction and surface roughness, where the "
+            "model declares them."),
         modes=("rietveld",),
         when_to_use=(
             "A structure worth refining against data good enough to carry it. "
@@ -1658,19 +1666,19 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
                      "phases.*.gauss_size", "phases.*.gauss_strain",
                      "phases.*.microstrain.s*", "phases.*.microstrain.dof.*"),
                     7, _PRESETS),
+    ParameterFamily("preferred orientation and texture",
+                    ("phases.*.preferred_orientation.r", "phases.*.texture.*"),
+                    8, _PRESETS),
     ParameterFamily("atomic coordinates",
                     ("phases.*.atoms.*.x", "phases.*.atoms.*.y", "phases.*.atoms.*.z",
                      "phases.*.atoms.*.dof.*",
                      "phases.*.distortion_modes.modes.*.amplitude"),
-                    8, _PRESETS),
+                    9, _PRESETS),
     ParameterFamily("displacement parameters",
                     ("phases.*.atoms.*.biso", "phases.*.atoms.*.u11",
                      "phases.*.atoms.*.u22", "phases.*.atoms.*.u33",
                      "phases.*.atoms.*.u12", "phases.*.atoms.*.u13",
                      "phases.*.atoms.*.u23", "phases.*.atoms.*.adp.*"),
-                    9, _PRESETS),
-    ParameterFamily("preferred orientation and texture",
-                    ("phases.*.preferred_orientation.r", "phases.*.texture.*"),
                     10, _PRESETS),
     ParameterFamily("extinction", ("phases.*.extinction",), 11, _PRESETS),
     ParameterFamily("surface roughness",
@@ -1734,7 +1742,7 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
                      "phases.*.rigid_bodies.*.zmatrix.*.r",
                      "phases.*.rigid_bodies.*.zmatrix.*.angle",
                      "phases.*.rigid_bodies.*.zmatrix.*.dihedral"),
-                    None, _UNPLACED, joins=8),
+                    None, _UNPLACED, joins=9),
     ParameterFamily("named variables", ("vars.*",), None, _UNPLACED),
 )
 
@@ -1742,8 +1750,8 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
 #: What a flag-driven stage is called, by the place it frees.
 _FLAG_STAGE_NAMES: dict[float, str] = {
     1: "scale_bkg", 1.5: "moments", 2: "positions", 3: "cell", 4: "profile_w",
-    5: "profile", 6: "lines_axial", 7: "sample_profile", 8: "coordinates",
-    9: "displacement", 10: "preferred_orientation", 11: "extinction",
+    5: "profile", 6: "lines_axial", 7: "sample_profile",
+    8: "preferred_orientation", 9: "coordinates", 10: "displacement", 11: "extinction",
     12: "roughness", math.inf: "others"}
 
 

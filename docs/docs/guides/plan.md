@@ -116,11 +116,13 @@ The presets follow the order of the IUCr guidelines {cite}`mccusker1999`, and a 
 1. scale and background;
 2. peak positions: the lattice parameters and the zero shift, with specimen displacement where the geometry has one;
 3. peak widths, then asymmetry;
-4. atom positions, then displacement parameters;
-5. intensity corrections such as preferred orientation, extinction and surface roughness.
+4. preferred orientation, where a phase declares it;
+5. atom positions, then displacement parameters;
+6. extinction and surface roughness.
 
 Free the constant width term `w` before `u`, `v`, `x` and `y`, or the angle-dependent terms absorb a constant offset and then fight `w` for it.
-Free an intensity correction late, or it takes intensity that belongs to the structure.
+Free preferred orientation before the atoms, or they take up its intensity error and it stops near its starting value.
+Free extinction and surface roughness late, or they take intensity that belongs to the structure.
 
 ## Use a preset by name
 

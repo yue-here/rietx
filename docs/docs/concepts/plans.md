@@ -71,8 +71,8 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 | Constructor | Frees, in order |
 |---|---|
 | `RefinementPlan.mccusker_default` | scale and background, zero shift, cell, the constant width W, then U, V, X and Y; no structure |
-| `RefinementPlan.mccusker_structural` | the same, then declared extra components, coordinates, displacement parameters, and the preferred orientation, extinction and surface roughness the model declares |
-| `RefinementPlan.magnetic_structural` | scale and background, the magnetic moment moduli, every moment degree of freedom, then the `mccusker_structural` order with the moments still free |
+| `RefinementPlan.mccusker_structural` | the same, then declared extra components, a declared preferred orientation, coordinates, displacement parameters, and the extinction and surface roughness the model declares |
+| `RefinementPlan.magnetic_structural` | scale and background, the magnetic moment moduli, every moment degree of freedom, then the `mccusker_structural` order with the moments still free, except that a declared preferred orientation comes after the displacement parameters |
 | `RefinementPlan.lab_bragg_brentano` | the `mccusker_default` order with the specimen displacement beside the zero shift, then the emission-line weights and the axial-divergence ratio S/L (H/L follows it where you set none), then surface roughness |
 | `RefinementPlan.instrument_calibrate` | the instrument on a standard: scale and background, zero shift and specimen displacement, the wavelength where a monochromator set it, the widths, line weights and the axial-divergence ratio S/L (H/L follows it where you set none), then displacement parameters; never the cell, which stays at the standard's certified value |
 | `RefinementPlan.sample_refine` | a specimen against a calibrated instrument: scale and background, specimen displacement, cell, the specimen's size and strain widths, displacement parameters and surface roughness |
@@ -115,14 +115,22 @@ If your structure has a large scattering contrast and a poor starting model, spl
 
 ## Ordering rules of rietx's own
 
-Three rules in the presets are rietx's own.
+Four rules in the presets are rietx's own.
 
 The constant width term `w` comes before `u`, `v`, `x` and `y`.
 Freed first, the tan θ and 1/cos θ terms take up a constant offset, and then fight `w` for it when it joins.
 
-The intensity corrections come last, after the structure has settled.
-Preferred orientation, extinction and surface roughness rescale intensities as a function of angle, and so do the scale, the occupancies and the displacement parameters.
-Freed early, a correction takes intensity that belongs to the structure.
+Preferred orientation comes before the atoms, where a phase declares it.
+The atoms start from a published structure, and the texture starts from no texture.
+A strong texture held at that start leaves an intensity error, which the coordinates and the displacement parameters take up.
+Freed after them, the March-Dollase coefficient can stop near 1, with the weight fraction wrong by a third.
+A published refinement of a textured alumina plate used this order: the texture on a fixed structure, then both together {cite}`popa1992`.
+The guidelines name no place for it, and the FullProf School's 2025 strategy puts it last.
+If an atom may be half an ångström from its place, fit without a texture first, because the harmonics can take up that error.
+
+Extinction and surface roughness come last, after the structure has settled.
+Both rescale intensities as a smooth function of angle or strength, and so do the scale, the occupancies and the displacement parameters.
+Freed early, they take intensity that belongs to the structure.
 
 Anisotropic strain is freed in the same stage as the isotropic size and strain widths, never after it.
 A Stephens block locks `Phase.lor_strain` and replaces it, because the block's isotropic direction is that same column ([Anisotropic strain](../reference/data.md#anisotropic-strain)).

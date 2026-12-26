@@ -587,6 +587,29 @@ habit. No source found says when two axes score too close to choose. rietx keeps
 axes and adds that test: an axis is named when the next trails by more than 10 in ΔBIC (Kass & Raftery
 1995, "very strong"), and the axes are ranked otherwise.
 
+## When preferred orientation is refined
+
+Surveyed 2026-12-26 for WP-1960, on where a preset frees a declared texture. The question: before
+the atoms' coordinates and Biso, with them, or after?
+
+| Source | Order | Checked |
+|---|---|---|
+| Popa (1992), *J. Appl. Cryst.* 25, 611, an Al₂O₃ plate | **before**: the structure held at published values "in the early stages" while the texture refines, then "the structural parameters were set free together with the texture parameters" | checked (manual) |
+| MAUD, the refinement wizard's "Crystal+Texture analysis" (master, 2026-12-26) | **before**: scales and background; cell, zero and B; size and strain; texture; then the crystal structure beside the texture. B is refined before the texture there (`launchRefineWizard.java` case 13, `FilePar.prepareWizard`) | checked (source) |
+| Ahtee, Nurmela, Suortti & Järvinen (1989), *J. Appl. Cryst.* 22, 261 | **with**: texture "refined simultaneously with the structural and thermal parameters", on simulated data, from zero coefficients | checked (manual) |
+| Durham's TOPAS tutorial on Y₂O₃ | **after**: coordinates and B refine first, and the harmonics or March-Dollase are tried on the refined model | checked (manual) |
+| FullProf School 2025, Ritter's strategy slides | **after**: the last of eight steps, behind individual and anisotropic B | checked (manual) |
+| Profex and BGMN, in a NIST lecture on cement | the texture enters "at the last stages", and B and occupancies are "best left fixed", so the case does not arise | checked (manual) |
+| FullProf manual, its "sensible sequence" of ten steps | preferred orientation is not among them | checked (manual) |
+| McCusker et al. (1999) | names the models, gives no place | checked (manual) |
+| Toby (2024), *J. Appl. Cryst.* 57, 175 | frees next whatever fits worst, and names texture without advice. "It has not been established whether the order that the parameters are introduced remains important" with a robust minimiser | checked (manual), read through a fetched summary |
+| GSAS-II | the help describes both models and gives no order. A text search of eight tutorials found none that refines a powder texture correction | checked (manual) |
+| TOPAS user manual | the preferred-orientation item, with no order | checked (manual) |
+| Young (1993), *The Rietveld Method* | not held on this machine | not checked |
+
+So practice is split, and two teaching sources put it last. No source read here compares the orders.
+rietx's comparison is in WP-1960 § The order.
+
 ## A background peak that narrows onto a line
 
 Surveyed 2026-12-24 for WP-2005, on `HUMP_TOO_NARROW` (a background peak narrower than four
