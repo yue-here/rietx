@@ -354,6 +354,10 @@ the atoms, and a false minimum at 0.96 in `mccusker_structural`'s own order. Rou
 Pawley against its certificate: displacement +5 ppm, zero shift +92, both −34. Magnetite:
 a moves 370 ppm between defensible fits, with an esd near 50 ppm.
 
+*Held back* (2026-12-26). Five items of these guides wait on Yue ("Let's hold question 11 for now"), so one
+commit cut them: judging a cell by how far a moves between fits, a phase fraction by the texture models,
+an axis no habit decides, a strain the standard shares, and the brucite figure. Reverting that commit restores them.
+
 *Trial.* A fresh Sonnet agent followed the built pages on zircon, a calculated CeO₂ pair and
 magnetite. It finished all three. Its findings changed the pages: how to load a structure, what to
 do when several axes fit alike, that a calibration scan cannot check itself, and an accuracy

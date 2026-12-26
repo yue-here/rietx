@@ -135,31 +135,6 @@ So take the accuracy from outside the fit:
 
 - with an internal standard, from the standard's certificate and the scatter between mounts
 - with an external standard run on the same setup, from how far its refined cell lies from the certificate
-- with neither, from how far a moves between the fits you could defend
-
-Without a standard, change more than the position correction.
-Leave out the lowest-angle peaks, where the asymmetry is largest, and fit without the axial stage.
-This is the round robin's magnetite, on a flat plate:
-
-```{literalinclude} ../../../examples/guides/cell_without_structure.py
-:language: python
-:start-after: "# guide: spread start"
-:end-before: "# guide: spread end"
-```
-
-<!-- output of examples/guides/cell_without_structure.py -->
-```text
-displacement, 15-150°    a 8.39185(47)
-zero shift               a 8.39205(59)
-from 30° up              a 8.39354(38)
-no axial divergence      a 8.39043(32)
-spread 371 ppm
-```
-
-The two position corrections agree to 24 ppm, and the 2θ range and the asymmetry move a by 370 ppm.
-Its esd is about 50 ppm.
-Quote this cell as 8.392 Å with an accuracy of about 0.002 Å.
-On SRM 660c, whose peaks are sharper, starting the fit at 35° moves a by only 5 ppm.
 
 The findings `RESOLUTION_UNCONSTRAINED` and `RESOLUTION_NOT_POSITIVE` are about the instrument's widths.
 They matter for a size or a strain.

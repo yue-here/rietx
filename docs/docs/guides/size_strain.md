@@ -162,7 +162,6 @@ cBN            gauss_strain  under 2.8e-04
 
 The CuCr₂O₄ strain of 2.0(3) × 10⁻⁴ is seven esds from zero, and the LaB₆ standard reads the same strain with the same profile.
 So that number may belong to the instrument.
-Report it as a limit: a strain of no more than about 2.5 × 10⁻⁴.
 The boron nitride reads 6.5(5) × 10⁻⁴, well above the standard beside it, so most of that is the sample's.
 
 ## Report the result

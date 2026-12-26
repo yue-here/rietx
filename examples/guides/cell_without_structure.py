@@ -77,28 +77,6 @@ for name, paths in models.items():
 print({d.code for d in apatite["both"].diagnostics} & {"FLAT_DIRECTION"})
 # guide: compare end
 
-# guide: spread start
-magnetite = rx.read_pattern(DATA / "qarr" / "magnetit.prn")
-spinel = lebail_scaffold("F d -3 m:2", (8.40, 8.40, 8.40, 90, 90, 90), name="magnetite")
-
-
-def spinel_fit(label, *paths, limits=(15, 150), axial=True):
-    plan = position_plan(*paths)
-    if not axial:
-        plan.stages.pop()
-    result = rx.Refinement(spinel, lab(8)).fit(
-        magnetite, plan=plan, mode="pawley", two_theta_limits=limits)
-    print(f"{label:<24} a {esd(result, 'phases.0.cell.a')}")
-    return result.parameter("phases.0.cell.a").value
-
-
-spread = [spinel_fit("displacement, 15-150°", DISPLACEMENT),
-          spinel_fit("zero shift", ZERO),
-          spinel_fit("from 30° up", DISPLACEMENT, limits=(30, 150)),
-          spinel_fit("no axial divergence", DISPLACEMENT, axial=False)]
-print(f"spread {1e6 * (max(spread) / min(spread) - 1):.0f} ppm")
-# guide: spread end
-
 # guide: standard start
 from _zno_with_lab6 import TRUE_A, mixture_scan  # noqa: E402
 
@@ -151,17 +129,11 @@ assert a["both"].stderr > 8 * a["displacement"].stderr
 for key, shift in {(False, "displacement"): -46, (False, "zero"): 161, (False, "both"): 51,
                    (True, "displacement"): 2, (True, "zero"): 36, (True, "both"): 4}.items():
     near(ppm(mixed[key], TRUE_A), shift, 5)
-near(1e6 * (max(spread) / min(spread) - 1), 370, 40)
-near(1e6 * (spread[1] / spread[0] - 1), 24, 15)
-# The page: on SRM 660c the lower limit of the fit moves a by under 10 ppm.
-higher = rx.Refinement(lab6, lab(8)).fit(
-    scan, plan=position_plan(DISPLACEMENT), mode="pawley", two_theta_limits=(35, 150))
-near(ppm(higher, fits["displacement"].parameter("phases.0.cell.a").value), 0, 10)
 # The page: the setting of the space group moves no peak.
-other = lebail_scaffold("F d -3 m:1", (8.40, 8.40, 8.40, 90, 90, 90))
-other_a = rx.Refinement(other, lab(8)).fit(
+magnetite = rx.read_pattern(DATA / "qarr" / "magnetit.prn")
+settings = [rx.Refinement(lebail_scaffold(symbol, (8.40, 8.40, 8.40, 90, 90, 90)), lab(8)).fit(
     magnetite, plan=position_plan(DISPLACEMENT), mode="pawley", two_theta_limits=(15, 150)
-).parameter("phases.0.cell.a").value
-near(1e6 * (other_a / spread[0] - 1), 0, 1)
+).parameter("phases.0.cell.a").value for symbol in ("F d -3 m:1", "F d -3 m:2")]
+near(1e6 * (settings[0] / settings[1] - 1), 0, 1)
 free, fixed = (mixed[key, "both"].parameter("phases.0.cell.a").stderr for key in (False, True))
 assert free > 10 * fixed

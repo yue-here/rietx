@@ -35,16 +35,6 @@ Rwp 0.557  detected True  axis None
 Each candidate gives an axis, the March-Dollase coefficient r that fits it best, and the share of the height misfit it explains.
 [The report's texture section](../reference/report.md#texture) defines each field.
 
-```{image} ../figures/brucite-texture-light.png
-:class: only-light
-:alt: Two panels of the brucite pattern from 16 to 54 degrees. Left, the observed 001 peak is more than four times the calculated one. Right, with r refined, the two agree.
-```
-
-```{image} ../figures/brucite-texture-dark.png
-:class: only-dark
-:alt: Two panels of the brucite pattern from 16 to 54 degrees. Left, the observed 001 peak is more than four times the calculated one. Right, with r refined, the two agree.
-```
-
 Read the texture with a plan that frees no Biso, such as `mccusker_default`.
 The Biso values change intensities too, and on this pattern they absorb the misfit.
 After `mccusker_structural`, `detected` is False.
@@ -86,7 +76,6 @@ The candidates above trail (0 0 1) by less than 10, where the evidence against a
 The report therefore names no axis, and the plate habit picks (0 0 1).
 Where several axes fit alike and no habit is known, the texture is real and its axis is not measured.
 The round robin's zircon pattern is such a case, with six axes within 5 of the best one.
-Correct with the axis the habit makes likely, say in the report that the data did not choose it, and do not discuss r.
 When one axis leads by more than 10, `best_axis` names it.
 A sintered corundum plate, NIST SRM 1976a, names (0 0 1) with r 0.49 and the next axis 16 behind.
 
@@ -197,12 +186,11 @@ Without the correction the fraction is 10 wt % too high.
 With one, it moves by up to 5 wt % between texture models, and Rwp does not pick the best of them.
 The esds of 0.5 to 0.9 wt % do not include that choice.
 [The guide on weight fractions](qpa.md#correct-a-phase-whose-crystallites-lie-flat) fits the same scan with 16 background terms, and gets 49.9 wt % without the correction and 36.0 wt % with it.
-Quote the fraction with the texture model you used, and give the spread between the models you could defend as its uncertainty.
 
 ## Prepare another specimen
 
 The March-Dollase model is a crude description of a real packing, and removing the texture from the specimen is better than correcting for it {cite}`mccusker1999`.
-Do that when the spread between texture models is wider than the answer you need, when the atoms' Biso values change with the model, or when a structure is to be published.
+Do that when the atoms' Biso values change with the model, or when a structure is to be published.
 
 - Grind to 1 to 5 µm. This also cures large grains.
 - Load the holder from the back or the side.
