@@ -375,6 +375,82 @@ single `set_vary` call (same free set).
 
 ## Handover log
 
+### 2026-12-26 (2nd session) — `fit_peaks` takes a third of the time, and the waits before a first cell are measured (ghostshift runner)
+
+`fit_peaks` was slow in a few solves only. Where a minimum has a component at zero intensity, or a
+width or position on its limit, scipy's TRF creeps towards the limit and never lands. On the FAP
+pattern 9 of 173 solves ran out of their budget of 600 to 1 000 evaluations, and those nine used about half
+of the 13 800. Their lines came back as `fit_failed`. A second solver now finishes such a solve.
+
+*Measured* (Windows 11, Ryzen 3900X, one BLAS thread, processor seconds, median of three; eleven
+public patterns; the positions named to `fit_peaks` are the ones `pick_peaks` found).
+
+| pattern | lines | `fit_peaks` before | after | `pick_peaks` before | after |
+|---|---|---|---|---|---|
+| FAP, laboratory doublet, dense | 186 | 21.4 | 3.5 | 7.1 | 2.6 |
+| zircon, laboratory | 78 | 4.2 | 1.1 | 2.4 | 1.6 |
+| NAC, 11-BM, sharp | 296 | 3.1 | 1.8 | 2.6 | 2.3 |
+| brucite, laboratory, broad | 43 | 2.8 | 0.5 | 1.8 | 1.0 |
+| CuCr2O4, 11-BM | 53 | 1.4 | 0.5 | 1.3 | 0.8 |
+| CPD-1a mixture | 37 | 1.2 | 0.4 | 0.4 | 0.3 |
+| LaB6 660a, 11-BM, 132 992 points | 133 | 0.8 | 0.6 | 1.0 | 0.8 |
+| fluorite, few lines | 18 | 0.7 | 0.2 | 0.1 | 0.1 |
+| corundum | 59 | 0.5 | 0.4 | 0.6 | 0.4 |
+| SRM 660c, laboratory | 37 | 0.4 | 0.2 | 2.1 | 0.7 |
+| zincite | 34 | 0.2 | 0.2 | 0.2 | 0.2 |
+
+Evaluations in `fit_peaks`: 13 800 to 6 823 on FAP, 6 058 to 2 582 on zircon, 7 526 to 5 279 on NAC.
+A synthetic pattern of 40 lines 0.22° apart took 2.6 s and takes 1.0. The 9 to 13 s this file quoted
+came from a pattern it does not name, so that figure was not reproduced.
+
+*What was done* (`indexing/peakfit.py`).
+
+- `_solve` gives TRF 100 evaluations, then hands its point to `optimize/lm.minimize`, which lands on
+  a limit exactly. This applies to positions a caller names (`fit_peaks`, the GUI's peak editor) and
+  to the trial behind `unnamed_neighbour`. Over 1 897 solves, each one TRF finishes late comes out
+  within 0.05 esd. Starting with the second solver was tried and refused: 37 solves ended in a worse
+  minimum.
+- The profiles of a group are drawn by the compiled kernels in one call, and the numpy loop stays as
+  the oracle. This is what makes `pick_peaks` faster.
+- Two components that land on one position now carry infinite esds. The covariance had cut the
+  direction that splits them and returned small ones.
+
+*What moved.* Every `pick_peaks` line keeps its flags and moves by less than 0.002 esd. In
+`fit_peaks`, a line whose solve had finished keeps position and intensity to 0.001 esd and its esds to
+4 %, with these exceptions to "the same flags":
+
+- All 33 lines that were `fit_failed` (20 on FAP, 9 zircon, 2 NAC, 2 brucite) now have an answer. Six became usable.
+- Four strong NAC lines gained `unnamed_neighbour`. Their window fits at χ² 22 to 78, and one more
+  component brings it to 2.5 to 8, so the flag is right.
+- One zircon component at 104.26° became usable at I/σ 1.9. It shares its window with a dead component,
+  and the covariance of the two is singular to rounding. Its position esd was 6 800° and is 75°.
+  Neither is a measurement.
+- The esds of FAP's 39.98° line shrank, by 7 % in position and 16 % in intensity. Its neighbour has
+  zero intensity, and stopped at another meaningless position.
+
+*Left for the indexing owner.* The same hand-over inside `pick_peaks` would save up to 2.6 s more, on FAP. It
+changes the list: four more usable lines on NAC, each a strong line's axial tail 0.0025 to 0.003°
+low. Not built.
+
+*The next two waits.* Seconds before the first cell of `index_pattern`, on corundum: 0.5 for the shift
+screen (0.65 before), 1.1 to the first ungraded cells, 4.4 to the first graded list (cubic, wrong),
+9.7 to the true hexagonal cell, ungraded, and 19 to it graded (21 before). On cubic LaB6 the
+graded true cell comes at 3.3. Three repairs took the tenth off, with every bit kept
+(`pairs.pair_shift_template`, `qspace.design_matrix`, `qspace.cell_from_af`).
+`read_pattern` takes 0.3 s on the 5.7 MB file and `auto_background` took 2.1 s, now 1.6: `arpls`
+built one constant matrix at every pass (same bits).
+
+*Left, with seconds.*
+
+- `search_svd` takes 3 s of the 4.4 before a cubic list, and 5.5 s of the hexagonal step, whatever the
+  other two engines found. Changing the order of the engines is an indexing decision.
+- In the hexagonal step the dichotomy's leaf refinements (`_accept`) take 5 s. No function holds more
+  than 6 % of the time, so a further gain needs a kernel and not a repair.
+- `arpls` solves a symmetric system with a general banded solver. A Cholesky one is 1.8 times faster.
+  It moves the baseline by up to 8e-4 of itself at λ = 1e10, since the system is that badly conditioned.
+- `pick_peaks` on corundum returns a line at 150.088°, outside the 5-150° pattern, and `fit_peaks`
+  then refuses that position by name.
+
 ### 2026-12-26 — seven costs that grew faster than their problem, found by a sweep of sizes (ghostshift runner)
 
 A sweep of one size at a time, on synthetic patterns, found seven places that did more work than
@@ -432,7 +508,7 @@ The peak fit, the texture columns, the bond search and the history cannot move.
   reflections to 1 243 a few at a time. The factorisations are 68 s of its 146 s (busy machine).
   It is the face-by-face walk WP-2315 replaced for Pawley.
 - `fit_peaks` still takes 9 to 13 s for 40 peaks: scipy's TRF runs over 300 iterations at its 1e-12
-  stop. A looser stop is a tolerance change.
+  stop. A looser stop is a tolerance change. *Repaired the same day: the entry above.*
 - A joint fit holds its Jacobian dense up to 256 MiB, by WP-2355's own switch. At 30 patterns that
   is 104 MB, held three times at the answer.
 - Everything else grew no faster than its size: compile, residual, Jacobian and opening a project

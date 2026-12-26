@@ -1707,6 +1707,21 @@ of the round-robin QPA test's own plan. WP-2055 measured why the picker should n
 patterns the fitted ratio runs from 0 to 0.462 on one tube and one diffractometer, so it is
 absorbing profile shape, not measuring the tube.
 
+## How a peak fit is solved, and when it stops
+
+Surveyed 2026-12-26 for WP-2347, on what makes `fit_peaks` slow.
+
+| Program | What is solved together | Solver and stop |
+|---|---|---|
+| GSAS-II (main, `6cce057`) | every peak in the range and the background, as one problem | MINPACK `leastsq` with analytic derivatives, `ftol` = the project's `min dM/M`, or 1e-4 where none is set (`GSASIIpwd.py`, `DoPeakFit`), checked (source) |
+| WinPLOTR | from the automatic search, single peaks with positions held; from a `.PIK` file, the listed peaks | not looked for. The grouping is the WP-2055 reading of `WINPLOTR.pdf` above |
+| TOPAS | every `xo_Is` peak in the range with the background | the refinement's own stop, `chi2_convergence_criteria` 0.001 over three cycles, checked (manual) for the stop; the grouping is recall |
+| rietx | one group of touching lines at a time, over a fixed background | TRF at 1e-12 for 100 evaluations, then the package's bounded LM at the same stop |
+
+rietx's stop is far tighter than any of these. It costs little, since a sound group converges in 10
+to 15 evaluations. The time went to a few solves creeping towards a limit. A looser stop was not
+tried, because it would move every answer and not only those.
+
 ## The error a program puts on a picked peak position
 
 Surveyed 2026-12-26 for WP-2007, on whether σ on a picked position should carry more than counting noise.

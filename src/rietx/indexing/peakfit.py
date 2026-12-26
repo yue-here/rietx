@@ -610,7 +610,7 @@ _SOLVE_TOL = 1e-12
 #: positions with the LM driver.  A solve TRF ends inside it keeps every bit of
 #: its answer.  A cost setting: of 1 897 solves behind eleven public patterns,
 #: 22 converged later than this, at 105 to 628 evaluations, and each is
-#: reproduced within 0.05 esd.  At 50, one was not (1.3 esd).
+#: reproduced within 0.05 esd.  At 50, two are not (0.14 and 1.3 esd).
 #: *(Chosen: WP-2347, 2026-12-26 — 100, over 50.)*
 TRF_EVALUATIONS = 100
 
@@ -627,7 +627,7 @@ def _solve(m: _GroupModel, pos: np.ndarray, *, finish: bool = False
     The solve then spends its budget of 600-1000 evaluations and is reported
     as failed.  The LM driver lands on a bound exactly, so ``finish`` hands it
     TRF's point after :data:`TRF_EVALUATIONS`; it needs a median of 25 more and
-    only ever lowers Σr².
+    only ever lowers that point's Σr².
 
     **Detection's own solves do not finish** (:func:`fit_group`).  There the
     solve decides how many components a

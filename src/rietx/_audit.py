@@ -8919,7 +8919,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("A cost setting: where one solver hands its point to another, both "
                   "stopping at the same tolerance. Of 1 897 solves behind eleven public "
                   "patterns, the 22 TRF converged later than this land within 0.05 esd of "
-                  "its answer (WP-2347); at 50 one of them did not")),
+                  "its answer (WP-2347); at 50 two of them do not")),
     Row("rietx.indexing.peakfit._SOLVE_TOL", "constant", tier=1, value=1e-12,
         evidence=("A numerical stop near rounding on the relative change in the sum of "
                   "squares, passed to scipy as xtol, ftol and gtol since WP-1018 and named "
