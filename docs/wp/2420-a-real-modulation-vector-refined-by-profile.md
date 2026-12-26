@@ -1,4 +1,4 @@
-# WP-2420 — N-W4a: a real modulation vector refined with the cell, by profile alone
+# WP-2420 — a real modulation vector refined with the cell, by profile alone
 
 Milestone: unscheduled · Status: 🔄 2026-12-22 — built with this file, in one draft PR
 Track: Data and metadata in, a structure out
@@ -14,7 +14,8 @@ and none is stored.
 
 ## Context
 
-**The ruling** ([#678, 2026-12-22](https://github.com/yue-here/rietx/issues/678#issuecomment-7969104042)):
+**The ruling** ([#678, 2026-12-22](https://github.com/yue-here/rietx/issues/678#issuecomment-7969104042)), where
+"N-W4a" is that thread's name for this WP:
 
 > **Ask 5, the fence: yes for N-W4a only.** The profile-only rung may be built: the cell and
 > the modulation vector refined with esds, Pawley rows at a real q, no structural model.
@@ -51,7 +52,7 @@ the seam and the allowed waves. #1452 asked for this rung.
   one may be left out, and one that disagrees with the line is refused, by more than the
   tolerance of a tied cell length (`SYMMETRY_LENGTH_RTOL`), here in reciprocal lattice units.
 - `Modulation.satellite_orders` declares the orders |m| that get Pawley rows. It is a choice
-  of reflections and not a term of a wave. It comes from the N-W4a row of the 2026-12-17
+  of reflections and not a term of a wave. It comes from this step's row of the 2026-12-17
   table ("the vectors, the declared harmonics, λ refined"), and has no default because the
   cut in |m| is chosen per pattern (Dušek et al. 2001).
 
@@ -80,8 +81,11 @@ near its start: on the planted pattern (three noise draws, starts from 0.304 to 
 1 esd from every start. Both are refused by name. The first is tier 1, arithmetic, and
 nobody would want it for q. The second is a limit of this rung, which the ruling gives as Pawley
 rows, and not a claim that every refiner would refuse it: Le Bail fits of modulated phases are
-published practice (Dušek et al. 2001), and with q held the bias above does not arise. That user
-can take Pawley here. Lifting the refusal is additive.
+published practice (Dušek et al. 2001). Holding q does not make it safe here. With q held at the
+planted value and the cell started 0.05 % away, Le Bail left the cell up to 13 esd off, on the
+side it started from, where Pawley ended within 2.4 esd from both sides (three noise draws).
+Without satellites the same Le Bail fit ended within 2.6 esd, as Pawley did. That user can take
+Pawley here. Lifting the refusal is additive.
 
 **Tiers.** Both codes are tier 1 and kind 1. A refiner may want either phase, two vectors or
 a commensurate one beside an incommensurate one, and nobody would want what this code would draw
@@ -145,6 +149,20 @@ with the cell, and every fixture that declares no modulation is bit-identical.
 - Werhahn et al. (2026), *Nat. Commun.* **17**, 11331 (Ca₂CoN₂, the q at 5 K).
 
 ## Handover log
+
+- **2026-12-26** — The class name is settled, and Le Bail with q held has been measured.
+
+  *Decided.* The schema class keeps `ModulationVector`. The superspace class of that name in
+  `crystallography/superspace/operators.py` is now `ModulationLine`, because it describes the line
+  a vector may move along (Yue, #2528). It has no alias, since the superspace package is internal.
+  Earlier entries here and in WP-1993 and WP-1418 use its old name.
+
+  *Measured.* § Only Pawley said that holding q would remove the bias of Le Bail. It moves to the
+  cell instead: up to 13 esd on the planted pattern, with the numbers under § Only Pawley. The
+  refusal stays as it was.
+
+  *Merged.* `main` at `c5177e0a8c`. `refinement_cif_doc` can now write one phase's block, so it
+  refuses a modulated phase only where that phase is written.
 
 - **2026-12-24** — A user now sets, frees and reads `qx`, `qy` and `qz` of a modulation vector.
   Before this the draft stored only the free numbers of the line, under the name `lambdas`.

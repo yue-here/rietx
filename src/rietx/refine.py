@@ -3587,7 +3587,8 @@ def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: st
     start value.  **By Le Bail**, q stays near its start: on a planted pattern
     (three noise draws, four starts) it ended 2 to 11 esd from the planted value,
     always on the side it came from, with nothing fired, where Pawley ended
-    within 1 esd from each.  A Pawley phase (``intensities="pawley"``) beside
+    within 1 esd from each.  With q held at the planted value the cell does the
+    same, up to 13 esd.  A Pawley phase (``intensities="pawley"``) beside
     Rietveld ones is fitted as it should be.
     """
     modes = phase_modes(structure, mode)

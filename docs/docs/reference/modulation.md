@@ -56,6 +56,7 @@ Keep the propagation vector for a commensurate k.
 Only a Pawley fit of constant-wavelength data refines a modulated phase, and every other fit is refused before it starts.
 Intensities taken from the structure are zero on every satellite, so nothing would refine q.
 Le Bail leaves q near its starting value: on a synthetic pattern it ended 2 to 11 esd from the true value, on the side it started from, where Pawley ended within 1 esd.
+Holding q does not cure it: with q held at the true value, Le Bail left the cell up to 13 esd off, on the side it started from.
 To fit the phase beside Rietveld phases, set its `intensities` to `"pawley"`.
 
 A q that puts every declared satellite on a main reflection is refused, such as 1 on `(0,0,γ)`.
