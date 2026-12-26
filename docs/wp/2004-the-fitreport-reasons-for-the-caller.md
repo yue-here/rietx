@@ -345,6 +345,42 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (tenth) — a report draws nothing twice (ghostshift runner, branch `report-cost`, on `wp2004-numbers-no-cutoff`)
+
+No number of a report moved. 63 captured fits were reported on the tree before (`2e31b5fc7`) and after, and all 279 744 fields are
+the same bits (development data; Windows, one thread). A one-ulp change to one field was caught by the same comparison.
+
+What was done twice, and is not now:
+
+- The report evaluates one model at one state up to four times. The profiles of that state are now drawn once and held while the
+  arms run (`forward._holding_planes`). The hold compares every input, so another state is drawn afresh.
+- The texture arm drew a width slope and fits no width. It also worked out each axis's angles again for every r.
+- A Le Bail partition cycle gathered its data, and masked channels where none was dark, on every pass.
+- **A stage trajectory's rung ran the strain and satellite arms, and `StageReport` has no field for either.** They are skipped.
+- `star(k)` reduced the same arm once per operation. This is `representation/irreps.py`, shared with the magnetic code, in a commit of its own.
+
+Reflection profiles drawn per report:
+
+| Fit | before | after | a stage rung, after |
+|---|---|---|---|
+| SRM 660c, Rietveld | 1 020 | 780 | 180 |
+| NAC 11-BM, two phases | 2 428 | 1 874 | 408 |
+| cpd-1a, three phases | 18 310 | 17 422 | 666 |
+| LaMnO3, magnetic | 14 404 | 13 296 | 831 |
+| Cr2WO6, magnetic | 1 271 | 1 209 | 93 |
+| SRM 660c, Pawley | 60 | 60 | 60 |
+
+Processor time, the least of seven alternating runs on a busy PC: a full report is 2 to 30 % cheaper, and a rung costs 54 to 93 % less than
+it did. The full report went from 0.27 to 0.19 s on SRM 660c, 0.50 to 0.44 on NAC, 6.56 to 6.41 on the first cpd-1a stage and 3.52 to
+2.92 on fluorapatite. **A full report is still dear**: 6 to 20 % of the fit on the first two, and more than the fit on one short LaMnO3 fit.
+
+**Left, and each would change a number or needs a call:**
+
+- The strain arm is about three quarters of what remains on the slow fits. Half of its drawing is the forward difference for the
+  width slope. An analytic slope would save up to that half, and would move the fitted widths in their last digits.
+- `_Drawn.normal` took 1.3 s on 24 OpenBLAS threads and 0.06 s on one, on a PC busy with other suites. It is a machine effect, not measured idle.
+  *(Measured and cured 2026-12-24, WP-1335 § Handover log: OpenBLAS's threaded `syrk`.)*
+
 ### 2026-12-24 (ninth) — `diagnose` names no end of the range (ghostshift runner, stack 12)
 
 Yue, 2026-12-24: "Do we need to judge edge collapse?", then "I feel we should drop this". `signal_cutoffs`, `SignalCutoff`,
@@ -373,6 +409,8 @@ where one degree covers much more of the pattern, they also missed shadows. A st
 
   A gap of 1.2° is left out by the limit alone, and no field says so. A longer one is often named in part, and a caller who excludes
   only that part keeps the rest in the fit. Branch `dead-gap-long` measures this case.
+  *Measured again with that branch merged (stack 13):* the table is the same, since these runs count. A gap filled with one value
+  at or below zero is now named whole at any length (WP-2337).
 - **The skill has no line on plotting the pattern before the first fit.** The line needs a source outside rietx. McCusker et al. 1999
   ask for a look at the difference plot during the refinement and at the background fit, and say nothing on the raw pattern.
   `docs/practice.md` has only the programs' views of a raw series. A text search of the 83 papers held on Rietveld refinement found none.

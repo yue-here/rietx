@@ -54,7 +54,7 @@ Reference: Dollase (1986) J. Appl. Cryst. 19, 267.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
+from functools import lru_cache, partial
 
 import numpy as np
 from scipy import sparse
@@ -258,7 +258,7 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
         return []
     results: list[TextureAnalysis] = []
     if drawn is None:
-        drawn = drawn_phases(model, values)
+        drawn = drawn_phases(model, values, heights_only=True)
     for ip, phase in enumerate(model.phases):
         refl = phase.reflections
         heights = _Heights(drawn[ip])
@@ -284,11 +284,14 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
             (1.0 / counts[seg], (seg, np.arange(len(seg)))),
             shape=(len(counts), len(seg)))
 
+        # evaluated once per distinct cos²α, since an orbit repeats few
+        # angles to an axis and the power is what the grid costs.  One axis is
+        # read at every r before the next
+        angles = lru_cache(maxsize=1)(lambda axis: np.unique(
+            cos2_alpha(members, np.array(axis), gstar), return_inverse=True))
+
         def factor(axis, rs):
-            # evaluated once per distinct cos²α, since an orbit repeats few
-            # angles to an axis and the power is what the grid costs
-            cos2, member_of = np.unique(cos2_alpha(members, np.array(axis), gstar),
-                                        return_inverse=True)
+            cos2, member_of = angles(axis)
             term = march_term(cos2[:, None], np.asarray(rs)[None, :])
             return average @ term[member_of]
 
