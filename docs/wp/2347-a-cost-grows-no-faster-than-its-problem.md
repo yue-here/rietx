@@ -437,8 +437,13 @@ screen (0.65 before), 1.1 to the first ungraded cells, 4.4 to the first graded l
 9.7 to the true hexagonal cell, ungraded, and 19 to it graded (21 before). On cubic LaB6 the
 graded true cell comes at 3.3. Three repairs took the tenth off, with every bit kept
 (`pairs.pair_shift_template`, `qspace.design_matrix`, `qspace.cell_from_af`).
+`python -m tests.unit_replay` gives the same digest before and after for all 13 engine units of
+corundum and a synthetic monoclinic list.
 `read_pattern` takes 0.3 s on the 5.7 MB file and `auto_background` took 2.1 s, now 1.6: `arpls`
 built one constant matrix at every pass (same bits).
+
+*Gates* (Windows, `[dev]`). `tests/test_acceptance_indexing.py` 45 passed. Peak, indexing, GUI peak
+and background files with their slow rows: 1 358 passed, 1 skipped. No full suite was run.
 
 *Left, with seconds.*
 

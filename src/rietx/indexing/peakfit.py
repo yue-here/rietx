@@ -630,9 +630,8 @@ def _solve(m: _GroupModel, pos: np.ndarray, *, finish: bool = False
     only ever lowers that point's Σr².
 
     **Detection's own solves do not finish** (:func:`fit_group`).  There the
-    solve decides how many components a
-    window holds, and ΔBIC refuses a trial that ran out of budget.
-    Finished, four such trials are accepted on 11-BM NAC, and each adds a
+    solve decides how many components a window holds, and ΔBIC refuses a trial
+    that ran out of budget.  Finished, four such trials are accepted on 11-BM NAC, and each adds a
     usable line 0.0025-0.003° off the lattice, a strong line's axial tail.
     """
     m.freeze(pos)
