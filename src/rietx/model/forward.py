@@ -550,11 +550,19 @@ def axial_partner(path: str) -> str:
     return f"{scope}.{hl_name if name == sl_name else sl_name}"
 
 
-def axial_lift_start(path: str, partner_value: float) -> float:
+def axial_lift_start(path: str, table) -> float:
     """Where ``path`` (one of :func:`apertures_to_lift`'s answer) starts:
     S/L at :data:`AXIAL_SL_START`, H/L at :data:`AXIAL_HL_START`, but never at
-    ``partner_value``, the value its partner ratio has when it is written
-    (WP-1955).
+    the value its partner ratio has when it is written (WP-1955).  ``table`` is
+    the pattern's ``ParameterTable`` and ``path`` its own name there.
+
+    **A tied pair starts at the smaller number.**  The profile's reach below
+    2θ goes as (S/L + H/L)² (Finger, Cox & Jephcoat 1994), so both at
+    0.02 start a fit at four times the reach of S/L alone.  On a 0.1665 Å
+    capillary scan from 1° 2θ that start left ``lab_bragg_brentano`` at Rwp
+    0.241, where the stage before had reached 0.073, and 80 wt % of one
+    phase for 71.  From 0.01 it returns to zero and 0.072.  Seven
+    other patterns give the same answer from both (WP-2012).
 
     Equal values put the pair on the S/L = H/L line, where the two columns are
     identical and a step keeps them so, and a fit there can end ``converged``
@@ -569,7 +577,12 @@ def axial_lift_start(path: str, partner_value: float) -> float:
     """
     own, other = ((AXIAL_SL_START, AXIAL_HL_START) if path.endswith("axial_sl")
                   else (AXIAL_HL_START, AXIAL_SL_START))
-    return other if partner_value == own else own
+    partner = next((e for e in table.entries if e.path == axial_partner(path)), None)
+    if partner is None:
+        return own
+    if partner.tie is not None and [src for src, _ in partner.tie.terms] == [path]:
+        return min(own, other)
+    return other if table.decode(table.x0())[partner.path] == own else own
 
 
 def axial_tie_fits(table, *, carried_hl: float | None = None) -> bool:

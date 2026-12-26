@@ -9709,11 +9709,17 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): no value changes a bit, so ordinary "
-                  "fits do not test this number"),
+                  "fits did not test this number; since then it is also where a tied pair "
+                  "starts (WP-2012), which both lab presets reach where no slit height is "
+                  "declared: lab_bragg_brentano from 0.02, 0.01, 0.005, 0.002 and 0.001 gives "
+                  "one answer, S/L within 2e-6, on LaB6 and Nd2Ru2O7 at 0.413 A, NAC, SRM "
+                  "660c, a 0.1665 A LaB6, fluorite and PbSO4, and on the 0.1665 A DRX_33 "
+                  "cathode Rwp 0.241 from 0.02 against 0.072 from the other four (2026-12-26, "
+                  "development data)"),
         grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START.  On real "
-                 "data its number is reached only as S/L's start beside a declared H/L of "
-                 "0.02 (FAP, invariant to the start under WP-1955 task 6); no shipped "
-                 "protocol lifts H/L.  The profile is symmetric in the pair, so H/L lifted alone "
+                 "data its number is reached as a tied pair's start, and as S/L's start beside "
+                 "a declared H/L of 0.02 (FAP, invariant to the start under WP-1955 task 6); no "
+                 "shipped protocol lifts H/L alone.  The profile is symmetric in the pair, so H/L lifted alone "
                  "mirrors FAP's measured arm; both lifted together has synthetic evidence only."),
         approved="2026-11-17"),
     Row("rietx.model.forward.AXIAL_NODE_STEP", "constant", tier=3, value=3e-06,

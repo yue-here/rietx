@@ -65,7 +65,6 @@ from .model.forward import (
     PHASE_SUPPORT_SIGMA,
     apertures_to_lift,
     axial_lift_start,
-    axial_partner,
     orbit_split_of,
     recorded_window_tol,
     share_windows,
@@ -3570,10 +3569,8 @@ class JointRefinement:
                                                if p not in refined_before]):
                     # the partner's live value, so S/L's lift is already in it
                     mt = self.mtable
-                    partner = axial_partner(path)
-                    h = mt._owner(partner) or 0
-                    start = axial_lift_start(
-                        path, mt.decode(mt.x0())[h][mt._unscope(h, partner)])
+                    h = mt._owner(path) or 0
+                    start = axial_lift_start(mt._unscope(h, path), mt.tables[h])
                     seeded.update(dict.fromkeys(
                         mt.seed_floored([path], start), start))
                 refined_before.update(self.mtable.free_paths)

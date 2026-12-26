@@ -8,11 +8,13 @@ right model and the hold at 0 does not.
 """
 
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.io.recipe import read_recipe
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.refine import _guard_diagnostics
 from rietx.report import predict_then_verify
@@ -24,6 +26,7 @@ from tests.test_lab_instrument import _noisy_rutile_pair
 
 refine_mod = sys.modules["rietx.refine"]
 
+DATA = Path(__file__).parent / "data"
 SL, HL = "instrument.geometry.axial_sl", "instrument.geometry.axial_hl"
 
 
@@ -55,13 +58,29 @@ def test_an_undeclared_slit_height_follows_s_over_l(data):
     res = _run(ref, data)
     assert res.stages[-1].tied == {HL: SL}
     # lifted as one number: only the row that refines is a column
-    assert res.stages[-1].seeded == {SL: 0.02}
+    assert res.stages[-1].seeded == {SL: 0.01}
     sl, hl = (res.parameter(p) for p in (SL, HL))
     assert hl.value == sl.value and hl.stderr == pytest.approx(sl.stderr)
     assert abs(sl.value - 0.03) < 4 * sl.stderr
     held = _run(_ref(), data, _stage(tie_axial_ratios=False))
     assert held.stages[-1].tied == {}
     assert held.parameter(SL).value / sl.value == pytest.approx(np.sqrt(2), abs=0.1)
+
+
+def test_a_tied_pair_starts_near_enough_to_come_back_to_zero():
+    """A 0.1665 Å capillary scan from 1° 2θ shows no axial divergence.  Both
+    ratios at 0.02 reach four times as far below a peak as S/L alone does, and
+    the stage stopped there at Rwp 0.241, over the 0.073 the stage before had
+    reached (found upgrading from 1.14.0, which gave 0.072)."""
+    recipe = read_recipe(DATA / "powderline" / "example_DRX_33" / "input.json")
+    geometry = recipe.instrument.geometry
+    geometry.axial_sl.value = geometry.axial_hl.value = 0.0
+    res = rx.Refinement(recipe.structure, recipe.instrument, history=False).fit(
+        recipe.pattern, plan="lab_bragg_brentano", two_theta_limits=recipe.limits)
+    before, axial = res.stages[-3:-1]
+    assert axial.name == "lines_axial" and axial.tied == {HL: SL}
+    assert axial.rwp <= before.rwp
+    assert res.statistics.rwp == pytest.approx(0.0723, abs=5e-4)
 
 
 def test_a_stage_that_starts_over_still_records_its_tie(data, monkeypatch):
@@ -84,7 +103,7 @@ def test_a_stage_that_starts_over_still_records_its_tie(data, monkeypatch):
     res = ref.fit(data, telemetry=False, plan=rx.RefinementPlan(stages=[
         rx.Stage("axial", free, max_iter=20, tie_axial_ratios="auto"),
         rx.Stage("again", free, max_iter=20)], closing_window_tol=None))
-    assert [s for s in starts if s[0] == "axial"] == [("axial", 0.02, 0.02)] * 2
+    assert [s for s in starts if s[0] == "axial"] == [("axial", 0.01, 0.01)] * 2
     assert res.stages[0].tied == {HL: SL} and res.stages[1].tied == {}
     assert res.parameter(HL).value == res.parameter(SL).value
 
@@ -118,7 +137,7 @@ def _refine_hl(ref):
 
 
 def _cap_hl(ref):
-    # S/L starts at 0.02, so the tied H/L could not be written back
+    # the truth is 0.03, so the tied H/L could not be written back
     ref.instrument.geometry.axial_hl.max = 0.015
 
 
