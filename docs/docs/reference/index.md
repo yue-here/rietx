@@ -26,6 +26,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The refinement](refinement.md) gives the calls that run a fit and where each setting goes, the fit modes, the plan and stage objects and their stored form, what each stage records, the guard findings, the event stream, cancellation and the provenance record.
 - [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, and `solve_magnetic` with its answer types.
 - [Magnetic peak width](magnetic-width.md) gives `Phase.magnetic_lor_size` and `Phase.magnetic_lor_strain`, the `magnetic_width` preset, and the diagnostics that say whether a width is needed and measured.
+- [Magnetic solution](magnetic-solution.md) lists what `solve_magnetic` returns: the verdict, one trial per class, and one moment row per site.
 - [Peak lists for indexing](peaks.md) gives what `pick_peaks` and `fit_peaks` return and refuse, the fields of a `PeakList` and an `ObservedPeak`, the peak flags, and whether a list can be indexed, with its systematic-shift screen.
 - [The indexing search and its result](indexing.md) gives what `index_pattern` takes and refuses, its engines, presets and search settings, and the fields of an `IndexingResult` and each `CellCandidate`, with the confidence gate and its caveats.
 - [Indexing evidence and the route to a phase](indexing-evidence.md) gives the evidence view of an indexing result, the figures drawn from it, and how a candidate cell becomes a phase to refine.
@@ -91,6 +92,7 @@ refinement
 stopping
 magnetic
 magnetic-width
+magnetic-solution
 peaks
 indexing
 indexing-evidence

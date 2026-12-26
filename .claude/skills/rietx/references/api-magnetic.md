@@ -23,7 +23,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 - `rx.RivalDifference` — How far one class's calculated pattern is from the leading class's.
   Fields: `leader: int`, `left_out: float`, `fitted: float`, `n_left_out: int`, `n_fitted: int`, `reflections: tuple[ReflectionDifference, ...]`
 - `rx.ReflectionDifference` — One line position's part of `RivalDifference.left_out`.
-  Fields: `hkl: tuple[int, int, int]`, `line: int`, `two_theta: float`, `left_out: float`, `cell_of: int`
+  Fields: `hkl: tuple[int, int, int]`, `line: int`, `two_theta: float`, `left_out: float`, `cell_of: int`, `phase: str`
 
 ## Displacive mode amplitudes
 
