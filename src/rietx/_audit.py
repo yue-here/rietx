@@ -8784,7 +8784,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM", "constant", tier=3, value=1.5405,
         evidence=("the wavelength at which PawleyValidation.unmatched_observed matches within the "
                   "whole of LAYER0_MATCH_TOL_DEG; below it the tolerance is that times "
-                  "lambda/1.5405, never under half a line's width. It sits just under every "
+                  "lambda/1.5405, never under half a line's width and never over 0.08 deg. It sits just under every "
                   "tabulated Cu Ka1 (1.5405929 A), so copper keeps 0.08 deg at every width "
                   "(tests/test_indexing_consensus.py::test_the_unmatched_count_scales_with_wavelength). "
                   "Counted 2026-12-25 on eight patterns, a right cell against one 0.5 % and one 1 % "
@@ -8793,11 +8793,12 @@ ROWS: tuple[Row, ...] = (
                   "deg throughout loses on 11-BM NAC (83 against 82), and the scaling with no half "
                   "width on simulated Ag Ka lines 0.1 deg wide with an undeclared axial tail (101 "
                   "against 75). Fails: with 0.2 deg lines and that tail at Ag Ka the right cell "
-                  "counts 22 against 18"),
+                  "counts 22 against 18, and on the two-phase example_DRX_33 at 0.1665 A no tolerance "
+                  "tells the cells apart. The table is in docs/wp/2007-batch/README.md"),
         grounds=("Settled by Claude on Mike's behalf on #1059 (2026-12-25, option 2 of three): 'Of the "
                  "three it is the only one where the right cell counts fewest in all eight rows.' No "
                  "gate, caveat or rank reads the count."),
-        approved="2026-12-25"),
+        approved="2026-12-25", approved_by="checked"),
     Row("rietx.io.formats.pdcif.NET_BACKGROUND_MIN_SIGMA", "constant", tier=3, value=5.0,
         evidence=("the smallest y/sigma of a net column before PATTERN_NET_HAS_BACKGROUND "
                   "fires; 14.1, 15.6, 17.1 and 32.2 on four unrelated deposits labelled "
@@ -11872,8 +11873,8 @@ ROWS: tuple[Row, ...] = (
                   "(PawleyValidation.unmatched_observed) Mike ruled on #1059 (2026-12-25) that "
                   "the tolerance scales with wavelength inside the count and not here, and asked "
                   "for a count on broad peaks at Mo or Ag Ka. Counted 2026-12-25: scaled as "
-                  "0.08 x lambda/1.5405, it separates a right cell from wrong ones on measured patterns at 0.17 to 0.70 "
-                  "A, broad CeO2 included, and misleads on a simulated Ag Ka pattern with 0.1 deg "
+                  "0.08 x lambda/1.5405, it separates a right cell from wrong ones on four measured patterns at 0.17 to 0.70 "
+                  "A, broad CeO2 included. On the two-phase example_DRX_33 at 0.1665 A no tolerance does. It misleads on a simulated Ag Ka pattern with 0.1 deg "
                   "lines and an undeclared axial tail (S/L = H/L = 0.03: right cell 101, wrong "
                   "121, 81 and 75; at 0.08, 19 against 69, 30 and 29). Settled by Claude on Mike's "
                   "behalf on #1059 (2026-12-25): this constant is the count's upper limit, and the "

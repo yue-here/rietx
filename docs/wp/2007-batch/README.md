@@ -190,6 +190,31 @@ later columns flatter it.
 grade alone on SRM 660c, zincite, fluorite, Cr₂WO₆ (all rank 1) and fluorapatite. On the X'Pert's corundum 0.02 changed
 nothing and 0.05 took the known cell from rank 5 to rank 1. One pattern does not choose a number. The options are Mike's.
 
+### The count of unmatched peaks (2026-12-25)
+
+Leftover peaks more than the tolerance from every line, in a Pawley fit with the cell held. "Wrong" is a cell 0.5 % too
+large, one 1 % too large, and an unrelated cubic one. "Scaled" is 0.08° × λ/1.5405, at most 0.08°. The last column is what
+the package uses: scaled, never under half the fitted width there, at most 0.08°. The simulations are NAC with an axial
+S/L = H/L the instrument does not declare.
+
+| Pattern | Line width | 0.08°: right, wrong | Scaled | Scaled, half a width at least |
+|---|---|---|---|---|
+| CeO₂, 0.70 Å, measured | 0.14° | 25; 76, 78, 99 | 26; 81, 82, 102 | 26; 78, 80, 99 |
+| CeO₂, 0.40 Å, measured | 0.08° | 68; 92, 113, 106 | 71; 109, 122, 114 | 71; 97, 114, 107 |
+| LaB₆, 0.1665 Å, measured | 0.03° | 0; 0, 8, 12 | 0; 29, 31, 28 | 0; 21, 18, 28 |
+| NAC at 11-BM, 0.41 Å, measured | 0.005° | 83; 82, 167, 112 | 89; 154, 226, 189 | 89; 110, 205, 168 |
+| NAC, Mo Kα, axial 0.03 | 0.4° | 21; 32, 31, 24 | 22; 48, 45, 32 | 21; 32, 31, 24 |
+| NAC, Ag Kα, axial 0.03 | 0.4° | 14; 20, 23, 15 | 16; 32, 34, 25 | 14; 20, 23, 15 |
+| NAC, Ag Kα, axial 0.015 | 0.1° | 5; 39, 32, 24 | 28; 108, 97, 87 | 14; 48, 40, 50 |
+| NAC, Ag Kα, axial 0.03 | 0.1° | 19; 69, 30, 29 | 101; 121, 81, 75 | 20; 69, 31, 38 |
+
+With 0.2° lines and an axial 0.03 at Ag Kα the right cell counts 22 against 18. On the two-phase `example_DRX_33` at
+0.1665 Å no tolerance tells the cells apart. One whole width in place of the half loses the 0.5 % error on LaB₆ (0 against 0).
+
+The same half width decides whether a predicted line is absent (`ABSENT_WINDOW_FWHM`). Between ¼ and 1 width the absent
+count of the known cell moves by at most one on SRM 660c and fluorite. It is 7 to 8 of 35 on zincite and 17 to 27 of 39 on
+Cr₂WO₆.
+
 ### Lattice symmetries near 90° (2026-12-26)
 
 `UNCANCELLABLE_METRIC_RTOL` is sin 3°, compared with a metric element that a two-fold at obliquity δ moves by up to

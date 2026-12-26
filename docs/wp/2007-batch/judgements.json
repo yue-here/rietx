@@ -931,10 +931,10 @@
   },
   "rietx.indexing.workflow.ABSENT_WINDOW_FWHM": {
    "role": "tolerance",
-   "decides": "The half-width, in predicted FWHM, of the window integrated to decide whether a predicted reflection is present, and the least distance at which an observed peak counts as unmatched (workflow.py).",
-   "measured_on": "not measured",
+   "decides": "The half-width, in predicted FWHM, of the window integrated to decide whether a predicted reflection is present, and, in the count of unmatched peaks, the least tolerance under 0.08 deg (workflow.py).",
+   "measured_on": "SRM 660c, fluorite, zincite and Cr2WO6 for the absent count; eight patterns for the unmatched count (README.md)",
    "proposed": 3,
-   "evidence": "rietx's own, argued (a wider window on a dense supercell collects a neighbour's tail and reports a phantom as present) and not measured.",
+   "evidence": "rietx's own. Measured at 1/4, 1/2 and 1 FWHM for the first use, and beside a whole width for the second.",
    "settles": "A measurement of the present and absent counts between half and twice the window, on three families."
   },
   "rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM": {
