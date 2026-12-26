@@ -3785,17 +3785,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
         title="Stored reference names no atom",
         description=(
-            "Each restraint of a structure must name an atom the phase has. A "
-            "history written by an earlier release can hold a restraint that "
-            "names none. Loading reads it as stored. A restraint that numbered an atom "
-            "the phase lacks is kept under the name 'index 7', where 7 is that "
-            "number, and a Rietveld fit from it is refused. The next edit refuses the "
-            "structure until the restraint is put right. A stored parameter name or "
-            "stage pattern may number such an atom too, since a name held the "
-            "atom's place in the list up to release 1.14. It reached nothing then "
-            "and reaches nothing now, and it stops no fit. A saved stage pattern such as "
-            "atoms.O*.occ reached nothing then either. By label it would reach the "
-            "oxygens, so it is left out of the plan, which frees what it always did."
+            "Each restraint of a structure must name an atom the phase has. A history "
+            "from an earlier release can hold one that names none. It is read as "
+            "stored, as 'index 7' where it numbered a missing atom 7. A Rietveld fit or "
+            "an edit is refused until you put it right. Up to release 1.14 a "
+            "parameter name held the atom's place in the list, so a stored name or stage "
+            "pattern may number a missing atom too. It reaches nothing, as before, and "
+            "stops no fit. A pattern over the atoms 'O*' reached nothing then. By label "
+            "it would reach the oxygens, so it is left out of the plan."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
@@ -4935,21 +4932,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "points by their 2θ. "
             "On a time-of-flight pattern, flight time takes the place of 2θ. "
             "A NaN is what a reduction writes where it divided by a zero monitor or "
-            "detector efficiency, so these points hold no measurement. Left in, one "
-            "such point made every statistic of the fit NaN. The two- and "
+            "detector efficiency, so these points hold no measurement. The two- and "
             "three-column text reader also takes the most common number of values "
             "per line as the file's layout, and it skips numeric lines with a "
             "different count, naming the first three by line. A header table or a limits row "
             "usually causes this. If a skipped line was a real measurement, the file "
             "mixes layouts. Re-export it with the same number of values on every row. "
-            "The same reader also names, by line, the first three lines between the "
-            "first and the last data row that do not read as a row of numbers, such as "
-            "'10.2 n/a'. "
-            "Text above the data is a header and text below it a footer, and both are "
-            "skipped without a report. A line inside the data is a lost point or a "
+            "The same reader also names the first three lines inside the data that do not "
+            "read as a row of numbers, such as '10.2 n/a'. "
+            "Text above and below the data is skipped without a report. A line inside the data is a lost point or a "
             "note, and the reader cannot tell which. The message and `where` name "
-            "three and count the rest; a dropped row is not in the pattern, so the "
-            "others are found in the file."
+            "three and count the rest."
         ),
     ),
     "PATTERN_SCAN_REVERSED": HelpEntry(

@@ -396,8 +396,7 @@ A pattern that matches no parameter returns `[]` and warns with a `UserWarning` 
 So do `Refinement.suggest`'s `include` and `exclude`, and `SequentialRefinement.carry`.
 `Refinement.tie_equal` warns for such a pattern when its other patterns tie a group, and raises when no pattern matches anything.
 A pattern that matched rows and changed none of them stays silent, so a repeated `set_vary` says nothing.
-A stage's pattern that matches nothing also stays silent, since plans reach components that some models lack.
-One that names a single atom the model lacks is reported as [`STAGE_PATH_UNKNOWN`](diagnostics-stages.md#stage_path_unknown).
+A stage's pattern that matches nothing also stays silent, since plans reach components that some models lack, unless it names one missing atom.
 
 `set_vary` warns with a `UserWarning` when it frees nothing for a row that exists.
 It also warns when a pattern under a spelling a release retired matches nothing, and names the current spelling.
