@@ -248,6 +248,17 @@ class RefinedParameter(Base):
     ``refine._build_result`` and ``JointRefinement._parameters``; a
     series copies its fits' rows.  ``None`` wherever ``stderr`` is, and on a
     result stored before the field.
+
+    **``start`` is the value the row had when the call began** (WP-2426), in
+    the row's own units: the caller's model for a first fit, the last answer
+    for a re-fit, the last stage's for ``run_stage``.  How far a cell moved is
+    a fact no other field holds, and a weak phase that walked onto another
+    phase's lines shows it with every agreement index unmoved.  It carries no
+    threshold.  A symmetry-direction row restarts at zero on every call, so
+    its ``start`` says nothing.  Two writers, both for the row they build:
+    ``refine._refined_rows`` and ``JointRefinement._parameters``.  ``None``
+    says no call began it: a node evaluated again (``replay``), a stage
+    report, or a result stored before the field.
     """
 
     path: str
@@ -258,6 +269,7 @@ class RefinedParameter(Base):
     at_bound: bool | None = None
     equations: list[str] | None = None
     interval: ParameterInterval | None = None
+    start: float | None = None
 
     def __str__(self) -> str:
         """``path  value(esd)  state`` on one line, so a list of rows reads as

@@ -9880,6 +9880,7 @@ class Refinement:
         table = self._prepare_table(restore=False)
         table.reopen_limits(self._opened_limits)
         plan = plan._settled_for(table.would_free(plan._stage_globs()))
+        start = table.decode(table.x0())
         # state summary() reads for the "protocol actually run" section —
         # nothing computes from these, they are only ever printed back
         self._last_plan = plan
@@ -10027,6 +10028,7 @@ class Refinement:
                 mu_r_source=self._mu_r_source, mu_r_skipped=self._mu_r_skipped,
                 guard=guard, max_shift_over_esd=outcome.max_shift_over_esd,
                 declared_wavelengths=declared_wavelengths,
+                start=start,
                 cell_runaway=answer_runaway,
                 significance=answer_significance,
                 phase_support_sigma=plan.phase_support_sigma, curves=curves,
@@ -10772,6 +10774,7 @@ class Refinement:
             # construction fact whatever a reader does with the list it is handed.
             declared_wavelengths = list(self._declared_wavelengths)
             order = _declined_path_diagnostics([stage], table, self._ties)
+            start = table.decode(table.x0())
             was_free = list(table.free_paths)
             try:
                 with self._abandon_on_cancel(cancel, stage.name, [], stream):
@@ -10932,6 +10935,7 @@ class Refinement:
                     mu_r_source=self._mu_r_source, mu_r_skipped=self._mu_r_skipped,
                     guard=guard, max_shift_over_esd=outcome.max_shift_over_esd,
                     declared_wavelengths=declared_wavelengths,
+                    start=start,
                     significance=hold.significance,
                     phase_support_sigma=phase_support_sigma, curves=curves)
                 self.result_.fit_range = _fit_range(
@@ -11785,6 +11789,8 @@ class Refinement:
                             "term")
                 lines.append(f"    background.absorption: not measured ({why})")
             if result.qpa is not None:
+                cells = _cell_rows(result)
+                index = {ph.name: i for i, ph in enumerate(self.structure.phases)}
                 for row in result.qpa.phases:
                     if row.weight_fraction is None:
                         lines.append(f"    {row.name}: not measured ("
@@ -11796,7 +11802,9 @@ class Refinement:
                         esd += ((" from the scales" if esd else "")
                                 + f"; ± {row.weight_fraction_calibration_stderr:.3f}"
                                 " more from the cell-mass calibration, not added")
-                    lines.append(f"    {row.name}: {row.weight_fraction:.3f}{esd}")
+                    moved = _cell_change(cells.get(index[row.name], []))
+                    lines.append(f"    {row.name}: {row.weight_fraction:.3f}{esd}"
+                                 + (f"; cell: {moved}" if moved else ""))
                 if result.qpa.unmeasured_phases:
                     lines.append("    fractions are relative to the phases "
                                  "seen in range; "
@@ -12504,6 +12512,20 @@ def _cell_rows(result: RefinementResult) -> dict[int, list[RefinedParameter]]:
     return by_phase
 
 
+def _cell_change(rows: list[RefinedParameter]) -> str:
+    """The largest change of an axis, and of an angle, since the call began
+    (``RefinedParameter.start``), or ``""`` where no row states its start."""
+    known = [(p.path.rsplit(".", 1)[1], p) for p in rows if p.start is not None]
+    axes = [(100 * (p.value / p.start - 1), n) for n, p in known
+            if _CELL_UNITS[n] == "Å" and p.start]
+    angles = [(p.value - p.start, n) for n, p in known
+              if _CELL_UNITS[n] == "°" and abs(p.value - p.start) >= 5e-4]
+    said = [f"{n} {v:+.{3 if u == '°' else 2}f}{u}"
+            for v, n, u in ((*max(vs, key=lambda c: abs(c[0])), u)
+                            for vs, u in ((axes, " %"), (angles, "°")) if vs)]
+    return f"largest change since this call began {', '.join(said)}" if said else ""
+
+
 def _cell_lines(result: RefinementResult) -> list[str]:
     """``cell``: each phase's refined cell with esds, tied axes named, and the
     volume the whole covariance gives it (WP-1933)."""
@@ -12529,6 +12551,8 @@ def _cell_lines(result: RefinementResult) -> list[str]:
         if i in volumes:
             v = volumes[i]
             text += f"; V = {_number(v.volume, v.stderr)} Å³"
+        if moved := _cell_change(ps):
+            text += f"; {moved}"
         if beyond := [name[p.path] for p in ps if p.path in past]:
             text += (f"; {', '.join(beyond)} past a limit set on it, so not a "
                      "measurement")
@@ -15518,6 +15542,7 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
                   diagnostics: list[Diagnostic], stderr_internal, correlation,
                   discarded, esd_inflation: float | None,
                   cell_runaway: Sequence[Diagnostic] | None,
+                  start: dict[str, float] | None = None,
                   ) -> tuple[list[RefinedParameter], dict[str, float]]:
     """``RefinementResult.parameters``, and the physical esds behind them.
 
@@ -15578,7 +15603,7 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
                 stderr_uncorrected=_uncorrected(stderr, esd_inflation),
                 at_bound=(e.path in on_bound) if e.path in tested else None,
                 # a single fit declares no parametric equation (WP-1325)
-                equations=[],
+                equations=[], start=(start or {}).get(e.path),
             ))
     return params, stderr_phys
 
@@ -15618,6 +15643,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   curves: tuple[np.ndarray, np.ndarray] | None = None,
                   background_esd: np.ndarray | None = None,
                   evaluated_free: Sequence[str] = (),
+                  start: dict[str, float] | None = None,
                   ) -> RefinementResult:
     values = table.decode(theta)
     stats, y_calc, y_bkg = _answer_statistics(model, table, values, curves,
@@ -15626,7 +15652,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         table, theta, guard=guard, diagnostics=diagnostics,
         stderr_internal=stderr_internal, correlation=correlation,
         discarded=discarded, esd_inflation=esd_inflation,
-        cell_runaway=cell_runaway)
+        cell_runaway=cell_runaway, start=start)
     # the FLOOR_HIT half of the bound findings ``at_bound`` projects (in
     # ``_refined_rows``), read by the microstructure block (WP-1914) and the
     # declared-peak diagnostics (WP-2141) below.  With no guard (``replay``)

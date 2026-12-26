@@ -23,8 +23,8 @@ Refinement.summary: converged (rietveld)
     serial correlation (DW): #, esds inflated ×#
   deliverable: qpa
     background.absorption worst: phases.#atoms.Ca#biso R²=#
-    #: # ± #
-    CaF#: # ± #
+    #: # ± #; cell: largest change since this call began a # %
+    CaF#: # ± #; cell: largest change since this call began a # %
   protocol:
     plan: scale_bkg, zero, cell, profile_w, profile, biso
     held: # symmetry-locked, # user-fixed, # wavelength-blocked

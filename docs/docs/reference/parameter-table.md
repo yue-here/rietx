@@ -440,9 +440,10 @@ So is a parameter tied only to fixed ones: a cubic `b` leaves with a fixed `a`, 
 | `RefinedParameter.stderr` | the esd, or `None` where it could not be estimated |
 | `RefinedParameter.stderr_uncorrected` | the same esd without the Bérar-Lelann factor, as GSAS-II and TOPAS print it ([Esds and intervals](../theory/esds.md)); `None` where `stderr` is `None`, and on a result from before 1.10 |
 | `RefinedParameter.vary` | `False` on the tied rows, which is how to spot them |
-| `RefinedParameter.at_bound` | `True`, `False`, or `None` where the row was not tested |
+| `RefinedParameter.at_bound` | `True`, `False`, or `None` where untested |
 | `RefinedParameter.equations` | the parametric declarations that set the row ([Parametric refinement](parametric.md)), empty where none did, and `None` on a row from before 1.10 |
 | `RefinedParameter.interval` | the profile interval ([Profile interval](#profile-interval)) of a moment's modulus beside an angle the fit left out of its covariance, or of an angle a free flat rotation stopped ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)), and `None` on every other row |
+| `RefinedParameter.start` | its value when the call began |
 
 A parameter the data said nothing about reports no esd rather than a small one.
 A free parameter can end in a direction the residual does not move at all, such as the centre of a declared peak whose area refined to zero, and there is no variance to report for it.

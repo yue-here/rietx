@@ -159,6 +159,26 @@ def test_a_stage_run_alone_records_the_phase_and_the_option(planted):
     assert ref.history.nodes[ref.history.head].action.one_phase_first is True
 
 
+@pytest.mark.xdist_group("one_phase_first")
+def test_a_result_says_how_far_each_cell_moved(planted):
+    """The number that shows the walk where χ² and the codes do not (WP-2426)."""
+    truth, data = planted
+    ref = rx.Refinement(_off(truth, -0.5), _instrument(), history=False)
+    result = ref.fit(data, plan=_plan(False))
+    rows = {p.path: p for p in result.parameters}
+    walked = max(abs(rows[f"phases.1.cell.{x}"].value / rows[f"phases.1.cell.{x}"].start
+                     - 1) for x in "ac")
+    assert rows["phases.0.cell.a"].start == pytest.approx(5.1505 * 0.995)
+    assert rows["phases.1.cell.a"].start == 4.5937
+    assert walked > 0.01
+    said = ref.summary(deliverable="qpa", report=ref.report()).splitlines()
+    line = next(row for row in said if row.startswith("    Rutile:"))
+    assert "cell: largest change since this call began" in line
+    again = ref.fit(data, plan=_plan(False))
+    assert {p.path: p.start for p in again.parameters}["phases.1.cell.a"] == \
+        rows["phases.1.cell.a"].value
+
+
 def test_every_preset_that_frees_the_cells_but_pawley_asks_for_it():
     for name, build in PLAN_PRESETS.items():
         for stage in build().stages:
