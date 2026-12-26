@@ -345,6 +345,37 @@ def test_a_script_reads_a_watching_window_and_cannot_propose_to_it(tmp_path, roo
         httpd.server_close()
 
 
+def test_a_script_is_told_the_step_a_watching_window_shows(tmp_path, root):
+    """``history()`` answers the agent's newest step as the head and
+    ``result()`` the step on screen, so the printout named one step and gave
+    the other's fit (WP-2402)."""
+    from rietx.gui import attach, serve
+
+    project = rx.Project.open(root)
+    project.fit(plan="mccusker_default", telemetry=False)
+    session = WatchSession(root, state_dir=tmp_path / "state", poll=None)
+    httpd = serve(session, port=0, open_browser=False, block=False)
+    try:
+        newest = session.history()["head"]
+        nodes = {n["id"]: n for n in session.history()["nodes"]}
+        older = next(i for i in nodes if i != newest and nodes[i]["rwp"]
+                     and nodes[i]["rwp"] != nodes[newest]["rwp"])
+        session.show({"node_id": older})
+        live = attach(state_dir=tmp_path / "state")
+        assert live.head == older
+        assert live.result().statistics.rwp == pytest.approx(nodes[older]["rwp"], rel=1e-3)
+        printed = str(live)
+        assert f"at {older} (" in printed and f"at {newest} (" not in printed
+        assert f"the newest step is {newest}" in printed
+        assert live.copy_project(tmp_path / "copy").history.head == older
+        session.show({"node_id": None})
+        assert "the newest step is" not in str(attach(state_dir=tmp_path / "state"))
+    finally:
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_an_ordinary_window_refuses_the_watching_verbs(tmp_path, root):
     from rietx.gui import watching
 
