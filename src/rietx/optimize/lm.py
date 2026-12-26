@@ -5,8 +5,8 @@ A. A. (2018). *J. Appl. Cryst.* **51**, 428-435 ("Optimum Levenberg-Marquardt
 constant determination for nonlinear least-squares"), each damped step solved
 exactly inside the parameter box by bounded-variable least squares (Stark, P.
 B. & Parker, R. L. (1995). *Comput. Statist.* **10**, 129-141; WP-1937).  The
-paper pairs the schedule with the bound-constrained conjugate gradient of
-:mod:`.bccg` (Coelho 2005), which this driver used for every step until
+paper pairs the schedule with the bound-constrained conjugate gradient
+("BCCG") of Coelho (2005, :mod:`.bccg`), which this driver used for every step until
 WP-1937 and above :data:`BVLS_MAX_COLUMNS` until WP-1953.  Above that cut,
 where only a Pawley block reaches, the step is now projected conjugate
 gradients (:func:`.bccg.projected_cg`), because BCCG's was measured wrong in
@@ -1489,7 +1489,7 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
     system ``R = Λ^½Vᵀ``, ``c = Λ^-½Vᵀb`` from the eigendecomposition of the
     equilibrated A, for which ``‖RΔ − c‖² = ΔᵀAΔ − 2bᵀΔ + const``.  BVLS is an
     active-set method: a variable it holds is *on* its bound, never near it,
-    and its solve is exact rather than the truncated CG of :mod:`.bccg`.  That
+    and its solve is exact rather than BCCG's truncated CG.  That
     is the case scipy's TRF cannot handle — several widths pressed on zero
     together, where its interior scaling crawls (WP-1929's grid).
 

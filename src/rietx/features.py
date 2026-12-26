@@ -639,8 +639,6 @@ NOT_FEATURES: dict[str, str] = {
     "forward-model § The residual row layout": "machinery",
     "forward-model § Discreteness frozen per stage": "machinery",
     "parameterisation § From tree to vector": "machinery (cell ties)",
-    "method § Two Coelho papers vs. their own tables": "method note",
-    "method § Coelho (2005), equation (1)": "solver method note",
     "method § Coelho (2018), equation (9)": "solver method note",
     "superspace § The operators": "group mathematics; no modulated refinement ships",
     "superspace § Generating the groups": "group mathematics",

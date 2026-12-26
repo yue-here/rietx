@@ -10864,57 +10864,6 @@ ROWS: tuple[Row, ...] = (
                   "times the diagonal; scaled to a unit diagonal, a semidefinite block's "
                   "off-diagonal row sums are at most n - 1, so Gershgorin makes the shifted "
                   "block positive definite for any n below 2.7e8")),
-    Row("rietx.optimize.bccg._CONVERGED_FRACTION", "constant", tier=3, value=0.0001,
-        evidence=("Coelho (2005) J. Appl. Cryst. 38, 455, § 2 termination (docstring; paper not on disk)."
-                  " WP-2017 group C (2017-batch/group_c_summary.md, 2026-11-16), Pawley fits under the "
-                  "default plan on FAP, NAC and cpd-1a, all three development data: read only in "
-                  "bccg.solve, which no package code has called since WP-1953 (the LM step past "
-                  "BVLS_MAX_COLUMNS is projected_cg); 0 calls on 48 fits, the spy counting one added call"
-                  " on each, both arms bit-identical on all three. Unreachable from a fit, so three "
-                  "families cannot close it; the "
-                  "tests/test_bccg.py cases that reach it (2026-11-19, macOS arm64; a case reaches it when "
-                  "1e-3 or 1e-5 changes a solve it makes): "
-                  "test_published_termination_is_deliberately_inexact, "
-                  "test_damping_readings_under_the_published_rules, "
-                  "test_printed_damping_hurts_once_removal_shrinks_the_loop and "
-                  "test_removal_scheme_is_cheap_and_harmless; at 1e-3 "
-                  "test_damping_readings_under_the_published_rules fails"),
-        grounds=("A constant that decides where a solve stops, taken from the paper that "
-                 "defines the algorithm; the paper did not validate it on rietx's problems, so "
-                 "tier 3 until refits of three families on either side give one answer, as "
-                 "B10's solver-path switches (ruled 2026-10-20). "
-                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, fourth round (2026-10-20)."
-                 " Q5 (Yue accepted 2026-11-17): kept at tier 3 on the tests/test_bccg.py cases that reach"
-                 " it; the 2026-10-21 caller ruling bars 'no default path calls this' as a reason to "
-                 "remove a row."),
-        approved="2026-11-17"),
-    Row("rietx.optimize.bccg._CONVERGED_RUNS", "constant", tier=3, value=3,
-        evidence=("Coelho (2005) J. Appl. Cryst. 38, 455, § 2 termination (docstring; paper not on disk)."
-                  " WP-2017 group C (2017-batch/group_c_summary.md, 2026-11-16), Pawley fits under the "
-                  "default plan on FAP, NAC and cpd-1a, all three development data: read only in "
-                  "bccg.solve, which no package code has called since WP-1953 (the LM step past "
-                  "BVLS_MAX_COLUMNS is projected_cg); 0 calls on 48 fits, the spy counting one added call"
-                  " on each, both arms bit-identical on all three. Unreachable from a fit, so three "
-                  "families cannot close it; the "
-                  "tests/test_bccg.py cases that reach it (2026-11-19, macOS arm64; a case reaches it when "
-                  "2 or 4 changes a solve it makes): test_cg_core_matches_direct_solve (all three sizes), "
-                  "test_published_termination_is_deliberately_inexact, "
-                  "test_damping_readings_under_the_published_rules, "
-                  "test_printed_damping_hurts_once_removal_shrinks_the_loop, "
-                  "test_printed_damping_is_safe_only_because_of_the_k_max_rule and "
-                  "test_zero_diagonal_column_is_survivable; at 2 and 4 every one still passes, so no case "
-                  "fails with it moved"),
-        grounds=("A constant that decides where a solve stops, taken from the paper that "
-                 "defines the algorithm; the paper did not validate it on rietx's problems, so "
-                 "tier 3 until refits of three families on either side give one answer, as "
-                 "B10's solver-path switches (ruled 2026-10-20). "
-                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, fourth round (2026-10-20)."
-                 " Q5 (Yue accepted 2026-11-17): kept at tier 3 on the tests/test_bccg.py cases that reach"
-                 " it; the 2026-10-21 caller ruling bars 'no default path calls this' as a reason to "
-                 "remove a row."),
-        approved="2026-11-17"),
     Row("rietx.optimize.bccg._PCG_BUDGET_PER_VARIABLE", "constant", tier=3, value=2,
         evidence=("WP-1953: 24 NAC Pawley systems of 1 493-1 499 columns, 2n held every solve under 0.64 "
                   "s, Rwp 0.12620721 against 0.12620514 unbudgeted. WP-2017 group C "
@@ -10986,51 +10935,6 @@ ROWS: tuple[Row, ...] = (
                   "declines to the walk without the flag. No test varies it there. On a block "
                   "singular to rounding the route also decides which equal minimiser is "
                   "returned: how coincident reflections split, never their sum")),
-    Row("rietx.optimize.bccg._SMALL_FACTOR", "constant", tier=3, value=200.0,
-        evidence=("Coelho (2005) J. Appl. Cryst. 38, 455, eq (2) prints 200 r_i^2 N_k < s_0 (read "
-                  "2026-11-05); no value beside 200 is tried. WP-2017 group C "
-                  "(2017-batch/group_c_summary.md, 2026-11-16), Pawley fits under the default plan on "
-                  "FAP, NAC and cpd-1a, all three development data: read only in bccg.solve, which no "
-                  "package code has called since WP-1953 (the LM step past BVLS_MAX_COLUMNS is "
-                  "projected_cg); 0 calls on 48 fits, the spy counting one added call on each, both arms "
-                  "bit-identical on all three. Unreachable from a fit, so three families cannot close it; "
-                  "the "
-                  "tests/test_bccg.py cases that reach it (2026-11-19, macOS arm64; a case reaches it when "
-                  "20 or 2000 changes a solve it makes): test_removal_scheme_is_cheap_and_harmless and "
-                  "test_printed_damping_hurts_once_removal_shrinks_the_loop; at 2000 both fail"),
-        grounds=("A constant that decides where a solve stops, taken from the paper that "
-                 "defines the algorithm; the paper did not validate it on rietx's problems, so "
-                 "tier 3 until refits of three families on either side give one answer, as "
-                 "B10's solver-path switches (ruled 2026-10-20). "
-                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, fourth round (2026-10-20)."
-                 " Q5 (Yue accepted 2026-11-17): kept at tier 3 on the tests/test_bccg.py cases that reach"
-                 " it; the 2026-10-21 caller ruling bars 'no default path calls this' as a reason to "
-                 "remove a row."),
-        approved="2026-11-17"),
-    Row("rietx.optimize.bccg._SMALL_RUNS", "constant", tier=3, value=6,
-        evidence=("Coelho (2005) J. Appl. Cryst. 38, 455, § 2 states 'six consecutive iterations' (read "
-                  "2026-11-05); no other count is tried. WP-2017 group C (2017-batch/group_c_summary.md, "
-                  "2026-11-16), Pawley fits under the default plan on FAP, NAC and cpd-1a, all three "
-                  "development data: read only in bccg.solve, which no package code has called since "
-                  "WP-1953 (the LM step past BVLS_MAX_COLUMNS is projected_cg); 0 calls on 48 fits, the "
-                  "spy counting one added call on each, both arms bit-identical on all three. Unreachable "
-                  "from a fit, so three families cannot close it; the "
-                  "tests/test_bccg.py cases that reach it (2026-11-19, macOS arm64; a case reaches it when "
-                  "3 or 12 changes a solve it makes): test_removal_scheme_is_cheap_and_harmless, "
-                  "test_printed_damping_hurts_once_removal_shrinks_the_loop, "
-                  "test_bounds_are_enforced_and_reported and test_zero_diagonal_column_is_survivable; at 12"
-                  " test_removal_scheme_is_cheap_and_harmless fails"),
-        grounds=("A constant that decides where a solve stops, taken from the paper that "
-                 "defines the algorithm; the paper did not validate it on rietx's problems, so "
-                 "tier 3 until refits of three families on either side give one answer, as "
-                 "B10's solver-path switches (ruled 2026-10-20). "
-                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, fourth round (2026-10-20)."
-                 " Q5 (Yue accepted 2026-11-17): kept at tier 3 on the tests/test_bccg.py cases that reach"
-                 " it; the 2026-10-21 caller ruling bars 'no default path calls this' as a reason to "
-                 "remove a row."),
-        approved="2026-11-17"),
     Row("rietx.optimize.blocked.DENSE_JACOBIAN_MAX_BYTES", "constant", tier="invariant",
         value=268435456,
         evidence=("answer-invariant: it chooses whether a joint solve holds its Jacobian dense or "
