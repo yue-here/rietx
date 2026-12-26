@@ -2030,7 +2030,7 @@ class GuiSession:
                           if stage.turn_off else set())
             # the λ fence on the set the stage leaves free, as ``_run_stage``
             # settles it, through the same function (WP-2148)
-            settle_wavelength_fence(table, stage, before)
+            kept = settle_wavelength_fence(table, stage, before)[2]
             table.note_moving_cells()
             after = set(table.free_paths)
             fixes = [path for path in rows
@@ -2038,7 +2038,10 @@ class GuiSession:
 
             # a path the stage frees and fixes is the stage's own fix, under
             # ``fixes``, so the three buckets below still partition ``matched``
+            # a λ an earlier stage refined and this one keeps fixed is one
+            # the plan still asks for, whether or not this stage's globs do
             matched = [path for path in matched if path not in fixed_here]
+            matched += [path for path in kept if path not in matched]
             held, already, frees = [], [], []
             for path in matched:
                 if path not in after:

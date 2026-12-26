@@ -6443,6 +6443,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A stage asked for the wavelength and did not free it",
         description=(
             "A stage's `turn_on` matched the wavelength, and the wavelength stayed fixed. "
+            "Or one stage refined it, and a later one could not go on refining it. "
             "The cells were refined against the value it kept. Bragg's law fixes only the "
             "ratio of the wavelength to the cell, so a wavelength needs a standard: a "
             "phase whose whole cell (a, b and c) you fixed, with `Refinement.hold` or "

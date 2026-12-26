@@ -1733,12 +1733,23 @@ class ParameterTable:
         #: phase indices the last answer could not see (:meth:`note_unseen`):
         #: they add nothing to the pattern, so their cells block no λ
         self._unseen: set[str] = set()
-        #: a replay, or a refit of an answer's own free set, asks no cell to be
-        #: decided again: the run that made the set did (:meth:`cell_blocks`)
-        self.cells_judged = False
+        #: phase indices whose cells an earlier run judged (:meth:`judge_cells`)
+        self._judged: set[str] = set()
+        #: the wavelengths a stage refined against a standard and a later one
+        #: keeps fixed (``refine.settle_wavelength_fence``): still asked for, so
+        #: each stage after asks again
+        self.let_go: set[str] = set()
+        #: the wavelengths free in the working state that this table would not
+        #: free again (``Refinement._prepare_table``, which warns)
+        self.not_restored: set[str] = set()
+        #: whether the free λ was measured against a standard with no
+        #: undecided cell beside it (:meth:`note_moving_cells`)
+        self._on_standard = False
         #: phase index → why its cell pinned nothing when a stage last declined
         #: λ (:meth:`note_unpinned`), for ``WAVELENGTH_NOT_FREED``
         self.unpinned_said: dict[str, str] = {}
+        #: the same for a cell that blocked λ, once a later stage frees it
+        self._said_later: dict[str, str] = {}
         #: and the reason and remedy that go with them
         self.declined_because: tuple[str, str] | None = None
         #: the coordinates this table's site DOFs were numbered from.  A fit
@@ -4387,6 +4398,17 @@ class ParameterTable:
     def forget_stages(self) -> None:
         """Start a fit: no stage has moved a cell, held one or read a phase."""
         self._stage_moved, self._settled_free, self._unseen = set(), set(), set()
+        self.let_go, self._on_standard = set(), False
+
+    def judge_cells(self, phases: Iterable[str] | None = None) -> None:
+        """Ask nothing of the cells of ``phases`` (by index; ``None``, of every
+        phase) in :meth:`cell_blocks`.
+
+        For a replay, or a refit of an answer's own free set: the run that made
+        that set asked.  A refit on other patterns names only the phases the
+        answer could not see, since the pattern it drops may hold the
+        wavelength that let a cell stay undecided."""
+        self._judged = set(self._whole_cells() if phases is None else phases)
 
     def settle_cells(self) -> None:
         """Forget which rows the last stage's own holds fixed.
@@ -4408,11 +4430,18 @@ class ParameterTable:
         scales = (self._paths.get(f"phases.{ip}.scale") for ip in self._whole_cells())
         self._settled_free = {*moving, *(self.entries[i].path for i in scales
                                          if i is not None and self._row_moves(self.entries[i]))}
+        if any(_is_wavelength(e.path) and self._row_moves(e) for e in self.entries):
+            self._on_standard = (
+                any(self.cell_pins(undecided_pins=False).values())
+                and not self.cell_blocks(undecided_pins=False))
         # and what was said of a cell that stayed put is untrue once it moves
         now = self._unpinned() if self.unpinned_said else {}
         for ip in set(moving.values()) & set(self.unpinned_said):
             if now.get(ip) != self.unpinned_said[ip]:
-                del self.unpinned_said[ip]
+                if ip in self._said_later:
+                    self.unpinned_said[ip] = self._said_later[ip]
+                else:
+                    del self.unpinned_said[ip]
 
     def note_unseen(self, phases: Iterable[int | str]) -> None:
         """Remember the phases the last answer could not see, by index.
@@ -4530,11 +4559,11 @@ class ParameterTable:
         """
         if undecided_pins is None:
             undecided_pins = self._undecided_cells_pin(moving)
-        if undecided_pins or self.cells_judged:
+        if undecided_pins:
             return {}
         out: dict[str, list[Entry]] = {}
         for ip, rows in self._whole_cells().items():
-            if self._adds_nothing(ip, moving=moving):
+            if ip in self._judged or self._adds_nothing(ip, moving=moving):
                 continue
             loose = [e for e in rows if not self._row_decided(e, moving=moving)]
             if loose:
@@ -4583,6 +4612,22 @@ class ParameterTable:
         """Keep :meth:`unpinned_notes` as they stand while a stage declines λ."""
         self.unpinned_said = self._unpinned()
         self.declined_because = self._declined_because()
+        # what to say of a cell that blocks λ now, should a later stage free it
+        blocks = self.cell_blocks(undecided_pins=False)
+        standard = any(self.cell_pins(undecided_pins=False).values())
+        self._said_later = {
+            ip: (f"Phase {ip}'s cell was fixed in that stage "
+                 f"({self.pin_text(loose[0].path, only=[e.path for e in loose])}) and "
+                 f"a later one freed it: {self._decide_call(ip, loose, standard)}")
+            for ip, loose in blocks.items()}
+
+    def wavelength_lets_go(self) -> bool:
+        """Whether a free λ is to be fixed where it stands, a value measured
+        against a standard, because a cell beside that standard now stays put.
+
+        No for a λ refined while some cell nobody fixed was its standard too:
+        its value may carry that cell's error, so the solve refuses it."""
+        return self._on_standard and self.wavelength_blocked()
 
     def unpinned_notes(self, *, moving: Collection[str] = ()) -> list[str]:
         """:meth:`_unpinned`'s sentences, in phase order."""
@@ -4625,14 +4670,7 @@ class ParameterTable:
         Freeing it is a remedy only beside a ``standard``; with none, it leaves
         every cell free and λ with nothing to be measured against."""
         where = self.pin_text(loose[0].path, only=[e.path for e in loose])
-        # a cell that follows a variable is fixed at the variable
-        to_fix = list(dict.fromkeys(p for e in loose for p in self._not_fixed_by_caller(e)))
-        own = all(p.startswith(f"phases.{ip}.cell.") for p in to_fix)
-        holds = " and ".join(f'hold("{p}")' for p in
-                             ([f"phases.{ip}.cell.*"] if own else to_fix))
-        call = (("free it in the same stage as the wavelength, or, " if standard else "")
-                + "if you know its value, set it with set_values(...) and then call "
-                f"{holds}.")
+        call = self._decide_call(ip, loose, standard)
         if any(e.path in self._stage_moved for e in loose):
             return (f"Phase {ip}'s cell ({where}) was refined by an earlier stage of "
                     "this fit and is fixed now, so it carries the error of the "
@@ -4642,9 +4680,26 @@ class ParameterTable:
                "only part of it is free" if any(self._row_moves(e, moving=moving)
                                                 for e in decided) else
                "you fixed only part of it")
-        follows = "" if own else f", follows {' and '.join(to_fix)}"
+        to_fix = self._to_fix(loose)
+        follows = ("" if all(p.startswith(f"phases.{ip}.cell.") for p in to_fix)
+                   else f", follows {' and '.join(to_fix)}")
         return (f"Phase {ip}'s cell stays where it is ({where}{follows}) and {who}: "
                 f"{call}")
+
+    def _to_fix(self, loose: list[Entry]) -> list[str]:
+        """The rows to fix for ``loose`` to be the caller's: a cell that
+        follows a variable is fixed at the variable."""
+        return list(dict.fromkeys(p for e in loose for p in self._not_fixed_by_caller(e)))
+
+    def _decide_call(self, ip: str, loose: list[Entry], standard: bool) -> str:
+        """The calls that decide a cell that blocks λ (:meth:`_blocks_because`)."""
+        to_fix = self._to_fix(loose)
+        if all(p.startswith(f"phases.{ip}.cell.") for p in to_fix):
+            to_fix = [f"phases.{ip}.cell.*"]
+        holds = " and ".join(f'hold("{p}")' for p in to_fix)
+        return (("free it in the same stage as the wavelength, or, " if standard else "")
+                + "if you know its value, set it with set_values(...) and then call "
+                f"{holds}.")
 
     def _phase_absent(self, ip: str, *, moving: Collection[str] = ()) -> bool:
         """Whether phase ``ip`` is declared out of the pattern: its scale is a

@@ -187,9 +187,20 @@ a minor impurity whose cell was close enough.
   where one stage refined λ and the last declined it, and `result.parameter(λ)` says that.
 - *Unseen* is read at the end of each stage, from that stage's answer. So a phase the data
   cannot see still blocks λ in a plan's first stage, and in the check before the fit of a λ set
-  to refine. The message gives the call there. The reading is dropped when the model is edited.
-- *Refits the package runs on an answer* (a profile interval, a leave-one-out arm, a step drawn
-  again) keep that answer's free λ: the fit that made it already asked the fence.
+  to refine. The message gives the call there. The reading is dropped when the model is edited,
+  and when the next call fits other channels: another pattern, range or excluded region, or
+  another mode. A step of the history does not keep it, so after a `checkout` such a λ stays
+  fixed, and the next result says so.
+- *A stage that leaves a cell put after λ was refined.* λ measured beside a standard, with every
+  other cell decided, keeps the value it had, and `WAVELENGTH_NOT_FREED` names the stage that
+  refined it and the stage that kept it fixed. The plan runs to its end, as it does on `main`,
+  where λ is never freed. A later stage that decides the cell refines λ again. A λ refined while
+  no cell was free, so against an undecided cell too, is no measurement, and the stage that then
+  frees a cell raises, as on `main`.
+- *Refits the package runs on an answer.* A profile interval and a step drawn again keep that
+  answer's free λ: the fit that made it already asked the fence. A leave-one-out arm asks again,
+  of every cell but those of a phase the answer could not see, since the pattern it drops may
+  hold the λ that let a cell stay undecided.
 - *Not done.* The memory across calls (#2573). A λ that follows a named variable passes the
   fence, here and on `main`. In a joint fit with one λ held, `main`'s count still decides beside
   undecided cells.

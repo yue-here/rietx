@@ -4570,10 +4570,11 @@ class JointRefinement:
             # measured against (WP-2148)
             sub.mtable.write_settings(
                 sorted(sub.mtable.rows_with_setting(True)), None)
-            # and a cell the answer left undecided, of a phase it could not
-            # see, was judged there
-            for table in sub.mtable.tables:
-                table.cells_judged = True
+            # and a cell nobody decided, of a phase the answer could not see,
+            # was judged there.  Any other is asked again: the dropped pattern
+            # may hold the wavelength that let it stay undecided
+            for h, table in zip(keep, sub.mtable.tables, strict=True):
+                table.judge_cells(mt.tables[h].unseen_phases())
             # the answer's one-number axial pair, or H/L would stay put while
             # its S/L moved (WP-2012); the dropped pattern's goes with it
             ties = {}
