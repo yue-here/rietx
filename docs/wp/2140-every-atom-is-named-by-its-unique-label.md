@@ -492,6 +492,14 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-26** — a plan pattern that picks no atom says so, by a ghostshift runner on `hunt5-fixes-1225`. No PR.
+  *Done:* `atoms.[0-3].biso` freed four atoms by place and nothing by label, and the fit ended in silence.
+  `STAGE_PATH_UNKNOWN` now covers a pattern that picks a phase or an atom the model lacks (`_atom_paths.picked`).
+  A test holds every glob of the shipped plans silent.
+  *Open, for Yue:* an atom labelled `cell`, `texture` or `microstrain` is freed by a shipped plan's
+  `phases.*.cell.*`, since a `*` crosses dots. Those three words are the whole class, measured over the 10 presets.
+  The short fix refuses them as labels, which adds to the ruling of 2026-12-11 on what a label may hold.
+
 - **2026-12-25** — merged into stack 20 beside the joint fit's new verbs, by a ghostshift runner on
   `stack/2026-12-25-c4aacd-20`. No PR.
   *Done:* what stacks 18 and 19 wrote by place is on labels (5 test files and one example).
