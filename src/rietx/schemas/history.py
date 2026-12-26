@@ -180,6 +180,8 @@ class NodeAction(Base):
     lorentz_window_tol: float | None = None
     #: the stage's ``tie_axial_ratios`` option, as declared
     tie_axial_ratios: _TieAxialRatios = False
+    #: the stage's ``one_phase_first`` option, as declared (WP-2426)
+    one_phase_first: bool = False
     ties: dict[str, TieSpec] = Field(default_factory=dict)
     untied: list[str] = Field(default_factory=list)
     #: ``"set_variable"``'s own arguments (WP-1119), by the same rule as
@@ -225,6 +227,7 @@ class NodeAction(Base):
                   _StageSpec.model_fields["lebail_tol"].default),
                  ("lorentz_window_tol", self.lorentz_window_tol, None),
                  ("tie_axial_ratios", self.tie_axial_ratios, False),
+                 ("one_phase_first", self.one_phase_first, False),
                  # the stage's fixes (WP-2208), a stage's own as of that WP
                  ("turn_off", list(self.turn_off), []))
                 if v != off)

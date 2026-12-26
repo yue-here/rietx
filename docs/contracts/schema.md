@@ -1526,3 +1526,9 @@ status ``failed``.  An older build refuses a series holding the key.
 Also in 0.64 (WP-2243): ``SeriesResult.direction_gaps`` has rows for each phase's weight
 fraction, ``DirectionGap.path`` being ``qpa.<phase>`` and the values percent, where it held
 refined parameters alone.  No field changes.
+
+Also in 0.64 (WP-2426): ``StageSpec.one_phase_first`` and ``NodeAction.one_phase_first`` are new,
+``False`` by default, and ``StageResult.first_phase``, ``None`` by default.  Every preset that
+frees the cells, bar ``pawley_default``, sets the first on that stage, so a preset named today can end a mixture elsewhere
+than it did.  A stored plan without the key runs as it was written.  An older build refuses a
+document holding a key.

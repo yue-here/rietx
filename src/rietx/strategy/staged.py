@@ -254,6 +254,20 @@ class Stage:
     #: and the Lorentzian widths move to cover the rest (#1910).  Last of the
     #: fields, for the positional rule above.
     tie_axial_ratios: TieAxialRatios = False
+    #: run this stage a second way, from one phase solved alone, and keep the
+    #: run that ends at the lower χ² (WP-2426).  The stage first runs as it
+    #: would without the option.  Where that moved a line further than its own
+    #: FWHM, each phase the data see is tried alone from the stage's start, and
+    #: the stage runs again from the trial that reached the lowest χ².
+    #: ``StageResult.first_phase`` names that phase where its run was kept.
+    #: The presets set it on the stage that frees the cells, bar
+    #: ``pawley_default``, where no measured fit needed it: while a strong
+    #: phase's lines are unexplained, a weak phase with a free cell can walk
+    #: onto them and stay there.  The trials decide and not the calculated
+    #: intensity, because a strong phase whose cell is 1 % off fits a small
+    #: scale and can look the weaker of two.  Where the plain run is kept the
+    #: stage is the one without the option, bit for bit.
+    one_phase_first: bool = False
 
     def __post_init__(self) -> None:
         # Refused where the stage is built, so before any compile, history
@@ -793,7 +807,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", ["phases.*.cell.*"], one_phase_first=True),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -816,7 +830,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", ["phases.*.cell.*"], one_phase_first=True),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -931,7 +945,7 @@ class RefinementPlan:
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
                                 "instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", ["phases.*.cell.*"], one_phase_first=True),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -1030,7 +1044,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("disp", ["instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", ["phases.*.cell.*"], one_phase_first=True),
             # Stephens anisotropic strain (WP-0503) is freed *in* the
             # sample-broadening stage, not after it.  A microstrain block locks
             # lor_strain — its isotropic direction is that same column — so a
@@ -1092,7 +1106,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("disp", ["instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", ["phases.*.cell.*"], one_phase_first=True),
             Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
         ])
@@ -1110,7 +1124,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", ["phases.*.cell.*"], one_phase_first=True),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),

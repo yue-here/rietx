@@ -334,7 +334,7 @@ assert spec.correlation_guard == plan.correlation_guard
 
 `PlanSpec.from_plan` and `PlanSpec.to_plan` convert a plan, and `StageSpec.from_stage` and `StageSpec.to_stage` a stage.
 `PlanSpec.stages` is a list of `StageSpec`.
-A `StageSpec` carries every `Stage` field under the same name: `StageSpec.name`, `StageSpec.turn_on`, `StageSpec.turn_off`, `StageSpec.lebail_tol`, `StageSpec.max_iter`, `StageSpec.ftol`, `StageSpec.lebail_cycles`, `StageSpec.seed`, `StageSpec.strain_seed`, `StageSpec.restraint_weight_scale`, `StageSpec.window_slack_deg` and `StageSpec.tie_axial_ratios`.
+A `StageSpec` carries every `Stage` field under the same name: `StageSpec.name`, `StageSpec.turn_on`, `StageSpec.turn_off`, `StageSpec.lebail_tol`, `StageSpec.max_iter`, `StageSpec.ftol`, `StageSpec.lebail_cycles`, `StageSpec.seed`, `StageSpec.strain_seed`, `StageSpec.restraint_weight_scale`, `StageSpec.window_slack_deg`, `StageSpec.tie_axial_ratios` and `StageSpec.one_phase_first`.
 `PlanSpec.correlation_guard`, `PlanSpec.intermediate_ftol`, `PlanSpec.lebail_passes`, `PlanSpec.phase_support_sigma` and `PlanSpec.shift_over_esd_tol` carry five of the plan's settings.
 
 Anything that takes one of the pair takes the other.
@@ -402,6 +402,7 @@ for stage in result.stages:
 | `StageResult.unreached_patterns` | joint fits: per pattern, the patterns that freed parameters of another pattern and matched none of this one; `{}` on a single pattern |
 | `StageResult.seeded` | each parameter this stage lifted before solving, with the value it started from, `Stage.strain_seed`'s Stephens DOFs included |
 | `StageResult.tied` | each parameter `Stage.tie_axial_ratios` tied, with the one it follows |
+| `StageResult.first_phase` | the phase the answer started from, where `Stage.one_phase_first` kept its second run |
 | `StageResult.strain_start_moved` | each Stephens DOF of a block the stage moved onto the isotropic ray before solving, with the value it held when the stage first moved it; `{}` when nothing moved ([Positivity cone](../theory/microstructure.md#the-positivity-cone-the-seed-and-the-guard)) |
 | `StageResult.cell_reset` | the free cell parameters this stage put back at their starting values because their phase's cell left the safety window ([`CELL_RUNAWAY`](diagnostics-refinement.md#cell_runaway) says more) |
 | `StageResult.collapsed` | the parameters in `held` put back at their starting values because the stage's first solve found them flat ([Held parameters](#held-parameters)) |

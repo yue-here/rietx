@@ -121,6 +121,7 @@ These are the fields of `Stage`, and [stage settings](settings.md#stage-settings
 | `NodeAction.window_slack_deg` | `None` | the extra 2θ on each side of a reflection's window, in degrees |
 | `NodeAction.lorentz_window_tol` | `None` | a bank's Lorentzian window tolerance the plan handed the stage; `None` is the answer's 1e-4, and every stage off a bank |
 | `NodeAction.tie_axial_ratios` | `False` | `"auto"` where the stage could tie the axial-divergence ratio H/L to S/L; the node's state holds the tie it made |
+| `NodeAction.one_phase_first` | `False` | `True` where the stage could run a second time from one phase alone |
 
 `NodeAction.ftol` records the tolerance the stage ran at, which can differ from the one it declared.
 A stage that takes the plan's schedule (`RefinementPlan.intermediate_ftol`) declares nothing and stops at 1e-6.
@@ -166,7 +167,7 @@ A node written before 1.13 records no shift test, so its line names `shift_over_
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
-It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol`, `lorentz_window_tol` and `tie_axial_ratios` where they differ from the `Stage` default.
+It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol`, `lorentz_window_tol`, `tie_axial_ratios` and `one_phase_first` where they differ from the `Stage` default.
 The `Stage` default is compared, not the `NodeAction` one, so a node written without the two partition settings renders the `3` and `0.0` it ran at.
 Two kinds render a line that does not run.
 An `edit_model` node renders a comment naming the edit, because the models it installed are in its state and in no argument.

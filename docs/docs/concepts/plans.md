@@ -108,6 +108,17 @@ The presets follow the order the IUCr Rietveld refinement guidelines set out {ci
 4. Then the structure, coordinates before displacement parameters. The scale, the occupancies and the displacement parameters correlate with each other and are the parameters most sensitive to a background error, so they come after the positions.
 5. Everything free together at the end, which staging gives every preset.
 
+The guidelines do not say which phase of a mixture to start with, and the presets start with one.
+Their `cell` stage frees every cell together.
+Where that moved a line further than the line is wide, the stage runs a second time (`Stage.one_phase_first`).
+It tries each phase's cell alone, starts from the one that lowers χ² most, and frees every cell from there.
+The run that ends at the lower χ² is kept, on the same data, channels and free parameters.
+`pawley_default` frees the cells together, because no Pawley fit measured needed the step.
+Without the second run, a weak phase whose cell is free can move onto the lines of a strong phase whose cell is still off, and stay there.
+`StageResult.first_phase` names the phase where the second run was kept.
+The lower χ² at this stage is not proof: with a strong phase's cell 1 % off, both runs can end wrong.
+Compare each cell with where it started, and start again from a better cell where one moved too far.
+
 `mccusker_structural` departs from the guidelines in one place.
 The guidelines suggest refining the heavier atoms' positions before the lighter ones, and `mccusker_structural` frees every coordinate in one `coordinates` stage.
 Nothing in rietx measures what the split would gain.

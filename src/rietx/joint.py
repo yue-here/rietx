@@ -136,6 +136,7 @@ from .refine import (
     _asks_moment_angle,
     _axis_in_crystal_axes,
     _background_point_diagnostics,
+    _best_alone,
     _body_contacts_unchecked_diagnostics,
     _capillary_offset_diagnostics,
     _carry_lebail,
@@ -155,6 +156,7 @@ from .refine import (
     _dispersion_diagnostics,
     _displacement_columns,
     _empty_match_findings,
+    _ends_lower,
     _escaped_cell_paths,
     _every_phase_unseen,
     _extra_peak_diagnostics,
@@ -178,6 +180,7 @@ from .refine import (
     _is_tof,
     _judge_magnetic_groups,
     _lift_user_holds,
+    _line_left_its_peak,
     _linear_stale_diagnostics,
     _lineless_phases,
     _low_angle_residual,
@@ -3488,6 +3491,11 @@ class JointRefinement:
                     plan.stage_window_tols(), plan.stage_lorentz_window_tols(),
                     strict=True), start=1):
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
+                first_phase = (self._lead_with_one_phase(
+                    stage, models, data, mode, limits, weights, orbit_splits,
+                    ftol=ftol, sigma=phase_support_sigma,
+                    lorentz_window_tol=lorentz_tol, cancel=cancel)
+                    if stage.one_phase_first else None)
                 freed = self.mtable.set_vary(stage.turn_on, True)
                 # what the glob matched and a hold refused (WP-1435): here only
                 # the floating-origin hold (WP-1912), which the origin
@@ -3951,7 +3959,8 @@ class JointRefinement:
                     moment_flat_axes=kept_axes,
                     moment_turned=[b for b in kept_axes if b in moment_turned],
                     unknown_paths=unknown_paths, unreached_patterns=unreached,
-                    seeded=seeded, tied=tied, strain_start_moved=strain_moved,
+                    seeded=seeded, tied=tied, first_phase=first_phase,
+                    strain_start_moved=strain_moved,
                     blocked_by_hold=blocked_by_hold, fixed=fixed,
                     kept_by_setting=kept_by_setting,
                     moment_angle_tests=outcome.moment_angle_tests,
@@ -4068,6 +4077,82 @@ class JointRefinement:
         for model, origin in zip(models, origins, strict=True):
             model.origin = origin
         return origins
+
+    def _lead_with_one_phase(self, stage, models, data, mode, limits, weights,
+                             orbit_splits, *, ftol, sigma, lorentz_window_tol,
+                             cancel) -> int | None:
+        """The single runner's choice (``Stage.one_phase_first``), each solve a
+        joint one, made before the stage runs.  A phase counts where some
+        pattern sees it.
+
+        All of it runs on copies of the table and one compile.  Every phase is
+        freed from the stage's own start.  Where a line left its peak there,
+        each phase is tried alone, and every phase is freed again from the
+        lead's answer.  The table takes the lead only where that ended lower.
+        The two ends compared are one solve each, before the stage's holds and
+        cell resets, where the single fit compares two whole stages.
+        """
+        freed = self.mtable.would_free(stage.turn_on)
+        reached = sorted(_joint_phases_reached(freed, {}))
+        if len(reached) < 2:
+            return None
+        mt = copy.deepcopy(self.mtable)
+        was_free = list(mt.free_paths)
+        mt.set_vary(freed, True)
+        mt.apply_to_models()
+        mt.reframe_moments()
+        trial = [_compile_pattern(
+                    h, len(data), s, ins, d, mode=mode, limits=lim,
+                    moving_paths=set(tab.moving_paths), orbit_split=split,
+                    restraint_weight_scale=stage.restraint_weight_scale,
+                    window_area_tol=recorded_window_tol(None),
+                    lorentz_window_tol=lorentz_window_tol)
+                 for h, (s, ins, d, lim, tab, split) in enumerate(zip(
+                     mt.structures, mt.instruments, data, limits, mt.tables,
+                     orbit_splits, strict=True))]
+        mt.push_moment_frames(trial)
+        if mode == "pawley":
+            _seed_joint_pawley(trial, models)
+        support = np.max([m.phase_support(v) for m, v in
+                          zip(trial, mt.decode(mt.x0()), strict=True)], axis=0)
+        seen = [ip for ip in reached if sigma is None or support[ip] >= sigma]
+        if len(seen) < 2:
+            return None
+        plain = copy.deepcopy(mt)
+
+        def solve(table):
+            return run_multi_least_squares(
+                trial, table, weights=weights, max_iter=stage.max_iter,
+                backend=self._backend, solver=self._solver, stage=stage.name,
+                compute_uncertainties=False, cancel=cancel,
+                **({} if ftol is None else {"ftol": ftol}))
+
+        def ended(table):
+            """The stage with every phase freed from where ``table`` stands."""
+            table.set_vary(freed, True)
+            out = solve(table)
+            theta = np.concatenate([out.theta, *(
+                m.pawley_x0() for m in trial if m.pawley is not None)])
+            return out.non_finite is None, (
+                trial, table.decode(out.theta),
+                lambda models: _multi_closures(models, table,
+                                               weights=weights)[0](theta))
+
+        plain_way = ended(plain)[1]
+        # no line left its peak in any pattern: nothing to choose between
+        if not any(_line_left_its_peak(m, a, b) for m, a, b in zip(
+                trial, mt.decode(mt.x0()), plain_way[1], strict=True)):
+            return None
+        phase = _best_alone(
+            mt, freed, was_free, seen, lambda: solve(mt), _reset_cell_runaway_multi)
+        if phase is None:
+            return None
+        lead = copy.deepcopy(mt)
+        finite, way = ended(mt)
+        if not finite or not _ends_lower(way, plain_way):
+            return None
+        self.mtable = lead
+        return phase
 
     def _emit_stage_start(self, stream, stage, index, n_stages, models, *,
                           freed, held, unknown_paths, unreached, **extra) -> None:

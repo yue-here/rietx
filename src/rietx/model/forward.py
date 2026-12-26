@@ -7938,6 +7938,37 @@ def rewindow(model: CompiledModel, values: dict[str, float]) -> CompiledModel:
     return replace(model, phases=phases)
 
 
+def windows_over(model: CompiledModel, values: dict[str, float],
+                 answers: list[dict[str, float]]) -> CompiledModel:
+    """``model`` at ``values`` on windows that hold its peaks at every one of
+    ``answers``, so that two answers are read on the same channels (WP-2426).
+
+    Each window runs from the lowest to the highest channel :func:`rewindow`
+    gives the peak over the answers.  A peak ``values`` draws nowhere stays
+    undrawn, and the quadrature counts are the ones ``values`` needs.  Two
+    models give the same windows where they list the same reflections, which
+    two compiles of one stage do but for a line at the end of the range.  A
+    time-of-flight bank keeps its own windows, as :func:`window_loss` says.
+    """
+    if is_tof_model(model):
+        return model
+    tt = np.asarray(model.tt, dtype=np.float64)
+    fresh = rewindow(model, values)
+    sized = [window_sizing(model, v) for v in answers]
+    phases = []
+    for ip, cp in enumerate(fresh.phases):
+        every = np.stack([s[ip][0] for s in sized])
+        drawn = every[..., 1] > every[..., 0]
+        win = np.stack([np.where(drawn, every[..., 0], len(tt)).min(axis=0),
+                        np.where(drawn, every[..., 1], 0).max(axis=0)], axis=-1)
+        win = np.where((cp.win[..., 1] > cp.win[..., 0])[..., None], win, cp.win)
+        win = win.astype(cp.win.dtype)
+        phases.append(replace(cp, win=win, batch=_batch_layout(win, cp.fcj_n, tt),
+                              fcj_cache=None if cp.fcj_cache is None else {},
+                              scalar_cache={}))
+    return replace(fresh, phases=phases)
+
+
 def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
     """``model`` on ``other``'s peak windows, reflection by reflection.
 

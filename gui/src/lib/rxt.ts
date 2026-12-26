@@ -48,11 +48,12 @@ export const PAIRS = ["min", "max", "esd"];
  * is derived from `StageSpec`, so a new field lands here and nowhere else. */
 export const STAGE_WORDS = ["free", "max_iter", "ftol", "lebail_cycles", "lebail_tol",
   "seed", "strain_seed", "restraint_weight_scale", "window_slack_deg",
-  "lorentz_window_tol", "tie_axial_ratios"];
+  "lorentz_window_tol", "tie_axial_ratios", "one_phase_first"];
 
 /** Of those, the ones that take a word rather than a number, and the words
  * (WP-2012). `textdoc.STAGE_WORD_KEYS`, pinned from python like the arrays. */
-export const STAGE_WORD_KEYS: Record<string, string[]> = { tie_axial_ratios: ["auto"] };
+export const STAGE_WORD_KEYS: Record<string, string[]> = {
+  tie_axial_ratios: ["auto"], one_phase_first: ["True"] };
 
 /** The clause a stage line writes its fixes as (`fix <globs>`, `StageSpec.turn_off`):
  * `textdoc.STAGE_FIX_WORD`, pinned from python like the arrays (WP-2208). It is not a
