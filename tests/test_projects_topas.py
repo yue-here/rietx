@@ -5453,15 +5453,20 @@ def test_an_equation_with_no_end_does_not_swallow_the_file(tmp_path):
     (dict(cell="a 3.9 min = Max(3.8, Val - 0.1);: 3.80000 max 4"), "cell.a.min",
      "states a min for a"),
     (dict(occ="q 0.5"), "sites.2.occ", "can be read two ways"),
+    (dict(occ="q @ 0.5"), "sites.2.occ", "can be read two ways"),
+    (dict(occ="q = 0.5;"), "sites.2.occ", "can be read two ways"),
+    (dict(occ="Two(1)"), "sites.2.occ", "a macro this reader does not expand"),
     (dict(occ="!n"), "sites.2.occ", "a name and no number"),
     (dict(occ="n"), "sites.2.occ", "a name and no number")])
 def test_a_value_the_reader_goes_on_without_is_said(tmp_path, cards, where, words):
     """A limit is a search window. The occupancies may be stated or not: ``q`` is
     a parameter and a keyword, and ``n`` is a name with no number."""
-    model, (d,) = _said(tmp_path, "prm k 1.7\nprm q 0.7", **cards)
+    model, (d,) = _said(tmp_path, "macro Two(v) { iters v }\nprm k 1.7\nprm q 0.7", **cards)
     assert words in d.message
     assert d.where == [f"phases.{model.phases[0].name}.{where}"]
     assert model.phases[0].sites[2].occupancy == 1.0
+    assert ("Type `occ O-2 1` before" in d.suggestion
+            or "Type `occ O-2 <number>`" in d.suggestion) == where.endswith("occ")
 
 
 #: ``slot -> (its cards with the value left open, the keyword to type)``.
@@ -5482,6 +5487,7 @@ _STATED_SLOTS = {
     ("w", "`w` is a parameter the file declares", "= w;"),
     ("= 0.5", "has no `;`", "= 0.5;"), ("@ n = 0.5", "has no `;`", "@ n = 0.5;"),
     ("n = 0.5", "has no `;`", "n = 0.5;"),
+    ("= 0.5 beq = k;", "has no `;`", "= 0.5;"),
     ("= 0.5 k", "has no `;`", None), ("= k - 1", "has no `;`", None),
     ("= ;", "equation is empty", "<number>"),
     ("If(k > 1, 2, 3)", "no `=` before it", "<number>"),
@@ -5513,6 +5519,10 @@ def test_a_stated_value_in_a_form_the_reader_cannot_read_refuses(
     ("macro M(v) { occ Co v }", dict(occ="0.5 M(0.5)"), "occ"),
     ("macro M(v) { scale v }", dict(cell="a 3.9\n  M(0.02)"), "scale"),
     ("macro M(v) { b v }", dict(cell="a 3.9\n  M(4.2)"), "b"),
+    ("macro M(v) { Hexagonal(v, 5) }", dict(cell="M(3)"), "a`, `b`, `c`, `al`, `be`, `ga"),
+    ("macro Cubic_(p, v) { a p v }", dict(cell="Cubic_(lp, 3.9)"), "a"),
+    ("macro M(v) { mlz v }", dict(b="beq 0.4 M(2)"), "mlz"),
+    ("macro M(u, v) { min_r v }\nmacro M(v) { beq v }", dict(b="M(0.4)"), "beq"),
     ("macro M(l, v) { site l x v y 0 z 0 occ Ni 1 beq 1 }",
      dict(cell="a 3.9\n  M(N9, 0.5)"), "site")])
 def test_a_card_stated_in_a_macro_of_the_files_refuses(tmp_path, macro, cards, states):
@@ -5523,11 +5533,55 @@ def test_a_card_stated_in_a_macro_of_the_files_refuses(tmp_path, macro, cards, s
 
 
 @pytest.mark.parametrize("macro", [
+    # defined twice, and the one called states nothing; called by no argument
+    "macro M(v) { beq v scale v }\nmacro M(v, w) { min_r v }",
+    "macro B(v) { beq v }\nmacro A(v) { beq v }", "macro B(u, v, w) { scale u }",
     "macro M(a, scale) { prm b1 a prm q1 scale }",      # the names of arguments
     "macro M(v, w) { local b v min_r w }", "macro M(v, w) { prm !q = v + w; }"])
 def test_a_macro_that_states_no_card_of_the_model_is_let_be(tmp_path, macro):
     model, said = _said(tmp_path, macro, cell="a 3.9\n  M(1, 2)", b="M(3, 4)")
     assert model.phases[0].cell == {"a": 3.9} and model.phases[0].scale is None
+
+
+@pytest.mark.parametrize("cell", ["Cubic(5.4)", "a 5.4"])
+@pytest.mark.parametrize("macro, call", [
+    ("macro Cubic(cv) { a cv b = Get(a); c = Get(a); }", ""),
+    ('macro Imp(aa) { hkl_Is space_group "Fm-3m" a aa b 4 scale 1 }', "Imp(3.9)"),
+    ("macro SH { load sh_Cij_prm { y00 1 } }", "SH"), ("macro SH { do_errors }", "SH"),
+    ("macro Foo(p, q) { lor_fwhm = p q; }\nprm scale 2", "Foo(Get(a), scale)")])
+def test_a_macro_of_the_files_that_hides_nothing_reads_as_before(tmp_path, macro, call, cell):
+    """The file's own ``Cubic``, a macro that opens another block, and one below
+    an ``occ`` with no value."""
+    text = (macro + '\nstr\n  phase_name "P"\n  space_group "Fm-3m"\n  ' + cell
+            + "\n  site A x 0 y 0 z 0 occ Ni\n" + call + "\n")
+    said = []
+    model = read_topas_inp(_inp(tmp_path, "own.inp", text), diagnostics=said)
+    assert model.phases[0].cell["a"] == 5.4 and model.phases[0].scale is None
+    assert model.phases[0].sites[0].occupancy == 1.0
+    assert "TOPAS_VALUE_UNSETTLED" not in {d.code for d in said}
+
+
+def test_a_phase_stated_in_a_macro_of_the_files_refuses(tmp_path):
+    """It was left out, so weight fractions were over the phases left."""
+    with pytest.raises(TopasInpError, match="cannot read a phase from line: 'Next'"):
+        _said(tmp_path, 'macro Next { xdd "e.xy" bkg 1 str space_group "P1" a 3 }\nNext')
+
+
+@pytest.mark.parametrize("body, what", [("a 5 b 5 c 5", "a, b, c"),
+                                        ("site A x 0 y 0 z 0 occ Ni 1", "site")])
+def test_a_skipped_block_that_states_itself_in_a_macro_is_not_dropped(tmp_path, body, what):
+    text = (f"macro Cc {{ {body} }}\n" + _EQ_PHASE.format(cell="a 3.9", a="", b="",
+                                                         ox="0", occ="1") + "str\n  Cc\n")
+    model = read_topas_inp(_inp(tmp_path, "skipped.inp", text))
+    with pytest.raises(TopasInpError, match=f"cannot read {what} from line: 'Cc'"):
+        to_structure(model)
+
+
+@pytest.mark.parametrize("after", ["x 0.25 y 0.25 z 0.25", "min 0 max 1"])
+def test_a_coordinate_or_a_limit_after_the_species_is_no_occupancy(tmp_path, after):
+    """The 0.25 was read as the x and as the occupancy."""
+    model, said = _said(tmp_path, "", occ=after)
+    assert model.phases[0].sites[2].occupancy == 1.0 and said == []
 
 
 def test_a_cell_macro_takes_an_equation_with_parentheses(tmp_path):

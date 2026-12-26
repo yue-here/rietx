@@ -436,6 +436,13 @@ class SkippedBlock:
     #: What the block states of its cell and scale that this reader cannot read,
     #: each with what to type: a named block would be refused for it.
     _unread: list = field(default_factory=list, repr=False, compare=False)
+    #: Whether a macro of the file's states a ``site`` here, which no count holds.
+    _hidden_site: bool = field(default=False, repr=False, compare=False)
+
+    @property
+    def _states_a_phase(self) -> bool:
+        """Whether dropping the block would leave a phase out."""
+        return bool(self.cell or self.n_sites or self._hidden_site)
 
     def __str__(self) -> str:
         carried = []
@@ -1880,8 +1887,7 @@ class _Symbols(dict):
     ``unresolved`` is the declarations with no value and ``unread`` why each
     macro argument read through this table had none, by the argument's text:
     the profile and the radius are refused where they are used, after the read.
-    ``macros`` is the macros the file defines, by name, each with its body, its
-    arguments written as 0. No reader expands one, and :func:`_macro_cards` says
+    ``macros`` is the macros the file defines (:func:`_macro_bodies`). No reader expands one, and :func:`_macro_cards` says
     which cards it states.
     """
 
@@ -1896,7 +1902,7 @@ class _Symbols(dict):
         self.said: dict[str, None] = {}
         self.unresolved = unresolved or {}
         self.unread: dict[str, str] = {}
-        self.macros: dict[str, str] = {}
+        self.macros: dict[tuple[str, int], str] = {}
 
 
 def _say_doubt(names, symbols: dict[str, float]) -> None:
@@ -2188,8 +2194,9 @@ def _read(name: str, text: str, symbols: dict[str, float] | None = None,
 #: keyword, or a line opening with a keyword of the phase. ``occ Al+3 0.9 occ
 #: Cr+3 0.1`` is two pairs, and ``occ Ni`` above a line ``scale 0.02`` is a full
 #: occupancy and a scale.
+_AFTER_OCC = r"(?:\b(?:occ|x|y|z|min|max)\b|" + _SITE_KEYWORDS + ")"
 _OCC_TERMINATOR = re.compile(
-    r"\bocc\b|" + _SITE_KEYWORDS + r"|(?m:^)[ \t]*(?:"
+    _AFTER_OCC + r"|(?m:^)[ \t]*(?:"
     + "|".join(sorted(map(re.escape, _coverage.PHASE_SCOPE), key=len, reverse=True))
     + r")\b")
 
@@ -2243,19 +2250,17 @@ def _site_occupancies(text: str, symbols: dict[str, float],
             # the parameter. `mag_only` takes none.
             if re.match(rf"\s*(?:\n|\Z|{_SITE_KEYWORDS})", text[end.end():]):
                 stated = word != "mag_only"
-            elif value := re.match(rf"\s+({_NUM})", text[end.end():]):
-                name = species.group(1)
-                stated = (f"can be read two ways, as an occupancy of {name} named "
-                          f"{word} or as the site's keyword {word}, so the occupancy "
-                          f"was read as 1.0. Type `occ {name} {value[1]}` for the "
-                          f"first, or `occ {name} 1 {word} {value[1]}` for the second")
+            elif re.match(rf"\s*{_FLAG}?=|\s+{_FLAG}?{_NUM}", text[end.end():]):
+                stated = (f"can be read two ways, as an occupancy of "
+                          f"{species.group(1)} named {word} or as the site's keyword "
+                          f"{word}, so the occupancy was read as 1.0")
         out.append((species.group(1), _read_tail(rest, symbols), stated))
     return out
 
 
 #: The keywords of a site whose value this reader takes, so that a number after
 #: one is never an occupancy as well.
-_SITE_READS = frozenset({"beq", "occ", "site", "mlx", "mly", "mlz", *_ADP_KEYS})
+_SITE_READS = frozenset({"x", "y", "z", "min", "max", "beq", "occ", "site", "mlx", "mly", "mlz", *_ADP_KEYS})
 
 
 def _occupancy_stated(rest: str, symbols: dict[str, float]) -> bool | str:
@@ -2278,14 +2283,14 @@ def _occupancy_stated(rest: str, symbols: dict[str, float]) -> bool | str:
 
     def is_value(text: str, chain: tuple[str, ...] = ()) -> bool | None:
         """Whether ``text`` opens with a value, or None for a name that is
-        neither known nor declared."""
+        neither known nor declared, alone or first in a macro's body."""
         if not (m := word.match(text)):
             return bool(re.match(rf"\s*{_FLAG}?(?:=|{_NUM})", text))
         name = m[1]
         if name in chain or re.fullmatch(_SITE_KEYWORDS, name):
             return False
-        if name in macros:
-            return is_value(macros[name], (*chain, name)) is not False
+        if (body := _macro_called(macros, text, m.start(1), name)) is not None:
+            return is_value(body, (*chain, name))
         if (name in known or name.rstrip("_") in known or name in _BARE_MACROS
                 or _RUN_LEVEL_CALL.fullmatch(name)):
             return False
@@ -2296,15 +2301,18 @@ def _occupancy_stated(rest: str, symbols: dict[str, float]) -> bool | str:
     line, _, below = rest.partition("\n")
     if not line.strip():
         m = word.match(below)
-        return bool(re.match(r"\s*=", below)
-                    or m and m[1] in macros and is_value(below))
+        return bool(re.match(r"\s*=", below) or m and is_value(below) and
+                    _macro_called(macros, below, m.start(1), m[1]) is not None)
     stated = is_value(line)
     if stated is None:
-        after = line[word.match(line).end(1):]
+        m = word.match(line)
+        if _macro_called(macros, line, m.start(1), m[1]) is not None:
+            return (f"may state an occupancy in `{m[1]}`, a macro this reader does "
+                    f"not expand, and it was read as 1.0")
+        after = line[m.end(1):]
         if re.match(rf"\s*{_FLAG}?=", after) or after.strip() and is_value(after):
             return True
-        return ("gives the occupancy a name and no number, so it was read as 1.0. "
-                "Type the number after the name")
+        return "gives the occupancy a name and no number, so it was read as 1.0"
     if not stated and re.match(rf"\s*{_FLAG}", line) and not word.match(line):
         return "refines an occupancy it states no number for, so it was read as 1.0"
     return stated
@@ -2436,42 +2444,74 @@ def _edits(text: str) -> list[tuple[str, str, str | None, str, bool]]:
     return out
 
 
-def _macro_bodies(stripped: str) -> dict[str, str]:
-    """``{name: body}`` for each macro the file defines, its arguments 0 there:
-    TOPAS puts text in their place, so an argument called ``a`` is no edge."""
-    out: dict[str, str] = {}
-    for m in _MACRO_DEF.finditer(stripped):
+def _macro_bodies(live: str) -> dict[tuple[str, int], str]:
+    """``{(name, number of arguments): body}`` for each macro ``live`` defines,
+    its arguments 0 there: TOPAS puts text in their place, so an argument called
+    ``a`` is no edge. Macros may share a name and differ in the count."""
+    out: dict[tuple[str, int], str] = {}
+    for m in _MACRO_DEF.finditer(live):
         head = re.match(r"macro\s*(\w*)\s*(?:\(([^)]*)\))?", m.group())
-        given = set(re.findall(_NAME, head[2] or ""))
+        given = re.findall(_NAME, head[2] or "")
         if head[1]:
-            out[head[1]] = _EQUATION_NAME.sub(
+            out[head[1], len(given)] = _EQUATION_NAME.sub(
                 lambda n: "0" if n.group() in given else n.group(),
-                _brace_body(stripped, m.end() - 1))
+                _brace_body(live, m.end() - 1))
     return out
+
+
+def _macro_called(table: dict, text: str, at: int, name: str):
+    """The entry of ``table``, keyed as :func:`_macro_bodies`, for ``name``
+    standing at ``text[at:]``, or None: a macro that takes arguments is called
+    only with them, so the boron of ``occ B 1`` is no ``macro B(v)``."""
+    opens = re.match(r"[ \t]*\(", text[at + len(name):])
+    if not opens:
+        return table.get((name, 0))
+    args = _call_args(text, at + len(name) + opens.end() - 1) or []
+    return table.get((name, 0 if args == [""] else len(args)), table.get((name, 0)))
 
 
 #: The cards a macro may state for a site and for a phase, which this reader
 #: would then take for left out.
-_SITE_CARDS = ("x", "y", "z", "beq", "occ", "ADPs")
+_SITE_CARDS = ("x", "y", "z", "beq", "occ", "ADPs", "mlx", "mly", "mlz", "mg")
 _PHASE_CARDS = ("a", "b", "c", "al", "be", "ga", "scale", "site")
 
 
-def _macro_cards(macros: dict[str, str]) -> dict[str, frozenset[str]]:
-    """The cards each macro states, itself or through another it calls."""
-    cards: dict[str, set[str]] = {}
-    for name, body in macros.items():
-        mask, cell = _masked(body), _cell_search_text(body)
-        cards[name] = {k for k in {*_SITE_CARDS, *_PHASE_CARDS} if re.search(
+def _macro_cards(macros: dict[tuple[str, int], str]) -> dict[tuple[str, int], frozenset[str]]:
+    """The cards each macro states for the block it is called in, itself or
+    through another it calls, and ``str`` where it opens a phase of its own."""
+    opener = re.compile(rf"\b(?:{'|'.join(_BLOCK_OPENERS)})\b")
+    names = {name for name, _ in macros}
+    cards: dict[tuple[str, int], set[str]] = {}
+    calls: dict[tuple[str, int], tuple[set, set]] = {}
+    for key, body in macros.items():
+        text, mask, cell = _unquoted(body), _masked(body), _cell_search_text(body)
+        # what follows a block opener belongs to that block
+        end = found.start() if (found := opener.search(mask)) else len(body)
+        cards[key] = {k for k in {*_SITE_CARDS, *_PHASE_CARDS} if re.search(
             rf"(?i:\badps\b)|{_ADP_TOKEN.pattern}" if k == "ADPs" else rf"\b{k}\b",
-            cell if k in _CELL_KEYS else mask)}
-    calls = {name: _named(_unquoted(body)) & macros.keys() - {name}
-             for name, body in macros.items()}
-    while any(cards[inner] - cards[name] for name in calls for inner in calls[name]):
-        for name in calls:
-            cards[name] = cards[name].union(*(cards[inner] for inner in calls[name]))
+            (cell if k in _CELL_KEYS else mask)[:end])}
+        for name, macro in _CELL_MACROS.items():
+            if (name, len(macro.slots)) not in macros and re.search(
+                    rf"\b{name}_?\(", text[:end]):
+                cards[key].update(macro.angles, *macro.slots)
+        if re.search(r"\bstr\b", mask) or re.search(r"\bSTR\(", text):
+            cards[key].add("str")
+        inner = {(called, m.start()) for m in _EQUATION_NAME.finditer(text)
+                 if m.group() in names and m.group() != key[0]
+                 for called in macros if called[0] == m.group()
+                 and _macro_called({called: True}, text, m.start(), m.group())}
+        calls[key] = ({c for c, at in inner if at < end}, {c for c, _ in inner})
+
+    def grown(key) -> set[str]:
+        inside, anywhere = calls[key]
+        return cards[key].union(*(cards[c] - {"str"} for c in inside),
+                                *(cards[c] & {"str"} for c in anywhere))
+    while any(grown(key) - cards[key] for key in cards):
+        for key in cards:
+            cards[key] = grown(key)
     # the cards beside a `site` are that site's, and not the caller's
-    return {name: frozenset(found - set(_SITE_CARDS) if "site" in found else found)
-            for name, found in cards.items() if found}
+    return {key: frozenset(found - set(_SITE_CARDS) if "site" in found else found)
+            for key, found in cards.items() if found}
 
 
 def _unplaced_edits(active: str, stripped: str) -> dict[str, str]:
@@ -2586,7 +2626,7 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
             if not (species := re.match(r"\s*\S+", tail)):
                 continue
             tail = tail[species.end():]
-            if re.match(rf"\s*{_SITE_KEYWORDS}", tail):
+            if re.match(rf"\s*{_AFTER_OCC}", tail):
                 continue            # `occ Ni beq 0.4` declares no `beq`
         eq = _TAIL_EQUATION.match(tail)
         if eq and (eq["written"] or eq["expr"].strip()):
@@ -3018,7 +3058,7 @@ def _refuse_unreadable(path, unreadable: list[_Unreadable],
                            f"{', '.join(map(str, lines))}" if lines else "")
                         + (f", {lost} on a line this reader cannot number"
                            if lost else "") + ".")
-    carrying = [sb for sb in skipped if sb.cell or sb.n_sites]
+    carrying = [sb for sb in skipped if sb._states_a_phase]
     if carrying:
         message += ("\nto_structure would then refuse: the file has "
                     + "; ".join(map(str, carrying)) + f"; {_skipped_remedy(carrying)}."
@@ -3054,7 +3094,9 @@ def _why_unread(keyword: str, tail: str, read: _Read | None,
     """
     number = f"`{keyword} <number>`"
     line = tail = next(iter(re.findall(r"[^\n]*\S[^\n]*", tail)), "")
-    if read is not None and read.expr is not None:
+    # a second `=` is the next card's: `beq = 0.4 scale = k;`
+    if read is not None and read.expr is not None and not re.search(
+            r"(?<![=<>!])=(?!=)", read.expr):
         roots = sorted(_unresolved_roots(read.expr, symbols))
         where = (f"Type a number where {' and '.join(roots)} "
                  f"{'is' if len(roots) == 1 else 'are'} declared, or " if roots
@@ -3065,7 +3107,7 @@ def _why_unread(keyword: str, tail: str, read: _Read | None,
                  rf"(?P<post>{_FLAG}?)(?P<eq>=)?", tail)
     if m["eq"]:
         held = re.match(r"\s*(?P<text>[^;\n]*)(?P<end>;?)", tail[m.end():])
-        if held["end"]:
+        if held["end"] and not held["text"].strip():
             return "Its equation is empty.", f"Type {number}."
         stated = re.match(rf"\s*({_NUM})", held["text"])
         after = _NEXT_CARD.match(held["text"], stated.end()) if stated else None
@@ -3084,20 +3126,22 @@ def _why_unread(keyword: str, tail: str, read: _Read | None,
     typed = f"`{keyword} {flag + ' ' if flag else ''}<number>`"
     macros = getattr(symbols, "macros", {})
     start = m.start("name")
-    if name and name not in macros and (inner := re.match(
+    own = _macro_called(macros, line, start, name) is not None if name else False
+    if name and not own and (inner := re.match(
             rf"\s+{_FLAG}?({_NAME})\s*(\()?", line[m.end("name"):])) and (
-            inner[2] or inner[1] in macros) and not re.fullmatch(
+            inner[2] or (inner[1], 0) in macros) and not re.fullmatch(
             _SITE_KEYWORDS, inner[1]):
         # `beq b1 Foo(3)`: the value has a name, which an equation may use
         typed = f"`{keyword} {line[:m.end('name')].strip()} <number>`"
         start, name = m.end("name") + inner.start(1), inner[1]
+        own = _macro_called(macros, line, start, name) is not None
     if name and line[start + len(name):].lstrip().startswith("("):
         call = _balanced_call(line, start)
         return (f"`{call}` is a macro call, and this reader does not expand it.",
                 f"Type {typed}, with the number the macro gives."
                 + (f" If it states something else, type `{keyword} 1` before it."
-                   if keyword.startswith("occ ") and name not in macros else ""))
-    if name in macros:
+                   if keyword.startswith("occ ") and not own else ""))
+    if own:
         return (f"`{name}` is a macro, and this reader does not expand it.",
                 f"Type {typed}, with the number the macro gives.")
     if name and (name in symbols or name in getattr(symbols, "unresolved", ())):
@@ -3731,7 +3775,7 @@ def _line_at(text: str, offset: int) -> str:
     """The line of ``text`` holding ``offset``, to quote."""
     end = text.find("\n", offset)
     return text[text.rfind("\n", 0, offset) + 1:
-                end if end >= 0 else len(text)].strip()
+                end if end >= 0 else len(text)].replace("\r", " ").strip()
 
 
 def _stated_text(keyword: str, value: str, text: str, mask: str):
@@ -4045,6 +4089,25 @@ _NAMED_SLOT = re.compile(
     rf"\s*{_FLAG}?({_NAME})(?=\s+{_FLAG}?{_NUM}|\s*{_FLAG}?=)")
 
 
+def _blank_calls(text: str) -> str:
+    """``text`` with each ``name(…)`` blank to the parenthesis that closes it, or
+    to the first one after it where none does."""
+    closes: dict[int, int] = {}
+    opened: list[int] = []
+    for m in re.finditer(r"[()]", text):
+        if m.group() == "(":
+            opened.append(m.start())
+        elif opened:
+            closes[opened.pop()] = m.end()
+    out, at = [], 0
+    for m in re.finditer(r"\b\w+\(", text):
+        end = closes.get(m.end() - 1) or text.find(")", m.end()) + 1
+        if m.start() >= at and end:
+            out += [text[at:m.start()], _blank(text[m.start():end])]
+            at = end
+    return "".join([*out, text[at:]])
+
+
 def _masked(text: str) -> str:
     """**The** masked text every token scan reads (WP-1118).
 
@@ -4085,7 +4148,7 @@ def _masked(text: str) -> str:
     masked = _NAMED_SLOT.sub(
         lambda m: m.group()[:-len(m[1] or m[2])] + _blank(m[1] or m[2]),
         _outside_equations(text))
-    masked = re.sub(r"\b\w+\([^)]*\)", lambda m: _blank(m.group()), masked)
+    masked = _blank_calls(masked)
     return _PRM_STATEMENT.sub(lambda m: _blank(m.group()), masked)
 
 
@@ -4320,6 +4383,7 @@ def read_topas_inp(path: str | Path, *,
 
     symbols.macros = _macro_bodies(conditionals.text)
     macro_cards = _macro_cards(symbols.macros)
+    macro_names = {name for name, _ in macro_cards}
     line_of = _line_numbers(stripped, active)
     #: Every value the file states and this reader cannot read, for one refusal
     #: at the end that names them all (:func:`_refuse_unreadable`).
@@ -4328,7 +4392,7 @@ def read_topas_inp(path: str | Path, *,
     def topas_can_run(read: _Read | None, cause: str) -> bool:
         """Whether TOPAS has a value for an equation this reader does not
         evaluate: not over a name nothing declares, nor in a cycle."""
-        return (read is not None and read.expr is not None
+        return (read is not None and read.expr is not None and "no `;`" not in cause
                 and "does not declare" not in cause and "a cycle" not in cause)
 
     def refuse(what: str, keyword: str, at: int, tail: str, read: _Read | None,
@@ -4370,31 +4434,45 @@ def read_topas_inp(path: str | Path, *,
         into.append(_Unreadable(base + at, line_of(base + at), what,
                                 _balanced_call(chunk, at), why, fix, run))
 
-    def refuse_hidden(phase_name: str, text: str, base: int, cards) -> set[str]:
+    def own_cell(chunk: str, at: int) -> bool:
+        """Whether the cell macro called at ``chunk[at:]`` is the file's own and
+        states a cell key, so that :func:`refuse_hidden` names it."""
+        name = re.match(r"\w+", chunk[at:]).group()
+        return not {*_CELL_KEYS}.isdisjoint(
+            _macro_called(macro_cards, chunk, at, name) or ())
+
+    def refuse_hidden(phase_name: str, text: str, base: int, cards,
+                      into: list[_Unreadable] = unreadable) -> set[str]:
         """Keep for the refusal each call in ``text`` of a macro the file defines
         that states one of ``cards``, which the reader would take for left out."""
         hidden: set[str] = set()
         if not macro_cards:
             return hidden
-        for m in _EQUATION_NAME.finditer(_unquoted(text)):
+        unquoted = _unquoted(text)
+        for m in _EQUATION_NAME.finditer(unquoted):
+            if m.group() not in macro_names:
+                continue
+            stated = _macro_called(macro_cards, unquoted, m.start(), m.group()) or ()
             # a phase holds many sites and a site several `occ`, one of the rest
-            states = [k for k in cards if k in macro_cards.get(m.group(), ())
-                      and (k in ("site", "occ") or k not in hidden)]
+            states = [k for k in cards if k in stated
+                      and (k in ("str", "site", "occ") or k not in hidden)]
             if not states:
                 continue
             hidden.update(states)
-            at, opens = base + m.start(), re.match(r"\s*\(", text[m.end():])
+            at, opens = base + m.start(), re.match(r"[ \t]*\(", text[m.end():])
             call = _balanced_call(text, m.start()) if opens else m.group()
-            listed = " and ".join(f"`{k}`" for k in states)
-            unreadable.append(_Unreadable(
-                at, line_of(at), f"{phase_name}: cannot read {', '.join(states)} "
-                f"from line", _line_at(active, at),
+            listed = ", ".join(f"`{k}`" for k in states)
+            into.append(_Unreadable(
+                at, line_of(at), (f"{phase_name}: " if phase_name else "")
+                + f"cannot read {'a phase' if states == ['str'] else ', '.join(states)} "
+                "from line", _line_at(active, at),
                 f"`{call}` is a macro the file defines, which states {listed}, and "
                 f"this reader does not expand it.",
                 "Type the macro's body in place of the call, with the arguments "
                 "filled in."))
         return hidden
 
+    refuse_hidden("", active, 0, ("str",))
     _unq = _unquoted(active)
     model.neutron = re.search(r"\bneutron_data\b", masked) is not None
     if lp := re.search(r"\bLP_Factor\(\s*(" + _NUM + r")\s*\)", _unq):
@@ -4435,6 +4513,7 @@ def read_topas_inp(path: str | Path, *,
     #: ``sentence -> the values it bears on``, for each value stated and read as
     #: absent because it is neither a number nor an equation.
     unvalued: dict[str, list[str]] = {}
+    typed: dict[str, str] = {}      # what to type for one, if it has its own advice
     model.emission_lines, unread_lines = _emission_lines(active, masked, symbols)
     # An `la` or `lo` that does not read costs the wavelength and no more: no
     # model is built from it. A `: 0` nobody has run is refused in every slot.
@@ -4590,9 +4669,16 @@ def read_topas_inp(path: str | Path, *,
                     refuse(f"cannot read {keyword} from line", keyword,
                            opener.end() + at, chunk[at + len(keyword):], read,
                            getters=cell, into=items)
-                else:
+                elif not own_cell(chunk, at):
                     refuse_macro("", keyword, chunk, at, opener.end(), items)
+            named = {keyword for keyword, _, _ in lost}
+            hidden = refuse_hidden("", chunk, opener.end(), [
+                k for k in _PHASE_CARDS if k == "site" or k not in named and (
+                    scale_read is None if k == "scale" else cell.get(k) is None)],
+                items)
+            cell.update(dict.fromkeys(k for k in _CELL_KEYS if k in hidden))
             model.skipped_blocks[-1]._unread = items
+            model.skipped_blocks[-1]._hidden_site = "site" in hidden
             continue
         raw_sg = sg.group(1).strip() if sg else ""
         norm_sg = normalize_space_group(sg.group(1)) if sg else ""
@@ -4746,10 +4832,6 @@ def read_topas_inp(path: str | Path, *,
                         []).append(f"phases.{phase.name}.cell.{key}.{m['kw']}")
             if limits:
                 phase.cell_limits[key] = (limits.get("min"), limits.get("max"))
-        refuse_hidden(phase.name, chunk, opener.end(), [
-            k for k in _PHASE_CARDS if k == "site" or not (
-                k in cell_lost or k in phase.cell
-                or re.search(r"\bscale\b", mchunk) and k == "scale")])
         if "a" not in phase.cell:
             if macro := _cell_macro(chunk, symbols, symbol_reads):
                 phase.cell.update(macro[0])
@@ -4760,8 +4842,14 @@ def read_topas_inp(path: str | Path, *,
             # then said the phase states no cell.
             elif "a" not in cell_lost and (call := next(
                     ((n, m.start()) for n in (*_UNDEFINED_CELL_MACROS, *_CELL_MACROS)
-                     if (m := re.search(rf"\b{n}_?\(", chunk))), None)):
+                     if (m := re.search(rf"\b{n}_?\(", chunk))), None)) \
+                    and not own_cell(chunk, call[1]):
                 refuse_macro(phase.name, call[0], chunk, call[1], opener.end())
+                cell_lost.update(_CELL_KEYS)
+        refuse_hidden(phase.name, chunk, opener.end(), [
+            k for k in _PHASE_CARDS if k == "site" or not (
+                re.search(r"\bscale\b", mchunk) if k == "scale"
+                else k in cell_lost or k in phase.cell)])
         read = _read("scale", chunk, symbols, mask=mchunk)
         if (read is None or read.value is None) and (
                 at := _stated_at("scale", chunk, mchunk, read, symbols)) >= 0:
@@ -4844,7 +4932,8 @@ def read_topas_inp(path: str | Path, *,
                          or _ADP_TOKEN.search(mask))
             hidden = refuse_hidden(phase.name, text, here, [
                 *(k for k, read in held.items() if read is None), "occ",
-                *(() if displaced else ("beq", "ADPs"))])
+                *(() if displaced else ("beq", "ADPs")),
+                *(k for k in _MOMENT_KEYS if not re.search(rf"\b{k}\b", mask))])
             for axis, read in held.items():
                 if axis in hidden:
                     read = _Read(None, None)
@@ -4961,9 +5050,13 @@ def read_topas_inp(path: str | Path, *,
                            text[after:], occ_read,
                            "If you delete it, the occupancy is read as 1.")
                 if isinstance(occ_stated, str) and occ_read is None:
-                    unvalued.setdefault(
-                        f"`{_line_at(active, here + at)}` {occ_stated}", []).append(
+                    doubt = f"`{_line_at(active, here + at)}` {occ_stated}"
+                    unvalued.setdefault(doubt, []).append(
                         f"phases.{phase.name}.sites.{len(phase.sites)}.occ")
+                    typed[doubt] = (
+                        f"Type `occ {species} <number>` if the line states an "
+                        f"occupancy, or `occ {species} 1` before what follows "
+                        f"{species} if it does not.")
                 occupancy = occ_read.value if occ_read is not None else None
                 vary = dict(base_vary)
                 if occ_read is not None and occ_read.vary is not None:
@@ -5069,11 +5162,11 @@ def read_topas_inp(path: str | Path, *,
             diagnostics.append(Diagnostic(
                 level="warning", code="TOPAS_VALUE_UNSETTLED",
                 message=f"{path}: {sentence}.",
-                suggestion="Run the file in TOPAS with `: 0` after the equation "
-                           "of each value named in `where` and read the output "
-                           "file, or write each value as a number in place of "
-                           "its equation, name or macro, which drops any tie it "
-                           "states.",
+                suggestion=typed.get(sentence) or (
+                    "Run the file in TOPAS with `: 0` after the equation of each "
+                    "value named in `where` and read the output file, or write each "
+                    "value as a number in place of its equation, name or macro, "
+                    "which drops any tie it states."),
                 where=where))
         for raw, (canonical, where) in species_rewrites.items():
             diagnostics.append(Diagnostic(
@@ -5991,7 +6084,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     # the choice consistent with "report or refuse, never drop" and with the
     # dropped-site and no-cell hard errors this reader already raises is to
     # refuse, naming what was dropped.
-    carrying = [sb for sb in model.skipped_blocks if sb.cell or sb.n_sites]
+    carrying = [sb for sb in model.skipped_blocks if sb._states_a_phase]
     if phases and carrying:
         # The pronouns agree in number with the blocks, as the verbs already do:
         # "1 block … states … so IT cannot be built — and dropping IT", "2
