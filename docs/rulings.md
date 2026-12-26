@@ -165,8 +165,8 @@ Claude, and listed under **Settled for you**.
   had applied it to a loaded calibration: "Clearly, we should hold them on load." Source:
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
-- **2026-12-26, Yue.** On a lab flat plate every general preset refines the specimen
-  displacement and holds the zero: "yes" (11-16: the default plan).
+- **2026-12-26, Yue.** On a lab flat plate presets refine the displacement and
+  hold the zero: "yes" (default: 11-16). `magnetic_structural` is Mike's.
   [WP-2369](wp/2369-the-geometry-picked-plan-after-its-first-cut.md).
 
 ### Names and stored files

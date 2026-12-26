@@ -149,7 +149,8 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     `mccusker_default`, which refines the displacement and no atoms, brought the 0.15 mm back at GoF 1.07.
     The mirror case, a true zero shift and no displacement, recovers with the zero refined and goes into the displacement
     otherwise. So neither choice is right for both, the pattern fits equally well either way, and the plate's height is the
-    one that changes with each mount.
+    one that changes with each mount. This is Rule 1's kind 3, settled by practice. Two refiners would act otherwise: one
+    with an uncalibrated goniometer and a well-mounted specimen, and one who follows FullProf's sequence.
   - *Re-measured on this tree.* The guides cell, holder, interval, restrain and tie, and the four tutorials 01, 02, 02b
     and 03, rebuilt on Windows and their pictures looked at. The cell guide's recipe on SRM 660c is 100 ppm short of the
     certificate, 21 esds, where the zero gave 51 ppm and 8. The axial divergence the recipe leaves at 0 makes most of it:

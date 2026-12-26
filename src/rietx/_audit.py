@@ -3893,12 +3893,13 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_FEWER_POINTS_THAN_DECLARED", "code", tier=1, ambiguity=3,
         evidence=("warning; fires where a GSAS bank, a .uxd _STEPCOUNT, a .chi line 4 or a pdCIF "
                   "point count declares more points than the file holds, and each point has its "
-                  "2theta without the count (io.formats.base.report_missing_points). value is the "
+                  "2theta or flight time without the count (io.formats.base.report_missing_points). value is the "
                   "difference. It compares two numbers of the file, with no threshold. The file "
                   "is read and not refused; at most a last .chi row cut inside a number is left "
                   "out, and it counts as missing. gsas2_llb3t2_prsrmno_10K.gda is a real file "
-                  "declaring 2415 and holding 2395 (tests/test_readers.py::"
-                  "test_a_file_holding_fewer_points_than_it_declares_says_so). Split from "
+                  "declaring 2415 and holding 2395 (tests/test_satellites_acceptance.py asserts "
+                  "the 2395); synthetic files of each format are in tests/test_readers.py::"
+                  "test_a_file_holding_fewer_points_than_it_declares_says_so. Split from "
                   "PATTERN_ROWS_DROPPED on 2026-12-26: there rietx leaves rows out, here the "
                   "file never held them"),
         grounds=("Arithmetic on the file's own two numbers. A cut copy and a scan stopped early "
@@ -4705,7 +4706,8 @@ ROWS: tuple[Row, ...] = (
                   "Rietveld fit of the same structure applies them"),
         evidence=("arithmetic: compile_model builds a restraint row only for a phase fitted "
                   "from its structure, and Structure.restraints only in a Rietveld fit, so the "
-                  "rows counted were never in the residual; no threshold, moves no value and "
+                  "rows counted were never in the residual. In a Rietveld fit it fires for a "
+                  "phase marked pawley or lebail. No threshold, moves no value and "
                   "gates nothing (WP-2005)")),
     Row("RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD", "code", tier=1, ambiguity=1,
         response="warning",
@@ -7157,12 +7159,12 @@ ROWS: tuple[Row, ...] = (
         evidence="arithmetic: exp[-4 ln2 (x/Gamma)^2] has half height at x = Gamma/2"),
     Row("rietx.background.select.ARPLS_DW_FLOOR", "constant", tier=3, value=1.2,
         evidence=("v0.2: the largest lambda whose masked residuals look white; no source for "
-                  "1.2; decides whether BACKGROUND_SMOOTHING_AT_FLEXIBLE_END fires (WP-1931: none of "
+                  "1.2; decides which stiffness select_arpls_lambda returns and whether BACKGROUND_SMOOTHING_AT_FLEXIBLE_END fires (WP-1931: none of "
                   "the 20 patterns under tests/data falls short of it, FAP.XRA nearest at "
                   "d = 1.26); select_arpls_lambda's signature default until the B14 lift"),
         grounds=("Reached only where a caller calls select_arpls_lambda and passes no dw_floor: "
-                 "no fit and no other function in the package calls it. The whole scan travels "
-                 "on the BackgroundSelection it returns (B12, ruled 2026-10-19)."),
+                 "no fit and no other function in the package calls it. Every candidate it "
+                 "scored travels on the BackgroundSelection it returns (approved with B12)."),
         approved="2026-10-19"),
     Row("rietx.background.select.CHEBYSHEV_MAX_ORDER", "constant", tier=3, value=16,
         evidence=("WP-1931/#833: 16 returned as the choice on 11-BM Si640c, LaB6 and FAP.XRA "
@@ -12091,9 +12093,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.params.vector.CELL_SAFETY_FRACTION", "constant", tier=3, value=0.15,
         evidence=("thirty times TOPAS's 0.5 % per iteration (Tech Ref Version 9 § 2.17 "
                   "Table 2-1); worst honest single-stage "
-                  "move 2.8e-4 over "
-                  "WP-1110's 51 transitions, and over the 298 fits and 2 432 solves of WP-2017's "
-                  "group A no plan's cell reached 5 % plus 0.05 A; applied as CELL_RUNAWAY prints "
+                  "move 2.8e-4 over WP-1110's 51 transitions; applied as CELL_RUNAWAY prints "
                   "it, a bare 15 %: TOPAS's 0.05 A pad, added until 2026-12-26 and named in no "
                   "message, is gone; WP-1110's trigger: a visible phase sharing its cell "
                   "with a 2 % trace copy ran 4.16 -> 3803 A in one stage; fired in none of "
@@ -12105,7 +12105,8 @@ ROWS: tuple[Row, ...] = (
                   "nine starts far from the answer (pass_20261226_hard_summary.md), so ordinary "
                   "fits do not test this number"),
         grounds=("A trigger for the reset only, set where no honest stage reaches (B8, ruled "
-                 "2026-10-19)."),
+                 "2026-10-19). Yue approved dropping the pad on 2026-12-26 "
+                 "('yes to removals')."),
         approved="2026-10-19"),
     Row("rietx.params.vector.DISTORTION_DRIFT_TOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the write-back stores what the affine rows compute, which a "
