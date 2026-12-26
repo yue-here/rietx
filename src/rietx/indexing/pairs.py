@@ -171,8 +171,11 @@ def pair_shift_template(two_theta_lo: np.ndarray, two_theta_hi: np.ndarray,
         f = m * np.sin(th) - np.sin(thp)
         df = -m * np.cos(th) * t_lo * k + np.cos(thp) * t_hi * k
         with np.errstate(divide="ignore", invalid="ignore"):
-            step = np.where(np.abs(df) < 1e-14, np.nan, f / df)
-        c = c - np.nan_to_num(step, nan=0.0, posinf=0.0, neginf=0.0)
+            step = f / df
+        nxt = c - np.where((np.abs(df) < 1e-14) | ~np.isfinite(step), 0.0, step)
+        if np.array_equal(nxt, c):
+            break               # every later step would repeat this one
+        c = nxt
     return c
 
 

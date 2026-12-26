@@ -12,6 +12,7 @@ import pytest
 
 import rietx as rx
 from rietx.backend import get_backend
+from rietx.background import estimators
 from rietx.history.tree import RefinementTree
 from rietx.indexing.peakfit import _GroupModel
 from rietx.model import compiled, forward, geometry
@@ -121,6 +122,17 @@ def test_the_jacobian_at_a_drawn_point_draws_nothing(monkeypatch, drawer, kernel
         assert len(drawn) == 4 * once
     finally:
         compiled.set_enabled(was)
+
+
+def test_arpls_builds_its_constant_penalty_once(monkeypatch):
+    built = []
+    real = estimators._second_difference_penalty_banded
+    monkeypatch.setattr(estimators, "_second_difference_penalty_banded",
+                        lambda *a: built.append(1) or real(*a))
+    y = 100.0 + np.random.default_rng(0).normal(0, 3, 400)
+    y[200:210] += 500.0
+    estimators.arpls(y)
+    assert len(built) == 1
 
 
 # --- the observed intensities ----------------------------------------------
