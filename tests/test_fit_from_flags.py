@@ -13,6 +13,7 @@ import pytest
 import rietx as rx
 from rietx import Parameter, Refinement
 from rietx.help import PARAMETER_HELP
+from rietx.model.forward import AXIAL_HL_START, AXIAL_SL_START
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.strategy.staged import (
     PARAMETER_FAMILY_ORDER,
@@ -500,6 +501,10 @@ def test_the_final_stage_starts_an_axial_ratio_off_zero():
     sl, hl = "instrument.geometry.axial_sl", "instrument.geometry.axial_hl"
     last = plan_from_flags(["phases.0.scale", sl, hl, "phases.0.lor_size"]).stages[-1]
     assert (last.name, last.turn_on) == ("final", [sl]) and last.seed > 0
+    assert last.seed == AXIAL_SL_START
+    # tied, the pair starts at the smaller number, as a preset's stage starts it
+    tied = plan_from_flags(["phases.0.scale", sl], {sl: [sl, hl]}).stages[-1]
+    assert tied.seed == AXIAL_HL_START
     last = plan_from_flags([f"pattern.1.{sl}", "phases.0.scale"]).stages[-1]
     assert last.turn_on == [f"pattern.1.{sl}"]
     last = plan_from_flags(["phases.0.scale", "phases.0.lor_size"]).stages[-1]

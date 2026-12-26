@@ -5621,6 +5621,21 @@ class ParameterTable:
             self._rebuild()
         return seeded
 
+    def entry_values(self) -> dict[str, float]:
+        """Every row's stored value, for :meth:`write_entries` to put back."""
+        return {e.path: e.value for e in self.entries}
+
+    def write_entries(self, values: Mapping[str, float]) -> None:
+        """Write rows as they were read off :meth:`entry_values`.
+
+        How a stage takes back a start it gave (``Refinement._solve_stage``):
+        between the stage's compile and its commit, so no frame or anchor has
+        moved.  A dependent follows its source through the rebuild.
+        """
+        for path, value in values.items():
+            self.entries[self._paths[path]].value = value
+        self._rebuild()
+
     def _floor_seed_target(self, path: str, value: float) -> float | None:
         """What :meth:`seed_floored` would write at ``path``, or None."""
         i = self._paths.get(path)

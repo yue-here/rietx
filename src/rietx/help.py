@@ -8269,9 +8269,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each row this stage moved before solving, with the value it started at. An "
             "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
-            "(`axial_hl`), a freed row sitting on a floor starts at the stage's `seed`, and an all-zero "
+            "(`axial_hl`, or a tied pair), a freed row sitting on a floor starts at the stage's `seed`, and an all-zero "
             "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
-            "moved there because it started outside its cone (`strain_start_moved`). An "
+            "moved there because it started outside its cone (`strain_start_moved`). A "
+            "ratio or floored row whose start left the fit worse than the stage found it "
+            "goes back, the stage solves again, and the row reads its floor here. An "
             "empty mapping lifted nothing; `None` means a result stored before the field."
         ),
     ),

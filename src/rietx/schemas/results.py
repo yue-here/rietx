@@ -2096,6 +2096,11 @@ class StageResult(Base):
     #: WP-1930's floor seed sized by unit went with WP-1938: it existed because
     #: a softplus column at its floor was twelve orders below its neighbours,
     #: and a row refined in its own units has its physical column there.
+    #: A lift or a seed whose solve ends above the cost of the state the stage
+    #: found, on the stage's own compile and by more than its ``ftol``, is
+    #: taken back: the row returns to where it stood, the stage solves again
+    #: from there, and the row is here at that value, its floor (WP-2012).  A
+    #: Stephens block is never taken back, since no solve may start from zero.
     #: ``None`` means a result stored before the field; all three runners write
     #: a mapping, and an empty one is a stage that lifted nothing.  A result
     #: stored before B14 lacks the Stephens rows of a stage that seeded them.

@@ -1780,7 +1780,8 @@ def plan_from_flags(paths: Iterable[str],
     started from, so the answer is solved once more on windows cut at the
     widths it found, as the presets' own last stage does where the model has
     nothing for it to free.  It also starts an axial ratio S/L that stands at
-    zero from ``AXIAL_SL_START``.  A stage that frees S/L before the sample's
+    zero from ``AXIAL_SL_START``, or from ``AXIAL_HL_START`` where H/L is tied
+    to it (:func:`~rietx.model.forward.axial_lift_start`).  A stage that frees S/L before the sample's
     widths can drive it to zero, where its column vanishes and no later stage
     moves it (:func:`~rietx.model.forward.apertures_to_lift`).  Half of the
     fluorapatite standard's points ended there, the cell 2.5 esd off.  Where the
@@ -1808,10 +1809,12 @@ def plan_from_flags(paths: Iterable[str],
             stages.append(Stage(_FLAG_STAGE_NAMES[place], group,
                                 **options.get(place, {})))
     if len(stages) > 1:
-        from ..model.forward import AXIAL_SL_START
+        from ..model.forward import AXIAL_HL_START, AXIAL_SL_START
 
         axial = [p for p in moved if p.endswith(".axial_sl")]
-        stages.append(Stage("final", axial, seed=AXIAL_SL_START if axial else 0.0))
+        tied = any(r.endswith(".axial_hl") for p in axial for r in moved[p])
+        start = AXIAL_HL_START if tied else AXIAL_SL_START
+        stages.append(Stage("final", axial, seed=start if axial else 0.0))
     return RefinementPlan(stages=stages)
 
 

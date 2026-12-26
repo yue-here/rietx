@@ -5944,7 +5944,16 @@ ROWS: tuple[Row, ...] = (
                   "once in the turned-over regime from 0 (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), "
                   "not reproduced since; a tau started at 0.3 reaches both; no program supplies a Pitschke start (FullProf's examples start at "
                   "1.2-1.5; docs/practice.md). Since B14 the field also records "
-                  "Stage.strain_seed's Stephens rows, whose start is STRAIN_SEED_PPM's row"),
+                  "Stage.strain_seed's Stephens rows, whose start is STRAIN_SEED_PPM's row. "
+                  "Since WP-2012 (2026-12-26) a lift or a seed whose solve ends above the cost "
+                  "of the state the stage found, on one compile, by more than the stage's own "
+                  "ftol, goes back and the stage solves again. 424 fits on 24 public patterns, "
+                  "272 seeded stages: 5 axial starts ended there (cost x1.2 to x722) and 11 of "
+                  "49 roughness starts, by 1e-7 to 2.5e-6, where no other parameter then moves "
+                  "over 0.06 esd. Planted S/L of 0, 0.002, 0.004 and 0.007 on a 0.1665 A scan "
+                  "started at 0.02 came back 0.018 to 0.020 before and 0, 0.0015(6), 0.0040(1), "
+                  "0.0070(1) after. GSAS-II refuses a step that raises chi2 and TOPAS keeps "
+                  "the best set (docs/practice.md)"),
         grounds=("The seeding action is the stage's, recorded in the field, except the axial "
                  "lift, which is the runner's own and fires on every stage that newly frees a "
                  "ratio on zero (WP-1955, amended for the review of #1372); both strengths' starts are "
@@ -5953,7 +5962,9 @@ ROWS: tuple[Row, ...] = (
                  "a lower chi2 the model flags as invalid (the sixth round's Q3, ruled (c) "
                  "2026-10-21: one number in the code, the two models recorded apart); since "
                  "WP-2412 the two starts agree and nothing measured favours another value; at c = 0 "
-                 "tau has no effect, so a start off zero lets the data weigh both."),
+                 "tau has no effect, so a start off zero lets the data weigh both. The "
+                 "take-back is not covered by the 2026-10-21 approval and waits for a dated "
+                 "one: it undoes only what the package wrote, and adds no number."),
         approved="2026-10-21"),
     Row("rietx.schemas.results.StageResult.tied", "action", tier=2, ambiguity=1,
         evidence=("GSAS-II has one SH/L parameter and its pypowder.for:146 passes SH/L/2 as both "

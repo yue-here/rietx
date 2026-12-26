@@ -32,7 +32,7 @@ import copy
 import fnmatch
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -2698,6 +2698,16 @@ class MultiParameterTable:
             if elsewhere:
                 out[h] = elsewhere
         return out
+
+    def entry_values(self) -> list[dict[str, float]]:
+        """Each pattern's :meth:`ParameterTable.entry_values`."""
+        return [t.entry_values() for t in self.tables]
+
+    def write_entries(self, values: Sequence[Mapping[str, float]]) -> None:
+        """:meth:`ParameterTable.write_entries`, pattern by pattern."""
+        for table, mine in zip(self.tables, values, strict=True):
+            table.write_entries(mine)
+        self._rebuild_columns()
 
     def seed_floored(self, scoped_paths: list[str], value: float) -> list[str]:
         """Lift free rows bounded below at 0 up to ``value`` (per pattern);

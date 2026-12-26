@@ -162,6 +162,43 @@ choosing a fix.
 
 ## Handover log
 
+### 2026-12-26 — a start the package gave is taken back when the fit ends worse (ghostshift runner, branch `seeded-stage-1226`)
+
+*Found.* `lab_bragg_brentano` on PowderLine DRX_33 (0.1665 Å), the tied axial pair started at 0.02, ended
+`converged` at Rwp 0.241 where the stage before stood at 0.0723. The solver never climbed. The lift raised the
+cost from 1037 to 19438, and the solve came down to 11318 at S/L 0.0201. That is a real local minimum: with the widths,
+cells, zero, scales and background refitted at each fixed S/L, Rwp is 0.2413 there, 0.2423 at 0.0197, 0.2422 at
+0.0203, and falls to 0.0722 at 0. Tied starts of 0.002, 0.005, 0.007, 0.01, 0.012, 0.014 and 0.017 all end at
+0.0723 and 28.7/71.3 wt %. Only 0.02 fails (19.8/80.2).
+
+*Counted.* Cost at the state the stage found, and at its answer, on the stage's own compile. Public development
+patterns, 24 cases, every preset in Rietveld, Pawley and Le Bail: 303 fits, 2070 stages, 119 seeded. 4 seeded stages
+ended higher, all axial from 0.01: PowderLine LaB6 under `instrument_calibrate` (cost ×63 Rietveld, ×95 Pawley,
+×722 Le Bail) and DRX_33 in Le Bail (×1.17). Later stages recovered the LaB6 fits. With Stephens blocks, both roughness
+models and flag-derived plans added, 121 fits and 153 seeded stages: the flag-derived `lab_bragg_brentano` on DRX_33
+still ended at 0.241, since its `final` stage carried 0.02 past the tied pair's 0.01, and 11 of 49 roughness stages rose
+by 1e-7 to 2.5e-6. No Stephens stage rose by more than 3e-8. **No unseeded Rietveld or Pawley stage ended higher.**
+31 unseeded Le Bail stages did: the solve runs on fixed intensities, and the division at its answer changes them.
+That is Le Bail's own alternation and is left alone. Not run: `sample_refine` in Pawley on the multi-phase cases, and
+acridine in Le Bail and Pawley, for time.
+
+*Built.* Both runners measure the cost with the lifted rows back where they stood, just before the solve (Le Bail:
+before the division, and its answer after one). A solve that ends above it by more than the stage's `ftol`, or finds no
+finite model, is discarded: the rows go back and the stage solves again on the same compile. `StageResult.seeded` then names
+each at that value. A Stephens block is left out, since no solve may start from S = 0, and a rise it causes is not
+seen. `plan_from_flags`' `final` stage starts a tied pair at 0.01.
+
+*Checked.* Planted S/L of 0, 0.002, 0.004 and 0.007 on DRX_33 from 0.02 came back 0.018 to 0.020 before and 0,
+0.0015(6), 0.0040(1), 0.0070(1) after. Halving the start gives the same digits in 1.6 to 2.1 times the evaluations.
+On the 11 roughness fits no other parameter moves over 0.06 esd; the strength, which the data do not
+determine, goes to its floor. DRX_33 in Le Bail ends at Rwp 0.2742 against 0.2716, with S/L 0.002 against 0.026
+(Rietveld puts it at 0, Pawley at 0.0034 or below).
+
+*Settled by Claude under Rule 1's first kind and the measurements above, each agreed by a blind check:* put back and solve
+again, over a report, a hold or smaller starts; the stage's own `ftol` as the bar, over a chosen rise; the
+existing `seeded` as the record, over a new stored field; Stephens blocks left out. The audit row's 2026-10-21 approval
+does not cover the take-back, so a dated one waits on the maintainer.
+
 ### 2026-12-26 (hunt 9) — H/L and S/L are half-heights over the radius (ghostshift runner, branch `hunt89-fixes`)
 
 The help, the calibration guide and its example gave the full slit height over the radius. The code uses the

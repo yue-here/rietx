@@ -141,6 +141,7 @@ from .optimize.least_squares import (
     _jacobian_for,
     _main_line_wavelength,
     _make_residual,
+    cost_at,
     covariance_estimates,
     floor_sets_esd,
     model_inequalities,
@@ -150,7 +151,7 @@ from .optimize.least_squares import (
     stationary_columns,
     strain_cone_outside,
 )
-from .optimize.lm import ProfileStop
+from .optimize.lm import FTOL, ProfileStop
 from .optimize.qpa import (
     LINEAR_ATTENUATION_BY_SOURCE,
     compute_qpa,
@@ -986,6 +987,60 @@ def _summed_work(outcome, first):
             "n_degenerate_cell_probes", "n_lapack_fallbacks")},
         truncated_by={k: first.truncated_by.get(k, 0) + outcome.truncated_by.get(k, 0)
                       for k in {**first.truncated_by, **outcome.truncated_by}})
+
+
+def _stood_cost(model: CompiledModel, table: ParameterTable,
+                stood: Mapping[str, float]) -> float:
+    """The stage's cost with the rows it seeded where they stood before.
+
+    On the stage's own compile, whose windows and quadrature were sized for
+    the seeded start, so the number and the solve's answer count one set of
+    channels.
+    """
+    given = {p: table.entries[table._paths[p]].value for p in stood}
+    table.write_entries(stood)
+    try:
+        return cost_at(model, table)
+    finally:
+        table.write_entries(given)
+
+
+def _intensities(model: CompiledModel) -> list[np.ndarray | None]:
+    """Each phase's own intensities, copied, for :func:`_put_intensities`."""
+    return [None if cp.hkl_intensity is None else cp.hkl_intensity.copy()
+            for cp in model.phases]
+
+
+def _put_intensities(model: CompiledModel, held: list[np.ndarray | None]) -> None:
+    for cp, intensity in zip(model.phases, held, strict=True):
+        cp.hkl_intensity = None if intensity is None else intensity.copy()
+
+
+def _divided_cost(model: CompiledModel, table: ParameterTable, theta: np.ndarray,
+                  stage: Stage, check) -> float:
+    """A Le Bail stage's cost at its answer, on intensities divided there.
+
+    The solve ran on the division made at its start, so its own ``cost_final``
+    reads that start's intensities.  The model keeps the ones it came with.
+    """
+    held = _intensities(model)
+    model.lebail_update(table.decode(theta), n_cycles=stage.lebail_cycles,
+                        tol=stage.lebail_tol, check=check)
+    try:
+        return cost_at(model, table, theta)
+    finally:
+        _put_intensities(model, held)
+
+
+def _start_lost(stood_cost: float | None, ended: float | None,
+                ftol: float | None) -> bool:
+    """Whether a solve from a start the stage gave ended above where the stage
+    found the model, by more than the solve's own stopping tolerance, or found
+    no finite model there (``ended`` is ``None``)."""
+    if stood_cost is None or not np.isfinite(stood_cost):
+        return False
+    return (ended is None
+            or ended > stood_cost * (1.0 + (FTOL if ftol is None else ftol)))
 
 
 def _pawley_relayout(model: CompiledModel,
@@ -8335,6 +8390,7 @@ class Refinement:
         # data put it, while a row freed by hand and then run is lifted
         # (WP-1955)
         lift = apertures_to_lift([p for p in freed if p not in refined_before])
+        stood = table.entry_values()
         seeded: dict[str, float] = {}
         for path in lift:
             # the partner's live value, so S/L's lift is already in it
@@ -8346,6 +8402,10 @@ class Refinement:
             # the band the data can see (WP-1938)
             seeded.update(dict.fromkeys(
                 table.seed_floored(freed, stage.seed), stage.seed))
+        # where those rows stood, for a start the solve cannot get back from.
+        # A Stephens block is not among them: all-zero, where it stood, is a
+        # point no solve may start from (``seed_stephens``)
+        stood = {p: stood[p] for p in seeded}
         strain_seeded: list[str] = []
         if stage.strain_seed:
             # the Stephens DOFs are unbounded below, so the seed above never
@@ -8444,6 +8504,11 @@ class Refinement:
         lebail_run: list[int] = []
         lebail_settled: bool | None = None
         check = None if cancel is None else _cancel_check(cancel, stage.name)
+        stood_cost, found_intensities = None, None
+        if stood and mode == "lebail":
+            # before the division below, which reads the seeded start
+            stood_cost = _stood_cost(model, table, stood)
+            found_intensities = _intensities(model)
         if mode == "lebail":
             values = table.decode(table.x0())
             run, lebail_settled = model.lebail_update(
@@ -8559,12 +8624,41 @@ class Refinement:
         # the phase, and the holds above have just decided that set
         model.origin = compile_origin(model, table)
         solve_origins = [model.origin]
+        if stood and mode != "lebail":
+            stood_cost = _stood_cost(model, table, stood)
         outcome = run_least_squares(model, table, max_iter=stage.max_iter,
                                     events=events, stage=stage.name,
                                     backend=self._backend, solver=self._solver,
                                     cancel=cancel,
                                     background_esd=stage_index == n_stages,
                                     **stage_ftol)
+        ended = None if outcome.non_finite is not None else outcome.cost_final
+        if found_intensities is not None and ended is not None:
+            ended = _divided_cost(model, table, outcome.theta, stage, check)
+        if _start_lost(stood_cost, ended, ftol):
+            # The start this stage gave is one its solve could not get back
+            # from: the answer fits worse than the state the stage found, on
+            # this same compile (WP-2012).  Nothing is committed yet, so every
+            # other row still stands where the stage found it.  The rows go
+            # back to where they stood, and the stage solves from there.
+            # ``seeded`` then names each at the value it went back to.
+            first = outcome
+            table.write_entries(stood)
+            seeded.update(stood)
+            if found_intensities is not None:
+                _put_intensities(model, found_intensities)
+                run, lebail_settled = model.lebail_update(
+                    table.decode(table.x0()), n_cycles=stage.lebail_cycles,
+                    tol=stage.lebail_tol, check=check)
+                lebail_run.append(run)
+            if pawley_start is not None:
+                model.set_pawley_intensities(pawley_start)
+            start_values = table.decode(table.x0())
+            outcome = _summed_work(run_least_squares(
+                model, table, max_iter=stage.max_iter, events=events,
+                stage=stage.name, backend=self._backend, solver=self._solver,
+                cancel=cancel, background_esd=stage_index == n_stages,
+                **stage_ftol), first)
         # the table commits a moment in its principal chart (#604), and the
         # outcome is restated in that chart so every later reader of its
         # theta, Jacobian and correlations describes the values committed
@@ -13756,7 +13850,7 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult],
         for sr in reversed(stage_results):
             if path in sr.freed:
                 return f"stage {sr.name!r} left"
-            if path in (sr.seeded or {}):
+            if (sr.seeded or {}).get(path):   # 0.0 is a seed taken back
                 return f"stage {sr.name!r} seeded"
         return "the fit started from"
 

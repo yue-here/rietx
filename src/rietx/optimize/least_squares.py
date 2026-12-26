@@ -1540,6 +1540,21 @@ def _make_residual(model: CompiledModel, table: ParameterTable):
     return residual
 
 
+def cost_at(model: CompiledModel, table: ParameterTable,
+            theta: np.ndarray | None = None) -> float:
+    """½·Σr² of ``model`` at the table's free vector ``theta``, its start by
+    default, with the intensities the model holds.
+
+    :func:`run_least_squares`' ``cost_initial`` and ``cost_final``, without the
+    solve.
+    """
+    theta = table.x0() if theta is None else theta
+    if model.pawley is not None:
+        theta = np.concatenate([theta, model.pawley_x0()])
+    r = _make_residual(model, table)(theta)
+    return 0.5 * float(r @ r)
+
+
 def _gather_per_line(lay, arrays) -> np.ndarray:
     """(R,) row gather of per-line arrays (``arrays[il][k]``)."""
     return lay.gather([(a,) for a in arrays], 0)
@@ -5727,6 +5742,15 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
 
     return (residual, jacobian if layout == "dense" else block_jacobian,
             n_data_total)
+
+
+def multi_start_cost(models: list[CompiledModel], mtable: "MultiParameterTable",
+                     weights: list[float] | None = None) -> float:
+    """:func:`cost_at` the start of the stacked joint solve."""
+    residual, _, _ = _multi_closures(models, mtable, weights=weights)
+    r = residual(np.concatenate(
+        [mtable.x0(), *(m.pawley_x0() for m in models if m.pawley is not None)]))
+    return 0.5 * float(r @ r)
 
 
 def run_multi_least_squares(models: list[CompiledModel],

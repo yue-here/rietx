@@ -86,6 +86,7 @@ from .optimize.least_squares import (
     _multi_closures,
     _refuse_joint_preview,
     covariance_estimates,
+    multi_start_cost,
     rechart_outcome,
     run_multi_least_squares,
     stationary_columns,
@@ -235,7 +236,9 @@ from .refine import (
     _site_glob_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
+    _start_lost,
     _start_support,
+    _summed_work,
     _symmetry_silence_diagnostics,
     _tick_rows,
     _tie_terms,
@@ -3560,6 +3563,7 @@ class JointRefinement:
                 # lift (``Refinement._tie_axial_ratios``, WP-2012)
                 tied = self.mtable.tie_axial_ratios() if stage.tie_axial_ratios else {}
                 freed = [p for p in freed if p not in tied]
+                stood = self.mtable.entry_values()
                 seeded: dict[str, float] = {}
                 # the single-pattern runner's lift (``_run_stage``,
                 # WP-1955): an FCJ aperture this stage frees on zero starts
@@ -3577,6 +3581,12 @@ class JointRefinement:
                 if stage.seed:
                     seeded.update(dict.fromkeys(
                         self.mtable.seed_floored(freed, stage.seed), stage.seed))
+                # where those rows stood, per pattern (the single runner's
+                # ``stood``, with no Stephens block in it)
+                stood = [{p: v for p, v in then.items() if v != now[p]}
+                         for then, now in zip(stood, self.mtable.entry_values(),
+                                              strict=True)]
+                lifted = list(seeded)
                 if stage.strain_seed:
                     # the single runner's second seed (``_run_stage``): the
                     # Stephens DOFs are unbounded below, so the seed above
@@ -3695,6 +3705,12 @@ class JointRefinement:
                 # built here, where the holds above have decided the free set,
                 # as the single runner builds them (``_run_stage``)
                 stage_origins = [self._attach_joint_origin(models, weights)]
+                stood_cost = None
+                if any(stood):
+                    given = self.mtable.entry_values()
+                    self.mtable.write_entries(stood)
+                    stood_cost = multi_start_cost(models, self.mtable, weights)
+                    self.mtable.write_entries(given)
                 outcome = run_multi_least_squares(models, self.mtable, weights=weights,
                                                   max_iter=stage.max_iter,
                                                   backend=self._backend,
@@ -3702,6 +3718,23 @@ class JointRefinement:
                                                   events=stream, stage=stage.name,
                                                   cancel=cancel,
                                                   **stage_ftol)
+                if _start_lost(stood_cost, None if outcome.non_finite is not None
+                               else outcome.cost_final, ftol):
+                    # the single runner's rule (``_solve_stage``): a start this
+                    # stage gave, and could not get back from, is taken back
+                    first = outcome
+                    self.mtable.write_entries(stood)
+                    seeded.update(_seeded_values(self.mtable, lifted))
+                    if pawley_start is not None:
+                        for m, x in zip(models, pawley_start, strict=True):
+                            if x is not None:
+                                m.set_pawley_intensities(x)
+                    start_values = self.mtable.decode(self.mtable.x0())
+                    outcome = _summed_work(run_multi_least_squares(
+                        models, self.mtable, weights=weights,
+                        max_iter=stage.max_iter, backend=self._backend,
+                        solver=self._solver, events=stream, stage=stage.name,
+                        cancel=cancel, **stage_ftol), first)
                 signs = self.mtable.commit(outcome.theta)
                 if signs is not None:
                     # a moment committed in its principal chart (#604): the

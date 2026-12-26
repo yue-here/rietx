@@ -83,6 +83,89 @@ def test_a_tied_pair_starts_near_enough_to_come_back_to_zero():
     assert res.statistics.rwp == pytest.approx(0.0723, abs=5e-4)
 
 
+def _scan(name):
+    """A PowderLine scan with no axial divergence declared."""
+    recipe = read_recipe(DATA / "powderline" / name / "input.json")
+    geometry = recipe.instrument.geometry
+    geometry.axial_sl.value = geometry.axial_hl.value = 0.0
+    return recipe
+
+
+def _start_at(monkeypatch, value):
+    for module in (refine_mod, sys.modules["rietx.joint"]):
+        monkeypatch.setattr(module, "axial_lift_start", lambda path, table: value)
+
+
+def _solves(monkeypatch, module, name):
+    """(stage, cost at the start, cost at the answer) of each solve."""
+    real, out = getattr(module, name), []
+
+    def spy(*a, stage="", **k):
+        outcome = real(*a, stage=stage, **k)
+        out.append((stage, outcome.cost_initial, outcome.cost_final))
+        return outcome
+
+    monkeypatch.setattr(module, name, spy)
+    return out
+
+
+@pytest.mark.parametrize("mode", ["rietveld", "pawley", "lebail"])
+def test_a_start_the_solve_cannot_get_back_from_is_taken_back(mode, monkeypatch):
+    """The LaB6 scan's S/L is 0.0011.  From 0.01 the solve stops 63 to 700
+    times above the cost the stage found.  The stage puts the ratio back where
+    it stood and solves again, and the record says where that solve started."""
+    recipe = _scan("example_LaB6")
+    solves = _solves(monkeypatch, refine_mod, "run_least_squares")
+    res = rx.Refinement(recipe.structure, recipe.instrument, history=False).fit(
+        recipe.pattern, plan="instrument_calibrate", mode=mode,
+        two_theta_limits=recipe.limits)
+    index = [s.name for s in res.stages].index("lines_axial")
+    before, axial = res.stages[index - 1:index + 1]
+    assert axial.seeded == {SL: 0.0} and axial.rwp <= before.rwp
+    mine = [s for s in solves if s[0] == "lines_axial"]
+    assert len(mine) == 2 and mine[1][2] < mine[0][2] / 10
+    assert res.parameter(SL).value == pytest.approx(0.00114, abs=2e-4)
+
+
+def test_a_taken_back_start_leaves_the_scan_where_it_stood(monkeypatch):
+    """The 0.1665 Å scan, whose answer from 0.02 stood at Rwp 0.241 and 80 wt %
+    of one phase.  A plan read off the refine flags starts its closing stage at
+    a tied pair's 0.01, and the preset started at 0.02 goes back."""
+    recipe = _scan("example_DRX_33")
+    ref = rx.Refinement(recipe.structure, recipe.instrument, history=False)
+    ref.use_preset("lab_bragg_brentano")
+    flags = ref.fit(recipe.pattern, two_theta_limits=recipe.limits)
+    assert flags.stages[-1].name == "final" and SL in flags.stages[-1].seeded
+    _start_at(monkeypatch, 0.02)
+    recipe = _scan("example_DRX_33")
+    preset = rx.Refinement(recipe.structure, recipe.instrument, history=False).fit(
+        recipe.pattern, plan="lab_bragg_brentano", two_theta_limits=recipe.limits)
+    assert preset.stages[-2].seeded == {SL: 0.0}
+    for res in (flags, preset):
+        assert res.statistics.rwp == pytest.approx(0.0723, abs=5e-4)
+
+
+def test_a_joint_fit_takes_a_start_back_too(monkeypatch):
+    joint_mod = sys.modules["rietx.joint"]
+    _start_at(monkeypatch, 0.01)
+    solves = _solves(monkeypatch, joint_mod, "run_multi_least_squares")
+    a, b = _scan("example_LaB6"), _scan("example_LaB6")
+    ref = rx.JointRefinement(a.structure, [a.instrument, b.instrument])
+    res = ref.fit([a.pattern, b.pattern], plan="instrument_calibrate",
+                  two_theta_limits=a.limits)
+    axial = next(s for s in res.stages if s.name == "lines_axial")
+    assert set(axial.seeded.values()) == {0.0}
+    mine = [s for s in solves if s[0] == "lines_axial"]
+    assert len(mine) == 2 and mine[1][2] < mine[0][2] / 10
+
+
+def test_a_start_the_solve_uses_is_kept(data, monkeypatch):
+    """The truth is 0.03 and the row stood at 0: one solve, from the lift."""
+    solves = _solves(monkeypatch, refine_mod, "run_least_squares")
+    res = _run(_ref(), data)
+    assert len(solves) == 1 and res.stages[-1].seeded == {SL: 0.01}
+
+
 def test_a_stage_that_starts_over_still_records_its_tie(data, monkeypatch):
     """A stage may go back to its start and solve again on wider windows
     (WP-2317).  The first solve's tie stands, so the second finds it made, and
