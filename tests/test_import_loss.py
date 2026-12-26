@@ -670,3 +670,56 @@ def test_an_instprm_item_nobody_sorted_is_named(tmp_path):
     read_gsas2_instprm(path, diagnostics=notes)
     assert any(n.code == "GSAS2_INSTPRM_FIELD_NOT_READ" and "NewTerm" in n.message
                for n in notes)
+
+
+# --- a CIF: the structure block's own terms ---------------------------------------
+
+_CIF = """data_one
+_cell_length_a 4
+_cell_length_b 4
+_cell_length_c 4
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_space_group_name_H-M_alt 'P m -3 m'
+{pairs}
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_attached_hydrogens
+N1 N 0 0 0 {n}
+"""
+
+
+def _cif_notes(tmp_path, pairs="", n="."):
+    from rietx.crystallography.cif import structure_from_cif
+    path = tmp_path / "one.cif"
+    path.write_text(_CIF.format(pairs=pairs, n=n), encoding="utf-8", newline="\n")
+    notes = []
+    structure_from_cif(path, diagnostics=notes)
+    return [n for n in notes if n.code in (CODE_INTENSITY, CODE_SETTING)]
+
+
+def test_hydrogens_a_cif_only_counts_are_a_warning(tmp_path):
+    """The dictionary's count is of hydrogens with no coordinates in the file, so
+    the structure's intensities lack them."""
+    [note] = _cif_notes(tmp_path, n="4")
+    assert (note.code, note.level) == (CODE_INTENSITY, "warning")
+    assert "N1 (4)" in note.message and note.where == ["phases.0.atoms.N1"]
+    for off in ("0", ".", "?"):
+        assert not _cif_notes(tmp_path, n=off)
+
+
+@pytest.mark.parametrize(("pair", "path"), [
+    ("_pd_proc_ls_pref_orient_corr 'March-Dollase [010] 0.829'",
+     "phases.0.preferred_orientation"),
+    ("_refine_ls_extinction_coef 0.0121(3)", "phases.0.extinction"),
+])
+def test_a_specimen_term_of_a_cif_is_named(tmp_path, pair, path):
+    [note] = _cif_notes(tmp_path, pair)
+    assert (note.code, note.level, note.where) == (CODE_SETTING, "info", [path])
+    for off in ("none", "?", "."):
+        assert not _cif_notes(tmp_path, f"{pair.split()[0]} {off}")

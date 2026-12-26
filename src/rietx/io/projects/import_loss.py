@@ -47,8 +47,8 @@ def corrections_left_out(diagnostics: list[Diagnostic] | None, named: str,
     """Name the terms of the file's intensities the build leaves out."""
     _note(diagnostics, items, code=CODE_INTENSITY, level="warning",
           message=(f"{named}: the file's calculated intensities include "
-                   "{items}. The structure built here has none of these "
-                   f"terms. {held}"),
+                   "{items}. The structure built here holds none of this. "
+                   f"{held}"),
           suggestion="Declare each term on the structure or the instrument, "
                      "then refine it.")
 
@@ -58,7 +58,8 @@ def settings_left_out(diagnostics: list[Diagnostic] | None, named: str,
     """Name the settings the file states and a ``Structure`` cannot hold."""
     _note(diagnostics, items, code=CODE_SETTING, level="info",
           message=(f"{named}: the file also states "
-                   "{items}. A structure holds none of these. " + held),
+                   "{items}. The structure built here holds none of this. "
+                   + held),
           suggestion="Set the instrument, the fitted range and the stages of "
                      "the refinement yourself.")
 
