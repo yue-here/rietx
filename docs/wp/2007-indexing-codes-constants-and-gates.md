@@ -353,7 +353,10 @@ the caps' counts and the ambiguity walk's end; the manual on σ; and the evidenc
 - The magnetic match reuses `FULLPROF_OCCUPANCY_UNEQUAL`, since it is one rule at two sites.
 - `preset="full"` still leaves 30 s for each engine and system. The refusal says so.
 
-*Not run:* the graded benchmark (`tests.bethanechol_benchmark`), which is owed on the final tree.
+- Every indexing, peak, extinction and magnetic test file with its slow rows: 4 436 passed, 4 skipped, 8 xfailed. The
+  tree-wide files, sphinx and CI's lints pass. The standard fit's printout is unchanged against the stack's step 26.
+
+*Not run:* the full suite, and the graded benchmark (`tests.bethanechol_benchmark`), which is owed on the final tree.
 *Next:* Mike's date on each row; PR #1475 for the moment pairs; Yue's names for the two peak fields.
 
 ### 2026-12-26 (2nd session) — the unmatched count scales with wavelength; why a picked line sits further off than its σ (ghostshift runner, branch `picked-sigma-1226`)
