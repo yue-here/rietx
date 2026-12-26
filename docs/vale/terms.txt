@@ -109,6 +109,7 @@ multiplet
 nanocrystalline
 NiAsS
 Niggli
+nitride
 nonbonding
 normaliser
 nuclide
@@ -138,6 +139,7 @@ rutile
 scatterer
 scatterers
 Shubnikov
+sintered
 Sohncke
 spallation
 spinel

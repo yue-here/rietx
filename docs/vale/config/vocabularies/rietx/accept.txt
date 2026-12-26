@@ -252,6 +252,7 @@ Nagao
 Negro
 NiAsS
 Niggli
+[nN]itride
 [nN]m
 [nN]onbonding
 [nN]ormaliser
@@ -350,6 +351,7 @@ Schwarzenbach
 [sS]emidefinite
 Shirane
 Shubnikov
+[sS]intered
 [sS]oftplus
 Sohncke
 [sS]pallation

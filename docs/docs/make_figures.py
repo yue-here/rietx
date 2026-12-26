@@ -493,6 +493,50 @@ def strain_surface() -> None:
               "strain-surface", style)
 
 
+def brucite_texture() -> None:
+    """The textured brucite of `examples/guides/preferred_orientation.py`, before and after r.
+
+    The panels share both axes, so the height the uncorrected model misses on
+    (0 0 1) is read against the height the corrected one reaches.
+    """
+    print("running examples/guides/preferred_orientation.py …")
+    sys.path.insert(0, str(REPO_ROOT / "examples" / "guides"))
+    import preferred_orientation as guide
+
+    print("brucite-texture")
+    results = (guide.result, guide.fits[(0, 0, 1)])
+    lines = list(zip(results[1].tick_hkl["brucite"], results[1].ticks["brucite"], strict=True))
+    for style in STYLES:
+        hue = rx.viz.plots.PALETTES[style]
+        with _rc(style):
+            fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 3.0), sharex=True, sharey=True)
+            for ax, res, name in zip(axes, results, ("random orientation assumed",
+                                                     "r refined on (0 0 1)"), strict=True):
+                tt = np.asarray(res.two_theta)
+                keep = (tt >= 16) & (tt <= 54)
+                ax.plot(tt[keep], np.asarray(res.y_obs)[keep] / 1e3, ".", ms=2.5, color=hue["obs"])
+                ax.plot(tt[keep], np.asarray(res.y_calc)[keep] / 1e3, "-", lw=1.2, color=hue["calc"])
+                ax.set_xlabel("2θ (deg)")
+                ax.set_title(name, color=FG[style])
+            top = 1.12 * axes[0].get_ylim()[1]
+            axes[0].set_ylim(top=top)
+            for hkl in ((0, 0, 1), (1, 0, 0), (1, 0, 1), (1, 0, 2)):
+                where = min(v for h, v in lines if tuple(h) == hkl)
+                tt = np.asarray(results[0].two_theta)
+                near = np.abs(tt - where) < 0.5
+                height = max(np.asarray(r.y_obs)[near].max() for r in results) / 1e3
+                height = max(height, max(np.asarray(r.y_calc)[near].max() for r in results) / 1e3)
+                axes[0].annotate("".join(map(str, hkl)), xy=(where, height + 0.02 * top),
+                                 ha="center", va="bottom", color=FG[style])
+            for text, colour, dy in (("observed", hue["obs"], 0.0),
+                                     ("calculated", hue["calc"], 0.10)):
+                axes[1].annotate(text, xy=(0.97, 0.95 - dy), xycoords="axes fraction",
+                                 ha="right", va="top", color=colour)
+            axes[0].set_ylabel("intensity (10³ counts)")
+            fig.tight_layout()
+            _save(fig, "brucite-texture", style)
+
+
 if __name__ == "__main__":
     angular_signatures()
     hump()
@@ -502,3 +546,4 @@ if __name__ == "__main__":
     effective_observations()
     restraint_schedule()
     strain_surface()
+    brucite_texture()

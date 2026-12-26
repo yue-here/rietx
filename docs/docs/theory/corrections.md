@@ -620,10 +620,15 @@ orbit merging is unaffected.
 ```{warning}
 Codes disagree on the sign convention of $r$, so the physics is the contract
 and the letter is not. For a reflection parallel to the axis, $P = r^{-3}$, so
-$r < 1$ enhances axial reflections. In Bragg-Brentano reflection geometry with
-axis = plate normal, $r < 1$ means a platy habit and $r > 1$ an acicular one. In
-transmission (capillary) geometry the sense reverses for the same axis choice.
-The correction is geometry-agnostic. The interpretation of $r$ is not.
+$r < 1$ enhances axial reflections in every geometry. The habit behind it depends
+on where the scattering vector lies in the specimen. In Bragg-Brentano
+reflection it is the plate normal, so $r < 1$ means a platy habit (axis = plate
+normal) and $r > 1$ an acicular one (axis = needle). In transmission through a flat
+plate it lies in the plate, and both senses reverse. In a capillary it is
+perpendicular to the capillary, so needles along the capillary give $r > 1$, the
+sense they have on a reflection plate. FullProf's manual (p. 55) states a reversal
+for Debye-Scherrer geometry in general.
+[How to correct for preferred orientation](../guides/preferred_orientation.md) works an example.
 ```
 
 ## Preferred orientation (spherical harmonics)

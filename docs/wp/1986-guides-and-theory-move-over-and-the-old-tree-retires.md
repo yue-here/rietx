@@ -334,6 +334,38 @@ the tree that day.
 
 ## Handover log
 
+### 2026-12-26 (17th session) — three guides for laboratory tasks (branch `new-guides-1226`)
+
+The manual now says how to correct for preferred orientation, how to measure crystallite size and
+microstrain, and how to refine a cell without a structure. No page covered them as tasks:
+`cell.md` quotes a Rietveld cell, and texture and widths had only theory and reference. The WP
+stays closed, as these are additions to the finished tab.
+
+*Done.* `docs/docs/guides/{preferred_orientation,size_strain,cell_without_structure}.md`, a script
+each under `examples/guides/`, with helpers `_round_robin.py`, `_width_samples.py` and
+`_zno_with_lab6.py`, and one figure pair (`brucite_texture()` in `make_figures.py`). Every quoted
+number is asserted in its script. Theory (`corrections.md`) and the docstring of
+`model/preferred_orientation.py` had the sense of r reversed for needles in a capillary. The
+March distribution averaged at 90° gives r > 1 there, so both are corrected; no code changed.
+
+*Measured* (win32/x86-64, development data). Brucite alone: r 0.706(7) with texture freed before
+the atoms, and a false minimum at 0.96 in `mccusker_structural`'s own order. Round robin sample 2:
+35.67(73) wt % brucite with March-Dollase on (0 0 1), 46.5 without, 36.26 weighed. SRM 660c by
+Pawley against its certificate: displacement +5 ppm, zero shift +92, both −34. Magnetite:
+a moves 370 ppm between defensible fits, with an esd near 50 ppm.
+
+*Trial.* A fresh Sonnet agent followed the built pages on zircon, a calculated CeO₂ pair and
+magnetite. It finished all three. Its findings changed the pages: how to load a structure, what to
+do when several axes fit alike, that a calibration scan cannot check itself, and an accuracy
+estimate that varies the 2θ range as well as the position correction.
+
+*Gotchas.* A helper that built zircon on a cubic cell passed the screen's asserts until the
+structure was read back, so an assert on a texture ranking does not check the structure under it.
+
+Next: none in this WP. Whether `mccusker_structural` should free texture before the Biso, and
+whether `pawley_default` should refine the displacement on a flat plate, are default changes for
+the maintainer.
+
 ### 2026-12-15 (16th session) — closed; the help-link gap goes to WP-2372
 
 The WP is closed, in a bookkeeping PR (#2255) written by a ghostshift runner that changes no

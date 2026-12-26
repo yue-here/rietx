@@ -37,9 +37,12 @@ orientation relative to the scattering vector differs between the two:
   holder).  Take the axis = plate normal: **r < 1 ⇒ platy** habit (the axial
   reflections are enhanced).  Needle/rod crystallites lie in the surface plane,
   so with the axis = needle direction, **r > 1 ⇒ acicular** habit.
-* **Transmission (Debye-Scherrer / capillary) geometry** — the preferred axis
-  sits preferentially *perpendicular* to the scattering vector, so the sense of
-  r reverses: **r > 1 ⇒ platy**, **r < 1 ⇒ needle**, for the same axis choice.
+* **Flat-plate transmission** — the scattering vector lies *in* the plate, so both
+  senses reverse: **r > 1 ⇒ platy**, **r < 1 ⇒ acicular**, for the same axis choice.
+* **Capillary (Debye-Scherrer)** — the scattering vector is perpendicular to the
+  capillary.  Needles along it have their axis across every scattering vector,
+  so **r > 1 ⇒ acicular**, the reflection plate's sense.  Plates stacked along the
+  capillary give r > 1, and plates whose normals point across it give r < 1.
 
 The correction itself is geometry-agnostic (it only ever sees the angle to the
 scattering vector); it is the *interpretation of r* that flips.  Codes disagree
