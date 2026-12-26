@@ -82,7 +82,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so structure errors cannot reach the widths. It also gives a cell, or intensities to solve from. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`), which needs a cell and widths near the answer (Le Bail 2005, *Powder Diffr.* 20), or stops far off, `usable` True.
 
-4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**, as the code in §10 does. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
+4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**, as §10 does. The widths hold specimen broadening, the cell a flat-plate displacement. Nothing warns. Quote no size or strain.
 
 ---
 
