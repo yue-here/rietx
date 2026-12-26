@@ -88,7 +88,7 @@ def test_the_committed_help_key_fixture_is_current():
     text = _dump(_corpus())
     if not FIXTURE.is_file() or FIXTURE.read_text(encoding="utf-8") != text:
         FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-        FIXTURE.write_text(text, encoding="utf-8")
+        FIXTURE.write_text(text, encoding="utf-8", newline="\n")
         raise AssertionError(
             f"{FIXTURE.relative_to(Path(__file__).parent.parent)} was stale and "
             "has been rewritten; commit it (the vitest reads the committed copy, "

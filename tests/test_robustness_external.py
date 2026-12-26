@@ -560,7 +560,10 @@ def test_every_hkl_grid_refusal_names_the_way_past_it():
             lambda: _parent_grid(get_spacegroup("P 1"), cell, lam, hi)):
         with pytest.raises(ValueError, match="or a smaller cell") as err:
             refused()
-        assert "Use a larger d_min (a smaller 2θ_max or a longer wavelength)" in str(err.value)
+        assert "collapsed or mis-scaled" in str(err.value)
+        assert "genuinely large cell" in str(err.value)
+        assert "Use a larger d_min (fit a narrower range, with PatternData.crop" in str(err.value)
+        assert "λ=1.5406 Å, 2θ_max=100°" in str(err.value)
 
 
 def test_the_grid_limit_clears_every_physical_cell():
@@ -613,19 +616,25 @@ def _nacl_pattern(tmp_path, *, cell_error=0.0):
     return start, ins, pattern
 
 
+def _beats(result) -> bool:
+    from rietx.report.layer2 import _beats_background
+    return _beats_background(result)
+
+
 # max_iter = 1 is what truncates a one-parameter stage now that the budget is
 # max_iter x NFEV_PER_ITERATION rather than max_iter x n_params (WP-1109): the
 # constant multiplier *loosens* the cap below four free parameters and tightens
 # it above, and this stage frees exactly one.  The row is about the status, not
-# the number — either exit must still report MODEL_FAR_FROM_DATA.  The
+# the number: either exit must still show the collapse.  The
 # truncated row runs TRF: the scale is linear, and the LM driver solves it in
 # two evaluations, inside any budget (WP-1938).
 @pytest.mark.parametrize("max_iter, expect_status, solver",
                          [(1, "max_iter", "trf"), (50, "converged", None)])
-def test_a_fit_nowhere_near_the_data_is_reported_however_the_solver_exited(
+def test_a_fit_nowhere_near_the_data_shows_beside_the_background_alone(
         tmp_path, max_iter, expect_status, solver):
     # the defect is the *converged* row: the refinement does not error, it
-    # returns status="converged" and a batch caller believes it
+    # returns status="converged" and a batch caller believes it.  The number
+    # that says so is a field, and no finding calls the model wrong (WP-2005)
     from rietx import Refinement
     from rietx.optimize.least_squares import DEFAULT_SOLVER
     from rietx.strategy.staged import Stage
@@ -637,69 +646,50 @@ def test_a_fit_nowhere_near_the_data_is_reported_however_the_solver_exited(
                                           max_iter=max_iter))
 
     assert result.status == expect_status
-    far = [d for d in result.diagnostics if d.code == "MODEL_FAR_FROM_DATA"]
-    assert len(far) == 1
-    assert far[0].level == "error"
-    # the cause is *measured*, not asserted: with every reflection outside its
-    # frozen window the calculated pattern is nearly all background
-    assert "above-background intensity" in far[0].message
-    assert "2θ range" in far[0].suggestion
+    assert not any(d.level == "error" for d in result.diagnostics)
+    stats = result.statistics
+    assert stats.rwp >= 0.99 * stats.rwp_without_phases
+    assert not _beats(result)
 
 
-def test_the_test_is_the_nested_background_only_ratio_not_an_rwp_bar():
-    # WP-2017 group K (Yue, 2026-11-17): Rwp > 0.8 is gone.  The zero-scale
-    # attractor (Rwp 0.99999) and a collapse at Rwp 0.693 are both "no better
-    # than the background alone"; a correct sparse fit at Rwp 0.8+ is not.
-    import importlib
-
-    rf = importlib.import_module("rietx.refine")   # ``rietx.refine`` the name is the function
-    assert not hasattr(rf, "MODEL_FAR_FROM_DATA_RWP")
-    assert rf.MODEL_FAR_FROM_DATA_ALPHA == 0.05
-
-
-def test_a_collapse_below_rwp_08_is_caught_and_a_high_rwp_good_fit_is_not(tmp_path):
-    import numpy as np
-
-    from rietx import Refinement
-    from rietx.refine import _far_from_data_diagnostics
-    from rietx.strategy.staged import Stage
-
-    start, ins, pattern = _nacl_pattern(tmp_path)
-    ref = Refinement(start, ins)
-    result = ref.run_stage(pattern, Stage(name="scale", turn_on=["phases.*.scale"],
-                                          max_iter=20))
-    assert "MODEL_FAR_FROM_DATA" not in {d.code for d in result.diagnostics}
-
-    class _S:           # the fields the test reads
-        rwp = 0.693
-        n_free_parameters = 3
-
+def _tested(rwp, alone, *, n=1000, n_free=3, n_background=1, esd_inflation=None):
+    """The fields the test reads, on a fit with that many free background terms."""
     from types import SimpleNamespace
-    y = np.asarray(result.y_obs, dtype=float)
-    sig = np.asarray(result.sigma, dtype=float)
-    model = SimpleNamespace(y_obs=y, sigma=sig, bkg_paths=("c0",),
-                            bkg_design=np.ones((1, len(y))),
-                            bkg_penalty=None, fixed_background=None)
-    flat = np.full_like(y, np.average(y, weights=1 / sig**2))
-    # a "collapsed" calc: just the (best constant) background, Rwp well under 0.8
-    out = _far_from_data_diagnostics(model, flat, flat, _S)
-    assert [d.code for d in out] == ["MODEL_FAR_FROM_DATA"]
-    # a weak pattern can draw the error with a right cell in Pawley and Le Bail,
-    # and the suggestion names each mode's own route only there
-    weak = {"pawley": "one free intensity per reflection",
-            "lebail": "the Le Bail partition"}
-    assert "too weak" not in out[0].suggestion
-    for mode in ("rietveld", "pawley", "lebail"):
-        model.phases = [SimpleNamespace(mode=mode)]
-        (d,) = _far_from_data_diagnostics(model, flat, flat, _S)
-        for other, text in weak.items():
-            assert (text in d.suggestion) == (other == mode)
-    model.phases = []
-    # and the real fit's own answer, noise and all, is not flagged
-    fitted = np.asarray(result.y_calc, dtype=float)
-    assert np.sum(((y - fitted) / sig) ** 2) > 0.5 * len(y)
-    assert not _far_from_data_diagnostics(
-        model, fitted, flat, SimpleNamespace(rwp=0.9, n_free_parameters=3))
+
+    from rietx.schemas.results import RefinedParameter, Statistics
+    return SimpleNamespace(
+        statistics=Statistics(rwp=rwp, rp=rwp, rexp=0.1, chi2=1.0, gof=1.0, n_points=n,
+                              n_free_parameters=n_free, rwp_without_phases=alone,
+                              esd_inflation=esd_inflation),
+        parameters=[RefinedParameter(path=f"instrument.background.c{k}", value=1.0)
+                    for k in range(n_background)])
+
+
+def test_the_background_test_is_a_nested_ratio_and_not_an_rwp_bar():
+    # a collapse at Rwp 0.693 (unthinned FAP) is no better than the background;
+    # a correct sparse fit at 0.92 beside 0.97 is
+    assert not _beats(_tested(0.693, 0.693))
+    assert _beats(_tested(0.92, 0.97, n=10_000))
+    assert not _beats(_tested(3.5, 0.8))                 # worse than the background
+    assert _beats(_tested(0.9, None))                    # never computed, never tested
+    assert _beats(_tested(0.0, 0.5))                     # an exact fit
+
+
+def test_the_background_test_counts_effective_observations():
+    # the same small gain, significant over 10 000 independent channels and not
+    # over the 10 000/3² the residual's correlation leaves
+    gain = dict(rwp=0.8595, alone=0.8600, n=10_000)
+    assert _beats(_tested(**gain))
+    assert not _beats(_tested(**gain, esd_inflation=3.0))
+
+
+def test_a_fit_with_no_degrees_of_freedom_left_compares_the_two_rwp():
+    # Hamilton's F is undefined at N <= P
+    assert _beats(_tested(0.01, 0.5, n=10, n_free=10))
+    assert not _beats(_tested(0.5, 0.5, n=10, n_free=10))
+    # and where only N/f² is spent, at N: a collapse lower by rounding is one
+    rounded = _tested(0.5 * (1 - 1e-9), 0.5, n=1000, n_free=60, esd_inflation=20.0)
+    assert not _beats(rounded)
 
 
 @pytest.mark.parametrize("n_terms", [1, 4])
@@ -723,14 +713,17 @@ def test_a_correct_phase_over_a_held_background_is_not_a_collapse(tmp_path, n_te
     result = Refinement(start, ins).run_stage(data, scale)
     row = result.parameter("phases.0.scale")
     assert abs(row.value - 20.0 * 3e-5) < 3.0 * row.stderr
-    assert "MODEL_FAR_FROM_DATA" not in {d.code for d in result.diagnostics}
+    assert result.statistics.rwp < 0.85 * result.statistics.rwp_without_phases
+    # the known price of counting N/f²: the background misfit correlates every
+    # channel, so a series retries this frame and starts nothing from it
+    assert not _beats(result)
 
     # the same held background under a cell 3 % off: the scale collapses, and says so
     off, ins_off, _ = _nacl_pattern(tmp_path, cell_error=0.03)
     ins_off.background = ins.background.model_copy(deep=True)
     ins_off.background.coefficients[0].value = 5250.0
     collapsed = Refinement(off, ins_off).run_stage(data, scale)
-    assert "MODEL_FAR_FROM_DATA" in {d.code for d in collapsed.diagnostics}
+    assert not _beats(collapsed)
 
 
 @pytest.mark.parametrize("kind", ["chebyshev", "manual", "fixed_scale"])
@@ -774,20 +767,20 @@ def test_a_correct_phase_over_a_bounded_background_is_not_a_collapse(tmp_path, k
     assert "BOUND_HIT" in codes                     # the limit is what the fit met
     row = result.parameter("phases.0.scale")
     assert abs(row.value - 20.0 * 3e-5) < 3.0 * row.stderr
-    assert "MODEL_FAR_FROM_DATA" not in codes
+    assert result.statistics.rwp < 0.85 * result.statistics.rwp_without_phases
 
     # a bounded background still leaves a collapse visible (cell 3 % off, scale to zero)
     off, ins_off, _ = _nacl_pattern(tmp_path, cell_error=0.03)
     ins_off.background = background(5300.0, 5250.0, 6000.0)
     collapsed = Refinement(off, ins_off).run_stage(data, stage)
-    assert "MODEL_FAR_FROM_DATA" in {d.code for d in collapsed.diagnostics}
+    assert not _beats(collapsed)
 
 
 @pytest.mark.parametrize("kind", ["pspline", "pspline_held", "hump", "bounded"])
 def test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit(tmp_path, kind):
     # With every scale held at zero the fit *is* the background-only fit, so the two
-    # chi-squared must agree.  A penalty, a hump, a held coefficient or a limit left
-    # out of the refit moves its chi-squared and shows here, where the verdict on a
+    # Rwp must agree.  A penalty, a hump, a held coefficient or a limit left
+    # out of the refit moves its Rwp and shows here, where the test's answer on a
     # collapse would not change.
     from rietx import Refinement
     from rietx.schemas.instrument import (
@@ -796,7 +789,6 @@ def test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit(tmp_path, kind
         HumpComponent,
     )
     from rietx.strategy.staged import Stage
-    from tests.reach_harness import far_from_data_spy
 
     start, ins, pattern = _nacl_pattern(tmp_path)
     start.phases[0].scale.value = 0.0
@@ -817,39 +809,19 @@ def test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit(tmp_path, kind
     else:
         ins.background = BackgroundChebyshev(coefficients=[
             Parameter(value=200.0, min=0.0, max=230.0), Parameter(value=0.0)])
-    records: list[dict] = []
     ref = Refinement(start, ins)
     held = "instrument.background.c20"
     if kind == "pspline_held":
         ref.hold(held)
-    with far_from_data_spy(records):
-        result = ref.run_stage(data, Stage(
-            name="background", turn_on=["instrument.background.*",
-                                        "instrument.extra_components.*"], max_iter=100))
+    result = ref.run_stage(data, Stage(
+        name="background", turn_on=["instrument.background.*",
+                                    "instrument.extra_components.*"], max_iter=100))
     # the arm acts: the coefficient is held, the limit binds
     assert (held in {p.path for p in result.parameters}) == (kind == "pspline")
     assert ("BOUND_HIT" in {d.code for d in result.diagnostics}) == (kind == "bounded")
-    test = records[-1]
-    assert test["chi2_bkg"] == pytest.approx(test["chi2_full"], rel=1e-6)
-    assert "MODEL_FAR_FROM_DATA" in {d.code for d in result.diagnostics}
-
-
-def test_a_fit_with_no_degrees_of_freedom_left_is_not_called_a_collapse():
-    # Hamilton's F is undefined at N <= P; the fit below is far better than the
-    # background alone, so "no better than the background" would be false.
-    from types import SimpleNamespace
-
-    from rietx.refine import _far_from_data_diagnostics
-
-    y = np.array([10.0, 10, 11, 40, 90, 95, 42, 12, 10, 10])
-    model = SimpleNamespace(y_obs=y, sigma=np.sqrt(y), bkg_paths=("c0",),
-                            bkg_design=np.ones((1, len(y))), bkg_penalty=None,
-                            fixed_background=None)
-    flat = np.full_like(y, 10.0)
-    stats = SimpleNamespace(rwp=0.01, n_free_parameters=len(y))
-    assert not _far_from_data_diagnostics(model, y + 0.1, flat, stats)
-    collapsed = _far_from_data_diagnostics(model, flat, flat, stats)
-    assert [d.code for d in collapsed] == ["MODEL_FAR_FROM_DATA"]
+    stats = result.statistics
+    assert stats.rwp_without_phases == pytest.approx(stats.rwp, rel=1e-6)
+    assert not _beats(result)
 
 
 def test_a_declared_sharp_peak_does_not_hide_a_collapse(tmp_path):
@@ -877,7 +849,7 @@ def test_a_declared_sharp_peak_does_not_hide_a_collapse(tmp_path):
                                "instrument.extra_components.*"], max_iter=40))
     area = result.parameter("instrument.extra_components.0.area")
     assert area.value > 3.0 * area.stderr       # the peak is fitted, the phase is not
-    assert "MODEL_FAR_FROM_DATA" in {d.code for d in result.diagnostics}
+    assert not _beats(result)
 
 
 def test_a_fit_on_the_data_reports_neither_robustness_diagnostic(tmp_path):
@@ -896,7 +868,7 @@ def test_a_fit_on_the_data_reports_neither_robustness_diagnostic(tmp_path):
 
     assert result.statistics.rwp < 0.01
     codes = {d.code for d in result.diagnostics}
-    assert "MODEL_FAR_FROM_DATA" not in codes
+    assert _beats(result)
     assert "STAGE_MAX_ITER" not in codes
 
 

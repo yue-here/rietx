@@ -605,9 +605,9 @@
   "where": "src/rietx/report/schemas.py:141",
   "tier": 3,
   "class": "S",
-  "route": "a defect first (2026-12-23): four Gauss-Newton steps leave the strain reading unconverged on CPD brucite, where detected flips by 40 steps",
-  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
-  "applied": false
+  "route": "removed 2026-12-24 with StrainAnalysis.detected; the numbers stay",
+  "evidence": "the WP's entry of 2026-12-24 (fifth)",
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.STRAIN_MIN_R2",
@@ -615,9 +615,9 @@
   "where": "src/rietx/report/schemas.py:140",
   "tier": 3,
   "class": "S",
-  "route": "a defect first (2026-12-23): four Gauss-Newton steps leave the strain reading unconverged on CPD brucite, where detected flips by 40 steps",
-  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
-  "applied": false
+  "route": "removed 2026-12-24 with StrainAnalysis.detected; the numbers stay",
+  "evidence": "the WP's entry of 2026-12-24 (fifth)",
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
@@ -625,9 +625,9 @@
   "where": "src/rietx/report/schemas.py:142",
   "tier": 3,
   "class": "S",
-  "route": "a defect first (2026-12-23): four Gauss-Newton steps leave the strain reading unconverged on CPD brucite, where detected flips by 40 steps",
-  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
-  "applied": false
+  "route": "removed 2026-12-24 with StrainAnalysis.detected; the numbers stay",
+  "evidence": "the WP's entry of 2026-12-24 (fifth)",
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.TEXTURE_IMPURITY_MARGIN",

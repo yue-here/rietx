@@ -183,6 +183,7 @@ Without a `diagnostics=` list the read is silent and returns the same model.
 ### Equations and `existing_prm`
 
 An equation's value is computed from the parameters the file declares, wherever in the file they stand.
+An equation may run over several lines, and a parameter in it may be spelled like a keyword, such as `q` or `s`.
 The number after an equation, as in `occ Ni = 1 - 0.25;: 0.75`, is what TOPAS wrote there at its last run (Technical Reference version 9, § 2.9).
 The reader uses that number only in two cases:
 
@@ -193,7 +194,19 @@ The edits `existing_prm a = …;`, `+=`, `-=`, `*=`, `/=` and `^=` are applied i
 An edit inside a loop, a condition or a macro is not applied.
 Neither is one that names a parameter edited further down.
 
-A value the reader could not settle this way is still read, and [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names it with the statement it came from.
+A `: 0` after an equation is no value.
+It asks TOPAS to write one there, and TOPAS replaces it at the next run (§ 2.9).
+Where the reader cannot evaluate the equation, it refuses the file and names the line, the equation and what stopped it.
+`TopasInpError` is raised at the read for an occupancy, B, a coordinate, an anisotropic displacement, a moment, a cell, a scale or an emission line.
+A profile, a radius or a time-of-flight term is refused by `to_instrument` or `to_tof_refinement`, and the structure still reads.
+A `weight_percent` is read as no value, because no rietx model is built from it, and a cell's `min` or `max` as no limit.
+A limit over `Val`, TOPAS's name for the value of the moment, moves with every iteration, so it is read as no limit without a warning unless it stands in a function such as `Max(3.8, Val - 0.1)`.
+Run the file in TOPAS and read the output file, or write the value in place of the equation.
+
+A value resting on an edit left out, or on a parameter with several values, is still read.
+An emission line whose `la` or `lo` holds no number, or an equation the reader cannot evaluate with no `: 0` after it, is read as absent.
+So is a scale that holds no number and no complete equation, such as `scale Foo(3)`, and such an occupancy is read as 1.
+In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
 
 ## TOPAS constraints as ties
 

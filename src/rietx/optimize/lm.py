@@ -1089,7 +1089,7 @@ def _max_shift_over_esd(A, step: np.ndarray, s: float, *, n_dof: int) -> float:
     bound on the last relative fall in S derived from ``shift_tol``,
     ``shift_tol``²/n_dof ≈ 2.4e-6, passes the 4.4e-7 fall there.  No step test sees a
     column that is flat far from the data (an unseen phase at zero scale);
-    ``MODEL_FAR_FROM_DATA`` and ``PHASE_UNCONSTRAINED`` report that.
+    ``PHASE_UNCONSTRAINED`` and ``Statistics.rwp_without_phases`` report that.
 
     **Where A is sparse** (a Pawley block past :data:`BVLS_MAX_COLUMNS`) the
     diagonal of A⁻¹ costs a dense eigensolve per iteration, so the bound is
@@ -1141,7 +1141,7 @@ def _normal_equations(J, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     # invariant 2: cond(JᵀJ) = cond(J)², so the normal equations are the one
     # step that can never run below fp64 whatever built the columns
     Jh = to_host_fp64(J)
-    return Jh.T @ Jh, -(Jh.T @ r)
+    return lapack.gram(Jh.T), -(Jh.T @ r)
 
 
 def _diagonal(A) -> np.ndarray:

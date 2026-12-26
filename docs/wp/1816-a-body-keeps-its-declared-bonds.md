@@ -1,6 +1,6 @@
 # WP-1816 — a rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds
 
-Milestone: rigid-bodies · Status: 🔄 2026-12-07 — the #1987 task merged (PR #2059, `deeeaac4b`); the declared-bonds half waits on Mike's view on #1507 and the stored-format approval
+Milestone: rigid-bodies · Status: 🔄 2026-12-24 — bodies on special positions, #2602 and #2603, are PR #2627; the declared-bonds half waits on Mike's view on #1507 and the stored-format approval
 Depends on: 2144 (the warning this narrows); 1814 soft (its torsion test, PR #1510, and its Z-matrix reach)
 Priority: P3 2026-12-06 — was P2 for #1987, which PR #2059 lands; the declared-bonds half has WP-2144's warning as its workaround
 
@@ -136,7 +136,46 @@ group places a site body's other atoms) and the CIF dictionary's meaning of a
 disorder group; kind 1, no threshold. The bond-count rule below then counts
 bonds across these images.
 
+**A body on a special position, three defects (#2602 and #2603, folded
+2026-12-24).** Both reports are Mike's and both reproduced on `main`
+`c3626286e`. They sit here because the last task made this WP the owner of the
+site body's molecule, and WP-1807 is closed.
+
+1. The rotation count read the listed atoms alone. A site body lists one atom
+   per image, so SO₄ on -4 lists S and one O, two points on a line. It was
+   refused as a tilted linear body. Half of HNNH on -1 lost its third turn with
+   no message.
+2. `add_body(centre=True)` projected the template's centroid with the site's
+   crystal-frame operations before the orientation was applied. It subtracted
+   the wrong part.
+3. `site_orbit` never returned on a NaN position, a regression from WP-2349.
+
+The first also deletes the tilt bound and the refusal text the maintainer
+accepted on 2026-11-17 (#1386, WP-1807). That question was about a body typed on
+its site to within the site tolerance, and such a body still builds. A whole
+body maps onto itself, so a linear one lies exactly along its site's axis or
+across it, and the bound could no longer be passed. One mistake is no longer
+caught: a CO₂ tilted by more than about 23° off a mirror, declared with
+`body_from_atoms`, builds as C with four O. From its two listed atoms it cannot be told
+from S and one O of an SO₄. A smaller tilt still meets
+`RIGID_BODY_IMAGE_OVERLAP`, and `add_body` refuses any.
+
+Tier: 1 and 3 add no number. 2 compares with half of
+`RIGID_BODY_INVARIANCE_TOL`, the arithmetic bound on one typed point (tier 1).
+
 ### Inherited
+
+- **2026-12-24, from WP-1995's close: two joint-fit leftovers about bodies and
+  contacts, neither this WP's acceptance.** No other open WP owns them.
+  (1) `JointRefinement.check_rigid_bodies` raises `NotImplementedError`, because the
+  check refits each body against a released arm held by restraints
+  (`report/body_misfit.py`), and a joint fit refused restraints when WP-2332 wrote it.
+  A joint fit takes them now, so the verb can be built. The refusal, its test
+  (`test_the_body_verbs_a_joint_fit_lacks_are_refused_by_name`) and
+  `reference/joint.md` § Rigid bodies change with it.
+  (2) The stale anti-bump search and the body-contact check read pattern 0's copy of
+  the structure only. With per-pattern coordinates, a contact that forms in a later
+  pattern alone is not reported. Build it when a case reaches it.
 
 - **2026-12-06, from WP-1515's close (first from WP-1809, closed, PR #1287): a
   radii-backed default for the anti-bump minimum, a later convenience and not
@@ -188,6 +227,21 @@ bonds across these images.
       arm. Tests: the P-1 half chain gets no row on its own bonds, the released
       arm restrains the bonds joining the halves, and a disordered body at
       occupancy 1/|G_s| keeps its other orientations out of its contacts.
+- [x] The rotations of a site body are read off its listed atoms with their
+      images (#2602, folded 2026-12-24). Test: the table's DOFs span the rigid
+      motions that keep the site, derived from the images alone, on 15 site
+      symmetries and eight shapes.
+- [x] `add_body(centre=True)` puts the template's centroid on the origin, on a
+      special position as on a general one (#2603, folded 2026-12-24). A template
+      already centred to its typed rounding keeps that rounding, so the bound
+      `RIGID_BODY_INVARIANCE_TOL` gives a three-decimal template still holds.
+- [x] A position that is not finite is refused at the call (#2603, folded
+      2026-12-24), in `site_orbit` and by name in the body builders.
+- [ ] A two-atom molecule centred on a site (N₂ on -1) keeps one listed atom, and
+      `RigidBody` needs two. `add_body` now says so and names the way on, the atom
+      with a `BondRestraint` to its own image. A one-atom body would refine its
+      turns and hold the bond exactly. It is a stored-format question, since 1.14
+      refuses such a file. Take it when a structure needs it.
 
 ## Acceptance
 
@@ -212,6 +266,79 @@ bonds across these images.
   Distribution Bias).
 
 ## Handover log
+
+- **2026-12-24** — ghostshift runner, PR #2627. A rigid body on a special position now
+  refines exactly the turns its site allows. Before, a sulphate ion on a four-fold
+  inversion axis was refused, and a planar half molecule on a centre lost one of its
+  three turns without a word. `add_body(centre=True)` now puts the molecule's centroid on
+  the origin given, where it could sit 2 Å away. A position that is not a number is
+  refused at once, where the call never returned. The declared-bonds half of this WP did
+  not move and still waits on Mike's view on #1507.
+
+  *Done.* #2602: `params.bodies.whole_body_points` places the listed atoms' images, and
+  `RigidBodyBlock` reads whether the body is a line, and its inertia axes, from all of
+  them. #2603: `crystallography.bodies._centring_shift`, `_refuse_not_finite`, and
+  `symmetry._refuse_no_position` where every non-magnetic reader of a site passes.
+  A two-atom molecule centred on a site is still refused, and now with its way on.
+
+  *The tilt refusal accepted on 2026-11-17 is gone* (#1386, WP-1807; the text "tilted
+  off its site's axis" and its bound). It can no longer fire. The images of the listed
+  atoms under the site's operations map onto one another, so the whole body maps onto
+  itself. If the whole body is a line, each operation maps that line onto itself. An
+  axis or a mirror normal n does that only to a line along n or across n. So the tilt is
+  0° or 90° to rounding, and the bound was never passed. The bodies the ruling was about,
+  typed on their site to within the site tolerance, still build. What it caught by the
+  way is recorded in § Context: a CO₂ declared 25° off a mirror builds as C with four O.
+
+  *Verified.* The table's own columns were compared with the rigid motions that keep the
+  site, derived from the images alone, on 15 site symmetries × eight shapes. Every
+  count and span agrees. On `main` the same comparison fails for two atoms off a line on
+  -1 (2 turns, should be 3) and is refused for a general arm on 2, m, 2/m, 4, -4, 4/m, 3,
+  -3 and -6 (should be 1). Centring: 15 sites, turned frames, exact and three-decimal
+  templates. 96 000 random off-centre three-decimal templates on eight site symmetries
+  missed their images by at most 0.84 of `RIGID_BODY_INVARIANCE_TOL`; the corner case is
+  twice it and is named in the audit row.
+
+  *Swept.* `site_orbit`, `expand_orbit`, `expand_positions`, `site_stabilizer_indices`,
+  `site_twin_merge`, `site_constraints` and a table build over an infinite coordinate.
+  The package's other `while` loops cannot be held by a NaN. **Left:**
+  `MagneticGroup.site_orbit` ends on a NaN and returns one NaN image per operation with no
+  error. The magnetic path is Mike's.
+
+  *Measured* (Windows, `.venv` [dev]). Slow rows in: body, symmetry, site, table and
+  cross-backend files 1344 passed, 289 skipped, 2 xfailed; geometry, help, skill, audit,
+  manual, satellite and bank files 1152 passed, 9 skipped. Fast suite on current `main`
+  merged in: 23730 passed, 633 skipped, 44 xfailed, on `1182e64f0`. The 13 added tests (47 cases) cost 2.1 s together, none near the slow tail.
+  `tests.reader_output` exit 0. The branch's slow suite was not dispatched: the shift
+  allows no extra workflow.
+
+  *Review.* `/code-review high --fix` found one defect in this branch, fixed here. Counting
+  the images made Ni(CN)₄ on a 4-fold non-linear, so a bend at C became free although no
+  turn chooses its plane. `RIGID_BODY_LINEAR_BEND` now reads the line's own atoms too.
+  The helper sits clear of Mike's PR #2235, which merges with this branch without conflict.
+
+  *Settled by Claude, checked blind* (`decision-check`, all five agree after one change).
+  (1) The tilt bound is deleted, on the geometry above. Alternative: keep a guard that
+  cannot fire. (2) Centring takes the whole centroid off, except a template already
+  centred to its typed rounding, which keeps the ruled tolerance as it stands.
+  Alternatives: raise the tolerance, or refuse an off-centre template. (3) The NaN refusal
+  sits in the one internal function. Alternative: only at the public builders. (4) The
+  grid refusal leaves λ and 2θ_max out at 2θ_max = 180° (WP-2328). The checker routes that
+  wording to Mike. (5) One atom left after its images: the message and a task. The
+  first pick was to leave it; the checker's was taken.
+
+  *Generality* (`generality-review`): all five items **hold**. `_SNAP_REACH` and the
+  tilt bound deleted: "The tilt test asked whether two listed atoms lay straight on the
+  site. The right question is about the listed atoms plus their symmetry images."
+  `RIGID_BODY_INVARIANCE_TOL`, half of it as the already-centred test: tier 1, "derived,
+  not chosen". It found the 96 000 figure in no record (now above) and a gap on a site of
+  symmetry 3 (now in the row). `SITE_TOL`: bookkeeping. `MAX_HKL_GRID_POINTS`: tier 3 and
+  its approval stand; the deleted "no dataset family" line is back. The along-or-across
+  choice for a linear body: "separates two exact cases and is not a threshold".
+  `INERTIA_RANK_TOL`'s row gained the clause it asked for.
+
+  *Next.* Unchanged: Mike's view on #1507 decides the declared-bonds half, then the stored
+  field's name goes to Yue. The one-atom body waits for a structure that needs it.
 
 - **2026-12-07** — PR #2059 merged (a ghostshift runner, close-only PR #2065). The
   entry below is now on `main` as written: a rigid body whose origin sits on a special

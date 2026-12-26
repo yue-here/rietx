@@ -71,9 +71,10 @@ camera. Behind a synchrotron crystal analyser there is no such error to refine
 there comes with no action.
 
 **8.19 `Stage.restraint_weight_scale` weights the restraints per stage** (c_w of
-McCusker eq 7; 1.0 by default, 0.0 silences them). Start it high while the structure is approximate, then relax it. If the assumed
-coordination is wrong, a higher weight makes the fit worse. A fit can converge on an impossible
-bond at an ordinary Rwp, so read `result.restraints`, where the row's `deviation_over_sigma` shows it.
+McCusker eq 7; 1.0 by default, 0.0 silences them). Start it high, then relax it. If the assumed
+coordination is wrong, a higher weight makes the fit worse. A fit can reach an impossible
+bond at a good Rwp: read `result.restraints` for `deviation_over_sigma`.
+A penalty is an `rx.ExpressionRestraint`. Its row is squared, unlike TOPAS's `penalty`.
 
 **8.20 Only the last declared stage converges fully.** Earlier ones stop at
 `RefinementPlan.intermediate_ftol`.
@@ -130,7 +131,7 @@ for phase 0 goes here as c*·D, with
 `result.patterns[h].diagnostics`. `result.diagnostics` holds the shared structure, solve and plan.
 `DATA_SUPPORT_LOW` never fires on a joint fit. `ref.report(h)` is pattern h's
 report, `for_pattern(h).diagnostics` its findings. If the last stage broadened
-peaks, its curves cut their tails and Layer 0 lists the cuts as unmatched.
+peaks, its curves cut their tails and Layer 0 lists the cuts as residual peaks.
 With a neutron pattern, read [neutron](neutron.md) too.
 (Measured: WP-1312, WP-1344, WP-1341.)
 

@@ -928,17 +928,19 @@ def test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted():
 # What the refinements do:
 #
 #   phase      Rwp off   Rwp on    refined (a, b)     Biso off -> on
-#   corundum   0.1436    0.1430    (0.034, 4.92)      0.233 -> 0.417
+#   corundum   0.1436    0.1436    (0.927, 0)         0.233 -> 0.233
 #   zincite    0.1056    0.1056    (1.000, 0.31)      0.828 -> 0.828
-#   fluorite   0.1761    0.1760    (0.000, 0.0139)    0.394 -> 0.457
+#   fluorite   0.1761    0.1760    (0.286, 0.0192)    0.394 -> 0.455
 #
-# (Re-measured 2026-11-19, after qpa_plan moved lines_axial ahead of
-# sample_broadening.  Before that move corundum drove the correction back to
-# the exact identity at Rwp 0.1436 either way.)  Zincite's a = 1 is the
-# identity.  Corundum and fluorite each walk the roughness <-> Biso flat
-# direction: a low-angle depression *and* both Biso up to compensate, buying
-# 0.0006 and 0.0001 in Rwp.  That is the roughness<->Biso degeneracy moving along
-# its flat direction, which is exactly what this WP exists to make visible.
+# (Re-measured 2026-12-24.)  Corundum's b = 0 and zincite's a = 1 are the
+# identity.  Fluorite walks the roughness <-> Biso flat direction: a low-angle
+# depression *and* both Biso up to compensate, buying 0.0001 in Rwp.
+#
+# Corundum has a second minimum on that direction, at (0.03, 4.9) with Biso
+# 0.417 and an Rwp 0.0006 lower.  A start at a = 0.05, 0.3 or 0.8 with b seeded
+# at 1.0 still lands there, and would fail bar 1 below.  This test's start does
+# not.  It did on macOS from 2026-11-19 until the exact column for an
+# aperture at zero (WP-1955, 2026-11-24): see WP-2017 § Inherited.
 #
 # Consequence for WP-0502's open question: roughness is **not** a competing
 # explanation for the signed sample-1 QPA bias (zincite low, corundum high)
@@ -948,15 +950,7 @@ def test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted():
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("phase_name", [
-    pytest.param("corundum", marks=pytest.mark.xfail(strict=False, reason=(
-        "walks the roughness <-> Biso flat direction to b = 4.92 +/- 3.52, Biso "
-        "0.233 -> 0.417, at roughness_absorption 0.91, under HIGH_CORRELATION "
-        "(rho -0.99) and a roughness_intensity_decrease of 1 % or more (under it on "
-        "Windows, 2026-12-24, where it passes), since qpa_plan ran "
-        "lines_axial before sample_broadening (WP-2017 § Inherited, kept by the "
-        "maintainer 2026-11-19; macOS arm64, one platform measured)"))),
-    "fluorite", "zincite"])
+@pytest.mark.parametrize("phase_name", ["corundum", "fluorite", "zincite"])
 def test_qarr_pure_phases_cannot_constrain_roughness(phase_name):
     """Real back-packed Bragg-Brentano specimens: the fences must hold.
 

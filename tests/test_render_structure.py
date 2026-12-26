@@ -26,7 +26,7 @@ import pytest
 from rietx.crystallography.cif import structure_from_cif
 from rietx.gui import structure3d as s3
 from rietx.model import compiled
-from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
+from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure, lebail_scaffold
 from rietx.viz import component, keep, recolour, render_structure, select
 from rietx.viz.figure3d import cut, glyphs, raster, render, vector, views
 from rietx.viz.figure3d import report as rp
@@ -496,6 +496,82 @@ def test_the_png_carries_its_chunks_and_the_array(tmp_path, nac):
     assert (rows[:, 0] == 0).all()
     assert np.array_equal(rows[:, 1:].reshape(h, w, 4), fig.image)
     assert fig.path == str(tmp_path / "nac.png")
+    # the default records the other figures' resolution (WP-2419)
+    render_structure(nac, size=120, background=None, path=tmp_path / "plain.png")
+    assert (tmp_path / "plain.png").read_bytes() == data
+
+
+def test_style_and_background_give_the_colours_and_the_ground(nac):
+    """``style="dark"`` is the notebook's dark copy.  Given both, the ground is
+    ``background``'s and the colours ``style``'s, as on another figure's ``ax=``."""
+    def ink(fig):
+        return fig.letters and np.asarray(sc.rgb(TOKENS[fig.recipe["style"]]["--accent"])) * 255
+
+    def drawn_in(fig, colour):
+        return (np.abs(fig.image[..., :3].astype(float) - colour).max(axis=-1) < 12).any()
+
+    dark = render_structure(nac, size=300, style="dark")
+    assert tuple(dark.image[0, 0]) == (*bytes.fromhex(render.NOTEBOOK_DARK_GROUND[1:]), 255)
+    both = render_structure(nac, size=300, style="dark", background="white")
+    assert tuple(both.image[0, 0]) == (255, 255, 255, 255)
+    clear = render_structure(nac, size=300, style="dark", background=None)
+    assert clear.image[0, 0, 3] == 0
+    for fig in (dark, both, clear):
+        assert drawn_in(fig, ink(fig))
+    # a dark ground alone takes the dark colours, as it did before `style=`
+    black = render_structure(nac, size=300, background="black")
+    assert np.array_equal(black.image, render_structure(
+        nac, size=300, style="dark", background="black").image)
+    # and the light default is what it was
+    assert np.array_equal(render_structure(nac, size=300).image,
+                          render_structure(nac, size=300, background="white").image)
+    with pytest.raises(ValueError, match=r"^style must be one of \['dark', 'light'\], not 'sepia'"):
+        render_structure(nac, size=60, style="sepia")
+
+
+@pytest.mark.parametrize("size", [600, (600, 400), (300, 500)])
+def test_a_title_is_a_strip_above_a_picture_that_keeps_its_bookkeeping(nac, tmp_path, size):
+    """The image keeps the size asked for, the structure sits whole under the
+    words, and ``atoms``, ``letters`` and ``to_px`` name the pixels drawn."""
+    words = "Na₂Ca₃Al₂F₁₄ at 250 °C, a = 10.25 Å, the second of two scans"
+    fig = render_structure(nac, size=size, title=words, path=tmp_path / "nac.svg")
+    plain = render_structure(nac, size=size)
+    h, w = fig.image.shape[:2]
+    assert (w, h) == size if isinstance(size, tuple) else max(w, h) == size
+    ink = np.abs(fig.image[..., :3].astype(float) - 255).max(axis=-1) > 40
+    rows = np.flatnonzero(ink.any(axis=1))
+    # the words' rows, a gap, then the structure
+    gaps = np.flatnonzero(np.diff(rows) > 0.01 * h)
+    under = rows[gaps[-1] + 1] if len(gaps) else 0
+    assert 0 < rows[0] < under < h
+    assert min(a["y"] for a in fig.atoms) > rows[gaps[-1]]
+    cols = np.flatnonzero(ink[:under].any(axis=0))
+    assert cols[0] > 0 and cols[-1] < w - 1                  # no letter is cut
+    assert abs((cols[0] + cols[-1]) / 2 - w / 2) < 0.02 * w
+    # the atoms, by to_px and by the list, and the letters: one frame
+    assert len(fig.atoms) == len(plain.atoms) and len(fig.letters) == len(plain.letters)
+    accent = np.asarray(sc.rgb(TOKENS["light"]["--accent"])) * 255
+    for letter in fig.letters:
+        x, y = round(letter["x"]), round(letter["y"])
+        patch = fig.image[max(y - 8, 0):y + 9, max(x - 8, 0):x + 9, :3].reshape(-1, 3)
+        assert (np.abs(patch.astype(float) - accent).max(axis=1) < 40).any(), letter
+    # the SVG writes the same lines, and a recipe draws the same picture
+    root = _svg_tree(tmp_path / "nac.svg")
+    lines = ["".join(t.itertext()) for t in root.iter(f"{SVG}text")
+             if "title" in (t.get("class") or "").split()]
+    assert " ".join(lines) == words
+    again = render_structure(nac, **json.loads(json.dumps(fig.recipe)))
+    assert np.array_equal(again.image, fig.image)
+
+
+def test_a_title_the_letters_cannot_write_is_refused(nac):
+    """The font drew an unknown character as ``?``, which no caller asked for."""
+    with pytest.raises(ValueError, match="have no β π; they are ASCII"):
+        render_structure(nac, size=60, title="β-MnO₂, π")
+    with pytest.raises(ValueError, match="no room for a structure under its title"):
+        render_structure(nac, size=(400, 20), title="NAC")
+    assert np.array_equal(render_structure(nac, size=60, title="").image,
+                          render_structure(nac, size=60).image)
 
 
 def test_a_jpeg_is_refused(tmp_path, nac):
@@ -1473,19 +1549,19 @@ def test_pad_zero_crops_to_the_ink_and_keeps_every_map():
     right.  YBa₂Cu₃O₇ without its cell at 1000 px: 35 and 53 px of margin at
     the default, 3 at ``pad=0`` (a line's half-width and a pixel, measured)."""
     g = s3.build(structure_from_cif(str(DATA / "cod_9007744.cif")))
-    loose = render_structure(g, view=[4, 1, 0], cell=False, background=None)
-    tight = render_structure(g, view=[4, 1, 0], cell=False, background=None, pad=0)
+    loose = render_structure(g, view=[4, 1, 0], size=1000, cell=False, background=None)
+    tight = render_structure(g, view=[4, 1, 0], size=1000, cell=False, background=None, pad=0)
     _save(tight, "pad_ybco_0")
     assert loose.recipe["pad"] == render.FIT_PAD and tight.recipe["pad"] == 0
     assert min(_margins(loose.image)) > 30 and max(_margins(tight.image)) <= 4
-    assert max(tight.image.shape[:2]) == max(loose.image.shape[:2]) == render.DEFAULT_SIZE
+    assert max(tight.image.shape[:2]) == max(loose.image.shape[:2]) == 1000
     assert tight.pixels_per_angstrom > 1.1 * loose.pixels_per_angstrom
     pos = np.array([g["atoms"][a["index"]]["pos"] for a in tight.atoms])
     xy = np.array([[a["x"], a["y"]] for a in tight.atoms])
     assert np.allclose(tight.to_px(pos), xy, atol=1e-9)
     again = render_structure(g, **json.loads(json.dumps(tight.recipe)))
     assert np.array_equal(again.image, tight.image)
-    default = render_structure(g, view=[4, 1, 0], cell=False, background=None,
+    default = render_structure(g, view=[4, 1, 0], size=1000, cell=False, background=None,
                                pad=render.FIT_PAD)
     assert np.array_equal(default.image, loose.image)
 
@@ -1825,7 +1901,7 @@ def test_the_ringed_sphere_lays_its_triangles_on_the_rings_edges():
 
 @pytest.mark.parametrize("suffix", [".pov", ".glb"])
 @pytest.mark.parametrize("kw", [{"outline": True}, {"depth_cue": True}, {"supersample": 4},
-                                {"supersample": 1}, {"dpi": 300}])
+                                {"supersample": 1}, {"dpi": 600}, {"title": "NAC"}])
 def test_a_png_only_switch_is_refused_with_a_scene(nac, tmp_path, suffix, kw):
     """Every keyword that only changes how the picture is drawn is refused
     with a scene suffix, which would drop it without a word (#1666's review)."""
@@ -1839,10 +1915,11 @@ def test_a_png_only_switch_is_refused_with_a_scene(nac, tmp_path, suffix, kw):
 
 def test_the_png_only_refusal_names_every_switch_it_refuses(nac, tmp_path):
     with pytest.raises(ValueError, match=r"^outline=, supersample=, dpi= set how the picture"):
-        render_structure(nac, path=tmp_path / "nac.glb", outline=True, supersample=3, dpi=300)
+        render_structure(nac, path=tmp_path / "nac.glb", outline=True, supersample=3, dpi=600)
     # the defaults, spelled out, are what a scene is written at
     render_structure(nac, size=64, path=tmp_path / "nac.glb", outline=False,
-                     depth_cue=False, supersample=2, dpi=None)
+                     depth_cue=False, supersample=2, title=None, dpi=300)
+    render_structure(nac, size=64, path=tmp_path / "nac.glb", dpi=None)
     _check_glb(*_glb((tmp_path / "nac.glb").read_bytes()))
 
 
@@ -2514,3 +2591,17 @@ def test_the_svg_puts_in_front_what_the_depth_test_does(row, mode):
     ink = (seen >= 0) | (drawn >= 0)
     assert ink.mean() > 0.05
     assert (drawn != seen)[ink].mean() < {"ball": 0.03, "ellipsoid": 0.035}[mode]
+
+
+def test_a_cell_only_phase_renders_as_a_frame_in_the_frames_colour():
+    """A bare cell takes no atom to frame it: the edges fill the picture, and
+    nothing in it is the placeholder carbon's grey (WP-2004)."""
+    figure = render_structure(
+        lebail_scaffold("R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120)))
+    assert figure.report.note == "No atoms"
+    assert figure.atoms == []
+    drawn = figure.image[figure.image[..., 3] > 0][:, :3].astype(int)
+    drawn = drawn[(drawn < 250).any(axis=-1)]
+    assert len(drawn) > 1000
+    # every inked pixel is orange, red well over blue
+    assert ((drawn[:, 0] - drawn[:, 2]) > 0).all()

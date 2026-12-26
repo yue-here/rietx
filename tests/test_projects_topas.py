@@ -21,7 +21,7 @@ import pytest
 
 import rietx as rx
 from rietx.crystallography.symmetry import get_spacegroup
-from rietx.io.projects import coverage
+from rietx.io.projects import coverage, topas
 from rietx.io.projects.topas import (
     _CELL_MACROS,
     TopasInpError,
@@ -1515,17 +1515,12 @@ def test_a_forward_get_reference_refuses_rather_than_reading_zero(tmp_path):
 
 
 def test_the_mask_still_hides_every_other_macro_argument(tmp_path):
-    """The `Get` exemption is an exact match, so it did not reopen the hole the
-    argument blanking closed: a named `lpa` inside `Cubic_(lpa …)` is still the
-    macro's argument and not an `a` line, on both views of the mask."""
-    chunk = 'Cubic_(lpa 4.15689)\nOut_X_Ycalc("site.xy")\n'
-    for keep in (False, True):
-        scan = _cell_search_text(chunk, keep_get=keep)
-        assert "lpa" not in scan
-        assert "site" not in scan
-    # …and the one name a `Get` holds survives only on the view that asks for it.
-    assert "Get(a)" in _cell_search_text("b =Get(a);\n", keep_get=True)
-    assert "Get(a)" not in _cell_search_text("b =Get(a);\n")
+    """A named `lpa` inside `Cubic_(lpa …)` is the macro's argument and not an
+    `a` line, and `b =Get(a);` states no `a`: the value is read off the text
+    itself, so the mask needs no exemption for it."""
+    scan = _cell_search_text('Cubic_(lpa 4.15689)\nOut_X_Ycalc("site.xy")\n')
+    assert "lpa" not in scan and "site" not in scan
+    assert _cell_search_text("b =Get(a);\n") == "b =      ;\n"
 
 
 def test_a_cell_key_the_phase_never_states_still_keeps_its_default(tmp_path):
@@ -2585,7 +2580,7 @@ def test_the_mask_blanks_the_space_group_value_so_a_letter_is_not_a_cell_key():
     assert "21/c" not in base                       # the symbol's value is gone
     assert "\na 5.0\n" in "\n" + base + "\n"         # real cell lines survive
     assert "b 6.0" in base and "c 7.0" in base
-    assert "site A1" in base                         # the site token survives
+    assert re.search(r"\bsite\b", base)              # the site token survives
 
 
 def test_the_cell_mask_blanks_a_site_segment_not_a_site_line():
@@ -2599,7 +2594,7 @@ def test_the_cell_mask_blanks_a_site_segment_not_a_site_line():
     assert "beq" not in cell                          # the continuation is gone
     assert "b 6.0" in cell and "c 7.0" in cell        # the cell resuming survives
     # but the base mask keeps the site token, for the split and the count
-    assert "site A1" in _masked(chunk)
+    assert re.search(r"\bsite\b", _masked(chunk))
 
 
 def test_the_mask_blanks_the_word_site_in_a_path_or_macro_but_keeps_a_real_one():
@@ -4736,7 +4731,7 @@ def _rutile_with(**update):
     return rx.Structure(phases=[phase.model_copy(update=update)])
 
 
-def _stephens_block(cell):
+def _stephens_block(cell, vary=True):
     """c384dbd7's tetragonal block, four unequal symmetry-allowed patterns:
     ``case_stephens_tetragonal``'s to the digit (the whole-input branch's
     ``tests/topas_export_cases.py``, to dedupe on its rebase)."""
@@ -4746,7 +4741,7 @@ def _stephens_block(cell):
     iso = StephensStrain.isotropic(1500.0, cell)
     scaled = dict(s400=2.0, s040=2.0, s004=6.0, s220=0.4, s202=1.5, s022=1.5)
     return StephensStrain.from_values(
-        [v * scaled.get(n, 1.0) for n, v in zip(S_NAMES, iso.values())], vary=True)
+        [v * scaled.get(n, 1.0) for n, v in zip(S_NAMES, iso.values())], vary=vary)
 
 
 _LAMBDA = ("5.729577951308232e-05*D_spacing^2*Sqrt(Max((10105.597492347684)*H^4 + "
@@ -4767,8 +4762,9 @@ def test_the_written_width_lines_are_the_ones_topas_ran(tmp_path):
     `lor_fwhm`/`gauss_fwhm` equations, character for character the lines
     TOPAS-64 v6 ran for `test_topas_convolves_the_written_width_lines`'s
     fixtures (and, for the strain alone, a third kit file), one line of each
-    at most, and names none of them."""
-    block = _stephens_block(_rutile_with().phases[0].cell)
+    at most, and names none of them. The block is held: a free one is written
+    over its parameters' names (WP-1911)."""
+    block = _stephens_block(_rutile_with().phases[0].cell, vary=False)
     cases = [
         (_rutile_with(microstrain=block),
          [f"  lor_fwhm = {_LAMBDA}*Tan(Th);"]),
@@ -5135,19 +5131,151 @@ def test_a_slot_with_a_written_number_keeps_the_coupling(tmp_path):
     assert model.phases[0].vary["a"] is True
 
 
-@pytest.mark.parametrize("equation", ["If(k > 1, 0.9, 0.8)", "0.2 + nowhere"])
-def test_a_request_the_reader_cannot_answer_is_said(tmp_path, equation):
-    """The 0 is kept, since main read it, and it is not kept in silence."""
-    model, said = _said(tmp_path, "prm k 1.7", occ=f"= {equation};: 0")
-    assert model.phases[0].sites[2].occupancy == 0.0
-    (one,) = said
-    assert f"`= {equation};: 0` was read as 0" in one.message
-    assert one.where == ["phases.ABO3.sites.2.occ"]
-    # through a declaration, the statement quoted is the declaration's
-    model, said = _said(tmp_path, f"prm k 1.7\nprm p = {equation};: 0", b="beq = 2 p;")
-    (one,) = said
-    assert f"`p = {equation};: 0`" in one.message
-    assert one.where == ["phases.ABO3.sites.1.beq"]
+#: An equation this reader cannot evaluate, and what the refusal says stopped it.
+_UNREADABLE = [("If(k > 1, 0.9, 0.8)", "it calls If, which this reader does not evaluate"),
+               ("0.2 + nowhere", "it names nowhere, which the file does not declare"),
+               ("k % 2", "it is arithmetic this reader does not evaluate")]
+_ZERO_IS_NO_VALUE = " The 0 after an equation asks TOPAS to write the value there, so it is no value."
+_REMEDY = "Write the value as a number in place of the equation, or remove the equation."
+
+
+def _with_equation(slots, equation, written):
+    """``slots`` of :data:`_WRITTEN_SLOTS` with their equation replaced."""
+    return {k: re.sub(r"= ?[^;]*;", lambda m: f"= {equation};", v.format(written))
+            for k, v in slots.items()}
+
+
+@pytest.mark.parametrize("equation, why", _UNREADABLE)
+@pytest.mark.parametrize("slot", [s for s in _WRITTEN_SLOTS
+                                  if s not in ("prm", "weight_percent")] + ["la"])
+def test_a_request_the_reader_cannot_answer_refuses(tmp_path, slot, equation, why):
+    """Yue, 2026-12-24: "Topas: refuse. Let the user remove/refactor it
+    themselves". It read as 0 with a warning. Every keyword that takes the tail
+    refuses, with the text it has where nothing stands after the equation."""
+    slots = (dict(cell="a 3.9\n lam ymin_on_ymax 0.001 la = k;{} lo 1.5 lh 0.5")
+             if slot == "la" else _WRITTEN_SLOTS[slot][0])
+    with pytest.raises(TopasInpError) as asked:
+        _said(tmp_path, "prm k 1.7", **_with_equation(slots, equation, ": 0"))
+    msg = str(asked.value)
+    assert "said.inp" in msg and slot.split()[0] in msg
+    assert f"Its equation '= {equation};: 0' does not resolve: " in msg
+    assert why in msg and msg.endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
+    plain = _with_equation(slots, equation, "")
+    if slot in ("la", "lo"):
+        # these two are read as absent with nothing after the equation, and said
+        model, said = _said(tmp_path, "prm k 1.7", **plain)
+        assert model.wavelength in (None, 1.5)
+        assert f"states {slot} and no number" in said[0].message and len(said) == 1
+        return
+    with pytest.raises(TopasInpError) as bare:
+        _said(tmp_path, "prm k 1.7", **plain)
+    assert str(bare.value) == msg.replace(_ZERO_IS_NO_VALUE, "").replace(";: 0", ";")
+
+
+@pytest.mark.parametrize("equation, why", _UNREADABLE)
+def test_a_request_behind_a_parameter_refuses_where_it_is_used(tmp_path, equation, why):
+    prms = f"prm k 1.7\nprm p = {equation};: 0"
+    with pytest.raises(TopasInpError, match="cannot read beq from site line") as err:
+        _said(tmp_path, prms, b="beq = 2 p;")
+    msg = str(err.value)
+    assert why in msg and msg.endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
+    if "nowhere" not in equation:
+        assert f"p is declared as 'p = {equation};: 0'" in msg
+    # and nowhere else: nothing reads `p`, or TOPAS's own number stands
+    model, said = _said(tmp_path, prms)
+    assert model.phases[0].sites[1].beq == 0.4 and said == []
+    model, said = _said(tmp_path, prms, b="beq = 2 p;: 0.62000")
+    assert model.phases[0].sites[1].beq == 0.62 and said == []
+
+
+@pytest.mark.parametrize("keyword, cell", [
+    ("la", "a 3.9\n lam ymin_on_ymax 0.001 la = p; lo 1.5 lh 0.5"),
+    ("lo", "a 3.9\n lam ymin_on_ymax 0.001 la 1 lo = 2 p; lh 0.5")])
+@pytest.mark.parametrize("through", [False, True])
+def test_a_request_behind_a_parameter_is_never_read_as_absent(
+        tmp_path, keyword, cell, through):
+    """At any depth. With nothing after the equation it is absent, and said."""
+    prms = "prm k 1.7\nprm p = If(k > 1, 0.9, 0.8);: 0"
+    if through:
+        prms = prms.replace("prm p", "prm r") + "\nprm p = r;"
+    with pytest.raises(TopasInpError, match=f"cannot read {keyword} from line") as err:
+        _said(tmp_path, prms, cell=cell)
+    assert str(err.value).endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
+    _, (d,) = _said(tmp_path, prms.replace(": 0", ""), cell=cell)
+    assert f"states {keyword} and no number" in d.message
+
+
+@pytest.mark.parametrize("prm, equation", [
+    ("", "If(k > 1, 90, 80);: 0"), ("prm p = If(k > 1, 90, 80);: 0", "p;"),
+    ("", "If(k > 1, 90, 80);"), ("prm p = If(k > 1, 90, 80);", "p;")])
+def test_a_weight_percent_with_no_value_is_absent_and_said(tmp_path, prm, equation):
+    """No rietx model is built from ``weight_percent``, TOPAS's own answer, so
+    the file stays readable and the warning says why the number is missing."""
+    model, said = _said(tmp_path, f"prm k 1.7\n{prm}",
+                        cell=f"a 3.9 weight_percent = {equation}")
+    assert model.phases[0].weight_percent is None
+    (d,) = said
+    assert f"weight_percent = {equation}" in d.message and "no value" in d.message
+    assert d.where == [f"phases.{model.phases[0].name}.weight_percent"]
+
+
+@pytest.mark.parametrize("card, slot", [
+    ("TCHZ_Peak_Type(pku, {}, pkv, 0, !pkw, 0.003, !pkx, 0, pky, 0, !pkz, 0)",
+     "TCHZ_Peak_Type's slot 1 value"),
+    ("Rs {}", "states an Rs whose value"), ("Radius({})", "states Radius(None,)")])
+@pytest.mark.parametrize("through", [False, True])
+def test_a_request_in_the_profile_refuses_the_instrument(tmp_path, card, slot, through):
+    """The profile and the radius are refused where they are used, as they are
+    with nothing after the equation, so the structure still reads."""
+    from rietx.io.projects.topas import to_instrument
+
+    equation = "= If(k > 1, 0.9, 0.8);: 0"
+    if through and card.startswith("Rs"):
+        given = "= p;"
+    else:
+        given = "p" if through else equation
+    text = f"prm k 1.7\nprm p {equation}\n" + card.format(given)
+    if not card.startswith("TCHZ"):
+        text += ("\nTCHZ_Peak_Type(pku, 0.001, pkv, 0, !pkw, 0.003, !pkx, 0, "
+                 "pky, 0, !pkz, 0)")
+    model, said = _said(tmp_path, text)
+    assert model.phases[0].cell["a"] == 3.9 and said == []
+    with pytest.raises(ValueError) as err:
+        to_instrument(model, rx.Instrument.bragg_brentano(radiation="CuKa"))
+    msg = str(err.value)
+    assert "said.inp" in msg and slot in msg and "it calls If, " in msg
+    assert equation in msg and _ZERO_IS_NO_VALUE + " " + _REMEDY in msg
+
+
+def test_a_reason_walks_each_declaration_once(tmp_path):
+    """Each parameter names the next twice, so a walk along every path would
+    take 2^200 steps, at the read, for a profile the structure does not use."""
+    from rietx.io.projects.topas import to_instrument
+
+    n = 200
+    chain = "\n".join(f"prm d{i} = d{i + 1} + d{i + 1};" for i in range(n))
+    model, _ = _said(tmp_path, f"prm k 1.7\n{chain}\nprm d{n} = If(k > 1, 3, 2);: 0\n"
+                     "TCHZ_Peak_Type(pku, d0, pkv, 0, !pkw, 0.003, !pkx, 0, pky, 0, "
+                     "!pkz, 0)")
+    assert model.phases[0].cell["a"] == 3.9
+    with pytest.raises(ValueError, match=f"d{n} is declared as .* it calls If, "):
+        to_instrument(model, rx.Instrument.bragg_brentano(radiation="CuKa"))
+
+
+@pytest.mark.parametrize("prm, edge", [
+    ("", "= If(k > 1, 4, 5);: 0"), ("prm p = If(k > 1, 4, 5);: 0\n", "= p;")])
+def test_a_skipped_block_keeps_the_edge_it_states(tmp_path, prm, edge):
+    """A block with no ``space_group`` is not read as a phase, so its equation
+    refuses nothing. The edge is still listed: a block that states a cell is one
+    `to_structure` does not drop in silence."""
+    text = ("prm k 1.7\n" + prm
+            + _EQ_PHASE.format(cell="a 3.9", a="", b="", ox="0", occ="1")
+            + f'str\n  phase_name "Q"\n  a {edge}\n')
+    model = read_topas_inp(_inp(tmp_path, "skipped.inp", text))
+    (block,) = model.skipped_blocks
+    assert block.cell == {"a": None} and "carrying a cell (a)" in str(block)
+    with pytest.raises(TopasInpError, match="carrying a cell"):
+        to_structure(model)
 
 
 @pytest.mark.parametrize("written, value", [("0.62000", 0.62), ("0.00000", 0.0)])
@@ -5156,6 +5284,175 @@ def test_a_result_topas_wrote_is_read_without_a_word(tmp_path, written, value):
     model, said = _said(tmp_path, "prm k 1.7", occ=f"= If(k > 1, 0.9, 0.8);: {written}")
     assert model.phases[0].sites[2].occupancy == value
     assert said == []
+
+
+# ---- a name in an equation is a parameter, whatever keyword it is spelled like
+
+#: Every word a scan for a keyword looks for, read off the reader's own lists.
+_KEYWORD_NAMES = sorted(
+    {re.sub(r"\(\?i:|\)", "", k) for k in topas._SITE_CHILDREN if "\\" not in k}
+    | set(topas._CELL_KEYS) | set(topas._VALUE_KEYWORDS) | set(coverage.PHASE_SCOPE)
+    | {"occ", "site", "hat", "Rs", "bkg", "r_wp", "gof", "space_group", "phase_name",
+       "str", "xdd", "hkl_Is", "xo_Is", "d_Is", "load", "move_to", "capillary_diameter_mm",
+       "neutron_data", "Cubic", "CuKa5", "LP_Factor", "TCHZ_Peak_Type"})
+
+#: A slot of :data:`_EQ_PHASE` with an equation over one name, and what it reads.
+_NAMED_IN = {
+    "occ": (dict(occ="= {};"), lambda m: m.phases[0].sites[2].occupancy),
+    "x": (dict(ox="= {};"), lambda m: m.phases[0].sites[2].x),
+    "beq": (dict(b="beq = {};"), lambda m: m.phases[0].sites[1].beq),
+    "mlz": (dict(a="beq 0.45 mlx 0 mly 0 mlz = {};"),
+            lambda m: m.phases[0].sites[0].moment["mlz"]),
+    "scale": (dict(cell="a 3.9 scale = {};"), lambda m: m.phases[0].scale),
+    "a": (dict(cell="a = {};"), lambda m: m.phases[0].cell["a"]),
+    "lo": (dict(cell="a 3.9\n lam ymin_on_ymax 0.001 la 1 lo = {}; lh 0.5"),
+           lambda m: m.wavelength),
+}
+
+
+def _shape(model):
+    """What the file states beside the value under test."""
+    phase = model.phases[0]
+    return ([(s.label, s.species, s.mag_only, s.adps, sorted(s.moment or ()))
+             for s in phase.sites], sorted(phase.cell), phase.weight_percent,
+            len(model.phases), len(model.emission_lines))
+
+
+@pytest.mark.parametrize("slot", _NAMED_IN)
+def test_a_name_in_an_equation_is_never_a_keyword(tmp_path, slot):
+    """``occ Ni = q;`` read as 1.0: the reader took ``q`` for the site keyword.
+    The number beside the name is what a keyword would have taken for its
+    value."""
+    slots, value = _NAMED_IN[slot]
+
+    def read(called):
+        return _said(tmp_path, f"prm {called} 0.4", **{
+            k: v.format(f"1 - {called} 0.5") for k, v in slots.items()})
+
+    plain, _ = read("plain")
+    assert value(plain) == pytest.approx(0.8)
+    for name in _KEYWORD_NAMES:
+        model, said = read(name)
+        assert (value(model), _shape(model), said) == (value(plain), _shape(plain), []), name
+
+
+@pytest.mark.parametrize("word", ["prm", "local"])
+def test_a_declared_name_is_never_the_keyword_of_the_card_above(tmp_path, word):
+    text = _EQ_PHASE.format(cell="a 3.9 scale 0.01", a="", b="", ox="0", occ="1")
+    plain = read_topas_inp(_inp(tmp_path, "plain.inp", text))
+    for name in _KEYWORD_NAMES:
+        model = read_topas_inp(_inp(tmp_path, "s.inp", f"{text}  {word} {name} 0.7\n"))
+        assert _shape(model) == _shape(plain), name
+        assert model.phases[0].scale == 0.01 and model.symbols[name].value == 0.7, name
+        assert ([s.beq for s in model.phases[0].sites]
+                == [s.beq for s in plain.phases[0].sites]), name
+
+
+@pytest.mark.parametrize("written, value", [
+    ("Ni", 1.0), ("Ni @ q 0.5", 0.5), ("Ni !s 0.5", 0.5), ("Ni\n  scale 0.02", 1.0),
+    ("Ni\n  a 3.9", 1.0), ("Ni beq 0.4", 1.0), ("Ni\n  0.5", 0.5)])
+def test_an_occupancy_ends_at_the_next_keyword(tmp_path, written, value):
+    text = ('str\n  phase_name "P"\n  space_group "P 1"\n  a 3.9\n'
+            f"  site A x 0.1 y 0.2 z 0.3 occ {written}\n")
+    model = read_topas_inp(_inp(tmp_path, "s.inp", text))
+    assert model.phases[0].sites[0].occupancy == value
+
+
+def test_an_equation_may_break_across_lines(tmp_path):
+    model, said = _said(tmp_path, "prm k\n = 1 +\n  0.7;", occ="= 1 -\n 0.3*k;",
+                        cell="a =\n 2.3\n *k; scale 0.01")
+    phase = model.phases[0]
+    assert phase.sites[2].occupancy == pytest.approx(0.49)
+    assert phase.cell["a"] == pytest.approx(3.91) and phase.scale == 0.01
+    assert said == []
+
+
+def test_an_equation_with_no_end_does_not_swallow_the_file(tmp_path):
+    """The ``;`` is missing on the first card alone, so the cards after it are
+    still read."""
+    model, _ = _said(tmp_path, "prm k 1.7", cell="a 3.9\n  r_bragg = 2\n  scale 0.01")
+    assert model.phases[0].scale == 0.01 and len(model.phases[0].sites) == 3
+    model, _ = _said(tmp_path, "", cell="a 3.9\n  r_bragg = 2\n  scale 0.01\n  b 4 max 5;")
+    phase = model.phases[0]
+    assert (phase.scale, phase.cell["b"]) == (0.01, 4) and len(phase.sites) == 3
+    for card in ("b @ 4", "b ! 4", "b eb 4"):
+        model, _ = _said(tmp_path, "", cell=f"a 3.9\n  r_bragg = 2\n  {card} max 5;")
+        assert model.phases[0].cell["b"] == 4
+    model, _ = _said(tmp_path, "", cell="a 3.9\n  r_bragg = 2\n  la 1 lo 1.5 lh 0.5\n"
+                     "  c 4 max 5;")
+    assert model.wavelength == 1.5
+    # an equation that is not whole goes on, whatever its next name is
+    model, _ = _said(tmp_path, "prm scale 2", cell="a = 1.9 +\n  scale 1;")
+    assert model.phases[0].cell["a"] == 3.9
+
+
+@pytest.mark.parametrize("cards, where, words", [
+    (dict(cell="a 3.9\n  scale Foo(3)"), "scale", "scale Foo(3)` states scale"),
+    (dict(cell="a 3.9\n  scale = 0.5"), "scale", "with no `;`"),
+    (dict(occ="Half(1)"), "sites.2.occ", "was read as 1.0"),
+    (dict(occ="@ Half(1)"), "sites.2.occ", "was read as 1.0"),
+    (dict(occ="k"), "sites.2.occ", "was read as 1.0"),
+    (dict(cell="a 3.9\n lam ymin_on_ymax 0.001 la 1 lo Foo(3) lh 0.5"), None,
+     "states lo and no number"),
+    (dict(cell="a 3.9 min = If(k > 1, 3, 2); max 4"), "cell.a.min",
+     "states a min for a"),
+    (dict(cell="a 3.9 min = Max(3.8, Val - 0.1);: 3.80000 max 4"), "cell.a.min",
+     "states a min for a"),
+    (dict(occ="q 0.5"), "sites.2.occ", "was read as 1.0")])
+def test_a_value_in_no_form_the_reader_knows_is_said(tmp_path, cards, where, words):
+    model, said = _said(tmp_path, "prm k 1.7\nprm q 0.7", **cards)
+    (d,) = said
+    assert words in d.message
+    assert d.where == ([f"phases.{model.phases[0].name}.{where}"] if where else [])
+
+
+def test_two_phases_with_the_same_unread_scale_are_both_named(tmp_path):
+    text = "".join(_EQ_PHASE.format(cell="a 3.9\n  scale Foo(3)", a="", b="", ox="0",
+                                    occ="1").replace('phase_name "', f'phase_name "{n}')
+                   for n in "AB")
+    said = []
+    model = read_topas_inp(_inp(tmp_path, "s.inp", text), diagnostics=said)
+    (d,) = [d for d in said if d.code == "TOPAS_VALUE_UNSETTLED"]
+    assert len(model.phases) == 2
+    assert d.where == [f"phases.{p.name}.scale" for p in model.phases]
+
+
+def test_a_card_after_an_unquoted_name_is_still_read(tmp_path):
+    """The unquoted value runs to the next card and hides none."""
+    site = "  site A x 0.1 y 0.2 z 0.3 occ Ni 1\n"
+    model = read_topas_inp(_inp(
+        tmp_path, "s.inp", "str phase_name Foo space_group P1\n  a 3.9\n" + site
+        + 'str\n  space_group "P 1"\n  phase_name Bar prm q 0.02 scale = q;\n  a 4\n'
+        + site))
+    assert model.skipped_blocks == []
+    assert [(p.space_group, p.scale) for p in model.phases] == [("P1", None), ("P 1", 0.02)]
+
+
+@pytest.mark.parametrize("after", ["", "ADPs_Keep_PD", "Keep_Atom_Within_Box(2)",
+                                   "A1(x1, 0.1)", "q 0.5", "beq 0.4"])
+def test_an_occupancy_left_out_is_one_without_a_word(tmp_path, after):
+    """The word after the species is the site's own macro, and no occupancy."""
+    model, said = _said(tmp_path, "", occ=after)
+    assert model.phases[0].sites[2].occupancy == 1.0 and said == []
+    assert not {"beq", "q"} & set(model.symbols)       # nor is it a declaration
+
+
+@pytest.mark.parametrize("line, limits", [
+    ("a 3.9 min 3.8 max 4", {"a": (3.8, 4.0)}),
+    ("a 3.9 min = 0.5*6; max = 2*2;", {"a": (3.0, 4.0)}),
+    ("a @ 3.9`_0.001 max 4", {"a": (None, 4.0)}),
+    ("a 3.9 b 4.1 min 4 max 4.2", {"b": (4.0, 4.2)}),
+    ("a 3.9 min 3.8; max 4;", {"a": (3.8, 4.0)}),
+    ("a 3.9 min = 1.9*2;: 3.80000 max = 2*2;: 0", {"a": (3.8, 4.0)}),
+    ("a 3.9 min = If(1 > 2, 3, 3.8);: 3.80000 max 4", {"a": (3.8, 4.0)}),
+    ("a 3.9\n  prm q 0.5 min 0 max 1", {}),
+    ("a 3.9 local q = 0.5; min 0 max 1", {}),
+    ("a 3.9 min = Val - 0.1; max = Val + 0.1;", {}),
+    ("a 3.9 min = Val - 0.1;: 3.80000 max = 1.01 Val;: 3.93900", {})])
+def test_a_limit_belongs_to_the_edge_before_it(tmp_path, line, limits):
+    """``0.5*6`` read as 0.5, and ``a`` took the limits of ``b``."""
+    model, said = _said(tmp_path, "", cell=line)
+    assert model.phases[0].cell_limits == limits and said == []
 
 
 EDITS = [

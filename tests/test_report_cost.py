@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 import rietx.refine  # noqa: F401  (the module, which ``rietx.refine`` shadows)
+import rietx.report as report_mod
 from rietx import Instrument, PatternData, Refinement, RefinementPlan, Stage, Structure
 from rietx.crystallography import satellites as crystal_satellites
 from rietx.crystallography import stephens
@@ -20,9 +21,11 @@ from rietx.crystallography.symmetry import (
     rotation_matrices,
 )
 from rietx.history.aggregate import _summarize_run
+from rietx.model import compiled, forward
 from rietx.model.forward import compile_model
 from rietx.optimize import identifiability, lapack
 from rietx.params.vector import ParameterTable
+from rietx.report import layer0
 from rietx.report import strain as strain_mod
 from rietx.report import texture as texture_mod
 from rietx.strategy.staged import (
@@ -84,7 +87,7 @@ def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
     (row,) = strain_mod.analyse_strain(model, values)
     assert sizes == []
     assert row.r2 is None and row.settled is None     # nothing was read (WP-2348)
-    assert not row.detected
+    assert row.delta_bic is None
     assert 0 < row.n_reflections_used < 6
 
 
@@ -385,3 +388,135 @@ def test_a_width_models_normal_matrix_is_the_groups_own_projected():
     direct = drawn.normal(drawn.planes(width), at.amp, jac, at.resid)
     for x, y in zip(at.projected(jac), direct, strict=True):
         np.testing.assert_allclose(x, y, rtol=1e-9, atol=1e-9 * np.abs(y).max())
+
+
+# --- the report draws nothing twice (WP-2004, the cost pass) ----------------
+
+
+def _overlapped_lebail(lo: float = 15.0):
+    """The brucite model in Le Bail mode, from the flat start the gap takes."""
+    model, values = _brucite_model(lo, 120.0)
+    model.mode = "lebail"
+    for cp in model.phases:
+        cp.mode = "lebail"
+        cp.hkl_intensity = np.full(len(cp.reflections), 50.0)
+    return model, values
+
+
+def _plain_cycle(model, values) -> tuple[np.ndarray, bool]:
+    """One partition as the cycle spelled it before it worked in place (the
+    oracle), and whether some window had channels on both sides of the cut."""
+    net = np.maximum(model.y_obs - model.background(values), 0.0)
+    (lines,) = model._partition_terms(values)
+    vec = model.phases[0].hkl_intensity
+    y = np.zeros(model.tt.shape)
+    curves = [(vec * line.weight)[line.owner] * line.omega for line in lines]
+    for line, curve in zip(lines, curves, strict=True):
+        np.add.at(y, line.channel, curve)
+    num, den = np.zeros_like(vec), np.zeros_like(vec)
+    split = False
+    for line, curve in zip(lines, curves, strict=True):
+        denom = y[line.channel]
+        good = denom > 1e-12
+        split |= bool((np.logical_or.reduceat(good, line.start)
+                       & ~np.logical_and.reduceat(good, line.start)).any())
+        taken = np.divide(curve, denom, out=np.zeros_like(curve),
+                          where=good) * net[line.channel]
+        num[line.first] += [taken[i0:i1].sum() for i0, i1 in line.spans]
+        den[line.first] += np.where(np.logical_or.reduceat(good, line.start),
+                                    line.w_line * line.mass, 0.0)
+    return np.maximum(np.divide(num, den, out=vec.copy(), where=den > 0.0), 1e-10), split
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_a_partition_cycle_in_place_is_the_same_bits(dark):
+    """``dark`` empties one reflection whose window its neighbours only partly
+    share, so channels fall under the cut and the cycle takes its masked branch."""
+    model, values = _overlapped_lebail()
+    if dark:
+        model.phases[0].hkl_intensity[2] = 1e-30
+    want, split = _plain_cycle(model, values)
+    assert split is dark
+    model.lebail_update(values, n_cycles=1, tol=0.0)
+    assert np.array_equal(model.phases[0].hkl_intensity, want)
+
+
+def _counting_draws(monkeypatch) -> list:
+    drawn: list = []
+    real = forward.CompiledModel._draw_omega
+
+    def counted(self, lay, pos, w1, w2, finite, sl, hl, spell, *rest):
+        drawn.append((id(self), spell))
+        return real(self, lay, pos, w1, w2, finite, sl, hl, spell, *rest)
+
+    monkeypatch.setattr(forward.CompiledModel, "_draw_omega", counted)
+    return drawn
+
+
+def test_a_model_held_at_one_state_is_drawn_once_and_reads_the_same(monkeypatch):
+    model, values = _brucite_model(15.0, 120.0)
+    wider = {**values, "instrument.profile.w": 2.0 * values["instrument.profile.w"]}
+    want = [model.evaluate(v) for v in (values, wider)]
+    gap = layer0.lebail_gap(model, values, rwp_rietveld=0.1)
+    drawn = _counting_draws(monkeypatch)
+    with forward._holding_planes(model):
+        got = [model.evaluate(values), model.evaluate(values)]
+        held_gap = layer0.lebail_gap(model, values, rwp_rietveld=0.1)
+        assert len(drawn) == 1
+        # another state is drawn, and never read off the held one
+        assert np.array_equal(model.evaluate(wider), want[1])
+    assert len(drawn) == 2
+    assert all(np.array_equal(y, want[0]) for y in got) and held_gap == gap
+    model.evaluate(wider)
+    assert len(drawn) == 3              # nothing is held past the block
+
+
+def test_the_kernels_leave_the_pad_tail_zero():
+    """``_draw_omega`` masks the tail only where the numpy expression wrote it."""
+    model, values = _brucite_model(15.0, 120.0)
+    cp = model.phases[0]
+    lay, peaks = cp.batch, model.phase_peaks(0, values)
+    pos = lay.gather(peaks, 0)
+    omega = model._omega_batch(
+        lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2), np.isfinite(pos),
+        values["instrument.geometry.axial_sl"],
+        values["instrument.geometry.axial_hl"], compiled.SPELL_FORWARD)
+    pad = lay.mask == 0.0
+    assert pad.any() and not omega[pad].any()
+
+
+def test_a_drawing_for_heights_alone_gives_the_same_heights(monkeypatch):
+    model, values = _brucite_model(15.0, 120.0)
+    draws: list[int] = []
+    real = strain_mod._Drawn.omega
+    monkeypatch.setattr(strain_mod._Drawn, "omega",
+                        lambda *a: draws.append(1) or real(*a))
+    (whole,) = strain_mod.drawn_phases(model, values)
+    (lean,) = strain_mod.drawn_phases(model, values, heights_only=True)
+    draws.clear()
+    jtj, jtr = lean.start.normal
+    assert draws == []
+    ng = whole.n_group
+    assert np.array_equal(jtj[:ng, :ng], whole.start.normal[0][:ng, :ng])
+    assert np.array_equal(jtr[:ng], whole.start.normal[1][:ng])
+    assert draws == [1]             # the slope's
+
+
+def test_a_rung_runs_neither_arm_a_stage_report_has_no_field_for(monkeypatch):
+    """The strain and satellite arms are over half of a report, and a rung
+    built with them is the same rung."""
+    ref = _fit(False, [])
+    kw = dict(model=ref._model, values=ref._answer["values"],
+              structure=ref._answer["structure"],
+              instrument=ref._answer["instrument"])
+    full = report_mod.build_report(ref.result_, **kw)
+    assert full.strain and full.satellites is not None
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a rung ran an arm it drops")
+
+    for name in ("analyse_strain", "analyse_satellites"):
+        monkeypatch.setattr(report_mod, name, refuse)
+    rung = report_mod._built(ref.result_, rung=True, **kw)
+    assert rung.for_stage("s") == full.for_stage("s")
+    assert len(_fit(True, []).stage_reports_) == 2

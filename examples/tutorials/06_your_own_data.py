@@ -65,9 +65,9 @@ diag = rx.diagnose(
 diag
 
 # %% [markdown]
-# Read `signal_cutoffs` and `dead_channels` first.
-# They say where to set `TWO_THETA_LIMITS` and which channels to exclude.
-# `dead_channels` needs a σ column, and reads `not checked (no measured σ)` when the file gives none.
+# Every row is measured over the whole scan, so set `TWO_THETA_LIMITS` from the plot above.
+# `dead_channels` names channels to exclude.
+# It needs a σ column, and reads `not checked (no measured σ)` when the file gives none.
 # A `steps_per_fwhm` below five limits what the peak shape can tell you, and the fit reports it again.
 # A line in `contamination` needs its range excluded.
 # [How to check a pattern before fitting](https://rietx.org/docs/stable/guides/check.html#read-the-pattern-diagnostics) explains every row.

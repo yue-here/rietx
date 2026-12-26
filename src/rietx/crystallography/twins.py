@@ -15,7 +15,7 @@ to the next result they return.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -675,18 +675,19 @@ def carry_restraints(old: Structure, new: Structure) -> tuple[Structure, list[st
             # whole structure once (``Structure._check_atom_references``)
             phases[pn] = after.model_copy(update=update)
             changed = True
-    linear, moved_linear = _carry_linear_restraints(old, new, atoms, atom_exists, dropped)
+    linear, moved_linear = _carry_structure_restraints(old, new, atoms, atom_exists, dropped)
     if not changed and not moved_linear:
         return new, dropped
     return new.model_copy(update={"phases": phases, "restraints": linear}), dropped
 
 
-def _carry_linear_restraints(old: Structure, new: Structure, atoms, atom_exists,
+def _carry_structure_restraints(old: Structure, new: Structure, atoms, atom_exists,
                              dropped: list[str]) -> tuple[list, bool]:
     """``new.restraints`` with each row carried from ``old`` read into the new numbering.
 
-    The structure-level rows (``LinearRestraint``, WP-1942) name phases and
-    atoms by index in their term paths and ``occupancies``, so the place rule
+    The structure-level rows (``LinearRestraint``, WP-1942;
+    ``ExpressionRestraint``, WP-1995) name phases and atoms by index in their
+    paths, so the place rule
     of a phase's own list holds (WP-2121): a row equal to the one ``old``
     held at its index was carried and is renumbered, through
     :func:`renumber_path`; one appended past the old list, or one reading the
@@ -705,16 +706,9 @@ def _carry_linear_restraints(old: Structure, new: Structure, atoms, atom_exists,
         return m is not None and int(m.group(1).split(".")[1]) >= n_new
 
     def read_old(r):
-        terms = [(renumber_path(p, atoms), c) for p, c in r.terms]
-        occ = {renumber_path(p, atoms): v for p, v in r.occupancies.items()}
-        if any(gone(p) for p, _ in terms) or any(gone(p) for p in occ):
+        if any(gone(renumber_path(p, atoms)) for p in r._named_paths()):
             return None
-        update = {}
-        if terms != list(r.terms):
-            update["terms"] = terms
-        if occ != dict(r.occupancies):
-            update["occupancies"] = occ
-        return r.model_copy(update=update) if update else r
+        return r._renamed(lambda p: renumber_path(p, atoms))
 
     out: list = []
     moved = False
@@ -723,9 +717,9 @@ def _carry_linear_restraints(old: Structure, new: Structure, atoms, atom_exists,
         carried = read_old(r)
         if prior is not None and r == prior:
             if carried is None:
-                dropped.append(f"the linear restraint {k}"
+                dropped.append(f"the {r._kind} restraint {k}"
                                + (f" ({r.label})" if r.label else "")
-                               + " on " + ", ".join(p for p, _ in r.terms))
+                               + " on " + ", ".join(dict.fromkeys(r._pulled_paths())))
                 moved = True
             else:
                 out.append(carried)
@@ -734,7 +728,7 @@ def _carry_linear_restraints(old: Structure, new: Structure, atoms, atom_exists,
             out.append(r)
         else:
             raise ValueError(
-                f"linear restraint {k} differs from the one the structure held "
+                f"{r._kind} restraint {k} differs from the one the structure held "
                 f"at that place. This change also renumbers the phases or atoms "
                 f"it names, so its paths could mean either numbering. Deleting "
                 f"a row counts as changing every one after it, since each moves "
@@ -853,13 +847,23 @@ def restraint_images_moved_message(moved: Sequence[str]) -> str:
             f"image, or pick it again against the new orbit, and edit again")
 
 
-def coordinate_snapshot(structure: Structure) -> CoordinateSnapshot:
-    """The coordinates and the labels, groups and operation lists they are read against."""
+def coordinate_snapshot(structure: Structure,
+                        positions: Mapping[str, np.ndarray] | None = None
+                        ) -> CoordinateSnapshot:
+    """The coordinates and the labels, groups and operation lists they are read against.
+
+    ``positions`` (``{"phases.i.atoms.j": xyz}``) stands in for the stored
+    coordinates of the sites it names, as ``ParameterTable``'s
+    ``site_positions`` does.
+    """
+    at = positions or {}
     return CoordinateSnapshot(tuple(
         (p.space_group, p.symmetry_operations, tuple(a.label for a in p.atoms),
-         np.array([[a.x.value, a.y.value, a.z.value] for a in p.atoms],
+         np.array([at.get(f"phases.{i}.atoms.{j}", (a.x.value, a.y.value, a.z.value))
+                   for j, a in enumerate(p.atoms)],
                   dtype=np.float64).reshape(-1, 3))
-        for p in structure.phases), tuple(p.name for p in structure.phases))
+        for i, p in enumerate(structure.phases)),
+        tuple(p.name for p in structure.phases))
 
 
 def numbering_moves(old: Structure | CoordinateSnapshot,

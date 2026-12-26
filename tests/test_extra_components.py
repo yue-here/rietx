@@ -52,6 +52,7 @@ from rietx.optimize.statistics import (
     extra_peak_absorption,
 )
 from rietx.params.vector import AffineTie, ParameterTable, extra_component_parameters
+from rietx.refine import _hump_width_ratios
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import (
     COMPONENT_FIELDS,
@@ -70,7 +71,6 @@ from rietx.schemas.migrate import READ_POINTS, migrate_document_text
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.plan import PlanSpec, StageSpec
 from rietx.strategy.staged import (
-    HUMP_MIN_WIDTH_MULT,
     PLAN_PRESETS,
     check_hump_width,
 )
@@ -526,41 +526,38 @@ def test_the_residual_sees_the_peak():
 # ----------------------------------------------------------------------
 # the width guard — the feature's physical content
 # ----------------------------------------------------------------------
-def test_a_broad_peak_trips_nothing_and_a_narrow_one_is_reported():
-    _s, _i, _d, table, model = _state(peaks=(_peak(fwhm=7.0),))
-    assert check_hump_width(table, model) == []
+def _ratios(table, model):
+    return _hump_width_ratios(model, {e.path: e.value for e in table.entries})
 
+
+def test_a_humps_width_is_given_in_instrument_widths_and_judged_by_nobody():
+    """WP-2004: a scan's narrow hump is a ratio on the result, never a finding.
+    Broad and narrow are both listed, and the guard that a time-of-flight bank
+    keeps says nothing about either."""
+    _s, _i, _d, table, model = _state(peaks=(_peak(fwhm=7.0),))
     values = {e.path: e.value for e in table.entries}
     gamma = float(model.instrument_fwhm_deg(values[PEAK_PATHS[0]], values))
-    assert 7.0 / gamma > HUMP_MIN_WIDTH_MULT
+    assert _ratios(table, model) == {PEAK_PATHS[2]: pytest.approx(7.0 / gamma)}
 
-    narrow = 0.5 * HUMP_MIN_WIDTH_MULT * gamma
-    table.entries[table._paths[PEAK_PATHS[2]]].value = narrow
-    findings = check_hump_width(table, model)
-    assert [f.code for f in findings] == ["HUMP_TOO_NARROW"]
-    assert findings[0].paths == (PEAK_PATHS[2],)
-    assert findings[0].value == pytest.approx(narrow / gamma)
-    assert "instrumental" in str(findings[0])
-
-
-def test_the_guard_is_silent_without_a_model_or_without_peaks():
-    """The ``check_stephens_positive`` convention: no model, no claim."""
-    _s, _i, _d, table, model = _state(peaks=())
+    table.entries[table._paths[PEAK_PATHS[2]]].value = 1.5 * gamma
+    assert _ratios(table, model) == {PEAK_PATHS[2]: pytest.approx(1.5)}
     assert check_hump_width(table, model) == []
+
+
+def test_no_hump_is_an_empty_table_and_no_model_is_no_claim():
+    _s, _i, _d, table, model = _state(peaks=())
+    assert _ratios(table, model) == {}
     assert check_hump_width(table, None) == []
 
 
-def test_the_width_guard_abstains_where_the_resolution_is_not_evaluable():
-    """Report-or-abstain, never guess a physical floor.
+def test_a_hump_has_no_ratio_where_the_resolution_is_not_evaluable():
+    """An unmeasured value is ``None``, never a number that reads as one.
 
     A schema-legal but ill-conditioned Caglioti quadratic Γ_G² = U·tan²θ +
     V·tanθ + W can dip negative; ``gaussian_fwhm`` then clamps Γ_G² to its
     numerical floor, and with no Lorentzian X/Y left to carry a width the total
-    instrumental resolution collapses to ~1e-4°.  Judging a peak against that
-    would silently *endorse* it (any real width clears 4·1e-4°), so the guard
-    abstains rather than pass.  Pins the abstention against the rejected
-    alternative — flooring Γ_instrument at an invented physical value, which
-    would start flagging here.
+    instrumental resolution collapses to ~1e-4°.  A width over that would read
+    as thousands of instrument widths, so the entry is ``None``.
     """
     structure = make_lab6()
     structure.phases[0].scale.value = 3e-4
@@ -582,7 +579,16 @@ def test_the_width_guard_abstains_where_the_resolution_is_not_evaluable():
                           moving_paths=set(table.moving_paths))
     values = {e.path: e.value for e in table.entries}
     assert float(model.instrument_fwhm_deg(150.0, values)) < 1e-3  # collapsed
-    assert check_hump_width(table, model) == []          # abstained
+    assert _ratios(table, model) == {PEAK_PATHS[2]: None}
+
+
+def test_an_instrument_with_no_width_gives_a_hump_no_ratio():
+    """U, V, W, X and Y all 0 leave the numerical floor as the width, with
+    Γ_G² = 0 and not negative, and a ratio to that floor says nothing."""
+    _s, _i, _d, table, model = _state(peaks=(_peak(fwhm=7.0),))
+    for name in "uvwxy":
+        table.entries[table._paths[f"instrument.profile.{name}"]].value = 0.0
+    assert _ratios(table, model) == {PEAK_PATHS[2]: None}
 
 
 def test_findings_are_in_the_diagnostic_emission_order():
@@ -923,8 +929,10 @@ def test_a_known_hump_comes_back_within_its_esds():
         assert row.stderr is not None and row.stderr > 0.0, name
         assert abs(row.value - truth[name]) <= 2.0 * row.stderr, (
             f"{name}: {row.value} vs truth {truth[name]} ± {row.stderr}")
-    assert not [d for d in result.diagnostics
-                if d.code == "HUMP_TOO_NARROW"]
+    (ratio,) = result.hump_width_ratios.values()
+    assert ratio > 10.0
+    assert type(result).model_validate_json(
+        result.model_dump_json()).hump_width_ratios == result.hump_width_ratios
     assert result.n_extra_components == 1
 
 
@@ -1770,9 +1778,9 @@ def _holder_fit(area=900.0, centre=43.55, *, declare=True, free=True,
 def test_declared_peaks_reach_the_tick_list_under_one_reserved_key():
     """Clause 2's destination, end to end.
 
-    Layer 0 reads `ticks` to decide what is unindexed, so a declared peak that
-    is not in it is reported as an impurity by a fit that put intensity there
-    on purpose — the Kα2-ticks bug one member over.  Every emission line's
+    The figures, the satellite search and the indexing count read `ticks` for
+    what the model draws, so a declared peak that is not in it reads as a line
+    the model lacks, the Kα2-ticks bug one member over.  Every emission line's
     image is listed, for exactly that reason.
     """
     result, _truth = _holder_fit()
@@ -1788,9 +1796,8 @@ def test_a_joint_fit_writes_the_same_reserved_key_as_a_single_one():
     """The tick list has two result builders, and both owe clause 2's
     destination.
 
-    A declared peak missing from a joint fit's ticks is reported as an
-    unindexed impurity by every pattern's Layer 0 — the identical failure
-    the test above pins for a single pattern.  `joint.JointRefinement`
+    A declared peak missing from a joint fit's ticks reads as a line the model
+    lacks in every pattern, the identical failure the test above pins for a single pattern.  `joint.JointRefinement`
     had its own tick builder until WP-2028 task 7; both paths now call
     `refine._tick_rows`, which reads `CompiledModel.extra_peak_tick_positions`,
     so they cannot disagree about where the images fall.
@@ -2365,20 +2372,16 @@ def test_a_declared_peak_on_a_predicted_line_is_named_as_a_degeneracy():
     assert area.value > 0.0
 
 
-def test_the_match_tolerance_is_layer_zeros_own_constant():
+def test_the_match_tolerance_is_one_constant_for_both_its_readers():
     """Two consumers of one question must not answer it with two numbers.
 
-    A component inside Layer 0's tolerance is a component Layer 0 would have
-    matched to that reflection, so the diagnostic has to use Layer 0's number
-    and not a second one that happens to be similar.
+    ``EXTRA_PEAK_ON_REFLECTION`` and the indexing validation's count both ask
+    whether a peak lies on a predicted position, and read one name for it
+    (the indexing side: ``test_the_validation_counts_unmatched_peaks_by_its_own_rule``).
     """
-    import inspect
+    from rietx.report import layer0
 
-    from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
-
-    assert LAYER0_MATCH_TOL_DEG == 0.08
-    sig = inspect.signature(build_layer0)
-    assert sig.parameters["match_tol_deg"].default == LAYER0_MATCH_TOL_DEG
+    assert layer0.LAYER0_MATCH_TOL_DEG == 0.08
 
 
 def test_the_evidence_channel_never_refuses_a_declared_peak():

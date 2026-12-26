@@ -3,7 +3,7 @@
 This page gives what a `RefinementResult` carries beside the refined values: the agreement statistics, the structure R-factors, the observation count, the identifiability evidence, the restraint and absorption records and the diagnostics, then how a result prints.
 
 `Refinement.fit` and `refine` return a `RefinementResult`.
-[API: everyday calls](api.md#results) lists every field.
+[API: results](api-results.md#results) lists every field.
 The refined values are `RefinementResult.parameters`, one row per parameter with its esd, and `RefinementResult.parameter` looks one up by path.
 For a path with no row it raises `KeyError`, and the message says whether a stage held the parameter, something fixed it, or no parameter has that name.
 A row's esd is `None` where the data do not determine the parameter: it measured nothing, or it lies on a combination the covariance discards ([Why a direction the data do not move has no esd](../concepts/correlations.md#why-a-direction-the-data-do-not-move-has-no-esd)).
@@ -55,6 +55,7 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 | `Statistics.chi2` | the reduced χ², Σw δ²/(N − P) | how far the fit is from statistical perfection; 1.0 means the residual is the size of the noise |
 | `Statistics.gof` | Rwp / Rexp | the square root of `Statistics.chi2`, also called S or χ |
 | `Statistics.rwp_background_subtracted` | Rwp with the background removed from both patterns | the more meaningful figure when the background carries most of the raw intensity |
+| `Statistics.rwp_without_phases` | the Rwp the background reaches with no phase; `None` on a joint fit's pooled statistics | equal to `Statistics.rwp`, the phases explain nothing |
 | `Statistics.durbin_watson` | the serial-correlation statistic | about 2 when neighbouring residuals are independent; far from 2, the misfit is structured whatever Rwp says |
 | `Statistics.esd_inflation` | the Bérar-Lelann factor | what the reported esds were multiplied by to account for that serial correlation; already applied |
 | `Statistics.n_points`, `Statistics.n_free_parameters` | N and P | the counts the rest is read against |
@@ -62,6 +63,10 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 
 `Statistics.chi2` is the reduced χ² and not Σw δ².
 The two differ by a factor of N − P, which on a real pattern is several thousand.
+
+`Statistics.rwp_without_phases` prints beside Rwp, as `Rwp 0.0893 (background alone 0.6928)`.
+The background is refitted within your fit's holds and limits, and declared humps and sharp peaks keep their values.
+Where the two agree, check the cell, wavelength, zero shift and 2θ range, or the pattern holds none of the phase.
 
 The band on `Statistics.max_shift_over_esd` is quoted from the guidelines and gates nothing.
 A converged stage meets it, so the number says most on a stage that stopped on its iteration budget: how far the solve was still moving, in esds.
@@ -301,11 +306,11 @@ On a restrained refinement it is the first thing to read, before Rwp.
 
 | Field | Is |
 |---|---|
-| `RestraintRow.kind` | `"bond"`, `"angle"`, `"value"`, `"tether"` or `"anti_bump"`; a tether is zero inside its maximum distance and an anti-bump zero beyond its minimum |
-| `RestraintRow.phase_index` | which phase |
+| `RestraintRow.kind` | `"bond"`, `"angle"`, `"value"`, `"linear"`, `"expression"`, `"tether"` or `"anti_bump"`; a tether is zero inside its maximum distance and an anti-bump zero beyond its minimum |
+| `RestraintRow.phase_index` | which phase; `None` for a row of `Structure.restraints` |
 | `RestraintRow.atoms` | the atom indices a distance or angle restraint names, two or three of them; `None` for a value restraint |
-| `RestraintRow.path` | the dot-path a value restraint names; `None` otherwise |
-| `RestraintRow.computed`, `RestraintRow.target` | the value at the answer and the declared target, in Å for a distance, degrees for an angle, or the parameter's own units |
+| `RestraintRow.path` | the dot-path a value restraint names; `restraints.<k>`, its place in the list, for a row of `Structure.restraints`; `None` otherwise |
+| `RestraintRow.computed`, `RestraintRow.target` | the value at the answer and the declared target, in Å for a distance, degrees for an angle, the parameter's own units, or the sum's or formula's |
 | `RestraintRow.deviation` | computed − target |
 | `RestraintRow.sigma`, `RestraintRow.weight` | the σ and the weight you declared |
 | `RestraintRow.deviation_over_sigma` | the deviation in units of that σ |
@@ -363,7 +368,7 @@ Each entry is a `Diagnostic`:
 | `Diagnostic.where` | the parameter paths involved |
 | `Diagnostic.value` | the headline number where the code has one, such as a correlation's ρ or an absorption's block R²; `None` means no single number, not zero |
 | `Diagnostic.explanation` | what the code means and why it fires |
-| `Diagnostic.view` | the rendered view that shows the finding, such as `"plot_for_vlm.overview"`; `None` where no view has been checked for the code, which is most codes |
+| `Diagnostic.view` | the rendered view that shows the finding, such as `"plot_for_vlm.overview"`; `None` today for every code |
 
 `Diagnostic.explanation` is the same for every finding with that code, so it is looked up in `rietx.help.DIAGNOSTIC_HELP` when read.
 It is `None` for a code this version does not describe.
@@ -398,11 +403,12 @@ It never lowers a diagnostic raised as an error.
 The diagnostics header counts the rows the map set, and each word it refused, such as "1 allow refused: an error stays an error".
 `RefinementResult.usable_under({"PATTERN_UNDERSAMPLED": "deny"})` is `usable` under the same map, so a pipeline can treat a code as blocking.
 `usable` itself reads nothing but the stored result, so it answers the same on every machine.
+A refinement raises no `error` diagnostic today, so on a new fit it equals `status == "converged"`.
 It stays under 80 lines on a five-stage fit.
 [A first fit in Python](../start/first-fit.md) shows one.
 
 `Refinement.summary()`, called after `Refinement.fit` on the session that ran it, prints more, because a session holds the compiled model.
-It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the unmatched-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
+It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the residual-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
 Then comes the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
 The agreement indices come last, with a named visual check:
 
@@ -417,7 +423,7 @@ A predicted better fit is not evidence of a better value, and only someone who k
 
 `deliverable=` adds the rows one purpose decides on, because the report will not infer your purpose.
 It also decides which diagnostics print in full: the errors and the warnings for that purpose, with every other row on one line.
-`"phase_id"` adds the unmatched observed peaks and the Le Bail gap ratio.
+`"phase_id"` adds the count of residual peaks above the calculated curve and the Le Bail gap ratio.
 `"qpa"` adds the worst entry of `background.absorption` and the weight fractions with esds.
 `"structure"` adds `identifiability.exchangeability`.
 `"cell"` adds each phase's refined cell with its esds and volume, then the rows of `identifiability.exchangeability` that name a cell path.
@@ -432,10 +438,9 @@ print(ref.summary(deliverable="qpa"))
 ```
 
 A figure takes a title only when you ask for one.
-`RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot`, `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) and every other matplotlib figure accept `title=`, which draws your words above the figure in the panel's own type.
-Without it no title of yours is drawn.
-For a paper the caption is the title, and the fit statistics stay a corner annotation either way.
-A notebook cell or a batch of thirty patterns has no caption, and that is where the keyword belongs:
+`RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot`, `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) and every other figure function accept `title=`, which draws your words above the figure.
+The fit statistics stay a corner annotation either way.
+A paper's caption is the title, and a notebook cell has none:
 
 <!-- api-doc: no-exec — continues the earlier session, needs a completed fit -->
 ```python

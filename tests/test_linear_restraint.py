@@ -399,9 +399,9 @@ def test_the_issue_probe_needs_no_variable_and_no_plan_edit():
     rock salt and Si, Cu Kα1, 20-110°, true scale ratio 1/0.6.  Spelled as a
     variable, a multi-source tie and a ``ValueRestraint``, the unchanged
     ``mccusker_default`` plan never freed ``vars.*``, phase 1's scale went to
-    its floor, the row ended in tension and ``MODEL_FAR_FROM_DATA`` fired.
+    its floor, the row ended in tension and the fit was no better than its background.
     As one row on the two scales the default plan carries it: the ratio comes
-    back, the row is met and the finding stays silent."""
+    back, the row is met and the fit beats its background."""
     def phase(name, group, a, atoms, scale):
         return Phase(name=name, space_group=group, cell=Cell.cubic(a),
                      atoms=[Atom(label=lab, species=sp, x=P(value=x), y=P(value=x),
@@ -432,7 +432,7 @@ def test_the_issue_probe_needs_no_variable_and_no_plan_edit():
         pattern, plan="mccusker_default")
     s0, s1 = (res.parameter(f"phases.{i}.scale").value for i in (0, 1))
     assert s0 / s1 == pytest.approx(1 / 0.6, rel=0.01)
-    assert "MODEL_FAR_FROM_DATA" not in {d.code for d in res.diagnostics}
+    assert res.statistics.rwp < 0.5 * res.statistics.rwp_without_phases
     assert abs(res.restraints.rows[0].deviation_over_sigma) < 3.0
 
 
@@ -674,7 +674,7 @@ def test_a_p1_restatement_refuses_a_structure_level_row():
     """The row names atoms by index, and a P 1 list numbers them anew; a phase's
     own restraints are refused there for the same reason."""
     from rietx.crystallography.magnetic.p1 import restate_in_p1
-    with pytest.raises(ValueError, match=r"linear restraint\(s\) 0 of the structure name"):
+    with pytest.raises(ValueError, match=r"restraint\(s\) 0 of the structure name"):
         restate_in_p1(_held_pair())
     s = _held_pair()
     s.restraints = [s.restraints[0].model_copy(update={"occupancies": {}})]

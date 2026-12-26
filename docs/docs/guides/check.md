@@ -1,9 +1,18 @@
 (guide-check)=
 # How to check a pattern before fitting
 
-Call `rietx.diagnose` on the pattern, read its `signal_cutoffs` first, then draw the pattern under your model's reflection ticks.
+Plot the pattern and choose the range from the plot, call `rietx.diagnose` on it, then draw it under your model's reflection ticks.
 
-Neither step needs a fit, and neither changes the pattern.
+No step needs a fit, and none changes the pattern.
+
+## Plot the pattern and choose the range
+
+`data.plot()` draws the counts against 2θ, and `data.plot(y_scale="log")` shows a weak tail better.
+Look at both ends of the scan.
+Counts that fall away and stay low are a beamstop's shadow, or angles the detector did not reach.
+A rise near the direct beam is air scatter.
+Leave both out of the fit, as [How to limit the fit range or leave out a region](range.md) shows.
+Also look for a gap, a spike or a broad hump that the numbers below should then explain.
 
 ## Read the pattern diagnostics
 
@@ -21,7 +30,6 @@ This runs on the GSAS-II tutorial fluorapatite pattern that ships with rietx:
 ```text
 PatternDiagnostics of 5753 points, 15–130.04° 2θ
   checked on every pattern
-    signal_cutoffs:       none
     steps_per_fwhm:       4.65
     n_peaks_measured:     76
     contamination:        none
@@ -46,24 +54,24 @@ The second group matters on some instruments and specimens: a detector with dead
 The third holds numbers rietx measures for its own use, such as the baseline stiffness it chose.
 A row reads `none` when its check ran and found nothing, and `not checked` when the check could not run.
 
-Read these five rows in this order:
+Every field is measured over the whole range of the pattern it is given.
+Where you trimmed the scan, pass the trimmed pattern, `data.crop(lo, hi)`.
 
-1. `signal_cutoffs` names an end of the range where the counts collapsed and stayed down, behind a beamstop or past the detector's edge.
-   Its `two_theta` is where to set the fit range.
-   Every other field is measured over the whole range, so after you trim, call `diagnose` again on the trimmed range.
-2. `steps_per_fwhm` is how many 2θ steps span the top of a typical peak.
+Read these four rows in this order:
+
+1. `steps_per_fwhm` is how many 2θ steps span the top of a typical peak.
    The IUCr guidelines ask for five to ten {cite}`mccusker1999`.
    This pattern has 4.65, so the integrated intensities are slightly under-sampled, and the fit reports `PATTERN_UNDERSAMPLED`.
    Only a new measurement at a finer step fixes it.
-3. `contamination` lists Kβ or tungsten Lα lines, each at a fixed ratio to its parent reflection.
+2. `contamination` lists Kβ or tungsten Lα lines, each at a fixed ratio to its parent reflection.
    Without a wavelength the row reads `not checked`.
    A synchrotron wavelength reads the same, because it has no anode lines.
-4. `dead_channels` names short runs that count almost nothing with a tiny σ.
+3. `dead_channels` names runs of channels that count almost nothing with a tiny σ.
    Such a channel can carry thousands of times the weight of a live one, and it drags the background down to meet it.
    Exclude it as [How to limit the fit range or leave out a region](range.md) shows.
    The check needs the file to give a σ for each point.
    This pattern gives none, so the row reads `not checked (no measured σ)`.
-5. `air_scatter_gain` measures the low-angle rise from air scatter.
+4. `air_scatter_gain` measures the low-angle rise from air scatter.
    Above 0.3, `auto_background` adds a 1/2θ term to the background.
 
 ## Check the starting cell against the peaks

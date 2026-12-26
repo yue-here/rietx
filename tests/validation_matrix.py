@@ -1259,9 +1259,10 @@ CLAIMS: tuple[Claim, ...] = (
         "test_acceptance_qpa_roundrobin",
         "test_flank_lobes_name_their_peak",
         "qarr", ("characterisation",),
-        "on each of the eight weighed three-phase mixtures, every unmatched "
-        "observed peak within 0.5° of a strong reflection says it sits "
-        "unresolved on a drawn peak (UnmatchedPeak.flank)",
+        "on each of the eight weighed three-phase mixtures, every residual "
+        "peak above the curve, over 0.08° from any tick and within 0.5° of a "
+        "strong reflection, says it sits "
+        "unresolved on a drawn peak (ResidualPeak.flank)",
         reference="**no accuracy band is claimed**.  The reference is the "
                   "weighing: each mixture holds exactly the three modelled "
                   "phases, so no such peak is a foreign line.  0.5° and a "
@@ -1638,10 +1639,10 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_stephens", "test_corundum_is_reported_isotropic",
         "qarr", ("characterisation", "ceiling"),
-        "the control: an isotropic specimen must be reported isotropic, and "
-        "must never leave the cone",
-        reference="the Layer-1 strain diagnostic's own verdict (not "
-                  "detected, R^2 < 0.5) plus the derived pattern count for "
+        "the control: an isotropic specimen must show no evidence of widths "
+        "that depend on direction, and must never leave the cone",
+        reference="the Layer-1 strain diagnostic's own numbers (delta-BIC under "
+                  "0, R^2 < 0.5) plus the derived pattern count for "
                   "R-3c; the anisotropy ratio of an insignificant fit carries "
                   "no bar since WP-2002, having been a runaway guard at 6",
         measured="R^2 = 0.079, anisotropy at its 1e6 cap, 4 patterns, 64 "
@@ -2988,8 +2989,8 @@ CLAIMS: tuple[Claim, ...] = (
         "precision to the structural parameters rather than moving them",
         reference="the instrumental FWHM at the peak's own position from "
                   "CompiledModel.instrument_fwhm_deg -- the same function "
-                  "check_hump_width (HUMP_MIN_WIDTH_MULT) "
-                  "measures against, called rather than re-derived, so the two "
+                  "RefinementResult.hump_width_ratios "
+                  "divides by, called rather than re-derived, so the two "
                   "stay equal if a later revision frees the Lorentzian X/Y this "
                   "protocol holds at zero -- and the peak-free arm's own esds.  "
                   "The refined *position* is deliberately NOT referenced to the "
@@ -2998,11 +2999,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "the envelope reads 4.98 deg, and the band here is wide "
                   "enough to say so",
         measured="FWHM 5.607(223) deg against an instrumental 0.00347 deg at "
-                 "4.162 deg -- 1618x, where the guard is 4x and the bar here "
-                 "1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while "
+                 "4.162 deg -- 1618x, against a bar here of 1000x; Biso(Si) "
+                 "esd falls 6.4x and lambda's 6.3x while "
                  "neither value moves by 0.12 of the wider esd.  1.9.0 read "
                  "5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11",
-        diagnostics=("!HUMP_TOO_NARROW",),
         features=("extra_components",),
     ),
     Claim(
@@ -3021,10 +3021,10 @@ CLAIMS: tuple[Claim, ...] = (
         measured="the peak moves from 4.16(9) deg / 5.61(22) deg with three "
                  "Chebyshev terms onto the envelope at 5.238(31) deg and "
                  "narrows to 1.92(8) deg with six, while Rwp moves only "
-                 "0.082134 -> 0.076711; zero HIGH_CORRELATION or "
-                 "HUMP_TOO_NARROW in either arm.  1.9.0 read 4.18(9) / "
+                 "0.082134 -> 0.076711; zero HIGH_CORRELATION in either "
+                 "arm.  1.9.0 read 4.18(9) / "
                  "5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152",
-        diagnostics=("!HIGH_CORRELATION", "!HUMP_TOO_NARROW"),
+        diagnostics=("!HIGH_CORRELATION",),
         features=("background_curve", "extra_components"),
     ),
     # ---- the measured blank: the same container, scanned empty (WP-1309) ----
@@ -3711,6 +3711,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     "restraints": (
         "test_restraints.py::test_restraint_jacobian_matches_fd_per_kind",
         "test_restraints.py::test_bond_restraint_recovers_perturbed_coordinate",
+        "test_expression_restraint.py::test_a_cell_lands_where_the_data_and_the_row_balance",
     ),
     "flat_plate_absorption": (
         "test_flat_plate.py::test_reflection_matches_the_defining_integral",

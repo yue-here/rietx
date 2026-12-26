@@ -1236,6 +1236,12 @@ defaulted (an empty list, ``None``), the 0.25 → 0.26 rule, so every stored
 document opens unchanged;
 an older build refuses a document carrying any of the keys.
 
+Also in 0.64 (WP-1995): ``Structure.restraints`` takes a second kind,
+``ExpressionRestraint`` (a soft row on a formula over named variables and
+entry paths), with ``RestraintRow.kind`` gaining ``"expression"``.  Additive:
+the two kinds share no required field, so a stored list reads as before, and
+an older build refuses a document that holds one.
+
 Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
 the covariance of the scales the fractions were formed from, and
 ``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
@@ -1434,3 +1440,27 @@ Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history ste
 the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
 as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
 result holding the ``None``.
+
+Also in 0.64 (WP-2004): ``RefinementResult.overlap_groups``,
+``PatternResult.overlap_groups`` and ``SeriesEntry.overlap_groups`` are new, each a list
+of ``OverlapGroup`` (``hkl``, ``phase_index``, ``intensity``, ``stderr``) after a Pawley
+fit.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build refuses a
+result carrying the key.
+
+Also in 0.64 (WP-2004): ``RefinementResult.hump_width_ratios``,
+``PatternResult.hump_width_ratios`` and ``SeriesEntry.hump_width_ratios`` are new, each a
+map from a declared hump's ``fwhm`` path to its width in instrument peak widths.  Additive
+and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build refuses a result carrying
+the key.
+
+Also in 0.64 (WP-2005): ``Statistics.rwp_without_phases`` is new, the Rwp the background
+reaches with no phase, and ``SeriesEntry.carried``, whether the chain carried the pattern on.
+Both are ``None`` in a document stored before them, and an older build refuses either key.
+The error ``MODEL_FAR_FROM_DATA`` is no longer raised, so ``usable`` no longer reads ``False``
+on a converged fit that explains nothing.  A document that stored it opens, keeps it, and
+reads unusable as it did.
+
+Also in 0.64 (WP-1990): ``RefinementState.excluded_regions`` is new, the regions a
+history step was made under.  ``[]`` is nothing excluded and ``None`` a step that does
+not record them, which is every step written before the field.  An older build refuses
+a history holding the key.

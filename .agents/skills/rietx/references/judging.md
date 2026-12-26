@@ -37,7 +37,7 @@ it writes beside them.
 
 **Where reflections crowd, a Pawley background can fall.** Free intensities bounded at zero let peak tails stand in for the background, which drops while high-angle intensities grow and Rwp holds (Wright 2004, *Z. Kristallogr.* **219**, 791, p.794). `result.y_background_esd` is the curve's esd per channel; read it as a fraction of `y_obs` at the high-angle end. A large fraction means the background and those intensities are not fixed by the data. A small one is no proof the curve is right: draw it. Where peaks overlap, the minima between them sit above the true background, so a correct curve runs under them there.
 
-**Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `PAWLEY_OVERLAP_UNRESOLVED` flags an unresolved overlap, within one phase or between two. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
+**Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `result.overlap_groups` lists each overlap, within one phase or between two, with its summed intensity and the sum's esd. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
 
 ## §3 rule 7 — before you tie
 
@@ -98,7 +98,7 @@ By hand, for a pair `compare_freed` refuses as not nested, remember that
 `rx.report.delta_bic`, and pass `n_effective=`. The reduced pair costs about
 one unit of raw-N ΔBIC per added parameter.
 
-## §4b — `unmatched_calc` answers in Rietveld mode only
+## §4b — A missing line shows in Rietveld mode only
 
 Le Bail and Pawley clip each intensity at zero, so a predicted line with
 nothing under it is assigned nothing. `PawleyValidation.predicted_but_absent`

@@ -56,6 +56,10 @@ from .store import (
 
 HEAD = "head"
 
+#: The steps that put another model in place of the one before, so that nothing
+#: a fit said of its sites or its values reaches past them.
+NEW_MODEL_KINDS = ("edit_model", "merge")
+
 #: The ``HistoryNode.notes`` key that says which steps one ``fit`` or
 #: ``run_stage`` call made: the id of the call's first step (WP-2398).  Nothing
 #: else in a step says it.
@@ -922,7 +926,7 @@ class RefinementTree:
         """
         node = self[node_id]
         while node.metrics.statistics is None:
-            if node.parent is None or node.action.kind in ("edit_model", "merge"):
+            if node.parent is None or node.action.kind in NEW_MODEL_KINDS:
                 return None
             node = self[node.parent]
         return None if node.id != node_id and self.diff(node.id, node_id) else node
