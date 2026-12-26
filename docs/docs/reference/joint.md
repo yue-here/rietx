@@ -66,7 +66,7 @@ A setting on a parameter that an equation drives refines the equation's coeffici
 The message names each such row.
 With a named plan, a parameter set to refine that no stage frees is refused too.
 
-A preset that follows the geometry, such as `mccusker_default` or `mccusker_structural`, corrects the peak positions of each pattern by that pattern's own geometry ([The presets](../concepts/plans.md#the-presets)).
+A preset that follows the geometry, such as `mccusker_default`, corrects each pattern's peak positions by that pattern's own geometry ([The presets](../concepts/plans.md#the-presets)).
 A Bragg-Brentano pattern refines its specimen displacement and holds its zero shift, and a pattern of any other geometry refines its zero shift.
 Where patterns of different geometry share a zero shift that refines, they refine that zero and the displacement stays held.
 If you fix the shared zero, the displacement refines.
