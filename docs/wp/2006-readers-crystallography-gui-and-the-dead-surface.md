@@ -349,6 +349,9 @@ brief is in the 2026-11-21 handover entry).
   symbol leaves the origin unknown, the reader keeps today's pick, origin choice 1, and
   warns, quoting the cell contents each setting implies. The row is approved as it stands.
 
+**Ruled by Mike, 2026-12-26** (#1059): the Scale × f² match of a `.pcr`'s magnetic phase takes the nuclear occupancy
+check's rule, so it warns past the printed digits and refuses from 0.5 %. `_OCCUPANCY_RTOL` is gone.
+
 **Mike's** (#1075): the nine other magnetic tier-3 candidates in `tiers.md`,
 `_OCCUPANCY_RTOL`'s Scale × f² use, `_MAGNETIC_MATCH_ATOL`, the two-level
 `CIF_MAGNETIC_SYMMFORM` and `GSAS2_GPX_PHASE_MAGNETIC`, and the judge's three magnetic

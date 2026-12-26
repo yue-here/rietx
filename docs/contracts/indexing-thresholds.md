@@ -294,9 +294,8 @@ line's fitted width.  It was 0.08° at every wavelength.  Cu Kα and longer are
 unchanged.  At a shorter wavelength the count and its positions can only grow, and
 no caveat, grade or rank reads them.
 
-Also 1.15 (#1059, Mike's answers of 2026-12-26).  No default verdict was made
-stricter or looser on purpose; the acceptance suite's ranks are compared before and
-after in the change's WP entry (WP-2007).
+Also 1.15 (#1059, Mike's answers of 2026-12-26).  The 25 searches of
+``tests/test_acceptance_indexing.py`` return the same cells, ranks and grades.
 The picker has no smallest separation between two maxima
 (``PEAK_DETECT_SEPARATION_FWHM_FRAC``) and no bounds on its width scale
 (``PEAK_WIDTH_SCALE_BOUNDS``).  ``PEAK_WIDTH_FLOOR_FACTOR`` (1e-4) names the

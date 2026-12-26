@@ -73,6 +73,9 @@ cubic and trigonal lists and left the other two.
 
 ### The picker sweep (2026-12-26)
 
+*Later the same day* Mike answered on #1059, and some of the numbers below are gone from the tree. They were swept on
+branch `audit-1226`, whose `pick_sweep.py` still holds them. `inventory.json` is a snapshot of before.
+
 `pick_sweep.py` halves and doubles each of the peak picker's numbers on eleven measured patterns of known
 structure: four round-robin patterns, SRM 660c, SRM 1976a on an X'Pert, GSAS-II's fluorapatite, NAC and
 LaB₆ at 11-BM, LaMnO₃ on BT-1 and Cr₂WO₆ on HB-2A. The structure is refined first and its line positions
@@ -189,6 +192,7 @@ later columns flatter it.
 *A floor under σ.* Adding 0.02 or 0.05 of a line's width in quadrature, before the search, left the known cell's rank and
 grade alone on SRM 660c, zincite, fluorite, Cr₂WO₆ (all rank 1) and fluorapatite. On the X'Pert's corundum 0.02 changed
 nothing and 0.05 took the known cell from rank 5 to rank 1. One pattern does not choose a number. The options are Mike's.
+*Later that day:* the rank 5 did not come back. Run alone, the same list and settings rank the known cell first without a floor.
 
 ### The count of unmatched peaks (2026-12-25)
 
