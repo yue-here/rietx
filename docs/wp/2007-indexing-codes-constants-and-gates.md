@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-25 — the validation count's tolerance at short wavelength waits for Mike's choice; Mike's answers 4, 7, 9 and the per-cell record of 5 are on `main` (PR #2615); his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
+Milestone: generality · Status: 🔄 2026-12-26 — the validation count scales with wavelength (branch `picked-sigma-1226`); two questions on σ and near-symmetry wait for Mike; Mike's answers 4, 7, 9 and the per-cell record of 5 are on `main` (PR #2615); his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -231,8 +231,9 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
    peak stands clear on both its sides, does not reach it.
 3. *Its 0.08° scales with wavelength, never above 0.08°*, inside `_unmatched_observed` and not in
    `LAYER0_MATCH_TOL_DEG`. It stays a printed number that no gate, caveat or rank reads. Mike asked for a
-   count on broad peaks at Mo or Ag Kα as well. *Counted 2026-12-25 and not built: it misleads there on one
-   kind of pattern (the entry of that date), and the numbers go back to Mike.*
+   count on broad peaks at Mo or Ag Kα as well. *Counted 2026-12-25: it misleads there on one kind of pattern
+   (the entry of that date).* **Settled 2026-12-25, 21:59Z, by Claude on Mike's behalf:** scale it, and never
+   under half the line's predicted width. *Built 2026-12-26.*
 
 ## Non-goals
 
@@ -301,6 +302,46 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-26 (2nd session) — the unmatched count scales with wavelength; why a picked line sits further off than its σ (ghostshift runner, branch `picked-sigma-1226`)
+
+At short wavelength the count of observed peaks on no line now tells a cell 0.5 % off from the right one. The error bar on a
+picked position turned out to be right for the noise. What it leaves out is the line shape and the 2θ zero.
+
+*Built.* `PawleyValidation.unmatched_observed` uses min(0.08°, max(0.08° × λ/1.5405, half the predicted width)). No gate,
+caveat or rank reads it. `LAYER0_MATCH_TOL_DEG` keeps its value. The reference wavelength has its own audit row, and
+`ABSENT_WINDOW_FWHM`'s row names both uses of the half and stays `unaudited`.
+
+*Findings* (development data, this Windows desktop, `[dev]`; tables in `2007-batch/README.md`):
+
+- With the right shape, σ is calibrated: the median distance is 0.4 to 0.7 σ for single lines, doublets, resolved pairs,
+  slopes and a declared axial tail.
+- An axial tail the instrument does not declare moves a line by 0.1 of its width. That is 4 to 42 σ.
+- On the laboratory patterns one smooth shift takes the median from 1.0-7.6 σ to 0.6-1.4 σ. Brucite's reference is too
+  poor to say. At 11-BM 3 to 4 σ remain, about 10⁻⁴°.
+- `UNCANCELLABLE_METRIC_RTOL` does admit 1.5° where it says 3°. Its 3° was a session's choice, never a ruling, and this file
+  already asks whether it costs too much power. So nothing changed but a test's docstring.
+
+*Waiting on Mike*, drafted and not sent: a floor under σ, or none; and which width a near-symmetry of the lattice counts at.
+
+*Not covered*: a monoclinic or triclinic pattern, and a floor's effect on the benchmark.
+
+### 2026-12-26 — the picker's and the engines' numbers halved and doubled on measured patterns (ghostshift runner, branch `audit-1226`)
+
+No audit row moved, and no code changed. The picker's `settles` lines asked for a second laboratory's patterns.
+`2007-batch/pick_sweep.py` supplies eleven, from seven instruments, and its README gives the counts in § The picker
+sweep and § The search sweep on real lists. The rows stay `unaudited` because their tiers are Mike's.
+
+*Findings*:
+
+- The asymmetry warning and the axial-tail warning fire on all eleven patterns.
+- `PEAK_ALIAS_RATIO_RANGE` moved no line on any pattern, so it is a candidate for removal.
+- σ on a picked position is too small by a factor of 1.3 to 11 in the median, so `MATCH_SIGMA` is not a Gaussian 3 σ on a
+  picked list.
+- Cr₂WO₆'s cell is found only through the inlier retry, a second family for that rule's numbers.
+
+*Not covered*: a monoclinic or triclinic search, the prior-cell numbers, and the validation fit.
+Next: Mike's word on each row. A proposal per row is drafted for them and not sent.
 
 ### 2026-12-25 — Mike's three rulings recorded; the wavelength scaling is counted and not built (ghostshift runner, branch `mike-answers-1225`)
 

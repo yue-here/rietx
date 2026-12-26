@@ -146,8 +146,14 @@ def validation_window_slack_deg(two_theta_max: float) -> float:
 #: Half-width of the integration window, in predicted FWHM.  Half a FWHM rather
 #: than a whole one: the question is whether there is intensity *at the position*,
 #: and a wider window on a dense supercell would collect a neighbour's tail and
-#: report a phantom reflection as present.
+#: report a phantom reflection as present.  :func:`_unmatched_observed` reads the
+#: same half from the other side: an observed peak within half a width of a
+#: predicted line is on it (ruled on #1059, 2026-12-25).
 ABSENT_WINDOW_FWHM = 0.5
+#: The wavelength, in Å, at which :func:`_unmatched_observed` uses the whole of
+#: ``LAYER0_MATCH_TOL_DEG``.  Shorter ones scale it down in proportion.  Every
+#: tabulated Cu Kα₁ is at or above 1.5405, so copper keeps the whole of it.
+_UNMATCHED_REFERENCE_ANGSTROM = 1.5405
 
 
 def structure_from_candidate(candidate: CellCandidate, *,
@@ -209,31 +215,48 @@ def validation_size(candidate: CellCandidate, wavelength: float,
                                     lo).hkl)
 
 
-def _unmatched_observed(result) -> list[float]:
+def _unmatched_observed(result, instrument: Instrument) -> list[float]:
     """° 2θ of each observed peak with no calculated reflection nearby.
 
     A positive residual peak, asked for its height alone
-    (``report.layer0.residual_peak_indices``), with no tick within
-    ``LAYER0_MATCH_TOL_DEG``.  This is the count's own rule: the fit report
-    lists every residual peak and matches none (WP-2004), and its second
-    condition, that a peak stand clear of the residual beside it, about halves
-    this count on real patterns, for right cells and wrong.
+    (``report.layer0.residual_peak_indices``).  This is the count's own rule:
+    the fit report lists every residual peak and matches none (WP-2004), and its
+    second condition, that a peak stand clear of the residual beside it, about
+    halves this count on real patterns, for right cells and wrong.
+
+    Nearby means no further from the nearest tick than
+
+        min(T, max(T·λ/1.5405 Å, FWHM/2)),   T = ``LAYER0_MATCH_TOL_DEG``
+
+    with FWHM the width ``instrument``, the fitted one, gives that line and the
+    half :data:`ABSENT_WINDOW_FWHM` (settled on #1059, 2026-12-25).  A fixed T
+    calls a wrong cell's peak matched at a short wavelength, where lines crowd:
+    on 11-BM NAC (0.41 Å) the right cell counts 83 and one 0.5 % too large 82.
+    λ alone undercuts a laboratory line's own width: on simulated Ag Kα lines
+    0.1° wide with an undeclared axial tail, the right cell counts 101 and an
+    unrelated cell 75 (WP-2007).
     """
     from ..report.layer0 import (
         LAYER0_MATCH_TOL_DEG,
         LAYER0_PEAK_SIGMA,
         residual_peak_indices,
     )
+    from .peaks import predicted_fwhm
 
     tt = require_two_theta_grid(result, "validate_by_pawley()")
     resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
     at = tt[residual_peak_indices(resid, min_peak_sigma=LAYER0_PEAK_SIGMA)]
     ticks = np.concatenate([np.asarray(v, dtype=np.float64)
                             for v in result.ticks.values()] or [np.zeros(0)])
-    if not len(ticks):
+    if not len(ticks) or not len(at):
         return [float(t) for t in at]
-    return [float(t) for t in at
-            if np.min(np.abs(ticks - t)) > LAYER0_MATCH_TOL_DEG]
+    gap = np.abs(at[:, None] - ticks[None, :])
+    nearest = np.argmin(gap, axis=1)
+    lam = instrument.source.lines[0].wavelength.value
+    tol = np.minimum(LAYER0_MATCH_TOL_DEG, np.maximum(
+        LAYER0_MATCH_TOL_DEG * lam / _UNMATCHED_REFERENCE_ANGSTROM,
+        ABSENT_WINDOW_FWHM * predicted_fwhm(ticks[nearest], instrument)))
+    return [float(t) for t in at[gap[np.arange(len(at)), nearest] > tol]]
 
 
 def absent_reflections(two_theta: np.ndarray, y_obs: np.ndarray,
@@ -651,7 +674,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
         absent_hkl = [(int(r.h), int(r.k), int(r.l))
                       for r, b in zip(rows, bad, strict=True) if b]
 
-    unmatched = _unmatched_observed(result)
+    unmatched = _unmatched_observed(result, ref.fitted_instrument)
     validation = PawleyValidation(
         rwp=float(result.statistics.rwp), gof=float(result.statistics.gof),
         space_group=symbol, n_reflections=len(rows),

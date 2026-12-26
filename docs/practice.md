@@ -1699,6 +1699,26 @@ of the round-robin QPA test's own plan. WP-2055 measured why the picker should n
 patterns the fitted ratio runs from 0 to 0.462 on one tube and one diffractometer, so it is
 absorbing profile shape, not measuring the tube.
 
+## The error a program puts on a picked peak position
+
+Surveyed 2026-12-26 for WP-2007, on whether σ on a picked position should carry more than counting noise.
+
+| Program | Error on a fitted position | What indexing uses |
+|---|---|---|
+| GSAS-II | √(covariance diagonal × reduced χ² of the fitted range) (`GSASIIpwd.py`, `DoPeakFit`), checked (source) | no error: the nearest line |
+| FullProf | σ² = χ²ᵥ(A⁻¹)ₖₖ for any adjusted parameter (manual of 2001, eq. 3.7), checked (manual). What WinPLOTR's own fit prints was not found in its guide | the indexing program's own |
+| TOPAS 5 | an esd under `do_errors` (Technical Reference § 4.8), checked (manual). Its scale is not stated there | no error is read: lines are weighted by area, and one 0.05° away is an impurity |
+| DICVOL06, DICVOL14 | not a fitting program | one absolute error for every line, ±0.03° for Cu Kα, scaled by λ. The user may set it line by line |
+| rietx | √(covariance diagonal) × √max(χ², 1) of the fit window | 3σ, with the 2θ shift added to σ |
+
+- Hwang & Tu (1995, Powder Diffr. 10, 148-151) give the counting part from Poisson simulation: 0.0035°, against 0.0034° over
+  ten repeats. Read as an abstract.
+- Louër & Boultif (2014, Powder Diffr. 29, S7-S12) take 1/2 to 1/3 of the FWHM as "a reasonable (starting) estimation" of the
+  error interval for separated lines, checked (paper). It is a half-width for a search and no standard deviation.
+
+So no program surveyed adds a systematic term to a fitted esd. The indexing programs leave it aside and state a wide
+absolute window. rietx's shift term does that job.
+
 ## Machinery and the heuristics that drive it
 
 Surveyed 2026-10-30 by the lead for issue #1224, which proposes landing machinery (what an

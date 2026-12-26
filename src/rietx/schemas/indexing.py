@@ -1304,8 +1304,11 @@ class PawleyValidation(Base):
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
     #: a wrong cell: each stands 5 esds above the calculated curve with no
-    #: tick within 0.08° (``indexing.workflow``).  Compare it between
-    #: candidates only: a correct cell reads from 0 to tens on a real pattern.
+    #: tick within 0.08°·λ/1.5405 Å or half a line's width, the larger of the
+    #: two and never over 0.08° (``indexing.workflow``).  Compare the count
+    #: between cells on one pattern: a correct cell reads from 0 to tens.  A
+    #: laboratory instrument whose axial divergence is not declared leaves extra
+    #: peaks beside correct lines, so a difference of a few peaks says nothing.
     #: For a second phase read the candidate's ``unindexed_two_theta``.
     #: ``None`` when the check did not run, as for ``predicted_but_absent``
     unmatched_observed: int | None = None
