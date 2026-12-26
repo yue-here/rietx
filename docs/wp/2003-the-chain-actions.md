@@ -443,7 +443,7 @@ at the last stage one more solve follows (`ParameterTable.put_back`, both runner
 Along a series, `_unseen_as_handed_in` does the same for the carried start, because a phase that falls under 3σ in the *last* solve ends free.
 The scale is carried as fitted. So a chain hands on the values of the last pattern that saw the phase, or the declared ones.
 
-**Measured**, seven public series, median Rwp and evaluations, forward (F) and backward (B):
+**Measured**, seven public series, median Rwp and evaluations, forward:
 
 | | today | in the fit only | series boundary only | both | declared cell instead of last seen |
 |---|---|---|---|---|---|
@@ -452,23 +452,32 @@ The scale is carried as fitted. So a chain hands on the values of the last patte
 | KNbO₃, 103 | .0827 | identical | identical | identical | .0787 |
 
 The other four (ethane, two layered-oxide ramps, a coin cell) and two one-phase KNbO₃ runs are bit-identical in every pattern.
-BACKWARD_ROW
+Backward, today against both: cement .0569 and .0571, evaluations 895 and 738 (the last pattern has portlandite, so today's walk already
+finds it); Li-S .0976 and .0947, evaluations 49 414 and 11 471; the other five series bit-identical. Backward Li-S is no evidence for the rule's
+answer: Li₂S goes from seen in 0 to 36 of the 53 patterns where the depositor finds it, but its scale does not follow the area (r .28 unseen, .07).
 In Li-S the median Rwp rises from .0940 to .0969: S₈ no longer borrows Li₂S's lines. The KNbO₃ gain with the declared cell is luck: another phase, seen throughout, took another path.
 Planted series, a phase 0.2 to 1.2 % in cell from where it was last seen: both cells find it in every pattern up to 0.6 %. At 1.2 % the nearer
 one wins. Returning hotter, last seen finds 8 of 8 and declared 7 of 8; returning cold after being seen hot, 7 of 10 and 10 of 10.
+With an impurity whose lines lie beside the absent phase's, the phase reads as seen on them, and the rule moved none of the 30 series.
 
 **The printed code line** names three codes, each with its first path and the number of others. One unseen phase used to fill all three places.
 
-*Settled by Claude*, blind-checked: every structural row goes back and the scale stays (kind 1, WP-1301's rule); a seeded row goes back to its
-seed, as the collapse already did; the code line is grouped by code. No column was added to `to_table()` or the GUI, since both print Rwp on every row.
+*Settled by Claude*, blind-checked, inside question (1) below: every structural row goes back and the scale stays; a seeded row goes back to its
+seed, as the collapse already did. The code line is grouped by code, settled under the 2026-11-22 delegation. No column was added to `to_table()` or the GUI, since both print Rwp on every row.
 
-**For Yue.** (1) The carry between patterns is a default action, so it waits for his dated approval, and then takes an entry field that says it
-fired and an audit row. (2) A line naming the pattern whose Rwp stands highest over its neighbours: his ruling of 2026-11-03 forbids it
+**For Yue.** (1) Both halves, in a fit and between patterns, are default actions, so they wait for his dated approval (`docs/rulings.md`, 2026-11-22:
+a neighbouring ruling dates no row). The one between patterns then takes an entry field that says it fired, whose name is his, and an audit row.
+A refiner who knows the phase returns near its starting cell would want the declared cell. (2) A line naming the pattern whose Rwp stands highest over its neighbours: his ruling of 2026-11-03 forbids it
 ("a ranked line is noise", `2003-batch/batch.md`), on the ground that every pattern already prints its Rwp. Above ten patterns the middle ones do not.
 The checker's alternative is to give the hidden rows' range where they are cut, `… 51 more, Rwp 0.0529 to 0.0701 …`. Nothing is built.
 
 **Left.** A node committed between two stages holds the walked value, so a `run_stage` from there starts at it.
-LADDER_ROW
+
+**The retry ladder's ranking, the last commit of `real-series-fixes`, checked.** On the Li-S series fitted without its aluminium foil (131 patterns,
+108 retried), the change moves 12 patterns. Ten of the eleven that ended above the background-only Rwp no longer do: Rwp 0.15 to 3.21 before, 0.141 to
+0.143 after, against 0.141 to 0.145 for the background alone. The other two move by 0.0004. The eleventh (0.168) had a second cause of the same kind,
+mended here: its last stage put a runaway cell back after solving, so its cost (33 948) was not the published curve's (52 555). `_same_objective`
+now reads `StageResult.cell_reset` too, and Rwp ranks such a pair.
 
 ### 2026-12-26 (hunt 9) — the series guides name the plan and the pattern to calibrate on (ghostshift runner, branch `hunt89-fixes`)
 
