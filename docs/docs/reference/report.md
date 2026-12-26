@@ -48,7 +48,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.identifiability` | an `IdentifiabilityEvidence` ([Report evidence](report-evidence.md#esds-and-identifiability)) | `None` only for a result with no channels |
 | `FitReport.restraints` | the result's `RestraintReport` ([Restraint report](result.md#restraint-report)) | `None` when the fit declared no restraints |
 | `FitReport.geometry` | the result's `GeometryTable` ([Bonding geometry](derived.md#bonding-geometry)) | `None` wherever `RefinementResult.geometry` is |
-| `FitReport.microstructure` | a copy of `RefinementResult.microstructure` ([Size and strain](derived.md#size-and-strain)) | as on the result; Layer 1 writes the width trend's separability onto the copy |
+| `FitReport.microstructure` | `RefinementResult.microstructure` ([Size and strain](derived.md#size-and-strain)) | as on the result |
 | `FitReport.lebail_gap` | a `LeBailGap` ([Report evidence](report-evidence.md#the-le-bail-gap)) | with the model, in Rietveld mode |
 | `FitReport.texture`, `FitReport.strain` | one `TextureAnalysis` and one `StrainAnalysis` per phase | with the model, in Rietveld mode, whether or not Layer 1 abstains |
 | `FitReport.satellites` | one `SatelliteEvidence` per phase | with the model |

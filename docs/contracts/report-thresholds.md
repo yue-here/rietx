@@ -535,6 +535,13 @@ one isotropic strain.  A phase of fewer than six reflections is now read where
 they lie at more d-spacings than its Laue class has patterns.  A stored report
 opens without the field.
 
+Also in 1.37: ``PhaseMicrostructure.separable`` and ``size_strain_collinearity``
+are removed.  The report copied them from the ``"width"`` entry of
+``FitReport.trends``, which keeps both numbers as ``separable`` and
+``max_template_collinearity``.  They describe the width misfit the fit left
+over, and beside a size they read as a verdict on that size.  A stored report
+opens without them.  No threshold moved.
+
 Also in 1.37 (settled by Claude at the maintainer's word of 2026-12-24):
 ``FitReport.unmatched`` (``UnmatchedPeak``) becomes ``residual_peaks``
 (``ResidualPeak``).  The

@@ -1454,6 +1454,11 @@ the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the l
 as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
 result holding the ``None``.
 
+Also in 0.64: ``PhaseMicrostructure.separable`` and ``size_strain_collinearity``
+are removed.  A result held ``None`` in both, and a report the width trend's
+verdict, which is still in ``FitReport.trends``.  A stored result opens without
+them.
+
 Also in 0.64 (WP-2004): ``RefinementResult.overlap_groups``,
 ``PatternResult.overlap_groups`` and ``SeriesEntry.overlap_groups`` are new, each a list
 of ``OverlapGroup`` (``hkl``, ``phase_index``, ``intensity``, ``stderr``) after a Pawley
