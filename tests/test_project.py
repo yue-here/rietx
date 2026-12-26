@@ -1165,7 +1165,8 @@ def test_a_project_one_1_13_wrote_keeps_the_null_it_stored(tmp_path, pattern_fil
 @pytest.mark.parametrize("name", ["mccusker_default", "mccusker_structural", "sample_refine",
                                   "magnetic_width"])
 def test_a_preset_1_14_0_stored_keeps_its_name(tmp_path, pattern_file, name):
-    """1.14.0 stored ``null`` where a preset now stores ``"auto"``.  The two run
+    """1.14.0 stored ``null`` where a preset now stores ``"auto"``, and 1 Le Bail
+    pass where it now stores 10.  The two run
     alike under every preset with no stage for a magnetic width, so the project
     is still shown under the preset's name, and its plan still follows a change
     of fit mode.  Under ``magnetic_width`` they differ, so there it is a plan of
@@ -1176,11 +1177,14 @@ def test_a_preset_1_14_0_stored_keeps_its_name(tmp_path, pattern_file, name):
 
     project = _create(tmp_path / "p.rex", pattern_file, plan=name)
     kind = project.refinement.instrument.geometry.kind
-    spec = project.doc.plan.model_copy(update={"closing_window_tol": None})
+    spec = project.doc.plan.model_copy(
+        update={"closing_window_tol": None, "lebail_passes": 1})
     if name == "magnetic_width":
         assert spec.preset_name("rietveld", kind) is None
         return
     assert spec.preset_name("rietveld", kind) == name
+    # under Le Bail the two caps differ, so there the stored plan is its own
+    assert spec.preset_name("lebail", kind) is None
     edited = spec.model_copy(update={"correlation_guard": 0.5})
     assert edited.preset_name("rietveld", kind) is None
     project.doc.plan = spec

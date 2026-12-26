@@ -652,6 +652,9 @@ class PlanSpec(Base):
         is a plan of its own.  A ``None`` there still matches a preset with no
         stage for a magnetic width: ``"auto"`` settles to ``None`` for it in
         every fit, so the two are one plan, and 1.14.0 stored every preset so.
+        So does its ``lebail_passes`` of 1 where ``mode`` is not Le Bail, since
+        nothing else reads the field.  A switch to Le Bail then expands the
+        preset again, at today's cap (``gui.method.follow_plan``).
 
         ``mode`` and ``geometry`` are the project's: a name stored through
         ``resolve_plan`` under a declared geometry carries that geometry's
@@ -669,7 +672,7 @@ class PlanSpec(Base):
                 # a stored bare expansion (made before the name swapped) must
                 # not wear it: a fresh pick of the name would run something else
                 continue
-            if self._runs_as(PlanSpec.from_plan(build())):
+            if self._runs_as(PlanSpec.from_plan(build()), mode):
                 return name
         if geometry is None:
             return None
@@ -678,13 +681,16 @@ class PlanSpec(Base):
                 plan = resolve_plan(name, mode or "rietveld", geometry)
             except ValueError:
                 continue
-            if self._runs_as(PlanSpec.from_plan(plan)):
+            if self._runs_as(PlanSpec.from_plan(plan), mode):
                 return name
         return None
 
-    def _runs_as(self, preset: PlanSpec) -> bool:
+    def _runs_as(self, preset: PlanSpec, mode: str | None) -> bool:
         """Equal, or equal once ``preset``'s ``"auto"`` closing window is the
-        ``None`` it settles to in every fit."""
+        ``None`` it settles to in every fit, and its Le Bail cap the 1 that was
+        the default through 1.14, where ``mode`` runs no Le Bail pass."""
+        if self.lebail_passes == 1 and mode not in (None, "lebail"):
+            preset = preset.model_copy(update={"lebail_passes": 1})
         if self.closing_window_tol is None and preset.closing_window_tol == "auto":
             freed = [f"phases.0.{name}" for name in MAGNETIC_WIDTH_NAMES
                      for stage in preset.stages for glob in stage.turn_on

@@ -1259,6 +1259,11 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     _stage_words(parsed, current, fail)
 
     spec: PlanSpec | None = None
+    # an absent line means the default, which was 1 through 1.14.  Outside Le
+    # Bail nothing reads the cap, so an old document's absent line is no edit
+    # of a stored 1
+    passes = (1 if current.lebail_passes == 1 and mode != "lebail"
+              else PlanSpec().lebail_passes)
     if parsed.stages:
         spec = PlanSpec(stages=parsed.stages,
                         correlation_guard=(parsed.guard if parsed.guard is not None
@@ -1266,7 +1271,7 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
                         intermediate_ftol=(parsed.tolerance if parsed.tolerance_set
                                            else PlanSpec().intermediate_ftol),
                         lebail_passes=(parsed.passes if parsed.passes is not None
-                                       else PlanSpec().lebail_passes),
+                                       else passes),
                         phase_support_sigma=(parsed.support if parsed.support_set
                                              else PlanSpec().phase_support_sigma),
                         closing_window_tol=(parsed.closing if parsed.closing_set

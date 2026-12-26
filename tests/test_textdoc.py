@@ -773,6 +773,12 @@ def test_the_passes_line_carries_the_le_bail_cap_and_refuses_nonsense(project):
     assert errors == []
     assert delta.plan["plan"]["lebail_passes"] == 8
 
+    # a document from 1.14, whose default was 1, has no line for the 1 it stored
+    project.doc.plan = project.doc.plan.model_copy(update={"lebail_passes": 1})
+    delta, errors = _changes("\n".join(
+        ln for ln in td.render(project).splitlines() if not ln.startswith("passes ")), project)
+    assert errors == [] and delta.is_empty()
+
     # and it renders once above the default, so a save cannot drop it
     project.doc.plan = project.doc.plan.model_copy(update={"lebail_passes": 5})
     assert any(ln.startswith("passes 5") for ln in td.render(project).splitlines())
