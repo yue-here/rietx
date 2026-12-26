@@ -493,6 +493,17 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-26** — stack 23: what an import leaves out, the facts a file states, and the unmatched-peak count joined on
+  stack 22, by a ghostshift runner on `stack/2026-12-26-c4aacd-23`. No PR. Each branch's own entry is in the WP it worked on
+  (1314, 1911, 2007, 2425).
+  *Where they met:* the table of TOPAS constructs held `Variable_Divergence_Intensity` as a term rietx has no counterpart for, and
+  `Variable_Divergence` as a peak shape that changes no intensity. Both have a row now that names `geometry.divergence_slit`.
+  A second `generality-review` of WP-2425 failed two rows, and both warnings now rest on a tube's line (WP-2425 § Decisions).
+  `Sent0` and `PSD` of a `.pcr` are named by the import's own message alone. The rule on import losses left
+  `src/rietx/io/CLAUDE.md` for the docstring of `io/projects/import_loss.py`, which brings the rulebook under its limit.
+  *Waits on Yue:* the names of the five new codes, the wizard's monochromator box, and the briefs of WP-1911 and WP-2425.
+  *Waits on Mike:* the position error and the lattice symmetries near 90° (WP-2007).
+
 - **2026-12-26** — stack 22: the TOPAS and FullProf work, the closing batch, the counting times and the automatic slit joined
   on stack 21, by a ghostshift runner on `stack/2026-12-26-c4aacd-22`. No PR. Each branch's own entry is in the WP it worked on
   (1911, 1941, 1949, 2006, 2012, 2073 to 2075, 2326, 2382, 2394, 2402, 2424 and this one). `main` with PR #2646 is in.
