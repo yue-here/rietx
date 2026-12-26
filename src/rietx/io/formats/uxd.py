@@ -62,6 +62,7 @@ from .base import (
     check_axis,
     head,
     pattern_data,
+    report_missing_points,
     require_scan,
     sigma_from_cps,
     stated_number,
@@ -121,6 +122,13 @@ def _ranges(path: Path) -> list[tuple[str, dict[str, str], np.ndarray]]:
 
     def close() -> None:
         if marker is not None:
+            if _MARKER.match(marker).group("x") is None:
+                # counts alone, written several to a line: the line is not a
+                # record, and its last one is short whenever the count is no
+                # multiple of the rest
+                out.append((marker, opened, np.array(
+                    [v for r in rows for v in r], dtype=np.float64).reshape(-1, 1)))
+                return
             # narrowest row wins: a file truncated mid-row is otherwise a ragged
             # list, and numpy's "inhomogeneous shape" complaint names no file
             width = min((len(r) for r in rows), default=1)
@@ -251,6 +259,10 @@ def read_uxd(path: str | Path, *, scan: int | None = None,
 
     axis = _axis(header, path=p, diagnostics=diagnostics)
     x, y = _positions(marker, header, rows, path=p)
+    count = _float(header, "STEPCOUNT")
+    if count is not None and np.isfinite(count):
+        report_missing_points(p, "_STEPCOUNT", int(count), x.size, float(np.max(x)),
+                              diagnostics=diagnostics)
     sigma, count_time = _sigma(marker, y, header, path=p, diagnostics=diagnostics)
     tt, y, sig = ascending(x, y, sigma, path=p, fmt=UXD, diagnostics=diagnostics)
     return pattern_data(

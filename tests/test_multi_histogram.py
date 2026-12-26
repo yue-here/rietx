@@ -30,17 +30,17 @@ from rietx.model.profiles.caglioti import (
     strain_coefficient_for_microstrain,
 )
 from rietx.optimize.least_squares import (
-    _longest_line_wavelength,
+    _main_line_wavelength,
     _multi_closures,
 )
 from rietx.params.multi import (
     MultiParameterTable,
     SharingMap,
-    _longest_wavelength,
+    _main_wavelength,
     size_value_scales,
 )
 from rietx.params.vector import ParameterTable
-from rietx.schemas.instrument import BackgroundChebyshev
+from rietx.schemas.instrument import BackgroundChebyshev, EmissionLine
 from rietx.schemas.structure import Structure
 from rietx.strategy.staged import RefinementPlan, Stage
 from tests.test_schemas import make_lab6
@@ -597,7 +597,7 @@ def test_the_lambda_free_strain_control_is_shared_exactly_as_before():
 
 
 def test_the_two_wavelength_selectors_agree():
-    """``params.multi._longest_wavelength`` is the compiled selector's twin.
+    """``params.multi._main_wavelength`` is the compiled selector's twin.
 
     Two spellings on purpose — one reads a schema object before anything is
     compiled, the other a ``CompiledModel`` — so the pin is here rather than in
@@ -610,12 +610,29 @@ def test_the_two_wavelength_selectors_agree():
         blank = PatternData(two_theta=tt.tolist(),
                             intensity=np.ones_like(tt).tolist())
         model = compile_model(make_lab6(), ins, blank, mode="rietveld")
-        assert _longest_wavelength(ins) == _longest_line_wavelength(model)
-    # a Kα1/Kα2 doublet: both selectors take the *longer* line
+        assert _main_wavelength(ins.source) == _main_line_wavelength(model, {}) == lam
+    # a Kα1/Kα2 doublet: the heavier line, Kα1
     ins = Instrument.bragg_brentano(radiation="CuKa")
     lams = [line.wavelength.value for line in ins.source.lines]
     assert len(lams) > 1
-    assert _longest_wavelength(ins) == max(lams)
+    assert _main_wavelength(ins.source) == lams[0] == min(lams)
+
+
+def test_a_trace_line_does_not_move_the_size_sharing():
+    """1 % of Co Kα on a Cu tube left a Cu/Co/Mo fit 9 % long in size and its
+    GoF at 1.205, against 1.044: the factors were taken from the trace line."""
+    def factors(trace):
+        tubes = [Instrument.bragg_brentano(radiation=r) for r in ("CuKa", "MoKa")]
+        if trace:
+            source = tubes[0].source
+            source.lines = [*source.lines,
+                            EmissionLine(wavelength=1.78897, weight=Parameter(value=0.01))]
+        structure = make_lab6()
+        return size_value_scales(structure, tubes, SharingMap())
+
+    clean = factors(False)
+    assert clean[1]["phases.0.lor_size"] == pytest.approx(0.7093 / 1.54059, rel=1e-3)
+    assert factors(True) == clean
 
 
 def test_equal_wavelengths_declare_no_scaling_at_all():

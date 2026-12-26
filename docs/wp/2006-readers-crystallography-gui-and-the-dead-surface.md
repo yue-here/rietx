@@ -356,6 +356,31 @@ reading defaults.
 
 ## Handover log
 
+### 2026-12-26 (ghostshift runner) — five reader faults and two wordings of the fifth hunt
+
+Branch `hunt5-fixes-1225` on stack 20, no PR. Each item has a test that failed before.
+*Done:*
+- **A column heading that states Q, radians, d or a distance is refused by name.** pyFAI's text export is in
+  Q unless told otherwise, and `.xy` read it as 2θ in silence. `base.axis_label` now serves `.xy` and `.chi`.
+  An unknown heading warns (`PATTERN_X_AXIS_ASSUMED`).
+- **A file holding fewer points than it declares says so.** `base.report_missing_points` serves GSAS, `.uxd`,
+  `.chi` and pdCIF under `PATTERN_ROWS_DROPPED`. `.udf`, `.ras` and FullProf keep their refusal, since there the
+  count fixes the axis. A cut `.chi` in Q had reached the two-column reader and read as 2θ.
+- **A constant-step powder CIF reads**, `_pd_meas_` and `_pd_proc_`. The point count must fit the stated range.
+  The dotted DDLm names (`_pd_meas.2theta_scan`) are still not read.
+- **A CIF with no type symbols has its species read off the labels** (`cif._label_species`). The charge is taken
+  only where the label writes digits and then a sign.
+- **Two printed numbers.** Two species on one site were the arms of a 0.0° angle. A ratio under its bar was
+  printed as the bar itself.
+
+*Settled by Claude*, checked blind: refuse a stated non-2θ axis (the rule in `src/rietx/io/CLAUDE.md`), read a
+file whose count alone is short, and the two rules above for the count and the charge.
+*Waits on Yue:* the refusals of files that main reads today, and whether missing points get a code of their own.
+The audit reviewer holds that the approval of 2026-11-22 on that code does not cover the missing points.
+*Not done:* converting Q to 2θ with a wavelength, which no reader offers. A constant-step CIF whose range is not a
+whole number of steps runs to the stated maximum without a note, by up to half a step at the end. COD 1550439 moves
+by 0.0019°. A note needs a code of its own.
+
 ### 2026-12-24 (while batching, ghostshift runner) — a space-group warning is a warning for every purpose
 
 The audit row for `SPACE_GROUP_SETTING_ASSUMED` turned the warning into `info` for seven of the

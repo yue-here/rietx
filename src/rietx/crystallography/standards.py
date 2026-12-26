@@ -186,6 +186,7 @@ def with_own_width(structure: "Structure", source,
     :func:`structure_from_standard` did not build; a copy otherwise.  A phase
     whose ``lor_size`` the caller has since set or freed keeps the caller's.
     """
+    from ..params.multi import _main_wavelength
     from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS
 
     new = {}
@@ -195,7 +196,7 @@ def with_own_width(structure: "Structure", source,
             continue
         beam = (own_sources or {}).get(ip, source)
         bank = beam.kind == "neutron_tof"
-        value = width.lor_size(None if bank else beam.primary_wavelength)
+        value = width.lor_size(None if bank else _main_wavelength(beam))
         if value != width.written:
             new[ip] = (value, (BANK_SIZE_UNITS if bank else SCAN_SIZE_UNITS)["lor_size"])
     if not new:
