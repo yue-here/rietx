@@ -420,9 +420,12 @@ The peak fit, the texture columns, the bond search and the history cannot move.
 
 *Grows badly and left.*
 
-- A Pawley fit with overlapped peaks took 1.0 s at 412 reflections, 10 s at 834 and more than 140 s
-  at 1 653. The time is the bounded step solve restarting as intensities reach zero. That is
-  WP-2315's solver, and a cure is a change of method.
+- A Pawley fit whose peaks overlap completely took 1.0 s at 412 reflections, 10 s at 834 and 460 s at
+  1 653 (three-step plan, Lorentzian width 0.1°, 4 000 points, under the profiler). At 1 653, 394 s
+  was conjugate-gradient steps through a factor of a singular block: 27 280 of them, about 81 a face, where a
+  sound block needs one or two. The solve then spends its whole budget
+  (`bccg._PCG_BUDGET_PER_VARIABLE`, two products a variable). A shorter walk is a change of stop, so
+  it is left for WP-2315's solver.
 - The Le Bail gap in the report takes 86 s for 10 phases with 7 878 reflections, on 4 000 points. It
   needs 507 cycles, and each factors a dense matrix. WP-1335 has the open task.
 - `fit_peaks` still takes 9 to 13 s for 40 peaks: scipy's TRF runs over 300 iterations at its 1e-12
