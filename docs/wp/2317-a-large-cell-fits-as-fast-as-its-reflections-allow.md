@@ -1016,6 +1016,40 @@ what it costs here.
 
 ## Handover log
 
+### 2026-12-26, second entry — `compare_freed` refuses two fits on different cuts (#2648, ghostshift runner)
+
+Branch `compare-cuts-1226`, from `mike-repairs-1226`. This replaces what the entry below says a user is told: the
+message about two cuts is gone from `COMPARISON_UNCONVERGED`, and no field or code waits on Yue.
+
+*Settled by Claude under Rule 5, Convention, and Rule 4, A new API; a blind check agreed.* `compare_freed` raises
+`ValueError` where the two last stages left different shares of each peak outside their windows. It raises for every other
+pair it cannot compare, and `cumulative_delta_chi2` refuses the same defect. The alternative was a warning beside the
+ΔBIC. In the second row below that ΔBIC favours a false parameter in 11 of 12 pairs, and nothing else in the
+answer shows it. A comparison with a very large gain is refused too, and one call repairs it.
+
+*The message* names the looser fit and both shares, and ends in a `run_stage` call that frees nothing new. The call was run
+as printed on 24 unequal pairs (12 seeds, either fit the looser). ΔBIC then went against the false parameter in all 24, at
+-6.9 to -8.3. It carries the fit's own settings, so it also works on a branch and where a stage held a column.
+
+*Time of flight.* A bank's χ² is read on full windows whatever cut the stage was solved on, so a coarse `lorentz_window_tol`
+leaves the fit above its minimum. `compare_freed` refuses that pair too. `distortion_block_tests` lets it through, because its
+restart is what finishes such a fit (`_test_one`). It still refuses an unequal `window_area_tol`, and a test holds that the held
+refit, the restart and the reduced child all end on a closed parent's cut.
+
+*Other callers.* `predict_then_verify` runs its trial at the fit's own cut, so no unequal pair is known to reach it. It
+caught every `ValueError` in silence. It now stays silent only where nothing was added, and otherwise `reason`
+carries the refusal. Joint and sequential refinements are refused by type before this check. The magnetic solver, `suggest` and
+the GUI's server do not call `compare_freed`.
+
+*The manual and the skill* pass `window_area_tol=ref.result_.stages[-1].window_area_tol` in their example, which works after a
+closing stage and without one.
+
+*Also on this branch* (WP-1205 and WP-2133 are closed). The File menu's Export and Save a copy started beside the project, which
+the server refuses where the project lies outside the home folder and the folder `rietx gui` was started in. `project_doc` now
+sends `save_in`: the project's folder where the window may write there, otherwise home. The refusal names the folders to
+choose from. *Settled by Claude under WP-1205's ruling on the two roots, which is unchanged.* The alternative was the project's own
+`exports/`, which suits an export and not a copy.
+
 ### 2026-12-26 — two fits share peak windows only where both ended on the same cut (#2648, ghostshift runner)
 
 Mike's session answered the entry of 2026-12-25 on that day, from its own measurements, and asked for one

@@ -102,15 +102,18 @@ Two ways give a closer difference:
 The pinned refits of `profile_interval` run on the windows of the fit they are read against.
 A refit whose peaks outgrow those windows sizes its own.
 Where the two fits can't share windows, `compare_freed` reads each on its own, as it did before 1.15.
-That is so for a phase whose space group differs, a fit with a magnetic width, peaks too broad for the other fit's windows, and two fits that ended on different cuts.
+That is so for a phase whose space group differs, a fit with a magnetic width, and peaks too broad for the other fit's windows.
 
 End both fits on the same cut.
-On the simulated pairs, a closing stage on one fit alone made the fall in Σw·Δ² wrong by 22, and `compare_freed` can't correct it.
-With the closing stage on the fuller fit, ΔBIC then favoured a parameter that is truly zero in 11 of 12 pairs, with a warning in one.
+On the simulated pairs, a closing stage on one fit alone made the fall in Σw·Δ² wrong by 22.
+With the closing stage on the fuller fit, ΔBIC then favoured a parameter that is truly zero in 11 of 12 pairs.
+No reading of the two fits corrects it, so `compare_freed` raises `ValueError` for such a pair.
+The message names the looser fit and ends in the `run_stage` call that solves it again on the tighter cut.
 `result.stages[-1].window_area_tol` is the share of each peak a fit's last stage left out, and `None` there means 2 %.
 Two cases give an unequal pair without your asking.
 Freeing a magnetic width turns the closing stage on by default.
 A `run_stage` on a branch of a closed fit runs at 2 % unless you pass it `window_area_tol`.
+On a time-of-flight bank the share is `StageResult.lorentz_window_tol`, which differs only where you set it on a last stage.
 
 ## Measuring a freed parameter
 
@@ -125,12 +128,15 @@ It takes refinements and not results because a result lists only what varied, an
 from rietx.report import compare_freed
 
 trial = ref.branch()
-trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.O1.occ"]))
+trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.O1.occ"]),
+                window_area_tol=ref.result_.stages[-1].window_area_tol)
 c = compare_freed(ref, trial)
 for p in c.freed:
     print(p.path, p.t_ratio)
 print(c.delta_bic, c.delta_bic_raw_n)
 ```
+
+`window_area_tol` ends the trial on the cut `ref` ended on, whether or not `ref` had a closing stage.
 
 Each freed parameter comes back with its t-ratio beside the ΔBIC of adding the set.
 For one parameter the two agree, ΔBIC being close to t² − ln N<sub>eff</sub>, so a parameter within 1σ of where the restricted fit held it cannot be decisive.
@@ -152,7 +158,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedComparison.status_restricted`, `FreedComparison.status_full` | each fit's own `status` | a fit not `converged` may not sit at its optimum |
 | `FreedComparison.chi2_ordered` | whether what the fuller fit minimised, the data χ² plus any restraint and penalty rows, with both data parts read on the fuller fit's windows, is at or below the restricted fit's plus 2, the absolute margin `rietx.report.layer2.NESTED_COST_MARGIN` in χ² | `False` proves the fuller fit short of its minimum, since a model that contains another cannot fit worse at its optimum |
 | `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_charged` means some charged columns carried no information; `delta_bic` still charges them |
-| `FreedComparison.diagnostics` | [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) when either status is not `converged` or the ordering fails; silent where two fits on different cuts come out in order | read it before quoting `delta_bic` |
+| `FreedComparison.diagnostics` | [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) when either status is not `converged` or the ordering fails | read it before quoting `delta_bic` |
 
 | Field | Is | Reads as |
 |---|---|---|
@@ -172,6 +178,7 @@ Two converged fits stop about 1e-7 of their cost apart, so above a cost of about
 On the synthetic LaB₆ pattern of `tests/test_compare_freed.py`, freeing La Biso gave ΔBIC +264 when the fuller fit converged.
 Stopped after one iteration from Biso = 4, the same comparison gave −1941, with `status_full` `max_iter`, `chi2_ordered` `False` and `COMPARISON_UNCONVERGED` on `diagnostics`.
 A pair that is not nested raises `ValueError`: a different channel count, different intensities or a different mode, a path the restricted fit frees or held and the fuller one neither frees nor held, nothing added, or a free count that moved by other than the free paths.
+So does [a pair that ended on different peak cuts](#comparing-two-χ²-by-hand).
 A refinement that has not been fitted raises `RuntimeError`.
 
 ### Trying a suggestion
@@ -189,7 +196,7 @@ To make an accepted change, run the `ref.run_stage` call that ends the reason.
 | `VerificationOutcome.observed_delta_chi2` | the fall in the reduced χ² the stage achieved |
 | `VerificationOutcome.accepted` | whether that fall passed the `min_improvement` rule; `None` where a fit short of its optimum could flip the rule, so the action was not judged |
 | `VerificationOutcome.reason` | the χ² before and after and the verdict, as a sentence; on an accepted action, then the `ref.run_stage` call that makes the change |
-| `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, or when every parameter the action freed was already free or held in your fit |
+| `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, when every parameter the action freed was already free or held in your fit, or when `compare_freed` refuses the pair, which `reason` then says |
 
 An action with no parameter paths, and a trial whose fit fails, come back rejected with the reason.
 So does an action that can free nothing here, because every parameter its patterns match is fixed or locked or the model has none, and no trial runs.

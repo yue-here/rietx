@@ -72,16 +72,16 @@ support a correction, not which of the two it belongs to. The swap is in
 
 ## §4 — adding a parameter: what `compare_freed` says
 
-BIC counts independent observations. A powder residual is serially correlated,
-so at raw N almost any χ² gain passes. `compare_freed` charges N/f², with f the
-fit's `esd_inflation`.
+A powder residual is serially correlated, so at raw N almost any χ² gain
+passes. `compare_freed` charges N/f², f the fit's `esd_inflation`.
 
 `suggest()` predicts ΔBIC at N/f² before you free anything. After the fit,
 compare the two fits:
 
 ```python
 trial = ref.branch()
-trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.O1.occ"]))
+trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.O1.occ"]),
+                window_area_tol=ref.result_.stages[-1].window_area_tol)
 c = rx.report.compare_freed(ref, trial)
 [(p.path, p.t_ratio) for p in c.freed], c.delta_bic, c.delta_bic_raw_n
 ```
@@ -93,8 +93,8 @@ fit and none is measured. A ΔBIC far from t² − ln N_eff for one parameter me
 f moved between the two fits. `predict_then_verify` carries the same record on
 `VerificationOutcome.comparison`, beside its 1 % χ² rule.
 
-By hand, for a pair `compare_freed` refuses as not nested, remember that
-`result.statistics.chi2` is reduced. Multiply each by its own N − P before
+By hand, for a pair that is not nested, `result.statistics.chi2` is reduced.
+Multiply each by its own N − P before
 `rx.report.delta_bic`, and pass `n_effective=`. The reduced pair costs about
 one unit of raw-N ΔBIC per added parameter. Give both plans
 `closing_window_tol=1e-3`, or each cuts its peaks at its own widths.

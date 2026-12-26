@@ -292,19 +292,19 @@ def compare_freed(restricted, full) -> FreedComparison:
     Both χ² are read on the peak windows ``full`` ended on, so
     ``chi2_restricted`` can differ by a few units from the χ² ``restricted``
     reports on its own.  Each is read on its own windows where the two cannot
-    share them: two fits whose windows drop different shares of a peak, a
-    magnetic width (moments without one share), a time-of-flight bank, a phase
-    whose space group changed, or peaks too broad for ``full``'s
+    share them: a magnetic width (moments without one share), a time-of-flight
+    bank, a phase whose space group changed, or peaks too broad for ``full``'s
     (:func:`_chi2_read_beside`).
 
-    End both fits at one ``window_area_tol`` (``StageResult.window_area_tol``
-    of the last stage).  A closing stage on one of them alone moves the χ²
-    difference by about 22 with nothing added to the model, enough to decide a
-    comparison, and no reading of the two removes it (#2648).  It happens
-    without being asked for where ``full`` frees a magnetic width, which turns
-    the closing stage on by default, and where a closed fit's branch runs a
-    ``run_stage`` at its default.  Give both plans the same
-    ``closing_window_tol``, or that stage ``window_area_tol=``.
+    Both fits must have ended on one cut, the share of each peak the last
+    stage's windows left out (``StageResult.window_area_tol``, and on a
+    time-of-flight bank ``StageResult.lorentz_window_tol``).  A closing stage
+    on one of them alone moves the χ² difference by about 22 with nothing added
+    to the model, and no reading of the two removes it (#2648), so such a pair
+    is refused.  It arises without being asked for where ``full`` frees a
+    magnetic width, which turns the closing stage on by default, and where a
+    closed fit's branch runs a ``run_stage`` at its default.  The message ends
+    in the ``run_stage`` call that puts the looser fit on the tighter cut.
 
     ΔBIC is :func:`delta_bic` at N/f², with f the restricted fit's
     ``esd_inflation`` (:func:`~rietx.optimize.statistics.effective_sample_size`),
@@ -340,7 +340,8 @@ def compare_freed(restricted, full) -> FreedComparison:
     channel counts, intensities or modes, a path ``restricted`` frees or held
     that ``full`` neither frees nor held, nothing added, or a free count that
     moved by other than the free paths (a Pawley intensity block whose
-    reflection list changed).  Raises :class:`RuntimeError` for a refinement
+    reflection list changed).  Raises it too for two fits that ended on
+    different cuts.  Raises :class:`RuntimeError` for a refinement
     with no fit on hand, a step drawn from its history included (WP-1990),
     and :class:`TypeError` for a result.
     """
@@ -425,10 +426,48 @@ def _stage_held(result: RefinementResult) -> list[str]:
             if p not in free and ".moment." not in p]
 
 
+class _NothingAdded(ValueError):
+    """The fuller fit adds no parameter, so there is nothing to price."""
+
+
+def _refuse_unequal_cuts(restricted, full, *, lorentz: bool = True) -> None:
+    """Raise where the two refinements' last stages cut their peaks differently.
+
+    Each answer is the optimum on its own cut, so the drop in χ² measures the
+    cut beside the parameters, whichever windows read it.  On twelve synthetic
+    pairs whose added parameter is truly zero that was 22 (rms) with each fit on
+    its own windows, and with the fuller one closed ΔBIC favoured the parameter
+    in 11 (#2648).  The message ends in the call that solves the looser fit
+    again on the tighter cut, freeing nothing new (:func:`_refit_call`).
+
+    On a time-of-flight bank χ² is read on the full windows whatever the stage
+    was solved on (``Refinement._on_answer_windows``), so a coarse Lorentzian
+    cut leaves that fit above its minimum instead.  ``lorentz=False`` lets such
+    a pair through, for the caller that restarts a fit it finds unfinished
+    (``distortion_block_tests``).
+    """
+    cuts = _unequal_cuts(restricted.result_, full.result_)
+    if cuts is None or (cuts[0] == "lorentz_window_tol" and not lorentz):
+        return
+    field, *shares = cuts
+    looser = shares.index(max(shares))
+    name, ref = (("restricted", restricted), ("full", full))[looser]
+    label = ("restricted", "fuller")
+    of = "peak" if field == "window_area_tol" else "peak's Lorentzian part"
+    raise ValueError(
+        f"the {label[looser]} fit's last stage left {100 * shares[looser]:g} % of each "
+        f"{of} outside its windows and the {label[1 - looser]} fit's "
+        f"{100 * shares[1 - looser]:g} %. That alone moves χ², by enough to favour a "
+        f"parameter that is truly zero. Solve the {label[looser]} fit again at "
+        f"{100 * shares[1 - looser]:g} %, then compare: "
+        + _refit_call(ref, "same_cut", called=name, **{field: shares[1 - looser]}))
+
+
 def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
-                      full, start) -> FreedComparison:
+                      full, start, *, lorentz: bool = True) -> FreedComparison:
     """:func:`compare_freed` on the restricted result, its table's values, and
-    the fuller and the restricted :class:`~rietx.Refinement`."""
+    the fuller and the restricted :class:`~rietx.Refinement`.  ``lorentz`` is
+    :func:`_refuse_unequal_cuts`'s."""
     from ..optimize.statistics import _chi2_absolute, effective_sample_size
     from ..params.vector import ParameterTable
 
@@ -469,7 +508,7 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     # carries tied rows, which are not free columns
     n_added = fs.n_free_parameters - rs.n_free_parameters
     if n_charged <= 0:
-        raise ValueError(
+        raise _NothingAdded(
             f"the fuller fit frees {fs.n_free_parameters} parameters against "
             f"{rs.n_free_parameters}, and each one it adds the restricted fit "
             "had freed and held, so there is nothing added to compare"
@@ -484,6 +523,7 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
             f"{len(free_f) - len(free_r)}, so an off-table block changed size "
             "between the fits and neither count is the parameters the fuller "
             "model added")
+    _refuse_unequal_cuts(start, full, lorentz=lorentz)
 
     table = ParameterTable(full.structure, full.instrument)
     relative = table.anchored_dof_paths
@@ -566,7 +606,7 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     ordered = _chi2_ordered(restricted, fr, (chi2_r, chi2_f))
     short = _comparison_unconverged(
         restricted.status, fr.status, chi2_r, chi2_f, ordered,
-        where=[p.path for p in freed], cuts=_unequal_cuts(restricted, fr))
+        where=[p.path for p in freed])
     return FreedComparison(
         freed=freed, n_added=n_added, n_charged=n_charged,
         n_points=rs.n_points,
@@ -651,12 +691,13 @@ def _chi2_ordered(restricted: RefinementResult, full: RefinementResult,
 
 
 def _unequal_cuts(restricted: RefinementResult, full: RefinementResult,
-                  ) -> tuple[float, float] | None:
-    """The share of a peak each fit's last stage dropped (restricted, fuller),
-    where the two differ, else ``None``.
+                  ) -> tuple[str, float, float] | None:
+    """The ``StageResult`` field the two last stages differ in and the share of
+    a peak each dropped (restricted, fuller), or ``None`` where they agree.
 
-    ``StageResult.window_area_tol``, or a time-of-flight bank's
-    ``lorentz_window_tol``, whose ``None`` is a peak with no Lorentzian part.
+    ``window_area_tol``, or a time-of-flight bank's ``lorentz_window_tol``,
+    whose ``None`` is a peak with no Lorentzian part to drop.  A result with no
+    stages (built by hand) records no cut and makes no claim.
     """
     from ..model.forward import recorded_window_tol
 
@@ -665,16 +706,17 @@ def _unequal_cuts(restricted: RefinementResult, full: RefinementResult,
     a, b = restricted.stages[-1], full.stages[-1]
     pair = recorded_window_tol(a.window_area_tol), recorded_window_tol(b.window_area_tol)
     if pair[0] != pair[1]:
-        return pair
+        return ("window_area_tol", *pair)
     pair = a.lorentz_window_tol, b.lorentz_window_tol
-    return pair if None not in pair and pair[0] != pair[1] else None
+    if None in pair or pair[0] == pair[1]:
+        return None
+    return ("lorentz_window_tol", *pair)
 
 
 def _comparison_unconverged(status_restricted: str, status_full: str,
                            chi2_restricted: float, chi2_full: float,
                            ordered: bool, *, where: list[str],
                            names: tuple[str, str] = ("restricted", "fuller"),
-                           cuts: tuple[float, float] | None = None,
                            ) -> Diagnostic | None:
     """``COMPARISON_UNCONVERGED`` when a nested comparison rests on a fit short
     of its optimum, else ``None`` (WP-2220, issue #1685).
@@ -684,46 +726,27 @@ def _comparison_unconverged(status_restricted: str, status_full: str,
     (:func:`_chi2_ordered`).  The second catches what status
     misses: the LM driver calls a slow-descent stop ``converged`` (#222).
     ``names`` are the two fits' names in the message, restricted first.
-
-    ``cuts`` is the pair of :func:`_unequal_cuts`.  It never raises the code.
-    Where the order failed between two such fits, each can sit at the optimum
-    of its own cut, so the message names the cuts and the remedy is one cut.
     """
     parts = [f"the {name} fit stopped with status {status!r}"
              for name, status in zip(names, (status_restricted, status_full),
                                      strict=True)
              if status != "converged"]
-    stopped = bool(parts)
-    what, reads = ("a fit short of its optimum",
-                   "Its ΔBIC and t-ratios then measure where the fits stopped, "
-                   "not two optima.")
-    do = ("Run the short fit on to convergence, with more iterations "
-          "or from the other fit's values, and compare again before "
-          "quoting ΔBIC.")
     if not ordered:
-        above = (f"the {names[1]} fit ended at a cost more than "
-                 f"{NESTED_COST_MARGIN:g} above the {names[0]} fit's "
-                 f"(data χ² {chi2_full:.6g} against {chi2_restricted:.6g}), ")
-        if cuts is None:
-            parts.append(above + "and a model "
-                         "that contains another cannot fit worse at its optimum")
-        else:
-            parts.append(above + f"and the {names[0]} fit cut {100 * cuts[0]:g} % "
-                         f"off each peak where the {names[1]} one cut "
-                         f"{100 * cuts[1]:g} %, which alone moves χ²")
-            what, reads = ("two fits that cut their peaks differently",
-                           "Its ΔBIC then measures the cuts as well as the "
-                           "parameters.")
-            do = (("Run the fit that stopped on to convergence. " if stopped else "")
-                  + "End both fits on the same cut, with one closing_window_tol in "
-                  "both plans or window_area_tol= on a stage run by hand, and "
-                  "compare again before quoting ΔBIC.")
+        parts.append(f"the {names[1]} fit ended at a cost more than "
+                     f"{NESTED_COST_MARGIN:g} above the {names[0]} fit's "
+                     f"(data χ² {chi2_full:.6g} against {chi2_restricted:.6g}), "
+                     "and a model that contains another cannot fit worse at its optimum")
     if not parts:
         return None
     return Diagnostic(
         level="warning", code="COMPARISON_UNCONVERGED",
-        message=f"This comparison rests on {what}: {'; '.join(parts)}. {reads}",
-        where=list(where), suggestion=do,
+        message=("This comparison rests on a fit short of its optimum: "
+                 f"{'; '.join(parts)}. Its ΔBIC and t-ratios then measure where "
+                 "the fits stopped, not two optima."),
+        where=list(where),
+        suggestion=("Run the short fit on to convergence, with more iterations "
+                    "or from the other fit's values, and compare again before "
+                    "quoting ΔBIC."),
         value=chi2_full - chi2_restricted)
 
 
@@ -1317,10 +1340,13 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     after = result.statistics.chi2
     observed = before - after
     passes = observed > min_improvement * abs(before)
+    comparison = None
     try:
         comparison = _freed_comparison(restricted, held, trial, refinement)
-    except ValueError:      # nothing added: each path was already free or held
-        comparison = None
+    except _NothingAdded:   # each path was already free or held
+        pass
+    except ValueError as exc:
+        left += f"; no ΔBIC, because {exc}"
     ordered = (_chi2_ordered(restricted, result) if comparison is None
                else comparison.chi2_ordered)
     accepted, short = _judged(passes, restricted.status, result.status, ordered,
@@ -1339,20 +1365,31 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
 
 def _kept_call(refinement, action: SuggestedAction) -> str:
     """The ``run_stage`` line that runs the accepted trial's stage on the
-    caller's refinement: ``Refinement._run_refit``'s stage and settings,
-    rendered by ``NodeAction.api_call`` as the history renders a stage."""
-    from ..schemas.history import NodeAction
-    from ..strategy.staged import REFIT_CARRIES, refit_stage
+    caller's refinement."""
     from .apply import tie_axial_ratios_for
 
-    stage = refit_stage(refinement._answer_stage, f"apply:{action.kind}",
-                        action.parameter_paths,
-                        tie_axial_ratios=tie_axial_ratios_for(action.kind))
-    return NodeAction(
+    return _refit_call(refinement, f"apply:{action.kind}", action.parameter_paths,
+                       tie_axial_ratios=tie_axial_ratios_for(action.kind))
+
+
+def _refit_call(refinement, name: str, turn_on=(), *, called: str = "ref",
+                **own) -> str:
+    """``Refinement._run_refit``'s stage and settings as the ``run_stage`` line
+    that runs them on ``refinement``, spelled ``called``.
+
+    Rendered by ``NodeAction.api_call``, as the history renders a stage.
+    ``own`` replaces a field of the stage or a setting of the fit.
+    """
+    from ..schemas.history import NodeAction
+    from ..strategy.staged import REFIT_CARRIES, refit_stage
+
+    settings = {k: own.pop(k, v) for k, v in refinement._plan_settings.items()}
+    stage = refit_stage(refinement._answer_stage, name, turn_on, **own)
+    call = NodeAction(
         kind="stage", name=stage.name, turn_on=list(stage.turn_on),
         max_iter=stage.max_iter, tie_axial_ratios=stage.tie_axial_ratios,
-        **{f: getattr(stage, f) for f in REFIT_CARRIES},
-        **refinement._plan_settings).api_call()
+        **{f: getattr(stage, f) for f in REFIT_CARRIES}, **settings).api_call()
+    return called + call.removeprefix("ref")
 
 
 def _judged(passes: bool, status_restricted: str, status_full: str,

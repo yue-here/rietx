@@ -652,7 +652,7 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
     ``covariance`` is :func:`_free_covariance` of ``full``, passed in by a
     caller testing several sets against one fit; ``False`` reads it here.
     """
-    from .layer2 import compare_freed
+    from .layer2 import _freed_comparison
 
     result = full.result_
     blocks = distortion_blocks(full.structure.phases[phase])
@@ -676,7 +676,10 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
     _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)],
                    mode=result.mode, limits=full._limits, name="restricted")
     wall = time.perf_counter() - t0
-    cmp = compare_freed(restricted, full)
+    # a bank solved on coarse Lorentzian windows is the restart's to finish
+    cmp = _freed_comparison(restricted.result_,
+                            {row.path: row.value for row in restricted.parameters()},
+                            full, restricted, lorentz=False)
     fs = result.statistics
     dbic, lam, p = block_comparison(
         cmp.chi2_restricted, cmp.chi2_full, cmp.n_points, cmp.n_added,

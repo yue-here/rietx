@@ -173,23 +173,138 @@ def test_share_windows_keeps_the_quadrature_of_its_own_compile():
         assert own.fcj_n.any() and np.array_equal(got.fcj_n, own.fcj_n)
 
 
-def test_two_fits_at_two_tolerances_keep_their_own_windows():
-    """Each answer is the optimum on its own cut.  Sharing one fit's cut raised
-    the error of the χ² drop from 22 to 30 (rms, twelve seeds)."""
+def _repaired(message, **names):
+    """Run the call a refusal ends in, exactly as printed."""
+    exec(message.rsplit("then compare: ", 1)[1], {"rx": rx, **names})
+
+
+@pytest.mark.parametrize("looser, closing", [
+    ("restricted", (None, CLOSING_WINDOW_TOL)), ("fuller", (CLOSING_WINDOW_TOL, None))])
+def test_two_fits_on_two_cuts_are_refused_and_the_printed_call_repairs_them(looser, closing):
+    """Each answer is the optimum on its own cut.  Reading one on the other's cut
+    raised the error of the χ² drop from 22 to 30 (rms, twelve seeds), so neither
+    window set reads both.  Y is truly zero here."""
     from rietx.report.layer2 import _unequal_cuts
 
     less, data = _pair(1)
     more, _ = _pair(1)
-    _fit(less, data, FREE)
-    _fit(more, data, [*FREE, Y], CLOSING_WINDOW_TOL)
-    assert _unequal_cuts(less.result_, more.result_) == (2e-2, CLOSING_WINDOW_TOL)
+    _fit(less, data, FREE, closing[0])
+    _fit(more, data, [*FREE, Y], closing[1])
+    assert _unequal_cuts(less.result_, more.result_) == (
+        "window_area_tol", *(2e-2 if c is None else c for c in closing))
     assert share_windows(less._model, more._model) is less._model
-    c = compare_freed(less, more)
-    assert c.chi2_restricted == pytest.approx(_sum(less.result_), rel=1e-12)
-    assert c.chi2_full == pytest.approx(_sum(more.result_), rel=1e-12)
-    # ended on one cut, the same pair shares it again
-    _fit(less, data, FREE, CLOSING_WINDOW_TOL)
+    with pytest.raises(ValueError, match=f"^the {looser} fit's last stage left 2 % of "
+                                         "each peak outside .* 0.1 %") as err:
+        compare_freed(less, more)
+    _repaired(str(err.value), restricted=less, full=more, data=data)
     assert _unequal_cuts(less.result_, more.result_) is None
+    c = compare_freed(less, more)
+    assert c.delta_bic < 0.0 and not c.diagnostics
+    assert [p.path for p in c.freed] == [Y]
+
+
+def test_a_branch_of_a_closed_fit_is_repaired_or_run_on_its_cut():
+    """``run_stage`` cuts at 2 % unless told, whatever its parent ended on."""
+    start, data = _pair(1)
+    ref = rx.Refinement(start.structure, start.instrument)
+    _fit(ref, data, FREE, CLOSING_WINDOW_TOL)
+    trial = ref.branch()
+    trial.run_stage(data, rx.Stage("strain", [Y], restraint_weight_scale=0.5), telemetry=False)
+    with pytest.raises(ValueError, match="^the fuller fit's last stage left 2 %") as err:
+        compare_freed(ref, trial)
+    # the stage's own settings are in the call, or it would solve another problem
+    assert "restraint_weight_scale=0.5" in str(err.value)
+    _repaired(str(err.value), full=trial, data=data)
+    repaired = compare_freed(ref, trial).delta_bic
+    # the call the manual and the skill show, with a closing stage and without
+    for closing in (CLOSING_WINDOW_TOL, None):
+        _fit(ref, data, FREE, closing)
+        trial = ref.branch()
+        trial.run_stage(data, rx.Stage("strain", [Y]), telemetry=False,
+                        window_area_tol=ref.result_.stages[-1].window_area_tol)
+        assert compare_freed(ref, trial).delta_bic == pytest.approx(repaired, abs=0.5)
+
+
+def test_a_magnetic_width_freed_by_default_is_refused_against_its_nuclear_width_fit():
+    """Freeing a magnetic width turns the closing stage on by default, so this
+    pair is unequal without the caller asking."""
+    from tests.test_magnetic_width import _mnf2
+    from tests.test_magnetic_width_closing import _data_and_instrument
+
+    data, instrument = _data_and_instrument()
+    size = "phases.0.magnetic_lor_size"
+    nuclear = ["phases.0.scale", "instrument.background.*", "phases.0.atoms.*.moment.*"]
+    pair = []
+    for free in (nuclear, [*nuclear, size]):
+        phase = _mnf2()
+        phase.scale.value = 0.02
+        ref = rx.Refinement(Structure(phases=[phase]), instrument.model_copy(deep=True),
+                            history=False)
+        ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", free)]), telemetry=False)
+        pair.append(ref)
+    less, more = pair
+    with pytest.raises(ValueError, match="^the restricted fit's last stage left 2 %") as err:
+        compare_freed(less, more)
+    _repaired(str(err.value), restricted=less, data=data)
+    assert [p.path for p in compare_freed(less, more).freed] == [size]
+
+
+def test_a_bank_solved_on_a_coarse_lorentzian_cut_is_refused():
+    """χ² is read on the full windows there, so the coarse fit ends above its
+    minimum and the drop to the other fit includes that."""
+    from tests.test_tof_refine import _start_models, _synthetic_pattern
+
+    data = _synthetic_pattern()
+
+    def fit(coarse, *extra):
+        structure, instrument = _start_models()
+        instrument.source.profile_tof.gam1.value = 8.0
+        ref = rx.Refinement(structure, instrument, history=False)
+        ref.fit(data, tof_limits=(20000.0, 45000.0), telemetry=False,
+                plan=rx.RefinementPlan(stages=[rx.Stage(
+                    "all", ["phases.0.scale", "instrument.background.c0", *extra],
+                    lorentz_window_tol=1e-2 if coarse else None)]))
+        return ref
+
+    less, more = fit(True), fit(False, "instrument.background.c1")
+    before = _sum(less.result_)
+    with pytest.raises(ValueError, match="^the restricted fit's last stage left 1 % of each "
+                                         "peak's Lorentzian part .* 0.01 %") as err:
+        compare_freed(less, more)
+    _repaired(str(err.value), restricted=less, data=data)
+    assert _sum(less.result_) < before
+    assert compare_freed(less, more).n_added == 1
+
+
+def test_a_result_with_no_stages_makes_no_claim_about_its_cut():
+    from rietx.report.layer2 import _unequal_cuts
+
+    less, data = _pair(1)
+    closed = _fit(less, data, FREE, CLOSING_WINDOW_TOL)
+    for stages in (None, []):
+        bare = closed.model_copy(update={"stages": stages})
+        assert _unequal_cuts(bare, closed) is None and _unequal_cuts(closed, bare) is None
+
+
+def test_a_verify_trial_whose_comparison_is_refused_says_so():
+    """The trial runs at its fit's cut, so only a record that disagrees with the
+    fit reaches the refusal.  It read as nothing added before."""
+    from rietx.report.layer2 import predict_then_verify
+    from rietx.report.schemas import SuggestedAction
+
+    ref, data = _pair(1)
+    _fit(ref, data, FREE)
+    action = SuggestedAction(kind="refine_sample_strain_broadening", parameter_paths=[Y],
+                             rationale="test", confidence=1.0, expected_delta_chi2=0.0)
+    ref.result_.stages[-1].window_area_tol = CLOSING_WINDOW_TOL
+    out = predict_then_verify(ref, data, action)
+    assert out.comparison is None
+    assert "no ΔBIC, because the fuller fit's last stage left 2 %" in out.reason
+    # nothing added is no refusal, and stays unsaid
+    ref.result_.stages[-1].window_area_tol = None
+    again = predict_then_verify(ref, data, action.model_copy(
+        update={"parameter_paths": ["instrument.profile.x"]}))
+    assert again.comparison is None and "no ΔBIC" not in again.reason
 
 
 def test_moments_without_a_magnetic_width_share_like_any_fit():
@@ -209,22 +324,6 @@ def test_moments_without_a_magnetic_width_share_like_any_fit():
     assert np.array_equal(share_windows(model, other).phases[0].win, other.phases[0].win)
     model, other = pair(size=SIZE)
     assert share_windows(model, other) is model
-
-
-def test_an_order_the_cuts_broke_names_the_cuts():
-    """The closed restricted fit ends below the fuller one on 2 % cuts, and
-    neither is short of its optimum: more iterations would change nothing."""
-    less, data = _pair(1)
-    more, _ = _pair(1)
-    _fit(less, data, FREE, CLOSING_WINDOW_TOL)
-    _fit(more, data, [*FREE, Y])
-    c = compare_freed(less, more)
-    assert c.status_restricted == c.status_full == "converged" and not c.chi2_ordered
-    d, = c.diagnostics
-    assert d.code == "COMPARISON_UNCONVERGED"
-    assert "restricted fit cut 0.1 % off each peak where the fuller one cut 2 %" in d.message
-    assert "short of its optimum" not in d.message
-    assert "closing_window_tol" in d.suggestion and "Run the" not in d.suggestion
 
 
 def test_a_trial_the_package_makes_ends_on_its_fits_cut():

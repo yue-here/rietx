@@ -352,6 +352,29 @@ def test_a_refit_that_frees_nothing_reads_the_fits_own_chi2(last, plan, limits):
 
 
 @SYN
+def test_every_refit_of_a_closed_fit_ends_on_its_cut():
+    """The held refit, the restart from it and the reduced child: ``compare_freed`` refuses a
+    pair on two cuts, so one of these at the declared stages' 2 % would raise.
+
+    Revert: ``_fit_one_stage`` at the default window reads 2 % on all three.
+    """
+    ref, data = _null_ref()
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE)],
+                                         closing_window_tol=CLOSING_WINDOW_TOL),
+            telemetry=False)
+    ((phase, keys),) = RD.held_sets(ref.structure, None, set(RD._free_paths(ref.result_)))
+    row, restricted = RD._test_one(ref, data, phase, keys, None)
+    again = RD._restart(ref, restricted, data, phase, keys)
+    child = RD._reduce(ref, data, phase, keys)
+    # a second pass is measured against the restart, whose settings are its own refit's
+    second, held = RD._test_one(again, data, phase, keys, None)
+    assert {r.result_.stages[-1].window_area_tol
+            for r in (ref, restricted, again, child, held)} == {CLOSING_WINDOW_TOL}
+    assert row.delta_bic < 0.0 and second.delta_bic < 0.0
+    assert compare_freed(restricted, again).n_added == row.m
+
+
+@SYN
 @pytest.mark.parametrize("early", [{"max_iter": 2}, {"ftol": 1e-2}], ids=["capped", "coarse"])
 def test_a_fit_stopped_early_does_not_stop_its_refits_there(early):
     """A fit stopped at two iterations or on a coarse ``ftol`` is what a restart exists
