@@ -134,7 +134,8 @@ def test_twenty_degrees_with_a_free_profile_is_read():
     assert strain.broadest_hkl == (2, 0, 0)
 
 
-def _strained_brucite(*, along_c: float = 0.0, y_inst: float = 0.0):
+def _strained_brucite(*, along_c: float = 0.0, y_inst: float = 0.0,
+                      wavelength: float = 1.5406):
     """(structure, instrument, data): brucite strained 0.05°, no noise.
 
     ``along_c`` replaces that isotropic strain by one of so many ppm along c
@@ -149,7 +150,7 @@ def _strained_brucite(*, along_c: float = 0.0, y_inst: float = 0.0):
         phase.microstrain = rx.StephensStrain(s004=Parameter(value=s004))
     else:
         phase.lor_strain = Parameter(value=0.05)
-    inst = rx.Instrument.debye_scherrer(wavelength=1.5406)
+    inst = rx.Instrument.debye_scherrer(wavelength=wavelength)
     inst.profile.w.value = 3e-3
     inst.profile.y.value = y_inst
     grid = np.arange(15.0, 120.0, 0.02)

@@ -434,11 +434,11 @@ class _Widths(NamedTuple):
 
 #: A width fit's normal matrix is solved sparse where no more than this share
 #: of its entries is nonzero.  Two peaks that share no point have a zero
-#: between them, so the share falls as the pattern spreads out.  The solve is
-#: the same model to the same tolerance either way (:func:`.lm._solve_step`),
-#: so this moves time and no answer beyond that tolerance.  On 834 reflections
-#: the sparse solve halved the CPU time at 0.13-0.24, drew at 0.35-0.5 and
-#: lost at 0.8-1.
+#: between them, so the share falls as the pattern spreads out.  Either way
+#: the same model is solved to one tolerance, in the box (:func:`.lm._solve_step`)
+#: and on the strain cone, and a test holds the whole screen's numbers to 1e-6.
+#: On 834 reflections the sparse solve halved the CPU time at 0.13-0.24, drew
+#: at 0.35-0.54 and lost at 0.76-0.98.
 _SPARSE_FILL = 0.25
 
 

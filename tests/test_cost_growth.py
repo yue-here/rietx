@@ -188,6 +188,39 @@ def test_a_full_or_a_small_normal_matrix_stays_dense():
     assert strain_mod._as_solved(small) is small
 
 
+@pytest.mark.parametrize("along_c", [0.0, 4000.0])
+def test_the_strain_screen_reads_the_same_numbers_either_way_it_solves(
+        monkeypatch, along_c):
+    """The whole screen, dense and sparse, past the size a step densifies at:
+    ``along_c`` leaves every hk0 width on zero, so the cone's rows bind."""
+    from tests.test_strain_arm_planted import _compiled, _strained_brucite
+
+    model, values = _compiled(*_strained_brucite(along_c=along_c, wavelength=0.7))
+    values |= {"instrument.background.c0": 40.0}
+    routes, real = [], strain_mod._as_solved
+
+    def spy(jtj):
+        solved = real(jtj)
+        routes.append((len(jtj), solved is not jtj))
+        return solved
+
+    monkeypatch.setattr(strain_mod, "_as_solved", spy)
+    rows = {}
+    for fill in (0.0, 1.0):
+        routes.clear()
+        monkeypatch.setattr(strain_mod, "_SPARSE_FILL", fill)
+        (rows[fill],) = strain_mod.analyse_strain(model, values)
+        large = {is_sparse for n, is_sparse in routes if n > lm.BVLS_MAX_COLUMNS}
+        assert large == {fill == 1.0}
+    dense, by_sparse = rows[0.0].model_dump(), rows[1.0].model_dump()
+    assert dense["r2"] is not None and dense["delta_bic"] is not None
+    for name, want in dense.items():
+        if isinstance(want, float):
+            assert by_sparse[name] == pytest.approx(want, rel=1e-6, abs=1e-9), name
+        else:
+            assert by_sparse[name] == want, name
+
+
 # --- the history ------------------------------------------------------------
 
 
