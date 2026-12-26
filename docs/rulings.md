@@ -1,28 +1,27 @@
 # Rulings register
 
-This file lists the maintainer's standing rulings. A standing ruling decides cases beyond the
-one it was given on. Read it whole before you settle a call or bring one to the maintainer.
+The maintainer's standing rulings. Each decides cases beyond the one it was given on. Read
+this file whole before you settle a call or bring one to him.
 
 The decision funnel (WP-2238):
 
 1. A design rule ([DESIGN-RULES.md](DESIGN-RULES.md)), a CLAUDE.md or a ruling here may already
    decide the call. Then settle it on that ground and name the ground.
-2. A trigger may send the call to the maintainer. The general triggers are in his own
-   instructions file, this project's in § Triggers below.
+2. A trigger may send the call to the maintainer. The general ones are in his own
+   instructions file, this project's in § Triggers.
 3. Otherwise settle it. The `decision-check` agent checks the batch blind: give it each
-   call's evidence and options, never your pick. Where that type is not registered, a
-   general-purpose Opus agent follows `.claude/agents/decision-check.md`. Where the two picks
-   differ, the checker's reason decides. A fact the author missed, such as a stale premise,
-   a ruling or a trigger, makes the author adopt the checker's pick and record both. Picks
-   that differ only in judgement go to him. He sees one checked call in ten. Each call a reviewer could have made the other way is listed under
+   call's evidence and options, never your pick. Without that type, a
+   general-purpose Opus agent follows `.claude/agents/decision-check.md`. Where the picks
+   differ, a fact the author missed (a stale premise, a ruling, a trigger) makes the author
+   adopt the checker's and record both. Picks that differ only in judgement go to him. He sees one checked call in ten. Each call a reviewer could have made the other way is listed under
    **Settled for you**, with the options the check weighed.
 
-A ruling about one WP's own options stays in that WP. When a ruling becomes a design rule or a
-CLAUDE.md rule, its entry here moves to § Promoted as a one-line pointer.
+A ruling about one WP's own options stays in that WP. One that becomes a design or
+CLAUDE.md rule moves to § Promoted as a one-line pointer.
 
 Each entry gives the date, who ruled, his words, what the ruling covers and where it was
 given. `tests/test_docs_consistency.py` checks that every quote appears in a file the entry
-links. An entry given in a session and recorded nowhere else is marked (recorded here).
+links. One recorded nowhere else is marked (recorded here).
 
 ## Triggers
 
@@ -39,7 +38,7 @@ An area becomes a trigger after two of his reversals in it, or when he says so.
 - **2026-11-06, Yue.** Visual design questions: colour, type, density, boxes, chips,
   affordances and layout, in the GUI, the manual and rietx.org. In the GUI rebuild he reviews
   whole screens beside the prototype at a review point. Small values are settled under
-  `gui/STYLE.md` and the prototype and listed as settled, since he called single-value
+  `gui/STYLE.md` and the prototype, since he called single-value
   questions "litigating every small change to the old gui". Plot colours, mark styles
   and GUI table layout are always brought, drawn in the step's real context. Source:
   [WP-2214](wp/2214-the-gui-rebuild-plan-and-inventory.md),
@@ -85,8 +84,8 @@ An area becomes a trigger after two of his reversals in it, or when he says so.
 
 ## Delegations
 
-Calls the maintainer has left to Claude. Each is settled, recorded in its WP as settled by
-Claude, and listed under **Settled for you**.
+Calls left to Claude. Each is recorded in its WP as settled by Claude and listed under
+**Settled for you**.
 
 - **2026-11-23, Yue.** The names of the series declarations and the rest of the joint call,
   judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
@@ -104,7 +103,7 @@ Claude, and listed under **Settled for you**.
   date it. Where Claude settled part of a choice, the date waits for his approval of the PR.
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-12-26, Yue.** Which values of a TOPAS `.inp` rietx refuses when it cannot read them:
-  "Use your best judgment based on anticipating what callers would need." What was settled is in
+  "Use your best judgment based on anticipating what callers would need." Settled in
   [WP-1455](wp/1455-a-topas-tchz-profile-reads-in.md).
 - **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
   his. (recorded here)
@@ -140,8 +139,8 @@ Claude, and listed under **Settled for you**.
 - **2026-12-10, Yue.** The agent skill states directions without the evidence behind them:
   "Can't we just put the directions in the skill without loads of unused supporting
   evidence" (11-30). It gives a few strong general guidelines, and removing beats adding: "as
-  agentic reasoning becomes stronger, we won't have to hold its hand as much" (12-09). The first
-  is that an agent asks whether a parameter is physically meaningful. An agent stops "once
+  agentic reasoning becomes stronger, we won't have to hold its hand as much" (12-09). The first:
+  is a parameter physically meaningful? An agent stops "once
   the fit is good enough to answer the question the experiment was designed to ask". Neutron
   and series rows have their own files: "the core refinement concepts are in
   the main skill". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
@@ -200,9 +199,9 @@ Claude, and listed under **Settled for you**.
   `null` it stored, and opening it rewrites nothing. Source:
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
 - **2026-12-22, Yue.** A CIF without a cell value its symmetry fixes is read with that value,
-  and the reader says so: "Fill it in". A value written `?` or `.` too: "Yes, same way". That
-  narrows the morning's refusal of a null cell length (PR #2240) to one symmetry leaves free.
-  A bare R symbol without its angles does not settle it, so that file stays refused.
+  and the reader says so: "Fill it in". A value written `?` or `.` too: "Yes, same way". A
+  null cell length that symmetry leaves free stays refused (PR #2240), and so does a bare R
+  symbol without its angles.
   Source: [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
 
 - **2026-12-24, Yue.** Going back in the history is "fully restoring the previous state", as in
@@ -227,13 +226,13 @@ Claude, and listed under **Settled for you**.
 - **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
   Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
 - **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
-  folder rulebook: "Leave it". The question re-opens only on new evidence about how a moved
+  folder rulebook: "Leave it". It re-opens only on new evidence of how a moved
   rule reaches a subagent. Source:
   [practice.md](practice.md#an-instruction-file-every-agent-session-loads).
 - **2026-12-08, Yue.** A call whose brief rates it minor never amends
   [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
-  our core design rules". Where only an amendment admits an option, the option that leaves
-  the rules alone is taken. Source:
+  our core design rules". Where an option needs an amendment, take one that
+  does not. Source:
   [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.
