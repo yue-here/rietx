@@ -4802,10 +4802,12 @@ def _preferred_orientation(model: FullProfModel, phase: FullProfPhase,
       the March-Dollase factor (Dollase 1986, *J. Appl. Cryst.* 19, 267) with
       r = G₁, which is what :class:`~rietx.schemas.PreferredOrientation`
       computes, so ``Pref1`` becomes ``r`` with its refine flag. A non-zero
-      G₂, the untextured fraction, has no rietx term: refused. The manual's
-      geometry note — G₁ < 1 is platy and G₁ > 1 needle-like in Bragg-Brentano,
-      the opposite in Debye-Scherrer — is the same reading rietx's model module
-      states for r, so nothing is flipped.
+      G₂, the untextured fraction, has no rietx term: refused. The formula is
+      the same in every geometry, so nothing is flipped. The manual reads
+      G₁ < 1 as platy and G₁ > 1 as needle-like in Bragg-Brentano and the
+      opposite in Debye-Scherrer. rietx's model module agrees except for needles
+      along a capillary, which it derives as r > 1. That is a reading of the
+      number, and the number is carried as it stands.
     * ``Nor = 0``, the exponential function (eq. 3.31),
       P = G₂ + (1 − G₂)·exp(−G₁α²). rietx has no such function, so a non-zero
       G₁ is refused; at G₁ = 0 it is P ≡ 1 whatever G₂, and nothing is built —

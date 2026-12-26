@@ -169,6 +169,8 @@ No warning says why, so look for three signs in one phase:
 - a Biso is far from its usual 0.3 to 2 Å², because it absorbed the intensity error.
 
 A wrong structure, or few large grains in the beam, leaves the same signs.
+A fit that frees no Biso can tell them apart: after `mccusker_default` on this pattern, `FitReport.texture` detects an orientation in brucite and in no other phase.
+[How to correct for preferred orientation](preferred_orientation.md) reads that table and chooses the axis.
 The test is to declare the orientation along the axis the crystal's habit gives and see whether the signs go.
 `axis` is an hkl: the plate's face, or the plane a needle stands upright on:
 
@@ -189,7 +191,7 @@ March-Dollase r 0.6570(32)
 
 Every fraction is now within 0.8 wt % of the weighed one.
 On a flat plate in reflection, r below 1 means plates and r above 1 needles.
-In a capillary or in transmission the two swap.
+[Other mounts differ](preferred_orientation.md#read-what-r-means-for-the-mount).
 Refined before the atoms, an r within a few esds of 1 says the pattern shows no orientation along that axis.
 
 If `r_bragg` stays high while r is far from 1, suspect the structure, because r can also take up the error of a missing atom.

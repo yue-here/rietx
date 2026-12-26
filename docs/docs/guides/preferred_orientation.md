@@ -196,6 +196,7 @@ weighed                brucite     36.26 wt %
 Without the correction the fraction is 10 wt % too high.
 With one, it moves by up to 5 wt % between texture models, and Rwp does not pick the best of them.
 The esds of 0.5 to 0.9 wt % do not include that choice.
+[The guide on weight fractions](qpa.md#correct-a-phase-whose-crystallites-lie-flat) fits the same scan with 16 background terms, and gets 49.9 wt % without the correction and 36.0 wt % with it.
 Quote the fraction with the texture model you used, and give the spread between the models you could defend as its uncertainty.
 
 ## Prepare another specimen
