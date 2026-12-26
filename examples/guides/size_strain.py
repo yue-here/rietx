@@ -68,7 +68,10 @@ ref, result = fit_sample()
 report = ref.report()
 oxide = report.microstructure[0]
 show(oxide)
-print(f"K {oxide.scherrer_k}  separable {oxide.separable}  Rwp {result.statistics.rwp:.4f}")
+pair = next(c for c in result.identifiability.top_correlations
+            if {c.path_a, c.path_b} == {"phases.0.lor_size", "phases.0.lor_strain"})
+print(f"K {oxide.scherrer_k}  size against strain {pair.rho:.2f}  "
+      f"Rwp {result.statistics.rwp:.4f}")
 # guide: sample end
 
 # guide: alone start
@@ -127,7 +130,8 @@ near(oxide.term("lor_size").lower, 100, 0.05)
 near(oxide.term("gauss_size").lower, 131, 0.05)
 near(oxide.term("lor_strain").upper, 1.9e-2, 0.05)
 near(oxide.term("gauss_strain").upper, 1.4e-2, 0.05)
-assert oxide.separable is False and oxide.scherrer_k == 0.9
+near(pair.rho, -0.91, 0.02)
+assert oxide.scherrer_k == 0.9
 near(alone["lor_size"].microstructure[0].term("lor_size").value, 362, 0.03)
 near(alone["lor_strain"].microstructure[0].term("lor_strain").value, 4.6e-3, 0.03)
 near(result.statistics.rwp, 0.0718, 0.01)

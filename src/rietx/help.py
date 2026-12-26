@@ -4456,7 +4456,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "best one. Where the limit stopped it, allow more passes. The passes "
             "also stop at one whose Rwp is above the background alone's. Compare the two "
             "numbers. A start with the cell or the widths too far off does this, and "
-            "`pawley` mode can fit from it."
+            "`pawley` mode can fit from it. A phase too weak to see can do it with its "
+            "cell right."
         ),
     ),
     "LEBAIL_CYCLES_AT_CAP": HelpEntry(
@@ -4984,7 +4985,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "wrong by the square root of whatever divided them: a counting time is one "
             "factor for the whole pattern, a channel width can vary along it. The reader "
             "cannot tell which case this is, so re-export in counts or supply the esds "
-            "before you quote a number from the fit."
+            "before you quote a number from the fit. Where the message names a beam monitor, "
+            "the values are counts already: divide each and its esd as the message says."
         ),
     ),
     "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(

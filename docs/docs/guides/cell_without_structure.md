@@ -23,7 +23,8 @@ a 4.1568464(99) Å  displacement -0.07625(79) mm  Rwp 0.0799
 ```
 
 A Pawley fit refines each reflection's intensity, so the lattice parameters answer to the peak positions alone {cite}`pawley1981`.
-`mode="lebail"` divides the observed intensity among the reflections instead, and gives the same a on this pattern.
+`mode="lebail"` divides the observed intensity among the reflections instead, and its a here is 5 ppm higher, two esds.
+It needs a cell and widths near the answer, so start with Pawley ([Le Bail against Pawley](../reference/le-bail.md#le-bail-against-pawley)).
 `rietx.schemas.structure.lebail_scaffold` puts one placeholder atom in the phase, and neither mode uses it.
 
 `position_plan` changes `pawley_default` in two ways.

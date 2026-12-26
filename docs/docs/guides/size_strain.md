@@ -41,7 +41,7 @@ DRX_33         lor_size      over 100 Å
 DRX_33         gauss_size    over 131 Å
 DRX_33         lor_strain    under 1.9e-02
 DRX_33         gauss_strain  under 1.4e-02
-K 0.9  separable False  Rwp 0.0718
+K 0.9  size against strain -0.91  Rwp 0.0718
 ```
 
 Hold a displacement parameter the pattern cannot measure.
@@ -81,11 +81,12 @@ only lor_strain  0.0046 ± 0.0015  Rwp 0.0720
 ```
 
 Each looks like a measurement and depends on the other being zero.
-`separable` False says the same: quote neither number alone.
+Quote neither number alone.
 What the pattern supports is a sentence such as "the broadening corresponds to a domain size of about 360 Å if it is all size, or a microstrain of about 5 × 10⁻³ if it is all strain".
 
-Keep all four terms free when you read `separable`.
-None makes no claim, and then the esds of the free terms are the evidence, because they already include the correlation between size and strain.
+Judge the pair with all four terms free, because the esd of each term then includes its trade with the others.
+`RefinementResult.identifiability.top_correlations` lists the strongest pairs, and the Lorentzian size and strain here stand at −0.91.
+A term held at zero gives the other a smaller esd and a wrong value ([Separating size from strain](../reference/derived.md#separating-size-from-strain)).
 
 To separate the two, measure to a higher angle, where tan θ grows faster than 1/cos θ.
 Outside evidence also helps: a micrograph that shows single crystals of 1 µm rules out a domain size of 360 Å.
@@ -172,7 +173,7 @@ State these beside a size or a strain:
 - the 2θ range and the wavelength
 - the value with its esd, or the limit
 - K for a size, and the definition for a strain (rietx's is the full width of the spread in d over d, Δd/d)
-- whether size and strain were refined together, and whether they were separable
+- whether size and strain were refined together, and their correlation
 - any dependence on direction
 
 ## See also

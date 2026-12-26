@@ -3183,9 +3183,11 @@ ROWS: tuple[Row, ...] = (
                   "A pass above Statistics.rwp_without_phases ends the passes too, also while "
                   "Rwp falls, and the message gives both numbers with no cause and no advice: "
                   "a comparison of two Rwp of one pattern and one sigma, no number chosen. "
-                  "14 such starts on 10 patterns were run on without this stop until Rwp rose, two "
-                  "to seven passes each, and none came below it (WP-2062, 21st session). A phase too weak to see can end there with its cell right "
+                  "18 such starts on 12 patterns were run on without this stop until Rwp rose, two "
+                  "or three passes each, and none came below it (WP-2062, 21st session). A phase too weak to see can end there with its cell right "
                   "(WP-2005), and then keeps its first pass. "
+                  "Since 2026-12-26 it fires on every default Le Bail fit; kept at info because "
+                  "the stop reason differs between fits. "
                   "The other reasons rest on an Rwp change (LEBAIL_CONVERGED_REL, which keeps "
                   "its row) and the kept pass is the best one visited, so one info record "
                   "replaces the warning on the last two; issue #1830's rejected-pass Rwp rides "
@@ -3742,7 +3744,9 @@ ROWS: tuple[Row, ...] = (
                   "intensity, which the dictionary says should be uncorrected (cif_pd.dic 2.5.0, "
                   "2026-09-08). The counts are raw and the scale is known, but points differ in it. "
                   "The values are kept, with the counting-time site's silence rule on the "
-                  "monitor; synthetic files only (tests/test_counting_time.py, WP-2418). "
+                  "monitor, and a point with a zero or missing monitor is always reported; where "
+                  "the time is divided out, the monitor is compared per second; synthetic files "
+                  "only (tests/test_counting_time.py, WP-2418). "
                   "The tenth, fullprof_ins0.py, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
@@ -10845,7 +10849,9 @@ ROWS: tuple[Row, ...] = (
                   "2026-10-28): alpha_S = 1e-3, doubled until the factor exists, on a matrix "
                   "scaled to unit column 2-norms; lm scales A to a unit diagonal, which differs, "
                   "and they report 1e-6 gave similar results.  It moves the preconditioner; on a "
-                  "singular face, which of the equal-model points CG reaches")),
+                  "singular face, which of the equal-model points CG reaches. Since WP-2315 a "
+                  "face needing a shift goes to interior.solve_box; the shifted factor is used "
+                  "only if that declines")),
     Row("rietx.optimize.bccg._CHOLESKY_SHIFTS", "constant", tier=1, value=40,
         evidence=("arithmetic: one unshifted try, then 39 shifts up to 1e-3 * 2^38 = 2.7e8 "
                   "times the diagonal; scaled to a unit diagonal, a semidefinite block's "
@@ -10919,7 +10925,8 @@ ROWS: tuple[Row, ...] = (
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data; the largest move of a row that "
                   "is no background coefficient, plain esd): Pawley (not SRM 660c): no value changes a bit, so ordinary "
-                  "fits do not test this number"),
+                  "fits do not test this number. Since WP-2315 a spent budget sends the step to "
+                  "interior.solve_box; the budgeted point is used only if that declines"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -10969,7 +10976,9 @@ ROWS: tuple[Row, ...] = (
                   "on a bound with steps agreeing to 4e-11. Under must_settle (WP-2315) it "
                   "also caps the CG through a face's own factor: short of the floor by then, the "
                   "solve goes to interior.solve_box, certified to the same floor, or if that "
-                  "declines to the walk without the flag. No test varies it there")),
+                  "declines to the walk without the flag. No test varies it there. On a block "
+                  "singular to rounding the route also decides which equal minimiser is "
+                  "returned: how coincident reflections split, never their sum")),
     Row("rietx.optimize.bccg._SMALL_FACTOR", "constant", tier=3, value=200.0,
         evidence=("Coelho (2005) J. Appl. Cryst. 38, 455, eq (2) prints 200 r_i^2 N_k < s_0 (read "
                   "2026-11-05); no value beside 200 is tried. WP-2017 group C "
@@ -11100,7 +11109,8 @@ ROWS: tuple[Row, ...] = (
                   "from Pawley fits of 412, 834 and 1 653 reflections took 13-29 factorisations "
                   "(WP-2315, 10th session); tests/test_interior.py::"
                   "test_an_overlapped_block_is_solved_in_a_count_that_does_not_grow asserts at "
-                  "most 30, half the cap, at 150 to 600 columns")),
+                  "most 30, half the cap, at 150 to 600 columns. _factor's diagonal raise (n eps, "
+                  "then x100) bends the direction only; the residual is read off H")),
     Row("rietx.optimize.interior._TO_THE_BOUND", "constant", tier=3, value=0.995,
         evidence=("the fraction-to-the-boundary rule; SciPy's TRF uses at least 0.995 and Ipopt "
                   "at least 0.99 (sources checked, docs/practice.md). It moves the iteration "
@@ -14913,17 +14923,20 @@ ROWS: tuple[Row, ...] = (
                  "10.5 esd off (docs/wp/2317-probe/foreign_stops/RESULTS.md)."),
         approved="2026-11-27"),
     Row("rietx.schemas.plan.PlanSpec:lebail_passes", "default", tier=2, ambiguity=1, value=10,
-        evidence=("every surveyed program with Le Bail re-extracts in each least-squares cycle "
-                  "until chi2 settles, and one rietx pass re-extracts only between solves "
+        evidence=("every surveyed program with Le Bail re-extracts once per least-squares cycle "
+                  "or iteration, and one rietx pass re-extracts only between solves "
                   "(docs/practice.md § Structure-free fitting). A cap: the passes stop at the "
                   "first that does not lower Rwp, usually the second, and 5 of 112 fits "
                   "reached it. Ten is the block of cycles Jana2006's cookbook runs (checked "
                   "(manual)); GSAS-II's default is three cycles a refinement and FullProf's "
-                  "is the user's. No refiner who stops a Le Bail fit while chi2 still falls "
-                  "was found. Measured 2026-12-26 (WP-2062, 21st session; Windows x86-64, "
-                  "[dev], development data) on 26 patterns and five starts, 112 fits: a more "
+                  "is the user's. GSAS-II's three-cycle default can stop while chi2 still falls: "
+                  "a dissent on the count, which leaves tier 2. A pass is a whole plan, so ten "
+                  "passes are more than ten cycles. Measured 2026-12-26 (WP-2062, 21st session; Windows x86-64, "
+                  "[dev], development data) on 26 patterns and five starts, 112 fits "
+                  "(pawley_default plus an axial stage; six patterns are one CuCr2O4 series, three "
+                  "are calculated): a more "
                   "than 2 esd from the best Pawley fit's in 37 at one pass and 28 at ten, "
-                  "Pawley's own 3; 1.8x the time at the median, 6.7x at most. Failing cases: "
+                  "Pawley's own 3, lost fits (Rwp over 3x Pawley's) included; 1.8x the time at the median, 6.7x at most. Failing cases: "
                   "17 fits are lost at either cap, 10 of them from widths a third of the true "
                   "ones with the cell 0.1 % off; SRM 660c's a moved from 0.1 to 2.0 esd "
                   "(5 ppm) off Pawley's, and one CuCr2O4 start's from 4.7 to 10. Le Bail's "
@@ -16735,8 +16748,8 @@ ROWS: tuple[Row, ...] = (
                   'says to divide raw counts by the point time, or to export a rate with esds. '
                   'report_varying_monitor says to divide each intensity and σ by its monitor count '
                   "and leave out points with none, unless the file's author has done it. Each "
-                  'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
-                  'neither; takes no action itself')),
+                  'is the arithmetic remedy for what its site reports; where it names two ways '
+                  'out it ranks neither; takes no action itself')),
     Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("says how to tell the two readings apart (y against y - "
                   "_pd_proc_intensity_bkg_calc where the file states one, an empty stretch "

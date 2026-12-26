@@ -469,7 +469,7 @@ width of 0.15° or more is added to a laboratory instrument.
 
 *Captured solves* (`bccg` problems pickled from the 412, 834 and 1 653 fits). All 69 were certified.
 A sample of 35 took 13-29 factorisations. `_TO_THE_BOUND` at 0.9, 0.99 and 0.9995 took 18-34, 13-29
-and 12-28, with the same curve to 5e-10 σ near convergence and at most one variable on another bound.
+and 12-28, with the same curve to 5e-10 σ near convergence (3e-11 of itself on the first step) and at most one variable on another bound.
 
 *Checked* (Windows, `[dev]`). Pawley, Le Bail, strain, cross-backend, FAP acceptance and shim files with their
 slow rows: 919 passed, 383 skipped, 4 xfailed, the skips mostly rows for backends this venv lacks.

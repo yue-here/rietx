@@ -952,6 +952,16 @@ where notebooks 02 and 02b still name atoms by index (`atoms.6`) and their scrip
 kept. The guides `cell_without_structure.md` and `size_strain.md` on `stack/2026-12-26-c4aacd-24`
 speak of Le Bail and of `separable`, and want aligning with this branch when both are merged.
 
+*Added at the merge* (`stack/2026-12-26-c4aacd-25`). Both guides and the prose of tutorial 04 are aligned.
+On the guide's SRM 660c fit, from a 760 ppm too long, Le Bail's a was 0.3 ppm below Pawley's at one pass
+and is 4.8 ppm above it (two esds) at ten, Rwp 8.054 and 7.981 %. The certificate is 4.156826 Å: 4.6 ppm off
+then, 9.7 now. A second `generality-review` corrected the wording of eight audit rows and two help texts.
+Figures the rows quote and this entry lacked, read from the bench's own output: 5 of the 112 fits
+reached the cap (corundum from three starts, LaMnO₃ from two), and corundum's last gains were
+1.1e-3, 1.0e-3 and 3.6e-4 of Rwp. The bench holds 18 starts
+on 12 patterns that ran on past a first pass above the background, two or three passes each, none below it
+afterwards. The entry above says 14 on 10, and the audit row now quotes the 18.
+
 ### 2026-12-25 (20th session) — a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives (#2648)
 
 A result is measured on one more compile, whose peak windows are sized at the answer. A Pawley

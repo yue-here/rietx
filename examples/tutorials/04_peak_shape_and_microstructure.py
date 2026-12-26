@@ -236,9 +236,10 @@ result.microstructure[0]
 # The last two lines compare readings.
 # [`size_agreement`](https://rietx.org/docs/stable/reference/derived.html#separating-size-from-strain) divides the Gaussian size by the Lorentzian one.
 # It and `strain_agreement` are `None` here, because a term that reads as a bound has no value to divide.
-# `separable` says whether size and strain can be told apart over the angles fitted.
+# `separable` describes the width misfit the fit left over, and says nothing about these two numbers.
 # A result does not assess it.
-# `sample.report()` attaches the verdict when its width trend has misfit regions to read, and this fit leaves none.
+# `sample.report()` attaches it when its width trend has misfit regions to read, and this fit leaves none.
+# With size and strain both free, as here, their esds already include the trade between them.
 # [Trends across the pattern](https://rietx.org/docs/stable/concepts/report.html#trends-across-the-pattern) describes that test.
 #
 # `scherrer_k` is the constant the size was read with.

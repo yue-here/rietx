@@ -141,9 +141,9 @@ near(fits["displacement"].parameter(DISPLACEMENT).value, -0.0763, 0.002)  # NIST
 symmetric = position_plan(DISPLACEMENT)
 symmetric.stages.pop()
 near(ppm(rx.Refinement(lab6, lab(8)).fit(scan, plan=symmetric, mode="pawley"), CERTIFIED), -96, 5)
-# The page: Le Bail gives the same cell here.
+# The page: Le Bail ends 5 ppm higher here, at its fixed point; its first pass ends level.
 by_lebail = rx.Refinement(lab6, lab(8)).fit(scan, plan=position_plan(DISPLACEMENT), mode="lebail")
-near(ppm(by_lebail, fits["displacement"].parameter("phases.0.cell.a").value), 0, 2)
+near(ppm(by_lebail, fits["displacement"].parameter("phases.0.cell.a").value), 5, 2)
 a = {name: result.parameter("phases.0.cell.a") for name, result in apatite.items()}
 near(1e6 * (a["displacement"].value / a["zero"].value - 1), 99, 8)
 near(1e6 * (a["both"].value / a["displacement"].value - 1), -490, 60)
