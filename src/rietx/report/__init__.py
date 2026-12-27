@@ -9,8 +9,6 @@ and the pinned thresholds, and docs/DESIGN.md for the design rationale.
 
 from __future__ import annotations
 
-from fnmatch import fnmatchcase
-
 import numpy as np
 
 from ..model.forward import _holding_planes
@@ -661,9 +659,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         return report
 
     report.layer1_available = True
-    report.trends = analyse_trends(
-        attributions, model.wavelength, model.geometry_kind,
-        scale_free=any(fnmatchcase(p, "phases.*.scale") for p in free_paths or ()))
+    report.trends = analyse_trends(attributions, model.wavelength,
+                                   model.geometry_kind)
     actions = suggest_actions(attributions, report.trends,
                               rwp=result.statistics.rwp,
                               geometry=model.geometry_kind,

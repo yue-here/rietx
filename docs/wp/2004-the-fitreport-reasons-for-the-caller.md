@@ -364,6 +364,9 @@ the emission-line weights are instrument facts too and were not generalised to.
 
 ### 2026-12-26 (hunt 10, L2 and the seven) — a wrong Biso is named after the scale has refined (ghostshift runner, branch `feedback-ranking-1226`, on `hunt10-1226`)
 
+*Taken out on 2026-12-27, a proposal, by Claude.* Nobody asked for it, and it also fires on 17 of 19 fits whose cause is something
+else. `refine_biso` reads as before this entry. The share in `suggest()`'s sentence stays.
+
 **The written design is changed for one template.** v0.2 (`f53f8daea2`) fitted every angular template alone through the
 origin, since a joint fit gave a 0.02° zero as a 1.8° constant cancelled by a −1.8° cosθ. That is the position family,
 correlated above 0.98. For intensities a free phase scale takes the mean of the errors, so what a wrong Biso leaves crosses
