@@ -22,6 +22,9 @@ What nearly every file states is not named either: the wavelength, the peak
 widths, the zero, the fitted range, the scale and the refine flags.  A
 diagnostic that fires on every file tells nobody which file to look at
 (docs/rulings.md, 2026-10-23), and those values stay on the parsed model.
+The polarisation is named where it differs from the one an ``Instrument``
+preset sets (:func:`polarization_left_out`), since a wrong one moves every B
+and leaves Rwp nearly alone.
 
 **The rule for a project reader: every parsed field has a fate, and the fate is
 measured** (WP-1911).  ``tests/test_import_loss.py`` sorts each field into
@@ -62,6 +65,71 @@ def corrections_left_out(diagnostics: list[Diagnostic] | None, named: str,
             suggestion="Declare each term rietx models, starting from the file's "
                        "value, and refine it only where your data support it.",
             where=where))
+
+
+def preset_polarization(wavelength: float | None) -> tuple[float, ...]:
+    """The K an ``Instrument`` preset sets at ``wavelength``: 0.5 at a tube's
+    Kα line and ``DEBYE_SCHERRER_POLARIZATION`` elsewhere. Both, where the file
+    states no wavelength and so does not say which."""
+    from ...schemas.instrument import DEBYE_SCHERRER_POLARIZATION, tube_line
+
+    if not wavelength:
+        return (0.5, DEBYE_SCHERRER_POLARIZATION)
+    return (0.5 if tube_line(wavelength) else DEBYE_SCHERRER_POLARIZATION,)
+
+
+def polarization_left_out(diagnostics: list[Diagnostic] | None, named: str,
+                          stated: Iterable[tuple[float, str, float | None, str]],
+                          *, reader: str = "") -> None:
+    """Name the X-ray polarisation a file's fit used, where a preset sets another.
+
+    ``stated`` is ``(rietx's K, the file's own words, the wavelength, the
+    histogram)`` per pattern, ``""`` for the whole file. ``reader`` is the
+    function that carries it into an ``Instrument``, where the format has one.
+    A caller with neutrons calls nothing: their factor has no K.
+    """
+    if diagnostics is None:
+        return
+    values: dict[tuple, list[str]] = {}
+    for k, words, wavelength, owner in stated:
+        if not 0.0 <= k <= 1.0:             # GSAS-II refines it without a bound
+            polarization_unread(
+                diagnostics, named, words + (f" in {owner}" if owner else ""),
+                "a polarisation is a fraction from 0 to 1")
+            continue
+        presets = preset_polarization(wavelength)
+        # to the digits a file writes, since most state K or an angle to two
+        if all(round(k, 3) != round(p, 3) for p in presets):
+            values.setdefault((k, words, presets), []).append(owner)
+    for (k, words, presets), owners in values.items():
+        at = [o for o in owners if o]
+        diagnostics.append(Diagnostic(
+            level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
+            message=(f"{named}: the file's fit used the polarisation K = {k:.4g} "
+                     f"({words}){' in ' + listed(at, _MOST_OWNERS) if at else ''}. "
+                     f"A Structure has no place for it, and an Instrument preset "
+                     f"sets {' or '.join(f'{p:g}' for p in presets)} at this "
+                     f"wavelength. A wrong K moves every B and barely moves Rwp."),
+            suggestion=(f"Set instrument.source.polarization.value = {k:.4g} on "
+                        f"the instrument you fit with, and hold it."
+                        + (f" {reader} sets it for you." if reader else "")),
+            where=["instrument.polarization"], value=k))
+
+
+def polarization_unread(diagnostics: list[Diagnostic] | None, named: str,
+                        words: str, why: str) -> None:
+    """Name a polarisation the file states in a convention or form that gives
+    no K, in the file's own words."""
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
+            message=(f"{named}: the file states a polarisation correction, "
+                     f"{words}, and {why}, so no K was read from it. A wrong K "
+                     f"moves every B and barely moves Rwp."),
+            suggestion=("Set instrument.source.polarization.value to the beam's "
+                        "own K and hold it: 0.5 for a tube with no crystal, and "
+                        "1/(1 + cos²2θm) for a mosaic crystal set at 2θm."),
+            where=["instrument.polarization"]))
 
 
 def hydrogens_left_out(diagnostics: list[Diagnostic], named: str,

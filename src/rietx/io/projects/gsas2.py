@@ -95,6 +95,8 @@ from .import_loss import (
     Item,
     corrections_left_out,
     listed,
+    polarization_left_out,
+    polarization_unread,
     settings_left_out,
 )
 
@@ -1895,6 +1897,23 @@ def _left_out(model: Gsas2Model, chosen: Gsas2Phase, terms: _Terms,
     corrections_left_out(diagnostics, named, corrections,
                          held="The numbers are on model.hap[...] and "
                               "model.histograms[...].sample.")
+    beams = [(h, h.by_name()) for h in model.histograms
+             if h.kind == "PXC" and (not model.hap or h.name in fitted)]
+    beams = [(h, terms) for h, terms in beams if "Polariz." in terms]
+
+    def turned(terms) -> float:
+        return terms["Azimuth"].value if "Azimuth" in terms else 0.0
+
+    polarization_left_out(diagnostics, named, [
+        (terms["Polariz."].value, f"Polariz. {terms['Polariz.'].value:g}",
+         h.wavelengths[0] if h.wavelengths else None, f"histogram {h.name!r}")
+        for h, terms in beams if not turned(terms)])
+    if mixed := [(h, terms) for h, terms in beams if turned(terms)]:
+        polarization_unread(
+            diagnostics, named, listed(
+                f"Polariz. {terms['Polariz.'].value:g} at Azimuth {turned(terms):g} "
+                f"in histogram {h.name!r}" for h, terms in mixed),
+            "GSAS-II mixes the beam's two components at an azimuth other than 0")
     settings_left_out(diagnostics, named, settings,
                       held="The numbers are on model.histograms and model.hap.")
 

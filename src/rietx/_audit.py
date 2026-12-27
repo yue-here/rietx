@@ -1855,7 +1855,15 @@ ROWS: tuple[Row, ...] = (
                   "io/projects/import_loss.corrections_left_out a term the file's own "
                   "refinement used away from its off state and the built structure "
                   "lacks (a March-Dollase ratio, an extinction, an absorption, a "
-                  "roughness). hydrogens_left_out names hydrogens a CIF counts "
+                  "roughness). polarization_left_out compares the file's K with the one an "
+                  "Instrument preset sets at its wavelength (0.5 at a tube's Ka line, 0.99 "
+                  "elsewhere), to the three decimals a file's digits give, and is silent "
+                  "where they agree. A published Fe-Sb file's K = 1 read at 0.5 gives B "
+                  "-0.63(12) against its authors' 1.12(5), and 1.13(11) at 1. The "
+                  "conversions reproduce FullProf's CORR to 3e-5 and GSAS-II's Icorr to "
+                  "4e-4. polarization_unread names a convention not established here "
+                  "(IPOLA, Jana's lpfactor, a GSAS-II azimuth) and gives no K. "
+                  "hydrogens_left_out names hydrogens a CIF counts "
                   "and gives no coordinates. The value is the file's own, and no number "
                   "of ours is compared. A CIF's orientation and extinction are "
                   "IMPORT_FIELD_NOT_CARRIED's: a CIF is read for its structure, often "
@@ -16836,10 +16844,12 @@ ROWS: tuple[Row, ...] = (
                   "never fitted, a declared prior or density the data contradict, every class "
                   "refuted), which the message names; a raised fit standing alone is told to run "
                   "again; picks no class")),
-    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
-        evidence=("read both sites: a project file's names declaring the terms rietx models "
+    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=4,
+        evidence=("read the four sites: a project file's names declaring the terms rietx models "
                   "from the file's value, and refining one only where the data support it. "
-                  "A CIF's names adding the counted hydrogens as atoms. Neither picks a value")),
+                  "A CIF's names adding the counted hydrogens as atoms. A polarisation's "
+                  "names setting the file's own K and holding it, or the beam's own where "
+                  "the file's convention gives none. None picks a value")),
     Row("IMPORT_FIELD_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read the site: it names reading each value and picks none")),
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

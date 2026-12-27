@@ -182,6 +182,7 @@ from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
 from . import coverage as _coverage
 from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
+from .import_loss import polarization_left_out, polarization_unread
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -598,9 +599,10 @@ class TopasModel:
     #: as ``expr``, and in ``refs`` every declared parameter that equation
     #: reaches, transitively — the ones whose refine flags it depends on.
     symbols: dict = field(default_factory=dict)
-    #: Whether the file states ``neutron_data``, and the ``LP_Factor`` angle it
-    #: states (``None`` where none): the two facts TOPAS's scale convention
-    #: depends on (``to_structure(scale="rietx")``).
+    #: Whether the file states ``neutron_data``, and the first ``LP_Factor``
+    #: angle it states (``None`` where none): the two facts TOPAS's scale
+    #: convention depends on (``to_structure(scale="rietx")``). A file of
+    #: several datasets may state one each, and a build reads its own dataset's.
     neutron: bool = False
     lp_factor: float | None = None
     #: Every ``TCHZ_Peak_Type(…)`` call the file makes, in file order, one
@@ -648,6 +650,9 @@ class TopasModel:
     #: Why a ``TCHZ_Peak_Type`` argument, an ``Rs`` or a ``Radius(…)`` has no
     #: value (:attr:`_Symbols.unread`), for :func:`to_instrument`'s refusal.
     _unread: dict = field(default_factory=dict, repr=False, compare=False)
+    #: ``(dataset, the call's text, the angle)`` per ``LP_Factor`` call, the
+    #: angle ``None`` where it does not resolve (:func:`_lp_calls`).
+    _lp_calls: list = field(default_factory=list, repr=False, compare=False)
     #: ``dataset -> (start_X, finish_X)`` (:func:`_fitted_ranges`), the range
     #: :func:`to_instrument` judges a width in.
     _ranges: dict = field(default_factory=dict, repr=False, compare=False)
@@ -3748,6 +3753,55 @@ def _tchz_calls(unquoted: str, active: str, symbols: dict[str, float],
     return calls
 
 
+def _lp_calls(unquoted: str, symbols: dict[str, float], openers: list) -> list:
+    """Every ``LP_Factor(c)`` or ``LP_Factor(name, c)`` call, as
+    ``TopasModel._lp_calls``. The angle is the last argument of both forms, as
+    TOPAS's other macros of one value state theirs."""
+    calls = []
+    for m in re.finditer(r"\bLP_Factor\s*\(", unquoted):
+        args = _call_args(unquoted, m.end() - 1)
+        if args is None:
+            continue
+        angle = _slot_value(args[-1].strip(), symbols) if len(args) in (1, 2) else None
+        if angle is not None and not math.isfinite(angle):
+            angle = None
+        calls.append((_dataset_at(openers, m.start()),
+                      f"LP_Factor({', '.join(a.strip() for a in args)})", angle))
+    return calls
+
+
+def _the_lp_factor(model: TopasModel, datasets: set) -> tuple[float | None, list[str]]:
+    """The one ``LP_Factor`` angle the ``datasets`` state, and the calls that
+    leave it open: several angles, or one that does not resolve. A call above
+    every dataset (``None``) holds for all of them."""
+    read = next((a for _, _, a in model._lp_calls if a is not None), None)
+    if not model._lp_calls or model.lp_factor != read:   # set by the caller
+        return model.lp_factor, []
+    calls = [c for c in model._lp_calls if c[0] is None or c[0] in datasets
+             or None in datasets]
+    angles = {angle for _, _, angle in calls}
+    if len(angles) == 1 and None not in angles:
+        return angles.pop(), []
+    return None, list(dict.fromkeys(text for _, text, _ in calls))
+
+
+def _lp_polarization(angle: float) -> float:
+    """rietx's K for ``LP_Factor(angle)``: 1/(1 + cos² angle), measured against
+    TOPAS 6's own intensities (:mod:`.topas_refined`)."""
+    return 1.0 / (1.0 + math.cos(math.radians(angle)) ** 2)
+
+
+def _the_beam(model: TopasModel) -> float | None:
+    """The wavelength of the file's one beam: its emission lines' or its tube
+    macro's. ``None`` where neither is stated, and for a file of several
+    datasets, whose lines the model does not sort by dataset."""
+    from ...schemas.instrument import _KA_DOUBLETS
+
+    if model.n_datasets > 1:
+        return None
+    return model.wavelength or _KA_DOUBLETS.get(model.anode or "", (None,))[0]
+
+
 def _secondary_radii(unquoted: str, masked: str, symbols: dict[str, float],
                      openers: list) -> tuple[list[float], list[tuple], list]:
     """The secondary radii the file states (``TopasModel.secondary_radii``),
@@ -4515,8 +4569,6 @@ def read_topas_inp(path: str | Path, *,
     refuse_hidden("", active, 0, ("str",))
     _unq = _unquoted(active)
     model.neutron = re.search(r"\bneutron_data\b", masked) is not None
-    if lp := re.search(r"\bLP_Factor\(\s*(" + _NUM + r")\s*\)", _unq):
-        model.lp_factor = float(lp.group(1))
 
     # A `str` block ends at the next block opener of any kind, not at the next
     # `str`: see `_BLOCK_OPENERS` for the numbers, and `test_projects_topas.py`
@@ -5142,6 +5194,8 @@ def read_topas_inp(path: str | Path, *,
     # The TCHZ profile's slots, read for `to_instrument` and judged there
     # (WP-1455): a structure import never fails on a profile it does not use.
     model.tchz = _tchz_calls(_unquoted(active), active, symbols, openers)
+    model._lp_calls = _lp_calls(_unquoted(active), symbols, openers)
+    model.lp_factor = next((a for _, _, a in model._lp_calls if a is not None), None)
     model._unread = symbols.unread
     model._ranges = _fitted_ranges(outside, active, symbols, openers)
     model.phase_datasets = _phase_datasets(active, openers)
@@ -5833,16 +5887,6 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
         raise ValueError(f"scale must be 'file' or 'rietx', not {scale!r}")
     scale_divisor = 1.0
     reserved_read: list[tuple[int, str]] = []
-    if scale == "rietx":
-        if model.neutron:
-            scale_divisor = 100.0
-        elif model.lp_factor is not None:
-            scale_divisor = 1.0 / (1.0 + math.cos(math.radians(model.lp_factor)) ** 2)
-        else:
-            raise TopasInpError(
-                f"{model.path or '<model>'}: scale='rietx' needs the file's "
-                f"radiation (neutron_data, or an LP_Factor for X-rays), and this "
-                f"file states neither, so TOPAS's scale cannot be converted")
 
     # **A phase belongs to a pattern, and this reader will not concatenate two.**
     # The manual's own keyword tree (Technical Reference S5.1) makes `str` a
@@ -5876,6 +5920,19 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             f"them, or read `model.phases` (each carries its own `.dataset`).")
     else:
         phases_in = list(model.phases)
+    lp_angle, lp_open = _the_lp_factor(model, {ph.dataset for ph in phases_in})
+    if scale == "rietx":
+        if model.neutron:
+            scale_divisor = 100.0
+        elif lp_angle is not None:
+            scale_divisor = _lp_polarization(lp_angle)
+        else:
+            raise TopasInpError(
+                f"{model.path or '<model>'}: scale='rietx' needs the file's "
+                f"radiation (neutron_data, or an LP_Factor for X-rays), and "
+                + (f"{', '.join(lp_open)} give no one angle" if lp_open else
+                   "this file states neither")
+                + ", so TOPAS's scale cannot be converted")
     phases_in, magnetic_parts = split_magnetic_parts(phases_in, model.path or "<model>")
     merged_part_names = {p.name for p in magnetic_parts.values()}
 
@@ -6224,6 +6281,16 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     left_out(model, building, {ph.dataset for ph in phases_in}, diagnostics,
              ties=None if constraints is not None or diagnostics is None else
              _unread_ties(model, phases_in, structure))
+    if not model.neutron:
+        if lp_open:
+            polarization_unread(diagnostics, model.path or "<model>",
+                                ", ".join(lp_open), "its angle is not one number")
+        elif lp_angle is not None:
+            polarization_left_out(
+                diagnostics, model.path or "<model>",
+                [(_lp_polarization(lp_angle), f"LP_Factor({lp_angle:g})",
+                  _the_beam(model), "")],
+                reader="topas.to_instrument" if model.tchz else "")
     if constraints is not None:
         found = derive_ties(model, phases_in, structure)
         constraints.ties.extend(found.ties)
@@ -6269,15 +6336,15 @@ def to_instrument(model: TopasModel, instrument, *,
                   phase: str | None = None, dataset: int | None = None,
                   radius_mm: float | None = None,
                   diagnostics: list[Diagnostic] | None = None):
-    """The ``Instrument`` a ``.inp``'s TCHZ profile and radius state (WP-1455).
+    """The ``Instrument`` a ``.inp``'s TCHZ profile, radius and polarisation state.
 
     Parameters
     ----------
     model
         The file as :func:`read_topas_inp` read it.
     instrument
-        What supplies everything the profile and radius do not, such as the
-        source and the geometry kind. A changed copy is returned, and the one
+        What supplies everything the file's three do not, such as the
+        emission lines and the geometry kind. A changed copy is returned, and the one
         passed in never changes.
     phase
         The phase whose ``TCHZ_Peak_Type`` call to take, where phases state
@@ -6294,16 +6361,19 @@ def to_instrument(model: TopasModel, instrument, *,
     diagnostics
         A list that gets one ``TOPAS_PROFILE_ADJUSTED`` (``info``) per profile
         parameter the read raised or widened a bound for, and one for widths
-        that go negative outside the range the file fits. ``None`` reads
-        silently and returns the same instrument.
+        that go negative outside the range the file fits. An ``LP_Factor``
+        that gives no one angle gets an ``IMPORT_CORRECTION_NOT_CARRIED``
+        (``warning``). ``None`` reads silently and returns the same instrument.
 
     Notes
     -----
     Returns a copy of ``instrument`` whose ``profile`` U, V, W, X, Y are the
     file's ``TCHZ_Peak_Type(…)`` call and whose
     ``geometry.goniometer_radius_mm`` is the file's secondary radius
-    (``TopasModel.secondary_radii``) where it states one. ``instrument``
-    supplies the rest — the source, the geometry kind and everything a
+    (``TopasModel.secondary_radii``) where it states one. An X-ray file's
+    ``LP_Factor(c)`` sets ``source.polarization`` to 1/(1 + cos² c), measured
+    against TOPAS 6 (issue #661). ``instrument``
+    supplies the rest — the emission lines, the geometry kind and everything a
     ``TopasModel`` carries no field for — and is chosen from the radiation and
     the experiment, as ``TopasModel.geometry`` says. Every profile parameter
     comes back ``vary=False``, the contract of
@@ -6523,6 +6593,14 @@ def to_instrument(model: TopasModel, instrument, *,
             f"the {fitted[0]:g} to {fitted[1]:g}° the file fits"))
     if radius is not None:
         out.geometry.goniometer_radius_mm = radius
+    if out.source.kind == "xray_cw" and not model.neutron:
+        angle, unsettled = _the_lp_factor(model, {None} if scope is None else scope)
+        if angle is not None:
+            hold_at(out.source.polarization, _lp_polarization(angle))
+        elif unsettled:
+            polarization_unread(diagnostics, where, ", ".join(unsettled),
+                                "its angle is not one number, so the instrument "
+                                "passed keeps its own")
     return out
 
 

@@ -99,6 +99,8 @@ from .import_loss import (
     Item,
     corrections_left_out,
     listed,
+    polarization_left_out,
+    polarization_unread,
     settings_left_out,
 )
 
@@ -1520,6 +1522,20 @@ def _left_out(model: GsasModel, chosen: GsasPhase,
                              "", f"histogram {hist.number}"))
     corrections_left_out(diagnostics, named, corrections,
                          held="The numbers are on model.hap[...].")
+    beams = [h for h in model.histograms if h.is_powder and h.is_constant_wavelength
+             and h.kind[1:2] == "X" and h.polarization is not None
+             and (not model.hap or (chosen.number, h.number) in model.hap)]
+    # IPOLA 0 is the convention read_gsas_prm takes POLA in, as rietx's K
+    polarization_left_out(diagnostics, named, [
+        (h.polarization, f"POLA {h.polarization:g}",
+         h.wavelengths[0] if h.wavelengths else None, f"histogram {h.number}")
+        for h in beams if not h.polarization_type])
+    if typed := [h for h in beams if h.polarization_type]:
+        polarization_unread(
+            diagnostics, named, listed(f"POLA {h.polarization:g} under IPOLA "
+                                       f"{h.polarization_type} in histogram {h.number}"
+                                       for h in typed),
+            "what an IPOLA other than 0 means is not established here")
     settings_left_out(diagnostics, named, settings,
                       held="The numbers are on model.histograms and model.hap.")
 

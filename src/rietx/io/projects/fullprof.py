@@ -226,6 +226,7 @@ from .import_loss import (
     Item,
     corrections_left_out,
     listed,
+    polarization_left_out,
     settings_left_out,
 )
 
@@ -5146,6 +5147,8 @@ def _left_out(model: FullProfModel, named: str, merged: dict,
         settings += more[1]
     corrections_left_out(diagnostics, named, corrections,
                          held="The numbers are on the FullProfModel.")
+    polarization_left_out(diagnostics, named, _file_polarization(model),
+                          reader="fullprof.to_instrument")
     settings_left_out(diagnostics, named, settings,
                       held="The numbers are on the FullProfModel.")
 
@@ -6103,6 +6106,22 @@ def _the_polarization(view: FullProfModel, where: str) -> float:
     return (1.0 - k) / (1.0 - k + k * cthm)
 
 
+def _file_polarization(view: FullProfModel) -> list[tuple]:
+    """:func:`~.import_loss.polarization_left_out`'s row for one X-ray pattern.
+    An ``Ilo`` other than 0 or 3 is another factor, which has its own words
+    in :data:`_ILO_FACTORS`, and numbers that are no factor say nothing."""
+    ilo = int(view.control["ilo"])
+    if view.job != 0 or ilo not in (0, 3):
+        return []
+    try:
+        k = _the_polarization(view, "")
+    except FullProfPcrError:
+        return []
+    words = f"Cthm {float(view.pattern['cthm']):g}" + (
+        f" and Rpolarz {float(view.pattern['rpolarz']):g} under Ilo 3" if ilo == 3 else "")
+    return [(k, words, float(view.pattern["lambda1"]), "")]
+
+
 #: The background :func:`from_structure` writes where it has none to state:
 #: ``Nba = 2``, the fewest points the reader accepts, both held.
 _NO_BACKGROUND = ((5.0, 10.0), (155.0, 10.0))
@@ -6563,6 +6582,8 @@ def to_joint_refinement(model: FullProfModel, instruments, *,
         built.append(to_structure(
             model, dataset=k, drop_parameter_ties=drop_parameter_ties,
             cell_limits=cell_limits, diagnostics=found))
+        # the instrument this call builds below carries the pattern's K
+        found = [d for d in found if d.where != ["instrument.polarization"]]
         # a phase is counted within its pattern there and within the file here
         order = [ph.index - 1 for ph in view.phases]
         in_file = partial(re.sub, r"\bphases\.(\d+)",

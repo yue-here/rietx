@@ -3155,6 +3155,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "reader does not carry it, so the structure has none. The message gives "
             "each term with its value. rietx computes other intensities from the "
             "same atoms until you declare it. Biso and the scale take up the difference. "
+            "An X-ray polarisation is named where a rietx preset sets another one. "
             "A CIF that counts hydrogens without their positions is named here too."
         ),
     ),

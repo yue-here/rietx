@@ -34,7 +34,7 @@ The models differ from each other because the formats do, and each one changes a
 | `TopasModel.tof_banks` | each time-of-flight dataset read toward a rietx bank: its calibration and profile on `TOFSource` and `ProfileTOF`, and by name every construct rietx cannot carry. `rietx.io.projects.topas_tof.to_tof_refinement` builds the structure and instrument from one, and `rietx.io.projects.topas_tof.from_tof` writes one back |
 | `TopasModel.symbols` | every parameter the file declares, by name, with its value and refine flag: what a name in an equation refers to |
 | `TopasModel.neutron` | whether the file states `neutron_data` |
-| `TopasModel.lp_factor` | the angle of the file's `LP_Factor(c)`, or `None`. With `neutron`, what `to_structure(scale="rietx")` converts TOPAS's scale by |
+| `TopasModel.lp_factor` | the first angle c the file states in `LP_Factor(c)` or `LP_Factor(name, c)`, or `None`. A build reads its own dataset's. With `neutron`, what `to_structure(scale="rietx")` converts TOPAS's scale by |
 | `TopasModel.tchz` | every `TCHZ_Peak_Type(…)` call, in file order, with its twelve arguments, its six values by position, each one's refine flag, its dataset and the phase it sits in (`""` at dataset level). `to_instrument` reads it ([A TOPAS TCHZ profile](instrument-files.md#a-topas-tchz-profile)) |
 
 ## FullProf input files

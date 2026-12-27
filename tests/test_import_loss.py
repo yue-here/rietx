@@ -19,8 +19,14 @@ from pathlib import Path
 
 import pytest
 
+import rietx as rx
 from rietx.io.projects import gsas, gsas2, jana
-from rietx.io.projects.import_loss import CODE_INTENSITY, CODE_SETTING
+from rietx.io.projects.import_loss import (
+    CODE_INTENSITY,
+    CODE_SETTING,
+    polarization_left_out,
+    preset_polarization,
+)
 from tests.test_projects_gsas import _MINIMAL, _card, _exp
 from tests.test_reader_mfile import _keyed, m41, m50, write_set
 
@@ -217,9 +223,10 @@ _GSAS_FATES = {
         "damping": _DAMPING,
     },
     "GsasHistogram": {
-        **dict.fromkeys(("data_file", "instrument_file", "wavelengths", "zero",
-                         "polarization", "polarization_type", "ka2_ratio", "anode",
-                         "two_theta_range", "scale"), _USUAL),
+        **dict.fromkeys(("data_file", "instrument_file", "zero", "ka2_ratio",
+                         "anode", "two_theta_range", "scale"), _USUAL),
+        # K where a preset at this wavelength sets another, and IPOLA's code
+        **dict.fromkeys(("wavelengths", "polarization", "polarization_type"), "named"),
         **dict.fromkeys(("refine_zero", "refine_scale"), _FLAG),
         "excluded_regions": "named", "background": "named",
         "number": "named",
@@ -359,9 +366,10 @@ _GSAS2_FATES = {
         "multiplicity": "rietx takes it from the space group and the position",
     },
     "Gsas2Histogram": {
-        **dict.fromkeys(("excluded_regions", "background", "sample"), "named"),
-        **dict.fromkeys(("kind", "terms", "limits", "geometry", "gonio_radius"),
-                        _USUAL),
+        # the type and the terms where they state another K than a preset's
+        **dict.fromkeys(("excluded_regions", "background", "sample", "kind",
+                         "terms"), "named"),
+        **dict.fromkeys(("limits", "geometry", "gonio_radius"), _USUAL),
         "name": "the key the pair is found by, and the name in every note",
         "number": _LABEL,
         "measured_limits": "the range the data were loaded with; the fitted one is read",
@@ -369,7 +377,7 @@ _GSAS2_FATES = {
         "n_points": _COUNT,
     },
     "Gsas2Term": {
-        "name": _USUAL, "value": _USUAL, "refined": _FLAG,
+        "name": "named", "value": "named", "refined": _FLAG,
         "initial": "the start value of a coefficient whose last value is read too",
         "degrees": "the same number in degrees",
     },
@@ -449,9 +457,10 @@ _JANA_FATES = {
         "path": "named",
         "files": "the three paths, which only a refusal names",
         "title": "the set's title; a phase carries its own name",
-        **dict.fromkeys(("wavelength", "radtype", "experiment", "scale",
-                         "m41_header"), _USUAL),
-        **dict.fromkeys(("autkeys", "constraints", "refine_commands",
+        **dict.fromkeys(("wavelength", "scale", "m41_header"), _USUAL),
+        "radtype": "what says a monochromator angle is an X-ray beam's, and this "
+                   "file states no angle",
+        **dict.fromkeys(("experiment", "autkeys", "constraints", "refine_commands",
                          "m40_trailing", "m41_common", "m41_phases"), "named"),
         "phases": "refused",
         "sections": "the names of the other programs' sections, which hold the "
@@ -601,6 +610,92 @@ def test_every_reported_key_of_a_gsas2_project_has_a_case():
                 for key, row in rows.items() if row[0] is gsas2.Stance.REPORTED}
     mark, = test_a_gsas2_key_the_reader_does_not_carry_is_named.pytestmark
     assert reported == {(w, k) for w, k, *_ in mark.args[1] if k != "Not A Key"}
+
+
+# --- the polarisation -----------------------------------------------------------
+
+@pytest.mark.parametrize(("k", "wavelength", "said"), [
+    (0.5, 1.5406, False), (0.5, 1.5418, False), (0.99, 0.4131, False),
+    (0.5004, 1.5406, False),                       # 0.5 to a file's digits
+    (0.7, 1.5406, True), (0.99, 1.5406, True), (0.522, 1.5406, True),
+    (0.5, 0.4131, True), (1.0, 0.4131, True),
+    # no wavelength: silent where one of the two presets sets it
+    (0.5, None, False), (0.99, None, False), (0.7, None, True)])
+def test_a_polarisation_is_named_only_where_a_preset_sets_another(k, wavelength, said):
+    notes = []
+    polarization_left_out(notes, "a file", [(k, "its words", wavelength, "")])
+    assert [n.code for n in notes] == [CODE_INTENSITY] * said
+    if said:
+        [note] = notes
+        assert note.level == "warning" and note.value == k
+        assert note.where == ["instrument.polarization"]
+        assert f"instrument.source.polarization.value = {k:.4g}" in note.suggestion
+
+
+@pytest.mark.parametrize("k", [7.2777, -0.1, float("nan")])
+def test_a_polarisation_that_is_no_fraction_gives_no_value_to_type(k):
+    """A public GSAS-II project holds a refined ``Polariz.`` of 7.28."""
+    notes = []
+    polarization_left_out(notes, "a file", [(k, "Polariz. x", 1.54, "histogram 'a'")])
+    [note] = notes
+    assert note.value is None and "Polariz. x in histogram 'a'" in note.message
+
+
+def test_the_polarisation_presets_are_what_the_presets_set():
+    """The rule quotes the presets, so a preset that moves takes it along."""
+    for made in (rx.Instrument.bragg_brentano(), rx.Instrument.debye_scherrer(wavelength=0.4131)):
+        lam = made.source.lines[0].wavelength.value
+        assert preset_polarization(lam) == (made.source.polarization.value,)
+
+
+@pytest.mark.parametrize(("change", "words"), [
+    ({"polarization": 0.5}, None), ({"polarization": None}, None),
+    ({"polarization": 0.7}, "K = 0.7 (POLA 0.7) in histogram 1"),
+    ({"polarization": 0.7, "kind": "PNC"}, None),
+    ({"polarization_type": 1}, "POLA 0.5 under IPOLA 1 in histogram 1"),
+    ({"polarization_type": 1, "kind": "PNC"}, None)])
+def test_a_gsas_polarisation_is_named(tmp_path, change, words):
+    model = gsas.read_gsas_exp(_exp(tmp_path, "one.EXP", *_EXP_CARDS))
+    model = dataclasses.replace(model, histograms=tuple(
+        dataclasses.replace(h, **change) for h in model.histograms))
+    _check_polarisation(gsas.to_structure, model, words, phase=1)
+
+
+@pytest.mark.parametrize(("change", "words"), [
+    ({"Polariz.": 0.5}, None), ({"Polariz.": 0.7}, "K = 0.7 (Polariz. 0.7)"),
+    ({"Polariz.": 0.7, "Azimuth": 90.0}, "Polariz. 0.7 at Azimuth 90"),
+    ({"Polariz.": 0.0, "Type": "PNC"}, None)])
+def test_a_gsas2_polarisation_is_named(change, words):
+    model = gsas2.read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")
+    change = {**change}
+    kind = change.pop("Type", "PXC")
+    terms = {**{t.name: t for h in model.histograms[:1] for t in h.terms}}
+    terms = {k: t for k, t in terms.items() if not k.startswith("Lam")}
+    for name, value in {**change, "Lam": 1.5406}.items():
+        terms[name] = gsas2.Gsas2Term(name, value, value, False)
+    model = dataclasses.replace(model, histograms=tuple(
+        dataclasses.replace(h, kind=kind, terms=tuple(terms.values()))
+        for h in model.histograms))
+    _check_polarisation(gsas2.to_structure, model, words)
+
+
+@pytest.mark.parametrize(("experiment", "radtype", "words"), [
+    ({"lpfactor": "1", "monangle": "0"}, 1, None), ({}, 1, None),
+    ({"lpfactor": "1", "monangle": "13.3"}, 1, "lpfactor 1 monangle 13.3"),
+    ({"lpfactor": "1", "monangle": "13.3"}, 2, None)])
+def test_a_jana_monochromator_is_named_in_its_own_words(tmp_path, experiment,
+                                                        radtype, words):
+    model = dataclasses.replace(_jana_model(tmp_path), experiment=experiment,
+                                radtype=radtype)
+    _check_polarisation(jana.to_structure, model, words, phase=0)
+
+
+def _check_polarisation(build, model, words, **kw):
+    notes = []
+    build(model, diagnostics=notes, **kw)
+    said = [n.message for n in notes if n.where == ["instrument.polarization"]]
+    assert len(said) == (words is not None)
+    assert words is None or words in said[0]
 
 
 def test_a_jana_section_that_states_an_intensity_is_a_warning(tmp_path):
