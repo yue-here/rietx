@@ -3319,8 +3319,7 @@ class JointRefinement:
             # read as the fit that made the result read it (WP-2102), for
             # this pattern alone: a report names its own rows bare
             plan = resolve_plan(plan, self.result_.mode, _claimed_geometries(
-                [m.geometry_kind for m in self._models], self.mtable)[pattern],
-                len(self.mtable.structures[pattern].phases))
+                [m.geometry_kind for m in self._models], self.mtable)[pattern])
         answer = self._answer[pattern]
         return build_report(
             self.result_.for_pattern(pattern),
@@ -5165,9 +5164,7 @@ def _resolve_joint_plan(plan: RefinementPlan | PlanSpec | str, mode: str,
         plan = current_preset(plan)     # an old name warns once, not per geometry
     kinds = _claimed_geometries([i.geometry.kind for i in mtable.instruments],
                                 mtable)
-    # the patterns hold one model, so one count of phases (WP-2073)
-    n_phases = len(mtable.structures[0].phases)
-    built = {k: resolve_plan(plan, mode, k, n_phases) for k in dict.fromkeys(kinds)}
+    built = {k: resolve_plan(plan, mode, k) for k in dict.fromkeys(kinds)}
     plans = [built[k] for k in kinds]
     mtable.refuse_numbered(g for p in built.values() for s in p.stages
                            for g in (*s.turn_on, *(s.turn_off or ())))

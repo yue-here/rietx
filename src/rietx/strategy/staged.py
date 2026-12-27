@@ -1304,43 +1304,6 @@ _GEOMETRY_SWAPS: dict[tuple[str, str], tuple[tuple[str, ...], tuple[str, ...]]] 
                  "pawley_default")
 }
 
-#: The presets that give each phase of a mixture its own peak width (WP-2073,
-#: hunt 13), with the stage after which they free it.  :func:`resolve_plan`
-#: adds :data:`_PHASE_WIDTH_STAGE` there when the structure has two phases or
-#: more and the mode is Rietveld.
-#:
-#: Each phase of a mixture is a powder of its own, with its own crystallite
-#: size, and every program surveyed keeps that width with the phase
-#: (``docs/practice.md`` § A width per phase in a mixture).  One width for all
-#: puts the error into the scales, and so into the weight fractions.  Planted
-#: at 5 wt%, a phase of 32 nm crystallites among sharper ones read 1.9 to
-#: 2.1 wt% with one width and 4.9 to 5.1 with its own.  Where all the phases
-#: did share a width, the extra terms moved a fraction by 0.02 wt% on average
-#: at 10 000 counts and 0.06 at 1000, inside its esd.  On weighed mixtures the
-#: gain is smaller and not uniform (WP-2073 § Handover log, 2026-12-27).
-#: **One Lorentzian size**, since the size and the strain of a minor phase are
-#: rarely separable, and Rowles (2021, J. Appl. Cryst. 54, 878) frees the
-#: Lorentzian size first.  A phase the data do not see takes the support
-#: hold like any other structural row (WP-1301), so no new limit is set here.
-#:
-#: ``lab_bragg_brentano`` frees it after the axial divergence, which the
-#: instrument's widths must have seen first (WP-2017).  The magnetic presets
-#: are left as they were: they are Mike's.
-_MIXTURE_WIDTHS: dict[str, str] = {
-    "mccusker_default": "profile",
-    "mccusker_structural": "profile",
-    "lab_bragg_brentano": "lines_axial",
-}
-_PHASE_WIDTH_STAGE = Stage("phase_widths", ["phases.*.lor_size"])
-
-
-def _with_phase_widths(plan: RefinementPlan, after: str) -> RefinementPlan:
-    """``plan`` with :data:`_PHASE_WIDTH_STAGE` behind the stage named ``after``."""
-    i = [s.name for s in plan.stages].index(after) + 1
-    return dataclasses.replace(plan, stages=[
-        *plan.stages[:i], dataclasses.replace(_PHASE_WIDTH_STAGE), *plan.stages[i:]])
-
-
 #: The glob naming the stage a geometry's swap acts in.
 _ZERO_GLOB = "instrument.zero_shift"
 
@@ -1367,8 +1330,7 @@ def _with_geometry_swap(plan: RefinementPlan, freed: tuple[str, ...],
 
 
 def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode,
-                 geometry: str | None = None,
-                 n_phases: int | None = None) -> RefinementPlan:
+                 geometry: str | None = None) -> RefinementPlan:
     """A preset name, a plan or its serializable mirror, as a concrete plan.
 
     ``"mccusker_default"`` is the name every caller passes without thinking, and
@@ -1399,11 +1361,6 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode,
     or ``pawley_default`` runs under that geometry.  ``None`` makes no claim and swaps nothing, which is what a
     caller without an instrument passes.  A plan object or a ``PlanSpec`` is
     run as given: only a name is resolved.
-
-    **So does the number of phases** (WP-2073).  With ``n_phases`` of two or
-    more, a Rietveld preset in :data:`_MIXTURE_WIDTHS` frees a Lorentzian size
-    for each phase after the shared widths.  ``None`` makes no claim and adds
-    nothing.
     """
     if isinstance(plan, PlanSpec):
         return plan.to_plan()
@@ -1426,12 +1383,7 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode,
         raise ValueError(f"unknown plan preset {plan!r}; "
                          f"available: {sorted(PLAN_PRESETS)}") from None
     swap = _GEOMETRY_SWAPS.get((plan, geometry)) if geometry else None
-    if swap:
-        built = _with_geometry_swap(built, *swap)
-    after = _MIXTURE_WIDTHS.get(name) if mode == "rietveld" else None
-    if after is not None and n_phases is not None and n_phases > 1:
-        built = _with_phase_widths(built, after)
-    return built
+    return _with_geometry_swap(built, *swap) if swap else built
 
 
 @dataclass(frozen=True)
@@ -1464,9 +1416,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "frees the scale and background, then the zero shift, then the "
             "lattice parameters, then the profile widths. Every structural "
             "parameter stays fixed. On a stated Bragg-Brentano geometry the "
-            "specimen displacement refines in place of the zero shift. With "
-            "two phases or more, each phase then refines a crystallite size of "
-            "its own (`lor_size`)."),
+            "specimen displacement refines in place of the zero shift."),
         modes=("rietveld",),
         when_to_use=(
             "A known structure after a Pawley fit of the same data has set "
@@ -1486,9 +1436,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "(March-Dollase or spherical-harmonics texture), extinction and "
             "surface roughness, where the structure declares them. On a stated "
             "Bragg-Brentano geometry the specimen displacement refines in "
-            "place of the zero shift. With two phases or more, each phase "
-            "refines a crystallite size of its own (`lor_size`) after the "
-            "shared widths."),
+            "place of the zero shift."),
         modes=("rietveld",),
         when_to_use=(
             "A structure worth refining against data good enough to carry it. "
@@ -1522,8 +1470,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "(Finger-Cox-Jephcoat) ratio S/L refines with the emission-line "
             "weights. Swapping S/L and H/L leaves the pattern unchanged, so "
             "only one number refines. Where H/L is 0 it follows S/L. An H/L "
-            "you set stays at its value. With two phases or more, each phase "
-            "refines a crystallite size of its own (`lor_size`) after S/L."),
+            "you set stays at its value."),
         modes=("rietveld",),
         when_to_use=(
             "A lab pattern where something outside the fit pins the zero shift "

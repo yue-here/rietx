@@ -279,7 +279,6 @@ TABLES: dict[str, tuple[str, ...]] = {
         "schemas.instrument.TCHZ_DEFAULTS",
         "schemas.instrument._TCHZ_CEILING",
         "strategy.staged._EXTRA_COMPONENT_STAGE",       # StageSpec's defaults only
-        "strategy.staged._PHASE_WIDTH_STAGE",           # the same
         "strategy.staged._ROUGHNESS_STAGE",             # ROUGHNESS_SEED
     ),
     "values no answer reads": (

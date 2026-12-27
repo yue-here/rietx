@@ -1790,42 +1790,6 @@ def _hold_width_twins(table: ParameterTable, unseen: set[int]
                          for c, ks in flats.items()}
 
 
-def _hand_widths_to_phases(table: ParameterTable, twins: dict[str, list[str]],
-                           unseen: set[int], refined_before: Collection[str]
-                           ) -> dict[str, float]:
-    """Give a mixture's phases the shared Lorentzian width the plan had refined.
-
-    :func:`_hold_width_twins` keeps the instrument's X at the value an earlier
-    stage left, which is an average over the phases, and a phase's own
-    ``lor_size`` stops at 0.  So a phase sharper than the average could not
-    get there, and its scale took the misfit: planted at 5 wt% with no
-    broadening of its own beside phases of 100 nm, zincite read 5.4 wt%, and
-    4.99 with X handed over (WP-2073).  Moving X whole onto every phase leaves
-    the calculated pattern unchanged at the stage's start (Γ_L = (X +
-    ``lor_size``)/cosθ), and each phase can then go either way.  Y and
-    ``lor_strain`` are the same pair in tanθ.
-
-    Only where two phases or more are seen, each with a free width of its own;
-    only a width an earlier stage of this fit refined, so a calibrated or
-    fixed one never moves.  An unseen phase takes the width too, to keep the
-    pattern as it was.  Returns the values written, for ``StageResult.seeded``.
-    """
-    out: dict[str, float] = {}
-    for inst, _, _ in WIDTH_TERMS:
-        name = {"instrument.profile.x": "lor_size",
-                "instrument.profile.y": "lor_strain"}.get(inst)
-        if name is None or inst not in twins or inst not in refined_before:
-            continue
-        phases = [ip for ip in range(len(table.entries))
-                  if f"phases.{ip}.scale" in table._paths]
-        if len([ip for ip in phases if ip not in unseen]) < 2:
-            continue
-        own = [f"phases.{ip}.{name}" for ip in phases]
-        if {p for ip, p in enumerate(own) if ip not in unseen} <= set(twins[inst]):
-            out.update(table.move_width(inst, own))
-    return out
-
-
 # ``MOMENT_DIRECTION_SUPPORT`` is defined in
 # :mod:`rietx.crystallography.magnetic.moments` (imported at the top of this
 # module), because the solver's stationary-angle test reads it as well and
@@ -5990,8 +5954,7 @@ class Refinement:
         self._before_write()
         preset = current_preset(preset)
         check_choice("preset", preset, tuple(PLAN_PRESETS))
-        plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind,
-                            len(self.structure.phases))
+        plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind)
         if not _is_flags_alone(preset):
             raise ValueError(
                 f"{preset!r} solves to a tighter tolerance than a flag can carry. "
@@ -8655,10 +8618,6 @@ class Refinement:
         # and an instrument width whose specimen twin is free (WP-2002): a
         # fact about which columns are free, so it is never asked again
         twin_hold, twin_reach, width_twins_held = _hold_width_twins(table, unseen)
-        # and the width it holds, where an earlier stage of this fit refined
-        # it, goes over to the phases, so one can end sharper than the average
-        seeded.update(_hand_widths_to_phases(table, width_twins_held, unseen,
-                                             refined_before))
         held = held + moment_hold + ridge_hold + twin_hold
         held_reach.update(moment_reach)
         held_reach.update(ridge_reach)
@@ -9333,8 +9292,7 @@ class Refinement:
             _refuse_unstated_texture(self.structure, self.instrument, mode, "fit()")
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
-                else resolve_plan(plan, mode, self.instrument.geometry.kind,
-                                  len(self.structure.phases)))
+                else resolve_plan(plan, mode, self.instrument.geometry.kind))
         refuse_numbered_stages(plan.stages, self.structure)
         plan, self._wavelength_note, self._tube_wavelength = settle_wavelength(
             plan, self._working_table(), self.instrument)
@@ -11618,8 +11576,7 @@ class Refinement:
             # (WP-2102); the geometry is the compiled model's kind, the one the
             # fit ran under, never the live instrument a later edit restated
             plan = resolve_plan(plan, self.result_.mode,
-                                self._model.geometry_kind,
-                                len(self._model.phases))
+                                self._model.geometry_kind)
         # the answer frozen with the result, never the live models: a later
         # cancelled fit keeps its completed stages and this result (WP-1421)
         answer = self._answer

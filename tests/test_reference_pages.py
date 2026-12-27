@@ -246,27 +246,6 @@ def test_the_geometry_swaps_are_what_resolve_plan_runs():
             assert not set(held) & {g for s in plan.stages for g in s.turn_on}
 
 
-def test_the_mixture_widths_are_what_resolve_plan_runs():
-    """WP-2073: the page states each mixture's stage, and resolve_plan adds it
-    for two phases under Rietveld, and for nothing else."""
-    from rietx.strategy.staged import _MIXTURE_WIDTHS, PLAN_PRESETS, resolve_plan
-
-    text = reference_pages.plan_ladder()
-    for name in PLAN_PRESETS:
-        bare = [s.name for s in resolve_plan(name, "rietveld").stages]
-        assert [s.name for s in resolve_plan(name, "rietveld", None, 1).stages] == bare
-        two = [s.name for s in resolve_plan(name, "rietveld", None, 2).stages]
-        if name not in _MIXTURE_WIDTHS:
-            assert two == bare
-            continue
-        after = _MIXTURE_WIDTHS[name]
-        assert two[two.index(after) + 1] == "phase_widths"
-        assert [n for n in two if n != "phase_widths"] == bare
-        assert f"`{name}` adds the stage `phase_widths` after `{after}`" in text
-        for mode in ("lebail", "pawley"):
-            assert resolve_plan(name, mode, None, 2) == resolve_plan(name, mode)
-
-
 # ----------------------------------------------------------------------
 # The diagnostic index
 # ----------------------------------------------------------------------

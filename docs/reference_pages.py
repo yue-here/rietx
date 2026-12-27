@@ -466,9 +466,7 @@ def plan_ladder() -> str:
     """The body of `reference/plans.md`: a summary table, then one ladder per preset."""
     from rietx.strategy.staged import (
         _GEOMETRY_SWAPS,
-        _MIXTURE_WIDTHS,
         _MODE_SUBSTITUTES,
-        _PHASE_WIDTH_STAGE,
         PLAN_INFO,
         PLAN_PRESETS,
     )
@@ -489,11 +487,6 @@ def plan_ladder() -> str:
                    f"{', '.join(f'`{g}`' for g in freed)} in place of "
                    f"{', '.join(f'`{g}`' for g in held)} in the stage that "
                    "frees the zero, under every mode.")
-    for name, after in _MIXTURE_WIDTHS.items():
-        out.append(f"With two phases or more, `{name}` adds the stage "
-                   f"`{_PHASE_WIDTH_STAGE.name}` after `{after}`, which frees "
-                   f"{', '.join(f'`{g}`' for g in _PHASE_WIDTH_STAGE.turn_on)}, "
-                   "under `rietveld`.")
     ftols = {plan.intermediate_ftol for plan in plans.values()}
     shared = len(ftols) == 1
     if shared:

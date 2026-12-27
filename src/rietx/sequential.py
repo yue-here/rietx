@@ -2033,8 +2033,7 @@ class SequentialRefinement:
         base_plan: RefinementPlan | _FlagPlan
         self._wavelength_note = None
         if plan is not None:
-            base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind,
-                                     len(self.structure.phases))
+            base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
             refuse_numbered_stages(base_plan.stages, self.structure)
             # asked once, of the models every pattern starts from, so the series
             # says it once and every pattern runs one plan

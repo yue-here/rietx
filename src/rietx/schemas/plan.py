@@ -637,8 +637,7 @@ class PlanSpec(Base):
                                   self.intermediate_lorentz_window_tol))
 
     def preset_name(self, mode: str | None = None,
-                    geometry: str | None = None,
-                    n_phases: int | None = None) -> str | None:
+                    geometry: str | None = None) -> str | None:
         """The registered preset this plan equals, or ``None`` if it was edited.
 
         **Derived, never stored.**  A project records the *expanded* plan, the
@@ -660,30 +659,28 @@ class PlanSpec(Base):
         ``mode`` and ``geometry`` are the project's: a name stored through
         ``resolve_plan`` under a declared geometry carries that geometry's
         additions (WP-2015), so the bare preset alone no longer matches it.
-        ``n_phases`` is the project's too: a mixture's expansion carries a
-        stage of its own (WP-2073).
         """
         from ..strategy.staged import _MODE_SUBSTITUTES, PLAN_PRESETS, resolve_plan
 
         if mode is not None:
             check_mode(mode)
         for name, build in PLAN_PRESETS.items():
-            if (geometry is not None or n_phases is not None) and PlanSpec.from_plan(
-                    resolve_plan(name, "rietveld", geometry, n_phases)
+            if geometry is not None and PlanSpec.from_plan(
+                    resolve_plan(name, "rietveld", geometry)
             ) != PlanSpec.from_plan(build()):
-                # under this geometry or phase count the name no longer runs its bare plan, so
+                # under this geometry the name no longer runs its bare plan, so
                 # a stored bare expansion (made before the name swapped) must
                 # not wear it: a fresh pick of the name would run something else
                 continue
             if self._runs_as(PlanSpec.from_plan(build()), mode):
                 return name
-        if geometry is None and n_phases is None:
+        if geometry is None:
             return None
         # a name that runs as another's plan under this mode is asked last, so
         # the plan wears the name of the preset it is, as the bare pass does
         for name in sorted(PLAN_PRESETS, key=lambda n: (n, mode) in _MODE_SUBSTITUTES):
             try:
-                plan = resolve_plan(name, mode or "rietveld", geometry, n_phases)
+                plan = resolve_plan(name, mode or "rietveld", geometry)
             except ValueError:
                 continue
             if self._runs_as(PlanSpec.from_plan(plan), mode):

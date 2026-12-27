@@ -229,8 +229,7 @@ class Project:
                 tuple(r) for r in excluded_regions
                 if tuple(r) not in data.excluded_regions]
 
-        plan_spec = _as_plan_spec(plan, mode, instrument.geometry.kind,
-                                  0 if structure is None else len(structure.phases))
+        plan_spec = _as_plan_spec(plan, mode, instrument.geometry.kind)
         doc = ProjectDoc(
             package_version=_VERSION,
             created_utc=_utcnow(),
@@ -606,8 +605,7 @@ class Project:
         if plan is None:
             return "the default"
         geometry = self.refinement.instrument.geometry.kind
-        n_phases = len(self.refinement.structure.phases)
-        names = (plan.preset_name(mode, geometry, n_phases)
+        names = (plan.preset_name(mode, geometry)
                  for mode in (self.doc.mode, "rietveld", "pawley", "lebail"))
         return next(filter(None, names), None) or (
             "the stages " + ", ".join(s.name for s in plan.stages))
@@ -760,12 +758,10 @@ def _ranges(pairs) -> str:
     return ", ".join(f"{lo:g}-{hi:g}°" for lo, hi in pairs)
 
 
-def _as_plan_spec(plan: Any, mode: Mode, geometry: str,
-                  n_phases: int) -> PlanSpec | None:
+def _as_plan_spec(plan: Any, mode: Mode, geometry: str) -> PlanSpec | None:
     """A ``PlanSpec`` from a preset name, a ``RefinementPlan`` or a spec.
 
-    A preset name is expanded through ``mode``, the instrument's ``geometry``
-    kind and the number of phases, by ``resolve_plan`` (WP-2015): a project
+    A preset name is expanded through ``mode`` and the instrument's ``geometry`` kind, by ``resolve_plan`` (WP-2015): a project
     records the plan's stages and settings as they will run
     (``PlanSpec.preset_name``), so ``"mccusker_default"`` in a Le Bail project
     is ``profile_only``'s stages, as ``Refinement.fit`` and the GUI's preset
@@ -776,7 +772,7 @@ def _as_plan_spec(plan: Any, mode: Mode, geometry: str,
         return plan
     from .strategy.staged import resolve_plan
 
-    return PlanSpec.from_plan(resolve_plan(plan, mode, geometry, n_phases))
+    return PlanSpec.from_plan(resolve_plan(plan, mode, geometry))
 
 
 def _data_ref(path: Path, data: PatternData, reader: str,

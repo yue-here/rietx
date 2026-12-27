@@ -5641,31 +5641,6 @@ class ParameterTable:
             self._rebuild()
         return seeded
 
-    def move_width(self, source: str, onto: list[str]) -> dict[str, float]:
-        """Move ``source``'s value whole onto each of ``onto``, leaving 0.
-
-        For an instrument width added to each phase's own (Γ_L = (X +
-        ``lor_size``)/cosθ + (Y + ``lor_strain``)·tanθ): every phase's total,
-        and so the calculated pattern, stays as it was.  Returns each path
-        written with its new value.  Writes nothing, and returns an empty
-        dict, where a row would leave its bounds, where the source is not
-        above zero, or where one of ``onto`` is locked, held by the caller or
-        tied.
-        """
-        rows = [self.entries[self._paths[p]] for p in (source, *onto)]
-        width = rows[0].value
-        if not width > 0.0 or rows[0].lo > 0.0:
-            return {}
-        if any(self._value_scale.get(p, 1.0) != 1.0 or e.tie is not None
-               or e.locked or e.held or e.value + width > e.hi
-               for p, e in zip((source, *onto), rows, strict=True) if p != source):
-            return {}
-        rows[0].value = 0.0
-        for e in rows[1:]:
-            e.value += width
-        self._rebuild()
-        return {e.path: e.value for e in rows}
-
     def _floor_seed_target(self, path: str, value: float) -> float | None:
         """What :meth:`seed_floored` would write at ``path``, or None."""
         i = self._paths.get(path)
