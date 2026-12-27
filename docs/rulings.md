@@ -105,6 +105,8 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
 - **2026-12-26, Yue.** Which values of a TOPAS `.inp` rietx refuses when it cannot read them:
   "Use your best judgment based on anticipating what callers would need." Settled in
   [WP-1455](wp/1455-a-topas-tchz-profile-reads-in.md).
+- **2026-12-27, Yue.** Axial start size, and 1024 copies for a long tail (64 since
+  2026-10-21): "use your best judgment". [WP-2012](wp/2012-the-axial-ratios-are-interchangeable.md).
 - **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
   his. (recorded here)
 
@@ -175,6 +177,8 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
 - **2026-12-26, Yue.** On a lab flat plate presets refine the displacement and
   hold the zero: "yes" (default: 11-16). `magnetic_structural` is Mike's.
   [WP-2369](wp/2369-the-geometry-picked-plan-after-its-first-cut.md).
+- **2026-12-27, Yue.** Series: do what "we are very sure can improve accuracy" cheaply.
+  What needs "a lot of judgment" is the caller's. [WP-2003](wp/2003-the-chain-actions.md).
 
 ### Names and stored files
 
