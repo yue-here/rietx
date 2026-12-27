@@ -60,12 +60,12 @@ def test_a_triangle_that_does_not_fit_its_paths_is_refused():
 
 def test_a_path_that_was_not_free_is_named():
     c = CorrelationMatrix.from_square(PATHS, SQUARE)
-    with pytest.raises(KeyError, match="phases.0.atoms.0.biso"):
-        c.rho("phases.0.scale", "phases.0.atoms.0.biso")
+    with pytest.raises(KeyError, match="phases.0.atoms.La.biso"):
+        c.rho("phases.0.scale", "phases.0.atoms.La.biso")
     # the message says what the matrix holds, so a view's lookup of another
     # pattern's row is told to use the joint result's matrix (review of #1475)
     with pytest.raises(KeyError, match="is not one of this matrix's paths"):
-        c.rho("phases.0.scale", "phases.0.atoms.0.biso")
+        c.rho("phases.0.scale", "phases.0.atoms.La.biso")
 
 
 def test_the_table_is_a_labelled_square_with_blank_undetermined_cells(tmp_path):
@@ -266,7 +266,7 @@ def test_a_parameter_the_data_never_see_is_undetermined_not_uncorrelated():
 
     structure = make_lab6()
     structure.phases[0].atoms[1].occ.value = 0.0
-    dead = "phases.0.atoms.1.biso"
+    dead = "phases.0.atoms.B.biso"
     result = rx.Refinement(
         structure, Instrument.debye_scherrer(wavelength=1.5406), history=False,
     ).fit(_lab6_pattern(), plan=RefinementPlan([Stage("all", [
@@ -295,7 +295,7 @@ def test_a_history_step_leaves_the_same_pairs_undetermined_as_its_fit(tmp_path):
 
     structure = make_lab6()
     structure.phases[0].atoms[1].occ.value = 0.0
-    dead = "phases.0.atoms.1.biso"
+    dead = "phases.0.atoms.B.biso"
     ref = rx.Refinement(structure, Instrument.debye_scherrer(wavelength=1.5406))
     fitted = ref.fit(_lab6_pattern(), plan=RefinementPlan([Stage("all", [
         "phases.*.scale", "phases.*.cell.*", "phases.*.atoms.*.biso",

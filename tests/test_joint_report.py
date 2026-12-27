@@ -1529,8 +1529,10 @@ def test_the_reader_list_holds_every_function_annotated_for_a_result():
     from rietx.io import exporters
     from rietx.viz import html, plots
 
-    #: counts every pattern's rows
-    joint_too = {"diagnostics_summary"}
+    #: the first counts every pattern's rows; the other two write the joint
+    #: solve's own matrix, which spans the patterns and which each view carries whole
+    joint_too = {"diagnostics_summary", "correlation_table_csv",
+                 "write_correlation_table"}
     found = set()
     for module in (report, exporters, html, plots):
         for name, f in vars(module).items():
