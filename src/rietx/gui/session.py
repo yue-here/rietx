@@ -5637,9 +5637,13 @@ class GuiSession:
         if method_mod.methods(p.refinement.structure, p.doc.mode) is None:
             p.doc.mode = "rietveld"
             p.save()
+        # a move to a step with a modulation is no reason to put q in the plan:
+        # one it was taken out of reads as a preset beside no modulation
+        method_moved = self._method_now(p)[:2] != was[:2]
         if keep or node.state.settings is None:
-            self._plan_follows(p, was)
-        elif self._method_now(p) != was:
+            if method_moved:
+                self._plan_follows(p, was)
+        elif method_moved:
             # the preset a switch to Pawley set aside is kept beside the plan,
             # and is read off the plan this move leaves
             back, p.doc.plan = p.doc.plan, stored

@@ -893,6 +893,11 @@ def test_a_first_modulation_brings_a_stored_preset_its_q(tmp_path, monkeypatch):
         session.history_checkout({"node_id": edited})
         assert session.project.doc.plan == now
         assert session.plan()["preset"] == name
+        # q taken out by hand stays out over an undo and a redo
+        session.project.doc.plan = _q_left_out(now)
+        for node in (root, edited):
+            session.history_checkout({"node_id": node, "settings": "keep"})
+        assert session.project.doc.plan == _q_left_out(now)
     finally:
         session.close()
 
