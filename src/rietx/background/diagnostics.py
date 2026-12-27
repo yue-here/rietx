@@ -1,21 +1,19 @@
-"""Model-free pattern diagnostics — the structured object an agent (or the
-background auto-selection) reasons over before any refinement is attempted.
+"""Model-free pattern diagnostics — the structured object an agent reasons over
+before any refinement is attempted.
 
 Everything is computed from the raw pattern alone; nothing here linearises or
-assumes a structural model.  Baseline *shape* questions (amorphous hump, air
-scatter) are answered from a **rolling low-quantile envelope** rather than an
-arPLS baseline: the answers must not depend on a smoothing λ that is itself
-being chosen (arPLS stiff enough to be safe under peaks is too stiff to
-follow a genuine hump — measured, which is why the envelope is used here).
+assumes a structural model.  The background level under the peaks is a
+**rolling low-quantile envelope** rather than an arPLS baseline: the answers
+must not depend on a smoothing λ that is itself being chosen (arPLS stiff enough
+to be safe under peaks is too stiff to follow a genuine hump — measured, which
+is why the envelope is used here).
 Wavelength-dependent contamination checks (Kβ ghosts, W Lα from an aging
 tube) run only when the primary wavelength is supplied.
 
 One measure here reads the **σ column** rather than the intensities:
-:func:`counting_coverage`, which asks whether every channel was observed with
-the same statistical weight.  On a multi-detector instrument it is not — fewer
-detectors reach the ends of the range — and the σ column is the only place that
-shows.  It is the one thing in this module that a Poisson fallback σ cannot
-answer at all, so it returns nothing rather than a number.
+:func:`counting_coverage`, the variance the file gives each count over the bulk
+of the scan.  A Poisson fallback σ cannot answer it, so it returns ``None``
+rather than a number.
 
 Everything is computed over the whole range it is handed, so a dead end of the
 scan moves the answers.  No measure here looks for one: a refiner plots the
@@ -32,10 +30,8 @@ from pydantic import Field, model_validator
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
-from ..optimize import lapack
 from ..schemas.common import Base
 from ..schemas.pattern import POISSON_FLOOR_COUNTS, PatternData, require_two_theta
-from .models import chebyshev_design_matrix
 
 #: Kβ1,3 wavelengths (Å) per anode, for contamination checks only — no preset
 #: models Kβ as an emission line (see ``schemas.instrument._RADIATIONS``).  Same
@@ -270,31 +266,6 @@ SAMPLING_PROMINENCE_SIGMA = 5.0
 #: swept 0.015-0.05)*
 SAMPLING_HEIGHT_FRACTION = 0.03
 
-#: Median-filter width, in ° 2θ, applied to the variance-inflation ratio before
-#: any region is cut out of it (:func:`counting_coverage`).  It is what makes the
-#: threshold below mean anything: measured on the two BT-1 patterns quoted there,
-#: the *per-channel* ratio through the quiet middle of the scan (60-145°) makes
-#: single-channel excursions to 2.27 and 2.43 — higher than the genuine steps the
-#: measure exists to find — and **every one of them is exactly one channel long**
-#: (3 and 4 such channels respectively), while a median over 11 channels leaves
-#: nothing above even 1.3 there.  Measured at 11, 21 and 41 channels: the regions
-#: come back the same, so the width is a floor and not a tuning.  1.0° is
-#: ``int(1.0 / 0.05)`` = 20 channels at those files' 0.05° step — an even width,
-#: so ``median_filter`` takes the lower of the two central values, half a channel
-#: below centre.  Neither the count nor the off-by-half moves a reported region.
-COVERAGE_SMOOTH_DEG = 1.0
-
-#: How many times the plateau's variance-per-count a smoothed channel must carry
-#: before it counts as thinly covered.  Set from the gap between the two things
-#: it has to separate, on a NIST BT-1 pattern (3.00-166.25° at 0.05°,
-#: 3266 points, σ from the file): the smoothed ratio *drifts* over 1.11-1.37
-#: through 149-161°, then **steps** to 2.25 in a single channel at 161.30° and
-#: holds it to the end of the scan.  1.5 sits between the two with ≈1.4× margin
-#: on each side.  Not tuned to taste: neither BT-1 pattern's plateau reaches it
-#: anywhere (smoothed maximum 1.3 over 60-145°), and the region that matters —
-#: the one past the step — is identical at 1.3, 1.5 and 1.75.
-COVERAGE_INFLATION_THRESHOLD = 1.5
-
 #: How far below the local background level a channel must sit to be a
 #: candidate for *dead* rather than quiet (:func:`dead_channels`).  A detector
 #: cell that is not seeing anything reads a Poisson sample of nothing — single
@@ -332,9 +303,6 @@ ENVELOPE_WINDOW_DEG = 3.0
 #: to land under the peaks.  It sits 1.28σ under the mean of pure noise, a bias
 #: ``indexing.peaks._debiased_envelope`` removes.
 ENVELOPE_QUANTILE = 10.0
-#: Chebyshev terms of the smooth envelope fit the air-scatter gain is measured
-#: against: a cubic, then the cubic plus a 1/(2θ) column (v0.2's nested test).
-AIR_GAIN_CHEBYSHEV_TERMS = 4
 
 #: Width, in ° 2θ, of the median window that turns the background envelope into
 #: the *local level* a dead channel is judged against.  It is
@@ -485,86 +453,16 @@ class DeadChannelRun(Base):
     weight_ratio: float
 
 
-class CoverageRegion(Base):
-    """A stretch of pattern whose σ carries more variance per count than the
-    bulk of the scan does — fewer independent observations behind each channel.
-
-    Purely **descriptive**, and deliberately so.  If σ is right then weighted
-    least squares already gives these channels the weight they deserve, which is
-    the whole job σ has; the region is a fact about *the experiment's coverage*,
-    not a verdict on the data.  What it tells a caller is that the pattern's
-    statistical weight is not uniform across its range — which is about how many
-    detectors saw each angle, and about nothing to do with the specimen.
-
-    The four numbers are the four separate questions: where it is, how much
-    variance per count it carries relative to the bulk (``inflation``), how wide
-    it is (``n_channels`` — a 3-channel region and a 700-channel one are
-    different facts about the same ratio; and it is the region's *span*, bridged
-    sub-threshold gaps included, not a count of channels each over the
-    threshold), and *where in the range* it sits.  ``edge`` is not a hint to do
-    anything and it is not a diagnosis of the cause: it says only whether the run
-    reached an end of the range or sat inside it.  The causes it does **not**
-    separate are several.  An end region can be the detector bank's coverage
-    running out (a quantised falloff, detectors being integers) *or* a smooth
-    high-angle taper of a synchrotron analyser bank (11-BM rises over its last
-    third rather than stepping); an interior one can be a dead or excluded
-    detector, two scans stitched together, a variable counting-time or slit
-    schedule (a non-monotonic ladder, as SRM 660c shows), or mere
-    threshold-crossing chatter a channel or two wide.  ``counting_coverage`` and
-    the manual carry the bundled-pattern readings; ``edge`` is the coarse
-    location and nothing finer.  Both ends cannot be one region, because the
-    plateau is measured in the middle.
-
-    ``inflation`` is a **median** over the region, so it summarises rather than
-    resolves: a region can hold finer steps of its own (on that same pattern the
-    low-angle region runs ≈5× below 8°, ≈2.2× from 8-11°, ≈4× over 11.3-13°, then
-    ≈2.2× tapering to 1× by ≈55°), and the levels are not even monotonic in 2θ.
-    """
-
-    two_theta_min: float
-    two_theta_max: float
-    inflation: float           # median σ²/max(y,1) in the region, over the plateau
-    n_channels: int
-    edge: str                  # "low" | "high" | "interior"
-
-
 class PatternDiagnostics(Base):
     """Agent-readable observations about a raw pattern (no model involved).
 
     **Every field is computed over the whole range this object was handed**, the
-    channels a beamstop shadows or a detector does not reach included.  Measured
-    on a private constant-wavelength neutron PSD scan, the full range against
-    the window its owner refined in TOPAS: the dead tail inflates
-    ``amorphous_hump_score`` nearly twofold, **hides** the low-angle air-scatter
-    rise altogether (``air_scatter_gain`` understated by more than an order of
-    magnitude).  So plot the pattern, choose the range from the plot, and ask
+    channels a beamstop shadows or a detector does not reach included,
+    and such a stretch moves the answers.  So plot the pattern, choose the range from the plot, and ask
     again on that range.
 
-    * ``peak_fraction`` — fraction of channels more than 3σ above the
-      envelope.  **Read it as the σ-relative statement it is, not as how much
-      of the pattern is peak**: the bar is in σ, so a file whose σ is right and
-      smaller than √y has genuinely more channels significantly above
-      background and this number rises without the pattern changing.  Measured
-      by rescaling the declared σ alone over the bundled fixtures, ×1.0 to
-      ×0.15: a median factor of 2.92 and up to 9.57 (WP-1415, which left the
-      definition alone rather than redefine a shipped number — the two measures
-      below were the ones making a claim about *lines*, and they no longer move
-      at all).
-    * ``peak_density_per_deg`` — ``n_peaks`` per degree 2θ.  Its census takes
-      :data:`SAMPLING_HEIGHT_FRACTION`'s floor, so it counts lines rather than
-      the envelope's tracking error and does not move with the declared σ.  It
-      keeps no prominence bar, so it over-counts (27 on a 13-line synthetic
-      pattern, :func:`diagnose`), and nothing in the package reads it.
     * ``signal_to_background`` — near-maximum net signal (99.9th percentile)
       over the median background level.
-    * ``air_scatter_gain`` — fraction of the cubic-fit residual variance of
-      the background envelope explained by adding a 1/(2θ) column, i.e. a
-      nested-model test for the low-angle air-scatter rise.  ≳0.3 triggers
-      the 1/x background term.
-    * ``amorphous_hump_score`` — RMS residual of the envelope *after* the
-      cubic **and** the 1/x term, relative to the median level: what is left
-      is genuinely broad non-polynomial structure (amorphous content,
-      capillary glass).  ≳0.05 calls for a more flexible background.
     * ``contamination`` — Kβ / W Lα ghost candidates.  Needs ``wavelength``,
       and an *empty list means nothing was flagged or nothing was checked*:
       the Kβ position is anode-specific, so a wavelength that matches no
@@ -589,13 +487,6 @@ class PatternDiagnostics(Base):
       away from 1 means the file's σ is something else (merged detectors, a
       monitor normalisation), which is a fact worth having on its own.
       ``None`` means σ was *not measured* and nothing below was checked.
-    * ``coverage_regions`` — stretches carrying more variance per count than
-      that plateau (:func:`counting_coverage`), i.e. fewer independent
-      observations per channel.  Says the pattern's statistical weight is not
-      uniform across its range, and how; triggers **nothing**, because a
-      correct σ is already the whole handling.  Empty and
-      ``coverage_plateau`` set means checked and uniform; empty with
-      ``coverage_plateau`` ``None`` means not checkable.
     * ``dead_channels`` — runs that measure nothing and outvote
       the pattern while doing it (:func:`dead_channels`), each a
       :class:`DeadChannelRun`.  Empty means none was found **or none could
@@ -607,46 +498,41 @@ class PatternDiagnostics(Base):
     n_points: int
     two_theta_min: float
     two_theta_max: float
-    noise_sigma_median: float
-    peak_fraction: float
-    n_peaks: int
-    peak_density_per_deg: float
     signal_to_background: float
-    amorphous_hump_score: float
-    air_scatter_gain: float
     steps_per_fwhm: float | None = None
     n_peaks_measured: int = 0
     contamination: list[ContaminationFlag] = Field(default_factory=list)
     contamination_searches: list[str] | None = None
     coverage_plateau: float | None = None
-    coverage_regions: list[CoverageRegion] = Field(default_factory=list)
     dead_channels: list[DeadChannelRun] = Field(default_factory=list)
+
+    #: Fields a stored record may carry and this class no longer has: the ends
+    #: of the range (before WP-2004), and the rest from 1.14 and earlier.  The
+    #: hump and air-scatter scores fed ``auto_background``'s two picks.
+    _REMOVED_FIELDS: ClassVar[frozenset[str]] = frozenset({
+        "signal_cutoffs", "baseline_lambda", "coverage_regions",
+        "noise_sigma_median", "peak_fraction", "n_peaks", "peak_density_per_deg",
+        "amorphous_hump_score", "air_scatter_gain"})
 
     @model_validator(mode="before")
     @classmethod
     def _drop_removed_fields(cls, value: Any) -> Any:
-        """Open a record stored while the ends of the range (before WP-2004) or
-        an arPLS stiffness (``baseline_lambda``, 1.14 and earlier) had a field
-        here."""
+        """Open a record stored while a removed field was here."""
         if isinstance(value, dict):
             value = {k: v for k, v in value.items()
-                     if k not in ("signal_cutoffs", "baseline_lambda")}
+                     if k not in cls._REMOVED_FIELDS}
         return value
 
     #: The headings ``print`` shows the fields under, in reading order
     #: (WP-2039, the maintainer's choice of 2026-10-23): what anyone refining
-    #: checks, what matters on some instruments, and the numbers rietx
-    #: measures for its own use.  Every field appears once, the range in the
+    #: checks, and what matters on some instruments.  Every field appears once, the range in the
     #: head and ``contamination_searches`` inside the ``contamination`` row
     #: (``tests/test_display.py``).
     _READING_ORDER: ClassVar[tuple[tuple[str, tuple[str, ...]], ...]] = (
         ("checked on every pattern",
          ("steps_per_fwhm", "n_peaks_measured", "contamination", "signal_to_background")),
         ("matters on some instruments",
-         ("dead_channels", "coverage_plateau", "coverage_regions", "air_scatter_gain",
-          "amorphous_hump_score")),
-        ("rietx's own measurements",
-         ("noise_sigma_median", "peak_fraction", "n_peaks", "peak_density_per_deg")),
+         ("dead_channels", "coverage_plateau")),
     )
 
     def __str__(self) -> str:
@@ -664,9 +550,8 @@ class PatternDiagnostics(Base):
         if self.coverage_plateau is None:
             unmeasured = "not checked (no measured σ)"
             values["coverage_plateau"] = unmeasured
-            for name in ("dead_channels", "coverage_regions"):
-                if not getattr(self, name):
-                    values[name] = unmeasured
+            if not self.dead_channels:
+                values["dead_channels"] = unmeasured
         if self.steps_per_fwhm is None:
             values["steps_per_fwhm"] = "not measured (no peak measurable)"
         if not self.contamination and self.contamination_searches == []:
@@ -774,10 +659,8 @@ def _median_steps_per_fwhm(net: np.ndarray, sigma: np.ndarray
     pair it is the width above the saddle, which is the part of that peak the
     steps actually resolve.
 
-    Peaks are selected here rather than taken from :func:`diagnose`'s census
-    because the two need different things: a peak *count* wants every line the
-    pattern shows, while a peak *width* wants only lines that are resolved —
-    hence :data:`SAMPLING_PROMINENCE_SIGMA`, without which the measurement
+    A peak *width* wants only lines that are resolved, hence
+    :data:`SAMPLING_PROMINENCE_SIGMA`, without which the measurement
     reads the noise on a strong peak's own top.
 
     **Both bars are the larger of a σ floor and a dynamic-range floor**
@@ -904,7 +787,7 @@ def dead_channels(
     fixtures, :data:`DEAD_WEIGHT_RATIO_MIN`), while a dead cell's error bar
     collapsed along with its intensity and it carries thousands of times more.
     Under the Poisson fallback σ = √max(y, 1) no error bar was measured, so
-    every caller passes ``None`` for it, as :func:`counting_coverage`'s do.
+    every caller passes ``None`` for it, as :func:`counting_coverage`'s does.
 
     **A σ a reader derived from the counts is judged like any other** (a
     rate's √(y·t)/t; ruled 2026-12-22, WP-2337).  Honest counting cannot look
@@ -1129,134 +1012,33 @@ def _exclusion_interval(lo: float, hi: float) -> tuple[float, float]:
 
 
 def counting_coverage(
-    two_theta: np.ndarray, y: np.ndarray, sigma: np.ndarray | None, *,
-    threshold: float = COVERAGE_INFLATION_THRESHOLD,
-    smooth_deg: float = COVERAGE_SMOOTH_DEG,
-    min_channels: int | None = None,
-) -> tuple[list[CoverageRegion], float | None]:
-    """``(regions, plateau)`` — where this pattern's σ implies fewer independent
-    observations per channel than the bulk of the scan does.
+    two_theta: np.ndarray, y: np.ndarray, sigma: np.ndarray | None,
+) -> float | None:
+    """The bulk pattern's variance inflation: the median of σ²/max(y, 1) over
+    the middle half of the range.
 
-    The statistic is the **variance inflation** v = σ²/max(y, 1), which is 1 for
-    pure Poisson counting and proportional to 1/n_eff for a channel averaged over
-    n_eff independent observations.  Its bulk level (``plateau``, the median over
-    the middle half of the range) is the reference, and a region is a run of
-    channels whose smoothed v/plateau exceeds ``threshold``.  Nothing here looks
-    at the intensities except through that ratio: no baseline, no peak list, no
-    model.
+    It is 1 for pure Poisson counting and proportional to 1/n_eff for a channel
+    averaged over n_eff independent observations.  Nothing here looks at the
+    intensities except through that ratio: no baseline, no peak list, no model.
 
-    **Empty when σ was not measured**, signalled by ``sigma=None`` — the spelling
-    :func:`sampling_steps_per_fwhm` already uses, and the fact
+    **``None`` when σ was not measured**, signalled by ``sigma=None`` — the
+    spelling :func:`sampling_steps_per_fwhm` already uses, and the fact
     :meth:`PatternData.sig` and ``DataRef.has_sigma`` are the authorities for
     (CLAUDE.md, Weights).  Under the Poisson fallback σ = √max(y, 1) the ratio is
-    *identically* 1 by construction, so the measure carries no information at
-    all; an answer computed from it would be an answer about the fallback rather
-    than about the experiment, and ``plateau`` comes back ``None`` to say so.
-    Handing the fallback array in explicitly is therefore also empty, but for the
-    weaker reason that a constant ratio crosses no threshold.
-
-    **What a region means.** On an instrument with a bank of detectors on a
-    circle, the number contributing to a given 2θ falls off at both ends of the
-    range, and v ∝ 1/n_eff counts them.  Measured on two NIST BT-1
-    constant-wavelength neutron patterns (3.00-166.25° at 0.05°, 3266 points,
-    σ from the file, plateau v = 0.837 and 0.826): both show the same ladder —
-    ≈5× below ≈8°, ≈2.2-2.6× from 8° to
-    ≈15°, tapering to 1× by ≈55°, 1× through the middle, and a step back to
-    ≈2.2× within one channel at 161.30°, held to the end of the scan.  The levels
-    are *quantised* because detectors are integers, which is what makes a step
-    a step rather than a gradual falloff, and they are not monotonic in 2θ
-    (one of them sits at ≈4× over 11.3-13.0°, between two ≈2.2× stretches).
-    Neither pattern's plateau contains a region at all.
-
-    **Where it fires on the bundled patterns**, and why a detector-count reading
-    of ``edge`` is too narrow for all of them (pinned in ``test_background_auto``,
-    tabulated in the manual).  Three lab and synchrotron patterns of the
-    repo's fire, none of them a plain detector-bank falloff.  The two 11-BM synchrotron
-    scans (``11BM_NAC.fxye`` high 46-60°, 2.80×; ``11BM_LaB6_660a.fxye`` high
-    53-67°, 2.82×) rise *smoothly* over the last third — an analyser bank tapering
-    out, not the quantised step the BT-1 ends show, so "detectors are integers"
-    is the wrong mechanism there.  ``nist_srm660c_100a.cif`` fires on a broad low
-    region (20.3-62.5°, 5.50×) and two interior ones (66.7-75.0°, 2.74×;
-    140.5-147.5°, 1.58×); its ladder is non-monotonic in both directions, which
-    reads as a variable counting-time or slit schedule rather than detector
-    count, and the two interior regions are the same threshold-crossing chatter
-    the measure declares elsewhere.  The measure is right that σ is structured on
-    all three; ``edge`` locates the structure and does not name its cause, and
-    the manual's table is where a reader gets the cause.  It stays silent on the
-    one other σ-bearing bundled pattern (``panalytical_attenuator.xrdml``) and
-    returns ``None`` on the two with no σ column.
-
-    **What it is for, and what it is not.** It reports that the pattern's
-    statistical weight is not uniform across its range — a fact about the
-    experiment's coverage, not about the specimen — and it is the model-free
-    confirmation that a file's σ column is real and structured rather than
-    fabricated, since a fabricated or fallback σ cannot show this at all.  It is
-    *not* an argument for trimming the range: if σ is right, weighted least
-    squares already weights those channels correctly, which is what σ is for.
-    Where it disagrees with a hand-chosen fit range that is information about the
-    range, in both directions and with no recommendation attached.
-
-    **One caveat, unhandled on purpose.** v also rises where the *intensity*
-    collapses — a scan or a detector that stops leaves near-empty channels with a
-    finite σ, and max(y, 1) in the denominator then makes v large for a reason
-    that has nothing to do with detector count.  This function cannot tell the
-    two apart from σ alone and does not try; a region reported at the very end of
-    a pattern whose counts fall to nothing there is that other phenomenon.
+    *identically* 1 by construction, so an answer computed from it would be an
+    answer about the fallback rather than about the experiment.
     """
     tt = np.asarray(two_theta, dtype=np.float64)
     if sigma is None or len(tt) < 4:
-        return [], None
+        return None
     counts = np.asarray(y, dtype=np.float64)
     sig = np.asarray(sigma, dtype=np.float64)
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
         v = sig ** 2 / np.maximum(counts, 1.0)
-    finite = np.isfinite(v)
-
     n = len(tt)
     middle = v[n // 4:n - n // 4]
     usable = middle[np.isfinite(middle) & (middle > 0.0)]
-    if not len(usable):
-        return [], None
-    # positive and finite by that filter, so the division below is safe
-    plateau = float(np.median(usable))
-
-    # A non-finite channel makes no claim rather than a false one: it is set to
-    # the plateau, so it neither starts a region nor breaks the median filter.
-    ratio = np.where(finite, v, plateau) / plateau
-
-    steps = np.diff(tt)
-    steps = steps[np.isfinite(steps) & (steps > 0.0)]
-    if not len(steps):
-        return [], plateau
-    # The smoothing window doubles as the minimum region width and as the widest
-    # gap that gets closed, both from one sentence: the statistic cannot resolve a
-    # feature narrower than the window it was smoothed over, so a shorter run is
-    # not evidence and a shorter gap is not a boundary.  One rule, no second
-    # tunable — ``min_channels`` overrides only the first, since the second is a
-    # property of the smoother rather than a choice about what counts.
-    width = max(int(smooth_deg / float(np.median(steps))), 5)
-    floor = width if min_channels is None else max(int(min_channels), 1)
-    smoothed = median_filter(ratio, size=width, mode="nearest")
-
-    merged: list[tuple[int, int]] = []
-    for lo, hi in _runs(smoothed > threshold):
-        if merged and lo - merged[-1][1] - 1 < width:
-            merged[-1] = (merged[-1][0], hi)
-        else:
-            merged.append((lo, hi))
-
-    regions: list[CoverageRegion] = []
-    for lo, hi in merged:
-        if hi - lo + 1 < floor:
-            continue
-        edge = "low" if lo == 0 else "high" if hi == n - 1 else "interior"
-        regions.append(CoverageRegion(
-            two_theta_min=float(tt[lo]), two_theta_max=float(tt[hi]),
-            # the raw ratio, not the smoothed one: smoothing is what found the
-            # boundaries, and a median over the region needs no help from it
-            inflation=float(np.median(ratio[lo:hi + 1])),
-            n_channels=int(hi - lo + 1), edge=edge))
-    return regions, plateau
+    return float(np.median(usable)) if len(usable) else None
 
 
 def diagnose(data: PatternData, *, wavelength: float | None = None,
@@ -1267,9 +1049,8 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     it can carry (:func:`ghost_searches`); ``None`` leaves the screen to the
     wavelength alone, as before.  A neutron source skips it.
 
-    2θ only.  Every number below is an angle or is derived through one — the
-    amorphous-hump position, the air-scatter gain are all
-    quoted in degrees, and :class:`PatternDiagnostics` has ``two_theta_min`` /
+    2θ only.  The ghost positions, the sampling and the envelope's window are
+    angles, and :class:`PatternDiagnostics` has ``two_theta_min`` /
     ``two_theta_max`` fields to put them in.  So a TOF pattern is refused here
     rather than silently relabelled.
     """
@@ -1279,7 +1060,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     tt = data.tt()[mask]
     y = data.y()[mask]
     sigma = data.sig()[mask]
-    span = float(tt[-1] - tt[0])
 
     # only where σ was *measured*: without the file's own σ this one cannot separate a dead cell from a channel that counted
     # zero at all, so it answers empty rather than guessing
@@ -1289,46 +1069,16 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     net = y - env
     med_env = float(np.median(env))
 
-    # its own 3σ over the envelope: the order scan's mask is another rule
-    # (``select.PEAK_MASK_SIGMA``, over an arPLS baseline)
-    peak_channels = net > 3.0 * sigma
-    # The census wants every line the pattern shows, so it keeps no prominence
-    # bar — but its height bar takes the same dynamic-range floor the width
-    # measurement does (:data:`SAMPLING_HEIGHT_FRACTION`), and for the same
-    # reason: in σ alone it counted the envelope's tracking error as lines, and
-    # harder the better the counting statistics were.  Measured over the
-    # fixtures: 1558 "peaks" on 11-BM NAC at the file's own σ and 9403 at a
-    # σ 3.46× smaller, against 96 at every scale with the floor; on a synthetic
-    # 13-line CW-neutron pattern, 79 rising to 201 over σ ×1.0 to ×0.05,
-    # against 27 at every one of them.  27 rather than 13 because this census
-    # keeps no prominence bar and a strong peak's own noisy top carries more
-    # than one maximum — which is what :data:`SAMPLING_PROMINENCE_SIGMA` is
-    # for, and what a *count* deliberately does not apply.  The defect fixed
-    # here is the scale dependence, not the over-count.
-    # One ``find_peaks`` call serves the census and the ghost search, read at
-    # two floors off the same near-maximum, because the census bar cannot also
-    # be the ghost bar: a ghost is accepted down to ``GHOST_RATIO_RANGE[0]`` =
-    # 0.5 % of its parent, which is six times *under* the census floor, so a
-    # single 3 % bar deletes the Kβ and W Lα leaks this check exists to find
-    # (measured: four injected 1 % Kβ ghosts, all four flagged at the σ bar and
-    # none at the census floor).  Below ``ghost_bar`` no candidate can pass the
-    # ratio test anyway, so it is the widest bar the ghost search has any use
-    # for.  The census is the subset above its own bar, which is the set a
-    # second ``find_peaks`` at that bar returns: ``distance`` keeps the tallest
-    # of a cluster, and a peak admitted by a *lower* floor can never displace a
-    # taller one (checked equal on every bundled fixture at σ ×1, ×0.289 and
-    # ×0.05).
+    # The ghost search's height bar: a ghost is accepted down to
+    # ``GHOST_RATIO_RANGE[0]`` = 0.5 % of its parent, so below ``ghost_bar`` no
+    # candidate can pass the ratio test, and any higher bar deletes the Kβ and
+    # W Lα leaks this check exists to find.
     pos_net = np.where(net > 0, net, 0.0)
     near_max = float(np.percentile(pos_net, 99.9))
-    census_bar = np.maximum(5.0 * sigma, SAMPLING_HEIGHT_FRACTION * near_max)
     ghost_bar = np.maximum(5.0 * sigma, GHOST_RATIO_RANGE[0] * near_max)
     candidates, _ = find_peaks(pos_net, distance=3, height=ghost_bar)
-    idx = candidates[pos_net[candidates] >= census_bar[candidates]]
 
-    # Where the two part is *prominence*, and they part because they are asked
-    # different questions (WP-1442).  A count wants every line the pattern
-    # shows, so the census keeps no prominence bar and says so above.  The
-    # ghost search asks whether several strong parents carry a line at one
+    # The candidates also take a prominence bar (WP-1442).  The search asks whether several strong parents carry a line at one
     # ratio, and the answer is decided by how many *coincidences* the pool can
     # supply: on the demo notebook's Kapton-hump pattern the 291 candidates
     # here let a made-up wavelength gather 6 supporting parents, and 5 of the
@@ -1339,24 +1089,9 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     # separation :data:`SAMPLING_PROMINENCE_SIGMA` was added for one rank down.
     # Gated, the chance consensus tops out at 4 over every fixture and the demo
     # (means 1.3 → 0.25), while an injected leak at r ≥ 0.02 still gathers 5-8.
-    # Computed off the shared candidates rather than by a second ``find_peaks``,
-    # since a peak's prominence is a property of the signal and not of the
-    # selection it was found under.
     prominence = peak_prominences(pos_net, candidates)[0]
     ghost_idx = candidates[
         prominence >= SAMPLING_PROMINENCE_SIGMA * sigma[candidates]]
-
-    # nested envelope fits: cubic, then cubic + 1/(2θ) air-scatter column
-    design = chebyshev_design_matrix(tt, AIR_GAIN_CHEBYSHEV_TERMS, float(tt[0]),
-                                     float(tt[-1]))
-    coef, *_ = lapack.lstsq(design.T, env, rcond=None)
-    r_cubic = env - coef @ design
-    design_air = np.vstack([design, 1.0 / np.maximum(tt, 1e-3)])
-    coef_air, *_ = lapack.lstsq(design_air.T, env, rcond=None)
-    r_air = env - coef_air @ design_air
-    rss_cubic = float(r_cubic @ r_cubic)
-    air_gain = float(1.0 - (r_air @ r_air) / rss_cubic) if rss_cubic > 0 else 0.0
-    hump = float(np.sqrt(np.mean(r_air ** 2)) / max(med_env, 1e-12))
 
     # Which searches could have flagged something is recorded beside the flags,
     # because an empty list of flags reads the same for "looked, and clean" and
@@ -1375,25 +1110,18 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     # PatternData-level peer of ``DataRef.has_sigma``, and the same branch
     # ``sig()`` itself takes.  Passing ``sigma`` unconditionally would hand the
     # Poisson fallback to a measure that reads it as a flat answer.
-    coverage, plateau = counting_coverage(
+    plateau = counting_coverage(
         tt, y, sigma if data.sigma is not None else None)
 
     return PatternDiagnostics(
         n_points=len(tt),
         two_theta_min=float(tt[0]), two_theta_max=float(tt[-1]),
-        noise_sigma_median=float(np.median(sigma)),
-        peak_fraction=float(np.mean(peak_channels)),
-        n_peaks=int(len(idx)),
-        peak_density_per_deg=float(len(idx) / max(span, 1e-12)),
         signal_to_background=float(np.percentile(net, 99.9) / max(med_env, 1e-12)),
-        amorphous_hump_score=hump,
-        air_scatter_gain=max(air_gain, 0.0),
         steps_per_fwhm=steps,
         n_peaks_measured=n_measured,
         contamination=flags,
         contamination_searches=searches,
         coverage_plateau=plateau,
-        coverage_regions=coverage,
         dead_channels=dead,
     )
 

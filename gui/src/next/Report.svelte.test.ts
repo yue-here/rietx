@@ -19,10 +19,10 @@ const REPORT = {
       coefficients: [], gate_failures: [{ code: "VALIDITY", message: "too far off" }] },
   ],
   suggested_actions: [
-    { kind: "refine_zero_shift", confidence: 0.82, rationale: "Peaks lean one way.",
+    { kind: "refine_zero_shift", rationale: "Peaks lean one way.",
       parameter_paths: ["instrument.zero"], alternatives: ["refine_sample_displacement"],
       expected_delta_chi2: 16.19, two_theta_range: [20, 22] },
-    { kind: "refine_background", confidence: 0.4, rationale: "The foot is bent.",
+    { kind: "refine_background", rationale: "The foot is bent.",
       parameter_paths: ["instrument.background.c3"], alternatives: [],
       expected_delta_chi2: 16.19, two_theta_range: null },
   ],

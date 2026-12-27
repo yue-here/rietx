@@ -638,8 +638,7 @@ class BasisCoefficient(Base):
     #: (|aⱼ|·‖colⱼ‖)² normalised over the basis.  Statistical significance
     #: alone is not importance: at high counting statistics the second-order
     #: leakage of a peak shift into the width column (y(x−δ) ≈ y − δy′ + ½δ²y″)
-    #: is significant but carries a per-cent-level share, and confidence must
-    #: reflect that.
+    #: is significant but carries a per-cent-level share.
     share: float = 0.0
 
 
@@ -734,9 +733,8 @@ class TrendAnalysis(Base):
     separability_ratio: float = 0.0
     separable: bool = True
     #: share of the pattern's total χ² this observable accounts for, summed
-    #: over regions.  Drives how confident the derived actions may be: a term
-    #: explaining 2 % of the misfit is not a headline no matter how many σ
-    #: it stands at.
+    #: over regions.  Orders the derived actions: a term explaining 2 % of the
+    #: misfit is not a headline no matter how many σ it stands at.
     misfit_share: float = 0.0
 
 
@@ -982,6 +980,11 @@ class SuggestedAction(Base):
     parameter the caller fixed (``vary=False``) leaves the action active, and
     ``rationale`` names it.
 
+    A report lists its actions by the share of χ² behind them
+    (:attr:`TrendAnalysis.misfit_share` on ``FitReport.trends``, quoted in the
+    rationale), largest first.  Axial asymmetry and preferred orientation come
+    after them, because their evidence has no such share.
+
     ``execution`` is the recipe table's ``how`` (``report/apply.py``), stamped
     by :func:`~rietx.report.build_report` on every action it emits — the fact
     that separates an advice kind's ``parameter_paths: []`` *by design* from a
@@ -992,7 +995,6 @@ class SuggestedAction(Base):
     """
 
     kind: ActionKind
-    confidence: float = Field(ge=0.0, le=1.0)
     rationale: str
     parameter_paths: list[str] = Field(default_factory=list)
     expected_delta_chi2: float | None = None
@@ -1000,6 +1002,14 @@ class SuggestedAction(Base):
     two_theta_range: tuple[float, float] | None = None
     vetoed_by: str | None = None
     execution: How | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed_fields(cls, value: Any) -> Any:
+        """Open an action stored by 1.14 or earlier, which carried a score."""
+        if isinstance(value, dict):
+            value = {k: v for k, v in value.items() if k != "confidence"}
+        return value
 
     @property
     def active(self) -> bool:
@@ -1847,7 +1857,6 @@ class FitReport(Base):
     # -- Layer 0
     rwp: float
     gof: float
-    cumulative_chi2_breakpoints: list[float] = Field(default_factory=list)
     regions: list[Region] = Field(default_factory=list)
     n_regions_total: int = 0
     #: every peak of the difference curve, above and below, largest first
@@ -1942,6 +1951,10 @@ class FitReport(Base):
     @model_validator(mode="before")
     @classmethod
     def _open_without_removed_kinds(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            # 1.14 and earlier: where one channel held over 5 % of χ²
+            value = {k: v for k, v in value.items()
+                     if k != "cumulative_chi2_breakpoints"}
         return _residual_peaks_from_unmatched(
             _drop_removed_kinds(value, "suggested_actions"))
 
@@ -1951,7 +1964,7 @@ class FitReport(Base):
         keeps every field."""
         lines = [f"FitReport: Rwp {self.rwp:.4f}, GoF {self.gof:.2f}"]
         lines += [f"  {line}" for line in self.summary.splitlines()]
-        lines += [f"  suggestion: {a.kind}, confidence {a.confidence:.2f}"
+        lines += [f"  suggestion: {a.kind}"
                   for a in self.suggested_actions if a.active]
         return "\n".join(lines)
 

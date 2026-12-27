@@ -38,8 +38,8 @@ Load it when something declined to answer — an abstention, a caveat, a failed 
 `Layer 1`'s gates, for reference, are: resolvability on the **scale-normalised**
 Gram matrix, a 0.4·FWHM validity radius (a peak 5 FWHM off must trigger
 "re-detect", never a confident small-offset reading), local χ²_red
-significance, and share-based global maturity. Confidence weights *importance*
-(share of χ²), not only statistical significance — at high counting statistics
+significance, and share-based global maturity. Suggestions are listed by *importance*
+(share of χ²), not by statistical significance — at high counting statistics
 the second-order leakage of a peak shift into the width column is significant
 but carries a per-cent-level share.
 

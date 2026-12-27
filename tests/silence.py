@@ -130,31 +130,6 @@ def _setting_assumed_silent() -> list:
     return [*_setting_assumed("F d -3 m:1"), *_setting_assumed("F m -3 m")]
 
 
-def _pks(rows) -> list:
-    """What the reader says of two bare columns under a peak list's suffix."""
-    import rietx as rx
-
-    found: list = []
-    with tempfile.TemporaryDirectory() as tmp:
-        path = pathlib.Path(tmp) / "rows.pks"
-        path.write_text("".join(f"{t:.2f} {y}\n" for t, y in rows), encoding="utf-8",
-                        newline="\n")
-        rx.read_pattern(path, diagnostics=found)
-    return found
-
-
-def _may_be_peak_list_fires() -> list:
-    """Nine reflections of a cubic cell, no header and no hkl."""
-    from tests.test_readers import _CUBIC_LINES
-
-    return _pks([(t, 100 + i) for i, t in enumerate(_CUBIC_LINES)])
-
-
-def _may_be_peak_list_silent() -> list:
-    """Nine rows of a scan, its 0.013° step printed to two decimals."""
-    return _pks([(10.0 + 0.013 * i, 500 + i % 7) for i in range(9)])
-
-
 def _multiplicity_fires() -> list:
     """A file stating multiplicity 6 for a site nowhere near a 6e position."""
     from tests.test_cif_stated_columns import FE, MULT, O_FAR, _cif
@@ -739,17 +714,6 @@ def _net_read(offset: float) -> list:
             "_pd_proc_intensity_net": y.tolist()})
         rx.read_pattern(p, diagnostics=found)
     return found
-
-
-def _net_background_fires() -> list:
-    """A net column riding 300 counts above zero everywhere."""
-    return _net_read(300.0)
-
-
-def _net_background_silent() -> list:
-    """The same column returning to zero between its peaks, as a subtracted
-    pattern does (``test_readers.py``'s T6)."""
-    return _net_read(0.0)
 
 
 def _weight_read(weights: list[float]) -> list:
@@ -3653,10 +3617,6 @@ SILENCE: dict[str, Pair] = {
         "tests/test_divergence_slit.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(
         _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
-    "PATTERN_MAY_BE_PEAK_LIST": Pair(
-        _may_be_peak_list_fires, _may_be_peak_list_silent, "tests/test_readers.py"),
-    "PATTERN_NET_HAS_BACKGROUND": Pair(
-        _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(
         _sigma_nonpositive_fires, _sigma_nonpositive_silent,
         "tests/test_readers_robust.py"),

@@ -68,9 +68,8 @@ def main() -> None:
 
     # --- what does the raw pattern look like, before any model?
     diag = diagnose(data, wavelength=1.5405929)
-    print(f"\ndiagnostics: {diag.n_peaks} peaks ({diag.peak_density_per_deg:.2f}/deg), "
-          f"S/B {diag.signal_to_background:.1f}, hump {diag.amorphous_hump_score:.3f}, "
-          f"air-scatter gain {diag.air_scatter_gain:.3f}")
+    print(f"\ndiagnostics: {diag.n_peaks_measured} peaks, "
+          f"S/B {diag.signal_to_background:.1f}")
     for flag in diag.contamination:
         print(f"  contamination: {flag.kind} at {flag.two_theta:.3f} deg "
               f"({flag.intensity_ratio:.1%} of its {flag.parent_two_theta:.3f} parent)")
@@ -125,7 +124,7 @@ def main() -> None:
     print("  Layer 2 suggested actions:")
     for action in report.suggested_actions[:5]:
         mark = " " if action.active else "x"
-        print(f"    [{mark}] {action.confidence:.2f} {action.kind}"
+        print(f"    [{mark}] {action.kind}"
               f"{'  vetoed: ' + action.vetoed_by if action.vetoed_by else ''}")
     if not report.suggested_actions:
         print("    (none — the remaining misfit is not attributable to a "

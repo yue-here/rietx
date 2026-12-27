@@ -9,12 +9,12 @@ report = ref.report(plan="mccusker_structural")  # the plan supplies the Layer-2
 ```
 
 - **Layer 0** — model-free, always trustworthy: regions, per-region χ² share,
-  cumulative-χ² breakpoints, residual peaks. Use this when the fit is bad.
+  residual peaks. Use this when the fit is bad.
 - **Layer 1** — gated linear attribution: per region, how much of the misfit is
   a position error, a width error, an intensity error, a mixing error, an
   asymmetry error, with esds and each term's *share* of the explained misfit.
-- **Layer 2** — typed suggested actions from a closed enum, each with a
-  confidence, a rationale, `alternatives`, and `vetoed_by`.
+- **Layer 2** — typed suggested actions from a closed enum, by the
+  share of χ² behind each, with a rationale, `alternatives`, and `vetoed_by`.
 
 The action vocabulary is closed (`ActionKind`). Each action's `rationale` gives its
 evidence, `parameter_paths` what it frees, and `execution` how it is carried out:

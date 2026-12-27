@@ -1,1 +1,0 @@
-- **`Refinement.summary(deliverable="structure")` says how far the fit moved the atoms** (WP-2004). One line names the three largest shifts from the coordinates you started with, in Å with their esds. An undeclared preferred orientation can move an atom by more than 1 Å while the rest of the report stays silent.

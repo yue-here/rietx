@@ -398,6 +398,21 @@ reading defaults.
 
 ## Handover log
 
+### 2026-12-27 (last) — the possible-peak-list warning is taken out (ghostshift runner)
+
+Settled by Claude through the decision funnel, checked blind.
+`PATTERN_MAY_BE_PEAK_LIST` goes, with the even-step test behind it.
+Grounds: nothing is built before a case needs it, and no real `.pks` or `.udi` file is known.
+A `.pks` or `.udi` that does not read as plain columns is refused as before.
+A bare list of eight or more reflections under one of those names opens as a scan, as in 1.14.
+
+### 2026-12-27 (last) — the net column's warning becomes a number on its note (ghostshift runner)
+
+Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them." Item 13.
+`PATTERN_NET_HAS_BACKGROUND` and its bar of 5σ are gone.
+The number, the column's smallest y/σ, is the value of `PATTERN_INTENSITY_NET`, and a sentence of its message.
+No intensity, σ or fitted number changes.
+
 ### 2026-12-27 (later) — the range the authors left out is excluded, and σ stays as it was (ghostshift runner, batch 30)
 
 Yue left the call to Claude's judgement on 2026-12-27. **Settled by Claude, checked blind: option (f)** of the first item under

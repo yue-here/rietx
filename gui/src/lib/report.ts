@@ -55,7 +55,6 @@ export interface GateFailure {
 
 export interface Suggestion {
   kind: string;
-  confidence: number;
   rationale: string;
   parameter_paths: string[];
   expected_delta_chi2: number | null;
@@ -79,8 +78,6 @@ export interface ApplyArm {
 export interface Row {
   action: Suggestion;
   arm: ApplyArm | null;
-  /** confidence band, for the colour — three bands, not a gradient */
-  tone: "high" | "medium" | "low";
 }
 
 /**
@@ -92,7 +89,8 @@ export interface Row {
  * phase's applicability to the other phase's button.
  *
  * Order: what you can act on, then what the engine vetoed, then what is only
- * advice — and within each group by confidence.  A vetoed action is never dropped:
+ * advice — and within each group the report's own order, by the share of χ²
+ * behind each.  A vetoed action is never dropped:
  * the veto *is* the reasoning, and hiding it would leave the panel implying the
  * report saw nothing (Layer 2's rule, one level up).
  */
@@ -101,25 +99,8 @@ export function actionRows(actions: readonly Suggestion[],
   const rank = (row: Row) =>
     row.arm?.can_apply ? 0 : row.action.vetoed_by ? 1 : 2;
   return actions
-    .map((action, i) => ({
-      action,
-      arm: arms[i] ?? null,
-      tone: confidenceTone(num(action.confidence)),
-    }))
-    .sort((a, b) => rank(a) - rank(b) || num(b.action.confidence) - num(a.action.confidence));
-}
-
-/** Three bands rather than a continuous colour ramp.
- *
- * The thresholds are the report's own vocabulary, not taste: Layer 2 caps a
- * non-separable attribution's confidence at 0.3 and a texture action with an
- * unresolved axis at 0.4, so everything below 0.4 is something the report is
- * explicitly declining to call, and drawing it in the same green as a 0.9 would
- * erase that. */
-export function confidenceTone(confidence: number): "high" | "medium" | "low" {
-  if (!(confidence > 0)) return "low";
-  if (confidence >= 0.6) return "high";
-  return confidence >= 0.4 ? "medium" : "low";
+    .map((action, i) => ({ action, arm: arms[i] ?? null }))
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 /**
