@@ -182,7 +182,7 @@ rule admits a zero-shift pattern at chance); **a window
 wider than the shift manufactures a confident wrong singleton**, so headroom
 scales the amplitude's *standard error*, never the pair scatter; and **an
 allowance is not a correction** — it finds lines, only `shift_template` moves the cell
-(`None` adopts a law only where the choice cannot matter).
+(`None` adopts a law only if the choice cannot matter).
 
 **The reversed questions are not asked in the search window** (C3): a common
 shift is estimated from the forward matches (`fom.common_shift`) and never

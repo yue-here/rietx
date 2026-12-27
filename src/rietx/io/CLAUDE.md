@@ -50,7 +50,7 @@ order in `base.ascending()`, the one place it lives:
 | duplicate 2θ, equal y | report — a format artefact | drop the repeat, `PATTERN_DUPLICATE_POINTS` |
 | duplicate 2θ, **different** y | contradiction — averaging invents a datum, dropping picks one | **raise**, naming the 2θ |
 | non-monotone (stitched, restarts) | contradiction — concatenate, sort or separate are three measurements | **raise**; name `scan=` only where the format has it |
-| fewer points than the file declares | report where each 2θ is known without the count, else contradiction | read, `PATTERN_ROWS_DROPPED` (`base.report_missing_points`); **raise** |
+| fewer points than the file declares | report if each 2θ is known without it, else contradiction | read, `PATTERN_FEWER_POINTS_THAN_DECLARED` (`base.report_missing_points`); **raise** |
 | non-constant step | neither | nothing — stitched regions are legal (SRM 660c); `.pks`/`.udi`: `PATTERN_MAY_BE_PEAK_LIST` |
 
 The finite-row drop (`base.finite_rows`, WP-2079): **a reader's decisions before
