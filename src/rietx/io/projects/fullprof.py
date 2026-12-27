@@ -129,8 +129,9 @@ The three design decisions, and why
    quantity a file states is a set of site occupancies *up to one arbitrary
    common factor*, and the corpus proves the factor is not conventional: two
    corpus files carry a factor of 2 where two others carry 1. What is recoverable is the *ratio* between sites, so
-   :func:`to_structure` divides each ``Occ`` by its site multiplicity, and
-   **requires the result to be the same for every atom in the phase** — which
+   :func:`to_structure` divides each ``Occ`` by its site multiplicity, adds the
+   atoms at one position, and
+   **requires the result to be the same for every site in the phase** — which
    is the statement "this phase is fully occupied", the only case where the
    arbitrary factor cancels. A phase where it is not constant is **refused**,
    naming the ratios, because a partially occupied site's chemical occupancy is
@@ -219,12 +220,19 @@ from ...crystallography.twins import (
 )
 from ...schemas.common import Diagnostic, Parameter
 from ..formats.base import decode
-from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
+from ._held_widths import (
+    dip_outside,
+    hold_at,
+    judge_spans,
+    negative_spans,
+    one_width_for_every_phase,
+)
 from .coverage import Stance
 from .import_loss import (
     Item,
     corrections_left_out,
     listed,
+    polarization_left_out,
     settings_left_out,
 )
 
@@ -3513,6 +3521,10 @@ class _OccupancyCheck:
     unequal: tuple[int, ...]
     #: The largest such difference, over ``factor``.
     spread: float
+    #: Each atom's part of its own site: 1.0 where it has the site to itself.
+    shares: tuple[float, ...]
+    #: How many sites the ratios were compared between.
+    n_sites: int
 
 
 def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
@@ -3525,9 +3537,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     factor of 2 on two of its files and 1 on two others.
 
     So ``Occ_i × M_general / M_i`` is the site occupancy up to one unknown
-    common factor. Where it is the *same* for every site the phase is fully
-    occupied, the factor cancels, and every rietx ``occ`` is 1.0 — which is the
-    only case a chemical occupancy is recoverable in. Where it is not, the
+    common factor. Atoms at one position share a site, and theirs are added
+    before anything is compared: a solid solution writes one line per element.
+    Where the total is the *same* for every site the phase is fully occupied and
+    the factor cancels, so every rietx ``occ`` is the atom's part of its site
+    (1.0 where it is alone there) — which is the only case a chemical occupancy
+    is recoverable in. Where it is not, the
     factor and the partial occupancies are not separable and the phase is
     refused, naming the ratios: handing the column through would be a silently
     wrong structure factor.
@@ -3592,7 +3607,8 @@ def _check_occupancies(phase: FullProfPhase,
     # common factor F (the corpus has 1 and 2, and 0.5 is as legal), and a gate
     # fed Occ x M/m x F decides differently at each F for the same file
     # (#1014 round 7, item 3).  What the gate asks is the chemical occupancy.
-    top = max((abs(o) for o in occupancies), default=0.0)
+    sites = _shared_sites(phase.atoms)
+    top = max(abs(o) for o in _site_totals(sites, occupancies))
     if top > 0.0:
         occupancies = [o / top for o in occupancies]
     applied, _ = ({}, {}) if cell is None else applied_twin_merges(
@@ -3605,15 +3621,21 @@ def _check_occupancies(phase: FullProfPhase,
                 for j, a in enumerate(phase.atoms)]
 
     ratios = ratios_under(applied)
-    reference = max(ratios, key=abs)
+    limit = _OCCUPANCY_REFUSED_FROM - 1e-12
+    totals = _site_totals(sites, ratios)
+    if len(sites) < len(ratios) and not _agree(totals, limit) and _agree(ratios, limit):
+        # every line states a full atom, so the file's own reading is one site
+        # each, whatever positions they repeat
+        sites, totals = [[j] for j in range(len(ratios))], ratios
+    reference = max(totals, key=abs)
     # refused first, whatever the file printed: an Occ spelled ``1.`` prints to
     # the units place, and its half-unit reach would let the factor-of-two
     # origin error through.  1e-12 keeps a difference of exactly the limit on
     # the refused side of the division's own rounding
-    limit = (_OCCUPANCY_REFUSED_FROM - 1e-12) * abs(reference)
-    if reference == 0.0 or any(abs(r - reference) >= limit for r in ratios):
-        stated = ", ".join(f"{a.label}={r:.6f}"
-                           for a, r in zip(phase.atoms, ratios, strict=True))
+    if not _agree(totals, limit):
+        stated = ", ".join(
+            f"{'+'.join(phase.atoms[j].label for j in site)}={total:.6f}"
+            for site, total in zip(sites, totals, strict=True))
         raise FullProfPcrError(
             f"{where}: FullProf's Occ column does not reduce to one chemical "
             f"occupancy. Occ x M_general/M_site is [{stated}] under "
@@ -3626,32 +3648,74 @@ def _check_occupancies(phase: FullProfPhase,
             f"typed to too few digits (1/48 as 0.021). For the last, write Occ "
             f"to five decimals (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
-    below = _below_another(phase.atoms, ratios, reference)
+    below = _below_another(phase.atoms, ratios, reference, sites)
+    shares = [1.0] * len(ratios)
+    for site, total in zip(sites, totals, strict=True):
+        if len(site) > 1:
+            for j in site:
+                shares[j] = ratios[j] / total
     return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
-                           max(below.values(), default=0.0))
+                           max(below.values(), default=0.0), tuple(shares),
+                           len(sites))
 
 
-def _below_another(atoms: list, ratios: list[float], reference: float
-                   ) -> dict[int, float]:
-    """The sites whose ratio lies below another's by more than the printing.
+def _shared_sites(atoms: list) -> list[list[int]]:
+    """The atom indices at each position, in the file's order.
+
+    One position is one printed coordinate triple, modulo a lattice translation
+    (:data:`_MAGNETIC_MATCH_ATOL`): a mixed site repeats its triple per element.
+    """
+    sites: list[list[int]] = []
+    for j, atom in enumerate(atoms):
+        for site in sites:
+            gaps = [abs(atom.values[k].value - atoms[site[0]].values[k].value) % 1.0
+                    for k in ("x", "y", "z")]
+            if all(min(g, 1.0 - g) <= _MAGNETIC_MATCH_ATOL for g in gaps):
+                site.append(j)
+                break
+        else:
+            sites.append([j])
+    return sites
+
+
+def _site_totals(sites: list[list[int]], values: list[float]) -> list[float]:
+    """``values`` added over each site, one lone value coming back untouched."""
+    return [values[site[0]] if len(site) == 1 else math.fsum(values[j] for j in site)
+            for site in sites]
+
+
+def _agree(ratios: list[float], limit: float) -> bool:
+    """Whether every ratio is within ``limit`` of the largest, over it."""
+    reference = max(ratios, key=abs)
+    return reference != 0.0 and all(
+        abs(r - reference) < limit * abs(reference) for r in ratios)
+
+
+def _below_another(atoms: list, ratios: list[float], reference: float,
+                   sites: list[list[int]] | None = None) -> dict[int, float]:
+    """The atoms whose site's ratio lies below another's by more than the printing.
 
     Each ratio is ``Occ x M/m``, so its rounding is the printed ``Occ``'s times
     M/m, and two ratios agree when they differ by no more than the two
     roundings together (WP-2006 Ruling 7).  A site built in code carries no
     printing, so nothing is claimed about one.  Every pair is asked, since one
     coarsely printed site (``1.``) agrees with all the others and hides none.
-    Returns each such site's largest difference, over ``reference``.
+    Atoms on one of ``sites`` are asked as one, their ratios and roundings
+    added.  Returns each such atom's largest difference, over ``reference``.
     """
+    sites = sites or [[j] for j in range(len(ratios))]
     below: dict[int, float] = {}
     printed = [a._occ_rounding for a in atoms]
     if all(p is not None and math.isfinite(p) for p in printed):
         slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
                  for p, r, a in zip(printed, ratios, atoms, strict=True)]
-        share = [r / reference for r in ratios]
-        for j, k in itertools.permutations(range(len(ratios)), 2):
-            gap = share[k] - share[j]
-            if gap > (slack[j] + slack[k]) / abs(reference) + 1e-12:
-                below[j] = max(gap, below.get(j, 0.0))
+        slack = _site_totals(sites, slack)
+        share = [r / reference for r in _site_totals(sites, ratios)]
+        for a, b in itertools.permutations(range(len(sites)), 2):
+            gap = share[b] - share[a]
+            if gap > (slack[a] + slack[b]) / abs(reference) + 1e-12:
+                for j in sites[a]:
+                    below[j] = max(gap, below.get(j, 0.0))
     return below
 
 
@@ -5089,6 +5153,8 @@ def _left_out(model: FullProfModel, named: str, merged: dict,
         settings += more[1]
     corrections_left_out(diagnostics, named, corrections,
                          held="The numbers are on the FullProfModel.")
+    polarization_left_out(diagnostics, named, _file_polarization(model),
+                          reader="fullprof.to_instrument")
     settings_left_out(diagnostics, named, settings,
                       held="The numbers are on the FullProfModel.")
 
@@ -5345,7 +5411,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # equation in two unknowns — so it is reported rather than fixed, and
         # only where an origin was chosen: a symbol with one origin setting
         # leaves the check nothing to license (WP-2006 Ruling 8).
-        if (len(ph.atoms) == 1 and ph.space_group.endswith((":1", ":2"))
+        if (check.n_sites == 1 and ph.space_group.endswith((":1", ":2"))
                 and ":" not in ph.space_group_raw):
             unchecked_occupancy.append(
                 (f"phases.{structure_index}", ph.space_group))
@@ -5477,9 +5543,10 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                         x=_p(atom.values["x"], f"atom {atom.label!r}'s x"),
                         y=_p(atom.values["y"], f"atom {atom.label!r}'s y"),
                         z=_p(atom.values["z"], f"atom {atom.label!r}'s z"),
-                        # Fully occupied, verified above; the file's own Occ is a
-                        # multiplicity-scaled quantity and stays on the model.
-                        occ=rx.Parameter(value=1.0, min=0.0),
+                        # A full site, verified above, and the atom's part of
+                        # it; the file's own Occ is a multiplicity-scaled
+                        # quantity and stays on the model.
+                        occ=rx.Parameter(value=check.shares[atom_index], min=0.0),
                         biso=_p(atom.values["biso"],
                                 f"atom {atom.label!r}'s Biso",
                                 add=overall_b.get(structure_index, 0.0)),
@@ -5911,7 +5978,8 @@ def _the_phase(view: FullProfModel, phase: str | None, where: str
             f"different {', '.join(differ)}, and an instrument has one peak "
             f"shape. "
             + (f"Pass phase= to choose the phase whose shape to read (its "
-               f"phases: {names})" if phase is None else
+               f"phases: {names}){one_width_for_every_phase('Y', 'X')}"
+               if phase is None else
                "Give each phase its own name in the file, then pass phase="))
     return chosen[0]
 
@@ -5963,16 +6031,8 @@ def _total_widths(ph: FullProfPhase, where: str,
             f"{ph.strain_model or 0}): "
             f"{', '.join(f'{k} = {v:g}' for k, v in broad.items())}. An "
             f"instrument has no such term. Pass phase= to read a phase without "
-            f"one, or set these to 0 in the file and refine the broadening in "
-            f"rietx")
-    asymmetry = {_column_label(key): _stated(ph, key)
-                 for key in ("asy1", "asy2", "asy3", "asy4") if _stated(ph, key)}
-    if asymmetry:
-        raise FullProfPcrError(
-            f"{of} has {', '.join(f'{k} = {v:g}' for k, v in asymmetry.items())}, "
-            f"FullProf's empirical asymmetry (manual eq. 3.29), which rietx does "
-            f"not have. Set Asy1 to Asy4 to 0 in the file to read the widths "
-            f"without it, then refine instrument.geometry.axial_sl and axial_hl")
+            f"one, whose width every phase then gets, or set these to 0 in the "
+            f"file and refine the broadening in rietx")
     # HG² = U tan² + V tan + W + IG/cos² and 1/cos² = 1 + tan², so IG folds
     # into both U and W. HL = X tan + Y/cos, whose letters rietx swaps.
     u, v, w, x, y, ig = (_stated(ph, key)
@@ -6028,6 +6088,61 @@ def _the_wavelengths(view: FullProfModel, where: str) -> tuple[float, float, flo
     return lam1, lam2, ratio
 
 
+def _asymmetry_shift(asy: tuple[float, ...], widths: dict[str, float],
+                     two_theta: float) -> float:
+    """How far ``Asy1`` to ``Asy4`` move the top of a peak at ``two_theta``, in
+    degrees 2θ, positive towards higher angle.
+
+    FullProf multiplies the peak by Bérar and Baldinozzi's factor (1993, J.
+    Appl. Cryst. 26, 128-129; manual eq. 3.29), which leaves its area alone. In
+    rietx's sign, z = (2θ - 2θ_h)/FWHM, it is 1 - [P₁F_a + P₂F_b]/tanθ_h -
+    [P₃F_a + P₄F_b]/tan2θ_h with F_a = 2z·exp(-z²) and F_b = (4z² - 3)F_a, and
+    0 where that is negative. The manual's text prints another F_b. This form
+    gives FullProf's own computed curve of its PbSO4 example to 0.03 %.
+    """
+    import numpy as np
+
+    from ...model.profiles.caglioti import gaussian_fwhm, lorentzian_fwhm
+    from ...model.profiles.pseudovoigt import pseudo_voigt, tch_gamma_eta
+
+    half = two_theta / 2.0
+    gamma, eta = tch_gamma_eta(
+        gaussian_fwhm(half, widths["u"], widths["v"], widths["w"]),
+        lorentzian_fwhm(half, widths["x"], widths["y"]))
+    theta = np.radians(half)
+    z = np.linspace(-1.5, 1.5, 3001)
+    f_a = 2.0 * z * np.exp(-z * z)
+    f_b = (4.0 * z * z - 3.0) * f_a
+    factor = (1.0 - (asy[0] * f_a + asy[1] * f_b) / np.tan(theta)
+              - (asy[2] * f_a + asy[3] * f_b) / np.tan(2.0 * theta))
+    peak = pseudo_voigt(z, 1.0, eta) * np.maximum(factor, 0.0)
+    return float(z[np.argmax(peak)] * gamma)
+
+
+def _asymmetry_left_out(ph: FullProfPhase, widths: dict[str, float],
+                        fitted: tuple[float, float] | None, limit: float,
+                        ) -> tuple[str, float] | None:
+    """The words for ``Asy1`` to ``Asy4`` and the largest shift of a peak's top
+    they make in the range the file fits, or ``None`` where they are 0."""
+    asy = {key: _stated(ph, key) for key in ("asy1", "asy2", "asy3", "asy4")}
+    if not any(asy.values()):
+        return None
+    said = ", ".join(f"{_column_label(k)} = {v:g}" for k, v in asy.items() if v)
+    start, end = fitted or (0.0, 180.0)
+    # the factor has no value at either end of the axis
+    ends = [x for x in (start, min(end, limit)) if start <= limit and 0.0 < x < 180.0]
+    shifts = [(_asymmetry_shift(tuple(asy.values()), widths, x), x)
+              for x in dict.fromkeys(ends)]
+    moved = " and ".join(f"by {s:+.3f}° at 2θ = {x:g}°" for s, x in shifts)
+    return (
+        f"{said} are the file's empirical asymmetry (manual eq. 3.29), below 2θ = "
+        f"AsyLim = {limit:g}°. rietx has no such term, so the peaks here are "
+        f"drawn without it"
+        + (f". In the file they move the top of a peak {moved}, and its area "
+           f"stays" if moved else ", and the file fits no angle below that"),
+        max((s for s, _ in shifts), key=abs, default=0.0))
+
+
 def _the_polarization(view: FullProfModel, where: str) -> float:
     """``Source.polarization``, the fraction K of :class:`Source`.
 
@@ -6043,6 +6158,22 @@ def _the_polarization(view: FullProfModel, where: str) -> float:
             f"factor (manual eq. 3.26). Rpolarz is a fraction from 0 to 1, and "
             f"Cthm is cos² of twice the monochromator angle")
     return (1.0 - k) / (1.0 - k + k * cthm)
+
+
+def _file_polarization(view: FullProfModel) -> list[tuple]:
+    """:func:`~.import_loss.polarization_left_out`'s row for one X-ray pattern.
+    An ``Ilo`` other than 0 or 3 is another factor, which has its own words
+    in :data:`_ILO_FACTORS`, and numbers that are no factor say nothing."""
+    ilo = int(view.control["ilo"])
+    if view.job != 0 or ilo not in (0, 3):
+        return []
+    try:
+        k = _the_polarization(view, "")
+    except FullProfPcrError:
+        return []
+    words = f"Cthm {float(view.pattern['cthm']):g}" + (
+        f" and Rpolarz {float(view.pattern['rpolarz']):g} under Ilo 3" if ilo == 3 else "")
+    return [(k, words, float(view.pattern["lambda1"]), "")]
 
 
 #: The background :func:`from_structure` writes where it has none to state:
@@ -6164,7 +6295,11 @@ def to_instrument(model: FullProfModel, instrument, *,
         changed copy is returned, and the one passed in never changes.
     phase
         The phase whose peak shape to read, where the pattern's phases state
-        different ones. ``None`` is refused where they differ.
+        different ones. ``None`` is refused where they differ. The instrument
+        gives every phase the chosen one's width, so choose the narrowest. A
+        broader phase's difference goes on that phase: ``lor_size`` for Y,
+        ``lor_strain`` for X, ``gauss_size`` for W + GauSiz, and
+        ``gauss_strain`` for U less that for W.
     dataset
         The pattern of a multi-pattern (``NPATT``) file, counted from 0, as
         :func:`to_structure` takes it.
@@ -6173,7 +6308,7 @@ def to_instrument(model: FullProfModel, instrument, *,
         value the read raised or widened a bound for, and one for widths that
         go negative outside the range the file fits, and
         one ``FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`` (``warning``) for the axial terms,
-        for ``muR`` and for the background, where the returned instrument
+        for ``Asy1`` to ``Asy4``, for ``muR`` and for the background, where the returned instrument
         computes the file's differently, and one ``FULLPROF_TIE_DROPPED``
         (``warning``) per codeword two background points share. ``None`` reads
         silently and returns the same instrument.
@@ -6202,6 +6337,8 @@ def to_instrument(model: FullProfModel, instrument, *,
       1 + tan²θ), and the Lorentzian letters swap: ``x`` = Y and ``y`` = X;
     - ``axial_sl`` and ``axial_hl``, FullProf's ``S_L`` and ``D_L`` (Finger,
       Cox & Jephcoat 1994, J. Appl. Cryst. 27, 892-900);
+    - ``Asy1`` to ``Asy4`` are left out, since rietx has no such term, and the
+      warning says how far they move the file's own peaks;
     - on a Bragg-Brentano instrument, ``SyCos`` as ``sample_displacement`` and
       ``SySin`` as ``sample_transparency`` (each left to the plan where both
       the file and the instrument have 0), the
@@ -6221,9 +6358,8 @@ def to_instrument(model: FullProfModel, instrument, *,
 
     Refused, each naming the file and what to change: phases whose shapes
     differ with no ``phase=``; a peak shape other than ``Npr = 7``; a size or
-    strain model that adds width; ``Asy1`` to ``Asy4`` other than 0; an
-    instrument of the other radiation; ``SyCos`` or ``SySin`` on another
-    geometry; an ``Ilo`` other than 0 or 3; and a width that goes negative
+    strain model that adds width; an instrument of the other radiation;
+    ``SyCos`` or ``SySin`` on another geometry; an ``Ilo`` other than 0 or 3; and a width that goes negative
     inside the 2θ range the file fits. One that goes negative only outside it
     draws no peak of the file's, so it is read and
     ``FULLPROF_PROFILE_ADJUSTED`` names the angle.
@@ -6346,13 +6482,29 @@ def to_instrument(model: FullProfModel, instrument, *,
         out.background = background
     if diagnostics is not None:
         diagnostics.extend(_differs(view, out, s_l, d_l, where))
+        if left := _asymmetry_left_out(ph, widths, fitted,
+                                       float(view.pattern["asylim"])):
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED",
+                where=["instrument.zero_shift"],
+                value=left[1], message=f"{where}: {left[0]}.",
+                # measured on FullProf's own curve of its PbSO4 example, where
+                # the file's cell is the answer: 0.03 % off with the zero held,
+                # 0.005 % with it free, 0.06 % with the axial terms free too
+                suggestion="Refine the zero beside the cell, with "
+                           "ref.set_vary('instrument.zero_shift', True). The "
+                           "file's Zero is usually refined beside its asymmetry, so "
+                           "a cell refined with it held is biased. Free "
+                           "instrument.geometry.axial_sl and axial_hl only on a "
+                           "standard: they fit an asymmetry too, and they move "
+                           "the cell."))
     return out
 
 
 def _differs(view: FullProfModel, out, s_l: float, d_l: float,
              where: str) -> list[Diagnostic]:
     """One report per axial or absorption term of the file ``out`` computes
-    differently, the two this reader does not carry exactly."""
+    differently. ``Asy1`` to ``Asy4`` are :func:`_asymmetry_left_out`'s."""
     found: list[tuple[str, str, float]] = []
     if s_l or d_l:
         limit = float(view.pattern["asylim"])
@@ -6505,6 +6657,8 @@ def to_joint_refinement(model: FullProfModel, instruments, *,
         built.append(to_structure(
             model, dataset=k, drop_parameter_ties=drop_parameter_ties,
             cell_limits=cell_limits, diagnostics=found))
+        # the instrument this call builds below carries the pattern's K
+        found = [d for d in found if d.where != ["instrument.polarization"]]
         # a phase is counted within its pattern there and within the file here
         order = [ph.index - 1 for ph in view.phases]
         in_file = partial(re.sub, r"\bphases\.(\d+)",

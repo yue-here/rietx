@@ -1807,8 +1807,13 @@ ROWS: tuple[Row, ...] = (
                   "the fit out of the angles named")),
     Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read could not carry: "
-                  "io.projects.fullprof.to_instrument, for the three terms it does not carry "
-                  "exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
+                  "io.projects.fullprof.to_instrument, for the four terms it does not carry "
+                  "exactly. Asy1 to Asy4 not 0: rietx has no such term, so it is left out and "
+                  "the message gives how far it moves the file's own peak tops at each end of "
+                  "the range below AsyLim. The formula reproduces FullProf's own curve of its PbSO4 example "
+                  "to 0.03 %. Fitted to that curve, the cell is 0.03 % off with the file's "
+                  "Zero held, 0.005 % with it refined and 0.06 % with axial_sl and axial_hl "
+                  "refined too, so the suggestion names the zero (WP-1911). S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
                   "otherwise, 3.6 % of the largest peak against FullProf 8.20 on one "
                   "example at S/L 0.03 and H/L 0.02 (WP-2378), more above AsyLim. "
                   "muR differing from the caller's mu_r, a 0 in either included. Reported "
@@ -1820,7 +1825,8 @@ ROWS: tuple[Row, ...] = (
                   "coefficients need the fitted range, which the file does not settle "
                   "(WP-2382). Acts on nothing"),
         response="warning",
-        responds=("before quoting Biso or a phase fraction, set mu_r on a capillary to the "
+        responds=("before quoting a cell, for Asy1 to Asy4 refine zero_shift beside it; before "
+                  "quoting Biso or a phase fraction, set mu_r on a capillary to the "
                   "specimen's value, for the axial terms refine them against the data, and "
                   "for the background check that the instrument's own form suits the pattern"),
         scope=("all",)),
@@ -1896,19 +1902,28 @@ ROWS: tuple[Row, ...] = (
                   "has such sites, and its formula fits them as listed. The value is the file's own, and no number "
                   "of ours is compared. A CIF's orientation and extinction are "
                   "IMPORT_FIELD_NOT_CARRIED's: a CIF is read for its structure, often "
-                  "for another specimen, where a project file is the refinement itself"),
+                  "for another specimen, where a project file is the refinement itself. "
+                  "polarization_left_out does compare one of ours: the file's K with the one an "
+                  "Instrument preset sets at its wavelength (0.5 at a tube's Ka line, 0.99 "
+                  "elsewhere), to the three decimals a file's digits give, silent "
+                  "where they agree. A published Fe-Sb file's K = 1 read at 0.5 gives B "
+                  "-0.63(12) against its authors' 1.12(5), and 1.13(11) at 1. The "
+                  "conversions reproduce FullProf's CORR to 3e-5 and GSAS-II's Icorr to "
+                  "4e-4 (WP-1911). polarization_unread names a convention not established here "
+                  "(IPOLA, Jana's lpfactor, a GSAS-II azimuth) and gives no K."),
         grounds=("Leaving the term out changes the calculated intensities, by the term's "
                  "own definition in the format's documentation or the CIF dictionary."),
         response='warning',
-        responds=('hold back Biso, the scale and a fraction until the term is declared, or '
+        responds=('hold back Biso, the scale and a fraction until the term is declared or K is set, or '
                   'say it is missing')),
     Row("IMPORT_FIELD_NOT_CARRIED", "code", tier=1, ambiguity=1,
         evidence=("a record of what a build left out (io/projects/import_loss."
                   "settings_left_out): where the file departs from the usual refinement "
                   "and a Structure has no field for it (an excluded region, an "
-                  "anisotropic broadening, a phase not used, a lattice strain), and any "
+                  "anisotropic broadening, a phase not used, a lattice strain, an isotropic size or strain "
+                  "no one number states for the whole project), and any "
                   "record or key no row of the reader's table sorts. What nearly every "
-                  "file states (wavelength, widths, zero, range, scale, refine flags) "
+                  "file states (wavelength, instrument widths, zero, range, scale, refine flags) "
                   "stays on the parsed model and fires nothing"),
         grounds="The schema has no field for them on a structure.",
         response='info',
@@ -2361,6 +2376,45 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("declare a texture and refine it before quoting a scale, fraction, ADP or "
                   "occupancy")),
+    Row("GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED", "code", tier=1, ambiguity=1,
+        evidence=("warning; a record of what a read could not carry: "
+                  "io.projects.gsas2.to_instrument, one per term of the file left out. "
+                  "DisplaceX or DisplaceY not 0: the peak "
+                  "positions stored in 11 projects follow half the shift the two numbers give in "
+                  "a twelfth, saved by a later GSAS-II, and a .gpx does not say which rule wrote "
+                  "it (WP-1911). Transparency not 0: no project on disk has one, so its unit is "
+                  "unmeasured. A Shift with no goniometer radius. A roughness whose factor is "
+                  "not positive over the fitted range. An Absorption on a geometry with no mu_r, "
+                  "or a mu_r or a roughness on the caller's instrument alone: the caller's is "
+                  "kept. The background is not named here, since the read names it "
+                  "(GSAS2_GPX_BACKGROUND_NOT_CARRIED). Acts on nothing (tests/test_projects_gsas2_instrument.py)"),
+        response="warning",
+        responds=("before quoting a cell from a capillary, refine the two capillary offsets "
+                  "beside it; before quoting Biso or a phase fraction, check the absorption "
+                  "or the roughness named"),
+        scope=("all",)),
+    Row("GSAS2_GPX_PROFILE_ADJUSTED", "code", tier=1, ambiguity=1,
+        evidence=("info; io.projects.gsas2.to_instrument, one per bound of the caller's "
+                  "instrument moved to take the file's value, by the rule "
+                  "TOPAS_PROFILE_ADJUSTED's row states (_held_widths.hold_at is the calls' "
+                  "one box rule), and once where a width is negative only outside the 2theta "
+                  "range the file fits (_held_widths.judge_spans)"),
+        response="info",
+        responds=("nothing while the value is held; set the bound back before freeing the "
+                  "parameter"),
+        scope=("all",)),
+    Row("GSAS2_GPX_ROUGHNESS_UNPHYSICAL", "code", tier=1, ambiguity=1,
+        evidence=("warning; io.projects.gsas2.to_instrument, where the file's SurfRoughA and "
+                  "SurfRoughB give a Suortti factor above 1 at the start of the fitted range. "
+                  "Arithmetic on the file's two numbers: the factor is 1 at 2theta = 180 deg and "
+                  "a rough surface only weakens the lower angles (Suortti 1972). The pair is "
+                  "carried, since the project's own fit used it: two public projects hold A at "
+                  "1000, and their stored curves come back to 0.6 and 1.8 % with it and 12.3 and "
+                  "16.3 % without it (WP-1911)"),
+        response="warning",
+        responds=("hold back Biso, the scale and a fraction until the pattern is refitted "
+                  "without the roughness"),
+        scope=("all",)),
     Row("GSAS2_INSTPRM_CONVENTION_ASSUMED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1596 and the reader at :1536-1541: '
                   "SH/L, GSAS-II's combined (S+H)/L, is split evenly into axial_sl = axial_hl = "
@@ -5483,8 +5537,8 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing, where the bank's channels hold counts; if the export had already "
                   "divided by the bin width, declare intensity_basis='density' and refit")),
     Row("TOPAS_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,
-        evidence=("read the site in topas.read_topas_inp: a str block that states no phase_name or"
-                  " no space_group is skipped as a phase, recorded on model.skipped_blocks with "
+        evidence=("read the site in topas.read_topas_inp: a str block that states no space_group,"
+                  " or no phase_name beside a magnetic group, a moment or no cell, is skipped as a phase, recorded on model.skipped_blocks with "
                   "what it lacked and carried, and reported. to_structure then refuses to build "
                   "while other phases would, where the block carries a cell or a site (weight "
                   "fractions would not sum); for a block carrying neither, this report is the only"
@@ -5627,6 +5681,17 @@ ROWS: tuple[Row, ...] = (
                  'choice.'),
         response='info',
         responds='note the setting the file named, which is the one built'),
+    Row("TOPAS_PHASE_UNNAMED", "code", tier=1, ambiguity=1,
+        evidence=("read the site in topas.read_topas_inp: fires once per str block that states a "
+                  "space group and a cell and no phase_name, which is read as phase N, the "
+                  "file's N-th str (the next N no phase of the file goes by). One published "
+                  "refinement's file states one (WP-1911). A magnetic one stays "
+                  "skipped (tests/test_projects_topas.py::"
+                  "test_a_str_block_with_no_phase_name_is_a_phase_under_a_made_name)"),
+        grounds=("A name is a label and enters no intensity. Refusing the file, or leaving the "
+                 "phase out, loses a phase the file states."),
+        response="info",
+        responds="nothing, or rename the phase"),
     Row("TOPAS_PHASE_RESTATED_IN_P1", "code", tier='caller', ambiguity=1,
         evidence=('caller: read the site at topas_input.py:927; fires only under '
                   "p1_expand='auto' (or True), default False in the writer (topas_input.py:881, "
@@ -16880,10 +16945,12 @@ ROWS: tuple[Row, ...] = (
                   "never fitted, a declared prior or density the data contradict, every class "
                   "refuted), which the message names; a raised fit standing alone is told to run "
                   "again; picks no class")),
-    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
-        evidence=("read the three sites: a project file's names declaring the terms rietx models "
+    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=5,
+        evidence=("read the five sites: a project file's names declaring the terms rietx models "
                   "from the file's value, and refining one only where the data support it. "
-                  "A CIF's names adding the counted hydrogens as atoms. A modulated CIF's says "
+                  "A CIF's names adding the counted hydrogens as atoms. A polarisation's "
+                  "names setting the file's own K and holding it, or the beam's own where "
+                  "the file's convention gives none. A modulated CIF's says "
                   "rietx has no such model and what not to quote. None picks a value")),
     Row("IMPORT_FIELD_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read the site: it names reading each value and picks none")),
@@ -16923,11 +16990,13 @@ ROWS: tuple[Row, ...] = (
                   "rounded Occ nothing; ranks neither. A magnetic phase's says to refine the "
                   "moments, since the built phase has one scale where the file states two "
                   "(arithmetic: at one intensity a moment goes as the inverse square root of the scale)")),
-    Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: for a polynomial or Chebyshev background names the "
                   "BackgroundChebyshev of as many terms as the file uses (its last with a "
                   "value or a codeword), which spans the same curves on any interval; for points it names the point to add or remove. None for a form "
-                  "rietx has no equal of")),
+                  "rietx has no equal of. For Asy1 to Asy4 it names refining the zero beside "
+                  "the cell, measured on one pattern, FullProf's PbSO4 example (WP-1911): on its "
+                  "calculated curve the cell is 0.03 % off with the zero held and 0.005 % with it free")),
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
         evidence=('read the six sites: four in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
@@ -16949,6 +17018,13 @@ ROWS: tuple[Row, ...] = (
         evidence=('read gsas2._report_cif: tells the caller to set the listed terms in GSAS-II, '
                   'or, for a peak equation, which rietx does not translate, to refine without '
                   'it before comparing; names no value')),
+    Row("GSAS2_GPX_ROUGHNESS_UNPHYSICAL.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("names the refit without the term, before B or a fraction is quoted; the "
+                  "factor above 1 is arithmetic on the file's own pair")),
+    Row("GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic and a record: a capillary displacement gives both starts the two measured rules imply and "
+                  "names refining the offsets with the cell. A Shift with no radius and a "
+                  "Transparency name the parameter to refine. None for the rest")),
     Row("GSAS2_GPX_BACKGROUND_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read gsas2.py:1404: 'Choose a background and refine it' names no background "
                   "and ranks none (auto_background is the caller's verb)")),

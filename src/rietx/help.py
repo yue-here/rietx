@@ -3090,30 +3090,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "FULLPROF_PROFILE_ADJUSTED": HelpEntry(
         title="A FullProf profile value or its box was adjusted",
         description=(
-            "Reading a FullProf file's instrument terms into an instrument you passed "
-            "changed one value in one of two ways. A W between 0 and 1e-8 was raised "
-            "to 1e-8, the smallest Gaussian variance this package holds. Or the "
-            "instrument you passed had a min or max the file's value lies outside, "
-            "and the bound was moved to take the value. The value is held either way. "
-            "The bound matters only if a later stage frees the parameter. The same note "
-            "names a width that goes negative outside the range the file fits. It is "
-            "read as stated, and a fit that reaches those angles warns."
+            "A W between 0 and 1e-8 was raised to 1e-8, the smallest Gaussian variance "
+            "this package holds. Or the file's value lies outside a min or max of the "
+            "instrument you passed, and the bound was moved to take it. The value is "
+            "held either way, so the bound matters only if a later stage frees the "
+            "parameter. The same note names a width that goes negative outside the range "
+            "the file fits. It is read as stated, and a fit that reaches those angles "
+            "warns."
         ),
     ),
     "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED": HelpEntry(
         title="The instrument computes a term differently from the FullProf file",
         description=(
-            "The instrument read from a FullProf file does not reproduce one term of "
-            "the file's calculated pattern, and the message gives the file's value. "
-            "The absorption stays as the instrument you passed states it. On a "
-            "capillary, set `mu_r` where the file's value is right; another geometry "
-            "has no `mu_r`. The "
-            "axial divergence is set from the file, but FullProf computes that "
-            "asymmetry its own way and only below its `AsyLim` angle. Peak heights at "
-            "low angle then differ, so refine the two axial terms against your data. "
-            "The background is the file's only where the file gives it as points over "
-            "the whole range it fits. Otherwise yours stays, so check that it suits "
-            "the pattern."
+            "The message names the term and gives the file's value. The absorption stays "
+            "yours: on a capillary, set `mu_r` where the file's value is right. FullProf "
+            "computes the axial divergence its own way and only below its `AsyLim` "
+            "angle, so refine the two axial terms against your data. The empirical "
+            "asymmetry `Asy1` to `Asy4` has no counterpart here and is left out, so "
+            "refine `zero_shift` with the cell. The background is the file's only where "
+            "the file gives it as points over the whole range it fits. Otherwise yours "
+            "stays, so check that it suits the pattern."
         ),
     ),
     "FULLPROF_OVERALL_B_ADDED_TO_ATOMS": HelpEntry(
@@ -3168,6 +3164,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "reader does not carry it, so the structure has none. The message gives "
             "each term with its value. rietx computes other intensities from the "
             "same atoms until you declare it. Biso and the scale take up the difference. "
+            "An X-ray polarisation is named where a rietx preset sets another one. "
             "A CIF that counts hydrogens without their positions is named here too. So is "
             "a CIF of a modulated structure. rietx builds its average, which has no "
             "satellite peaks, and cannot refine the modulation."
@@ -3534,6 +3531,29 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The built phase has no texture, so intensities the texture explained are "
             "left unexplained. Declare a texture yourself and refine it from zero. A "
             "texture with every coefficient at zero changes nothing and is not reported."
+        ),
+    ),
+    "GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED": HelpEntry(
+        title="The instrument leaves out a term of the GSAS-II project",
+        description=(
+            "The message names the term and gives the file's value. GSAS-II's versions "
+            "read a capillary's displacement by different factors, so refine the two "
+            "capillary offsets with the cell."
+        ),
+    ),
+    "GSAS2_GPX_ROUGHNESS_UNPHYSICAL": HelpEntry(
+        title="The project's surface roughness strengthens the low angles",
+        description=(
+            "A rough surface weakens them. The project's scale and B were fitted with "
+            "this pair, so refit without it before you quote either."
+        ),
+    ),
+    "GSAS2_GPX_PROFILE_ADJUSTED": HelpEntry(
+        title="A bound was moved to take a GSAS-II project's value",
+        description=(
+            "The file's value lies outside a min or max of the instrument you passed. "
+            "The value is held. The same note names a width that goes negative outside "
+            "the range the file fits."
         ),
     ),
     "GSAS2_INSTPRM_CONVENTION_ASSUMED": HelpEntry(
@@ -6403,8 +6423,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_BLOCK_SKIPPED": HelpEntry(
         title="A TOPAS block is not a phase",
         description=(
-            "A `str` block states a cell or sites but no phase name or space group, so "
-            "the reader cannot treat it as a phase. It is kept on the parsed model and "
+            "A `str` block states a cell or sites, and either no space group, or no phase "
+            "name beside a magnetic group. The reader cannot treat it as a phase. It is kept on the parsed model and "
             "not built. Building a structure refuses while other phases build, because "
             "dropping a block that has a cell would leave the phase fractions short. "
             "State the missing name or space group in the file and read it again."
@@ -6518,6 +6538,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "tables use. Dropping the letter would select the other origin without a "
             "warning, because a bare symbol means origin choice 1. The built phase has "
             "the space group the file meant."
+        ),
+    ),
+    "TOPAS_PHASE_UNNAMED": HelpEntry(
+        title="A TOPAS phase without a name was given one",
+        description=(
+            "A `str` block states a space group and a cell but no `phase_name`. Its "
+            "phase is named `phase N`, where N counts the `str` blocks of the file from "
+            "1. Pass that name as `phase=`."
         ),
     ),
     "TOPAS_PHASE_RESTATED_IN_P1": HelpEntry(
