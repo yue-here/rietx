@@ -643,3 +643,8 @@ half of the scan's rule.
 ``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
 before, now count its rows, and ``abstained_reason`` says that Layer 1 and
 Layer 2 did not run.  Nothing moved on a scan.
+
+Also in 1.37 (WP-2004): ``FitReport.texture_at_start`` is new, the texture rows read with the
+atoms at the coordinates the fit began from, for a phase that declares no texture.  Where only
+they detect one, ``refine_preferred_orientation`` is suggested from them.  ``None`` where
+nothing was read.  An older build refuses a report holding the key.  No threshold moved.

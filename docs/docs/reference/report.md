@@ -51,6 +51,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.microstructure` | `RefinementResult.microstructure` ([Size and strain](derived.md#size-and-strain)) | as on the result |
 | `FitReport.lebail_gap` | a `LeBailGap` ([Report evidence](report-evidence.md#the-le-bail-gap)) | with the model, in Rietveld mode |
 | `FitReport.texture`, `FitReport.strain` | one `TextureAnalysis` and one `StrainAnalysis` per phase | with the model, in Rietveld mode, whether or not Layer 1 abstains |
+| `FitReport.texture_at_start` | the `TextureAnalysis` rows read with the atoms where the fit began | from `Refinement.report()`, for each phase that declares no texture and whose atoms the fit moved; `None` with no such phase |
 | `FitReport.satellites` | one `SatelliteEvidence` per phase | with the model |
 | `FitReport.magnetic` | one `MomentEvidence` per magnetic site | with the model, on a neutron pattern whose phases declare a moment |
 | `FitReport.attribution` | one `RegionAttribution` per kept region that holds a reflection | with the model |
@@ -365,6 +366,12 @@ It runs in Rietveld mode with the compiled model, before the global gate, becaus
 
 On the NAC Rietveld fit both phases report `detected=False` and name no axis.
 The major phase's leading axis, (2 1 0), scores r² 0.35, and seven axes trail it by less than 10.
+
+Refined atoms can imitate a texture the model leaves out, and `FitReport.texture` then no longer sees it.
+`FitReport.texture_at_start` asks the same question with the atoms at the coordinates the fit began from, and everything else as the fit left it.
+Where only that reading finds a texture, `refine_preferred_orientation` is suggested from it, and its rationale says so.
+Declare the texture and refine r before the atoms.
+The reading is only as good as the starting structure: with atoms 0.1 Å or more from their places it often finds nothing.
 
 ### Directional strain
 
