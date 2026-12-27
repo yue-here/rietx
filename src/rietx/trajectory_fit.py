@@ -66,28 +66,40 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
                    ) -> TrajectoryFit:
     """Fit ``expression`` to the trajectory of ``path``, weighted by its esds.
 
-    ``expression`` is text in the expression grammar (``reference/expressions.md``)
-    for the value of ``path`` at each pattern.  Its free names are the
-    ``variables``, each an :class:`~rietx.schemas.common.Parameter` whose
-    ``value`` is the start, ``vary=True`` fits it (``False`` or unset holds it,
-    as in a fit with no plan), and ``min``/``max`` its bounds, and the columns
-    of ``coordinates``.  The table is the one
-    :func:`rietx.refine_joint` takes: one row per pattern of the series, in
-    the order passed.  Without it the series axis is the one coordinate, named
-    ``x`` (:attr:`SeriesResult.x`, the given coordinate or the pattern index).
+    Parameters
+    ----------
+    series
+        The :class:`SeriesResult` that holds the trajectory.
+    path
+        Any dot-path :meth:`SeriesResult.resolve_trajectory` takes,
+        ``qpa.<phase>`` included, which is in percent as
+        :meth:`SeriesResult.qpa_trajectory` gives it.  Not a step path
+        (:attr:`SeriesResult.relative_paths`), whose values are displacements
+        from where each fit began, nor an angle path
+        (:attr:`SeriesResult.angle_paths`, :attr:`SeriesResult.dihedral_paths`),
+        whose values wrap at a turn.
+    expression
+        Text in the expression grammar (``reference/expressions.md``) for the
+        value of ``path`` at each pattern.  Its free names are the
+        ``variables`` and the columns of ``coordinates``.
+    variables
+        One :class:`~rietx.schemas.common.Parameter` per variable.  Its
+        ``value`` is the start, ``vary=True`` fits it (``False`` or unset holds
+        it, as in a fit with no plan), and ``min``/``max`` are its bounds.
+    coordinates
+        The table :func:`rietx.refine_joint` takes: one row per pattern of the
+        series, in the order passed.  Without it the series axis is the one
+        coordinate, named ``x`` (:attr:`SeriesResult.x`, the given coordinate
+        or the pattern index).
+    chain
+        Which trajectory is fitted under ``direction="both"``, and required
+        there: the two chains' gap is path dependence the package reports and
+        never resolves (:attr:`SeriesResult.direction_gaps`), so which one to
+        read is the caller's.  A one-way series has the one chain it ran, and
+        asking for the other raises.
 
-    ``chain`` picks the trajectory under ``direction="both"``, and is
-    required there: the two chains' gap is path dependence the package
-    reports and never resolves (:attr:`SeriesResult.direction_gaps`), so
-    which one to read is the caller's.  A one-way series has the one chain it
-    ran, and asking for the other raises.  ``path`` is any dot-path
-    :meth:`SeriesResult.resolve_trajectory` takes, ``qpa.<phase>`` included,
-    bar a step path (:attr:`SeriesResult.relative_paths`), whose values are
-    displacements from where each fit began, and an angle path
-    (:attr:`SeriesResult.angle_paths`, :attr:`SeriesResult.dihedral_paths`),
-    whose values wrap at a turn.  ``qpa.<phase>`` is in percent, as
-    :meth:`SeriesResult.qpa_trajectory` gives it.
-
+    Notes
+    -----
     Raises ``ValueError`` naming the cause: an unknown name in the
     expression, a variable that shadows a column or is never used, no free
     variable, fewer usable points than free variables, a pattern with no
