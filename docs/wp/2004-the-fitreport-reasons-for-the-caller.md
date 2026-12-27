@@ -384,6 +384,15 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-27 (night) — the line with the three largest atom shifts is taken out (ghostshift runner)
+
+Settled by Claude through the decision funnel, checked blind.
+`summary(deliverable="structure")` no longer prints the line, and `geometry.atom_shifts` goes with it.
+Grounds: the number does not tell one fit from another.
+Four of 14 sound deposits read 1 to 2 Å, from a hydrogen or a split site.
+The history tree's `diff(a, b)` already gives the change of each coordinate.
+The entries below keep the measurements.
+
 ### 2026-12-27 — numbers nothing read, and the score on a suggestion, taken out (ghostshift runner)
 
 Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them."
