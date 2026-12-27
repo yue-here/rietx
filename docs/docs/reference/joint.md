@@ -255,17 +255,17 @@ The real-data joint fit this package is tested against is one Nd₂Ru₂O₇ spe
 
 In a single fit a wavelength and the cell trade exactly.
 Bragg's law {eq}`pos-bragg` gives the pattern access to λ/(2 sin θ), so only the product of λ with the reciprocal cell is measurable.
-A free λ beside a free cell is therefore refused, and a free λ beside a cell you fixed, a certified standard's, is how a wavelength is calibrated ([Wavelength refinement](instrument.md#wavelength-refinement)).
+A free λ beside a free cell is therefore refused; beside a cell you fixed, a certified standard's, it is how a wavelength is calibrated ([Wavelength refinement](instrument.md#wavelength-refinement)).
 
 Several patterns of one specimen share one cell, and that breaks the degeneracy with the cell free.
 Holding one wavelength pins the cell's scale.
 The remaining N − 1 are then over-determined by the shared cell and measurable, each against the same lattice.
 Holding all of them forces every monochromator's calibration error into the shared cell, and freeing all of them puts the flat direction back.
 A phase whose whole cell you fixed (`vary=False`) pins it too, so a standard in the mixture lets every wavelength refine, if every other cell is free or fixed by you too.
-The patterns linked by a shared cell you did not fix need one such pin between them.
+Patterns sharing a cell you did not fix need one such pin between them.
 
 With the default shared cell, that is "exactly one held, at most N − 1 free".
-Un-share the cell and the single-pattern degeneracy is back, per pattern, so that is refused too.
+An unshared cell brings the single-pattern degeneracy back, so it is refused too.
 Each refusal names its cause and states the count: "2 of 2 wavelengths are free; hold one".
 
 Hold the wavelength of the pattern that determines the cell.
