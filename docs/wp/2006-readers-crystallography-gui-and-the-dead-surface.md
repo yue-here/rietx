@@ -46,6 +46,31 @@ promise stages every break).
 
 ### Inherited
 
+- **2026-12-26, from hunt 13: a weight column with nulls at its ends is dropped whole, and with it the points
+  the authors left out.** This bears on the ruling of 2026-10-26 (#1181), so it is Yue's. Of 431 powder
+  deposits read from the COD, 404 state `_pd_proc_ls_weight`, and 180 of those hold `.` on some rows.
+  In 177 the nulls are only at the two ends, and in 176 the calculated column is null on the same rows, which
+  is how GSAS writes a point outside its range. The reader then drops the column. 107 of the files also
+  hold zero weights, whose exclusion is lost. In 51 of 171 the file's σ differs from the Poisson one by more
+  than 1.2 times, and in 16 by more than 3. The only word is the info `PATTERN_WEIGHT_UNUSABLE`.
+
+  *What it does to a fit.* COD 2300558 (NiSi in a diamond cell, synchrotron) has 594 nulls, every
+  point past 25.5°. The detector reads zero past 31.1°. As read, it fits at Rwp 0.273 with a 0.034 Å too long.
+  With the file's zero and null weights as exclusions it fits at 0.027 with a 0.0046 Å short, 1.1 esd (published
+  Rwp 0.011).
+
+  *Options.* (a) A null weight at either end of the column, where the file's calculated column is null
+  too, is a point the authors left out: weight zero, by `PATTERN_ZERO_WEIGHT_EXCLUDED`'s route and count. A null inside
+  the range still drops the column. (b) Any null is such a point. (c) As now. *Lean:* (a). The file says it
+  twice, and `docs/practice.md` reads GSAS-II's unused code to the same intent. The ruling was made on the
+  column as a whole, before this count.
+- **2026-12-26, from hunt 13: a case for Ruling 23's origin warning.** The anatase CIF of Zenodo 24091690 states
+  `I 41/a m d` with origin-2 coordinates and no operators. rietx keeps origin 1 and warns, naming O16 Ti8
+  against O8 Ti4. A user who reads past it gets 5.0 wt% anatase in a four-phase mixture where origin 2
+  gives 11.8 and GSAS-II 12.4(10). Rwp is 0.146 and 0.145, so the fit does not show it. The warning is the reader's, and
+  `summary(deliverable='qpa')` does not repeat it unless the caller hands the reader's list on
+  ([2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md)'s subject). Nothing is asked.
+
 - **2026-12-23, from WP-2416: `LINE_DISPERSION_TOL` and its refusal are gone.** An emission line
   whose f′ or f″ differs from line 0's by more than 0.5 % of Z has a structure factor of its own
   (`LINE_SHARE_TOL`). § Rulings 16 has nothing left to approve for the old number. The merge of
