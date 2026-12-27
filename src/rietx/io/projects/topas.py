@@ -442,9 +442,9 @@ class TopasPhase:
 
 @dataclass
 class SkippedBlock:
-    """A ``str`` block this reader saw but could not read as a phase — it stated
-    no ``phase_name`` or no ``space_group``, so naming it would be the
-    neighbour's-name bleed :data:`_BLOCK` fixes. Recorded rather than passed
+    """A ``str`` block this reader saw but could not read as a phase: it stated
+    no ``space_group``, or no ``phase_name`` beside a magnetic group, a moment or
+    no cell (:func:`read_topas_inp` names the others). Recorded rather than passed
     over in silence (WP-1118), and recording *what it lacked and what it did
     carry*, so :func:`to_structure` can tell a block that plainly states a cell
     or a site — a phase in all but its name, whose loss unbalances the weight
@@ -565,12 +565,12 @@ class TopasModel:
     #: Whether any of them is refined (``@``). ``False`` is a held list
     #: (``bkg ! c0 c1``), ``None`` is a file stating no ``bkg`` list.
     background_refined: bool | None = None
-    #: One :class:`SkippedBlock` per ``str`` block that states no ``phase_name``
-    #: or no ``space_group``, saying what it lacked and what it did carry (its
-    #: cell, scale and weight_percent). Such a
-    #: block cannot be read as a phase and is not one this reader may name —
-    #: taking the name from the next block is exactly the bleed :data:`_BLOCK`
-    #: fixes. But *silence* about it is the other half of that bug, because the
+    #: One :class:`SkippedBlock` per ``str`` block that states no
+    #: ``space_group``, or no ``phase_name`` beside a magnetic group, a moment
+    #: or no cell, saying what it lacked and what it did carry (its cell, scale
+    #: and weight_percent). A block with a group and a cell and no
+    #: ``phase_name`` is a phase, read as ``phase N``. Taking a name from the
+    #: next block is the bleed :data:`_BLOCK` fixes. But *silence* about it is the other half of that bug, because the
     #: zero-phase refusal then reports "a Pawley or indexing-only .inp is legal
     #: and has none" about a file carrying a cell and two sites. So it is
     #: recorded, and :func:`to_structure` quotes it instead.
@@ -3632,11 +3632,13 @@ _ARG_NUMBER = re.compile(rf"({_NUM})`?(?:_\S*)?")
 _ARG_EQUATION_REST = re.compile(rf"(?:_\S*)?(?:{_ADP_WINDOW.pattern})*\s*")
 
 
-def _enclosing_phase(active: str, openers: list, offset: int) -> str:
+def _enclosing_phase(active: str, openers: list, offset: int,
+                     read: dict[int, str] | None = None) -> str:
     """The phase a card at ``offset`` belongs to: the ``phase_name`` of the
-    phase block it sits in (``str``, ``hkl_Is``, ``xo_Is``, ``d_Is``), the
-    opener's keyword where that block names none, and ``""`` where it sits at
-    dataset or top level."""
+    phase block it sits in (``str``, ``hkl_Is``, ``xo_Is``, ``d_Is``), and ``""``
+    where it sits at dataset or top level. A block that names none goes by the
+    name ``read`` gives it (``opener end -> phase name``, the phases as read),
+    else by its opener's keyword."""
     block = None
     for opener in openers:
         if opener.start() > offset:
@@ -3648,7 +3650,9 @@ def _enclosing_phase(active: str, openers: list, offset: int) -> str:
                len(active))
     body = active[block.end():end]
     name = _stated_text("phase_name", r'"?([^"\n]+)', body, _masked(body))
-    return name.group(1).strip() if name else f"<unnamed {block['kw']}>"
+    if name:
+        return name.group(1).strip()
+    return (read or {}).get(block.end(), f"<unnamed {block['kw']}>")
 
 
 def _slot_value(raw: str, symbols: dict[str, float]) -> float | None:
@@ -3721,21 +3725,30 @@ def _fitted_ranges(located: str, text: str, symbols: dict[str, float],
 _PHASE_OPENERS = ("str", "STR", "dummy_str", "hkl_Is", "xo_Is", "d_Is")
 
 
-def _phase_datasets(active: str, openers: list) -> dict[str, tuple]:
+def _phase_datasets(active: str, openers: list,
+                    read: dict[int, str] | None = None) -> dict[str, tuple]:
     """Every phase block's name (:func:`_enclosing_phase`) with the datasets
     it sits in (``TopasModel.phase_datasets``)."""
     out: dict[str, list] = {}
     for opener in openers:
         if opener["kw"] in _PHASE_OPENERS:
-            name = _enclosing_phase(active, openers, opener.start())
+            name = _enclosing_phase(active, openers, opener.start(), read)
             at = out.setdefault(name, [])
             if (ds := _dataset_at(openers, opener.start())) not in at:
                 at.append(ds)
     return {name: tuple(ds) for name, ds in out.items()}
 
 
+def _made_name(ordinal: int, taken) -> str:
+    """The name of a ``str`` that states no ``phase_name``: ``phase N``, the
+    N-th ``str`` of the file, or the next N no phase of the file goes by."""
+    while f"phase {ordinal}" in taken:
+        ordinal += 1
+    return f"phase {ordinal}"
+
+
 def _tchz_calls(unquoted: str, active: str, symbols: dict[str, float],
-                openers: list) -> list[TopasTCHZ]:
+                openers: list, read: dict[int, str] | None = None) -> list[TopasTCHZ]:
     """Every ``TCHZ_Peak_Type(…)`` call, read into a :class:`TopasTCHZ`."""
     calls = []
     for m in re.finditer(r"\bTCHZ_Peak_Type\s*\(", unquoted):
@@ -3754,7 +3767,7 @@ def _tchz_calls(unquoted: str, active: str, symbols: dict[str, float],
                                   named=named))
         calls.append(TopasTCHZ(
             args=tuple(args), values=tuple(values), vary=tuple(vary),
-            phase=_enclosing_phase(active, openers, m.start()),
+            phase=_enclosing_phase(active, openers, m.start(), read),
             dataset=_dataset_at(openers, m.start())))
     return calls
 
@@ -4406,8 +4419,10 @@ def read_topas_inp(path: str | Path, *,
     ``TOPAS_SPECIES_NORMALISED`` naming the substitution and every atom path it
     touched; each translated space-group origin suffix (``Pn-3mZ`` → ``Pn-3m:2``,
     which *selects* the origin — dropping it silently takes the other) appends
-    one ``TOPAS_ORIGIN_TRANSLATED``. Each ``str`` block that stated no
-    ``phase_name``/``space_group`` — recorded on ``model.skipped_blocks`` whether
+    one ``TOPAS_ORIGIN_TRANSLATED``. Each ``str`` block with a space group and a
+    cell and no ``phase_name`` is read as ``phase N``, the file's N-th ``str``,
+    and appends one ``TOPAS_PHASE_UNNAMED``. Each one that could not be read as a
+    phase — recorded on ``model.skipped_blocks`` whether
     or not a list is passed, so the read never drops it in silence — also reports
     one ``TOPAS_BLOCK_SKIPPED`` naming what it lacked and what it carried. A cell
     key read through ``Get`` on another key (``b = Get(a);``) appends one
@@ -4685,6 +4700,11 @@ def read_topas_inp(path: str | Path, *,
     #: ``(start, end, phase name)`` of each `str` chunk that became a phase, so
     #: a construct found by the file-wide scan below says which phase stated it.
     phase_spans: list[tuple[int, int, str]] = []
+    #: The phases named here, each with its block's line, and every name a
+    #: phase of the file goes by.
+    made_names: list[tuple[str, int | None]] = []
+    taken = set(_phase_datasets(active, openers))
+    ordinal = 0
     from .topas_texture import R_KEY, read_march
 
     #: The statements of each March-Dollase correction read, so the scans below
@@ -4695,6 +4715,7 @@ def read_topas_inp(path: str | Path, *,
             dataset = 0 if dataset is None else dataset + 1
         if opener["kw"] != "str":
             continue
+        ordinal += 1
         end = (openers[index + 1].start() if index + 1 < len(openers)
                else len(active))
         chunk = active[opener.end():end]
@@ -4732,13 +4753,22 @@ def read_topas_inp(path: str | Path, *,
         # group's operators. Its nuclear group is `to_structure`'s to derive
         # (from the file's BNS/OG number, `_nuclear_groups`), so it is stored
         # here as "" — what the file states — and never as the number.
-        if not (name and (sg or mag_space_group)):
-            # Recorded rather than passed over in silence: `archive file 6`
-            # has a `str` block stating a cell and two sites and no
-            # `phase_name`, and it used to arrive named "CaO" with scale 1.0 —
-            # both read off the `hkl_Is` block below it. Naming it is the
-            # neighbour's number again; saying nothing about it is the
-            # confident wrong diagnosis. It records what it lacked *and* what it
+        # TOPAS runs a `str` that states no `phase_name`, and a name is a label,
+        # so a block with a group and a cell is a phase under a made one
+        # (WP-1911). A magnetic one stays skipped: its nuclear and magnetic
+        # parts are paired by their names (`split_magnetic_parts`).
+        made = None
+        if not name and sg and mag_space_group is None and not re.search(
+                r"\b(?:ml[xyz]|mag_only)\b", mchunk) and "a" in _cell_reads(
+                chunk, cmask, located, symbols)[0]:
+            made = _made_name(ordinal, taken)
+            taken.add(made)
+            made_names.append((made, line_of(opener.start())))
+        if not ((name or made) and (sg or mag_space_group)):
+            # Recorded rather than passed over in silence: a block that states
+            # a cell and two sites used to arrive named "CaO" with scale 1.0,
+            # both read off the `hkl_Is` block below it (`archive file 6`). It
+            # records what it lacked *and* what it
             # carried (cell/scale/weight_percent), because that is what lets
             # `to_structure` tell a phase in all but its name from an empty
             # block — and `to_structure` refuses where such a block is dropped.
@@ -4777,7 +4807,7 @@ def read_topas_inp(path: str | Path, *,
             continue
         raw_sg = sg.group(1).strip() if sg else ""
         norm_sg = normalize_space_group(sg.group(1)) if sg else ""
-        phase = TopasPhase(name=name.group(1).strip(), space_group=norm_sg,
+        phase = TopasPhase(name=made or name.group(1).strip(), space_group=norm_sg,
                            dataset=dataset, mag_space_group=mag_space_group)
         if norm_sg != raw_sg:
             origin_translations.append((phase.name, raw_sg, norm_sg))
@@ -5199,12 +5229,13 @@ def read_topas_inp(path: str | Path, *,
         march_read=march_read)
     # The TCHZ profile's slots, read for `to_instrument` and judged there
     # (WP-1455): a structure import never fails on a profile it does not use.
-    model.tchz = _tchz_calls(_unquoted(active), active, symbols, openers)
+    names = {start: name for start, _, name in phase_spans}
+    model.tchz = _tchz_calls(_unquoted(active), active, symbols, openers, names)
     model._lp_calls = _lp_calls(_unquoted(active), symbols, openers)
     model.lp_factor = next((a for _, _, a in model._lp_calls if a is not None), None)
     model._unread = symbols.unread
     model._ranges = _fitted_ranges(outside, active, symbols, openers)
-    model.phase_datasets = _phase_datasets(active, openers)
+    model.phase_datasets = _phase_datasets(active, openers, names)
     # Set before the site-count guard's refusal has a chance to fire, so that on
     # every path where a model exists at all it carries its own coverage.
     # A `"<name> magnetic part"` str of `mag_only` sites is the one form of
@@ -5353,6 +5384,13 @@ def read_topas_inp(path: str | Path, *,
                            "`topas_tof.to_tof_refinement` refuses this bank."),
                 suggestion="Read model.tof_banks for what the file states.",
                 where=[f"tof_banks.{k}"]))
+        for phase_name, line in made_names:
+            diagnostics.append(Diagnostic(
+                level="info", code="TOPAS_PHASE_UNNAMED",
+                message=(f"{path}: the `str` block{f' on line {line}' if line else ''} "
+                         f"states no phase_name, so its phase is named "
+                         f"{phase_name!r}."),
+                where=[f"phases.{phase_name}.name"]))
         for phase_name, raw, canonical in origin_translations:
             diagnostics.append(Diagnostic(
                 level="info", code="TOPAS_ORIGIN_TRANSLATED",

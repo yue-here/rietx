@@ -5460,8 +5460,8 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing, where the bank's channels hold counts; if the export had already "
                   "divided by the bin width, declare intensity_basis='density' and refit")),
     Row("TOPAS_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,
-        evidence=("read the site in topas.read_topas_inp: a str block that states no phase_name or"
-                  " no space_group is skipped as a phase, recorded on model.skipped_blocks with "
+        evidence=("read the site in topas.read_topas_inp: a str block that states no space_group,"
+                  " or no phase_name beside a magnetic group, a moment or no cell, is skipped as a phase, recorded on model.skipped_blocks with "
                   "what it lacked and carried, and reported. to_structure then refuses to build "
                   "while other phases would, where the block carries a cell or a site (weight "
                   "fractions would not sum); for a block carrying neither, this report is the only"
@@ -5604,6 +5604,17 @@ ROWS: tuple[Row, ...] = (
                  'choice.'),
         response='info',
         responds='note the setting the file named, which is the one built'),
+    Row("TOPAS_PHASE_UNNAMED", "code", tier=1, ambiguity=1,
+        evidence=("read the site in topas.read_topas_inp: fires once per str block that states a "
+                  "space group and a cell and no phase_name, which is read as phase N, the "
+                  "file's N-th str (the next N no phase of the file goes by). TOPAS runs such "
+                  "a block, and one public file states one (WP-1911). A magnetic one stays "
+                  "skipped (tests/test_projects_topas.py::"
+                  "test_a_str_block_with_no_phase_name_is_a_phase_under_a_made_name)"),
+        grounds=("A name is a label and enters no intensity. Refusing the file, or leaving the "
+                 "phase out, loses a phase the file states."),
+        response="info",
+        responds="nothing, or rename the phase"),
     Row("TOPAS_PHASE_RESTATED_IN_P1", "code", tier='caller', ambiguity=1,
         evidence=('caller: read the site at topas_input.py:927; fires only under '
                   "p1_expand='auto' (or True), default False in the writer (topas_input.py:881, "

@@ -6392,8 +6392,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_BLOCK_SKIPPED": HelpEntry(
         title="A TOPAS block is not a phase",
         description=(
-            "A `str` block states a cell or sites but no phase name or space group, so "
-            "the reader cannot treat it as a phase. It is kept on the parsed model and "
+            "A `str` block states a cell or sites, and either no space group, or no phase "
+            "name beside a magnetic group. The reader cannot treat it as a phase. It is kept on the parsed model and "
             "not built. Building a structure refuses while other phases build, because "
             "dropping a block that has a cell would leave the phase fractions short. "
             "State the missing name or space group in the file and read it again."
@@ -6507,6 +6507,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "tables use. Dropping the letter would select the other origin without a "
             "warning, because a bare symbol means origin choice 1. The built phase has "
             "the space group the file meant."
+        ),
+    ),
+    "TOPAS_PHASE_UNNAMED": HelpEntry(
+        title="A TOPAS phase without a name was given one",
+        description=(
+            "A `str` block states a space group and a cell but no `phase_name`. TOPAS "
+            "runs such a file, so the block is read as a phase. Its name is `phase N`, "
+            "where N counts the `str` blocks of the file from 1. That name is the one "
+            "to pass as `phase=`. Nothing else about the phase changes."
         ),
     ),
     "TOPAS_PHASE_RESTATED_IN_P1": HelpEntry(

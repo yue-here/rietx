@@ -333,6 +333,17 @@ def test_no_call_is_refused(tmp_path):
         topas.to_instrument(model, ref.fitted_instrument)
 
 
+def test_a_phase_the_file_does_not_name_is_chosen_by_its_made_name(tmp_path):
+    second = RUN10[RUN10.index("str\n"):].replace(
+        "!pkx, 0.03", "!pkx, 0.02")
+    second = re.sub(r'phase_name\s+"NaCl"', "", second)
+    model = _inp(tmp_path, RUN10.replace("Out_X_Ycalc", "' Out_X_Ycalc") + second)
+    assert [c.phase for c in model.tchz] == ["NaCl", "phase 2"]
+    ref, _ = case_nacl_xray()
+    inst = topas.to_instrument(model, ref.fitted_instrument, phase="phase 2")
+    assert inst.profile.u.value == pytest.approx(0.004 + 0.02)
+
+
 def test_two_phases_stating_two_profiles_need_a_choice(tmp_path):
     second = RUN10[RUN10.index("str\n"):].replace('"NaCl"', '"KCl"').replace(
         "!pkx, 0.03", "!pkx, 0.02")
