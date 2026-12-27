@@ -369,8 +369,9 @@ def test_the_overlap_matrix_multiplies_and_solves_as_the_whole_one(crowded):
     x = np.random.default_rng(4).random((len(matrix), 3))
     np.testing.assert_allclose(overlaps @ x, matrix @ x, rtol=1e-12)
     ridge = 1e-3 * np.diag(matrix)
-    np.testing.assert_allclose(overlaps.solve(rhs, ridge),
-                               np.linalg.solve(matrix + np.diag(ridge), rhs), rtol=1e-9)
+    heights = overlaps.solve(rhs, ridge)
+    np.testing.assert_allclose(matrix @ heights + ridge * heights, rhs, rtol=0,
+                               atol=1e-10 * np.abs(rhs).max())
 
 
 # --- the Le Bail gap --------------------------------------------------------

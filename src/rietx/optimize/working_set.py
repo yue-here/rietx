@@ -31,7 +31,7 @@ from . import bccg, lapack, lm
 #: into the box at once and nearly all go back, and a set holding them all costs
 #: as the whole problem does.  It decides cost, and the answer is certified.
 #: *(Chosen: WP-1335, 2026-12-27 — a half: on nine captured steps 0.25 and 0.5
-#: took 0.3-7.8 s and no cap 0.5-69 s, to the same bounds.)*
+#: took 0.5-7.8 s and no cap 0.5-69 s, to the same bounds.)*
 _GROWTH = 0.5
 _GROWTH_FLOOR = 200
 #: Enlargements after which no column leaves the set again.  The model falls each

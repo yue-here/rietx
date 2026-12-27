@@ -177,8 +177,8 @@ def _extracted_corrections(model: CompiledModel, values: dict[str, float]
 class _Overlaps:
     """A peak-overlap matrix, filled only near its diagonal: the peaks stand in
     order of angle, and two of them overlap where they are close.  Products
-    read a block of rows over the columns it reaches, each a dense product,
-    which costs a tenth of a sparse one where the peaks are crowded (WP-1335).
+    read a block of rows over the columns it reaches, each a dense product:
+    a sparse one reads as many entries and runs on one thread (WP-1335).
     """
 
     def __init__(self, matrix: np.ndarray):
@@ -202,7 +202,8 @@ class _Overlaps:
         return out
 
     def solve(self, rhs: np.ndarray, ridge: np.ndarray) -> np.ndarray:
-        """The heights whose product is ``rhs``, with ``ridge`` on the diagonal."""
+        """The heights whose product is ``rhs``, with ``ridge`` on the diagonal,
+        by a banded Cholesky factor; the general solve where that has none."""
         reach = max((max(rows.stop - 1 - cols.start, 0) for rows, cols in self.tiles),
                     default=0)
         reach = min(reach, max(len(rhs) - 1, 0))
@@ -210,7 +211,10 @@ class _Overlaps:
         for k in range(reach + 1):
             band[k, :len(rhs) - k] = np.diagonal(self.matrix, k)
         band[0] += ridge
-        return solveh_banded(band, rhs, lower=True, overwrite_ab=True)
+        try:
+            return solveh_banded(band, rhs, lower=True, overwrite_ab=True)
+        except (np.linalg.LinAlgError, ValueError):
+            return np.linalg.solve(self.matrix + np.diag(ridge), rhs)
 
 
 class _Heights:

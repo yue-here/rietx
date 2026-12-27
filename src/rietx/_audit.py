@@ -12421,7 +12421,7 @@ ROWS: tuple[Row, ...] = (
                   "free. It decides cost: the step is returned only when the optimality conditions "
                   "hold over every column, which tests/test_cost_growth.py::"
                   "test_the_step_on_a_working_set_is_the_whole_problems checks from three starts. "
-                  "On nine steps captured on COD 4002100, 0.25 and 0.5 took 0.3-7.8 s and no cap "
+                  "On nine steps captured on COD 4002100, 0.25 and 0.5 took 0.5-7.8 s and no cap "
                   "0.5-69 s, each to the same bounds (Windows, 2026-12-27, WP-1335)")),
     Row("rietx.optimize.working_set._GROWTH_FLOOR", "constant", tier="invariant", value=200,
         evidence=("numerical setting: the least count of free columns _GROWTH's share is taken of, "
