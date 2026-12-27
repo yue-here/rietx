@@ -63,7 +63,7 @@
   import { choseSomething, noticeText, seesText, type Agent, type OnScreen, type Picked, type Seen } from "./agent";
   import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
-  import { eventLine, makeLine, pushLine, planScript, serverScript, sessionScript, sharedSay, stageScript, type Line,
+  import { eventLine, makeLine, pushLine, planScript, repeated, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
   import type { Overlay as StepOverlay } from "./history";
   import HelpBox from "./HelpBox.svelte";
@@ -1092,7 +1092,7 @@
         const stages = body.staged !== false;
         runs(line, ran?.by_settings ? tickedCall(stages) : planScript(ran?.plan, stages),
              tickedCall(stages, !!ran?.by_settings));
-      }
+      } else if (ran?.stage_call && line.script) runs(line, line.script, ran.stage_call);
     } catch (error) {
       lines = lines.filter((l) => l !== line);
       calls = calls.filter((l) => l !== line);
@@ -1121,7 +1121,9 @@
     try {
       const payload: any = await starting("stage", "", () => api.applyAction(kind, paths));
       const stage = payload?.applied?.stage;
-      if (stage) runs(line, stageScript(stage));
+      // the project's own verb, which the route ran: the suggestion's line
+      // names a `data` nothing here binds
+      if (stage) runs(line, stageScript(stage), payload.stage_call);
       return payload;
     } catch (error) {
       lines = lines.filter((l) => l !== line);
@@ -1188,7 +1190,7 @@
       line = { ...line, entry };
     }
     lines = pushLine(lines, line);
-    if (line.kind === "call") calls = [...calls, line];
+    if (repeated(line)) calls = [...calls, line];
     return line;
   }
 
@@ -2346,7 +2348,7 @@
       (event: EngineEvent) => {
         if (event.kind === "edit") {
           // the stream replays its ring to a new page; the project line has those
-          if (event.t * 1000 >= openedAt) say("call", event.data.api_call);
+          if (event.t * 1000 >= openedAt) say("call", event.data.api_call, serverScript(event.data.api_call));
           return;
         }
         if (event.kind === "run") {
