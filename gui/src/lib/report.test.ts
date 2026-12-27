@@ -39,23 +39,23 @@ function arm(kind: string, over: Partial<ApplyArm> = {}): ApplyArm {
 
 describe("the suggestion strip", () => {
   it("pairs an action with its arm by position, not by kind", () => {
-    // two textured phases: same kind, different phases, different applicability
+    // two phases: same kind, different phases, different applicability
     const actions = [
-      suggestion("refine_preferred_orientation", {
-        parameter_paths: ["phases.0.preferred_orientation.r"] }),
-      suggestion("refine_preferred_orientation", {
-        parameter_paths: ["phases.1.preferred_orientation.r"] }),
+      suggestion("refine_scale", {
+        parameter_paths: ["phases.0.scale"] }),
+      suggestion("refine_scale", {
+        parameter_paths: ["phases.1.scale"] }),
     ];
     const arms = [
-      arm("refine_preferred_orientation", { can_apply: false,
-        refusal: "phases.0.preferred_orientation.r: not declared on the phase yet",
+      arm("refine_scale", { can_apply: false,
+        refusal: "phases.0.scale: every match is held",
         stage: null, api_call: null }),
-      arm("refine_preferred_orientation", { paths: ["phases.1.preferred_orientation.r"] }),
+      arm("refine_scale", { paths: ["phases.1.scale"] }),
     ];
     const rows = actionRows(actions, arms);
     // the applicable one leads, and it is phase 1's — keying by kind would have
     // attached phase 1's button to phase 0's action
-    expect(rows[0].action.parameter_paths).toEqual(["phases.1.preferred_orientation.r"]);
+    expect(rows[0].action.parameter_paths).toEqual(["phases.1.scale"]);
     expect(rows[0].arm?.can_apply).toBe(true);
     expect(rows[1].arm?.can_apply).toBe(false);
   });

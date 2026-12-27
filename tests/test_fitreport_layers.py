@@ -947,9 +947,9 @@ def test_a_zero_is_vetoed_beside_a_displacement_the_fit_refined(truth):
     assert _by_rows([zero], plan, structure, pinned).active
 
 
-def test_a_textured_fit_keeps_its_one_useful_suggestion(truth):
-    """The skill's worked default passes the plan it ran, and the suggestion to
-    refine a texture the model has no block for came back as already refined."""
+def test_a_textured_fit_reports_the_axis_and_suggests_no_correction(truth):
+    """A texture the model has no block for is read off ``report.texture``.  The
+    maintainer dropped the suggestion to refine it on 2026-12-27 (WP-2004)."""
     _, ins, _ = truth
     P = rx.Parameter
     structure = rx.Structure(phases=[rx.Phase(
@@ -970,9 +970,12 @@ def test_a_textured_fit_keeps_its_one_useful_suggestion(truth):
                           sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
     ref = rx.Refinement(structure, ins, history=False)
     ref.fit(data, plan="mccusker_structural")
-    texture = ref.report(plan="mccusker_structural").action("refine_preferred_orientation")
-    assert texture is not None and texture.active
-    assert "add one" in texture.rationale
+    report = ref.report(plan="mccusker_structural")
+    [texture] = report.texture
+    assert texture.detected
+    assert (0, 0, 1) in [c.axis for c in texture.candidates]
+    assert not [p for a in report.suggested_actions for p in a.parameter_paths
+                if "preferred_orientation" in p]
 
 
 def test_a_row_tied_to_a_free_one_was_refined(truth, monkeypatch):
@@ -993,26 +996,6 @@ def test_a_row_tied_to_a_free_one_was_refined(truth, monkeypatch):
     ref.report()
     assert "instrument.profile.v" in seen["free_paths"]
     assert "instrument.profile.x" not in seen["free_paths"]
-
-
-# ----------------------------------------------------------------------
-# texture → typed action (the WP-0307 orphan, claimed by WP-0602)
-# ----------------------------------------------------------------------
-def _texture(detected=True, r2=0.82, trails=30.0, **kw):
-    from rietx.report import TextureAnalysis
-
-    # an axis is named only where the next trails by 10 or more (WP-2004);
-    # ``detected`` alone decides whether an action is emitted
-    named = trails >= 10
-    base = dict(phase_index=0, best_axis=(0, 0, 1) if named else None,
-                march_coefficient=0.71 if named else None, r2=r2,
-                n_reflections_used=17, detected=detected,
-                candidates=[dict(axis=(0, 0, 1), march_coefficient=0.71, r2=r2,
-                                 delta_bic=0.0),
-                            dict(axis=(1, 1, 0), march_coefficient=1.3, r2=0.7,
-                                 delta_bic=trails)])
-    base.update(kw)
-    return TextureAnalysis(**base)
 
 
 def test_suggestions_follow_the_share_of_chi2():
@@ -1054,41 +1037,6 @@ def test_a_stored_report_opens_without_the_removed_fields(truth):
         action["confidence"] = 0.3
     assert FitReport.model_validate(stored) == report
     assert "confidence" not in SuggestedAction.model_fields
-
-
-def test_texture_action_emitted_only_when_detected():
-    from rietx.report import texture_actions
-
-    assert texture_actions([]) == []
-    assert texture_actions([_texture(detected=False)]) == []
-
-    (action,) = texture_actions([_texture()])
-    assert action.kind == "refine_preferred_orientation"
-    assert action.parameter_paths == ["phases.0.preferred_orientation.r"]
-    assert "(0, 0, 1)" in action.rationale and "r=0.710" in action.rationale
-    # the linear-model Δχ² covers gated regions, not this per-reflection score
-    assert action.expected_delta_chi2 is None
-
-
-def test_texture_action_names_no_axis_where_two_fit_alike():
-    from rietx.report import texture_actions
-
-    (action,) = texture_actions([_texture(trails=4.0)])
-    assert "does not say along which axis" in action.rationale
-    assert "(0, 0, 1) r=0.710" in action.rationale
-    assert "(1, 1, 0) r=1.300" in action.rationale
-    assert "one on each of these axes in turn" in action.rationale
-
-
-def test_texture_action_is_vetoed_by_a_plan_that_frees_r():
-    from rietx.report import texture_actions
-
-    actions = texture_actions([_texture()])
-    out = apply_strategy_veto(actions, rx.RefinementPlan.mccusker_structural())
-    assert not out[0].active                       # plan already frees r
-    out = apply_strategy_veto(texture_actions([_texture()]),
-                              rx.RefinementPlan.mccusker_default())
-    assert out[0].active                           # profile-only plan does not
 
 
 # ----------------------------------------------------------------------
@@ -1226,26 +1174,6 @@ def test_widespread_far_offsets_are_numbers_and_not_a_suggestion(truth, factor):
     assert "reindex_or_recheck_cell" not in [a.kind for a in report.suggested_actions]
 
 
-def test_abstained_branch_actions_carry_execution_too(truth, monkeypatch):
-    """The ``execution`` stamp is on both exits of ``build_report`` (WP-1106),
-    abstention included.  A texture detection is handed in: a wrong cell alone
-    has suggested nothing since WP-2004."""
-    import rietx.report as report_mod
-    from rietx.report.apply import RECIPES
-
-    emit = report_mod.texture_actions
-    monkeypatch.setattr(report_mod, "texture_actions",
-                        lambda *_a, **_kw: emit([_texture()]))
-
-    structure, ins, data = truth
-    perturbed = structure.model_copy(deep=True)
-    perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
-    report = _report_for(perturbed, ins, data)
-    assert report.abstained_reason and report.suggested_actions
-    for action in report.suggested_actions:
-        assert action.execution == RECIPES[action.kind].how, action.kind
-
-
 def test_broad_peak_lobes_are_listed_on_their_flank():
     """Residual lobes of 0.66°-wide peaks under a 0.05° zero error are listed.
     Each row says it sits unresolved on the flank of a drawn peak
@@ -1271,16 +1199,14 @@ def test_broad_peak_lobes_are_listed_on_their_flank():
 def test_a_foreign_line_manufactures_no_texture(truth):
     """A pure impurity injection once leaked into the per-reflection
     extraction and manufactured a (1,0,1) texture detection at R² 0.66
-    (measured 2026-08-11; WP-1054 capped the suggestion).  The arm now
+    (measured 2026-08-11, WP-1054).  The arm now
     solves for the heights against the whole pattern.  With 1 to 6 foreign
     lines of 6 to 100σ planted in six measured patterns (144 fits, WP-2004) it
-    detected texture on none, so the cap is gone."""
+    detected texture on none."""
     structure, ins, data = truth
     doped = _doped(data)
 
     report = _report_for(structure, ins, doped)
-    kinds = [a.kind for a in report.suggested_actions]
-    assert "refine_preferred_orientation" not in kinds
     tex = report.texture[0]
     assert not tex.detected
     assert tex.r2 < 0.1        # the manufactured 0.66 is gone at the root
