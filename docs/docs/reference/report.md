@@ -52,6 +52,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.lebail_gap` | a `LeBailGap` ([Report evidence](report-evidence.md#the-le-bail-gap)) | with the model, in Rietveld mode |
 | `FitReport.texture`, `FitReport.strain` | one `TextureAnalysis` and one `StrainAnalysis` per phase | with the model, in Rietveld mode, whether or not Layer 1 abstains |
 | `FitReport.texture_at_start` | the `TextureAnalysis` rows read with the atoms where the fit began | from `Refinement.report()`, for each phase that declares no texture and whose atoms the fit moved; `None` with no such phase |
+| `FitReport.atom_shifts` | one `AtomShift` per refined atom, largest first ([Atom shifts](#atom-shifts)) | from `Refinement.report()` on a Rietveld fit; `[]` where no atom was refined, `None` where the start is not known |
 | `FitReport.satellites` | one `SatelliteEvidence` per phase | with the model |
 | `FitReport.magnetic` | one `MomentEvidence` per magnetic site | with the model, on a neutron pattern whose phases declare a moment |
 | `FitReport.attribution` | one `RegionAttribution` per kept region that holds a reflection | with the model |
@@ -372,6 +373,15 @@ Refined atoms can imitate a texture the model leaves out, and `FitReport.texture
 Where only that reading finds a texture, `refine_preferred_orientation` is suggested from it, and its rationale says so.
 Declare the texture and refine r before the atoms.
 The reading is only as good as the starting structure: with atoms 0.1 Å or more from their places it often finds nothing.
+
+### Atom shifts
+
+`FitReport.atom_shifts` says how far the fits moved each refined atom from the coordinates you set.
+`AtomShift.shift` is the distance in Å to the nearest equivalent position, `AtomShift.stderr` its esd, and `AtomShift.phase_index` and `AtomShift.atom` name the atom.
+The esd is `None` where the fit did not measure the coordinates, and for a shift of zero.
+A shift is a number and no verdict: a rough start moves its atoms a long way, and so does an effect the model leaves out, such as a texture.
+An edit, a restored history step or a cancelled fit starts the count again, and a reopened project or a joint fit does not know the start.
+`Refinement.summary(deliverable="structure")` prints the three largest.
 
 ### Directional strain
 

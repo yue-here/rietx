@@ -98,7 +98,40 @@ def test_the_line_states_the_shift_in_angstrom_with_its_esd(data):
     (row,) = atom_shifts([cp.sites for cp in ref._model.phases], live[1], live[2],
                          ref._answer["structure"], {(0, 1): tuple(start)},
                          stderr_internal=live[3], correlation=live[4])
-    assert row[2:] == pytest.approx((expected, sigma), rel=1e-6)
+    assert (row.shift, row.stderr) == pytest.approx((expected, sigma), rel=1e-6)
+
+
+def test_the_report_holds_every_refined_atom_and_the_line_reads_it(data):
+    """``FitReport.atom_shifts`` is the printed line's source, and the file
+    form keeps it."""
+    ref = _fit(data, (0.23, 0.355, 0.452))
+    report = ref.report()
+    (row,) = report.atom_shifts              # Ti is fixed by symmetry
+    assert (row.phase_index, row.atom) == (0, "O")
+    assert _line(ref) == f"O {row.shift:.2f} Å ± {row.stderr:.2g}"
+    assert rx.FitReport.model_validate_json(report.model_dump_json()) == report
+    report.atom_shifts = [row.model_copy(update={"atom": "O9"})]
+    assert HEAD + "O9 " in ref.summary(deliverable="structure", report=report)
+
+
+def test_a_refined_atom_that_stayed_is_a_row_of_zero(data):
+    ref = _fit(data, (0.23, 0.355, 0.452))
+    live, atom = ref._answer_covariance, ref.fitted_structure.phases[0].atoms[1]
+    still = (atom.x.value, atom.y.value, atom.z.value)
+    (row,) = atom_shifts([cp.sites for cp in ref._model.phases], live[1], live[2],
+                         ref._answer["structure"], {(0, 0): (0.0, 0.0, 0.0), (0, 1): still},
+                         stderr_internal=live[3], correlation=live[4])
+    assert (row.atom, row.shift, row.stderr) == ("O", 0.0, None)
+
+
+def test_no_shift_is_stated_where_no_start_is_known(data):
+    """A result read back has no record of its start, and a structure-free fit
+    has no atoms to move."""
+    ref = _fit(data, O_TRUE)
+    assert rx.build_report(ref.result_).atom_shifts is None
+    free = rx.Refinement(_structure(), _instrument(), history=False)
+    free.fit(data, mode="lebail", plan="profile_only")
+    assert free.report().atom_shifts is None
 
 
 def test_a_second_fit_still_measures_from_the_callers_coordinates(data):
@@ -128,10 +161,11 @@ def test_a_step_onto_an_equivalent_site_is_no_shift(data):
     live = ref._answer_covariance
     rows = atom_shifts([cp.sites for cp in ref._model.phases], live[1], live[2],
                        ref._answer["structure"], {(0, 1): image})
-    assert all(shift < 1e-6 for _p, _l, shift, _e in rows)
+    assert all(row.shift < 1e-6 for row in rows)
 
 
 def test_no_line_where_no_atom_was_refined(data):
     ref = rx.Refinement(_structure(), _instrument(), history=False)
     ref.fit(data, plan=rx.RefinementPlan(stages=PLAN.stages[:1]))
     assert _line(ref) is None
+    assert ref.report().atom_shifts == []

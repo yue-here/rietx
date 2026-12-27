@@ -384,6 +384,17 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-27 (later) — the atom shifts are a field (ghostshift runner, branch `ahead-1227`)
+
+**Not approved: the name `atom_shifts` is a question for the maintainer.** One commit, which reverts alone. `FitReport.atom_shifts` lists
+one `AtomShift` (`phase_index`, `atom`, `shift` in Å, `stderr`) per refined atom, largest first, from `geometry.atom_shifts`.
+`Refinement.report()` fills it, and the printed line reads its three largest, so the summary's text does not change.
+
+**Settled by Claude, checked by a second agent** (which could see the code): a refined atom that did not move is a row of 0 with no
+esd, since without it the atom would look unrefined. `None` means that no start is known, and `[]` that no atom was refined.
+
+**Not generalised.** A joint fit's report and a series entry know no start and hold `None`.
+
 ### 2026-12-27 — the atoms' shift is printed, and the texture is read where they began (ghostshift runner, branch `texture-at-start-1227`, on `hunt13-1226`)
 
 Answers the hunt 13 item under § Inherited. Two parts, and the second, fc079e2b09, reverts alone.
