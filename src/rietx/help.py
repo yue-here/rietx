@@ -3533,6 +3533,29 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "texture with every coefficient at zero changes nothing and is not reported."
         ),
     ),
+    "GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED": HelpEntry(
+        title="The instrument leaves out a term of the GSAS-II project",
+        description=(
+            "The message names the term and gives the file's value. GSAS-II's versions "
+            "read a capillary's displacement by different factors, so refine the two "
+            "capillary offsets with the cell."
+        ),
+    ),
+    "GSAS2_GPX_ROUGHNESS_UNPHYSICAL": HelpEntry(
+        title="The project's surface roughness strengthens the low angles",
+        description=(
+            "A rough surface weakens them. The project's scale and B were fitted with "
+            "this pair, so refit without it before you quote either."
+        ),
+    ),
+    "GSAS2_GPX_PROFILE_ADJUSTED": HelpEntry(
+        title="A bound was moved to take a GSAS-II project's value",
+        description=(
+            "The file's value lies outside a min or max of the instrument you passed. "
+            "The value is held. The same note names a width that goes negative outside "
+            "the range the file fits."
+        ),
+    ),
     "GSAS2_INSTPRM_CONVENTION_ASSUMED": HelpEntry(
         title="Axial divergence was split evenly",
         description=(

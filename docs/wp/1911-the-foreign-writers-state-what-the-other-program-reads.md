@@ -692,6 +692,16 @@ land alone before the transform exists.
   - *GSAS-II's isotropic size and microstrain* go on `lor_size` and `lor_strain`. They were dropped without a
     message. The widths equal 137 stored reflection lists to 0.08 %. A size in a time-of-flight histogram, and one size
     at two wavelengths, are named with the reason.
+  - *`gsas2.to_instrument`, a new public name, in a commit of its own on top.* It builds the instrument of one
+    constant-wavelength histogram, by the `.instprm` reader's conversions. `Shift`, the surface roughness and a capillary's
+    `Absorption` go on the geometry. Seven published projects differ from GSAS-II's stored curves by 2.1 to 5.0 % at the
+    file's `SH/L`, and by 0.5 to 1.8 % with both axial terms multiplied by 1.59. Two of them hold `SurfRoughA` at
+    1000, which strengthens the low angles; without the pair they differ by 12.3 and 16.3 %. It is carried, and
+    `GSAS2_GPX_ROUGHNESS_UNPHYSICAL` says to refit without it. On the projects on disk, the
+    refusals are the time-of-flight banks, 36 detector slices with an azimuth, 3 with a `Z` and GSAS-II's own PbSO₄
+    X-ray histogram, whose Gaussian width goes negative above 74.6°, inside its range. GSAS-II draws those peaks
+    with no Gaussian part, and `read_gsas2_instprm` reads the same numbers. The refusal follows
+    `fullprof.to_instrument`'s rule (WP-2326). **The name waits for Yue.**
   - *Settled by Claude, with the blind check's pick.* (1) K is named where it differs, with a rounding tolerance
     alone: the check's pick, over a threshold of 0.03. (2) The `Asy` file is read, the term left out: the check's
     pick. It also asked the warning to name `axial_sl` and `axial_hl`. That part was measured on PbSO₄ against
