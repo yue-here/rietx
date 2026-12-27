@@ -265,7 +265,7 @@ A phase whose whole cell you fixed (`vary=False`) pins it too, so a standard in 
 Patterns sharing a cell you did not fix need one such pin between them.
 
 With the default shared cell, that is "exactly one held, at most N − 1 free".
-An unshared cell brings the single-pattern degeneracy back, so it is refused too.
+Without sharing, the single-pattern degeneracy is back, so that is refused too.
 Each refusal names its cause and states the count: "2 of 2 wavelengths are free; hold one".
 
 Hold the wavelength of the pattern that determines the cell.
