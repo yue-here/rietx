@@ -9303,7 +9303,9 @@ class Refinement:
         stage_reports
             Build the report at every stage boundary and keep the reports on
             ``stage_reports_``. Each one costs a whole report build. It changes no
-            number the fit produces.
+            number the fit produces. A ``cancel`` set while one is built drops that
+            report and keeps its stage. After the last stage the fit then returns its
+            result.
         progress
             A text stream or a path that gets one line per stage boundary. ``None``
             writes none.
