@@ -12,6 +12,7 @@ The codes are filed by the part of the package that raises them:
 - [Refinement](diagnostics-refinement.md): the guards and the report.
 - [Stages and plans](diagnostics-stages.md): how a stage or a plan ran, and why one stopped.
 - [Corrections](diagnostics-corrections.md): absorption, roughness, extinction, dispersion, harmonics, texture and declared peaks.
+- [Moments in a fit](diagnostics-moments.md): the ion, the form factor and the g a fitted moment rests on.
 - [Series and joint fits](diagnostics-series.md): a chain of fits, or one fit over several patterns.
 - [Background selection](diagnostics-background.md): the scans that choose a background's flexibility.
 - [Time-of-flight banks](diagnostics-tof.md): what a fit on a neutron time-of-flight bank applied, and the checks that did not run on one.
@@ -27,6 +28,7 @@ The codes are filed by the part of the package that raises them:
 diagnostics-refinement
 diagnostics-stages
 diagnostics-corrections
+diagnostics-moments
 diagnostics-series
 diagnostics-background
 diagnostics-tof

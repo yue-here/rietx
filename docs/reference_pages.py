@@ -642,6 +642,8 @@ DIAGNOSTIC_GROUPS = (
     ("diagnostics-stages", "Stages and plans", ()),
     # no area: CORRECTION_CODE_PREFIXES files its codes
     ("diagnostics-corrections", "Corrections", ()),
+    # no area: MOMENT_CODE_PREFIXES files its codes
+    ("diagnostics-moments", "Moments in a fit", ()),
     ("diagnostics-tof", "Time-of-flight banks", ("rietx/report/tof",)),
     ("diagnostics-refinement", "Refinement", ("",)),
 )
@@ -666,10 +668,10 @@ CORRECTION_CODE_PREFIXES = (
 )
 
 
-#: The codes the Refinement page hands to Structures and magnetism, by name
-#: prefix: raised in ``refine.py`` too, where a moment is fitted.  The page
-#: passed the 50 000-character cap again with the 5d form factors (WP-1918).
-MAGNETIC_CODE_PREFIXES = ("MAGNETIC_",)
+#: The codes the Refinement page hands to the page on moments, by name prefix:
+#: raised in ``refine.py`` too, where a moment is fitted.  The page passed the
+#: 50 000-character cap again with the 5d form factors (WP-1918).
+MOMENT_CODE_PREFIXES = ("MAGNETIC_",)
 
 
 def diagnostic_group(files: set[str], code: str = "") -> str:
@@ -681,8 +683,8 @@ def diagnostic_group(files: set[str], code: str = "") -> str:
         return "diagnostics-stages"
     if stem == "diagnostics-refinement" and code.startswith(CORRECTION_CODE_PREFIXES):
         return "diagnostics-corrections"
-    if stem == "diagnostics-refinement" and code.startswith(MAGNETIC_CODE_PREFIXES):
-        return "diagnostics-structures"
+    if stem == "diagnostics-refinement" and code.startswith(MOMENT_CODE_PREFIXES):
+        return "diagnostics-moments"
     return stem
 
 
