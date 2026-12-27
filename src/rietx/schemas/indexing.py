@@ -1786,7 +1786,7 @@ class SearchSpecSpec(Base):
         "search preset governing the whole-run ceiling, from the live "
         "SEARCH_PRESETS registry. None resolves to the default ('quick', a "
         "measured ceiling with truncation reported loudly); 'full' is the "
-        "unbounded pre-1.0 behaviour, one rerun away"))
+        "pre-1.0 behaviour, with budget_seconds the only limit"))
     max_candidates: int = Field(12, ge=1)
     seed: int = 0
     prior_cells: list[tuple[float, float, float, float, float, float]] | None = \

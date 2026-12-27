@@ -139,8 +139,8 @@ probe and validation, with the validation fits run cheapest first on whatever
 clock remains. A run that hits the ceiling says so
 (`INDEX_BUDGET_EXHAUSTED`, §7c). Progress and a graded shortlist for every *completed* system
 stream on the event ladder as the run goes (`events=`), so a useful answer
-usually arrives seconds in. `preset="full"` is the
-unbounded pre-1.0 behaviour — reach for it when a quick run reports truncated
+usually arrives seconds in. `preset="full"` drops
+the ceiling and keeps `budget_seconds` — reach for it when a quick run reports truncated
 or not-reached systems and the answer may live there. For the arithmetic, ask
 `rietx.indexing.engines.estimate_ceiling(spec)` (CLI: `rietx index
 --ceiling`): `budget_seconds` (default 30) is per **(engine × system)**, the

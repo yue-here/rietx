@@ -7156,7 +7156,8 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The named ceiling on the whole run. `quick`, the default, runs every "
             "engine and system under a measured ceiling and reports any truncation "
-            "prominently. `full` has no ceiling. A whole-run budget that you type "
+            "prominently. `full` has no ceiling, and the time per engine and system still "
+            "applies. A whole-run budget that you type "
             "overrides the preset, and the result then records `custom`."
         ),
         typical="`quick` for a first look, `full` when the answer matters",

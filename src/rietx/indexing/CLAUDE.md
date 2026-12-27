@@ -76,7 +76,7 @@ template. On real data with no measured shift, `high` is *unreachable* by design
   Nothing is narrowed — a binding ceiling reports, and what it cuts is
   trailing low-symmetry systems, cheapest-first ordering's documented cost.
   A declared `total_budget_seconds` is never overridden and records
-  `preset="custom"`; `"full"` is unbounded, and **a test asserting a
+  `preset="custom"`; `"full"` keeps `budget_seconds` (`inf` lifts it), and **a test asserting a
   complete search declares it** (the acceptance rows all do).
 - **What streams is graded conservatively or not at all.** Facts ride every
   ladder emission (`elapsed_seconds`, `remaining_seconds` under a ceiling); a
