@@ -281,8 +281,8 @@ The 1b docs recipe rests on one synthetic family and says so.
 - [x] `profile_fraction` refuses a phase whose scale the last fit did not refine (2026-12-25 (2nd)).
 - [x] The table and the trajectory carry the mole fractions, the calibration with its share of the esd and the
       element counts, and a `#` line says that the fractions are correlated (2026-12-25, #1653).
-- [ ] A width per phase in a mixture (`### Inherited`, 2026-12-26): built on `phase-widths-1227`, waits for Yue
-      (2026-12-27 entry).
+- [ ] A width per phase in a mixture (`### Inherited`, 2026-12-26): the guide gives the route; whether a preset
+      does it waits for Yue (2026-12-27 entry).
 - [x] An absent phase on nearly the cell of a real one, its scale held (`### Inherited`, 2026-12-24, (ii)): no safe
       form of the reading, on 486 fits (2026-12-25).
 - [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
@@ -309,51 +309,63 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
 ## Handover log
 
 - **2026-12-27** — With one peak width for a whole mixture, a phase with small crystallites reads low and
-  nothing says so. We asked what the standard plans should do. A width per phase helps on three of five
-  sets of real mixtures, and makes the IUCr round robin's sample 1 slightly worse. A version is built and waits for
-  Yue, because it changes a default. By a ghostshift runner, branch `phase-widths-1227`.
+  nothing says so. We asked whether the standard plans should give each phase a width of its own. They
+  should not: where the background misses a broad hump, a phase that is not there then reads up to 73 wt%.
+  The guide now gives the route instead. By a ghostshift runner, branch `phase-widths-1227`.
 
-  *Is it the plan or the choice of plan?* The plan. Of the ten presets, only `sample_refine` and
-  `series_sample_refine` free a phase's widths, and both need a calibrated instrument. The skill, the
-  quantification guide and the report name no route for a mixture without one. Our own round-robin test
-  writes its own plan, which does free widths per phase.
+  *Is it the plan or the choice of plan?* Both. Of the ten presets, only `sample_refine` and
+  `series_sample_refine` free a phase's widths, and both need a calibrated instrument. A caller can do it
+  in two calls (`use_preset`, then `set_vary`), and no text said so. Our own round-robin test writes its own
+  plan, which frees widths per phase.
 
-  *Practice.* The survey that the 2026-12-26 entry said was not made is `docs/practice.md` § A width per
-  phase in a mixture. Every program read keeps the width with the phase. The guides free one for each main
-  phase, and disagree on a minor one.
+  *Practice.* `docs/practice.md` § A width per phase in a mixture. Every program read keeps the width with
+  the phase. The guides free one for each main phase. For a minor phase they hold it, limit it or free as
+  little as possible.
 
-  *Measured.* Root-mean-square error in wt% of the phases at 5 wt% or more, and in brackets of those
-  below. All of it is development data. Neither weighed set states a weighing uncertainty.
+  *Measured: the gain.* Root-mean-square error in wt% of the phases at 5 wt% or more, and in brackets of
+  those below. All of it is development data. Neither weighed set states a weighing uncertainty.
 
-  | mixtures | one width | a size per phase (built) | size and strain per phase |
+  | mixtures | one width | a size per phase | size and strain per phase |
   |---|---|---|---|
   | calcite, gypsum, quartz + traces, 5 weighed | 2.67 (0.20) | 1.89 (0.43) | 1.41 (0.44) |
   | calcite, zincite, quartz, 6 weighed | 3.07 | 2.74 | 2.69 |
   | round robin sample 1, 8 weighed | 0.63 (0.12) | 0.75 (0.11) | 0.76 (0.12) |
-  | round robin sample 2, weighed | 0.43 | 0.41 | 0.55 |
-  | NiTiO3 mixtures, 3, against GSAS-II | 2.18 (0.84) | 1.17 (0.28) | 1.22 (0.46) |
+  | round robin sample 2, weighed | 0.43 | 0.37 | 0.55 |
+  | NiTiO3 mixtures, 3, against GSAS-II | 2.18 (0.84) | 1.12 (0.38) | 1.22 (0.46) |
 
   Gypsum in the 1 % anhydrite mixture is weighed at 31.5 wt% and goes from 26.9(5) to 28.0(4). The rest of
   its misfit is the low-angle tail of the 11.6° peak. Hunt 13's 30.8 needs size and strain, on the three
-  main phases only.
+  main phases only. Simulated at 5 wt% with 32 nm crystallites, a phase reads 2.0 with one width and 5.0 with
+  its own. Where every phase shares one width, both plans are unbiased.
 
-  Planted mixtures (8 to 12 seeds, 1000 and 10 000 counts): 5 wt% of a phase with 32 nm crystallites reads 2.0
-  with one width and 4.9 to 5.1 with its own. Where every phase shares one width, both plans are unbiased, and
-  the esd grows by 9 to 33 %. No size ran away.
+  *Measured: the cost.* The five simulated pairs of the 2026-12-25 (2nd) entry, four seeds, sizes starting at 0, the
+  plan with the stage against the plan without. A broad hump of 1.5 % of the strongest peak is in the
+  pattern (three quarters of the background under it) and not in the model.
 
-  *Built, as two commits that can be dropped apart.* (1) `resolve_plan` takes the number of phases. With
-  two or more, under Rietveld, `mccusker_default`, `mccusker_structural` and `lab_bragg_brentano` free
-  `phases.*.lor_size` after the shared widths. The absent-phase hold covers it, so there is no new
-  threshold. (2) The shared Lorentzian width moves onto the phases when that stage starts, so a phase
-  sharper than the average can be reached. Only planted patterns gain by (2).
+  | background | minor phase truly at 0 to 1 wt%, one width: worst error | a size per phase: worst error | off by over 5 wt% |
+  |---|---|---|---|
+  | 4 terms, what an instrument starts with | 1.0 | 81 | 19 of 100 |
+  | 6 terms | 1.0 | 67 | 9 of 100 |
+  | chosen by `auto_background` | 1.0 | 1.0 | 0 of 100 |
 
-  *Owed if it is approved.* The quantification guide's text and its script's pinned numbers (CaF2 goes from
-  1.41 to 1.61 wt%, and the guide's own check rejects 1.41). The skill's quantification row. The
-  slow acceptance rows, not run. A joint fit takes (1) and not (2). `INSTRUMENT_WIDTH_HELD` prints on every
-  mixture. A project saved earlier keeps its stages and shows them as an edited plan.
+  `PHASE_UNCONSTRAINED` marks 14 of the 19 and 6 of the 9. The others carry an esd under 2 wt%. All are anatase in rutile or
+  quartz in corundum, whose strongest line lies under the hump at 27°. With no hump, a phase of 30 Å
+  crystallites at 5 or 30 wt% also ran away in 2 of 40 fits (6 terms), where one width reads near zero.
+
+  *Settled by Claude, checked blind.* No cut on weight fraction or significance: it would be a tuned threshold
+  (ruling of 2026-11-16), and practice gives none. No message: ruling of 2026-11-04. The check leaned to the
+  default, and named this hump measurement, then not made, as what would flip it. It was made after.
+
+  *Built and reverted.* The stage is `b424a768fa`, and `7e0a22c490` moves the shared width onto the phases first,
+  so that a phase sharper than the average can be reached. Reverting the revert brings both back. Owed then: the
+  guide's pinned numbers, the slow rows and a fast suite, none of which ran on them.
+
+  *For Yue*: whether the presets stay as they are.
 
   *Found beside it.* `gui/src/next/Plan.svelte` prints a `resolve_plan` call with the preset and the mode
-  alone. It already leaves out the geometry, so on a Bragg-Brentano project the line gives another plan.
+  alone. It leaves out the geometry, so on a Bragg-Brentano project the line gives another plan. The
+  2026-12-26 entry in `### Inherited` calls `mccusker_default` the default plan. A fit that names no plan has
+  refined the caller's own settings since WP-2341.
 
 - **2026-12-26** — A CIF written from a phase that declares its formula units now states them. Before,
   the file gave the Z and formula of the cell's content, and `result.qpa` gave the caller's. By a
