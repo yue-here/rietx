@@ -5008,17 +5008,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "message says."
         ),
     ),
-    "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(
-        title="A peak list may have been read as a scan",
-        description=(
-            "The file has a peak list's suffix, `.pks` or `.udi`, and holds plain columns "
-            "of numbers, so it was read as a measured scan. Its positions are not evenly "
-            "spaced, as a scan's normally are. A peak list has one row for each reflection, "
-            "and a refinement against it means nothing even where Rwp looks reasonable. Open "
-            "the file and see which it is. The positions of a peak list go to "
-            "`rietx.index_pattern`. A scan measured with a changing step can be used as it is."
-        ),
-    ),
     "PATTERN_ROWS_DROPPED": HelpEntry(
         title="Some rows were not read as data",
         description=(

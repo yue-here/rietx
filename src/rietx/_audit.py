@@ -3937,27 +3937,6 @@ ROWS: tuple[Row, ...] = (
                   "fraction; for times that differ, find out whether they were divided out; "
                   "for a monitor that changes, divide each intensity and its esd by it"),
         scope=('all',)),
-    Row("PATTERN_MAY_BE_PEAK_LIST", "code", tier=1, ambiguity=3,
-        evidence=("warning; fires when the ASCII reader opened a file named .pks or .udi, a "
-                  "peak list's suffix, and its steps differ by more than its printing explains "
-                  "(readers._peak_list_diagnostics, peaklist.uneven_steps). No number is chosen: "
-                  "a position printed to d decimals is off by half a unit, so two steps of an "
-                  "even scan differ by at most two units, or by four single-precision spacings "
-                  "where start + i x step was worked out in single precision, added. An even scan "
-                  "is silent at any length "
-                  "(tests/test_readers.py::test_a_scan_named_pks_is_not_called_a_peak_list, "
-                  "::test_a_bare_peak_list_that_opens_as_a_scan_is_named, "
-                  "::test_the_even_step_bound_is_two_units_of_the_last_place). It also fires on a "
-                  "scan with a changing step, a gap or a missing row under one of the two "
-                  "suffixes, and the message does not say which the file is. A zip's member is "
-                  "judged on its own name (tests/test_reader_zip.py), and a flight-time axis is "
-                  "not judged. No .pks or .udi file could be "
-                  "obtained, so how often either happens is unmeasured"),
-        grounds=("Two facts, the name and the spacing, reported with the range of the steps; the "
-                 "file cannot say which it holds, and nothing is changed."),
-        response="warning",
-        responds=("open the file: if its rows are reflections, give the positions to "
-                  "index_pattern for the cell and quote no scale, width or cell of a fit to it")),
     Row("PATTERN_ROWS_DROPPED", "code", tier=3, ambiguity=3,
         evidence=("warning; three raise sites, three acts, one code. (1) "
                   "io.formats.base.finite_rows (reported by _rows_dropped): a row with a "
@@ -9624,12 +9603,11 @@ ROWS: tuple[Row, ...] = (
                   "refused as a peak list below it. No .pks or .udi file could be obtained, so "
                   "neither side is measured on a real one. A powder scan never has seven points "
                   "and a cubic peak list can. Where it fails: a bare list of eight reflections "
-                  "or more opens as a scan, and PATTERN_MAY_BE_PEAK_LIST then names it by its "
-                  "steps, in a zip too. tests/test_readers.py::test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth "
-                  "and ::test_a_bare_peak_list_that_opens_as_a_scan_is_named"),
-        grounds=("It moves a bare list between a refusal and a warning, and both name "
-                 "index_pattern, so no value lets one through in silence. A refused file opens "
-                 "under another name."),
+                  "or more opens as a scan, and nothing says so. tests/test_readers.py::test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth"),
+        grounds=("It only decides whether a file under one of two suffixes is refused, and the "
+                 "refusal names index_pattern. A refused file opens under another name. The code "
+                 "that named an uneven step was taken out on 2026-12-27: no real .pks or .udi "
+                 "is known, so nothing needed it."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
@@ -17265,10 +17243,6 @@ ROWS: tuple[Row, ...] = (
                   "neither and takes no action. That a sigma set on the pattern does not "
                   "reach a project is how a project opens, from the file's bytes "
                   "(DataRef)")),
-    Row("PATTERN_MAY_BE_PEAK_LIST.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("names what to do in each of the two cases and ranks neither: index_pattern "
-                  "takes positions, and a scan with a changing step is read as it is "
-                  "(readers._peak_list_diagnostics)")),
     Row("PATTERN_X_AXIS_IMPLAUSIBLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('says to check the axis is 2theta in degrees and, if it is, to exclude the '
                   'interval of points at or below 0 degrees, which is the geometric fact that no '
