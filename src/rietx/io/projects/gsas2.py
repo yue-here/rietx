@@ -169,6 +169,7 @@ def _numpy_globals() -> dict[tuple[str, str], Any]:
         ("numpy._core.multiarray", "_reconstruct"): np._core.multiarray._reconstruct,
         ("numpy._core.multiarray", "scalar"): np._core.multiarray.scalar,
         ("numpy.ma.core", "MaskedArray"): np.ma.core.MaskedArray,
+        ("numpy.ma", "MaskedArray"): np.ma.MaskedArray,
         ("numpy.ma.core", "_mareconstruct"): np.ma.core._mareconstruct,
     }
 
@@ -181,7 +182,9 @@ def _numpy_globals() -> dict[tuple[str, str], Any]:
 #: Measured on 34 GSAS-II tutorial projects (2026-09-16): eleven distinct globals
 #: appear, and the seven beyond ``ndarray``/``dtype``/``_reconstruct`` are not
 #: optional — ``numpy.ma`` appears in 19 of the 34, ``_codecs.encode`` in 12,
-#: the python-2 rebuild pair in 6 and ``G2VarObj`` in 10.
+#: the python-2 rebuild pair in 6 and ``G2VarObj`` in 10.  Those projects predate
+#: GSAS-II's move into a package.  Seven public ones saved since spell its module
+#: ``GSASII.GSASIIobj``, and numpy 2 spells the masked array ``numpy.ma``.
 ALLOWED_GLOBALS: dict[tuple[str, str], str] = {
     ("numpy", "ndarray"): "the pattern, the covariance matrix and the reflection lists",
     ("numpy", "dtype"): "an array's element type, rebuilt with the array",
@@ -192,12 +195,15 @@ ALLOWED_GLOBALS: dict[tuple[str, str], str] = {
     ("numpy._core.multiarray", "_reconstruct"): "the same hook under numpy 2's spelling",
     ("numpy._core.multiarray", "scalar"): "the same hook under numpy 2's spelling",
     ("numpy.ma.core", "MaskedArray"): "a pattern with points masked out",
+    ("numpy.ma", "MaskedArray"): "the same class under numpy 2's spelling",
     ("numpy.ma.core", "_mareconstruct"): "numpy's own masked-array rebuild hook",
     ("_codecs", "encode"): "bytes inside an array written under python 2",
     ("copy_reg", "_reconstructor"): "python 2's object rebuild hook, for a class that passed this gate",
     ("__builtin__", "object"): "python 2's spelling of `object`, the base in that rebuild",
     ("GSASIIobj", "G2VarObj"): "a constraint's variable reference, read as an inert stand-in",
     ("GSASIIobj", "ExpressionObj"): "a stored expression, read as an inert stand-in",
+    ("GSASII.GSASIIobj", "G2VarObj"): "the same under GSAS-II's packaged layout",
+    ("GSASII.GSASIIobj", "ExpressionObj"): "the same under GSAS-II's packaged layout",
 }
 
 #: The stand-ins and plain builtins in :data:`ALLOWED_GLOBALS`; the numpy half is
@@ -208,6 +214,8 @@ _STATIC_GLOBALS: dict[tuple[str, str], Any] = {
     ("__builtin__", "object"): object,
     ("GSASIIobj", "G2VarObj"): G2VarObj,
     ("GSASIIobj", "ExpressionObj"): ExpressionObj,
+    ("GSASII.GSASIIobj", "G2VarObj"): G2VarObj,
+    ("GSASII.GSASIIobj", "ExpressionObj"): ExpressionObj,
 }
 
 
@@ -1639,13 +1647,14 @@ KEY_STANCES: dict[str, dict[str, tuple]] = {
     "General": {
         **dict.fromkeys(("Name", "Type", "Cell", "SGData", "AtomPtrs", "Isotope",
                          "doPawley"), _READ),
-        **dict.fromkeys(("F000X", "F000N", "Mydir", "MCSA controls", "BondRadii",
+        **dict.fromkeys(("F000X", "F000N", "F000E", "Mydir", "MCSA controls", "BondRadii",
                          "AngleRadii", "vdWRadii", "Color", "Map", "Flip",
                          "NoAtoms", "HydIds", "Isotopes", "3Dproj", "Mass", "Z",
                          "AtomTypes", "AtomMass", "Data plot type", "POhkl",
                          "Pawley neg wt", "Pawley dmin", "Pawley dmax",
                          "MagDmin", "Lande g", "doDysnomia", "Compare",
                          "DisAglCtls"), _PROGRAM),
+        "SpnIds": (Stance.REPORTED, "a table of ids named SpnIds"),
         "Super": (Stance.REPORTED, "a superspace (modulated) structure"),
         "Modulated": (Stance.REPORTED, "a modulated structure"),
         "SH Texture": (Stance.REPORTED, "a spherical-harmonics texture fitted "
@@ -1655,7 +1664,7 @@ KEY_STANCES: dict[str, dict[str, tuple]] = {
         **dict.fromkeys(("Scale", "Size", "Mustrain", "HStrain", "Pref.Ori.",
                          "Extinction", "LeBail", "Use"), _READ),
         **dict.fromkeys(("Histogram", "Show", "newLeBail", "Fix FXU",
-                         "FixedSeqVars"), _PROGRAM),
+                         "FixedSeqVars", "Type", "hId"), _PROGRAM),
         "Babinet": (Stance.REPORTED, "a Babinet solvent correction"),
         "Layer Disp": (Stance.REPORTED, "a layer displacement"),
         "Flack": (Stance.REPORTED, "a Flack parameter"),
