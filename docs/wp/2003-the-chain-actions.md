@@ -432,6 +432,17 @@ summary).
 
 ## Handover log
 
+### 2026-12-27 (later) — a `carried` column, a code's patterns by label, and a guide section (ghostshift runner)
+
+Settled by Claude through the decision funnel, checked blind.
+
+- `SeriesResult.to_table`, `write_csv` and the printed series say whether the chain carried each pattern on. A blank
+  frame read only "converged". The column stands after `gof`. No summary line counts them.
+- `SeriesCodeCount.labels` lists the patterns a code fired on. Nothing new prints. An older document reads `None`.
+- The series guide shows `prepare=` taking a phase out of the patterns before it forms, on a synthetic ramp.
+
+Not built: a verb that reruns some patterns of a finished series, and a Python function that draws the series map.
+
 ### 2026-12-27 — two messages of a series hand the call back (ghostshift runner, batch 30)
 
 Both came from a review of the package's acts in a series, read against Yue's test of that day (the entry below quotes it). **Settled by Claude,

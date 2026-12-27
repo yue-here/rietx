@@ -601,9 +601,6 @@ class Identifiability(Base):
     #: The same statistic asked of the component seam's *other* member
     #: (WP-1103): R² of each screened structural column on the span of the
     #: **declared sharp peaks**.  Evidence only: no threshold fires on it.
-    #: ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
-    #: evidence beside, and it is a *positional* test rather than a
-    #: correlational one.
     #:
     #: The two tables **partition** the declared components: a component is in
     #: one block or the other, never both, by its declared aggregate.  Empty

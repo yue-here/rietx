@@ -42,7 +42,6 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always; `regions` is empty on a time-of-flight bank |
 | `FitReport.residual_peaks` | the peaks of the difference curve, above it and below, largest first | always; empty on a time-of-flight bank |
 | `FitReport.tof_regions`, `FitReport.tof_residual_peaks` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan; `tof_regions` also on a bank report built without the compiled model |
-| `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always; empty on a time-of-flight bank |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
 | `FitReport.background` | a `BackgroundEvidence` ([Report evidence](report-evidence.md#background)) | `None` when the result carries no background curve |
 | `FitReport.identifiability` | an `IdentifiabilityEvidence` ([Report evidence](report-evidence.md#esds-and-identifiability)) | `None` only for a result with no channels |
@@ -57,7 +56,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.layer1_available` | whether Layer 1 read the regions | true with the model when the global gate passed |
 | `FitReport.trends` | one `TrendAnalysis` per observable | when Layer 1 is available |
 | `FitReport.abstained_reason`, `FitReport.abstained_kind` | why Layer 1 abstained, and which kind of abstention | when the global gate refused |
-| `FitReport.suggested_actions` | the `SuggestedAction` list, highest confidence first | with the model |
+| `FitReport.suggested_actions` | the `SuggestedAction` list, by the share of χ² behind each | with the model |
 
 `FitReport.action(kind)` returns the first suggestion of that kind and raises `KeyError` when there is none.
 `FitReport.for_stage` puts the report into the shape of one stage's rung ([Reports at every stage](#reports-at-every-stage)).
@@ -144,7 +143,7 @@ A line's width is the one the fit drew, and a residual peak takes that of the li
 An excluded range of two or more channels counts towards that distance.
 A strong line's tail can still run past its region.
 The off-region numbers of `BackgroundEvidence` then hold both those tails and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
-`FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
+`FitReport.n_regions_total` counts the bank's regions.
 
 The tops are read off the compiled model, which `Refinement.report()` has and `build_report(result)` without `model=` and `values=` has not.
 The second lists the same residual peaks.
@@ -165,9 +164,6 @@ It cuts no regions, so its empty `FitReport.tof_regions` means "not computed".
 
 ### Cumulative χ² and the summary
 
-`FitReport.cumulative_chi2_breakpoints` lists the 2θ positions where the running Σw·Δ² rises by more than 5 % of its total in one channel.
-A single channel carrying that much is rare, and the list is often empty.
-It is empty on the NAC Rietveld fit.
 `rietx.report.cumulative_chi2` returns the whole running curve of a result.
 
 `FitReport.summary` is the report in prose, one sentence a line.
@@ -276,7 +272,7 @@ Most regions failing the validity radius go with a wrong cell, or with a gross z
 Most regions failing only the Gram condition, at a high local R², go with peaks too broad to tell the corrections apart.
 That is no evidence against the model, and the misfit stays readable in aggregate through Rwp and the Le Bail gap.
 The abstention is information, and is not to be turned into a number.
-The texture, strain, satellite and moment sections, the evidence sections and the texture suggestion still report when Layer 1 abstains.
+The texture, strain, satellite and moment sections and the evidence sections still report when Layer 1 abstains.
 
 Abstention does not fall steadily as Rwp falls.
 The gate asks what share of the misfitting χ² sits in regions it can read, and that share can fall while the fit improves.
@@ -347,7 +343,7 @@ It runs in Rietveld mode with the compiled model, before the global gate, becaus
 | `TextureAnalysis.detected` | true when the evidence over no texture, the departure of r from 1 and the reflection count all clear the thresholds in `rietx.report.schemas` | the field to branch on; it says there is texture, not along which axis |
 | `TextureAnalysis.best_axis` | the direction the pattern singles out, integer hkl | `None` where another axis fits about as well: read `candidates` |
 | `TextureAnalysis.march_coefficient` | the fitted March-Dollase r on that axis | below or above 1 for platy or needle habit, the sense depending on the geometry; `None` with no axis named |
-| `TextureAnalysis.candidates` | the axes ranked, best first, one `TextureCandidate` each with its r, its `r2` and how far it trails in `delta_bic` | the crystals' habit or cleavage can choose between axes that trail by less than 10; the list ends at the first that trails by more |
+| `TextureAnalysis.candidates` | the axes ranked, best first, one `TextureCandidate` each with its r, its `r2` and how far it trails in `delta_bic` | the pattern does not choose between axes that trail by less than 10; the list ends at the first that trails by more |
 | `TextureCandidate.axis` | one ranked direction, integer hkl | of a symmetry-equivalent set, one member |
 | `TextureCandidate.march_coefficient` | the March-Dollase r that fits best along it | `None` where the fit still improves at an end of the range tried, 0.25 to 4 |
 | `TextureCandidate.r2` | the share of what the peak heights get wrong that this axis explains | compare it down the list |
@@ -357,6 +353,13 @@ It runs in Rietveld mode with the compiled model, before the global gate, becaus
 
 On the NAC Rietveld fit both phases report `detected=False` and name no axis.
 The major phase's leading axis, (2 1 0), scores r² 0.35, and seven axes trail it by less than 10.
+
+No suggestion follows from `detected`.
+To correct for a texture, declare it on the phase as `phase.preferred_orientation = rx.PreferredOrientation(axis=(0, 0, 1))`, with `best_axis` or, where that is `None`, each close candidate in turn.
+Then refine `phases.0.preferred_orientation.r` before the atoms, because displacement parameters freed first can take up the misfit.
+A phase that declares the block with r fixed is read the same way: `detected` then says that a texture remains beyond that r.
+A phase that carries `Phase.texture` takes no such block, so raise the order of its harmonics instead.
+[How to correct for preferred orientation](../guides/preferred_orientation.md) works an example.
 
 ### Directional strain
 
@@ -405,7 +408,11 @@ It is empty without the model, without a declared moment, and on an X-ray patter
 
 ## Layer 2
 
-`FitReport.suggested_actions` is a list of `SuggestedAction`, highest confidence first.
+`FitReport.suggested_actions` is a list of `SuggestedAction`.
+Those that come from a trend are first, in the order of `TrendAnalysis.misfit_share`, the share of χ² behind the trend.
+Within one trend, the shape that fits best is first.
+Axial asymmetry comes last, because its evidence has no such share.
+The evidence is in `FitReport.trends` (the share, each shape's R² and `separable`).
 The package does not apply them on its own.
 `rietx.report.predict_then_verify` tries one on a branch when you ask ([Trying a suggestion](comparison.md#trying-a-suggestion)).
 
@@ -414,7 +421,6 @@ The package does not apply them on its own.
 | `SuggestedAction.kind` | the action, from the closed vocabulary below | the field to branch on |
 | `SuggestedAction.parameter_paths` | the dot-paths the action would free | empty for an action that is not a parameter move: adding a phase or changing the background model edits the model, not the free set |
 | `SuggestedAction.rationale` | a paragraph of prose | written to be read, naming the competing readings where there are any |
-| `SuggestedAction.confidence` | 0 to 1 | the list's order; each emitter weighs the share of χ² at stake with the strength of its evidence, and caps the value where the evidence is ambiguous |
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |
 | `SuggestedAction.two_theta_range` | where the evidence is, in degrees | the span of the low-angle regions for axial asymmetry; `None` for the other kinds, whose evidence is a trend or the whole pattern |
@@ -422,15 +428,14 @@ The package does not apply them on its own.
 | `SuggestedAction.execution` | how the kind is carried out: `"stage"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
 | `SuggestedAction.active` | true when `vetoed_by` is `None` | the predicate a trajectory filters on |
 
-The vocabulary is closed, with 14 kinds.
+The vocabulary is closed, with 13 kinds.
 One of them, `increase_background_flexibility`, appears only among another action's `alternatives`.
-Thirteen free parameters in one stage and carry `execution="stage"`: `refine_zero_shift`, `refine_sample_displacement`, `refine_sample_transparency`, `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`, `refine_cell`, `refine_profile_widths`, `refine_sample_size_broadening`, `refine_sample_strain_broadening`, `refine_axial_asymmetry`, `refine_biso`, `refine_preferred_orientation` and `refine_scale`.
+Twelve free parameters in one stage and carry `execution="stage"`: `refine_zero_shift`, `refine_sample_displacement`, `refine_sample_transparency`, `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`, `refine_cell`, `refine_profile_widths`, `refine_sample_size_broadening`, `refine_sample_strain_broadening`, `refine_axial_asymmetry`, `refine_biso` and `refine_scale`.
 One is advice: `increase_background_flexibility`.
 
 `SuggestedAction.expected_delta_chi2` is one number for the whole report.
 It is the χ² share of each region that passed its gates times that region's local R², summed, times the fit's reduced χ².
-The report stamps it on every action except the texture ones, so it cannot rank or distinguish suggestions.
-Texture actions carry `None`, as does every action on an abstained report.
+The report stamps it on every action, so it cannot rank or distinguish suggestions.
 It is not a bound on what applying an action achieves.
 A refinement also moves regions that failed a gate and stretches no region covers.
 On a synthetic LaB₆ fit with the cell 0.0005 Å off, it predicted 16.16 and freeing the cell gained 16.31.
@@ -444,7 +449,7 @@ On that geometry a `cos_theta` or `sin_2theta` trend is reported as a shape with
 The diagnosis, a flat specimen off the axis, is right, and there is no parameter a suggestion could free.
 A capillary with no `goniometer_radius_mm` holds both offsets, and the rationale of a suggested offset says so.
 
-When Layer 1 abstains, the texture suggestion still stands, because it rests on no linearisation.
+When Layer 1 abstains, the list is empty.
 
 ## Reports at every stage
 

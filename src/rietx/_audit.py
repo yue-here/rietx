@@ -1725,18 +1725,6 @@ ROWS: tuple[Row, ...] = (
                   "Cr2WO6; on SRM 660c and fluorite the count moves by at most one (2026-12-26). Whether "
                   "one 3 sigma line may refute a class is open. Mike keeps it (#1059, 2026-12-26); the "
                   "row waits for a date")),
-    Row("EXTRA_PEAK_ON_REFLECTION", "code", tier=1, ambiguity=3,
-        evidence=("arithmetic: fires exactly when a declared peak's centre lies within "
-                  "report.layer0.LAYER0_MATCH_TOL_DEG of a predicted position, the tolerance "
-                  "keeping its own row (WP-2004's; WP-2005 Question E); at info, since a "
-                  "refiner modelling a shoulder or a stacking-fault peak at a Bragg position "
-                  "quotes the fit anyway, and how the counts divide is a degeneracy the data "
-                  "cannot settle; if the tolerance's row ends tier 3 the code follows § Demotion "
-                  "to a field; settled by Claude 2026-11-22, checked blind (WP-2005 consent "
-                  "line); gates nothing"),
-        response="info",
-        responds=("read the split of intensity between the declared peak and the phase "
-                  "as a degeneracy, not a measurement")),
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote neither value, whether a cell, a width or a scale: the data fix only a "
@@ -3864,8 +3852,11 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_INTENSITY_NET", "code", tier=1, ambiguity=1,
         evidence=("a record of which column was read: the file states only "
                   "_pd_proc_intensity_net, and the code names it with the IUCr "
-                  "pdCIF dictionary's definition (_pd_proc.intensity_net); y is "
-                  "not changed"),
+                  "pdCIF dictionary's definition (_pd_proc.intensity_net) and carries "
+                  "the column's smallest y/sigma as its value, compared with nothing "
+                  "(Yue, 2026-12-27, in place of a warning at 5 sigma: four deposits "
+                  "labelled net read 14 to 32, but others fill the range from -2.4 to "
+                  "6.3); y is not changed"),
         response="info",
         responds=("note which column was read as the intensity and hold the background "
                   "at zero only if the column's minimum agrees with its label")),
@@ -3947,56 +3938,6 @@ ROWS: tuple[Row, ...] = (
                   "fraction; for times that differ, find out whether they were divided out; "
                   "for a monitor that changes, divide each intensity and its esd by it"),
         scope=('all',)),
-    Row("PATTERN_MAY_BE_PEAK_LIST", "code", tier=1, ambiguity=3,
-        evidence=("warning; fires when the ASCII reader opened a file named .pks or .udi, a "
-                  "peak list's suffix, and its steps differ by more than its printing explains "
-                  "(readers._peak_list_diagnostics, peaklist.uneven_steps). No number is chosen: "
-                  "a position printed to d decimals is off by half a unit, so two steps of an "
-                  "even scan differ by at most two units, or by four single-precision spacings "
-                  "where start + i x step was worked out in single precision, added. An even scan "
-                  "is silent at any length "
-                  "(tests/test_readers.py::test_a_scan_named_pks_is_not_called_a_peak_list, "
-                  "::test_a_bare_peak_list_that_opens_as_a_scan_is_named, "
-                  "::test_the_even_step_bound_is_two_units_of_the_last_place). It also fires on a "
-                  "scan with a changing step, a gap or a missing row under one of the two "
-                  "suffixes, and the message does not say which the file is. A zip's member is "
-                  "judged on its own name (tests/test_reader_zip.py), and a flight-time axis is "
-                  "not judged. No .pks or .udi file could be "
-                  "obtained, so how often either happens is unmeasured"),
-        grounds=("Two facts, the name and the spacing, reported with the range of the steps; the "
-                 "file cannot say which it holds, and nothing is changed."),
-        response="warning",
-        responds=("open the file: if its rows are reflections, give the positions to "
-                  "index_pattern for the cell and quote no scale, width or cell of a fit to it")),
-    Row("PATTERN_NET_HAS_BACKGROUND", "code", tier=3, ambiguity=3,
-        evidence=("warning; fires when a column the file labels background-subtracted "
-                  "(_pd_proc_intensity_net, the IUCr pdCIF definition) never comes within "
-                  "NET_BACKGROUND_MIN_SIGMA = 5 of zero in y/sigma; the statistic is "
-                  "arithmetic, the 5 is ours: the smallest y/sigma is 14.1 (COD 2242872, "
-                  "synchrotron capillary), 15.6 (2017714, Stoe Stadi-P), 17.1 (2242532, "
-                  "PANalytical MPD Pro) and 32.2 (2310780, neutron) against |y|/sigma of order "
-                  "1 on a synthetic zero baseline. Corrected 2026-12-23 (#1449): the last "
-                  "three were recorded as 955, 1212 and 6037, because their weight columns "
-                  "hold esds and were read as 1/sigma^2. Where PATTERN_WEIGHT_SCALES_AS_ESD "
-                  "fires, y is now divided by the column itself and the message says so; on "
-                  "COD 1508527 to 1508532 that gives 0.7 to 3.9 and silence, where the sigma "
-                  "read gave 21 to 214 and a false warning. Misfires on a subtracted pattern "
-                  "windowed onto a peak cluster; reports only, y is never shifted and "
-                  "the caller decides, as Rule 1's third kind asks"),
-        grounds=("Reports only and shifts nothing; the threshold sits between a "
-                 "zero baseline (order 1) and four unrelated deposits (four laboratories, "
-                 "four instruments, four materials; 14 to 32), with a stated "
-                 "misfire; the 5 is rietx's own, so the row stays tier 3 (ruled "
-                 "2026-10-24, #1006 round 3, when the range was recorded as 14 to 6000). "
-                 "Real deposits fill the range near the bar, so it is no clean gap: "
-                 "NET_BACKGROUND_MIN_SIGMA's row lists them. A subtracted "
-                 "pattern windowed onto a peak cluster, with no empty baseline in range, "
-                 "misfires."),
-        approved="2026-10-24",
-        response="warning",
-        responds=("hold a scale, ADP or fraction back as less certain until the column's "
-                  "background is settled: tell whether a background was left in or the "
-                  "range holds no empty baseline, then refine one or hold it at zero")),
     Row("PATTERN_ROWS_DROPPED", "code", tier=3, ambiguity=3,
         evidence=("warning; three raise sites, three acts, one code. (1) "
                   "io.formats.base.finite_rows (reported by _rows_dropped): a row with a "
@@ -4223,7 +4164,7 @@ ROWS: tuple[Row, ...] = (
                   "one whose background carried most of the variance; weights unrelated to y "
                   "on a flat, noisy pattern fire by chance (simulated with Poisson counts of "
                   "50 to 5000 and weights scattered by 10 %: 6 % of patterns of 1000 points, "
-                  "42 % at 10). Where it fires, PATTERN_NET_HAS_BACKGROUND takes the column "
+                  "42 % at 10). Where it fires, PATTERN_INTENSITY_NET takes the column "
                   "as its sigma. "
                   "tests/test_readers.py::test_a_weight_column_of_esds_is_read_and_reported"),
         grounds=("Reports only: the reading, the weights and the fit are unchanged. Whether "
@@ -6912,41 +6853,6 @@ ROWS: tuple[Row, ...] = (
                  "§ Rulings received, second round (2026-10-19)."),
         approved="2026-10-19"),
     # constant: 604
-    Row("rietx.background.auto.AIR_SCATTER_TRIGGER", "constant", tier=3, value=0.3,
-        evidence=("v0.2: 0.3 sits between 0.85 (synthetic air scatter) and 1e-4 (flat), "
-                  "synthetics only; WP-1130 F7: a planted 900/(2θ) term reads 0.069, and #636: "
-                  "a synthetic capillary's rise reads 0.0035, so it misses both; "
-                  "RefinementResult.air_scatter_chi2_share is the after-fit number for a "
-                  "missed rise (in place of the removed AIR_SCATTER_UNDECLARED, WP-2005); "
-                  "6 of 30 real "
-                  "patterns score within 0.06 of 0.3; "
-                  "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
-                  "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "
-                  "moved a cell, scale or Biso past 0.8 esd; only FAP with its air term left "
-                  "out (score 0.75) moved scale 2 esd and Lorentzian size and strain 3 esd, "
-                  "and AIR_SCATTER_UNDECLARED fired there; "
-                  "WP-2017 group F (2026-11-16): gains 0.067 (Si SRM 640c) and 0.245-0.817 (cpd-1a to "
-                  "-1h); flipping the air term moves cpd-1a to -1h 0.049-0.17 plain esd, six of eight "
-                  "past 0.1, and a weight fraction at most 0.022 wt %, neither choice nearer the "
-                  "weighed values; AIR_SCATTER_UNDECLARED fired on all nine with the term off and on "
-                  "none with it on, including the shipped pick on Si SRM 640c and cpd-1c "
-                  "(docs/wp/2017-batch/group_f_summary.md). That run's Si figure, 4e-6 esd, is void: "
-                  "its script never freed the air coefficient. Re-run 2026-12-23 with it free: "
-                  "declaring the term on Si moves lor_size 0.56 plain esd, lambda, zero and Biso closer "
-                  "to the measured-blank arm (0.32, 0.29 and 0.13 esd against 0.43, 0.42 and 0.32) and "
-                  "raises Rwp 0.0874 to 0.0882; the cpd-1 flips move 0.056-0.30 esd, five of eight past "
-                  "0.1 (docs/wp/2017-batch/group_f_20261223_summary.md)"
-                  "; WP-2017, 2026-12-26 "
-                  "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
-                  "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
-                  "SRM 640c, development data; plain esd): 0.15 changes no pick; 0.6 drops the "
-                  "term on SRM 660c alone, which moves 0.038"),
-        grounds=("On the default path, since the skill tells every agent to call "
-                 "auto_background (B12's ruling); kept as a pick rather than an abstention "
-                 "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
-                 "refined value past 0.8 esd on the seven patterns measured, and the score and "
-                 "its trigger travel beside the pick on BackgroundChoice."),
-        approved="2026-10-20"),
     Row("rietx.background.auto.AUTO_BACKGROUND_SEED_PERCENTILE", "constant", tier=3, value=10.0,
         evidence=("WP-1542/#725: the skill's Le Bail rule 5 recipe, the 10th percentile; a "
                   "private CW neutron showcase and three synthetics, no independent reference; "
@@ -6959,64 +6865,7 @@ ROWS: tuple[Row, ...] = (
                  "ruling), was dropped by WP-2062. The level travels as "
                  "BackgroundChoice.seed_level (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.background.auto.HUMP_TRIGGER", "constant", tier=3, value=0.05,
-        evidence=("v0.2: chosen on synthetics (tests/test_background_auto.py); WP-1130 F7: "
-                  "0.047 with a planted 40-count hump and 0.043 without, so it does not "
-                  "separate them; WP-2002 2026-10-20, 30 real patterns: 0.036-0.067 on five "
-                  "synchrotron or low-background ones and 0.10-2.3 on all 25 lab ones (corundum "
-                  "0.39, fluorite 0.29), so it separates lab from synchrotron data and does not "
-                  "detect a hump; "
-                  "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
-                  "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "
-                  "moved a cell, scale or Biso past 0.8 esd; only FAP with its air term left "
-                  "out (score 0.75) moved scale 2 esd and Lorentzian size and strain 3 esd, "
-                  "and AIR_SCATTER_UNDECLARED fired there; "
-                  "WP-2017 group F (2026-11-16), each pattern's trigger moved just across its own "
-                  "score: 11-BM Si SRM 640c in its Kapton capillary scores 0.099 and takes 3 deg knots,"
-                  " within 0.43 plain esd of the measured-blank arm on lambda, zero and Biso (0.89 on "
-                  "lor_size); with 8 deg knots Biso moves 3.0, zero 1.2 and lambda 1.1 esd from that "
-                  "arm and lor_size 4.0 esd from the pick (Rwp 0.104 against 0.087), past the 0.8 esd "
-                  "the grounds of 2026-10-20 rested on; cpd-1a to -1h score 0.19-0.36, and 8 deg moves them 0.20-1.21"
-                  " plain esd and a weight fraction at most 0.19 wt %, 3 deg sitting nearer the weighed"
-                  " values on two and within 0.05 wt % on six; one real hump, two families, development"
-                  " data "
-                  "(docs/wp/2017-batch/group_f_summary.md); the same move reads 0.17-1.66 plain esd on "
-                  "2026-12-23 (group_f_20261223_summary.md); WP-2017 part B (2026-11-19), the second "
-                  "real hump: 11-BM SRM 660b LaB6 with cubic BN in its Kapton capillary scores 0.048 over"
-                  " the file's range and 0.028 over its protocol's 5.1-50 deg, so the pick takes 8 deg "
-                  "knots; against the measured empty capillary (run 4736) at a refined scale, 8 deg "
-                  "moves the instrument's Lorentzian X and Y 1.62 and 1.82 plain esd and no structural "
-                  "row past 0.56, while 3 deg lands within 0.41 on every row and the weight fractions "
-                  "agree within 0.03 wt %; of 85 in-tree patterns scored, the 11-BM capillary ones but "
-                  "Si read 0.036-0.048 over their files' ranges; two real humps, one instrument "
-                  "(docs/wp/2017-batch/group_f_b2_summary.md)"
-                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_knots_summary.md, by "
-                  "Claude at cb7c37db1; development data): against the measured empty capillary "
-                  "3 deg knots land nearer than 8 deg on all four 11-BM patterns in Kapton, by "
-                  "the largest move of a row that is no background coefficient: Si SRM 640c 0.82 "
-                  "against 4.46 plain esd, LaB6 with cubic BN 0.34 against 1.44, LaB6 SRM 660a "
-                  "1.16 against 5.05, NAC 0.67 against 2.07. The trigger takes 8 deg on the last "
-                  "three, so on these patterns it chose the worse step each time it was reached. "
-                  "The one planted case under the trigger (ZnO of 50 nm on a flat background) "
-                  "reads alike with either step, 0.8 esd at 8 deg and 0.9 at 3. ZnO planted on a "
-                  "flat background reads within 1.0 esd of its truth at 3 deg and 1.6 at 8 (mean "
-                  "of five seeds); on a planted hump 3 deg is off by 2.3 to 7.4 and 8 deg by 12 "
-                  "to 27. Whether to remove it waits "
-                  "for the maintainer"),
-        grounds=("On the default path, since the skill tells every agent to call "
-                 "auto_background (B12's ruling); the pick is kept, not an abstention (Yue, "
-                 "decision 9, 2026-11-16), and its ground is the real hump: Si SRM 640c in a "
-                 "Kapton capillary scores 0.099, and against a fit with the measured "
-                 "empty-capillary background 3 deg knots land within 0.43 esd on lambda, zero and "
-                 "Biso while 8 deg knots move Biso 3.0 esd and lor_size 4.0 esd. The second real "
-                 "hump was measured on 2026-11-19: LaB6 + cubic BN in its Kapton capillary scores "
-                 "0.048, just under the switch, where the pick's 8 deg knots move X and Y 1.62 "
-                 "and 1.82 esd from the measured blank. Both humps are 11-BM capillary data: a "
-                 "hump from another instrument, or a score above 0.05 on a hump that 3 deg "
-                 "knots follow too closely, is unmeasured. The score and its trigger travel "
-                 "beside the pick on BackgroundChoice."),
-        approved="2026-11-17"),
-    Row("rietx.background.auto._KNOT_STEP_HUMPY_DEG", "constant", tier=3, value=3.0,
+    Row("rietx.background.auto._KNOT_STEP_DEG", "constant", tier=3, value=3.0,
         evidence=("WP-1454: 3° knots on IUCr CPD sample 2 (qarr) held Rwp and Biso flat from λ "
                   "0.1 to 100; a v0.2 choice; no failure stated; "
                   "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
@@ -7040,99 +6889,22 @@ ROWS: tuple[Row, ...] = (
                   "is nearer on all. 1.5 deg moves FAP 1.6 and 6 deg moves Si 2.6 and FAP 0.74; "
                   "both move cpd-1a's weight fractions by at most "
                   "0.05 wt %, where the pick is 0.07 to 0.74 from the weighed ones "
-                  "(pass_20261226_background_summary.md)"),
+                  "(pass_20261226_background_summary.md); "
+                  "2026-12-27 (docs/wp/2017-batch/always_3_20261227_summary.md): over 18 "
+                  "protocol patterns, 3 deg with no air term moves 15 fits, Biso by at most "
+                  "1.72 esd (LaB6 660a) and a weight fraction by at most 0.023 wt %; the "
+                  "weighed CPD mixtures read rms 2.239 wt % before and 2.245 after; the SRM "
+                  "660c cell stays 4.156883. Not tested on neutron data or on very broad "
+                  "peaks"),
         grounds=("On the default path, since the skill tells every agent to call "
-                 "auto_background (B12's ruling); kept as a pick rather than an abstention "
-                 "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
-                 "refined value past 0.8 esd on the seven patterns measured (2026-12-26: 11-BM "
-                 "NAC, one of them, scores 0.049 and its instrument Y moves 1.5 esd with the "
-                 "other step; waits with HUMP_TRIGGER), and the score and "
-                 "its trigger travel beside the pick on BackgroundChoice."),
-        approved="2026-10-20"),
-    Row("rietx.background.auto._KNOT_STEP_SMOOTH_DEG", "constant", tier=3, value=8.0,
-        evidence=("v0.2: 8° knots measured R² 0.01-0.03 against broad peaks (v0.2.md:71); "
-                  "WP-1454: flat in λ on 11-BM NAC and IUCr CPD sample 2; no failure stated; "
-                  "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
-                  "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "
-                  "moved a cell, scale or Biso past 0.8 esd; only FAP with its air term left "
-                  "out (score 0.75) moved scale 2 esd and Lorentzian size and strain 3 esd, "
-                  "and AIR_SCATTER_UNDECLARED fired there; "
-                  "WP-2017 group F (2026-11-16): none of nine patterns scored under the trigger, so 8 "
-                  "deg was reached only where the pick would not use it (on Si SRM 640c, Biso 3.0 esd "
-                  "from the measured blank) (docs/wp/2017-batch/group_f_summary.md); WP-2017 part B "
-                  "(2026-11-19, docs/wp/2017-batch/group_f_b2_summary.md): 11-BM SRM 660b LaB6 + "
-                  "cubic BN in its Kapton capillary scores 0.048, under the trigger, so the pick "
-                  "takes 8 deg knots (85 in-tree patterns scored); against the measured empty "
-                  "capillary 8 deg moves the instrument's Lorentzian X and Y 1.62 and 1.82 plain "
-                  "esd and no structural row past 0.56, while 3 deg lands within 0.41 on every row; "
-                  "one pattern under the trigger measured, one instrument"
-                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_knots_summary.md, by "
-                  "Claude at cb7c37db1; development data): against the measured empty capillary "
-                  "3 deg knots land nearer than 8 deg on all four 11-BM patterns in Kapton, by "
-                  "the largest move of a row that is no background coefficient: Si SRM 640c 0.82 "
-                  "against 4.46 plain esd, LaB6 with cubic BN 0.34 against 1.44, LaB6 SRM 660a "
-                  "1.16 against 5.05, NAC 0.67 against 2.07; 4 deg instead moves NAC, the one "
-                  "pattern of the five families that takes this step, 0.53 esd, and 16 deg 2.8 "
-                  "(pass_20261226_background_summary.md). Whether to remove it waits for the "
-                  "maintainer"),
-        grounds=("On the default path, since the skill tells every agent to call "
-                 "auto_background (B12's ruling); kept as a pick rather than an abstention "
-                 "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
-                 "refined value past 0.8 esd on the seven patterns measured (2026-12-26: 11-BM "
-                 "NAC, one of them, scores 0.049 and its instrument Y moves 1.5 esd with the "
-                 "other step; waits with HUMP_TRIGGER), and the score and "
-                 "its trigger travel beside the pick on BackgroundChoice."),
-        approved="2026-10-20"),
+                 "auto_background (B12's ruling). Yue, 2026-12-27: always a point every 3 deg "
+                 "and no air-scatter term, in place of the rulings of 2026-10-20 and "
+                 "2026-11-16 that kept the pick between 3 and 8 deg. The spacing travels on "
+                 "BackgroundChoice.knot_step_deg."),
+        approved="2026-12-27"),
     Row("rietx.background.auto._MIN_FIT_CHANNELS", "constant", tier=1, value=10,
         evidence=("numerical floor: mirrors compile_model's refusal of a fit on under 10 channels "
                   "(model/forward.py:3661); decides only whether the verb raises")),
-    Row("rietx.background.diagnostics.AIR_GAIN_CHEBYSHEV_TERMS", "constant", tier=3, value=4,
-        evidence=("v0.2's nested-model test, a cubic and then the cubic plus a 1/(2theta) "
-                  "column; WP-1130 F7: a cubic already absorbs 1/x over 60 deg, so a planted "
-                  "900/(2theta) term reads 0.069 against AIR_SCATTER_TRIGGER's 0.3; an inline "
-                  "literal in diagnose until the B14 lift"
-                  "; WP-2017, 2026-12-26 "
-                  "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
-                  "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
-                  "SRM 640c, development data; plain esd): it acts only by moving a score across "
-                  "a trigger. 2 gives NAC 3 deg knots, 1.5; 8 drops the air term on SRM 660c, "
-                  "FAP and cpd-1a, 0.29, 0.53 and 0.19 (SRM 660c also takes 8 deg knots then), "
-                  "and cpd-1a's weight fractions by at most "
-                  "0.02 wt %"),
-        grounds=("The air-scatter score's own parameter, behind AIR_SCATTER_TRIGGER's pick, which "
-                 "is on the default path (B12's ruling) and travels with its score on "
-                 "BackgroundChoice.air_scatter_gain (B12, ruled 2026-10-19)."),
-        approved="2026-10-19"),
-    Row("rietx.background.diagnostics.COVERAGE_INFLATION_THRESHOLD", "constant", tier=3, value=1.5,
-        evidence=("Report only (PatternDiagnostics.coverage_regions). Set on one NIST BT-1 "
-                  "pattern, whose ratio drifts to 1.37 and steps to 2.25. Over the 98 "
-                  "readable patterns of tests/data (2026-12-23) it lists regions on APS 11-BM "
-                  "(2.6 to 2.8 at the high end), BT-1 (2.0 to 2.6), ORNL HB-2A (1.5) and NIST "
-                  "SRM 660c (5.5, where the counting schedule changes) and none on a uniform "
-                  "PANalytical scan: four families, differing in detector bank and counting "
-                  "schedule, all development data. Failing case: SRM 660c's interior region "
-                  "at 1.58 is threshold chatter (tests/test_background_auto.py pins it)"),
-        grounds=("Reported, never acted on: the regions are "
-                 "PatternDiagnostics.coverage_regions, which print(rx.diagnose(...)) lists "
-                 "on request with each region's own inflation, and a caller passes another "
-                 "value by keyword to background.counting_coverage. No competent refiner "
-                 "refuses the number, since the pattern's own sigma/count ratio is beside "
-                 "it."),
-        approved="2026-12-23", approved_by="checked"),
-    Row("rietx.background.diagnostics.COVERAGE_SMOOTH_DEG", "constant", tier=3, value=1.0,
-        evidence=("Report only (PatternDiagnostics.coverage_regions). The median width that "
-                  "removes single-channel excursions of the variance ratio, 2.27 and 2.43 on "
-                  "two BT-1 patterns; 11, 21 and 41 channels give the same regions there. The "
-                  "width was swept on BT-1 only; APS 11-BM, HB-2A and SRM 660c were read at 1 "
-                  "degree alone (2026-12-23), all development data. Failing case: it leaves "
-                  "SRM 660c's interior region of threshold chatter at 1.58"),
-        grounds=("Reported, never acted on: the regions are "
-                 "PatternDiagnostics.coverage_regions, which print(rx.diagnose(...)) lists "
-                 "on request with each region's own inflation, and a caller passes another "
-                 "value by keyword to background.counting_coverage. No competent refiner "
-                 "refuses the number, since the pattern's own sigma/count ratio is beside "
-                 "it."),
-        approved="2026-12-23", approved_by="checked"),
     Row("rietx.background.diagnostics.CUTOFF_MIN_DEG", "constant", value=1.0),
     Row("rietx.background.diagnostics.DEAD_LEVEL_FRACTION", "constant", tier=3, value=0.1,
         evidence=("the first of dead_channels' two tests. From 0.02 to 0.30 the planted run of "
@@ -7171,11 +6943,11 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 "
                   "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
                   "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
-                  "SRM 640c, development data; plain esd): it acts only by moving a score across "
-                  "a trigger. 5 gives SRM 660c 8 deg knots, 0.37; 20 gives NAC 3 deg, 1.5. The "
+                  "SRM 640c, development data; plain esd): it acted only through "
+                  "auto_background's two scores, removed 2026-12-27. 5 gave SRM 660c 8 deg knots, 0.37; 20 gives NAC 3 deg, 1.5. The "
                   "peak picker's use was not swept"),
-        grounds=("Read on the default path through diagnose(), which auto_background calls, "
-                 "and through the indexing peak picker; kept at its v0.2 value (B12, ruled "
+        grounds=("Read by diagnose() and, on the default path, by the indexing peak "
+                 "picker; kept at its v0.2 value (B12, ruled "
                  "2026-10-19). "
                  "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19)."),
@@ -7188,11 +6960,11 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 "
                   "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
                   "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
-                  "SRM 640c, development data; plain esd): it acts only by moving a score across "
-                  "a trigger. 1.5 gives NAC 3 deg knots, 1.5; 6 gives SRM 660c 8 deg and no air "
+                  "SRM 640c, development data; plain esd): it acted only through "
+                  "auto_background's two scores, removed 2026-12-27. 1.5 gave NAC 3 deg knots, 1.5; 6 gives SRM 660c 8 deg and no air "
                   "term, 0.29, and Si an air term, 0.52. The peak picker's use was not swept"),
-        grounds=("Read on the default path through diagnose(), which auto_background calls, "
-                 "and through the indexing peak picker; kept at its v0.2 value (B12, ruled "
+        grounds=("Read by diagnose() and, on the default path, by the indexing peak "
+                 "picker; kept at its v0.2 value (B12, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.background.diagnostics.GHOST_ESD_MAX_DEG", "constant", tier=3, value=0.15,
@@ -7437,9 +7209,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.background.select.PEAK_MASK_SIGMA", "constant", tier=3, value=3.0,
         evidence=("no source for 3 sigma; per Schwarz 1978 the masked BIC is tier 2 as a "
-                  "statistic; inline in peak_mask until the B14 lift; diagnose's peak_fraction "
-                  "census over the rolling envelope and estimators.auto_lambda's 3 sigma "
-                  "overshoot test (caller) are other rules and keep their literals"
+                  "statistic; inline in peak_mask until the B14 lift; estimators.auto_lambda's 3 sigma "
+                  "overshoot test (caller) is another rule and keeps its literal"
                   "; WP-2017, 2026-12-26 "
                   "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
                   "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
@@ -9663,24 +9434,6 @@ ROWS: tuple[Row, ...] = (
                  "three it is the only one where the right cell counts fewest in all eight rows.' No "
                  "gate, caveat or rank reads the count."),
         approved="2026-12-25", approved_by="checked"),
-    Row("rietx.io.formats.pdcif.NET_BACKGROUND_MIN_SIGMA", "constant", tier=3, value=5.0,
-        evidence=("the smallest y/sigma of a net column before PATTERN_NET_HAS_BACKGROUND "
-                  "fires; 14.1, 15.6, 17.1 and 32.2 on four unrelated deposits labelled "
-                  "net (three were recorded as 955, 1212 and 6037 until 2026-12-23, their "
-                  "esd columns read as weights, #1449), order 1 on a synthetic zero "
-                  "baseline; one case it misfires: a "
-                  "subtracted pattern windowed onto a peak cluster"),
-        grounds=("The decision threshold of PATTERN_NET_HAS_BACKGROUND, which only reports "
-                 "(ruled 2026-10-24, #1006 round 3). The evidence is that the warning fires "
-                 "on four unrelated deposits (four laboratories, instruments and materials) "
-                 "and is silent on a synthetic zero baseline (test_readers.py). Real deposits "
-                 "fill the range near the bar, so it is no clean gap. The seven IUCr profiles "
-                 "nearest it, read 2026-12-23: br1322 -2.4, wh5012 0.0 and 0.02, sq1033 2.2, "
-                 "iz1026 4.4 (silent), br1340 5.0 and wn6225 6.3 (fires). Which of them "
-                 "kept a background is not checked. The approval below was given on the "
-                 "misrecorded range, 14 to 6000. A subtracted pattern windowed onto a peak "
-                 "cluster, with no empty baseline in range, misfires."),
-        approved="2026-10-24"),
     Row("rietx.io.formats.pdcif.WEIGHT_ESD_MIN_SLOPE", "constant", tier=3, value=0.25,
         evidence=("the slope of ln w on ln y above which PATTERN_WEIGHT_SCALES_AS_ESD fires: "
                   "midway between 0, a weight that does not depend on the intensity, and 1/2, "
@@ -9688,7 +9441,7 @@ ROWS: tuple[Row, ...] = (
                   "deposited patterns none lies between -0.228 (one file) and 0.296 (0.296 to "
                   "0.350 are six patterns of one paper, COD 1508527 to 1508532)"),
         grounds=("The anchors are arithmetic and the midpoint is rietx's own, so tier 3. It "
-                 "gates a report, and which sigma PATTERN_NET_HAS_BACKGROUND divides by, and "
+                 "gates a report, and which sigma PATTERN_INTENSITY_NET divides by, and "
                  "changes no fitted number. Any bar from -0.22 to 0.29 sorts the "
                  "81 patterns the same way. Ruled by Yue 2026-12-23, 'Warn and read it', "
                  "having been told the check and its threshold need his approval "
@@ -9851,12 +9604,11 @@ ROWS: tuple[Row, ...] = (
                   "refused as a peak list below it. No .pks or .udi file could be obtained, so "
                   "neither side is measured on a real one. A powder scan never has seven points "
                   "and a cubic peak list can. Where it fails: a bare list of eight reflections "
-                  "or more opens as a scan, and PATTERN_MAY_BE_PEAK_LIST then names it by its "
-                  "steps, in a zip too. tests/test_readers.py::test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth "
-                  "and ::test_a_bare_peak_list_that_opens_as_a_scan_is_named"),
-        grounds=("It moves a bare list between a refusal and a warning, and both name "
-                 "index_pattern, so no value lets one through in silence. A refused file opens "
-                 "under another name."),
+                  "or more opens as a scan, and nothing says so. tests/test_readers.py::test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth"),
+        grounds=("It only decides whether a file under one of two suffixes is refused, and the "
+                 "refusal names index_pattern. A refused file opens under another name. The code "
+                 "that named an uneven step was taken out on 2026-12-27: no real .pks or .udi "
+                 "is known, so nothing needed it."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
@@ -13074,7 +12826,7 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08,
-        evidence=("unaudited: no source, and its two readers differ. For the indexing count "
+        evidence=("unaudited: no source. Its one reader is the indexing count since 2026-12-27. For it "
                   "(PawleyValidation.unmatched_observed) Mike ruled on #1059 (2026-12-25) that "
                   "the tolerance scales with wavelength inside the count and not here, and asked "
                   "for a count on broad peaks at Mo or Ag Ka. Counted 2026-12-25: scaled as "
@@ -13084,8 +12836,7 @@ ROWS: tuple[Row, ...] = (
                   "121, 81 and 75; at 0.08, 19 against 69, 30 and 29). Settled by Claude on Mike's "
                   "behalf on #1059 (2026-12-25): this constant is the count's upper limit, and the "
                   "count takes the larger of the scaled value and half a line's width below it "
-                  "(rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM). "
-                  "EXTRA_PEAK_ON_REFLECTION's use is unmeasured")),
+                  "(rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM).")),
     Row("rietx.report.layer0.LAYER0_PEAK_SIGMA", "constant", tier=3, value=5.0,
         evidence=("ours: the height came with the first report (2026-07) with no source, and no "
                   "record of another value tried. The shape of the test is SciPy's: a peak's prominence is its "
@@ -13586,8 +13337,7 @@ ROWS: tuple[Row, ...] = (
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It sets "
                  "BasisCoefficient.significant, and so which regions make an asymmetry suggestion. It "
-                 "also picks the trend templates that become a suggestion and scales the "
-                 "confidence of the position and width ones. A dissenter exists: a statistician would report every estimate with "
+                 "also picks the trend templates that become a suggestion. A dissenter exists: a statistician would report every estimate with "
                  "its uncertainty, and the coefficients and their esds are fields either way. The "
                  "magnetic path's use of the same number is Mike's and not ruled on here."),
         approved="2026-12-23"),
@@ -13649,7 +13399,7 @@ ROWS: tuple[Row, ...] = (
                   "other entries. 1 and 4 leave the counts as they are and change 6 lists and 1"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It withholds nothing: it "
-                 "sets TrendAnalysis.separable, which caps a trend suggestion at confidence 0.3 and "
+                 "sets TrendAnalysis.separable, and a trend suggestion says when it is false and "
                  "names its rivals. The templates and "
                  "the ratio are on FitReport.trends. The indexing shift fit reads the same number, "
                  "which is Mike's and not ruled on here."),
@@ -16103,24 +15853,11 @@ ROWS: tuple[Row, ...] = (
                  "default (B12's ruling); the kind travels as BackgroundChoice.kind and "
                  "kind='chebyshev' is one keyword (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.background.auto.auto_background:diagnostics", "default", tier=1, ambiguity=1, value=None,
-        evidence=("arithmetic: None computes PatternDiagnostics from the data handed in, over "
-                  "two_theta_limits; a caller's copy is used as given, and the two scores the "
-                  "pick was made on ride on BackgroundChoice")),
-    Row("rietx.background.auto.auto_background:wavelength", "default", tier="invariant", ambiguity=1, value=None,
-        evidence=("answer-invariant: reaches only diagnose's contamination screen, which "
-                  "auto_background does not read; tests/test_answer_invariant_defaults.py "
-                  "asserts the BackgroundChoice equal with it, on a Kβ-doped pattern the screen "
-                  "flags")),
     Row("rietx.background.auto.auto_background:two_theta_limits", "default", tier=2, ambiguity=1, value=None,
         evidence=("the range a fit without limits uses (Refinement.fit:two_theta_limits); "
                   "GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to "
                   "the full data range on import (checked, the fit row)"
                   "; seven programs, 2026-10-21 (docs/practice.md): the full range in GSAS-II, FullProf, RIETAN-FP, MAUD and EasyDiffraction, BGMN the instrument function's range, TOPAS's default not stated")),
-    Row("rietx.background.auto.auto_background:source", "default", tier="invariant", ambiguity=1, value=None,
-        evidence=("answer-invariant: as wavelength, it reaches only the contamination screen; "
-                  "tests/test_answer_invariant_defaults.py asserts the BackgroundChoice equal "
-                  "with it")),
     Row("rietx.background.auto.auto_background:seed", "default", tier=2, ambiguity=1, value=False,
         evidence=("unseeded, every coefficient at the schema's 0.0; GSAS-II 5.8.4 starts a new "
                   "Chebyshev at the constant (1.0, 0, 0) and not from the data "
@@ -17029,10 +16766,6 @@ ROWS: tuple[Row, ...] = (
                   "each caller has its own row (rietx.io.projects.*.from_structure and, "
                   "through _left_out, export_loss.intensities_not_written, constraints_left_out and "
                   "flags_left_out)")),
-    Row("EXTRA_PEAK_ON_REFLECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: conditional on the component standing in for a misfitting "
-                  "reflection, which only the caller knows; names the three parameters that set "
-                  "such a reflection's shape and height")),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names holding one at a known value, and picks neither; "
                   "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "
@@ -17466,11 +17199,6 @@ ROWS: tuple[Row, ...] = (
                   "and leave out points with none, unless the file's author has done it. Each "
                   'is the arithmetic remedy for what its site reports; where it names two ways '
                   'out it ranks neither; takes no action itself')),
-    Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("says how to tell the two readings apart (y against y - "
-                  "_pd_proc_intensity_bkg_calc where the file states one, an empty stretch "
-                  "of baseline otherwise) and names each reading's fix; it prescribes "
-                  "neither branch, so no dissenter is left; takes no action itself")),
     Row("PATTERN_ROWS_DROPPED.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
         evidence=('three sites (base.py, xy.py twice) tell the reader '
                   'to check or correct the source file if a dropped row was a measured point. It '
@@ -17520,10 +17248,6 @@ ROWS: tuple[Row, ...] = (
                   "neither and takes no action. That a sigma set on the pattern does not "
                   "reach a project is how a project opens, from the file's bytes "
                   "(DataRef)")),
-    Row("PATTERN_MAY_BE_PEAK_LIST.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("names what to do in each of the two cases and ranks neither: index_pattern "
-                  "takes positions, and a scan with a changing step is read as it is "
-                  "(readers._peak_list_diagnostics)")),
     Row("PATTERN_X_AXIS_IMPLAUSIBLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('says to check the axis is 2theta in degrees and, if it is, to exclude the '
                   'interval of points at or below 0 degrees, which is the geometric fact that no '

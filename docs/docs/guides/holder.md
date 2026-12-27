@@ -102,22 +102,7 @@ If the two areas differ by more than their esds, quote neither.
 
 ## Read what the fit reports
 
-The fit reports [`EXTRA_PEAK_ON_REFLECTION`](../reference/diagnostics-corrections.md#extra_peak_on_reflection) when a declared peak ends within {{ LAYER0_MATCH_TOL_DEG }}° of a reflection the model predicts:
-
-```{literalinclude} ../../../examples/guides/holder.py
-:language: python
-:start-after: "# guide: diagnostic start"
-:end-before: "# guide: diagnostic end"
-```
-
-<!-- output of examples/guides/holder.py -->
-```text
-info[EXTRA_PEAK_ON_REFLECTION]: Declared peak 'steel holder 110' sits 0.040 deg from a position this model already predicts.
-  at: instrument.extra_components.0.center, instrument.extra_components.0.area
-  help: If the component stands in for a misfitting reflection, fix the phase's scale, profile and preferred orientation instead.
-```
-
-Here the reflection is the Kα2 image of (400) at 44.69°.
+The declared line sits 0.04° from the Kα2 image of (400) at 44.69°.
 The two peaks share the counts between them, and nothing in the data says how.
 That is expected for a holder line on a sample peak.
 If you declared the peak to cover a reflection the model misfits, fix the model instead.

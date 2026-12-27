@@ -162,7 +162,6 @@ from .refine import (
     _empty_match_findings,
     _escaped_cell_paths,
     _every_phase_unseen,
-    _extra_peak_diagnostics,
     _fit_range,
     _fitted_scale_theta,
     _fixed_literal_diagnostics,
@@ -421,9 +420,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_roughness_regime_diagnostics": (
         (PATTERN,), "a roughness model is declared on one instrument and "
                       "judged over that pattern's range"),
-    "_extra_peak_diagnostics": (
-        (PATTERN,), "a declared peak lives on one instrument's "
-                      "extra_components, against that pattern's ticks"),
     "_width_census_diagnostics": (
         (PATTERN,), "the census is one pattern's channels against one "
                       "instrument's fitted widths (WP-1336); a joint fit that "
@@ -4440,8 +4436,6 @@ class JointRefinement:
             # phase draws its "(magnetic)" row here too (#278)
             ticks, tick_hkl, tick_support = _tick_rows(model, struct, values)
             per_floors.append(floored_paths(table, _hist_floors(at_bounds, h)))
-            diags.extend(_extra_peak_diagnostics(
-                model, values, ticks, floors=per_floors[h]))
             diags.extend(_background_point_diagnostics(model, table, y_calc))
             # per pattern alone (WP-2005): the pooled statistics carry none,
             # since a pooled one can hide a pattern the model does not describe

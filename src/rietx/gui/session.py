@@ -5438,9 +5438,8 @@ class GuiSession:
         ``apply`` runs **parallel to** ``report["suggested_actions"]``, one entry
         per action in the same order, and says whether :meth:`report_apply` would
         act on it and what it would run.  Parallel rather than keyed by kind
-        because a kind is not unique — two textured phases emit two
-        ``refine_preferred_orientation`` actions — and served here rather than
-        computed in the client for the reason ``held_because`` travels on a
+        because nothing makes a kind unique in the list, and served here rather
+        than computed in the client for the reason ``held_because`` travels on a
         parameter row: a button's enabled-ness and the route's willingness to act
         must not be two answers.
         """
@@ -5505,7 +5504,6 @@ class GuiSession:
         before = p.refinement.result_.statistics.chi2
         frame = self.run({"kind": "stage", "stage": stage.model_dump(mode="json")})
         return {"applied": {"kind": action.kind,
-                            "confidence": action.confidence,
                             "rationale": action.rationale,
                             "expected_delta_chi2": action.expected_delta_chi2,
                             "stage": stage.model_dump(mode="json")},
@@ -7349,11 +7347,10 @@ def _locate(message: str, text: str) -> dict:
 def _pick_action(report, kind: str, paths: Any = None):
     """The one suggestion ``kind`` (and optionally ``paths``) names.
 
-    ``FitReport.action`` returns the *first* match, which is wrong here: two
-    textured phases emit two ``refine_preferred_orientation`` actions with
-    different ``parameter_paths``, and applying the wrong one would free the wrong
-    phase's March coefficient.  So an ambiguous request is refused and told how to
-    disambiguate rather than resolved by position.
+    ``FitReport.action`` returns the *first* match, which is wrong here: nothing
+    makes a kind unique in the list, and applying the wrong one of two would free
+    another phase's parameters.  So an ambiguous request is refused and told how
+    to disambiguate rather than resolved by position.
     """
     hits = [a for a in report.suggested_actions if a.kind == kind]
     if not hits:

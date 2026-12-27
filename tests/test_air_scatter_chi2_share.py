@@ -2,9 +2,7 @@
 column would remove from a P-spline background that declares none.  It is the number
 the removed ``AIR_SCATTER_UNDECLARED`` code carried (WP-2005); nothing compares it with a bar.
 
-``auto_background`` declares the term on ``PatternDiagnostics.air_scatter_gain``,
-an envelope test that a broad hump on a line-dense synchrotron pattern blinds,
-and since WP-1454 a declined term is absent.  These patterns are the issue's:
+``auto_background`` declares no such term, and an absent term has no path.  These patterns are the issue's:
 rietx's own public NAC fixture simulated on a capillary grid (λ 0.4133 Å) over
 a level, a broad hump and, in the positive arms, an A/(2θ) rise.  The control
 is the same pattern without the rise, where declaring the term cuts nothing.
@@ -80,7 +78,7 @@ def _chi2(result):
 
 @pytest.fixture(scope="module")
 def rise():
-    """The issue's positive arm: a strong rise the envelope trigger declines."""
+    """The issue's positive arm: a strong rise with no term declared."""
     data = _pattern(600.0, step=0.01)
     background, result = _fit(data)
     return data, background, result
@@ -90,11 +88,10 @@ def test_no_fit_prints_the_removed_code(rise):
     assert not [d for d in rise[2].diagnostics if d.code == CODE]
 
 
-def test_a_declined_rise_under_a_hump_leaves_its_share(rise):
-    """The trigger declines the term (the defect #636 reports), and the fit's
-    own residual still says what it would remove: about 0.17 here."""
+def test_an_undeclared_rise_under_a_hump_leaves_its_share(rise):
+    """The background declares no term (#636), and the fit's own residual says what it would remove: about 0.17 here."""
     _, background, result = rise
-    assert background.air_scatter is None, "the envelope trigger declined it"
+    assert background.air_scatter is None
     assert _share(result) > 0.1
 
 

@@ -120,7 +120,7 @@ from .model.forward import (
     window_loss,
 )
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
-from .model.geometry import atom_shifts, cell_volumes, fit_geometry_table
+from .model.geometry import cell_volumes, fit_geometry_table
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import (
     CompiledOrigin,
@@ -4125,9 +4125,6 @@ class Refinement:
         #: ``_model``, frozen with ``result_`` (:meth:`_freeze_answer`), and
         #: dropped with it.
         self._answer: dict | None = None
-        #: ``(phase index, atom index) → (label, where the fits began, where the
-        #: last one left it)``, fractional, for :meth:`_atoms_before_fit`.
-        self._atom_track: dict[tuple[int, int], tuple] = {}
         #: the last ``fit(stage_reports=True)`` run's trajectory, one
         #: :class:`~rietx.report.StageReport` per completed stage (WP-1058).
         #: Empty after a fit that was not asked for one — a report is *derived*
@@ -4519,32 +4516,6 @@ class Refinement:
                 "instrument": self.instrument.model_copy(deep=True),
                 "held": list(self._held),
                 "free_paths": list(self._free_paths)}
-
-    def _atoms_now(self) -> dict[tuple[int, int], tuple]:
-        return {(ip, j): (atom.label, (atom.x.value, atom.y.value, atom.z.value))
-                for ip, phase in enumerate(self.structure.phases)
-                for j, atom in enumerate(phase.atoms)}
-
-    def _atoms_before_fit(self) -> dict[tuple[int, int], tuple]:
-        """Where each atom stood before any fit moved it, read as a fit starts.
-
-        An atom still where the last fit left it keeps the older position, so
-        two fits in a row report one move from the caller's coordinates.  One
-        that was edited, checked out or left by a cancelled fit starts here.
-        """
-        start = {}
-        for key, (label, xyz) in self._atoms_now().items():
-            began = self._atom_track.get(key)
-            start[key] = (began[1] if began is not None
-                          and began[0] == label and began[2] == xyz else xyz)
-        return start
-
-    def _track_atoms(self, start: dict[tuple[int, int], tuple]) -> dict:
-        """Keep ``start`` for the next fit; the answer's own copy, returned."""
-        now = self._atoms_now()
-        self._atom_track = {key: (now[key][0], xyz, now[key][1])
-                            for key, xyz in start.items() if key in now}
-        return {"atoms_from": start}
 
     def _instrument_y_refined(self, values: dict[str, float]) -> bool:
         """Whether the Y in ``values`` is one a stage here refined (WP-2348).
@@ -10121,8 +10092,6 @@ class Refinement:
             # the caller left out of the list on purpose
             stale_since = _anti_bump_start_phases(self.structure, mode)
 
-            atoms_from = self._atoms_before_fit()
-
             # the λ this Refinement was constructed with (or last edited to), so a
             # second λ-freeing call reports the cumulative move from the truly
             # declared value rather than from the first call's answer (WP-1134).
@@ -10240,7 +10209,7 @@ class Refinement:
                                        outcome.stderr_internal,
                                        outcome.correlation,
                                        outcome.discarded_subspace)
-            self._answer = self._freeze_answer() | self._track_atoms(atoms_from)
+            self._answer = self._freeze_answer()
             self._stamp(self.result_, tree)
             if self._auto_support:
                 # #1692 (the #1725 build): each co-sited position's support is
@@ -10966,7 +10935,6 @@ class Refinement:
                 _refuse_rows_on_held_values(self.structure, table,
                                             phase_modes(self.structure, mode), [stage])
             stale_since = _anti_bump_start_phases(self.structure, mode)
-            atoms_from = self._atoms_before_fit()
             # the constructed (or last-edited) λ, not the value the previous stage
             # left behind: a second λ-freeing stage reports cumulatively, matching
             # the joint path, rather than a delta from its own predecessor (WP-1134).
@@ -11160,7 +11128,7 @@ class Refinement:
                                        outcome.stderr_internal,
                                        outcome.correlation,
                                        outcome.discarded_subspace)
-            self._answer = self._freeze_answer() | self._track_atoms(atoms_from)
+            self._answer = self._freeze_answer()
             self._stamp(self.result_, tree)
             if self._auto_support:
                 # ``fit``'s rule (#1692), on this stage's own record
@@ -12005,7 +11973,6 @@ class Refinement:
             else:
                 lines.append("    qpa: none (Le Bail scales are degenerate)")
         elif deliverable == "structure":
-            lines += self._atom_shift_lines()
             lines += _exchangeability_lines(result)
         elif deliverable == "cell":
             lines += _cell_lines(result)
@@ -12035,34 +12002,6 @@ class Refinement:
                 f"unknown deliverable {deliverable!r}; one of "
                 f"{', '.join(repr(d) for d in DELIVERABLES)}")
         return lines
-
-    def _atom_shift_lines(self) -> list[str]:
-        """How far the fit moved the atoms, the three largest shifts.
-
-        A number for the reader and no judgement: a large shift is the answer
-        of a rough start and the damage of an effect the model leaves out
-        alike.  SHELXL's listing gives each cycle's largest shift in Å with its
-        atom; this one spans the fits (``docs/practice.md`` § What a program
-        says when the atoms absorb a texture).
-        Empty where no atom moved, and for a result no fit of this object made.
-        """
-        live, answer = self._answer_covariance, self._answer
-        if (live is None or answer is None or not answer.get("atoms_from")
-                or self._model is None or self._model.mode != "rietveld"):
-            return []
-        _result, table, theta, stderr_internal, correlation, discarded = live
-        moved = atom_shifts([cp.sites for cp in self._model.phases], table, theta,
-                            answer["structure"], answer["atoms_from"],
-                            stderr_internal=stderr_internal,
-                            correlation=correlation, discarded=discarded)
-        if not moved:
-            return []
-        several = len(answer["structure"].phases) > 1
-        rows = [(f"{phase} " if several else "") + f"{label} {shift:.2f} Å"
-                + (" (no esd)" if esd is None else f" ± {esd:.2g}")
-                for phase, label, shift, esd in moved[:3]]
-        return ["    largest atom shifts from the starting coordinates: "
-                + ", ".join(rows)]
 
     def _fitted_structure(self) -> Structure | None:
         """The structure the last fit ended on, as :meth:`report` reads it
@@ -16166,15 +16105,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # and each held point read against the data (WP-2382).
     diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
 
-    # What a declared sharp peak did, once the fit has an answer about it
-    # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
-    # reflection" is asked against the same predicted positions Layer 0 uses,
-    # and the two must not disagree about where the model puts a line.  "On
-    # its floor" is the bound test's ``floors`` above, never a distance of its
-    # own (WP-2141).
-    diagnostics = diagnostics + _extra_peak_diagnostics(
-        model, values, ticks, floors=floors)
-
     # What the reader repaired or noticed in the file, last so that a code the
     # fit raised itself keeps the fit's reading (WP-2304).
     diagnostics = diagnostics + _reader_diagnostics(model, diagnostics)
@@ -17437,69 +17367,6 @@ def _rwp_without_phases(model: AnyCompiledModel, values: dict, y_bkg,
     return float(np.sqrt((resid @ resid) / (scaled @ scaled)))
 
 
-def _extra_peak_diagnostics(model: CompiledModel, values: dict,
-                            ticks: dict, *,
-                            floors: Collection[str]) -> list[Diagnostic]:
-    """What a declared sharp peak is owed beside a reflection (WP-1103).
-
-    It **reports and gates nothing.**  Declaring a peak the phases cannot
-    account for is a legitimate act — it is the whole point of the member, and
-    the alternative a caller would otherwise reach for (``excluded_regions``)
-    masks the sample peak underneath along with the intruder.  What the package
-    owes in return is honest evidence about what the declared peak then did.
-
-    ``EXTRA_PEAK_ON_REFLECTION`` — the component sits within Layer 0's match
-    tolerance of a position the model *already* predicts.  That is the
-    impurity-shortcut use, and it is a scale/intensity degeneracy by
-    construction: two terms describing one peak, with nothing in Rwp to say
-    which owns the counts.  It may be exactly right (a holder line genuinely
-    overlapping a reflection is the design case), which is why it is an
-    ``info`` record about interpretation and not a refusal: a refiner modelling
-    a shoulder or a stacking-fault peak at a Bragg position quotes the fit
-    anyway (WP-2005, settled 2026-11-22).
-
-    A peak whose area the data push onto its zero floor is ``FLOOR_HIT``'s,
-    whose advice there names the centre too.  Such a peak draws nothing, so no
-    reflection competes with it and this says nothing of it: ``floors`` holds
-    the paths whose ``FLOOR_HIT`` fired in the answer-producing stage, closed
-    over ties by :func:`~rietx.model.microstructure.floored_paths` (WP-2141).
-    An area a caller's negative ``min`` let refine below zero is its own
-    report, value and esd, and no code is raised for it.
-    """
-    from .report.layer0 import LAYER0_MATCH_TOL_DEG
-
-    out: list[Diagnostic] = []
-    if not model.peak_components:
-        return out
-
-    predicted = sorted(t for name, row in ticks.items()
-                       if name != EXTRA_TICK_KEY for t in row)
-    predicted_arr = np.asarray(predicted, dtype=np.float64)
-    for pc in model.peak_components:
-        name = pc.label or f"extra_components[{pc.index}]"
-        centre = float(values[pc.paths["center"]])
-        area_path = pc.paths["area"]
-        area = float(values[area_path])
-
-        if area <= 0.0 or area_path in floors:
-            continue
-
-        if len(predicted_arr):
-            gap = float(np.min(np.abs(predicted_arr - centre)))
-            if gap <= LAYER0_MATCH_TOL_DEG:
-                out.append(Diagnostic(
-                    level="info", code="EXTRA_PEAK_ON_REFLECTION",
-                    message=(
-                        f"Declared peak {name!r} sits {gap:.3f} deg from a "
-                        "position this model already predicts."),
-                    where=[pc.paths["center"], pc.paths["area"]],
-                    suggestion=(
-                        "If the component stands in for a misfitting "
-                        "reflection, fix the phase's scale, profile and "
-                        "preferred orientation instead.")))
-    return out
-
-
 #: Reader codes the fit asks again for itself, so the reader's copy is never
 #: handed on: ``PATTERN_DEAD_CHANNELS`` is judged on the fitted channels by
 #: :func:`_data_support_diagnostics`, and a dead cell the caller has since
@@ -17778,13 +17645,8 @@ def _low_angle_residual(model: CompiledModel, values: dict[str, float],
     that code; a withheld verdict leaves its statistic (DESIGN-RULES Rule 1).
     Nothing here compares it with a bar.
 
-    ``PatternDiagnostics.air_scatter_gain`` (``background/diagnostics.py``) is
-    a nested cubic-vs-cubic+1/x test on the background *envelope* over the
-    **whole** fitted range, so a tail a few tens of channels wide out of
-    several hundred barely moves it (measured on Ba₂FeSbSe₅ 1.5 K: 0.019; 19
-    tail channels out of 779 carry 0.3 % of the whole-range RSS the nested fit
-    compares).  This reads the fit's own residual, and only over the channels
-    no reflection — of any phase, any emission line, any declared peak — can
+    It is the fit's own residual, and only over the channels no reflection — of
+    any phase, any emission line, any declared peak — can
     reach: below ``first_tick − 2·FWHM``, so a peak's own low-angle flank is
     never counted.  ``first_tick`` is the lowest tick carrying calculated
     intensity the data can see (``support``; :func:`_first_reflection_fwhm`
@@ -17827,15 +17689,10 @@ def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
     clean patterns, #1215); a withheld verdict leaves its statistic
     (DESIGN-RULES Rule 1).  Nothing here compares it with a bar.
 
-    ``auto_background`` declares the term only on
-    ``PatternDiagnostics.air_scatter_gain``, a cubic-against-cubic+1/x test on
-    the rolling low-quantile envelope over the whole range, and a declined
-    term is absent (WP-1454).  That envelope is blind on exactly the pattern
-    the term is for: on a peak-dense synchrotron capillary scan its 3°
-    windows miss a rise confined to the first few degrees and read far above
-    the true background where the lines crowd (#636's synthetic pattern:
-    0.0035 with the rise, 0.047 without it).  :func:`_low_angle_residual` reads
-    the fit's residual instead, but only below the first reflection.
+    ``auto_background`` never declares the term, and an absent one has no path
+    (WP-1454), so a rise the spline cannot draw stays in the residual (#636).
+    :func:`_low_angle_residual` reads that residual, but only below the first
+    reflection.
 
     This reads the fit's whole residual, as a one-column score test.  With r
     the weighted residual, penalty rows appended, and a the weighted 1/(2θ)

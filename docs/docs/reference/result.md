@@ -425,7 +425,7 @@ A predicted better fit is not evidence of a better value, and only someone who k
 It also decides which diagnostics print in full: the errors and the warnings for that purpose, with every other row on one line.
 `"phase_id"` adds the count of residual peaks above the calculated curve and the Le Bail gap ratio.
 `"qpa"` adds the worst entry of `background.absorption` and the weight fractions with esds.
-`"structure"` adds the three largest atom shifts since you last set the atoms, in Å with esds, then `identifiability.exchangeability`.
+`"structure"` adds `identifiability.exchangeability`.
 `"cell"` adds each phase's refined cell with its esds and volume, then the rows of `identifiability.exchangeability` that name a cell path.
 `"microstructure"` adds each phase's `result.microstructure` readings, or says the size and strain are not quotable when `RESOLUTION_UNCONSTRAINED` fired.
 `"calibration"` adds the instrument parameters the fit refined, and whether the standard's cell was held fixed, as a calibration needs.
@@ -569,7 +569,7 @@ These objects print a view of their own:
 | Object | Prints |
 |---|---|
 | `PatternData` | the range and step, then whether σ came with the file |
-| `PatternDiagnostics` | every field under three headings, each number to three significant figures; an empty finding as `none`, and a check that could not run as `not checked` |
+| `PatternDiagnostics` | every field under two headings, each number to three significant figures; an empty finding as `none`, and a check that could not run as `not checked` |
 | `RefinementResult` | the termination view in [Printing a result](#printing-a-result) |
 | `RefinedParameter`, `ParameterRow` | `path  value(esd)  state` on one line, so `ref.parameters()` reads as a table |
 | `Diagnostic` | `level[CODE]: message`, then `at:` with the paths and `help:` with the suggestion |

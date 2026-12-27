@@ -4010,7 +4010,7 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
     choice (``DISPERSION_NEGLECTED`` on every pattern) is not promoted.
     """
     n = len(series.entries)
-    counts: dict[tuple[str, str], int] = {}
+    labels: dict[tuple[str, str], list[str]] = {}
     levels: dict[tuple[str, str], str] = {}
     for entry in series.entries:
         # once per pattern per (code, path): a code that fires twice in one
@@ -4024,17 +4024,17 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
                 key = (d.code, _where_in_series_numbering(entry, p))
                 if key not in seen:
                     seen.add(key)
-                    counts[key] = counts.get(key, 0) + 1
+                    labels.setdefault(key, []).append(entry.label)
                 # `is None` rather than a default of "info": with a default,
                 # an all-info code never satisfies the comparison and the key
                 # is never written at all
                 worst = levels.get(key)
                 if worst is None or _LEVEL_RANK[d.level] > _LEVEL_RANK[worst]:
                     levels[key] = d.level
-    return [SeriesCodeCount(code=code, path=path or None, count=count,
-                            n_patterns=n, level=levels[(code, path)])
-            for (code, path), count in sorted(counts.items(),
-                                              key=lambda kv: (-kv[1], kv[0]))]
+    return [SeriesCodeCount(code=code, path=path or None, count=len(on),
+                            n_patterns=n, level=levels[(code, path)], labels=on)
+            for (code, path), on in sorted(labels.items(),
+                                           key=lambda kv: (-len(kv[1]), kv[0]))]
 
 
 def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:

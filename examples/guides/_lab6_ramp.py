@@ -51,12 +51,15 @@ def _true_instrument():
     return instrument
 
 
-def simulate(a, seed):
+def simulate(a, seed, oxide_scale=0.0):
     """One pattern of the true specimen at cell edge `a`, with Poisson noise."""
     structure = lab6()
     for edge in "abc":
         getattr(structure.phases[0].cell, edge).value = a
     structure.phases[0].scale.value = 5e-4
+    if oxide_scale:
+        structure.phases += oxide().phases
+        structure.phases[1].scale.value = oxide_scale
     y = rx.Refinement(structure, _true_instrument()).predict(_TWO_THETA)
     counts = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
     return rx.PatternData(two_theta=_TWO_THETA, intensity=counts)
@@ -65,6 +68,24 @@ def simulate(a, seed):
 def ramp():
     """The seven patterns, in temperature order."""
     return [simulate(a, seed=11 + k) for k, a in enumerate(TRUE_A)]
+
+
+def oxide():
+    """A CeO2 structure, the second phase of :func:`ramp_with_oxide`."""
+    p = rx.Parameter
+    return rx.Structure(phases=[rx.Phase(
+        name="CeO2", space_group="F m -3 m", cell=rx.Cell.cubic(5.4113),
+        atoms=[rx.Atom(label="Ce1", species="Ce", x=p(value=0), y=p(value=0), z=p(value=0),
+                       biso=p(value=0.4)),
+               rx.Atom(label="O1", species="O", x=p(value=0.25), y=p(value=0.25),
+                       z=p(value=0.25), biso=p(value=0.6))])])
+
+
+def ramp_with_oxide():
+    """The same ramp in air: CeO2 forms, and is there from 600 K up."""
+    patterns = [simulate(a, seed=21 + k, oxide_scale=0.0 if k < 3 else 2e-5 * (k - 2))
+                for k, a in enumerate(TRUE_A)]
+    return patterns
 
 
 def standard():

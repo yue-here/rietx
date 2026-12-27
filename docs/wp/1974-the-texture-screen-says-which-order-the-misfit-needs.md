@@ -80,6 +80,8 @@ TEXTURE_SAMPLE_PSI_DEG[geometry.kind])` for w_l.
       handover entry's questions.
 - [ ] The Layer-2 action naming an order, only past the gates. The
       March-Dollase action stays where an axis explains as much.
+      *2026-12-27:* that action was dropped (Yue, WP-2004), and its skill row
+      with it. Whether an order is suggested was not asked.
 - [ ] Tests: an order-4 specimen fitted bare suggests 4, a March-Dollase one
       still suggests an axis, a random powder suggests nothing, and CPD-2
       brucite is the real case. PNGs to `tests/output/`.

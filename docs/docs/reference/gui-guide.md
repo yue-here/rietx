@@ -896,15 +896,12 @@ warning under. Then come `Suggestions`, `Worst regions` and
 `Residual peaks`. A 2θ in any of them frames that window on the Pattern
 graph. Trends, attribution, texture and strain sit under `Advanced`.
 
-- A suggestion with no `Apply` button is still a suggestion. Four of the action
-  kinds are advice, and the note beside them is the deliverable. The
-  background-flexibility pair is the case to watch: a more flexible background
-  lowers Rwp while biasing displacement parameters up and scales down, so there
-  is no honest one-click version.
+- A suggestion with no `Apply` button is still a suggestion. The line under it
+  says why it cannot run here, such as a parameter that is held.
 - A greyed suggestion giving a veto's reason is the engine agreeing with you and
   having already handled it. It looks like a refusal and is the opposite.
 - `Could not rule out` is the headline. Where two explanations fit the misfit
-  equally well, the report names both and caps its confidence rather than
+  equally well, the report names both rather than
   choosing. On the package's own test case, applying a zero-shift correction to
   a fit whose cell was wrong improved Rwp from 21.6 % to 9.3 % by putting the
   error in the wrong parameter, and the report had said so in advance.
