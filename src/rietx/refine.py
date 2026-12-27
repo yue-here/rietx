@@ -19486,7 +19486,8 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
                 turned_in[body.name] = turns
             was_z = before_z.get(body.name, {})
             moved_z = [(key, was_z[key], v) for key, v in internals(body).items()
-                       if key in was_z and v != was_z[key]]
+                       if key in was_z and not math.isclose(
+                           v, was_z[key], rel_tol=1e-12, abs_tol=1e-12)]
             if moved_z:
                 moved_in[body.name] = moved_z
         # the row count reads every row's image, so it runs only where a
@@ -19507,7 +19508,8 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
             if moved_z:
                 shifted = ", ".join(
                     f"line {k} ({body.zmatrix[k].atom or 'dummy'}) {n} "
-                    + (f"{a:.3f} Å → {b:.3f} Å" if n == "r" else f"{a:.1f}° → {b:.1f}°")
+                    + ("{} Å → {} Å".format(*moved(a, b, ".3f")) if n == "r"
+                       else "{}° → {}°".format(*moved(a, b, ".1f")))
                     for (k, n), a, b in moved_z)
                 said.append(f"{len(moved_z)} Z-matrix internal(s) moved during the run "
                             f"({shifted})")

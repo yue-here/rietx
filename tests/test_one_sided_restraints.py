@@ -439,6 +439,12 @@ def test_a_moved_z_length_counts_and_unmoved_z_internals_stay_silent():
     unturned, since = _zchain_run(180.0)
     since[0] = _zchain_phase(-180.0).model_copy(update={"restraints": since[0].restraints})
     assert _body_contacts_unchecked_diagnostics(unturned, since) == []
+    # a write-back that rounds the last digit moved nothing either, and a real
+    # move too small for the format still prints two values
+    assert _body_contacts_unchecked_diagnostics(
+        *_zchain_run(180.0, r5=float(np.nextafter(1.5, 2.0)))) == []
+    (d,) = _body_contacts_unchecked_diagnostics(*_zchain_run(180.0, r5=1.50001))
+    assert "line 5 (O5) r 1.50000 Å → 1.50001 Å" in d.message
 
 
 # ------------------------------- a site body is one molecule (WP-1816, #1987)
