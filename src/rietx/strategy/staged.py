@@ -1314,8 +1314,10 @@ _GEOMETRY_SWAPS: dict[tuple[str, str], tuple[tuple[str, ...], tuple[str, ...]]] 
 #: (``docs/practice.md`` § A width per phase in a mixture).  One width for all
 #: puts the error into the scales, and so into the weight fractions.  Planted
 #: at 5 wt%, a phase of 32 nm crystallites among sharper ones read 1.9 to
-#: 2.1 wt% with one width and 4.9 to 5.1 with its own; where all the phases
-#: did share a width, the extra terms moved the fraction by under 0.05 wt%.
+#: 2.1 wt% with one width and 4.9 to 5.1 with its own.  Where all the phases
+#: did share a width, the extra terms moved a fraction by 0.02 wt% on average
+#: at 10 000 counts and 0.06 at 1000, inside its esd.  On weighed mixtures the
+#: gain is smaller and not uniform (WP-2073 § Handover log, 2026-12-27).
 #: **One Lorentzian size**, since the size and the strain of a minor phase are
 #: rarely separable, and Rowles (2021, J. Appl. Cryst. 54, 878) frees the
 #: Lorentzian size first.  A phase the data do not see takes the support
