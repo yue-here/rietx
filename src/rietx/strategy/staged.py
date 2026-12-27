@@ -1424,7 +1424,11 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "plan frees its widths and peak offset again. On a calibrated "
             "instrument, use `sample_refine` instead. Return to this plan "
             "whenever a structural refinement has gone wrong, because it "
-            "converges the parameters everything else depends on."),
+            "converges the parameters everything else depends on. In a "
+            "mixture it gives every phase the same peak widths. For weight "
+            "fractions, choose the background first, then free a size "
+            "(`lor_size`) for each main phase as the quantification guide "
+            "shows."),
     ),
     "mccusker_structural": PlanInfo(
         title="Standard + structure",

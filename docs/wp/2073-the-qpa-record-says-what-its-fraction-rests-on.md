@@ -281,8 +281,8 @@ The 1b docs recipe rests on one synthetic family and says so.
 - [x] `profile_fraction` refuses a phase whose scale the last fit did not refine (2026-12-25 (2nd)).
 - [x] The table and the trajectory carry the mole fractions, the calibration with its share of the esd and the
       element counts, and a `#` line says that the fractions are correlated (2026-12-25, #1653).
-- [ ] A width per phase in a mixture (`### Inherited`, 2026-12-26): the guide gives the route; whether a preset
-      does it waits for Yue (2026-12-27 entry).
+- [ ] A width per phase in a mixture (`### Inherited`, 2026-12-26): the guide gives the route and the presets
+      stay (2026-12-27 entry); the skill's quantification row still lacks it.
 - [x] An absent phase on nearly the cell of a real one, its scale held (`### Inherited`, 2026-12-24, (ii)): no safe
       form of the reading, on 486 fits (2026-12-25).
 - [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
@@ -352,15 +352,17 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   quartz in corundum, whose strongest line lies under the hump at 27°. With no hump, a phase of 30 Å
   crystallites at 5 or 30 wt% also ran away in 2 of 40 fits (6 terms), where one width reads near zero.
 
-  *Settled by Claude, checked blind.* No cut on weight fraction or significance: it would be a tuned threshold
-  (ruling of 2026-11-16), and practice gives none. No message: ruling of 2026-11-04. The check leaned to the
-  default, and named this hump measurement, then not made, as what would flip it. It was made after.
+  *Settled by Claude, checked blind.* The presets keep one width, under Rule 1: competent refiners would hold a
+  minor phase's width, and the hump shows why. The alternative was the stage. The check first leaned to the stage,
+  and named the hump measurement as what would flip it. Given the result, it chose this too. What would reopen it: a
+  default background that copes with a hump. No cut on weight fraction or significance: it would be a tuned threshold
+  (ruling of 2026-11-16), and practice gives none. No message: ruling of 2026-11-04.
 
   *Built and reverted.* The stage is `b424a768fa`, and `7e0a22c490` moves the shared width onto the phases first,
   so that a phase sharper than the average can be reached. Reverting the revert brings both back. Owed then: the
   guide's pinned numbers, the slow rows and a fast suite, none of which ran on them.
 
-  *For Yue*: whether the presets stay as they are.
+  *Next:* a clause in the skill's quantification row. `SKILL.md` is at its 17000-byte budget, so it needs a trade.
 
   *Found beside it.* `gui/src/next/Plan.svelte` prints a `resolve_plan` call with the preset and the mode
   alone. It leaves out the geometry, so on a Bragg-Brentano project the line gives another plan. The
