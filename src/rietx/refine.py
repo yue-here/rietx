@@ -17691,13 +17691,8 @@ def _low_angle_residual(model: CompiledModel, values: dict[str, float],
     that code; a withheld verdict leaves its statistic (DESIGN-RULES Rule 1).
     Nothing here compares it with a bar.
 
-    ``PatternDiagnostics.air_scatter_gain`` (``background/diagnostics.py``) is
-    a nested cubic-vs-cubic+1/x test on the background *envelope* over the
-    **whole** fitted range, so a tail a few tens of channels wide out of
-    several hundred barely moves it (measured on Ba₂FeSbSe₅ 1.5 K: 0.019; 19
-    tail channels out of 779 carry 0.3 % of the whole-range RSS the nested fit
-    compares).  This reads the fit's own residual, and only over the channels
-    no reflection — of any phase, any emission line, any declared peak — can
+    It is the fit's own residual, and only over the channels no reflection — of
+    any phase, any emission line, any declared peak — can
     reach: below ``first_tick − 2·FWHM``, so a peak's own low-angle flank is
     never counted.  ``first_tick`` is the lowest tick carrying calculated
     intensity the data can see (``support``; :func:`_first_reflection_fwhm`
@@ -17740,15 +17735,10 @@ def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
     clean patterns, #1215); a withheld verdict leaves its statistic
     (DESIGN-RULES Rule 1).  Nothing here compares it with a bar.
 
-    ``auto_background`` declares the term only on
-    ``PatternDiagnostics.air_scatter_gain``, a cubic-against-cubic+1/x test on
-    the rolling low-quantile envelope over the whole range, and a declined
-    term is absent (WP-1454).  That envelope is blind on exactly the pattern
-    the term is for: on a peak-dense synchrotron capillary scan its 3°
-    windows miss a rise confined to the first few degrees and read far above
-    the true background where the lines crowd (#636's synthetic pattern:
-    0.0035 with the rise, 0.047 without it).  :func:`_low_angle_residual` reads
-    the fit's residual instead, but only below the first reflection.
+    ``auto_background`` never declares the term, and an absent one has no path
+    (WP-1454), so a rise the spline cannot draw stays in the residual (#636).
+    :func:`_low_angle_residual` reads that residual, but only below the first
+    reflection.
 
     This reads the fit's whole residual, as a one-column score test.  With r
     the weighted residual, penalty rows appended, and a the weighted 1/(2θ)

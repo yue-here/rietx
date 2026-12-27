@@ -6899,41 +6899,6 @@ ROWS: tuple[Row, ...] = (
                  "§ Rulings received, second round (2026-10-19)."),
         approved="2026-10-19"),
     # constant: 604
-    Row("rietx.background.auto.AIR_SCATTER_TRIGGER", "constant", tier=3, value=0.3,
-        evidence=("v0.2: 0.3 sits between 0.85 (synthetic air scatter) and 1e-4 (flat), "
-                  "synthetics only; WP-1130 F7: a planted 900/(2θ) term reads 0.069, and #636: "
-                  "a synthetic capillary's rise reads 0.0035, so it misses both; "
-                  "RefinementResult.air_scatter_chi2_share is the after-fit number for a "
-                  "missed rise (in place of the removed AIR_SCATTER_UNDECLARED, WP-2005); "
-                  "6 of 30 real "
-                  "patterns score within 0.06 of 0.3; "
-                  "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
-                  "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "
-                  "moved a cell, scale or Biso past 0.8 esd; only FAP with its air term left "
-                  "out (score 0.75) moved scale 2 esd and Lorentzian size and strain 3 esd, "
-                  "and AIR_SCATTER_UNDECLARED fired there; "
-                  "WP-2017 group F (2026-11-16): gains 0.067 (Si SRM 640c) and 0.245-0.817 (cpd-1a to "
-                  "-1h); flipping the air term moves cpd-1a to -1h 0.049-0.17 plain esd, six of eight "
-                  "past 0.1, and a weight fraction at most 0.022 wt %, neither choice nearer the "
-                  "weighed values; AIR_SCATTER_UNDECLARED fired on all nine with the term off and on "
-                  "none with it on, including the shipped pick on Si SRM 640c and cpd-1c "
-                  "(docs/wp/2017-batch/group_f_summary.md). That run's Si figure, 4e-6 esd, is void: "
-                  "its script never freed the air coefficient. Re-run 2026-12-23 with it free: "
-                  "declaring the term on Si moves lor_size 0.56 plain esd, lambda, zero and Biso closer "
-                  "to the measured-blank arm (0.32, 0.29 and 0.13 esd against 0.43, 0.42 and 0.32) and "
-                  "raises Rwp 0.0874 to 0.0882; the cpd-1 flips move 0.056-0.30 esd, five of eight past "
-                  "0.1 (docs/wp/2017-batch/group_f_20261223_summary.md)"
-                  "; WP-2017, 2026-12-26 "
-                  "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
-                  "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
-                  "SRM 640c, development data; plain esd): 0.15 changes no pick; 0.6 drops the "
-                  "term on SRM 660c alone, which moves 0.038"),
-        grounds=("On the default path, since the skill tells every agent to call "
-                 "auto_background (B12's ruling); kept as a pick rather than an abstention "
-                 "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
-                 "refined value past 0.8 esd on the seven patterns measured, and the score and "
-                 "its trigger travel beside the pick on BackgroundChoice."),
-        approved="2026-10-20"),
     Row("rietx.background.auto.AUTO_BACKGROUND_SEED_PERCENTILE", "constant", tier=3, value=10.0,
         evidence=("WP-1542/#725: the skill's Le Bail rule 5 recipe, the 10th percentile; a "
                   "private CW neutron showcase and three synthetics, no independent reference; "
@@ -6946,64 +6911,7 @@ ROWS: tuple[Row, ...] = (
                  "ruling), was dropped by WP-2062. The level travels as "
                  "BackgroundChoice.seed_level (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.background.auto.HUMP_TRIGGER", "constant", tier=3, value=0.05,
-        evidence=("v0.2: chosen on synthetics (tests/test_background_auto.py); WP-1130 F7: "
-                  "0.047 with a planted 40-count hump and 0.043 without, so it does not "
-                  "separate them; WP-2002 2026-10-20, 30 real patterns: 0.036-0.067 on five "
-                  "synchrotron or low-background ones and 0.10-2.3 on all 25 lab ones (corundum "
-                  "0.39, fluorite 0.29), so it separates lab from synchrotron data and does not "
-                  "detect a hump; "
-                  "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
-                  "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "
-                  "moved a cell, scale or Biso past 0.8 esd; only FAP with its air term left "
-                  "out (score 0.75) moved scale 2 esd and Lorentzian size and strain 3 esd, "
-                  "and AIR_SCATTER_UNDECLARED fired there; "
-                  "WP-2017 group F (2026-11-16), each pattern's trigger moved just across its own "
-                  "score: 11-BM Si SRM 640c in its Kapton capillary scores 0.099 and takes 3 deg knots,"
-                  " within 0.43 plain esd of the measured-blank arm on lambda, zero and Biso (0.89 on "
-                  "lor_size); with 8 deg knots Biso moves 3.0, zero 1.2 and lambda 1.1 esd from that "
-                  "arm and lor_size 4.0 esd from the pick (Rwp 0.104 against 0.087), past the 0.8 esd "
-                  "the grounds of 2026-10-20 rested on; cpd-1a to -1h score 0.19-0.36, and 8 deg moves them 0.20-1.21"
-                  " plain esd and a weight fraction at most 0.19 wt %, 3 deg sitting nearer the weighed"
-                  " values on two and within 0.05 wt % on six; one real hump, two families, development"
-                  " data "
-                  "(docs/wp/2017-batch/group_f_summary.md); the same move reads 0.17-1.66 plain esd on "
-                  "2026-12-23 (group_f_20261223_summary.md); WP-2017 part B (2026-11-19), the second "
-                  "real hump: 11-BM SRM 660b LaB6 with cubic BN in its Kapton capillary scores 0.048 over"
-                  " the file's range and 0.028 over its protocol's 5.1-50 deg, so the pick takes 8 deg "
-                  "knots; against the measured empty capillary (run 4736) at a refined scale, 8 deg "
-                  "moves the instrument's Lorentzian X and Y 1.62 and 1.82 plain esd and no structural "
-                  "row past 0.56, while 3 deg lands within 0.41 on every row and the weight fractions "
-                  "agree within 0.03 wt %; of 85 in-tree patterns scored, the 11-BM capillary ones but "
-                  "Si read 0.036-0.048 over their files' ranges; two real humps, one instrument "
-                  "(docs/wp/2017-batch/group_f_b2_summary.md)"
-                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_knots_summary.md, by "
-                  "Claude at cb7c37db1; development data): against the measured empty capillary "
-                  "3 deg knots land nearer than 8 deg on all four 11-BM patterns in Kapton, by "
-                  "the largest move of a row that is no background coefficient: Si SRM 640c 0.82 "
-                  "against 4.46 plain esd, LaB6 with cubic BN 0.34 against 1.44, LaB6 SRM 660a "
-                  "1.16 against 5.05, NAC 0.67 against 2.07. The trigger takes 8 deg on the last "
-                  "three, so on these patterns it chose the worse step each time it was reached. "
-                  "The one planted case under the trigger (ZnO of 50 nm on a flat background) "
-                  "reads alike with either step, 0.8 esd at 8 deg and 0.9 at 3. ZnO planted on a "
-                  "flat background reads within 1.0 esd of its truth at 3 deg and 1.6 at 8 (mean "
-                  "of five seeds); on a planted hump 3 deg is off by 2.3 to 7.4 and 8 deg by 12 "
-                  "to 27. Whether to remove it waits "
-                  "for the maintainer"),
-        grounds=("On the default path, since the skill tells every agent to call "
-                 "auto_background (B12's ruling); the pick is kept, not an abstention (Yue, "
-                 "decision 9, 2026-11-16), and its ground is the real hump: Si SRM 640c in a "
-                 "Kapton capillary scores 0.099, and against a fit with the measured "
-                 "empty-capillary background 3 deg knots land within 0.43 esd on lambda, zero and "
-                 "Biso while 8 deg knots move Biso 3.0 esd and lor_size 4.0 esd. The second real "
-                 "hump was measured on 2026-11-19: LaB6 + cubic BN in its Kapton capillary scores "
-                 "0.048, just under the switch, where the pick's 8 deg knots move X and Y 1.62 "
-                 "and 1.82 esd from the measured blank. Both humps are 11-BM capillary data: a "
-                 "hump from another instrument, or a score above 0.05 on a hump that 3 deg "
-                 "knots follow too closely, is unmeasured. The score and its trigger travel "
-                 "beside the pick on BackgroundChoice."),
-        approved="2026-11-17"),
-    Row("rietx.background.auto._KNOT_STEP_HUMPY_DEG", "constant", tier=3, value=3.0,
+    Row("rietx.background.auto._KNOT_STEP_DEG", "constant", tier=3, value=3.0,
         evidence=("WP-1454: 3° knots on IUCr CPD sample 2 (qarr) held Rwp and Biso flat from λ "
                   "0.1 to 100; a v0.2 choice; no failure stated; "
                   "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
@@ -7027,69 +6935,22 @@ ROWS: tuple[Row, ...] = (
                   "is nearer on all. 1.5 deg moves FAP 1.6 and 6 deg moves Si 2.6 and FAP 0.74; "
                   "both move cpd-1a's weight fractions by at most "
                   "0.05 wt %, where the pick is 0.07 to 0.74 from the weighed ones "
-                  "(pass_20261226_background_summary.md)"),
+                  "(pass_20261226_background_summary.md); "
+                  "2026-12-27 (docs/wp/2017-batch/always_3_20261227_summary.md): over 18 "
+                  "protocol patterns, 3 deg with no air term moves 15 fits, Biso by at most "
+                  "1.72 esd (LaB6 660a) and a weight fraction by at most 0.023 wt %; the "
+                  "weighed CPD mixtures read rms 2.239 wt % before and 2.245 after; the SRM "
+                  "660c cell stays 4.156883. Not tested on neutron data or on very broad "
+                  "peaks"),
         grounds=("On the default path, since the skill tells every agent to call "
-                 "auto_background (B12's ruling); kept as a pick rather than an abstention "
-                 "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
-                 "refined value past 0.8 esd on the seven patterns measured (2026-12-26: 11-BM "
-                 "NAC, one of them, scores 0.049 and its instrument Y moves 1.5 esd with the "
-                 "other step; waits with HUMP_TRIGGER), and the score and "
-                 "its trigger travel beside the pick on BackgroundChoice."),
-        approved="2026-10-20"),
-    Row("rietx.background.auto._KNOT_STEP_SMOOTH_DEG", "constant", tier=3, value=8.0,
-        evidence=("v0.2: 8° knots measured R² 0.01-0.03 against broad peaks (v0.2.md:71); "
-                  "WP-1454: flat in λ on 11-BM NAC and IUCr CPD sample 2; no failure stated; "
-                  "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
-                  "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "
-                  "moved a cell, scale or Biso past 0.8 esd; only FAP with its air term left "
-                  "out (score 0.75) moved scale 2 esd and Lorentzian size and strain 3 esd, "
-                  "and AIR_SCATTER_UNDECLARED fired there; "
-                  "WP-2017 group F (2026-11-16): none of nine patterns scored under the trigger, so 8 "
-                  "deg was reached only where the pick would not use it (on Si SRM 640c, Biso 3.0 esd "
-                  "from the measured blank) (docs/wp/2017-batch/group_f_summary.md); WP-2017 part B "
-                  "(2026-11-19, docs/wp/2017-batch/group_f_b2_summary.md): 11-BM SRM 660b LaB6 + "
-                  "cubic BN in its Kapton capillary scores 0.048, under the trigger, so the pick "
-                  "takes 8 deg knots (85 in-tree patterns scored); against the measured empty "
-                  "capillary 8 deg moves the instrument's Lorentzian X and Y 1.62 and 1.82 plain "
-                  "esd and no structural row past 0.56, while 3 deg lands within 0.41 on every row; "
-                  "one pattern under the trigger measured, one instrument"
-                  "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_knots_summary.md, by "
-                  "Claude at cb7c37db1; development data): against the measured empty capillary "
-                  "3 deg knots land nearer than 8 deg on all four 11-BM patterns in Kapton, by "
-                  "the largest move of a row that is no background coefficient: Si SRM 640c 0.82 "
-                  "against 4.46 plain esd, LaB6 with cubic BN 0.34 against 1.44, LaB6 SRM 660a "
-                  "1.16 against 5.05, NAC 0.67 against 2.07; 4 deg instead moves NAC, the one "
-                  "pattern of the five families that takes this step, 0.53 esd, and 16 deg 2.8 "
-                  "(pass_20261226_background_summary.md). Whether to remove it waits for the "
-                  "maintainer"),
-        grounds=("On the default path, since the skill tells every agent to call "
-                 "auto_background (B12's ruling); kept as a pick rather than an abstention "
-                 "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
-                 "refined value past 0.8 esd on the seven patterns measured (2026-12-26: 11-BM "
-                 "NAC, one of them, scores 0.049 and its instrument Y moves 1.5 esd with the "
-                 "other step; waits with HUMP_TRIGGER), and the score and "
-                 "its trigger travel beside the pick on BackgroundChoice."),
-        approved="2026-10-20"),
+                 "auto_background (B12's ruling). Yue, 2026-12-27: always a point every 3 deg "
+                 "and no air-scatter term, in place of the rulings of 2026-10-20 and "
+                 "2026-11-16 that kept the pick between 3 and 8 deg. The spacing travels on "
+                 "BackgroundChoice.knot_step_deg."),
+        approved="2026-12-27"),
     Row("rietx.background.auto._MIN_FIT_CHANNELS", "constant", tier=1, value=10,
         evidence=("numerical floor: mirrors compile_model's refusal of a fit on under 10 channels "
                   "(model/forward.py:3661); decides only whether the verb raises")),
-    Row("rietx.background.diagnostics.AIR_GAIN_CHEBYSHEV_TERMS", "constant", tier=3, value=4,
-        evidence=("v0.2's nested-model test, a cubic and then the cubic plus a 1/(2theta) "
-                  "column; WP-1130 F7: a cubic already absorbs 1/x over 60 deg, so a planted "
-                  "900/(2theta) term reads 0.069 against AIR_SCATTER_TRIGGER's 0.3; an inline "
-                  "literal in diagnose until the B14 lift"
-                  "; WP-2017, 2026-12-26 "
-                  "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
-                  "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
-                  "SRM 640c, development data; plain esd): it acts only by moving a score across "
-                  "a trigger. 2 gives NAC 3 deg knots, 1.5; 8 drops the air term on SRM 660c, "
-                  "FAP and cpd-1a, 0.29, 0.53 and 0.19 (SRM 660c also takes 8 deg knots then), "
-                  "and cpd-1a's weight fractions by at most "
-                  "0.02 wt %"),
-        grounds=("The air-scatter score's own parameter, behind AIR_SCATTER_TRIGGER's pick, which "
-                 "is on the default path (B12's ruling) and travels with its score on "
-                 "BackgroundChoice.air_scatter_gain (B12, ruled 2026-10-19)."),
-        approved="2026-10-19"),
     Row("rietx.background.diagnostics.CUTOFF_MIN_DEG", "constant", value=1.0),
     Row("rietx.background.diagnostics.DEAD_LEVEL_FRACTION", "constant", tier=3, value=0.1,
         evidence=("the first of dead_channels' two tests. From 0.02 to 0.30 the planted run of "
@@ -7128,11 +6989,11 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 "
                   "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
                   "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
-                  "SRM 640c, development data; plain esd): it acts only by moving a score across "
-                  "a trigger. 5 gives SRM 660c 8 deg knots, 0.37; 20 gives NAC 3 deg, 1.5. The "
+                  "SRM 640c, development data; plain esd): it acted only through "
+                  "auto_background's two scores, removed 2026-12-27. 5 gave SRM 660c 8 deg knots, 0.37; 20 gives NAC 3 deg, 1.5. The "
                   "peak picker's use was not swept"),
-        grounds=("Read on the default path through diagnose(), which auto_background calls, "
-                 "and through the indexing peak picker; kept at its v0.2 value (B12, ruled "
+        grounds=("Read by diagnose() and, on the default path, by the indexing peak "
+                 "picker; kept at its v0.2 value (B12, ruled "
                  "2026-10-19). "
                  "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19)."),
@@ -7145,11 +7006,11 @@ ROWS: tuple[Row, ...] = (
                   "; WP-2017, 2026-12-26 "
                   "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
                   "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
-                  "SRM 640c, development data; plain esd): it acts only by moving a score across "
-                  "a trigger. 1.5 gives NAC 3 deg knots, 1.5; 6 gives SRM 660c 8 deg and no air "
+                  "SRM 640c, development data; plain esd): it acted only through "
+                  "auto_background's two scores, removed 2026-12-27. 1.5 gave NAC 3 deg knots, 1.5; 6 gives SRM 660c 8 deg and no air "
                   "term, 0.29, and Si an air term, 0.52. The peak picker's use was not swept"),
-        grounds=("Read on the default path through diagnose(), which auto_background calls, "
-                 "and through the indexing peak picker; kept at its v0.2 value (B12, ruled "
+        grounds=("Read by diagnose() and, on the default path, by the indexing peak "
+                 "picker; kept at its v0.2 value (B12, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.background.diagnostics.GHOST_ESD_MAX_DEG", "constant", tier=3, value=0.15,
@@ -16053,24 +15914,11 @@ ROWS: tuple[Row, ...] = (
                  "default (B12's ruling); the kind travels as BackgroundChoice.kind and "
                  "kind='chebyshev' is one keyword (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.background.auto.auto_background:diagnostics", "default", tier=1, ambiguity=1, value=None,
-        evidence=("arithmetic: None computes PatternDiagnostics from the data handed in, over "
-                  "two_theta_limits; a caller's copy is used as given, and the two scores the "
-                  "pick was made on ride on BackgroundChoice")),
-    Row("rietx.background.auto.auto_background:wavelength", "default", tier="invariant", ambiguity=1, value=None,
-        evidence=("answer-invariant: reaches only diagnose's contamination screen, which "
-                  "auto_background does not read; tests/test_answer_invariant_defaults.py "
-                  "asserts the BackgroundChoice equal with it, on a Kβ-doped pattern the screen "
-                  "flags")),
     Row("rietx.background.auto.auto_background:two_theta_limits", "default", tier=2, ambiguity=1, value=None,
         evidence=("the range a fit without limits uses (Refinement.fit:two_theta_limits); "
                   "GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to "
                   "the full data range on import (checked, the fit row)"
                   "; seven programs, 2026-10-21 (docs/practice.md): the full range in GSAS-II, FullProf, RIETAN-FP, MAUD and EasyDiffraction, BGMN the instrument function's range, TOPAS's default not stated")),
-    Row("rietx.background.auto.auto_background:source", "default", tier="invariant", ambiguity=1, value=None,
-        evidence=("answer-invariant: as wavelength, it reaches only the contamination screen; "
-                  "tests/test_answer_invariant_defaults.py asserts the BackgroundChoice equal "
-                  "with it")),
     Row("rietx.background.auto.auto_background:seed", "default", tier=2, ambiguity=1, value=False,
         evidence=("unseeded, every coefficient at the schema's 0.0; GSAS-II 5.8.4 starts a new "
                   "Chebyshev at the constant (1.0, 0, 0) and not from the data "

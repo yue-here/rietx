@@ -74,22 +74,7 @@ def test_diagnostics_flat_background():
     d = diagnose(data, wavelength=WAVELENGTH)
     assert d.n_points == len(data.two_theta)
     assert d.signal_to_background > 1.0
-    assert d.air_scatter_gain < 0.3
-    assert d.amorphous_hump_score < 0.05
     assert d.contamination == []                 # synthesized without Kβ/W
-
-
-def test_diagnostics_detect_air_scatter_and_hump():
-    """The two shape signatures must be separable, not just both 'nonzero':
-    air scatter is explained by the 1/x column, a hump is not."""
-    air = diagnose(_peaky_pattern(background=_air_scatter_bkg))
-    hump = diagnose(_peaky_pattern(background=_hump_bkg))
-
-    assert air.air_scatter_gain > 0.3
-    assert air.amorphous_hump_score < 0.05       # 1/x explains it fully
-
-    assert hump.amorphous_hump_score > 0.05
-    assert hump.amorphous_hump_score > 10 * air.amorphous_hump_score
 
 
 def _dope_ghost(data, lam_parent, lam_ghost, *, height=0.12):
@@ -1071,63 +1056,38 @@ def test_an_arpls_scan_that_falls_back_says_so():
     assert "1e+09" in hit.message and f"{d_best:.3f}" in hit.message
 
 
-def test_auto_background_shapes_to_pattern():
-    flat = auto_background(_peaky_pattern(background=_flat_bkg), wavelength=WAVELENGTH).background
-    assert isinstance(flat, BackgroundPSpline)
-    assert flat.air_scatter is None, "a declined air term is absent, not zero (WP-1454)"
-
-    air = auto_background(_peaky_pattern(background=_air_scatter_bkg), wavelength=WAVELENGTH).background
-    # declared, and left to the plan like every term the package writes (WP-2341)
-    assert air.air_scatter is not None and air.air_scatter.vary is None, \
-        "1/x term should switch on for air scatter"
-
-    cheb = auto_background(_peaky_pattern(background=_hump_bkg), kind="chebyshev").background
-    assert isinstance(cheb, BackgroundChebyshev)
-    assert len(cheb.coefficients) >= 4
-
-
-def test_auto_background_returns_the_scores_beside_its_pick():
-    """The pick travels with the scores it was made on (WP-2002, B12).
-
-    Each choice is the one its score and trigger name, and the model is the
-    one the verb built before it returned the scores: the knots
-    ``for_range`` lays at that step, and the air term only past its trigger.
-    """
-    from rietx.background.auto import (
-        _KNOT_STEP_HUMPY_DEG,
-        _KNOT_STEP_SMOOTH_DEG,
-        AIR_SCATTER_TRIGGER,
-        HUMP_TRIGGER,
-    )
-
+def test_auto_background_puts_a_knot_every_three_degrees():
+    """One spacing and no air term, whatever the background's shape (Yue, 2026-12-27)."""
     for shape in (_flat_bkg, _air_scatter_bkg, _hump_bkg):
         data = _peaky_pattern(background=shape)
-        diag = diagnose(data, wavelength=WAVELENGTH)
-        choice = auto_background(data, diagnostics=diag)
-        assert choice.kind == "pspline"
-        assert choice.amorphous_hump_score == diag.amorphous_hump_score
-        assert choice.hump_trigger == HUMP_TRIGGER
-        assert choice.air_scatter_gain == diag.air_scatter_gain
-        assert choice.air_scatter_trigger == AIR_SCATTER_TRIGGER
-        humpy = diag.amorphous_hump_score > HUMP_TRIGGER
-        assert choice.knot_step_deg == (_KNOT_STEP_HUMPY_DEG if humpy
-                                        else _KNOT_STEP_SMOOTH_DEG)
-        assert choice.air_scatter == (diag.air_scatter_gain > AIR_SCATTER_TRIGGER)
-        assert choice.air_scatter == (choice.background.air_scatter is not None)
-        built = BackgroundPSpline.for_range(diag.two_theta_min, diag.two_theta_max,
-                                            knot_step_deg=choice.knot_step_deg,
-                                            lambda_smooth=1.0)
-        assert choice.background.breakpoints == built.breakpoints
+        choice = auto_background(data)
+        assert choice.kind == "pspline" and choice.knot_step_deg == 3.0
+        built = BackgroundPSpline.for_range(data.two_theta[0], data.two_theta[-1],
+                                            knot_step_deg=3.0, lambda_smooth=1.0)
+        assert choice.background == built
+        assert choice.background.air_scatter is None, "no term, not a zero one (WP-1454)"
         assert choice.selection is None and choice.seed_level is None
 
+
+def test_auto_background_returns_the_order_scan_beside_a_chebyshev():
     humpy = _peaky_pattern(background=_hump_bkg)
     cheb = auto_background(humpy, kind="chebyshev")
     scan = select_chebyshev_order(humpy)
-    assert cheb.kind == "chebyshev"
-    assert cheb.selection == scan
-    assert len(cheb.background.coefficients) == int(scan.selected)
-    assert cheb.amorphous_hump_score is None and cheb.knot_step_deg is None
-    assert cheb.air_scatter is None
+    assert isinstance(cheb.background, BackgroundChebyshev)
+    assert cheb.kind == "chebyshev" and cheb.selection == scan
+    assert len(cheb.background.coefficients) == int(scan.selected) >= 4
+    assert cheb.knot_step_deg is None
+
+
+def test_a_stored_background_choice_with_removed_fields_opens():
+    """1.14 stored the two scores, their triggers and whether the term was declared."""
+    from rietx.background import BackgroundChoice
+
+    choice = auto_background(_peaky_pattern(background=_flat_bkg))
+    stored = choice.model_dump(mode="json")
+    old = {**stored, "amorphous_hump_score": 0.02, "hump_trigger": 0.05,
+           "air_scatter_gain": 0.4, "air_scatter_trigger": 0.3, "air_scatter": True}
+    assert BackgroundChoice.model_validate(old) == choice
 
 
 def test_auto_background_knots_span_the_fitted_range():
@@ -1135,20 +1095,15 @@ def test_auto_background_knots_span_the_fitted_range():
     others (WP-1454): a coefficient past the fitted range has no data, only
     the penalty, and extends the curve wherever its slope points."""
     data = _peaky_pattern(background=_flat_bkg)
-    whole = auto_background(data, wavelength=WAVELENGTH).background
+    whole = auto_background(data).background
     assert whole.breakpoints[0] == pytest.approx(data.two_theta[0])
     assert whole.breakpoints[-1] == pytest.approx(data.two_theta[-1])
 
-    limited = auto_background(data, wavelength=WAVELENGTH, two_theta_limits=(30.0, 70.0)).background
+    limited = auto_background(data, two_theta_limits=(30.0, 70.0)).background
     tt = np.asarray(data.two_theta)
     fitted = tt[(tt >= 30.0) & (tt <= 70.0)]
     assert limited.breakpoints[0] == pytest.approx(fitted[0])
     assert limited.breakpoints[-1] == pytest.approx(fitted[-1])
-
-    # caller-supplied diagnostics over the whole file: the knots still stop at the limits
-    kept = auto_background(data, diagnostics=diagnose(data, wavelength=WAVELENGTH),
-                           two_theta_limits=(30.0, 70.0)).background
-    assert kept.breakpoints[0] >= 30.0 and kept.breakpoints[-1] <= 70.0
 
 
 def test_auto_background_refuses_limits_it_cannot_use():
@@ -1157,14 +1112,10 @@ def test_auto_background_refuses_limits_it_cannot_use():
         auto_background(data, two_theta_limits=(70.0, 30.0))
     with pytest.raises(ValueError, match="fewer than the 10 a fit needs"):
         auto_background(data, two_theta_limits=(200.0, 210.0))
-    # two channels: enough for a PatternData, not for ``diagnose`` or a fit
+    # two channels: enough for a PatternData, not for a fit
     tt = np.asarray(data.two_theta)
     with pytest.raises(ValueError, match="leave 2 fitted channels"):
         auto_background(data, two_theta_limits=(tt[10], tt[11]))
-    # caller's diagnostics over a range the limits do not reach
-    elsewhere = diagnose(data.crop(20.0, 30.0), wavelength=WAVELENGTH)
-    with pytest.raises(ValueError, match="does not overlap"):
-        auto_background(data, diagnostics=elsewhere, two_theta_limits=(50.0, 70.0))
 
 
 def test_an_undeclared_air_term_raises_no_background_correlation_rows():
@@ -1346,7 +1297,7 @@ def test_pspline_refines_a_curved_background():
     ins = rx.Instrument.bragg_brentano(monochromator_two_theta=26.6)
     ins.profile.w.value = 2e-3
     ins.profile.x.value = 4e-3
-    ins.background = auto_background(data, wavelength=WAVELENGTH).background
+    ins.background = auto_background(data).background
 
     ref = rx.Refinement(structure, ins, history=False)
     result = ref.fit(data, plan="lab_bragg_brentano")
@@ -1714,24 +1665,3 @@ def test_a_record_that_holds_a_removed_field_still_opens():
         {"edge": "high", "two_theta": 130.0, "floor_fraction": 0.02, "n_channels": 400,
          "relative_error_ratio": None}], "baseline_lambda": 10000.0}
     assert PatternDiagnostics.model_validate(old).model_dump(mode="json") == stored
-
-
-def test_auto_background_hands_its_declared_source_to_the_screen(monkeypatch):
-    """``source=`` reaches ``diagnose``; without it the screen gets ``None`` (WP-1539)."""
-    from rietx.background import auto as auto_mod
-    from rietx.schemas.instrument import NeutronSource
-
-    seen = []
-    real = auto_mod.diagnose
-
-    def spy(data, **kw):
-        seen.append(kw.get("source"))
-        return real(data, **kw)
-
-    monkeypatch.setattr(auto_mod, "diagnose", spy)
-    data = _peaky_pattern(background=_flat_bkg)
-    auto_background(data, wavelength=WAVELENGTH)
-    neutron = NeutronSource(wavelength=WAVELENGTH)
-    auto_background(data, wavelength=WAVELENGTH, source=neutron)
-    assert seen[0] is None
-    assert seen[1] is neutron

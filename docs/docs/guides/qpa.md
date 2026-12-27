@@ -25,7 +25,7 @@ CaF2    1.35 ± 0.12 wt%
 
 The starting widths W and X and the six background terms suit this synchrotron pattern.
 On a laboratory pattern leave the widths at their defaults.
-Let [`auto_background`](check.md#size-the-background-from-the-diagnostics) choose the background, because one with too few terms leaves misfit that a minor phase can take up.
+Let [`auto_background`](check.md#size-the-background) choose the background, because one with too few terms leaves misfit that a minor phase can take up.
 
 Each row is a `PhaseQuantity`, with the fraction, its esd, the refined scale and the Z·M and V it was computed from.
 The esd is propagated through the covariance of all the scales.
@@ -143,7 +143,7 @@ Each phase is a powder with its own crystallite size.
 Under one shared width a phase with broader peaks than the rest reads low, a sharper one reads high, and no finding says so.
 In a simulated mixture, 5 wt % of a phase with 32 nm crystallites among sharper phases read 2.0 wt %, and 5.0 wt % with a size of its own.
 
-1. Choose the background with [`auto_background`](check.md#size-the-background-from-the-diagnostics).
+1. Choose the background with [`auto_background`](check.md#size-the-background).
 2. Start from a preset: `ref.use_preset("mccusker_default")`.
 3. Free the Lorentzian size of each phase that carries the pattern: `ref.set_vary(["phases.0.lor_size", "phases.1.lor_size"], True)`.
 4. Fit with no plan named: `ref.fit(data)`.

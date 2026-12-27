@@ -115,8 +115,8 @@ def test_diagnostics_cut_their_numbers_and_say_which_checks_did_not_run(fap):
 
     measured = d.model_copy(update={"coverage_plateau": 1.0})
     lines = str(measured).splitlines()
-    assert "    dead_channels:        none" in lines, "σ measured: checked, and nothing"
-    assert "    coverage_plateau:     1.00" in lines
+    assert "    dead_channels:    none" in lines, "σ measured: checked, and nothing"
+    assert "    coverage_plateau: 1.00" in lines
     unmeasurable = d.model_copy(update={"steps_per_fwhm": None, "n_peaks_measured": 0})
     assert ("    steps_per_fwhm:       not measured (no peak measurable)"
             in str(unmeasurable).splitlines())

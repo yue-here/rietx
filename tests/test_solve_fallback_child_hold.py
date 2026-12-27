@@ -482,7 +482,7 @@ def _ba(t: float):
     inst.profile.x.value = 0.0
     inst.background = rx.auto_background(
         data, two_theta_limits=(BA_LOW, float(data.two_theta[-1])),
-        wavelength=BA_LAMBDA, seed=True).background
+        seed=True).background
     bkg = ["phases.0.scale", "instrument.background.c*"]
     width = [f"instrument.profile.{k}" for k in "uvwx"]
     cell = ["instrument.zero_shift", "phases.0.cell.*"]

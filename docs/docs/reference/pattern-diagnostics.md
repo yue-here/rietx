@@ -14,12 +14,11 @@ A time-of-flight pattern is refused, because every field is an angle or derived 
 
 ## Fields
 
-`PatternDiagnostics` has twelve fields.
+`PatternDiagnostics` has ten fields.
 `print(d)` puts the range in its first line and the other fields under two headings.
 The first holds the rows checked on every pattern, and the second the rows that matter on some instruments.
 Each number prints to three significant figures.
 An empty finding prints as `none`, and a check that could not run prints as `not checked`.
-`auto_background` reads two of them to choose its defaults: `amorphous_hump_score` and `air_scatter_gain`.
 
 | Field | Is | Reads as |
 |---|---|---|
@@ -31,16 +30,12 @@ An empty finding prints as `none`, and a check that could not run prints as `not
 | `PatternDiagnostics.n_peaks_measured` | how many peaks that median was taken over | |
 | `PatternDiagnostics.contamination` | the lines of a Kβ or tungsten Lα contamination finding, each a `ContaminationFlag` | an empty list is the usual answer ([Contamination](#contamination)) |
 | `PatternDiagnostics.contamination_searches` | the ghost searches that could have raised a flag, `"kbeta"` and `"tungsten_la"`, each run with at least five strong lines whose ghost falls in range | an empty list means none could, so an empty `contamination` was not checked; `None` on an object written before the field existed |
-| `PatternDiagnostics.air_scatter_gain` | how much of the envelope's cubic-fit residual variance a 1/(2θ) column explains | a nested-model test for the low-angle air-scatter rise; above 0.3, `auto_background` turns the 1/(2θ) background term on |
-| `PatternDiagnostics.amorphous_hump_score` | the RMS of the envelope residual after both the cubic and the 1/(2θ) term, over the median level | what is left is broad non-polynomial structure, such as amorphous content or capillary glass; above about 0.05 it calls for a more flexible background |
 | `PatternDiagnostics.signal_to_background` | the near-maximum net signal (99.9th percentile) over the median background level | |
 
 ## The range it measures
 
 `diagnose` measures every field over the whole range of the pattern it is given, and it trims nothing.
 A stretch behind a beamstop, or past the detector's edge, moves the answers.
-Measured on a private constant-wavelength neutron scan, the full range against the window its owner refined in TOPAS inflates `amorphous_hump_score` nearly twofold.
-It understates `air_scatter_gain` by more than an order of magnitude.
 
 Plot the pattern, choose the range from the plot, and call `diagnose` on the trimmed pattern, `data.crop(lo, hi)`.
 [How to check a pattern before fitting](../guides/check.md) says what to look for.
@@ -184,9 +179,7 @@ That is a loss of power, not a false alarm, and `test_flank_lines_outside_the_ex
 
 ## Low-angle checks after a fit
 
-A fitted result carries two numbers about the low-angle end that `air_scatter_gain` cannot give.
-`air_scatter_gain` tests the envelope's shape over the whole range, so a beam or air-scatter tail a few tens of channels wide out of several hundred barely moves it.
-Measured on a real pattern it reads 0.019 against the 0.3 trigger, because the tail carried 0.3 % of the whole-range residual the nested fit compares.
+A fitted result carries two numbers about the low-angle end.
 
 ### Residual below the first reflection
 
@@ -217,9 +210,7 @@ Only someone looking at the pattern can tell which.
 
 ### Undeclared air-scatter term
 
-`auto_background` declares the P-spline's 1/(2θ) term only when `air_scatter_gain` crosses 0.3, and a declined term is absent, so no plan can free it.
-On a line-dense synchrotron capillary pattern with a broad hump, that envelope test is blind.
-Its 3° windows miss a rise confined to the first few degrees, and they sit far above the true background where the lines crowd.
+`auto_background` does not declare the P-spline's 1/(2θ) term, and an absent term has no path, so no plan can free it.
 No code tests the residual for an undeclared air-scatter term.
 `RefinementResult.air_scatter_chi2_share` is the fraction of χ² a 1/(2θ) column would remove in one step on the final residual, with the Bragg model held; it is `0.0` where that step removes nothing or the bounded term could only take a negative coefficient and `None` for any other background, and nothing compares it with a bar.
 If the rise is air scatter, declare the term and refit; the refined term and the residual at low angle are what to compare.

@@ -864,14 +864,12 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "Scales an additive 1/(2θ) term for the low-angle air-scatter rise. The "
             "P-spline background carries it beside its spline coefficients. It is "
-            "absent unless declared, and `auto_background` declares it only when "
-            "`rietx.background.diagnose` reports the rise. The shape is broad, so "
+            "absent unless you declare it. The shape is broad, so "
             "freeing it without cause gives the background one more way to imitate a "
             "peak. An absent term has no path, so no plan can free it."
         ),
         unit=None, default="null",
-        typical="absent unless the pattern diagnostics report a low-angle "
-                "rise; 1e-3 as a seed where they do",
+        typical="absent; 1e-3 as a seed where the pattern rises towards low angle",
         anchor="theory/background.html#additive-background-models",
     ),
     "instrument.background.h*": HelpEntry(

@@ -35,22 +35,20 @@ PatternDiagnostics of 5753 points, 15–130.04° 2θ
     contamination:        none
     signal_to_background: 146
   matters on some instruments
-    dead_channels:        not checked (no measured σ)
-    coverage_plateau:     not checked (no measured σ)
-    air_scatter_gain:     0.745
-    amorphous_hump_score: 0.162
+    dead_channels:    not checked (no measured σ)
+    coverage_plateau: not checked (no measured σ)
 ```
 
 The rows fall under two headings.
 Read the first group on every pattern.
-The second group matters on some instruments and specimens: a detector with dead cells, a bank of detectors, air scatter at low angle, or an amorphous hump.
+The second group matters on some instruments and specimens: a detector with dead cells, or a bank of detectors.
 In it, `coverage_plateau` describes the σ your file gives, and it asks for no action, because the fit weights each point by its own σ.
 A row reads `none` when its check ran and found nothing, and `not checked` when the check could not run.
 
 Every field is measured over the whole range of the pattern it is given.
 Where you trimmed the scan, pass the trimmed pattern, `data.crop(lo, hi)`.
 
-Read these four rows in this order:
+Read these three rows in this order:
 
 1. `steps_per_fwhm` is how many 2θ steps span the top of a typical peak.
    The IUCr guidelines ask for five to ten {cite}`mccusker1999`.
@@ -65,8 +63,6 @@ Read these four rows in this order:
    Exclude it as [How to limit the fit range or leave out a region](range.md) shows.
    The check needs the file to give a σ for each point.
    This pattern gives none, so the row reads `not checked (no measured σ)`.
-4. `air_scatter_gain` measures the low-angle rise from air scatter.
-   Above 0.3, `auto_background` adds a 1/2θ term to the background.
 
 ## Check the starting cell against the peaks
 
@@ -90,10 +86,9 @@ Between the peaks it should run through the observed counts.
 This model keeps the default background, which is zero everywhere, so none is drawn.
 `model=` needs the linear intensity axis, and refuses any other `y_scale`.
 
-## Size the background from the diagnostics
+## Size the background
 
-`auto_background` reads two of the diagnostics and sizes a background model to the pattern.
-It returns the model with the scores it chose on:
+`auto_background` builds a background model over the pattern's range:
 
 ```{literalinclude} ../../../examples/guides/check.py
 :language: python
@@ -104,12 +99,13 @@ It returns the model with the scores it chose on:
 <!-- output of examples/guides/check.py -->
 ```text
 BackgroundPSpline with 41 coefficients
-knot step 3°: hump score 0.162, trigger 0.05
-air-scatter term True: gain 0.745, trigger 0.3
+knot step 3°
 ```
 
-It sets the knots 3° apart because `amorphous_hump_score` is above its trigger, and 8° apart otherwise.
-It adds the air-scatter term because `air_scatter_gain` is above its trigger.
+The knots are 3° apart on every pattern.
+The model has no air-scatter term.
+Where the pattern rises towards low angle and the fit leaves that rise in the difference curve, add one with `choice.background.air_scatter = rx.Parameter(value=1e-3, min=0.0)`.
+The spacing is not tested on neutron data, or on peaks several degrees broad.
 When you will fit a narrower range, pass `two_theta_limits`, so the knots stay inside it.
 Assign `choice.background` to `Instrument.background`.
 

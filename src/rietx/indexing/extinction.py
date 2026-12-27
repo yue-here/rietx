@@ -1117,7 +1117,7 @@ def _prefit(data: PatternData, candidate: CellCandidate, instrument: Instrument,
     if _background_unseeded(ins.background):
         ins = ins.model_copy(deep=True)
         ins.background = auto_background(data, two_theta_limits=two_theta_limits,
-                                         source=ins.source, seed=True).background
+                                         seed=True).background
     ref = Refinement(structure_from_candidate(candidate, space_group=symbol),
                      ins, history=False)
     # the prefit's answer is the cell and widths every class is then compared

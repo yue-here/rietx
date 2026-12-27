@@ -1,12 +1,12 @@
-"""Model-free pattern diagnostics — the structured object an agent (or the
-background auto-selection) reasons over before any refinement is attempted.
+"""Model-free pattern diagnostics — the structured object an agent reasons over
+before any refinement is attempted.
 
 Everything is computed from the raw pattern alone; nothing here linearises or
-assumes a structural model.  Baseline *shape* questions (amorphous hump, air
-scatter) are answered from a **rolling low-quantile envelope** rather than an
-arPLS baseline: the answers must not depend on a smoothing λ that is itself
-being chosen (arPLS stiff enough to be safe under peaks is too stiff to
-follow a genuine hump — measured, which is why the envelope is used here).
+assumes a structural model.  The background level under the peaks is a
+**rolling low-quantile envelope** rather than an arPLS baseline: the answers
+must not depend on a smoothing λ that is itself being chosen (arPLS stiff enough
+to be safe under peaks is too stiff to follow a genuine hump — measured, which
+is why the envelope is used here).
 Wavelength-dependent contamination checks (Kβ ghosts, W Lα from an aging
 tube) run only when the primary wavelength is supplied.
 
@@ -30,10 +30,8 @@ from pydantic import Field, model_validator
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
-from ..optimize import lapack
 from ..schemas.common import Base
 from ..schemas.pattern import POISSON_FLOOR_COUNTS, PatternData, require_two_theta
-from .models import chebyshev_design_matrix
 
 #: Kβ1,3 wavelengths (Å) per anode, for contamination checks only — no preset
 #: models Kβ as an emission line (see ``schemas.instrument._RADIATIONS``).  Same
@@ -305,9 +303,6 @@ ENVELOPE_WINDOW_DEG = 3.0
 #: to land under the peaks.  It sits 1.28σ under the mean of pure noise, a bias
 #: ``indexing.peaks._debiased_envelope`` removes.
 ENVELOPE_QUANTILE = 10.0
-#: Chebyshev terms of the smooth envelope fit the air-scatter gain is measured
-#: against: a cubic, then the cubic plus a 1/(2θ) column (v0.2's nested test).
-AIR_GAIN_CHEBYSHEV_TERMS = 4
 
 #: Width, in ° 2θ, of the median window that turns the background envelope into
 #: the *local level* a dead channel is judged against.  It is
@@ -462,24 +457,12 @@ class PatternDiagnostics(Base):
     """Agent-readable observations about a raw pattern (no model involved).
 
     **Every field is computed over the whole range this object was handed**, the
-    channels a beamstop shadows or a detector does not reach included.  Measured
-    on a private constant-wavelength neutron PSD scan, the full range against
-    the window its owner refined in TOPAS: the dead tail inflates
-    ``amorphous_hump_score`` nearly twofold, **hides** the low-angle air-scatter
-    rise altogether (``air_scatter_gain`` understated by more than an order of
-    magnitude).  So plot the pattern, choose the range from the plot, and ask
+    channels a beamstop shadows or a detector does not reach included,
+    and such a stretch moves the answers.  So plot the pattern, choose the range from the plot, and ask
     again on that range.
 
     * ``signal_to_background`` — near-maximum net signal (99.9th percentile)
       over the median background level.
-    * ``air_scatter_gain`` — fraction of the cubic-fit residual variance of
-      the background envelope explained by adding a 1/(2θ) column, i.e. a
-      nested-model test for the low-angle air-scatter rise.  ≳0.3 triggers
-      the 1/x background term.
-    * ``amorphous_hump_score`` — RMS residual of the envelope *after* the
-      cubic **and** the 1/x term, relative to the median level: what is left
-      is genuinely broad non-polynomial structure (amorphous content,
-      capillary glass).  ≳0.05 calls for a more flexible background.
     * ``contamination`` — Kβ / W Lα ghost candidates.  Needs ``wavelength``,
       and an *empty list means nothing was flagged or nothing was checked*:
       the Kβ position is anode-specific, so a wavelength that matches no
@@ -516,8 +499,6 @@ class PatternDiagnostics(Base):
     two_theta_min: float
     two_theta_max: float
     signal_to_background: float
-    amorphous_hump_score: float
-    air_scatter_gain: float
     steps_per_fwhm: float | None = None
     n_peaks_measured: int = 0
     contamination: list[ContaminationFlag] = Field(default_factory=list)
@@ -526,10 +507,12 @@ class PatternDiagnostics(Base):
     dead_channels: list[DeadChannelRun] = Field(default_factory=list)
 
     #: Fields a stored record may carry and this class no longer has: the ends
-    #: of the range (before WP-2004), and the rest from 1.14 and earlier.
+    #: of the range (before WP-2004), and the rest from 1.14 and earlier.  The
+    #: hump and air-scatter scores fed ``auto_background``'s two picks.
     _REMOVED_FIELDS: ClassVar[frozenset[str]] = frozenset({
         "signal_cutoffs", "baseline_lambda", "coverage_regions",
-        "noise_sigma_median", "peak_fraction", "n_peaks", "peak_density_per_deg"})
+        "noise_sigma_median", "peak_fraction", "n_peaks", "peak_density_per_deg",
+        "amorphous_hump_score", "air_scatter_gain"})
 
     @model_validator(mode="before")
     @classmethod
@@ -549,8 +532,7 @@ class PatternDiagnostics(Base):
         ("checked on every pattern",
          ("steps_per_fwhm", "n_peaks_measured", "contamination", "signal_to_background")),
         ("matters on some instruments",
-         ("dead_channels", "coverage_plateau", "air_scatter_gain",
-          "amorphous_hump_score")),
+         ("dead_channels", "coverage_plateau")),
     )
 
     def __str__(self) -> str:
@@ -1067,9 +1049,8 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     it can carry (:func:`ghost_searches`); ``None`` leaves the screen to the
     wavelength alone, as before.  A neutron source skips it.
 
-    2θ only.  Every number below is an angle or is derived through one — the
-    amorphous-hump position, the air-scatter gain are all
-    quoted in degrees, and :class:`PatternDiagnostics` has ``two_theta_min`` /
+    2θ only.  The ghost positions, the sampling and the envelope's window are
+    angles, and :class:`PatternDiagnostics` has ``two_theta_min`` /
     ``two_theta_max`` fields to put them in.  So a TOF pattern is refused here
     rather than silently relabelled.
     """
@@ -1112,18 +1093,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     ghost_idx = candidates[
         prominence >= SAMPLING_PROMINENCE_SIGMA * sigma[candidates]]
 
-    # nested envelope fits: cubic, then cubic + 1/(2θ) air-scatter column
-    design = chebyshev_design_matrix(tt, AIR_GAIN_CHEBYSHEV_TERMS, float(tt[0]),
-                                     float(tt[-1]))
-    coef, *_ = lapack.lstsq(design.T, env, rcond=None)
-    r_cubic = env - coef @ design
-    design_air = np.vstack([design, 1.0 / np.maximum(tt, 1e-3)])
-    coef_air, *_ = lapack.lstsq(design_air.T, env, rcond=None)
-    r_air = env - coef_air @ design_air
-    rss_cubic = float(r_cubic @ r_cubic)
-    air_gain = float(1.0 - (r_air @ r_air) / rss_cubic) if rss_cubic > 0 else 0.0
-    hump = float(np.sqrt(np.mean(r_air ** 2)) / max(med_env, 1e-12))
-
     # Which searches could have flagged something is recorded beside the flags,
     # because an empty list of flags reads the same for "looked, and clean" and
     # "never looked" (or looked with too few parents to decide).
@@ -1148,8 +1117,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
         n_points=len(tt),
         two_theta_min=float(tt[0]), two_theta_max=float(tt[-1]),
         signal_to_background=float(np.percentile(net, 99.9) / max(med_env, 1e-12)),
-        amorphous_hump_score=hump,
-        air_scatter_gain=max(air_gain, 0.0),
         steps_per_fwhm=steps,
         n_peaks_measured=n_measured,
         contamination=flags,
