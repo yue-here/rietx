@@ -1198,7 +1198,7 @@ def test_a_preset_stored_before_q_keeps_its_name(tmp_path, pattern_file, name):
     project saved before that holds the stage without them.  They match nothing on a
     phase with no modulation, so the plan is still the preset, and still follows a
     change of fit mode: left as Pawley's, it fitted a Rietveld phase with no scale."""
-    from rietx.gui.method import follow_plan
+    from rietx.gui.method import PLAN_KEY, follow_plan
     from rietx.schemas.plan import PlanSpec
     from rietx.strategy.staged import PLAN_INFO, resolve_plan
 
@@ -1226,6 +1226,12 @@ def test_a_preset_stored_before_q_keeps_its_name(tmp_path, pattern_file, name):
     project.doc.plan = stored
     assert follow_plan(project.doc, "pawley", "rietveld", geometry_was=kind, geometry=kind)
     assert any("phases.*.scale" in s.turn_on for s in project.doc.plan.stages)
+    # beside a preset Pawley set aside, the stored plan still stands in for it
+    if name == "pawley_default":
+        project.doc.plan, project.doc.ui[PLAN_KEY] = stored, "sample_refine"
+        assert follow_plan(project.doc, "pawley", "rietveld", geometry_was=kind, geometry=kind)
+        assert project.doc.plan == PlanSpec.from_plan(
+            resolve_plan("sample_refine", "rietveld", kind))
 
 
 def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):

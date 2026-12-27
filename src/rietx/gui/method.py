@@ -246,28 +246,30 @@ def _from_structure(node: HistoryNode, i: int, name: str) -> bool:
 
 
 def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
-                geometry: str, modulated: bool = False) -> bool:
+                geometry: str, modulated_was: bool = False,
+                modulated: bool = False) -> bool:
     """Expand ``doc``'s stored preset again once the effective method has gone
     from ``was`` to ``now``, or the instrument's geometry from
-    ``geometry_was`` to ``geometry``; ``True`` when the plan changed.
+    ``geometry_was`` to ``geometry``, or a phase has its first modulation
+    (``modulated_was`` to ``modulated``, WP-2420), whose vector a preset stored
+    before that leaves out; ``True`` when the plan changed.
 
     Left alone, Pawley's stages would run on a Rietveld phase and never free
     its scale, and a capillary's would run on a flat plate and refine the zero
     in place of the specimen displacement (WP-2369).  A preset that is not for ``now`` gives way to the default one,
     and its name is kept under :data:`PLAN_KEY` so that a switch back to
     Rietveld brings it back.  An edited plan, and no plan, stay as they are.
-    ``modulated`` is ``PlanSpec.preset_name``'s.
     """
-    if doc.plan is None or (was, geometry_was) == (now, geometry):
+    if doc.plan is None or (was, geometry_was, modulated_was) == (now, geometry, modulated):
         return False
     kept = doc.ui.get(PLAN_KEY)
     if now == "rietveld" and was != now:
         doc.ui.pop(PLAN_KEY, None)
     # the plan is still the one that stood in for the kept preset
     stands_in = kept in PLAN_INFO and doc.plan._runs_as(PlanSpec.from_plan(
-        resolve_plan("mccusker_default", was, geometry_was)), was, modulated)
+        resolve_plan("mccusker_default", was, geometry_was)), was, modulated_was)
     name = ("mccusker_default" if stands_in
-            else doc.plan.preset_name(was, geometry_was, modulated))
+            else doc.plan.preset_name(was, geometry_was, modulated_was))
     if name is None:
         return False
     if now not in PLAN_INFO[name].modes:

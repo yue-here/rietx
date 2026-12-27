@@ -750,7 +750,7 @@ def test_a_step_is_not_replayed_without_its_satellites():
     assert replay(ref.history, node.id, data).statistics.rwp == pytest.approx(
         node.metrics.statistics.rwp, rel=1e-3)
     node.state.mode = "rietveld"
-    with pytest.raises(ValueError, match="^replay: .*mode='pawley'"):
+    with pytest.raises(ValueError, match=f"^replay: .*Step '{node.id}' was recorded in mode='riet"):
         replay(ref.history, node.id, data)
 
 
@@ -830,6 +830,53 @@ def test_the_gui_starts_no_run_that_would_fail(gui, mode):
         session.textdoc_put({"text": text.replace("\nmode pawley\n", f"\nmode {mode}\n")})
     assert "has a modulation" in caught.value.details[0]["message"]
     assert session.project.doc.mode == "pawley"
+
+
+def _q_left_out(plan):
+    """``plan`` as a project stored it before a cell stage freed q."""
+    plan = plan.model_copy(deep=True)
+    for stage in plan.stages:
+        stage.turn_on = [g for g in stage.turn_on if g != "phases.*.modulation.vectors.*.q*"]
+    return plan
+
+
+def test_a_plan_that_leaves_q_out_is_no_preset_beside_a_modulation(gui):
+    """It holds q where the preset frees it, so the window, the text and the project's
+    own words name no preset, and a change of mode leaves it as it is."""
+    session = gui("pawley")
+    project = session.project
+    # no plan is stored yet, so this is the one a run would use
+    now = rx.PlanSpec.model_validate(session.plan()["plan"])
+    assert session.plan()["preset"] is not None
+    project.doc.plan = _q_left_out(now)
+    assert session.plan()["preset"] is None
+    assert "\nplan custom\n" in session.textdoc()["text"]
+    assert project._plan_in_words(project.doc.plan).startswith("the stages ")
+
+
+def test_a_first_modulation_brings_a_stored_preset_its_q(tmp_path):
+    """The plan was the preset until the edit, so it is expanded again with it.  Left as
+    stored, it no longer followed a change of fit mode either."""
+    from rietx.gui import GuiSession
+    from tests.test_project import _write_xye
+
+    project = rx.Project.create(
+        tmp_path / "m.rex", pattern=_write_xye(tmp_path / "m.xye", _planted()),
+        structure=rx.Structure(phases=[_phase(None)]), instrument=_instrument(),
+        mode="pawley", plan="mccusker_default")
+    now = project.doc.plan
+    project.doc.plan = _q_left_out(now)
+    assert project.doc.plan != now
+    session = GuiSession(project, state_dir=tmp_path / "state")
+    try:
+        name = session.plan()["preset"]
+        assert name is not None
+        session.structure_patch({"structure": rx.Structure(
+            phases=[_phase(_mod(vary=False))]).model_dump(mode="json")})
+        assert session.project.doc.plan == now
+        assert session.plan()["preset"] == name
+    finally:
+        session.close()
 
 
 def test_a_phase_given_its_atoms_back_leaves_the_modulated_one_on_pawley():

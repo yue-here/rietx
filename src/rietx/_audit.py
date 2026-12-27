@@ -14364,7 +14364,7 @@ ROWS: tuple[Row, ...] = (
                   "fraction with denominator 2, 3, 4, 6, 8 or 12 is exact in four decimals or "
                   "misses by 3.3e-5 there and by 3.3e-6 in five, so any value from 3.4e-6 to "
                   "3.3e-5 reads 0.33333 as 1/3 and refuses 0.3333. For a tied component rounded "
-                  "to five decimals, 2000 random q a line: none refused at a factor of 1, 30 % on "
+                  "to five decimals, 2000 random q a line between 0.05 and 0.45: none refused at a factor of 1, 30 % on "
                   "(alpha,2alpha,0), 40 % on (alpha,3alpha,0) and 14 % on (alpha,beta,alpha+beta), "
                   "because a rounded pair can miss by one unit of the fifth decimal, which is the "
                   "value itself. At 2e-5 none of them is refused, and at six decimals none is at "

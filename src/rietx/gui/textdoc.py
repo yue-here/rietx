@@ -1617,6 +1617,7 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     # one the project will run in (:func:`rietx.gui.method.plan_mode`)
     structure = project.refinement.structure
     geometry = project.refinement.instrument.geometry.kind
+    modulated = has_modulation(structure)
     was = method_mod.plan_mode(structure, project.doc.mode)
     mode = method_mod.plan_mode(
         structure, delta.settings.get("mode", project.doc.mode))
@@ -1632,8 +1633,8 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     else:
         # a stored preset follows the mode, as it does from the window (WP-2393)
         if method_mod.follow_plan(project.doc, was, mode, geometry_was=geometry,
-                                  geometry=geometry,
-                                  modulated=has_modulation(structure)):
+                                  geometry=geometry, modulated_was=modulated,
+                                  modulated=modulated):
             calls.append("p.doc.plan = "
                          f"{_plan_as_python(project.doc.plan, (mode, geometry))}")
     settings = delta.settings

@@ -169,7 +169,8 @@ with the cell, and every fixture that declares no modulation is bit-identical.
   plan that equalled no preset, whatever its phases. Its plan then did not follow a change of fit
   mode: an ordinary phase switched from Pawley to Rietveld was fitted with no scale, at Rwp 0.97
   where `main` gets 0.005. `PlanSpec.preset_name` now reads such a plan as the preset unless a phase
-  has a modulation (`modulated=`). Giving one phase its atoms back leaves a modulated phase on
+  has a modulation (`modulated=`), and an edit that gives a phase its first modulation expands the
+  stored preset again. Giving one phase its atoms back leaves a modulated phase on
   Pawley, and the 2θ end that a too large reflection list is told to take allows for the reach of
   m·q.
 

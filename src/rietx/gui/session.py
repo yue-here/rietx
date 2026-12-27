@@ -1822,7 +1822,7 @@ class GuiSession:
                      else PlanSpec.from_plan(self._effective_plan()))
         return {"plan": effective.model_dump(mode="json"),
                 "selected": p.doc.plan is not None,
-                "preset": self._preset_of(p, effective),
+                "preset": effective.preset_name(*self._method_now(p)),
                 # the mode a preset's name is resolved under, so an all-Pawley
                 # project's is "pawley" whatever the document says (WP-2393)
                 "mode": self._method_now(p)[0]}
@@ -1846,7 +1846,7 @@ class GuiSession:
             # visible in the editor instead of happening at run time
             spec = PlanSpec.from_plan(
                 resolve_plan(_as_plan_argument(body["preset"]),
-                             *self._method_now(p)))
+                             *self._method_now(p)[:2]))
         elif "saved" in body:
             # a plan saved under a name (WP-2378 row 104): copied in as it was
             # saved, as a preset's stages are, and linked to nothing after
@@ -2706,32 +2706,29 @@ class GuiSession:
             PROPOSED_SETTINGS_NOTE: json.dumps({"mode": [p.doc.mode, "rietveld"]})})
 
     def _method_now(self, p: Project) -> tuple:
-        """The mode a plan's name is read under, and the geometry beside it, as
-        ``resolve_plan`` and ``PlanSpec.preset_name`` take them."""
+        """What a plan's name is read under, as ``PlanSpec.preset_name`` takes it:
+        the mode, the geometry (``resolve_plan`` takes these two) and whether a
+        phase has a modulation."""
         return (method_mod.plan_mode(p.refinement.structure, p.doc.mode),
-                p.refinement.instrument.geometry.kind)
-
-    def _preset_of(self, p: Project, plan: PlanSpec) -> str | None:
-        """The preset ``plan`` is in project ``p``."""
-        return plan.preset_name(*self._method_now(p),
-                                has_modulation(p.refinement.structure))
+                p.refinement.instrument.geometry.kind,
+                has_modulation(p.refinement.structure))
 
     def _plan_follows(self, p: Project, was: tuple) -> str | None:
         """Expand a stored preset again once the project's method (WP-2393)
         or geometry (WP-2369) has changed from ``was``, :meth:`_method_now`'s
-        answer before it.
+        answer before it, or a phase has its first modulation (WP-2420).
 
         A plan expanded for Pawley never frees a Rietveld phase's scale, and a
         step from before plans were recorded brings none back.  Returns the preset it
         now is, or ``None`` when the plan did not change.
         """
-        mode, geometry = self._method_now(p)
+        mode, geometry, modulated = now = self._method_now(p)
         if not method_mod.follow_plan(p.doc, was[0], mode, geometry_was=was[1],
-                                      geometry=geometry,
-                                      modulated=has_modulation(p.refinement.structure)):
+                                      geometry=geometry, modulated_was=was[2],
+                                      modulated=modulated):
             return None
         p.save()
-        return self._preset_of(p, p.doc.plan)
+        return p.doc.plan.preset_name(*now)
 
     def instrument_patch(self, body: dict) -> dict:
         """Replace the instrument: one ``edit_model`` node, and what it asks
@@ -5639,7 +5636,7 @@ class GuiSession:
         kept = (_calls_setting(p._settings_in_force(), p._step_settings(node),
                                self._method_now(p)) if keep else [])
         plan = (None if p.doc.plan == stored or p.doc.plan is None
-                else self._preset_of(p, p.doc.plan))
+                else p.doc.plan.preset_name(*self._method_now(p)))
         # the model is no longer the one the last run left, so neither its
         # record nor its Rwp describes what is on screen (WP-2389)
         with self._cond:
@@ -6808,10 +6805,10 @@ class GuiSession:
         """The plan a run would use: an override, the document's, or the default."""
         p = self._need_project()
         if override is not None:
-            return resolve_plan(_as_plan_argument(override), *self._method_now(p))
+            return resolve_plan(_as_plan_argument(override), *self._method_now(p)[:2])
         if p.doc.plan is not None:
             return p.doc.plan.to_plan()
-        return resolve_plan("mccusker_default", *self._method_now(p))
+        return resolve_plan("mccusker_default", *self._method_now(p)[:2])
 
 
 # ----------------------------------------------------------------------
@@ -6911,7 +6908,7 @@ def _step_content(node) -> str:
 def _calls_setting(now: tuple, then: tuple, method: tuple) -> list[str]:
     """The calls that set ``now``'s regions, range, mode and plan over
     ``then``'s (``Project._settings_in_force``), for the Console.  ``method`` is
-    the mode and geometry a preset's name is read under."""
+    what a preset's name is read under, ``PlanSpec.preset_name``'s arguments."""
     calls = (f"p.set_excluded_regions({now[0]!r})", f"p.doc.two_theta_limits = {now[1]!r}",
              f"p.doc.mode = {now[2]!r}", f"p.doc.plan = {_plan_as_python(now[3], method)}")
     return [call for call, a, b in zip(calls, now, then, strict=True) if a != b]
@@ -6924,7 +6921,7 @@ def _plan_as_python(plan: PlanSpec | None, method: tuple) -> str:
     name = plan.preset_name(*method)
     # a name also covers a preset stored with no closing stage, which the
     # preset's own expansion does not say
-    if name and PlanSpec.from_plan(resolve_plan(name, *method)) == plan:
+    if name and PlanSpec.from_plan(resolve_plan(name, *method[:2])) == plan:
         return ("rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan("
                 f"{name!r}, {method[0]!r}, {method[1]!r}))")
     return ("rx.PlanSpec.model_validate_json("
