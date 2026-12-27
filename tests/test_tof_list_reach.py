@@ -724,7 +724,9 @@ def test_a_saved_restart_sees_a_width_a_new_tie_moved():
 
 def test_a_formula_past_a_cell_limit_still_ends_a_joint_bank_fit():
     """A formula takes b and c past the limit that holds the stored a, and a
-    table refuses such a cell: what lists the lines is read without one."""
+    table refuses such a cell: what lists the lines is read without one.  The
+    root keeps the formula from being linear in ``a_0``, which would be held
+    at the limit instead (WP-2156)."""
     truth, scale = cropped_truth(EDGE)
     structure = cubic(1.03 * scale, A0 * 0.9995)
     structure.phases[0].cell.a.max = A0 * 0.9998
@@ -734,7 +736,7 @@ def test_a_formula_past_a_cell_limit_still_ends_a_joint_bank_fit():
         variables={"a_0": P(value=A0 * 0.9995, vary=True, unit="Å")},
         declare=rx.Declaration(parametric=[rx.ParametricEquation(
             name="a", target="phases.0.cell.a", basis="expression",
-            expression="a_0 + 0*T")]))
+            expression="sqrt(a_0*a_0) + 0*T")]))
     plan = rx.RefinementPlan(stages=[
         rx.Stage("all", [*JOINT.stages[0].turn_on[:4], "vars.a_0"])])
     first = ref.fit([truth, truth], plan=plan)
