@@ -62,10 +62,8 @@ reflections, or a series whose trajectory needs every one of them. That is the
 operando case this member was designed for, and this fixture is not it. Said
 here rather than left for a reader to infer from a row that looks like a win.
 
-`EXTRA_PEAK_ON_REFLECTION` fires twice on the declare arm, which is correct:
-the lines were injected *onto* reflections, so the intensity split between
-phase and component is exactly the degeneracy that diagnostic names. The
-slightly-high recovered areas (both ~1-2σ above truth) are that degeneracy
+The lines were injected *onto* reflections, so the intensity split between
+phase and component is a degeneracy. The slightly-high recovered areas (both ~1-2σ above truth) are that degeneracy
 being real, not the fit being wrong.
 
 This module pins the orderings that make the feature worth having, not the

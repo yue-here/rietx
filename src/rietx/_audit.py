@@ -1724,18 +1724,6 @@ ROWS: tuple[Row, ...] = (
                   "Cr2WO6; on SRM 660c and fluorite the count moves by at most one (2026-12-26). Whether "
                   "one 3 sigma line may refute a class is open. Mike keeps it (#1059, 2026-12-26); the "
                   "row waits for a date")),
-    Row("EXTRA_PEAK_ON_REFLECTION", "code", tier=1, ambiguity=3,
-        evidence=("arithmetic: fires exactly when a declared peak's centre lies within "
-                  "report.layer0.LAYER0_MATCH_TOL_DEG of a predicted position, the tolerance "
-                  "keeping its own row (WP-2004's; WP-2005 Question E); at info, since a "
-                  "refiner modelling a shoulder or a stacking-fault peak at a Bragg position "
-                  "quotes the fit anyway, and how the counts divide is a degeneracy the data "
-                  "cannot settle; if the tolerance's row ends tier 3 the code follows § Demotion "
-                  "to a field; settled by Claude 2026-11-22, checked blind (WP-2005 consent "
-                  "line); gates nothing"),
-        response="info",
-        responds=("read the split of intensity between the declared peak and the phase "
-                  "as a degeneracy, not a measurement")),
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote neither value, whether a cell, a width or a scale: the data fix only a "
@@ -7102,36 +7090,6 @@ ROWS: tuple[Row, ...] = (
                  "is on the default path (B12's ruling) and travels with its score on "
                  "BackgroundChoice.air_scatter_gain (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.background.diagnostics.COVERAGE_INFLATION_THRESHOLD", "constant", tier=3, value=1.5,
-        evidence=("Report only (PatternDiagnostics.coverage_regions). Set on one NIST BT-1 "
-                  "pattern, whose ratio drifts to 1.37 and steps to 2.25. Over the 98 "
-                  "readable patterns of tests/data (2026-12-23) it lists regions on APS 11-BM "
-                  "(2.6 to 2.8 at the high end), BT-1 (2.0 to 2.6), ORNL HB-2A (1.5) and NIST "
-                  "SRM 660c (5.5, where the counting schedule changes) and none on a uniform "
-                  "PANalytical scan: four families, differing in detector bank and counting "
-                  "schedule, all development data. Failing case: SRM 660c's interior region "
-                  "at 1.58 is threshold chatter (tests/test_background_auto.py pins it)"),
-        grounds=("Reported, never acted on: the regions are "
-                 "PatternDiagnostics.coverage_regions, which print(rx.diagnose(...)) lists "
-                 "on request with each region's own inflation, and a caller passes another "
-                 "value by keyword to background.counting_coverage. No competent refiner "
-                 "refuses the number, since the pattern's own sigma/count ratio is beside "
-                 "it."),
-        approved="2026-12-23", approved_by="checked"),
-    Row("rietx.background.diagnostics.COVERAGE_SMOOTH_DEG", "constant", tier=3, value=1.0,
-        evidence=("Report only (PatternDiagnostics.coverage_regions). The median width that "
-                  "removes single-channel excursions of the variance ratio, 2.27 and 2.43 on "
-                  "two BT-1 patterns; 11, 21 and 41 channels give the same regions there. The "
-                  "width was swept on BT-1 only; APS 11-BM, HB-2A and SRM 660c were read at 1 "
-                  "degree alone (2026-12-23), all development data. Failing case: it leaves "
-                  "SRM 660c's interior region of threshold chatter at 1.58"),
-        grounds=("Reported, never acted on: the regions are "
-                 "PatternDiagnostics.coverage_regions, which print(rx.diagnose(...)) lists "
-                 "on request with each region's own inflation, and a caller passes another "
-                 "value by keyword to background.counting_coverage. No competent refiner "
-                 "refuses the number, since the pattern's own sigma/count ratio is beside "
-                 "it."),
-        approved="2026-12-23", approved_by="checked"),
     Row("rietx.background.diagnostics.CUTOFF_MIN_DEG", "constant", value=1.0),
     Row("rietx.background.diagnostics.DEAD_LEVEL_FRACTION", "constant", tier=3, value=0.1,
         evidence=("the first of dead_channels' two tests. From 0.02 to 0.30 the planted run of "
@@ -7436,9 +7394,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.background.select.PEAK_MASK_SIGMA", "constant", tier=3, value=3.0,
         evidence=("no source for 3 sigma; per Schwarz 1978 the masked BIC is tier 2 as a "
-                  "statistic; inline in peak_mask until the B14 lift; diagnose's peak_fraction "
-                  "census over the rolling envelope and estimators.auto_lambda's 3 sigma "
-                  "overshoot test (caller) are other rules and keep their literals"
+                  "statistic; inline in peak_mask until the B14 lift; estimators.auto_lambda's 3 sigma "
+                  "overshoot test (caller) is another rule and keeps its literal"
                   "; WP-2017, 2026-12-26 "
                   "(docs/wp/2017-batch/pass_20261226_background_summary.md, by Claude at "
                   "cb7c37db1; half and twice, on SRM 660c, FAP, cpd-1a, 11-BM NAC and 11-BM Si "
@@ -13069,7 +13026,7 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08,
-        evidence=("unaudited: no source, and its two readers differ. For the indexing count "
+        evidence=("unaudited: no source. Its one reader is the indexing count since 2026-12-27. For it "
                   "(PawleyValidation.unmatched_observed) Mike ruled on #1059 (2026-12-25) that "
                   "the tolerance scales with wavelength inside the count and not here, and asked "
                   "for a count on broad peaks at Mo or Ag Ka. Counted 2026-12-25: scaled as "
@@ -13079,8 +13036,7 @@ ROWS: tuple[Row, ...] = (
                   "121, 81 and 75; at 0.08, 19 against 69, 30 and 29). Settled by Claude on Mike's "
                   "behalf on #1059 (2026-12-25): this constant is the count's upper limit, and the "
                   "count takes the larger of the scaled value and half a line's width below it "
-                  "(rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM). "
-                  "EXTRA_PEAK_ON_REFLECTION's use is unmeasured")),
+                  "(rietx.indexing.workflow._UNMATCHED_REFERENCE_ANGSTROM).")),
     Row("rietx.report.layer0.LAYER0_PEAK_SIGMA", "constant", tier=3, value=5.0,
         evidence=("ours: the height came with the first report (2026-07) with no source, and no "
                   "record of another value tried. The shape of the test is SciPy's: a peak's prominence is its "
@@ -17024,10 +16980,6 @@ ROWS: tuple[Row, ...] = (
                   "each caller has its own row (rietx.io.projects.*.from_structure and, "
                   "through _left_out, export_loss.intensities_not_written, constraints_left_out and "
                   "flags_left_out)")),
-    Row("EXTRA_PEAK_ON_REFLECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: conditional on the component standing in for a misfitting "
-                  "reflection, which only the caller knows; names the three parameters that set "
-                  "such a reflection's shape and height")),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names holding one at a known value, and picks neither; "
                   "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "

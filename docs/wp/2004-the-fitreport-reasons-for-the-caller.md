@@ -384,6 +384,12 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-27 — numbers nothing read, and the score on a suggestion, taken out (ghostshift runner)
+
+Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them."
+
+- **10.** `rx.diagnose` loses `coverage_regions` (with `CoverageRegion`, `COVERAGE_INFLATION_THRESHOLD` and `COVERAGE_SMOOTH_DEG`), `n_peaks`, `peak_density_per_deg`, `peak_fraction` and `noise_sigma_median`; `FitReport.cumulative_chi2_breakpoints` and the code `EXTRA_PEAK_ON_REFLECTION` go too. Nothing in rietx read any of them, so no computation was kept in private. `counting_coverage` returns the plateau alone. `LAYER0_MATCH_TOL_DEG` has one reader left, the indexing count (Mike's).
+
 ### 2026-12-27 (last) — the texture reading at the starting atoms and the shifts' field are taken out (ghostshift runner, batch 30)
 
 **Taken out on Yue's word, 2026-12-27:** "where did this come from? my lean is against". Nobody had asked for the check. An agent

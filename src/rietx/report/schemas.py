@@ -1847,7 +1847,6 @@ class FitReport(Base):
     # -- Layer 0
     rwp: float
     gof: float
-    cumulative_chi2_breakpoints: list[float] = Field(default_factory=list)
     regions: list[Region] = Field(default_factory=list)
     n_regions_total: int = 0
     #: every peak of the difference curve, above and below, largest first
@@ -1942,6 +1941,10 @@ class FitReport(Base):
     @model_validator(mode="before")
     @classmethod
     def _open_without_removed_kinds(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            # 1.14 and earlier: where one channel held over 5 % of χ²
+            value = {k: v for k, v in value.items()
+                     if k != "cumulative_chi2_breakpoints"}
         return _residual_peaks_from_unmatched(
             _drop_removed_kinds(value, "suggested_actions"))
 

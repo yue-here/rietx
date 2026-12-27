@@ -37,21 +37,14 @@ PatternDiagnostics of 5753 points, 15–130.04° 2θ
   matters on some instruments
     dead_channels:        not checked (no measured σ)
     coverage_plateau:     not checked (no measured σ)
-    coverage_regions:     not checked (no measured σ)
     air_scatter_gain:     0.745
     amorphous_hump_score: 0.162
-  rietx's own measurements
-    noise_sigma_median:   12.0
-    peak_fraction:        0.524
-    n_peaks:              97
-    peak_density_per_deg: 0.843
 ```
 
-The rows fall under three headings.
+The rows fall under two headings.
 Read the first group on every pattern.
 The second group matters on some instruments and specimens: a detector with dead cells, a bank of detectors, air scatter at low angle, or an amorphous hump.
-In it, `coverage_plateau` and `coverage_regions` describe the σ your file gives, and they ask for no action, because the fit weights each point by its own σ.
-The third holds numbers rietx measures for its own use, such as the median channel noise.
+In it, `coverage_plateau` describes the σ your file gives, and it asks for no action, because the fit weights each point by its own σ.
 A row reads `none` when its check ran and found nothing, and `not checked` when the check could not run.
 
 Every field is measured over the whole range of the pattern it is given.

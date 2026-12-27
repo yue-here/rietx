@@ -42,7 +42,6 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always; `regions` is empty on a time-of-flight bank |
 | `FitReport.residual_peaks` | the peaks of the difference curve, above it and below, largest first | always; empty on a time-of-flight bank |
 | `FitReport.tof_regions`, `FitReport.tof_residual_peaks` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan; `tof_regions` also on a bank report built without the compiled model |
-| `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always; empty on a time-of-flight bank |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
 | `FitReport.background` | a `BackgroundEvidence` ([Report evidence](report-evidence.md#background)) | `None` when the result carries no background curve |
 | `FitReport.identifiability` | an `IdentifiabilityEvidence` ([Report evidence](report-evidence.md#esds-and-identifiability)) | `None` only for a result with no channels |
@@ -144,7 +143,7 @@ A line's width is the one the fit drew, and a residual peak takes that of the li
 An excluded range of two or more channels counts towards that distance.
 A strong line's tail can still run past its region.
 The off-region numbers of `BackgroundEvidence` then hold both those tails and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
-`FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
+`FitReport.n_regions_total` counts the bank's regions.
 
 The tops are read off the compiled model, which `Refinement.report()` has and `build_report(result)` without `model=` and `values=` has not.
 The second lists the same residual peaks.
@@ -165,9 +164,6 @@ It cuts no regions, so its empty `FitReport.tof_regions` means "not computed".
 
 ### Cumulative χ² and the summary
 
-`FitReport.cumulative_chi2_breakpoints` lists the 2θ positions where the running Σw·Δ² rises by more than 5 % of its total in one channel.
-A single channel carrying that much is rare, and the list is often empty.
-It is empty on the NAC Rietveld fit.
 `rietx.report.cumulative_chi2` returns the whole running curve of a result.
 
 `FitReport.summary` is the report in prose, one sentence a line.

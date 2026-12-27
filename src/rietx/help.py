@@ -3015,17 +3015,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "no guide, because it favours the class with more reflections."
         ),
     ),
-    "EXTRA_PEAK_ON_REFLECTION": HelpEntry(
-        title="A declared peak sits on a modelled reflection",
-        description=(
-            "A declared peak lies close enough to a reflection the model already "
-            "predicts that the two describe one peak between them. How the intensity "
-            "divides between the phase and the peak is a degeneracy and not a "
-            "measurement. That is expected when a holder line overlaps a sample peak. If "
-            "the peak stands in for a misfitting reflection, fix the phase scale, "
-            "profile or preferred orientation instead."
-        ),
-    ),
     "FLAT_DIRECTION": HelpEntry(
         title="Two parameters the data cannot separate",
         description=(

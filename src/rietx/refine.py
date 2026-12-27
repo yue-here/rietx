@@ -16151,15 +16151,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # and each held point read against the data (WP-2382).
     diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
 
-    # What a declared sharp peak did, once the fit has an answer about it
-    # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
-    # reflection" is asked against the same predicted positions Layer 0 uses,
-    # and the two must not disagree about where the model puts a line.  "On
-    # its floor" is the bound test's ``floors`` above, never a distance of its
-    # own (WP-2141).
-    diagnostics = diagnostics + _extra_peak_diagnostics(
-        model, values, ticks, floors=floors)
-
     # What the reader repaired or noticed in the file, last so that a code the
     # fit raised itself keeps the fit's reading (WP-2304).
     diagnostics = diagnostics + _reader_diagnostics(model, diagnostics)
@@ -17420,69 +17411,6 @@ def _rwp_without_phases(model: AnyCompiledModel, values: dict, y_bkg,
         resid = resid - a @ sol
     scaled = y_obs / sig
     return float(np.sqrt((resid @ resid) / (scaled @ scaled)))
-
-
-def _extra_peak_diagnostics(model: CompiledModel, values: dict,
-                            ticks: dict, *,
-                            floors: Collection[str]) -> list[Diagnostic]:
-    """What a declared sharp peak is owed beside a reflection (WP-1103).
-
-    It **reports and gates nothing.**  Declaring a peak the phases cannot
-    account for is a legitimate act — it is the whole point of the member, and
-    the alternative a caller would otherwise reach for (``excluded_regions``)
-    masks the sample peak underneath along with the intruder.  What the package
-    owes in return is honest evidence about what the declared peak then did.
-
-    ``EXTRA_PEAK_ON_REFLECTION`` — the component sits within Layer 0's match
-    tolerance of a position the model *already* predicts.  That is the
-    impurity-shortcut use, and it is a scale/intensity degeneracy by
-    construction: two terms describing one peak, with nothing in Rwp to say
-    which owns the counts.  It may be exactly right (a holder line genuinely
-    overlapping a reflection is the design case), which is why it is an
-    ``info`` record about interpretation and not a refusal: a refiner modelling
-    a shoulder or a stacking-fault peak at a Bragg position quotes the fit
-    anyway (WP-2005, settled 2026-11-22).
-
-    A peak whose area the data push onto its zero floor is ``FLOOR_HIT``'s,
-    whose advice there names the centre too.  Such a peak draws nothing, so no
-    reflection competes with it and this says nothing of it: ``floors`` holds
-    the paths whose ``FLOOR_HIT`` fired in the answer-producing stage, closed
-    over ties by :func:`~rietx.model.microstructure.floored_paths` (WP-2141).
-    An area a caller's negative ``min`` let refine below zero is its own
-    report, value and esd, and no code is raised for it.
-    """
-    from .report.layer0 import LAYER0_MATCH_TOL_DEG
-
-    out: list[Diagnostic] = []
-    if not model.peak_components:
-        return out
-
-    predicted = sorted(t for name, row in ticks.items()
-                       if name != EXTRA_TICK_KEY for t in row)
-    predicted_arr = np.asarray(predicted, dtype=np.float64)
-    for pc in model.peak_components:
-        name = pc.label or f"extra_components[{pc.index}]"
-        centre = float(values[pc.paths["center"]])
-        area_path = pc.paths["area"]
-        area = float(values[area_path])
-
-        if area <= 0.0 or area_path in floors:
-            continue
-
-        if len(predicted_arr):
-            gap = float(np.min(np.abs(predicted_arr - centre)))
-            if gap <= LAYER0_MATCH_TOL_DEG:
-                out.append(Diagnostic(
-                    level="info", code="EXTRA_PEAK_ON_REFLECTION",
-                    message=(
-                        f"Declared peak {name!r} sits {gap:.3f} deg from a "
-                        "position this model already predicts."),
-                    where=[pc.paths["center"], pc.paths["area"]],
-                    suggestion=(
-                        "If the component stands in for a misfitting "
-                        "reflection, fix the phase's scale, profile and "
-                        "preferred orientation instead.")))
-    return out
 
 
 #: Reader codes the fit asks again for itself, so the reader's copy is never

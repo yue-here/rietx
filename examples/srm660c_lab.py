@@ -68,7 +68,7 @@ def main() -> None:
 
     # --- what does the raw pattern look like, before any model?
     diag = diagnose(data, wavelength=1.5405929)
-    print(f"\ndiagnostics: {diag.n_peaks} peaks ({diag.peak_density_per_deg:.2f}/deg), "
+    print(f"\ndiagnostics: {diag.n_peaks_measured} peaks, "
           f"S/B {diag.signal_to_background:.1f}, hump {diag.amorphous_hump_score:.3f}, "
           f"air-scatter gain {diag.air_scatter_gain:.3f}")
     for flag in diag.contamination:

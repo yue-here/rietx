@@ -98,7 +98,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | flat-plate µt · scale · Biso | mostly | compute µt, never refine it (§8.12) |
 | PO · occupancy | specific hkl | correct texture before you refine an occupancy |
 | overlapped intensities (Pawley) | identical | quote the sum; the split is undetermined. Between two phases, their widths and cells too (judging.md §2) |
-| extra peak · the reflection under it | identical | `EXTRA_PEAK_ON_REFLECTION`; declare one only for a real intruder (§8.23) |
+| extra peak · the reflection under it | identical | declare one only for a real intruder (§8.23) |
 
 5. **Free a group's second member only when something outside the fit pins the first.**
 6. **`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98.** The data fix the pair better than either value, and each esd already carries it. Widening bounds does not help.
@@ -113,7 +113,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints in full, then grep its code. The fields: [judging](references/judging.md).
 
 8. **Status and guards first.** `result.usable` says only `converged`. An Rwp equal to the background's alone: the phases explain nothing. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
-9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`; TOF: `tof_regions` alone.
+9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share); TOF: `tof_regions` alone.
 10. **Read `report.residual_peaks`** (TOF: `tof_residual_peaks`), largest first, negative below the curve. Far off (`reflection_offset_fwhm`): a missing phase, wrong cell, shift or tube line (`rx.diagnose(wavelength=)`). Near: misfit or foreign line (`flank`, abstention.md). `result.tick_hkl` names `result.ticks` by index.
 11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.
 12. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`. Pass on `report.identifiability`'s raw χ²_red, the inflation and Durbin-Watson beside it.

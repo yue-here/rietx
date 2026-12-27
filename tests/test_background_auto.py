@@ -73,8 +73,6 @@ def test_diagnostics_flat_background():
     data = _peaky_pattern(background=_flat_bkg)
     d = diagnose(data, wavelength=WAVELENGTH)
     assert d.n_points == len(data.two_theta)
-    assert d.n_peaks > 5
-    assert 0.0 < d.peak_fraction < 0.5           # peaks are a minority of channels
     assert d.signal_to_background > 1.0
     assert d.air_scatter_gain < 0.3
     assert d.amorphous_hump_score < 0.05
@@ -907,211 +905,60 @@ def _coverage_pattern(*, inflate=(), spikes=(), lo=5.0, hi=150.0, step=0.05,
                           sigma=np.abs(sigma).tolist())
 
 
-def test_counting_coverage_finds_the_thin_ends():
-    """A known 5× window at the low end and a 2.2× one at the high end — the
-    two levels the BT-1 patterns show — come back with their own bounds and
-    their own inflation.
-
-    The bounds are resolved to within the smoothing window and no better: a
-    median over ``COVERAGE_SMOOTH_DEG`` crosses the threshold when half the
-    window is inside the step, so an interior boundary sits half a window in
-    while a boundary at the pattern's own edge does not move.
-    """
-    from rietx.background import counting_coverage
-    from rietx.background.diagnostics import COVERAGE_SMOOTH_DEG
-
-    data = _coverage_pattern(inflate=[(5.0, 20.0, 5.0), (140.0, 150.0, 2.2)])
-    regions, plateau = counting_coverage(data.tt(), data.y(),
-                                        np.asarray(data.sigma))
-    assert plateau == pytest.approx(1.0, abs=0.05)
-    assert [r.edge for r in regions] == ["low", "high"], regions
-
-    low, high = regions
-    assert low.two_theta_min == 5.0
-    assert low.two_theta_max == pytest.approx(20.0, abs=COVERAGE_SMOOTH_DEG)
-    assert low.inflation == pytest.approx(5.0, rel=0.15)
-    assert low.n_channels == pytest.approx(15.0 / 0.05, rel=0.1)
-
-    assert high.two_theta_min == pytest.approx(140.0, abs=COVERAGE_SMOOTH_DEG)
-    assert high.two_theta_max == pytest.approx(150.0, abs=1e-9)
-    assert high.inflation == pytest.approx(2.2, rel=0.15)
-
-    # model-free: the Bragg peak at 30° is in neither region and makes none of
-    # its own — v is a property of σ against y, not of the pattern's shape
-    assert all(not (r.two_theta_min <= 30.0 <= r.two_theta_max) for r in regions)
-
-
-def test_counting_coverage_silent_on_clean_measured_sigma():
-    """The false-positive guard, and the more important of the two.
-
-    Uniform coverage with 10 % jitter on σ and four single-channel σ spikes big
-    enough to put the raw ratio at 3× — which is what the real plateau does
-    (every excursion above the threshold there is exactly one channel long).
-    Nothing may be reported, and the plateau must still say the check ran.
-    """
+def test_counting_coverage_is_the_bulk_ratio():
+    """The plateau is read over the middle half of the range, so thin ends,
+    a 10° interior window and single-channel spikes leave it at 1."""
     from rietx.background import counting_coverage
 
-    data = _coverage_pattern(spikes=[(40.0, 1.8), (70.0, 1.8), (95.0, 1.8),
-                                     (120.0, 1.8)])
-    regions, plateau = counting_coverage(data.tt(), data.y(),
-                                        np.asarray(data.sigma))
-    assert regions == []
-    assert plateau == pytest.approx(1.0, abs=0.05)
-
-    # the spikes are real in the unsmoothed statistic — the guard is the
-    # smoothing, not the absence of anything to smooth
-    v = np.asarray(data.sigma) ** 2 / np.maximum(data.y(), 1.0)
-    assert v.max() / plateau > 2.5
+    for data in (_coverage_pattern(inflate=[(5.0, 20.0, 5.0), (140.0, 150.0, 2.2)]),
+                 _coverage_pattern(inflate=[(70.0, 80.0, 3.0)]),
+                 _coverage_pattern(spikes=[(40.0, 1.8), (70.0, 1.8)])):
+        plateau = counting_coverage(data.tt(), data.y(), np.asarray(data.sigma))
+        assert plateau == pytest.approx(1.0, abs=0.05)
+        assert diagnose(data).coverage_plateau == plateau
+    doubled = _coverage_pattern(inflate=[(5.0, 150.0, 2.0)])
+    assert diagnose(doubled).coverage_plateau == pytest.approx(2.0, rel=0.05)
 
 
 def test_counting_coverage_declines_a_poisson_fallback_sigma():
-    """Empty because the statistic carries **no information**, not because it
-    was measured and found nothing.
-
-    Under σ = √max(y, 1) the ratio is identically 1 by construction, so an
-    answer computed from it would describe the fallback rather than the
-    experiment.  ``sigma=None`` is how this module already spells "not
-    measured" (:func:`sampling_steps_per_fwhm`), and ``coverage_plateau``
-    ``None`` is what separates *not checkable* from *checked and uniform*.
-    """
+    """``None`` because the statistic carries **no information**: under
+    σ = √max(y, 1) the ratio is identically 1 by construction."""
     from rietx.background import counting_coverage
-    from rietx.background.diagnostics import COVERAGE_INFLATION_THRESHOLD
 
-    counts = _coverage_pattern(inflate=[(5.0, 20.0, 5.0)])
+    counts = _coverage_pattern()
     bare = rx.PatternData(two_theta=counts.two_theta,
                           intensity=np.round(counts.y()).tolist())
     assert bare.sigma is None
-    assert counting_coverage(bare.tt(), bare.y(), None) == ([], None)
-
-    d = diagnose(bare)
-    assert d.coverage_regions == []
-    assert d.coverage_plateau is None
-
-    # and the reason: handed the fallback array explicitly, the ratio is a
-    # constant 1 — degenerate, so the emptiness above is structural rather than
-    # a threshold that happened not to fire
-    ratio = bare.sig() ** 2 / np.maximum(bare.y(), 1.0)
-    np.testing.assert_allclose(ratio, 1.0, atol=1e-12)
-    assert COVERAGE_INFLATION_THRESHOLD > 1.0
-    regions, plateau = counting_coverage(bare.tt(), bare.y(), bare.sig())
-    assert regions == [] and plateau == pytest.approx(1.0)
-
-
-def test_counting_coverage_names_an_interior_region():
-    """A dead detector is not the bank running out at the end of its range.
-
-    Both are thin coverage and the ratio cannot tell them apart, but the causes
-    are different — one is the ordinary geometry of a multi-detector
-    instrument, the other is a fault or a stitched scan — so ``edge`` says
-    which shape was seen and leaves the reading to the caller.
-    """
-    from rietx.background import counting_coverage
-    from rietx.background.diagnostics import COVERAGE_SMOOTH_DEG
-
-    data = _coverage_pattern(inflate=[(70.0, 80.0, 3.0)])
-    regions, plateau = counting_coverage(data.tt(), data.y(),
-                                        np.asarray(data.sigma))
-    assert [r.edge for r in regions] == ["interior"], regions
-    assert regions[0].two_theta_min == pytest.approx(70.0, abs=COVERAGE_SMOOTH_DEG)
-    assert regions[0].two_theta_max == pytest.approx(80.0, abs=COVERAGE_SMOOTH_DEG)
-    assert regions[0].inflation == pytest.approx(3.0, rel=0.15)
-    # a 10° window inside the middle half does not move the plateau it is
-    # measured against
-    assert plateau == pytest.approx(1.0, abs=0.05)
+    assert counting_coverage(bare.tt(), bare.y(), None) is None
+    assert diagnose(bare).coverage_plateau is None
+    assert counting_coverage(bare.tt(), bare.y(), bare.sig()) == pytest.approx(1.0)
 
 
 def test_counting_coverage_survives_degenerate_patterns():
-    """No pattern makes it raise, and two of these are declared behaviour.
-
-    A pattern with no σ and one whose σ is all zeros have no plateau to compare
-    against, so they answer ``None`` rather than guessing.  A window of **zero
-    intensity** with a finite σ does report a region, and that is the caveat
-    the docstring declares rather than a claim about detector count: max(y, 1)
-    in the denominator makes v large wherever the counts collapse, which is a
-    different phenomenon wearing the same statistic.
-    """
+    """No pattern makes it raise: too few channels and an all-zero σ read
+    ``None``, and a channel that is not finite makes no claim."""
     from rietx.background import counting_coverage
 
     data = _coverage_pattern()
     tt, y, sigma = data.tt(), data.y(), np.asarray(data.sigma)
-
-    assert counting_coverage(tt, y, None) == ([], None)
-    assert counting_coverage(tt[:2], y[:2], sigma[:2]) == ([], None)
-    assert counting_coverage(tt, y, np.zeros_like(sigma)) == ([], None)
-
-    nan_y, nan_sigma = y.copy(), sigma.copy()
-    nan_y[100:120] = np.nan
-    nan_sigma[900:905] = np.nan
-    regions, plateau = counting_coverage(tt, nan_y, nan_sigma)
-    assert plateau == pytest.approx(1.0, abs=0.05)
-    assert regions == [], "a non-finite channel makes no claim"
-
-    zeroed = y.copy()
-    zeroed[-400:] = 0.0
-    regions, _ = counting_coverage(tt, zeroed, sigma)
-    assert [r.edge for r in regions] == ["high"], (
-        "declared caveat: collapsing counts inflate v too")
+    assert counting_coverage(tt[:2], y[:2], sigma[:2]) is None
+    assert counting_coverage(tt, y, np.zeros_like(sigma)) is None
+    n = len(tt)
+    y[n // 2:n // 2 + 20] = np.nan
+    sigma[n // 2 + 100:n // 2 + 105] = np.nan
+    assert counting_coverage(tt, y, sigma) == pytest.approx(1.0, abs=0.05)
 
 
-def test_diagnose_reports_the_same_coverage_as_the_function():
-    """One authority, the shape ``steps_per_fwhm`` already has: ``diagnose``
-    must be a call to :func:`counting_coverage`, not a second opinion."""
-    from rietx.background import counting_coverage
-
-    data = _coverage_pattern(inflate=[(5.0, 20.0, 5.0), (140.0, 150.0, 2.2)])
-    regions, plateau = counting_coverage(data.tt(), data.y(),
-                                        np.asarray(data.sigma))
-    d = diagnose(data)
-    assert d.coverage_plateau == plateau
-    assert d.coverage_regions == regions
-
-
-def test_counting_coverage_on_the_bundled_patterns_that_fire():
-    """The measure fires on real bundled patterns, and none is a plain
-    detector-bank falloff — so the reading is documented rather than left for a
-    caller to rediscover (the manual carries the causes; this pins the numbers).
-
-    The synthetic fixtures above set the *constants*; this pins what the measure
-    actually reports on the σ-bearing patterns shipped in ``tests/data``, so a
-    later change that moves a boundary or a level has to say so here.  The 11-BM
-    ends rise smoothly (an analyser bank tapering, not a quantised step) and the
-    SRM 660c ladder is non-monotonic (a counting schedule, not a detector count);
-    ``edge`` locates each and does not claim its cause.
-    """
-    from rietx.background import counting_coverage
-
-    data_dir = Path(__file__).parent / "data"
-
-    def _fire(name):
-        data = rx.read_pattern(str(data_dir / name))
-        assert data.sigma is not None, f"{name} has no σ column to read"
-        return counting_coverage(data.tt(), data.y(), data.sig())
-
-    # 11-BM: one high-angle region each, ≈2.8× the plateau, smooth taper.
-    for name, lo_deg in (("11BM_NAC.fxye", 46.0), ("11BM_LaB6_660a.fxye", 53.0)):
-        regions, plateau = _fire(name)
-        assert [r.edge for r in regions] == ["high"], (name, regions)
-        assert regions[0].two_theta_min == pytest.approx(lo_deg, abs=1.0), name
-        assert regions[0].inflation == pytest.approx(2.8, rel=0.1), name
-
-    # SRM 660c: a broad low region and two interior ones — the interior pair is
-    # threshold-crossing chatter, the low one the counting schedule.
-    regions, plateau = _fire("nist_srm660c_100a.cif")
-    assert [r.edge for r in regions] == ["low", "interior", "interior"], regions
-    low = regions[0]
-    assert low.two_theta_min == pytest.approx(20.3, abs=0.5)
-    assert low.two_theta_max == pytest.approx(62.5, abs=1.0)
-    assert low.inflation == pytest.approx(5.5, rel=0.1)
-    assert regions[1].inflation == pytest.approx(2.74, rel=0.1)
-    assert regions[2].inflation == pytest.approx(1.58, rel=0.1)
-
-    # and silent where σ is measured but coverage is uniform — the control that
-    # keeps the three above from being "fires on everything".
-    clean = rx.read_pattern(str(data_dir / "panalytical_attenuator.xrdml"))
-    assert clean.sigma is not None
-    regions, plateau = counting_coverage(clean.tt(), clean.y(), clean.sig())
-    assert regions == [], regions
-    assert plateau is not None
+def test_a_stored_diagnostics_with_removed_fields_opens():
+    """A record written by 1.14 carries the fields dropped since."""
+    d = diagnose(_peaky_pattern(background=_flat_bkg))
+    old = d.model_dump(mode="json") | {
+        "baseline_lambda": 1e5, "coverage_regions": [
+            {"two_theta_min": 5.0, "two_theta_max": 20.0, "inflation": 5.0,
+             "n_channels": 300, "edge": "low"}],
+        "noise_sigma_median": 11.0, "peak_fraction": 0.1, "n_peaks": 13,
+        "peak_density_per_deg": 0.2}
+    assert type(d).model_validate(old) == d
 
 
 # ----------------------------------------------------------------------

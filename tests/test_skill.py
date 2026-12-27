@@ -1225,8 +1225,7 @@ def test_the_verb_exclusions_are_live_and_reasoned():
 #: a fit: the project readers (`rietx.io.projects`) and the PowderLine recipe
 #: reader.  None of them ever reaches ``result.diagnostics``, which is what
 #: makes a table of them a different lookup from the engine's — §7g exists for
-#: exactly that split, and WP-1103 appended two engine rows
-#: (``EXTRA_PEAK_ON_REFLECTION`` one of them) to the recipe
+#: exactly that split, and WP-1103 appended two engine rows to the recipe
 #: table where nothing caught it: the preamble above a table is prose, so a row
 #: filed under the wrong one is told to a reader in the wrong voice and travels
 #: with the wrong block the next time one moves.

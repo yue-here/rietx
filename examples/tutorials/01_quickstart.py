@@ -54,7 +54,7 @@ diag = rx.diagnose(data, wavelength=1.5406)
 diag
 
 # %% [markdown]
-# The rows print under three headings.
+# The rows print under two headings.
 # The first group decides how this pattern can be fitted.
 #
 # - `steps_per_fwhm` is below the five steps the IUCr guidelines ask for. No refinement recovers that, and the fit will report it again.

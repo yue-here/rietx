@@ -87,7 +87,6 @@
   "diagnostics:EXTINCTION_SCREEN_FAILED",
   "diagnostics:EXTINCTION_SCREEN_UNRELIABLE",
   "diagnostics:EXTINCTION_SYMBOL_AMBIGUOUS",
-  "diagnostics:EXTRA_PEAK_ON_REFLECTION",
   "diagnostics:FLAT_DIRECTION",
   "diagnostics:FLOOR_HIT",
   "diagnostics:FULLPROF_BACKGROUND_STRAIGHTENED",
