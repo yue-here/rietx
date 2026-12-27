@@ -53,6 +53,7 @@ Reference: Dollase (1986) J. Appl. Cryst. 19, 267.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache, partial
 
@@ -317,7 +318,8 @@ def _best_r(heights: _Heights, factor, n_members: int) -> tuple[float | None, fl
 
 def analyse_texture(model: CompiledModel, values: dict[str, float], *,
                     max_index: int = 2, min_weight_frac: float = 1e-3,
-                    drawn: list[_Drawn] | None = None
+                    drawn: list[_Drawn] | None = None,
+                    check: Callable[[], None] | None = None
                     ) -> list[TextureAnalysis]:
     """Rank the axes of a single-axis March-Dollase texture, one result per phase.
 
@@ -329,7 +331,8 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
     intensities are empirical, so there is no calculated pattern to compare
     against): returns ``[]`` otherwise.  ``drawn`` is
     :func:`.strain.drawn_phases`'s answer for this model and these values,
-    where the caller has it.
+    where the caller has it.  ``check`` runs before every phase and every
+    axis, so a caller's stop is read between them.
     """
     # Empty on a model whose grid is not an angle, the boundary check
     # ``report.strain`` carries for the same reason: March-Dollase averages
@@ -343,6 +346,8 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
     if drawn is None:
         drawn = drawn_phases(model, values)
     for ip, phase in enumerate(model.phases):
+        if check is not None:
+            check()
         refl = phase.reflections
         heights = _Heights(drawn[ip])
         # a height the pattern hardly holds, weak or cut off by the range's
@@ -383,6 +388,8 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
         seen: list[np.ndarray] = []
         scored = []
         for axis in _candidate_axes(max_index):
+            if check is not None:
+                check()
             pattern = factor(axis, [_EQUIV_REF_R])[:, 0]
             if any(np.max(np.abs(pattern - p)) < 1e-9 for p in seen):
                 continue                   # a symmetry-equivalent axis

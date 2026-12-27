@@ -24,6 +24,7 @@ from rietx.history.aggregate import _summarize_run
 from rietx.model import compiled, forward
 from rietx.model.forward import compile_model
 from rietx.optimize import identifiability, lapack
+from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.params.vector import ParameterTable
 from rietx.report import layer0
 from rietx.report import strain as strain_mod
@@ -177,7 +178,8 @@ def test_the_zone_boundary_candidates_are_one_tuple_per_group():
     assert crystal_satellites.zone_boundary_candidates("F m -3 m") == first
 
 
-def _fit(stage_reports: bool, events: list[dict]):
+def _fit(stage_reports: bool, events: list[dict], *, history: bool = False,
+         cancel=None, made: list | None = None):
     model, values = _brucite_model(15.0, 80.0)
     structure = Structure(phases=[brucite()])
     structure.phases[0].scale.value = 2e-2
@@ -185,11 +187,14 @@ def _fit(stage_reports: bool, events: list[dict]):
     inst.profile.w.value = 3e-3
     data = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
-    ref = Refinement(structure, inst, history=False)
+    ref = Refinement(structure, inst, history=history)
+    if made is not None:
+        made.append(ref)        # for a fit that raises
     ref.fit(data, plan=RefinementPlan(stages=[
         Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         Stage("cell", ["phases.*.cell.*"]),
-    ]), stage_reports=stage_reports, events=lambda e: events.append(e))
+    ]), stage_reports=stage_reports, events=lambda e: events.append(e),
+        cancel=cancel)
     return ref
 
 
@@ -227,6 +232,81 @@ def test_a_rung_built_without_the_geometry_search_is_the_same_rung(monkeypatch):
     monkeypatch.setattr(refine_mod, "_build_result", with_geometry)
     full = [r.model_dump_json() for r in _fit(True, []).stage_reports_]
     assert lean == full
+
+
+# --- a stop asked while a rung is built -----------------------------------
+
+
+def _stop_in_rung(monkeypatch, where: str, rung: int) -> tuple[CancelToken, list[int]]:
+    """A token set at the second unit of work of the ``rung``-th rung's Le Bail
+    gap (a cycle) or texture screen (an axis), and the units run in that rung."""
+    token, units, begun = CancelToken(), [], []
+
+    def unit(real):
+        def counted(*args):
+            if len(begun) == rung:
+                units.append(1)
+                if len(units) == 2:
+                    token.cancel()
+            return real(*args)
+        return counted
+
+    owner, name = {"gap": (report_mod, "lebail_gap"),
+                   "texture": (report_mod, "analyse_texture")}[where]
+    arm = getattr(owner, name)
+    monkeypatch.setattr(owner, name,
+                        lambda *a, **k: begun.append(1) or arm(*a, **k))
+    if where == "gap":
+        solve = forward._newton_partition
+        monkeypatch.setattr(forward, "_newton_partition",
+                            lambda cycle, *rest: solve(unit(cycle), *rest))
+    else:
+        monkeypatch.setattr(texture_mod, "_best_r", unit(texture_mod._best_r))
+    return token, units
+
+
+@pytest.mark.parametrize("history", [True, False])
+@pytest.mark.parametrize("where", ["gap", "texture"])
+def test_a_stop_during_a_rung_ends_it_and_keeps_its_stage(monkeypatch, where, history):
+    """It waited for the whole rung.  The stage the rung reads has finished, so
+    its node and its values stand, and the next stage is the one abandoned."""
+    one = _fit(False, [], history=True)
+    after_scale = one.history.nodes["n0001"].state
+
+    token, units = _stop_in_rung(monkeypatch, where, rung=1)
+    events: list[dict] = []
+    made: list = []
+    with pytest.raises(RefinementCancelled) as stop:
+        _fit(True, events, history=history, cancel=token, made=made)
+    (ref,) = made
+    assert len(units) == 2                     # none after the stop was asked
+    assert stop.value.stage == "cell"
+    assert [s.name for s in stop.value.completed_stages] == ["scale_bkg"]
+    assert ref.stage_reports_ == []
+    assert ref.structure == after_scale.structure
+    assert ref.instrument == after_scale.instrument
+    if history:
+        assert stop.value.node_id == ref._head_id == "n0001"
+    (end,) = [e for e in events if e["kind"] == "fit_end"]
+    assert end["data"]["status"] == "cancelled"
+    assert end["data"]["completed"] == ["scale_bkg"]
+    assert end["data"]["stage_report_seconds"] > 0.0
+
+
+@pytest.mark.parametrize("where", ["gap", "texture"])
+def test_a_stop_during_the_last_rung_returns_the_answer(monkeypatch, where):
+    """Every stage has finished, so only the rung is dropped."""
+    whole = _fit(True, [], history=True)
+    token, units = _stop_in_rung(monkeypatch, where, rung=2)
+    ref = _fit(True, [], history=True, cancel=token)
+    assert len(units) == 2
+    assert [r.stage for r in ref.stage_reports_] == ["scale_bkg"]
+    assert ref._head_id == whole._head_id == "n0002"
+    assert ref.structure == whole.structure
+    assert ref.result_.y_calc == whole.result_.y_calc
+    # the model the report was reading is as the fit left it
+    monkeypatch.undo()
+    assert ref.report() == whole.report()
 
 
 # --- the identifiability screens (WP-2356) --------------------------------
