@@ -229,9 +229,14 @@ backend files: 3145 passed, 320 skipped, 18 xfailed, 1 failed (the row below). P
 guide page above, re-pinned and green. Indexing acceptance: 45 passed. The bit-identity goldens skip on Windows, so their ten states were captured here on the base and on
 this branch: all 52 arrays agree to the bit. `reader_output`: unchanged. The full suite was not run.
 
-**Waits for the maintainer.** `AXIAL_START_TAIL_FWHM`'s audit row has no approval, so
-`test_an_audited_row_carries_its_evidence` fails until he dates it. The cap changes his 2026-10-21 ruling that 64 "stays for
+*Settled by Claude* on 2026-12-27, checked blind, under Yue's delegation of that day: "can you use your best judgment based
+on what you understand about the ethos and design intent of rietx". It covers the start sized at one peak width
+(`AXIAL_START_TAIL_FWHM`) and up to 1024 copies for a long tail. The second amends his 2026-10-21 ruling that 64 "stays for
 the declared stages", made while a closing stage redrew the answer (off by default since WP-2222).
+
+**A short tail pays nothing for the 1024** (2026-12-27, Windows PC, two runs each of main and batch 28, seconds per fit). The
+sizing floor of 0.02 is still held to 64 copies, so both build the same number. NAC on 11-BM: 2.2 and 2.3 in the example's
+fit, 4.0 and 1.9 with the ratios freed. Si 640c on 11-BM: 13.6 and 9.3.
 
 ### 2026-12-26 (tied start) — a tied pair starts at 0.01 (ghostshift runner, branch `upgrade-rehearsal-1226`)
 

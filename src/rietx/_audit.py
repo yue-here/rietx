@@ -4500,7 +4500,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("voices the absent-phase hold, the package's own act (StageResult.held): "
                   "fires where a phase's scale is under RefinementPlan.phase_support_sigma from "
                   "zero, or no line of the phase lies in the fitted range, and names the paths "
-                  "held and the stages, and on a series pattern the cell and the scale the next "
+                  "held and the stages. A scale over that threshold with the held structure left "
+                  "held is given beside the reading that decided (_scale_with_structure_held). "
+                  "On a series pattern it names the cell the next "
                   "pattern starts the phase from (sequential._say_next_start)"),
         grounds=("The hold is approved by the maintainer (2026-11-04), and a code voicing the "
                  "package's own act is tier 3 (WP-2005 Question E); tier 3 approved on the "
@@ -6143,17 +6145,19 @@ ROWS: tuple[Row, ...] = (
                   "2026-11-03, 2003-batch/batch.md C10 q2 (a)). Since 2026-12-26 a phase an "
                   "earlier stage walked and a later one no longer sees goes back to where the fit "
                   "began and joins the field on the stage that holds it (tests/test_held_phase.py "
-                  "_walked_inputs; a cement series whose portlandite cell went 4.911 to 4.773 A in "
-                  "one stage and was held there). On a Li-S cell series that part alone lowered the "
-                  "correlation of the Li2S scale with the depositor's peak area from .16 to .04, "
-                  "and with the carry between patterns it is .73 (WP-2003, 2026-12-26). A path the "
-                  "next stage releases is refined there and not listed. This extension waits for "
-                  "the maintainer's approval; the date is the original restore's"),
+                  "_walked_inputs; a cement pattern whose portlandite cell went 4.911 to 4.773 A in "
+                  "one stage and was held there; WP-2003 has the series measured). A path the "
+                  "next stage releases is refined there and not listed"),
         grounds=("A cell chased into noise is no measurement, so a refiner puts it back where "
                  "the data last constrained it, and where only a cruder earlier stage saw the "
                  "phase, back to the start, since the fuller model says that sight was misfit; kept with the hold and the release (B1, ruled "
                  "2026-10-19), the moment direction's with the moment actions (B2, ruled "
-                 "2026-10-19), and given its own field by B14's option 3 (ruled 2026-10-20)."),
+                 "2026-10-19), and given its own field by B14's option 3 (ruled 2026-10-20). "
+                 "Between patterns a chain hands on the cell last measured, which is what a chain "
+                 "carries. That carry and the return to where the fit began were settled by "
+                 "Claude on 2026-12-27, checked blind, under the test the maintainer gave for "
+                 "series work that day (WP-2003). He has not approved the two by name, and the "
+                 "date below is the original restore's."),
         approved="2026-10-19"),
     Row("rietx.schemas.results.StageResult.moment_flat_axes", "action", tier=1, ambiguity=1,
         evidence=("physics: Shirane (1959) Acta Cryst. 12, 282: a powder cannot see a cubic "
@@ -6232,9 +6236,9 @@ ROWS: tuple[Row, ...] = (
                  "a lower chi2 the model flags as invalid (the sixth round's Q3, ruled (c) "
                  "2026-10-21: one number in the code, the two models recorded apart); since "
                  "WP-2412 the two starts agree and nothing measured favours another value; at c = 0 "
-                 "tau has no effect, so a start off zero lets the data weigh both. The approval "
-                 "below does not cover the axial lift's size being read from the scan "
-                 "(WP-2012, AXIAL_START_TAIL_FWHM), which waits for a dated one."),
+                 "tau has no effect, so a start off zero lets the data weigh both. The axial "
+                 "lift's size is read from the scan, dated on its own row "
+                 "(WP-2012, AXIAL_START_TAIL_FWHM)."),
         approved="2026-10-21"),
     Row("rietx.schemas.results.StageResult.tied", "action", tier=2, ambiguity=1,
         evidence=("GSAS-II has one SH/L parameter and its pypowder.for:146 passes SH/L/2 as both "
@@ -10319,7 +10323,9 @@ ROWS: tuple[Row, ...] = (
                  "information, so a line too weak to see does not set the start; a joint fit's "
                  "shared ratio takes its narrowest pattern's. None of the four programs read "
                  "(GSAS-II, FullProf, TOPAS, RIETAN-FP) sizes this start (docs/practice.md). "
-                 "Not approved yet: it waits for the maintainer.")),
+                 "Settled by Claude on 2026-12-27, checked blind, under the maintainer's "
+                 "delegation of that day (WP-2012)."),
+        approved="2026-12-27"),
     Row("rietx.model.forward.AXIAL_NODE_STEP", "constant", tier=3, value=3e-06,
         evidence=("the step of the second-order forward difference giving a node's derivative "
                   "with respect to an aperture, from a scan against jax's exact column (WP-1955): "
@@ -11120,7 +11126,8 @@ ROWS: tuple[Row, ...] = (
                   "changes no bit"),
         grounds=("A numerical setting, tier 3 under B10 option 2 (ruled 2026-10-19) as the cap "
                  "on every tail, where its domain test failed.  Its scope narrowed on 2026-12-26 "
-                 "(WP-2012), which the approval below predates and the maintainer is told of.  "
+                 "(WP-2012), settled by Claude on 2026-12-27, checked blind, under the maintainer's "
+                 "delegation of that day.  It amends his ruling of 2026-10-21.  "
                  "What follows was ruled for the wider scope.  Ruled on 2026-10-21 (the seventh round's Q2): it stays "
                  "for the declared stages, and a closing stage samples the answer at the closing "
                  "rule (CLOSING_NODES_PER_FWHM and its siblings).  Since WP-2222 only "
@@ -11130,7 +11137,7 @@ ROWS: tuple[Row, ...] = (
                  "the FitReport's shapes (the eighth round's item 1). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
-        approved="2026-10-21"),
+        approved="2026-12-27"),
     Row("rietx.model.profiles.fcj.MIN_NODES", "constant", tier=3, value=8,
         evidence=("FCJ quadrature floor; the bar is a tenth of sigma/peak at the strongest peak of FAP.XRA (lab, 7.2e-4) and 11BM_NAC (synchrotron, 1.75e-4), in units of the peak maximum; measured 2026-10-21: "
                   "passes lab eta <= 0.5 (worst 3.95e-4), fails lab eta 1 (7.9e-4) and "
@@ -17592,8 +17599,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("goes with PEAK_WIDTH_LAW_MISMATCH. Mike keeps it (#1059, 2026-12-26); the row waits "
                   "for a date")),
     Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: three cases, each read off the record (no line in range, scale held, "
-                  "phase unseen), each naming dropping the phase or the one change that lets its "
+        evidence=("arithmetic: four cases, each read off the record (no line in range, scale held, "
+                  "scale seen only with the structure held, phase unseen), each naming dropping the phase or the one change that lets its "
                   "scale refine; the unseen case asks for unexplained peaks near the phase's own "
                   "tick marks, since a start off the peaks reads the same as an absent phase, and "
                   "says what can show a phase hidden under Pawley lines; picks none")),

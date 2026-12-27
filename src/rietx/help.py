@@ -5529,7 +5529,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "every one. A low d says the residual has structure, so they stay free: "
             "either the model missed the peaks or the background cannot follow the data. "
             "A scale on its floor or a cell that ran away on the same phase is the same "
-            "cause, so this warning says so itself. In a series it also says which cell "
+            "cause, so this warning says so itself. A weak phase's scale can pass the threshold while "
+            "its structure is held and fall under it with the structure free. The message "
+            "then gives both numbers. In a series it also says which cell "
             "the next pattern starts the phase from."
         ),
     ),

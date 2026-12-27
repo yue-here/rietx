@@ -1613,11 +1613,10 @@ def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
     """The carry source with every phase this pattern could not see as it
     was handed in, its scale apart (WP-1301's rule along the series).
 
-    The fit puts back what it held.  A phase that falls out of sight in the
-    last solve ends free, and its cell and widths are where the noise left them:
-    on a real operando battery series such widths, handed on, sent the next pattern
-    to its evaluation cap and the chain to another answer.  The pattern's own
-    entry keeps them, as :func:`_floor_unsupported_moments` keeps a modulus.
+    A chain carries what was last measured.  The fit puts back what it held, and
+    a phase that falls out of sight in the last solve ends free, with its cell and
+    widths where the noise left them.  The pattern's own entry keeps them, as
+    :func:`_floor_unsupported_moments` keeps a modulus.
     So along a chain the successor looks for the phase at the cell it had when
     last seen, or at the declared one.  The scale is carried as fitted: it is
     the one number the pattern did measure.  Returns the structure and the
@@ -1644,23 +1643,37 @@ def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
     return out, put_back
 
 
-def _say_next_start(diagnostics: Sequence[Diagnostic], structure: Structure,
-                    put_back: set[int], seen: set[str]) -> list[Diagnostic]:
+def _say_next_start(diagnostics: Sequence[Diagnostic], carried: Structure,
+                    declared: Structure, put_back: set[int],
+                    seen: Mapping[str, tuple[str, float]]) -> list[Diagnostic]:
     """``diagnostics`` with each ``PHASE_UNCONSTRAINED`` about a phase in
     ``put_back`` saying where the next pattern starts it (WP-2003).
 
-    ``seen`` names the phases an earlier pattern of the chain saw, so the
-    sentence says which cell the successor gets: the last seen or the declared.
+    ``carried`` is what the successor is handed, and the sentence quotes its
+    ``a``.  ``seen`` gives, per phase name, the last pattern of the chain that
+    saw it and the ``a`` it fitted.  Where the number came from is read by
+    comparing values, since a ``prepare`` hook or a cold start can put another
+    one there.
     """
     out = []
     for d in diagnostics:
         about = sorted(_unseen_phases([d]) & put_back)
         if about:
-            cell = ("it had when last seen" if structure.phases[about[0]].name in seen
-                    else "declared for it")
+            phase = carried.phases[about[0]]
+            a = phase.cell.a.value
+            label, last = seen.get(phase.name, ("", math.nan))
+            if math.isclose(a, last, rel_tol=1e-9):
+                source = f"last seen in {label}"
+                other = ("Leave its cell out of `carry=` to start from the declared "
+                         "one, or set one in `prepare=`.")
+            else:
+                source = ("declared" if any(
+                    p.name == phase.name and math.isclose(a, p.cell.a.value, rel_tol=1e-9)
+                    for p in declared.phases) else "the start this pattern was given")
+                other = "Set another in `prepare=`."
             d = d.model_copy(update={"message": (
-                f"{d.message} The next pattern starts this phase from the cell {cell}, "
-                "with the scale fitted here.")})
+                f"{d.message} The next pattern starts this phase from a = {a:.4f} Å, "
+                f"{source}, with the scale fitted here. {other}")})
         out.append(d)
     return out
 
@@ -2482,8 +2495,9 @@ class SequentialRefinement:
         #: that fit's site counts (``Refinement._answer_split``), so a split pair
         #: it collapsed is not counted afresh by the next pattern (WP-2418)
         previous_split: dict[str, tuple] | None = None
-        #: the names of the phases a pattern of this chain saw (_say_next_start)
-        seen_phases: set[str] = set()
+        #: per phase name, the last pattern of this chain that saw it and the
+        #: ``a`` it fitted (_say_next_start)
+        seen_phases: dict[str, tuple[str, float]] = {}
         #: the last accepted pattern's carry source (``previous``, moments
         #: floored) and variables, where a cold rung's held paths read their
         #: values, so they read what a warm rung would (WP-2081, rule 6).
@@ -2747,14 +2761,15 @@ class SequentialRefinement:
                 if not cancelled and position + 1 < n:
                     # a narrow ``carry`` hands on neither, so nothing is said
                     entry.diagnostics = _say_next_start(
-                        entry.diagnostics, fitted,
+                        entry.diagnostics, carried, self.structure,
                         {ip for ip in put_back if all(
                             _carried(renumber_path(p, moves) or p, self.carry)
                             for p in (f"phases.{ip}.cell.a", f"phases.{ip}.scale"))},
                         seen_phases)
                 unseen = _unseen_phases(best.diagnostics)
-                seen_phases.update(p.name for ip, p in enumerate(fitted.phases)
-                                   if ip not in unseen)
+                seen_phases.update({p.name: (names[k], p.cell.a.value)
+                                    for ip, p in enumerate(fitted.phases)
+                                    if ip not in unseen})
                 carried, floored_own = _floor_unsupported_moments(
                     carried,
                     [r.model_copy(update={"path": own.get(r.path, r.path)})

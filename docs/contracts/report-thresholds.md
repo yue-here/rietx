@@ -606,14 +606,6 @@ priced them before.  Its message ends in the call that puts the looser fit on
 the tighter cut.
 ``NESTED_COST_MARGIN`` keeps its value.  No fitted number moved.
 
-Also in 1.37 (WP-2004, settled by Claude): where the fit refined a phase scale,
-the ``sin2_over_lambda2`` template is fitted beside a constant, from four regions
-or more, and its ``r2`` is the share it adds.  It was fitted alone through the origin, which
-a free scale makes blind to a wrong Biso.  ``refine_biso`` is capped at confidence
-0.3, and its rationale gives the implied Biso error in Å² and names the causes with
-the same trend.  Its coefficient's unit was printed as Å⁻²·rel and is Å².
-No fitted number moved.
-
 Also in 1.37 (#1059, 2026-12-26): a time-of-flight bank's summary gives the
 reduced χ² and the Durbin-Watson d outside its regions on every fit that has
 channels there.  It gave them only where they passed ``OFF_REGION_CHI2_RED_HIGH``

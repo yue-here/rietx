@@ -448,11 +448,15 @@ Right / wrong / no pick, the plant being the truth:
 | Biso wrong, 12 simulated and 73 public | 46 / 27 / 12 | 72 / 7 / 6 | 46 / 5 / 34 |
 | its imitators, 38 simulated | 3 / 18 / 17 | 0 / 22 / 16 | 0 / 4 / 34 |
 
-The 3 right picks lost are fits whose planted error was K. The blind `decision-check` chose the built form over taking K out,
+Rerun on 2026-12-27 with the entry below taken out: the last two columns came back the same on the imitators, and the built one
+has the same 46 right and 5 wrong where Biso is wrong. The 3 right picks lost are fits whose planted error was K. The blind `decision-check` chose the built form over taking K out,
 as a lean, because taking it out names Biso where the cause is absorption or K. `generality-review`: it holds. The wavelength and
 the emission-line weights are instrument facts too and were not generalised to.
 
 ### 2026-12-26 (hunt 10, L2 and the seven) — a wrong Biso is named after the scale has refined (ghostshift runner, branch `feedback-ranking-1226`, on `hunt10-1226`)
+
+*Taken out on 2026-12-27, a proposal, by Claude.* Nobody asked for it, and it also fires on 17 of 19 fits whose cause is something
+else. `refine_biso` reads as before this entry. The share in `suggest()`'s sentence stays.
 
 **The written design is changed for one template.** v0.2 (`f53f8daea2`) fitted every angular template alone through the
 origin, since a joint fit gave a 0.02° zero as a 1.8° constant cancelled by a −1.8° cosθ. That is the position family,

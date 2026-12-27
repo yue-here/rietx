@@ -465,10 +465,24 @@ With an impurity whose lines lie beside the absent phase's, the phase reads as s
 *Settled by Claude*, blind-checked, inside question (1) below: every structural row goes back and the scale stays; a seeded row goes back to its
 seed, as the collapse already did. The code line is grouped by code, settled under the 2026-11-22 delegation. No column was added to `to_table()` or the GUI, since both print Rwp on every row.
 
-**For Yue.** (1) Both halves, in a fit and between patterns, are default actions, so they wait for his dated approval (`docs/rulings.md`, 2026-11-22:
-a neighbouring ruling dates no row). The one between patterns needs no field: `PHASE_UNCONSTRAINED` on that pattern's entry says which cell the
-next pattern starts the phase from, the last seen or the declared, and that the scale is the fitted one (`_say_next_start`, added on batch 28).
-A refiner who knows the phase returns near its starting cell would want the declared cell. (2) A line naming the pattern whose Rwp stands highest over its neighbours: his ruling of 2026-11-03 forbids it
+**Both halves settled by Claude** on 2026-12-27, checked blind, under the test Yue gave that day: "We should do things which we are very sure can
+improve accuracy and doesn't increase compute time dramatically. if we do things which then still require a lot of judgment from the
+caller, we might as well pass that call back to the caller." He asked that the series work be judged by it. He has not approved the two by name.
+Inside a fit, the phase returns to what the fit began with. A series starts the next pattern from the last-seen cell, because the chain carries what
+was last measured, with no rule of its own. The table above is a measurement of both, and the reason for neither.
+
+**The limit of both.** They act only when the phase reads as unseen. Beside a gross misfit (an unmodelled phase that took Rwp from 0.03 to 0.34)
+the absent phase read as seen in all 7 patterns.
+
+`PHASE_UNCONSTRAINED` on that pattern's entry gives the `a` the next pattern starts from and the pattern it was last seen in, or "declared". It names
+`carry=` and `prepare=` as the ways to choose another (`_say_next_start`). A refiner who knows the phase returns near its starting cell would want the
+declared one. It also says how many values the fit had moved and put back.
+
+**A scale past 3σ with its structure held** (2026-12-27). A weak phase held at its starting cell can print a scale over 3σ while the test, which frees
+the structure, reads under it. Of 56 simulated fits that put a weak phase back, the held reading was over 3σ in 30 and the test in none. The message
+called such a phase under the threshold and advised dropping it. It now gives both readings (`_scale_with_structure_held`). The hold is unchanged.
+
+**Open.** (2) A line naming the pattern whose Rwp stands highest over its neighbours: his ruling of 2026-11-03 forbids it
 ("a ranked line is noise", `2003-batch/batch.md`), on the ground that every pattern already prints its Rwp. Above ten patterns the middle ones do not.
 The checker's alternative, the hidden rows' Rwp range, was built on batch 27 (next entry).
 

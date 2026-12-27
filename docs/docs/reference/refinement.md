@@ -425,7 +425,7 @@ It never solves a third time.
 An early stage can take an absent phase for a present one while the background is still rough, and refine its cell on that misfit.
 When a stage's answer no longer sees the phase, its held parameters go back to the values the fit started from, or to the seed a stage gave them.
 If that happens at the last stage, the stage solves once more with the phase held there.
-`StageResult.collapsed` of the stage that holds them lists them.
+`StageResult.collapsed` of the stage that holds them lists them, and `PHASE_UNCONSTRAINED` says how many went back.
 A displacement hold is never lifted within a stage, because a phase with one d-spacing in range keeps it whatever the solve does.
 
 The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirrored by `PlanSpec.phase_support_sigma`.
