@@ -480,7 +480,8 @@ table are hunt 10's controls, whose Biso starts 0.15 to 0.2 off; one is now name
 
 Half the slope gives the planted Biso error within about 35 %. The imitators cannot be told apart, so the suggestion names them,
 its confidence stops at 0.3, the cap an inseparable trend already had, and it gives the implied error in Å². The
-printed unit, Å⁻²·rel, was wrong. The harness of `2017-batch/pass_20261226_report.py`, which holds the scale, still
+printed unit, Å⁻²·rel, was wrong. *(2026-12-27: the suggestion was taken out, and the unit is corrected on its own in batch 30. The error is
+dimensionless and sin²θ/λ² is in Å⁻², so the slope is in Å².)* The harness of `2017-batch/pass_20261226_report.py`, which holds the scale, still
 reads 28 abstained, 36 of 70 listed, 23 first and 118 others, so the audit rows quoting it stand.
 
 **The seven other misleading first suggestions** (wrong element twice, missing atom, tetragonal cell, doubled cell, undeclared
