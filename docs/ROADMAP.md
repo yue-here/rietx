@@ -589,7 +589,7 @@ scope creep. Each item names what fenced it.
   structure completion; #197); internal-standard and amorphous QPA; **modulated
   structures** (superspace — 1314 reads Jana's files without them; #258 the shared
   design, #678 its cut, N-W1 landed as PR #682; N-W2 landed as
-  [1992](wp/1992-nw2-magnetic-superspace-groups.md) and 2381, the seam as 2380; N-W3 is [1993](wp/1993-nw3-satellites-at-a-real-q.md)). **Magnetic structures left this fence 2026-09-02** for § Unscheduled's track (1326–1329). **A fit of an
+  [1992](wp/1992-nw2-magnetic-superspace-groups.md) and 2381, the seam as 2380, N-W3 as [1993](wp/1993-nw3-satellites-at-a-real-q.md)). **Magnetic structures left this fence 2026-09-02** for § Unscheduled's track (1326–1329). **A fit of an
   incommensurate cell and vector with no structural model (N-W4a) left it 2026-12-22** (ruling: 1993's
   log), with one vector and a second (#2330) refused by name. The first structure factor of a satellite repairs
   `satellite_reflections`' parent index first (#2304); the rest of the incommensurate case, polarised neutrons and magnetic X-rays stay fenced (1327's non-goals).
