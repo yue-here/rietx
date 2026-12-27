@@ -375,7 +375,7 @@ The phase builds without the texture in four cases, and [`GSAS2_GPX_TEXTURE_NOT_
 
 A texture that is 1 at every reflection loses nothing and raises nothing: every coefficient zero, or a cubic phase at order 2, which has no term.
 
-### March-Dollase, extinction and Stephens strain
+### Size, strain, March-Dollase and extinction
 
 GSAS-II keeps these per phase and histogram too, and a phase here has one of each.
 `to_structure` carries a term where every histogram the phase was fitted in states the same number.
@@ -386,6 +386,13 @@ GSAS-II's own functions were run beside rietx's on sixteen Laue settings, at ver
 | `Pref.Ori.` of kind `MD` | `Phase.preferred_orientation` | none. The ratio is rietx's r and the axis is its axis | 10<sup>−12</sup> |
 | `Extinction` | `Phase.extinction` | none. Both are a squared block size in µm² | 2×10<sup>−8</sup> below x = 0.25 |
 | `Mustrain` of kind `generalized` | `Phase.microstrain` | each coefficient times 1, 2, 3 or 4 | 10<sup>−12</sup> |
+| `Size` of kind `isotropic`, s in µm | `Phase.lor_size`, in degrees | (180/π)·λ/(10<sup>4</sup>·s) | 0.1 % |
+| `Mustrain` of kind `isotropic`, e in 10<sup>−6</sup> | `Phase.lor_strain`, in degrees | (180/π)·10<sup>−6</sup>·e | 0.1 % |
+
+The last two were compared with the widths GSAS-II stored in 33 projects.
+GSAS-II takes the angle of the width at the shifted peak position, which is the 0.1 %.
+Its default is a size of 1 µm and a microstrain of 1000, and a project keeps them where nobody refined them.
+They are carried too, because GSAS-II drew its peaks with them.
 
 The extinction is one model evaluated two ways.
 GSAS-II sums a truncated series and rietx uses the closed form ([Extinction](../theory/corrections.md)).
@@ -399,7 +406,8 @@ A term that is not carried is named with its reason in [`IMPORT_CORRECTION_NOT_C
 
 - histograms that state different values, including one that states none;
 - a time-of-flight histogram. rietx fits no March-Dollase factor or Stephens strain there, and the extinction was not measured there. GSAS-II's strain coefficients also mean twice the spread in d on a time-of-flight bank;
-- a strain with a Lorentzian share other than 1, since rietx's is all Lorentzian;
+- a strain or a size with a Lorentzian share other than 1, since a Stephens strain here is all Lorentzian and the split of the other two was not checked;
+- a size or a strain that is negative. The message gives each one's width in degrees, so you can type the one of the pattern you fit;
 - a non-zero S<sub>310</sub> on rhombohedral axes, or a non-zero S<sub>301</sub> in −31m. GSAS-II's own term is not the same for equivalent reflections there ([Microstructure](../theory/microstructure.md));
 - a negative extinction or ratio.
 

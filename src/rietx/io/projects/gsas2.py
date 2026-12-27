@@ -77,6 +77,7 @@ here.
 
 from __future__ import annotations
 
+import functools
 import math
 import pickle
 import re
@@ -2155,12 +2156,15 @@ class _Terms:
     extinction: float | None = None
     #: the fifteen coefficients in ``crystallography.stephens.S_NAMES`` order
     strain: tuple[float, ...] | None = None
+    #: ``lor_size`` and ``lor_strain``, degrees 2θ
+    size_deg: float | None = None
+    strain_deg: float | None = None
     corrections: tuple[Item, ...] = ()
     settings: tuple[Item, ...] = ()
 
 
 def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
-    """March-Dollase, extinction and Stephens strain, as rietx takes them.
+    """March-Dollase, extinction, size and strain, as rietx takes them.
 
     GSAS-II keeps each per phase and histogram and a phase here has one, so a
     term is carried where every histogram the phase was fitted in states the
@@ -2173,9 +2177,17 @@ def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
       by a truncated series and rietx by its closed form
       (:mod:`rietx.model.extinction`);
     * the Stephens coefficients are converted by :func:`_stephens`.
+
+    An isotropic size of s µm and microstrain of e ×10⁻⁶ are the Lorentzian
+    FWHMs (180/π)·λ/(10⁴·s)/cosθ and (180/π)·10⁻⁶·e·tanθ (Scherrer with K = 1;
+    Δd/d as an FWHM), ``lor_size`` and ``lor_strain``.  Those and the
+    instrument's X and Y give the widths 137 stored reflection lists hold,
+    within 0.1 % (WP-1911).
     """
     from ...schemas.structure import MARCH_R_MIN
     kinds = {h.name: h.kind for h in model.histograms}
+    waves = {h.name: h.wavelengths[0] for h in model.histograms
+             if h.constant_wavelength and h.wavelengths}
     pairs = [(hist, hap) for (owner, hist), hap in model.hap.items()
              if owner == chosen.name and hap.used
              # a single-crystal pair's extinction is another model, not a powder's
@@ -2238,8 +2250,35 @@ def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
         None, strain_why, settings, "phases.0.microstrain",
         lambda v: "an anisotropic microstrain: generalized "
                   f"{'/'.join(f'{t:g}' for t in v[0])} ×10⁻⁶")
+
+    def isotropic(row, degrees) -> tuple[float, float, float]:
+        """The file's number, its width in degrees and its Lorentzian share."""
+        if (row is None or row.kind != "isotropic" or not row.values
+                or not (stated := row.values[0].value)):
+            return (0.0, 0.0, 1.0)
+        return (stated, degrees(stated),
+                row.values[2].value if len(row.values) > 2 else 1.0)
+
+    def width_why(hist: str, v) -> str | None:
+        return ("a width is a positive number" if not 0.0 < v[1] < math.inf else
+                None if v[2] == 1.0 else
+                f"its Lorentzian share is {v[2]:g}, and that split was not checked")
+
+    size, spread = (agreed(
+        [(hist, isotropic(getattr(hap, row), functools.partial(degrees, hist)))
+         for hist, hap in pairs if hist in waves],     # constant wavelength
+        (0.0, 0.0, 1.0), width_why, settings, f"phases.0.{path}",
+        lambda v, words=words, unit=unit, path=path:
+            f"an isotropic {words} of {v[0]:g} {unit}, which is {path} {v[1]:.4g}°")
+        for row, words, unit, path, degrees in (
+            ("size", "size", "µm", "lor_size",
+             lambda hist, s: math.degrees(waves[hist] * 1e-4 / s)),
+            ("mustrain", "microstrain", "×10⁻⁶", "lor_strain",
+             lambda hist, e: math.degrees(1e-6 * e))))
     return _Terms(march=march, extinction=extinction,
                   strain=None if strain is None else _stephens(sg, *strain)[0],
+                  size_deg=None if size is None else size[1],
+                  strain_deg=None if spread is None else spread[1],
                   corrections=tuple(corrections), settings=tuple(settings))
 
 
@@ -2339,8 +2378,8 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     ``model.hap[...].scale`` on a normalisation of its own, so neither is
     copied.
 
-    **March-Dollase, extinction, Stephens strain and texture are carried**
-    where every histogram of the phase states the same numbers, in rietx's
+    **March-Dollase, extinction, the sample's size and strain, and texture are
+    carried** where every histogram of the phase states the same numbers, in rietx's
     convention (:func:`_pair_terms`, :func:`_gsas2_texture`).
 
     ``phase`` picks one of a multi-phase file by name or by GSAS-II's own phase
@@ -2515,6 +2554,9 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
             extinction=terms.extinction,
             microstrain=None if terms.strain is None
             else StephensStrain.from_values(terms.strain),
+            lor_size=rx.Parameter(value=terms.size_deg or 0.0, min=0.0, unit="deg"),
+            lor_strain=rx.Parameter(value=terms.strain_deg or 0.0, min=0.0,
+                                    unit="deg"),
             scale=rx.Parameter(value=1e-3, min=0.0))])
     except ValueError as exc:
         raise Gsas2GpxError(
