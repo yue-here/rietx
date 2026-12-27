@@ -24,13 +24,12 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
   `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`,
   `refine_cell`, `refine_scale`, `refine_biso`, `refine_profile_widths`,
   `refine_sample_size_broadening`, `refine_sample_strain_broadening`,
-  `refine_axial_asymmetry`, `refine_preferred_orientation`.
+  `refine_axial_asymmetry`.
 - **advice**, an edit that is yours, with `parameter_paths` empty by design:
   `increase_background_flexibility`, only ever in another action's `alternatives`.
 
-`refine_preferred_orientation` names its path even when the phase declares no such
-block: first declare the block on the
-axis the rationale names, or the stage frees nothing. A phase
+`report.texture` ranks the axes of a preferred orientation, and no action follows from
+it. Declare `Phase.preferred_orientation` on the axis you choose. A phase
 with no single fibre axis takes `Phase.texture` instead, at order 4 (6 on good data).
 Judge that by `result.texture` and the composition.
 

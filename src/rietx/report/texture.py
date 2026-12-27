@@ -45,8 +45,8 @@ scattering the model lacks scored r2 0.53 that way.
 
 Deliberately independent of the maturity gate: strong uncorrected texture is a
 *common cause* of an immature fit, so this diagnostic must still speak when
-Layer 1 otherwise abstains.  Acting on it (freeing r on an axis) is the
-strategy engine's decision.
+Layer 1 otherwise abstains.  Declaring a correction for it is the caller's
+decision, and no suggestion follows from it.
 
 Reference: Dollase (1986) J. Appl. Cryst. 19, 267.
 """
