@@ -281,8 +281,8 @@ The 1b docs recipe rests on one synthetic family and says so.
 - [x] `profile_fraction` refuses a phase whose scale the last fit did not refine (2026-12-25 (2nd)).
 - [x] The table and the trajectory carry the mole fractions, the calibration with its share of the esd and the
       element counts, and a `#` line says that the fractions are correlated (2026-12-25, #1653).
-- [ ] A width per phase in a mixture (`### Inherited`, 2026-12-26): the guide gives the route and the presets
-      stay (2026-12-27 entry); the skill's quantification row still lacks it.
+- [x] A width per phase in a mixture (`### Inherited`, 2026-12-26): the guide gives the route, the skill's
+      quantification row points to it, and the presets stay (2026-12-27 entry).
 - [x] An absent phase on nearly the cell of a real one, its scale held (`### Inherited`, 2026-12-24, (ii)): no safe
       form of the reading, on 486 fits (2026-12-25).
 - [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
@@ -362,7 +362,8 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   so that a phase sharper than the average can be reached. Reverting the revert brings both back. Owed then: the
   guide's pinned numbers, the slow rows and a fast suite, none of which ran on them.
 
-  *Next:* a clause in the skill's quantification row. `SKILL.md` is at its 17000-byte budget, so it needs a trade.
+  *Added when the branch was joined:* the skill's quantification row names the guide. It gave up the sentence on the
+  Le Bail gap, which `judging.md` § QPA and the background still says.
 
   *Found beside it.* `gui/src/next/Plan.svelte` prints a `resolve_plan` call with the preset and the mode
   alone. It leaves out the geometry, so on a Bragg-Brentano project the line gives another plan. The
