@@ -237,6 +237,15 @@ The reader dispatches on the file's `Type` line.
 
 `SH/L` is GSAS-II's combined (S+H)/L.
 An even split is the only reading one number admits, and [`GSAS2_INSTPRM_CONVENTION_ASSUMED`](diagnostics-files.md#gsas2_instprm_convention_assumed) reports it.
+GSAS-II refines `SH/L` without a bound and draws any value below 0.002 as 0.002, so a negative one is read as 0.002.
+
+On broad peaks the two programs draw one `SH/L` differently.
+GSAS-II sums the axial integral over a number of points that falls as the Lorentzian width grows (`psvfcjo.for`).
+Where that width in degrees exceeds the peak's axial spread, one point is left, and the peak moves 2.5 times as far as the integral moves it.
+rietx evaluates the integral, so it needs an `SH/L` 1.59 times larger to draw GSAS-II's peak.
+Five public laboratory projects with `SH/L` at 0.025 needed 1.56 to 1.6 times that value.
+Refine `axial_sl` and `axial_hl` together before you compare a fit with GSAS-II's.
+
 A file stating no `Diff-type` comes back with `geometry.kind` at `"unstated"`, as a `.prm` does, and a fit on it warns [`GEOMETRY_UNSTATED`](diagnostics-refinement.md#geometry_unstated).
 Set `geometry.kind` before you fit or write the instrument.
 GSAS-II picks one instead: Bragg-Brentano for a doublet, Debye-Scherrer otherwise.
@@ -251,12 +260,12 @@ Refused by name as well:
 - an energy-dispersive or unknown `Type`;
 - a non-zero `Z`, because `ProfileTCHZ` has no constant Lorentzian term; `Z` is zero in all 95 constant-wavelength histograms of GSAS-II's tutorial corpus;
 - a non-zero `Azimuth`, which changes what `Polariz.` means;
-- a negative `W`, `X` or `Y`, because those widths are bounded at zero here; GSAS-II bounds none of its width coefficients, and two of the four constant-wavelength files in that corpus converged to a negative `X`;
+- a negative `W` or `X`, because those widths are bounded at zero here, and a negative `Y` whose Lorentzian width goes below zero before 180°; GSAS-II bounds none of its width coefficients, and two of the four constant-wavelength files in that corpus converged to a negative `X`;
 - a `PNC` bank stating the `Lam1`/`Lam2` pair, and a `Lam2` with no `I(L2)/I(L1)`;
 - a file stating neither `Lam` nor `Lam1`;
 - a `Diff-type` other than the two GSAS-II names.
 
-A negative `U` or `V` is read, since those coefficients may be negative.
+A negative `U`, `V` or other `Y` is read, since those coefficients may be negative.
 [`GSAS2_INSTPRM_VALUE_DEFAULTED`](diagnostics-files.md#gsas2_instprm_value_defaulted) names a declared item the file omits, except `Z` and `Azimuth`, which reach no parameter here.
 Such an item comes back at this package's default.
 [`GSAS2_INSTPRM_FIELD_NOT_READ`](diagnostics-files.md#gsas2_instprm_field_not_read) names items the `Instrument` has no place for, such as `Bank`.
