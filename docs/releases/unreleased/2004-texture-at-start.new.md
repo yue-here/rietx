@@ -1,1 +1,0 @@
-- **The report finds a texture that the refined atoms hide** (WP-2004). `FitReport.texture_at_start` reads the texture check with the atoms back at the coordinates you started from. Where only that reading finds a texture, `refine_preferred_orientation` is suggested and says so.
