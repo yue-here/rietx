@@ -145,7 +145,7 @@ export const HISTORY_HELP: HelpBoxEntry = {
   lead: "Each refinement adds a row, the newest at the bottom.",
   items: [
     "Compare overlays that fit on the pattern. Press it again to take it off.",
-    "Restore loads its values as pending edits. Nothing changes until Apply.",
+    "Restore goes back to that step: its model, plan and fitted range. Every later step stays in the list.",
     "Click a row to read its details at the right: the call that made it, how it ended, its note and its diagnostics.",
     "Right-click a row to compare its values with the current state, make it current, branch from it, name it or write a note on it.",
   ],

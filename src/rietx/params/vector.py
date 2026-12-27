@@ -30,7 +30,7 @@ from __future__ import annotations
 import fnmatch
 import math
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Literal
@@ -39,6 +39,7 @@ import numpy as np
 from pydantic import ValidationError
 from scipy import sparse
 
+from .. import _atom_paths
 from ..crystallography.adp import U_NAMES
 from ..crystallography.fragments import ZMATRIX_ANGLE_EDGE, ZMATRIX_R_FLOOR
 from ..crystallography.magnetic.moments import (
@@ -60,6 +61,7 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
+from ..crystallography.twins import coordinate_snapshot, keeps_landed_tensor
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -333,6 +335,11 @@ BANK_ABSENT_PATHS: tuple[str, ...] = (
     *(f"instrument.profile.{name}" for name in ("u", "v", "w", "x", "y")),
 )
 
+#: Where a bank keeps those roles, for each message that must say so.
+BANK_ROLES = ("widths in instrument.source.profile_tof.*, the zero in "
+              "instrument.source.tzero, the position calibration in "
+              "instrument.source.difc/difa")
+
 
 # ``BANK_SIZE_UNITS`` (imported above, defined beside the fields in
 # ``schemas.structure``) is the unit a ``neutron_tof`` table registers each
@@ -569,11 +576,15 @@ def retired_spelling(path: str) -> str | None:
 def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]:
     """The ``turn_on`` entries that name nothing in ``known`` and can be wrong.
 
-    Two kinds, both the caller's mistake and never a healthy plan's miss
-    (WP-1414): a literal no entry has (:func:`is_literal_path`), and a pattern
-    under a retired spelling (:func:`retired_spelling`) that matches nothing.
+    Three kinds, none of which a shipped plan writes (WP-1414): a literal no entry has (:func:`is_literal_path`), a pattern
+    under a retired spelling (:func:`retired_spelling`) that matches nothing,
+    and a pattern that picks phases or atoms the model lacks
+    (:func:`~rietx._atom_paths.picked`, WP-2140): ``phases.0.atoms.O5.dof.*``
+    after O5 was renamed, or ``phases.0.atoms.[0-3].biso``, which counted
+    atoms until schema 0.64.
     Any other pattern matching nothing stays out, because that is how the
-    shipped plans reach a component a model may not declare.  A retired
+    shipped plans reach a component a model may not declare, and none of them
+    picks a phase or an atom.  A retired
     pattern that does match something (a ``vars.background_peaks`` the
     caller declared) is answered and stays out too.  Order kept, repeats
     dropped.  The one statement of the rule, for :class:`ParameterTable` and
@@ -584,6 +595,8 @@ def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]
     def unknown(g: str) -> bool:
         if is_literal_path(g):
             return g not in known
+        if _atom_paths.missing(g, known):
+            return True
         return (retired_spelling(g) is not None
                 and not any(fnmatch.fnmatchcase(p, g) for p in known))
 
@@ -615,20 +628,6 @@ PARENT_CELL_DRIFT_TOL = 1e-9
 #: tighter).  #1224 moved this from a tier-3 fraction of ½.
 PARENT_STRAIN_PD_MARGIN = 1e-9
 
-#: Fraction of the value a stage *starts from* that a cell length may travel
-#: within that stage, and an additive pad in Å so a small cell is not held
-#: tighter than a large one in absolute terms.
-CELL_WINDOW_FRACTION = 0.05
-CELL_WINDOW_PAD_A = 0.05
-
-#: The same window for a cell angle, in degrees.
-CELL_WINDOW_ANGLE_DEG = 2.0
-
-#: Absolute floor on a cell length (Å).  TOPAS's number; no crystal has a
-#: lattice repeat this short, so it is a floor on nonsense rather than a
-#: refinement bound.
-CELL_MIN_LENGTH_A = 1.5
-
 #: Unconditional post-solve safety window (fraction, degrees): the
 #: **trigger** for a runaway, never a value anything is moved to.  See
 #: ``refine.reset_cell_runaway``, which tests every cell parameter that is
@@ -644,64 +643,49 @@ CELL_MIN_LENGTH_A = 1.5
 #: driver would move every other value it also reaches, which is not this
 #: function's decision to make.  Such an escape is named instead, never
 #: silently passed through: see ``refine._vars_driven_cell_escapes`` and the
-#: review of #385 finding 1.  ``phase_support`` (the screen behind
-#: ``cell_window``'s own
-#: window above, and ``refine._hold_unsupported_phases``, WP-1301) is a
+#: review of #385 finding 1.  The hold on a phase the data cannot see
+#: (``refine._hold_unsupported_phases``, WP-1301) is a
 #: per-phase test and cannot see a *joint* degeneracy: two free
 #: phases sharing a near-identical cell trade scale against each other along
 #: an axis that is exactly as flat as an absent phase's, and the phase that
 #: ends up walking it can be the one with the real, undiminished scale — its
 #: own modelled contribution never drops below
-#: :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, so neither the window
-#: nor the hold ever applies to it.  Measured (a multi-phase in-situ
+#: :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, so the hold never
+#: applies to it.  Measured (a multi-phase in-situ
 #: series, 2026-09-17): a synthetic two-phase LaB6 pattern, one copy at full scale
 #: and a second at a 2 % trace with the *same* starting cell, freeing scale
 #: and cell together in one stage — the fully-supported phase's own cell
 #: (not the trace phase's) ran 4.1566 -> 3803 Å in twenty TRF iterations of
-#: that one stage, unwindowed the whole time, and crashed the next stage's
-#: ``generate_reflections`` with the WP-1110 refusal before
-#: ``freeze_cell_windows`` for that next stage ever ran.
+#: that one stage and crashed the next stage's
+#: ``generate_reflections`` with the WP-1110 refusal.
 #:
 #: Applied to the *outcome*, never as a live solver bound: a bound scipy's
 #: TRF actually sees changes its trust-region step scaling even when never
-#: hit (measured, WP-1110: windowing an honest phase's cell alone took the
+#: hit (measured, WP-1110: bounding an honest phase's cell alone took the
 #: IUCr ``cpd-1c`` collapsed refit from 82 to its 400-iteration budget and
-#: left it at a worse Rwp) — which is exactly why the support-based window
-#: is restricted to phases judged invisible rather than applied to every free
-#: cell, and why this fallback cannot be a second live bound without costing
-#: every other test's iteration count and pinned digits.  A stage that never
+#: left it at a worse Rwp).  A stage that never
 #: leaves this window (every one WP-1110's own 51-transition survey measured:
-#: worst honest single-stage move 2.8e-4 relative, five orders inside it) is
+#: worst honest single-stage move 2.8e-4 relative, 500 times inside it) is
 #: therefore bit-identical whether or not this check exists at all.
-#: ±15 % is three times :data:`CELL_WINDOW_FRACTION` — wide enough that no
+#: ±15 % is wide enough that no
 #: real measurement needs it (thermal expansion and a composition swing are
 #: each a few percent at most) and narrow enough that an escaping cell is
 #: caught in Å rather than left to reach the thousands.  It fired in none of
 #: WP-1523's 104 fits.
+#:
+#: Until 1.15 a stage also bounded an unseen phase's cell at a third of this.
+#: The hold (WP-1301) holds such a column first, so that window bounded a free
+#: cell in none of the 3 060 solves counted and was removed (WP-2017 group H).
 CELL_SAFETY_FRACTION = 0.15
-CELL_SAFETY_ANGLE_DEG = 3.0 * CELL_WINDOW_ANGLE_DEG
-
-#: A cell angle is degenerate at 0° and 180° — the metric tensor is singular
-#: there — so the window is clipped inside them.
-_ANGLE_MIN_DEG = 1.0
-_ANGLE_MAX_DEG = 179.0
+CELL_SAFETY_ANGLE_DEG = 6.0
 
 
-def _cell_parameter_name(path: str, *, phases: set[int] | None) -> str | None:
-    """``"phases.0.cell.a"`` → ``"a"`` when phase 0 is in ``phases``, else None.
+def _cell_parameter_name(path: str) -> str | None:
+    """``"phases.0.cell.a"`` → ``"a"``, and ``None`` for any other path.
 
-    ``phases=None`` means *any* phase — asked only by ``refine``'s
-    unconditional post-solve safety net (``reset_cell_runaway`` and the
-    helpers that name, word and withhold around it), which reads every cell
-    path regardless of which phase it belongs to.
-    (:meth:`ParameterTable.bounds` never passes ``None`` here: it calls this
-    with ``phases=windowed``, the support-based window's own set from
-    ``freeze_cell_windows``, which asks only of the phases that declared.)
-
-    Read off the path rather than recorded on the :class:`Entry`, because the
-    window is applied at the optimiser interface and the entries there arrive
-    from :meth:`ParameterTable.bounds` (or the safety net above) with nothing
-    but their paths to go on.
+    Asked by ``refine``'s post-solve safety net (``reset_cell_runaway`` and the
+    helpers that name, word and withhold around it), of every phase's cell.
+    Read off the path rather than recorded on the :class:`Entry`.
     """
     parts = path.split(".")
     # a phase's own cell, or the parent's cell a ``Phase.parent_cell`` child
@@ -711,155 +695,20 @@ def _cell_parameter_name(path: str, *, phases: set[int] | None) -> str | None:
             len(parts) == 5 and parts[0] == "phases" and parts[2] == "parent_cell"
             and parts[3] == "cell"):
         name = parts[-1]
-        if name not in _CELL_NAMES:
-            return None
-        try:
-            ip = int(parts[1])
-        except ValueError:
-            return None
-        return name if phases is None or ip in phases else None
+        return name if name in _CELL_NAMES and parts[1].isdigit() else None
     return None
 
 
-def cell_window(name: str, value: float, lo: float, hi: float,
-                *, path: str | None = None,
-                fraction: float = CELL_WINDOW_FRACTION,
-                angle_deg: float = CELL_WINDOW_ANGLE_DEG) -> tuple[float, float]:
-    """The default bounds on one cell parameter, anchored at ``value``.
+def cell_ran_away(name: str, start: float, value: float) -> bool:
+    """Whether cell parameter ``name`` left its window about ``start``.
 
-    ``fraction``/``angle_deg`` default to the per-phase-support window's own
-    constants; ``refine.reset_cell_runaway`` passes
-    :data:`CELL_SAFETY_FRACTION`/:data:`CELL_SAFETY_ANGLE_DEG` instead, three
-    times as wide, to find a cell that escaped during a stage regardless of
-    which phase it belonged to — see that constant's docstring.  Every
-    existing caller of this function keeps the old numbers.
-
-    **Why a cell needs a default bound at all.**  Every structural parameter of
-    a phase reaches the pattern only through ``scale × |F|² × profile``, so a
-    phase whose scale has fallen to its floor contributes a *flat direction*:
-    moving its cell changes the calculated pattern by nothing, the Jacobian
-    column is zero to within noise, and the trust region wanders along it.  The
-    fit still reports ``converged`` — the runaway parameter genuinely does not
-    affect Rwp — while the reflection count grows with the cell volume until
-    :func:`~rietx.crystallography.symmetry.generate_reflections` refuses
-    outright, hundreds of stages downstream of the cause.  Measured in WP-1110:
-    an absent phase went 5.2 → 25.6 Å in one synthetic fit (Rwp 0.0415,
-    ``converged``), and two independent agents drove real phases to a ≈ 39 293 Å
-    and a ≈ 40 000 Å on a 68-pattern series.
-
-    **The shape is TOPAS's** (TOPAS-Academic v8 Technical Reference § 2.17,
-    Table 2-1), which bounds ``a, b, c`` by ``Max(1.5, 0.995·Val − 0.05)`` to
-    ``1.005·Val + 0.05`` and the angles by ``Val ± 0.2``, re-evaluating ``Val``
-    every iteration — *"hard limits are avoided where possible; instead,
-    parameter values move within a range during an iteration."*  A moving
-    window is not available here: a stage hands ``scipy.optimize.least_squares``
-    one fixed ``bounds`` pair.  So the window is re-anchored at every **stage**
-    compile instead — this table is rebuilt there, and ``apply_to_models``
-    writes back only ``Parameter.value``, so the window never enters the stored
-    structure and a cell that legitimately drifts across a series re-anchors on
-    every stage of every pattern.
-
-    That makes the fraction a stage's worth of TOPAS travel rather than an
-    iteration's, and 0.5 % per iteration compounds to 5.1 % over ten.  WP-1110
-    measured the other side of it: across 51 stage transitions of the 11-BM NAC
-    and SRM 660c protocols the widest honest single-stage move was 2.8e-4
-    (median 9.2e-8), a synthetic LaB₆ started 1 % wrong closed the whole gap in
-    one stage at 9.9e-3, and started 3 % wrong the fit failed on its own (Rwp
-    0.96) with the basin, not any bound, as the obstacle.  So
-    :data:`CELL_WINDOW_FRACTION` clears the widest legitimate single-stage move
-    by 5× and the real-protocol one by 180×.
-
-    **A finite stored bound is the caller's claim and is kept**, per side —
-    TOPAS's *"user defined min/max limits override the defaults"*.  Only an
-    infinite side is a side on which nobody made a claim, and ±inf is what a
-    :class:`~rietx.schemas.common.Parameter` carries when its bounds were never
-    set.  That test is used rather than ``model_fields_set`` because it has to
-    survive a JSON round trip, where every field arrives "set".
-
-    **It is applied only to phases the data cannot see** — the set
-    ``run_least_squares`` freezes through
-    :meth:`ParameterTable.freeze_cell_windows`, off the screen
-    :meth:`~rietx.model.forward.CompiledModel.phase_support` at the stage
-    start, where there is no Jacobian for the scale's significance — and that
-    restriction is measured, not conservatism.  A window is not free: scipy's
-    TRF derives its per-coordinate trust-region scale from the distance to the
-    bounds, so bounding a cell changes the *step* the solver takes in it even
-    when the bound is never reached.  Measured on the IUCr round robin's
-    chained ``cpd-1c``, whose cell finishes 0.24 Å inside a ±5 % window and
-    never touches it: windowing every phase took the collapsed warm refit from
-    82 iterations to its 400-iteration budget, and it stopped at Rwp 0.1501
-    against 0.1079 — just good enough to clear ``sequential``'s reseed fence, so
-    the pattern was accepted rather than rescued and its corundum fraction came
-    back 9.04 wt % against 6.30. A bound that silently degrades a fit nothing
-    reports is the failure this WP exists to remove, not a cost worth paying on
-    phases that were never going to run away.
-
-    (The same sweep found ±10 % and wider *beating* unbounded on that pattern —
-    82 iterations against 641, same answer — because finite bounds precondition
-    a badly-scaled problem.  That is a speed lead for the v1.1 harness WPs, not
-    something to take here: a correction does not ship on an Rwp comparison, and
-    this one's evidence is a diagnostic.)
-    **A value no cell can take is refused here, by name.**  The clamp below
-    keeps the window from excluding where the parameter already is, and a
-    *positive* length under :data:`CELL_MIN_LENGTH_A` therefore keeps its
-    window and travels — a cell below the floor is a model to refuse where
-    there is a diagnostics channel (the rule in ``crystallography.cif`` one
-    rank up), not a bound to raise on here.  But a length ``≤ 0`` or an angle
-    outside ``(0°, 180°)`` is not a short cell, it is not a cell: the metric
-    tensor is singular or indefinite there, and the clamp turns it into a
-    *degenerate* window, because ``value·(1 + f) + pad < value`` once
-    ``value ≤ −pad/f`` snaps both ends onto ``value``.  ``least_squares``
-    then raises ``Each lower bound must be strictly less than each upper
-    bound``, which names no parameter, nothing about cells and nothing about
-    the phase — measured in WP-1130, where a trigonal ``a`` ran to −42.7 Å
-    during a cumulative stage and the traceback said none of that.  So the
-    raise is made here instead, carrying ``path``.  The postcondition is the
-    point and is asserted at the end: this function never returns
-    ``lo >= hi``.
+    :data:`CELL_SAFETY_FRACTION` of a length and :data:`CELL_SAFETY_ANGLE_DEG` of
+    an angle, either way, as ``CELL_RUNAWAY`` prints it.  A value that is not a
+    number has left it.
     """
-    where = repr(path) if path is not None else f"cell parameter {name!r}"
     if name in ("alpha", "beta", "gamma"):
-        if not 0.0 < value < 180.0:
-            raise ValueError(
-                f"{where} is {value}°, which is not a cell angle: the metric "
-                "tensor is singular at 0° and 180° and indefinite outside "
-                "them.  Refuse the model rather than bounding it — a cell "
-                "this far out is a transcription or a diverged stage, not a "
-                "parameter to window.")
-        window_lo = max(_ANGLE_MIN_DEG, value - angle_deg)
-        window_hi = min(_ANGLE_MAX_DEG, value + angle_deg)
-    else:
-        if not value > 0.0:
-            raise ValueError(
-                f"{where} is {value} Å, which is not a cell length.  Refuse "
-                "the model rather than bounding it — a cell this far out is a "
-                "transcription or a diverged stage, not a parameter to "
-                f"window.  (A positive length below the {CELL_MIN_LENGTH_A} Å "
-                "floor is left alone here and reported where there is a "
-                "diagnostics channel.)")
-        window_lo = max(CELL_MIN_LENGTH_A,
-                        value * (1.0 - fraction) - CELL_WINDOW_PAD_A)
-        window_hi = value * (1.0 + fraction) + CELL_WINDOW_PAD_A
-    # never propose a window that excludes where the parameter already is: a
-    # cell below the floor is a model to refuse elsewhere, not a bound to raise
-    # on here (ParameterTable has no diagnostics channel — the rule in
-    # crystallography.cif one rank up)
-    window_lo, window_hi = min(window_lo, value), max(window_hi, value)
-    out_lo = window_lo if lo == -np.inf else lo
-    out_hi = window_hi if hi == np.inf else hi
-    if not out_lo < out_hi:
-        # The window branches above cannot produce this (both clamp around
-        # ``value``), so it is always a *stored* bound pair that has no
-        # interior: ``min == max`` passes the schema's ``min <= value <= max``
-        # and reaches here whenever such an entry is also free.  Kept because
-        # the caller hands scipy this pair directly and a degenerate one is
-        # what WP-1130 came here for.
-        raise ValueError(
-            f"{where}: the window for value {value} is degenerate, "
-            f"[{out_lo}, {out_hi}].  A stored bound pair with no interior "
-            "(min == max) on a free parameter is the way to reach this; "
-            "fix the model rather than refining against it.")
-    return out_lo, out_hi
+        return not abs(value - start) <= CELL_SAFETY_ANGLE_DEG
+    return not abs(value - start) <= CELL_SAFETY_FRACTION * abs(start)
 
 
 #: The sample strain terms this cap covers, in the units each one is stored in:
@@ -975,8 +824,7 @@ def strain_cap(tt_min: float, tt_max: float) -> float:
     the sample that only a reader can settle, off
     ``RefinementResult.microstructure``.
 
-    **Enforced at stage granularity**, exactly like :func:`cell_window`, and
-    with the same consequence: a single stage that starts below the cap is
+    **Enforced at stage granularity**: a single stage that starts below the cap is
     unbounded and can cross it, and the *next* stage — plans are cumulative,
     so a strain term freed once stays free — pulls it back and reports
     ``BOUND_HIT``.  A fence to be pulled back behind, not one it is forbidden
@@ -1010,7 +858,7 @@ def strain_cap_hi(name: str, value: float, hi: float, cap: float) -> float:
     * **A finite stored bound is the caller's claim and is kept.**  ``±inf`` is
       what a :class:`~rietx.schemas.common.Parameter` carries when nobody set
       its bounds, so an infinite side is the only side on which no claim was
-      made — :func:`cell_window`'s rule, and TOPAS's *"user defined min/max
+      made — TOPAS's rule, *"user defined min/max
       limits override the defaults"*.  Setting ``max`` on the parameter is
       therefore also the one-line way to switch this cap off: any finite value,
       including a deliberately enormous one, outranks it.
@@ -1231,7 +1079,7 @@ def size_cap_hi(name: str, value: float, hi: float, cap: float) -> float:
 
 
 def _tie_text(tie: AffineTie) -> str:
-    """``2·phases.0.atoms.0.biso + 0.5`` — a tie in the spelling a caller wrote."""
+    """``2·phases.0.atoms.O1.biso + 0.5`` — a tie in the spelling a caller wrote."""
     parts = [f"{coeff:g}\u00b7{src}" for src, coeff in tie.terms]
     if tie.const:
         parts.append(f"{tie.const:g}")
@@ -1272,16 +1120,15 @@ def tie_window(lo: float, hi: float, coeff: float,
     not, whereas the inner box would quietly delete solutions the caller asked
     for.  An unbounded co-source gives ±inf here, which is the honest answer.
 
-    Applied in :meth:`ParameterTable.bounds` beside :func:`cell_window`,
+    Applied in :meth:`ParameterTable.bounds` beside
     :func:`strain_cap_hi` and :func:`size_cap_hi`, and for the same reason they
     live there: it is a **solver** bound for the stage about to run, derived
     from two declarations the caller already made, never a fact about the
     stored parameter — so it must not surface through ``ParameterRow`` or the
-    ``.rxt`` document as a claim nobody wrote.  **Last of the four, and that is
-    load-bearing**: :func:`cell_window` reads an infinite side as the side
-    nobody claimed, so a window applied ahead of it would pass as a claim the
-    caller never made and switch the runaway guard off (measured: the cell comes
-    back at the dependent's own [0, 100] instead of [3.89877, 4.41443]).
+    ``.rxt`` document as a claim nobody wrote.  **Last of the three, and that is
+    load-bearing**: the two caps read an infinite side as the side
+    nobody claimed, so a window applied ahead of them would pass as a claim the
+    caller never made and switch the cap off.
 
     **Prior art.**  TOPAS honours bounds inside the matrix solve and lets a
     limit itself be an expression of other parameters (Coelho, 2018,
@@ -1300,6 +1147,25 @@ def tie_window(lo: float, hi: float, coeff: float,
     return (a, b) if coeff > 0.0 else (b, a)
 
 
+def landed(value: float, lo: float, hi: float, size: float) -> float:
+    """``value``, or the bound it crossed where it did so by rounding alone.
+
+    A value computed from other parameters carries their rounding: with
+    occ_Zn = 1 − occ_Zr − occ_Ca, a site filled to its limit comes out at
+    −5.6e-17 as often as at 0.  A model holds no value outside its bounds, so
+    the write-back refused the answer of a fit that broke nothing (WP-2018).
+    ``size`` is the sum of the terms' sizes, |const| + Σ|coeff·source|, and a
+    crossing within :data:`~rietx.optimize.lm._ROW_ROUNDING` of it is the one
+    the default driver counts as the rounding of a row it holds.  Any larger
+    crossing comes back as it is, and is refused where it is written.
+    """
+    from ..optimize.lm import _ROW_ROUNDING  # lazy: optimize imports params
+
+    bound = lo if value < lo else hi if value > hi else value
+    # a size that is not finite (a formula's infinite slope) measures nothing
+    near = math.isfinite(size) and abs(value - bound) <= _ROW_ROUNDING * size
+    return bound if near else value
+
 
 def _magnetic_component_drawn(phase, instrument) -> bool:
     """Whether a pattern on ``instrument`` draws ``phase``'s magnetic term.
@@ -1316,6 +1182,13 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
     except ValueError:
         return False
 
+
+#: :data:`FLOOR_SEEDS`' size for a width in deg 2θ, and through its square for
+#: a Gaussian variance in deg².
+FLOOR_SEED_DEG = 1e-3
+
+#: :data:`FLOOR_SEEDS`' size for an extinction coefficient in µm².
+FLOOR_SEED_UM2 = 1e-3
 
 #: A typical size for a width-like row, keyed by the unit its
 #: :class:`Parameter` declares.  One reader: the forward-difference step of a
@@ -1334,7 +1207,12 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
 #: below its neighbours.  WP-1938 refines every row in its own units, so the
 #: column at a floor is the physical one and that seed is gone; the sizes
 #: stayed, being the step's.  A new width unit belongs here.
-FLOOR_SEEDS: dict[str, float] = {"deg": 1e-3, "deg^2": 1e-3 ** 2, "um^2": 1e-3}
+#:
+#: The two sizes are the named numbers above, so the audit walk sees them (it
+#: cannot see into a dict); the deg² entry is the deg one squared by
+#: construction (WP-2017 Q22b).
+FLOOR_SEEDS: dict[str, float] = {"deg": FLOOR_SEED_DEG, "deg^2": FLOOR_SEED_DEG ** 2,
+                                 "um^2": FLOOR_SEED_UM2}
 
 
 @dataclass(frozen=True)
@@ -1384,7 +1262,16 @@ def _mode_moved_atoms(phase) -> set[int]:
             if any(any(v != 0.0 for v in mode.vectors[j]) for mode in modes.modes)}
 
 
-def fixed_sites_asking_to_vary(structure: Structure) -> list[tuple[str, object]]:
+def _symmetry_position(base: str, site, site_positions) -> np.ndarray:
+    """The position a site's symmetry is read at: its own, unless
+    ``site_positions`` (:class:`ParameterTable`) names another."""
+    if site_positions and base in site_positions:
+        return np.asarray(site_positions[base], dtype=np.float64)
+    return np.array([site.x.value, site.y.value, site.z.value])
+
+
+def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
+                               ) -> list[tuple[str, object]]:
     """Every site whose coordinates its symmetry fixes, while one asks to vary.
 
     The one authority for which sites those are, read by the table's refusal
@@ -1394,24 +1281,44 @@ def fixed_sites_asking_to_vary(structure: Structure) -> list[tuple[str, object]]
     distortion mode moves is checked by that owner's own refusal, and every
     other atom and every body origin against its stabiliser.  Returns
     ``(base path, site)`` pairs in walk order, the site being the structure's
-    own ``Atom`` or ``BodyOrigin``.
+    own ``Atom`` or ``BodyOrigin``.  ``site_positions`` is
+    :class:`ParameterTable`'s.
     """
     found: list[tuple[str, object]] = []
     for ip, phase in enumerate(structure.phases):
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
         placed = {label for body in phase.rigid_bodies for label in body.atoms}
         moved = _mode_moved_atoms(phase)
-        sites = [(f"phases.{ip}.atoms.{j}", atom) for j, atom in enumerate(phase.atoms)
+        sites = [(_atom_paths.base(ip, phase.atoms, j), atom) for j, atom in enumerate(phase.atoms)
                  if atom.label not in placed and j not in moved]
         sites += [(f"phases.{ip}.rigid_bodies.{b}.origin", body.origin)
                   for b, body in enumerate(phase.rigid_bodies)]
         for base, site in sites:
             if not any(getattr(site, c).vary for c in ("x", "y", "z")):
                 continue
-            xyz = np.array([site.x.value, site.y.value, site.z.value])
+            xyz = _symmetry_position(base, site, site_positions)
             if len(coordinate_basis(stabilizer_rotations(sg, xyz))) == 0:
                 found.append((base, site))
     return found
+
+
+def clear_fixed_site_flags(structure: Structure, to: bool | None
+                           ) -> list[tuple[str, str, Parameter]]:
+    """Set ``vary=to`` on every free coordinate of a fully fixed site.
+
+    :func:`fixed_sites_asking_to_vary` names the sites, so this clears exactly
+    what a table over ``structure`` would refuse.  Returns ``(base path, axis,
+    Parameter)`` for each flag cleared, in walk order.  ``False`` is a person's
+    hold (WP-2341), for a caller who asked; a fit that landed there passes ``None``.
+    """
+    cleared: list[tuple[str, str, Parameter]] = []
+    for base, site in fixed_sites_asking_to_vary(structure):
+        for axis in ("x", "y", "z"):
+            param = getattr(site, axis)
+            if param.vary:
+                param.vary = to
+                cleared.append((base, axis, param))
+    return cleared
 
 
 def _refuse_fixed_but_free(bases: list[str]) -> None:
@@ -1507,6 +1414,28 @@ def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
     return block
 
 
+def _axis_turn(a: np.ndarray, b: np.ndarray, e0: np.ndarray) -> np.ndarray:
+    """The least turn (rad, a rotation vector) carrying unit axis ``a`` onto ``b``.
+
+    A linear body's whole turn: one about its own axis moves no atom, so two
+    records of one pose can differ by it.  ``e0``, normal to ``a``, is the
+    axis taken where the two are exactly antiparallel (#801).
+    """
+    axis = np.cross(a, b)
+    sin, cos = float(np.linalg.norm(axis)), float(a @ b)
+    # near antiparallel the cross product is rounding noise, with
+    # a component along ``a`` that E's plane would drop, shortening
+    # the turn (1e-5 in a coordinate at sin = 6e-17); any axis
+    # normal to ``a`` is exact there, so project onto that plane
+    axis = axis - (axis @ a) * a
+    norm = float(np.linalg.norm(axis))
+    if norm != 0.0:
+        return axis / norm * math.atan2(sin, cos)
+    if cos > 0.0:
+        return np.zeros(3)
+    return math.pi * e0 / np.linalg.norm(e0)
+
+
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1517,7 +1446,23 @@ class ParameterTable:
     """
 
     def __init__(self, structure: Structure, instrument: Instrument, *,
-                 joint: bool = False):
+                 joint: bool = False,
+                 site_positions: Mapping[str, np.ndarray] | None = None,
+                 recorded: bool = False):
+        # a label assigned in place (``phase.atoms[4].label = "O3"``) runs no
+        # validator, and two atoms on one path would share every edit (WP-2140)
+        for phase in structure.phases:
+            phase._refuse_repeated_labels()
+        #: atom base path → the position its site symmetry is read at, for an
+        #: atom whose stored coordinates say another.  A fit builds one table,
+        #: at its start, so an atom it carried onto a special position keeps
+        #: the freedoms it began with.  A history step drawn again hands in
+        #: where that fit started (``refine._fitted_sites``, WP-1990).
+        self._site_positions = dict(site_positions or {})
+        #: ``True`` for the models of a history step.  A step holds no mark of
+        #: :func:`~rietx.crystallography.twins.keep_landed_tensors`, and a
+        #: tensor there that its position forbids is one a fit ended with.
+        self._recorded = recorded
         #: ``True`` when this table is one pattern of a joint fit, so the
         #: wavelength count is somebody else's to make —
         #: :class:`~rietx.params.multi.MultiParameterTable`, the only object
@@ -1526,14 +1471,19 @@ class ParameterTable:
         #: wavelength is refused here, in ``__init__``, like every other
         #: symmetry-of-the-problem refusal.
         self._joint = joint
+        #: the coordinates this table's site DOFs were numbered from.  A fit
+        #: solves every stage on one table, so a site it lands on a special
+        #: position leaves the models numbered differently from these rows
+        #: (``Refinement._in_model_numbering``, WP-2418)
+        self.numbered_from = coordinate_snapshot(structure, self._site_positions)
+        #: each phase's name, in order, for a reader that holds no ``Structure``
+        #: (``viz.snapshot``)
+        self.phase_names = [p.name for p in structure.phases]
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
         #: on the isotropic ray without rebuilding the symmetry basis
         self._strain_unit: dict[str, np.ndarray] = {}
-        #: phases whose cells take the default window this stage, or None for
-        #: "no claim made" — see :meth:`freeze_cell_windows`
-        self._cell_window_phases: set[int] | None = None
         #: the stage's strain cap, or ``None`` for "no claim made" —
         #: see :meth:`freeze_strain_cap`
         self._strain_cap: float | None = None
@@ -1563,13 +1513,22 @@ class ParameterTable:
         #: table's arithmetic is untouched: the rebuild writes the literal 1.0
         #: it always wrote, and ``x0``/``bounds`` skip the lookup's branch.
         self._value_scale: dict[str, float] = {}
+        #: rows a caller tied (:meth:`set_tie`), beside the ones the symmetry,
+        #: a body or a mode ties when the table is built
+        self._caller_tied: set[str] = set()
+        #: whether the values are a solve's answer (:meth:`commit`) and not an
+        #: edit's: an answer may open the limit of a row the package places
+        #: (:meth:`crossed_limits`), an edit is refused there
+        self.holds_answer = False
+        #: the rows whose limit :meth:`apply_to_models` opened on the models
+        self._opened: set[str] = set()
         #: path → the unit its :class:`Parameter` declared, for every entry
         #: :meth:`_add` built.  Read by ``optimize.least_squares._fd_typicals``,
         #: which sizes a column's step by unit (WP-1936); kept
         #: beside :class:`Entry` rather than in it, because ``Entry`` mirrors
         #: ``ParameterRow`` field for field.
         self._units: dict[str, str | None] = {}
-        #: atom base path (``phases.0.atoms.2``) → the orthonormal frame of
+        #: atom base path (``phases.0.atoms.O3``) → the orthonormal frame of
         #: that site's allowed moment subspace, in crystal-axis rows.  Built
         #: here from the declared cell, rebuilt at every stage start by
         #: :meth:`reframe_moments` from the cell that stage starts from, and
@@ -1583,6 +1542,9 @@ class ParameterTable:
         #: no rigid body, and every reader below takes the affine path
         #: bit-for-bit when it is.
         self.derived: list[DerivedBlock] = []
+        #: formula target → the tie each of its followers had before its block
+        #: wrote them, which :meth:`remove_expression` gives back
+        self._formula_ties: dict[str, dict[str, AffineTie]] = {}
         #: (body base path, body name, its block), in collection order
         #: (WP-1805): the write-back and the rigidity check walk this
         #: A body's rotation DOFs are the **anchored-rotation** kind (WP-1805),
@@ -1697,7 +1659,8 @@ class ParameterTable:
                                           tuple[bool, ...], tuple[str, ...]]] = {}
         # every fixed site at once, before the walk, which would stop at the
         # first (WP-1913, #728 item 4)
-        _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(structure)])
+        _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(
+            structure, self._site_positions)])
         self._collect(structure, instrument)
         self._hold_fixed_settings()
         self._rebuild()
@@ -2023,16 +1986,16 @@ class ParameterTable:
                      for label in body.atoms}
             moved = self._collect_distortion_modes(base, phase)
             for j, atom in enumerate(phase.atoms):
+                site = _atom_paths.base(ip, phase.atoms, j)
                 if atom.label in owner:
-                    self._collect_body_atom_coords(f"{base}.atoms.{j}", atom,
-                                                   *owner[atom.label])
+                    self._collect_body_atom_coords(site, atom, *owner[atom.label])
                 elif j in moved:
-                    self._collect_mode_atom_coords(f"{base}.atoms.{j}", sg, phase, j)
+                    self._collect_mode_atom_coords(site, sg, phase, j)
                 else:
-                    self._collect_atom_coords(f"{base}.atoms.{j}", sg, atom)
-                self._add(f"{base}.atoms.{j}.occ", atom.occ)
-                self._collect_atom_adps(f"{base}.atoms.{j}", sg, atom)
-                self._collect_atom_moment(f"{base}.atoms.{j}", phase, atom)
+                    self._collect_atom_coords(site, sg, atom)
+                self._add(f"{site}.occ", atom.occ)
+                self._collect_atom_adps(site, sg, atom)
+                self._collect_atom_moment(site, phase, atom)
             for b, body in enumerate(phase.rigid_bodies):
                 self._collect_body(base, sg, phase, b, body)
             if phase.floating_origin is not None:
@@ -2283,7 +2246,7 @@ class ParameterTable:
         DOFs are unbounded displacements; bounds declared on x/y/z do not
         constrain them.
         """
-        xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
+        xyz = _symmetry_position(base, atom, self._site_positions)
         basis = coordinate_basis(stabilizer_rotations(sg, xyz))
         want_vary = any(getattr(atom, c).vary is True for c in ("x", "y", "z"))
         if len(basis) == 0 and want_vary:
@@ -2403,7 +2366,7 @@ class ParameterTable:
                 "coordinates of a mode-moved atom are derived: move it with "
                 "set_values on phases.*.distortion_modes.modes.*.amplitude, or restate "
                 "the child with displacive_statement")
-        paths = self._distortion[base.split(".atoms.")[0]][0]
+        paths = self._distortion[f"phases.{_atom_paths.split(base).phase}"][0]
         for c_idx, c in enumerate(("x", "y", "z")):
             p: Parameter = getattr(atom, c)
             terms = tuple((paths[m], float(vectors[m, c_idx]))
@@ -2528,9 +2491,9 @@ class ParameterTable:
         dofs = [d for d in self._anchored_dofs if d.startswith(prefix)]
         labels: dict[str, str] = {}
         for d in dofs:
-            kind, index = d.split(".")[2:4]
-            labels[d] = (phase.atoms[int(index)].label if kind == "atoms"
-                         else phase.rigid_bodies[int(index)].name)
+            at = _atom_paths.split(d)
+            labels[d] = (phase.rigid_bodies[int(d.split(".")[3])].name if at is None
+                         else phase.atoms[_atom_paths.place(at.atom, phase.atoms)].label)
         directions = tuple(tuple(int(v) for v in f) for f in floating)
         sites: dict[str, list[str]] = {}
         for d in dofs:
@@ -2556,9 +2519,10 @@ class ParameterTable:
         index = {atom.label: j for j, atom in enumerate(phase.atoms)}
         site_info: dict[str, tuple[str, tuple[int, ...]]] = {}
         for base, site_dofs in sites.items():
-            kind, k = base.split(".")[2:4]
-            members = ((int(k),) if kind == "atoms" else tuple(
-                index[label] for label in phase.rigid_bodies[int(k)].atoms))
+            at = _atom_paths.split(base)
+            members = ((_atom_paths.place(at.atom, phase.atoms),) if at is not None
+                       else tuple(index[label] for label in
+                                  phase.rigid_bodies[int(base.split(".")[3])].atoms))
             site_info[base] = (labels[site_dofs[0]], members)
         self._origin[ip] = _OriginPhase(
             space_group=phase.space_group, directions=directions,
@@ -2594,7 +2558,9 @@ class ParameterTable:
         bounded per component by ``RIGID_BODY_ROTATION_BOUND``; it has as many
         DOFs as E has columns (``params.bodies``): the template's inertia rank
         at a general origin, and on a special position the axial directions
-        the origin's site symmetry fixes (WP-1807: 0, 1 or 3).  It is never in
+        the origin's site symmetry fixes (WP-1807: 0, 1 or 3), less the axis
+        of a body that is linear once its images are counted (#2602).  It is
+        never in
         ``_anchored_dofs`` (:attr:`_bodies` says why).  The block
         is declared after collection, through :meth:`add_derived`.
 
@@ -2606,25 +2572,34 @@ class ParameterTable:
         body that straddles a symmetry element.
         """
         from ..schemas.structure import RIGID_BODY_ROTATION_BOUND
-        from .bodies import RigidBodyBlock, site_reach
+        from .bodies import RigidBodyBlock, whole_body_points
         from .derived import cartesian_frame
 
         bbase = f"{base}.rigid_bodies.{b}"
         xyz = np.array(body.origin.values(), dtype=np.float64)
         origin = site_orbit(sg, xyz)
         index = {a.label: j for j, a in enumerate(phase.atoms)}
-        on_site = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        sites = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        # the members on a special position, which a free Z-matrix internal
+        # may not move (``refuse_free_internals``, WP-1814)
+        on_site = frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
         self._refuse_body_image_overlap(sg, phase, body, index)
         # W, the axial directions the origin's site fixes, carried into the
         # Cartesian frame at the stored cell: cell-independent in every
         # setting the check above lets through, so fixed for the table's life
         axial = axial_basis(list(origin.stabilizer))
-        site_axes, reach = None, 0.0
+        m = np.asarray(cartesian_frame(phase.cell.lengths_angles()), dtype=np.float64)
+        site_axes = site_points = None
         if len(axial) < 3:
-            m = np.asarray(cartesian_frame(phase.cell.lengths_angles()), dtype=np.float64)
             w = (m @ axial.T.astype(np.float64)).reshape(3, len(axial))
             site_axes = w / np.linalg.norm(w, axis=0) if len(axial) else w
-            reach = site_reach(m)
+        if len(origin.stabilizer_ops) > 1:
+            snap = origin.position - xyz
+            centre = xyz + snap - np.round(snap)
+            at = np.array([[getattr(phase.atoms[index[lab]], c).value for c in "xyz"]
+                           for lab in body.atoms], dtype=np.float64)
+            site_points = whole_body_points(m, at - centre, origin.stabilizer,
+                                            [sites[lab].stabilizer for lab in body.atoms])
         member = {label: i for i, label in enumerate(body.atoms)}
         zmap = None
         if body.zmatrix:
@@ -2637,14 +2612,16 @@ class ParameterTable:
         try:
             block = RigidBodyBlock(
                 phase_base=base, body_base=bbase,
-                atom_bases=[f"{base}.atoms.{index[label]}" for label in body.atoms],
+                atom_bases=[_atom_paths.base(int(base.rpartition(".")[2]), phase.atoms,
+                                             index[label])
+                            for label in body.atoms],
                 template=np.array(body.template, dtype=np.float64),
                 q0=np.array(body.orientation, dtype=np.float64),
                 torsions=[(member[t.axis[0]], member[t.axis[1]],
                            [member[m] for m in t.moves]) for t in body.torsions],
                 angles=[t.angle for t in body.torsions],
                 names=[t.name for t in body.torsions], site_axes=site_axes,
-                site_reach=reach, labels=list(body.atoms), zmatrix=zmap)
+                site_points=site_points, zmatrix=zmap)
         except ValueError as exc:
             code, sep, rest = str(exc).partition(": ")
             if sep and code.startswith("RIGID_BODY_"):
@@ -2699,7 +2676,7 @@ class ParameterTable:
             self._zmatrix_standins[bbase] = zmatrix_image_standins(phase, body)
         self._bodies.append((bbase, body.name, block))
 
-    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> frozenset[str]:
+    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> dict:
         """``RIGID_BODY_NOT_INVARIANT``: the invariance rule (WP-1807, D4a, D7, D8).
 
         Every member atom's site symmetry G_i must lie inside its origin's
@@ -2715,6 +2692,8 @@ class ParameterTable:
         the same way.  In rhombohedral axes the 3-fold and 2-fold directions
         turn with α, so a body held to them inside a stage would leave its
         own site as the cell refines.
+
+        Returns each member atom's ``SiteOrbit``, by label.
         """
         from ..crystallography.symmetry import SITE_TOL, _group_arrays, group_key
 
@@ -2782,9 +2761,7 @@ class ParameterTable:
                 "rhombohedral axes, where the site's symmetry directions turn "
                 "with the refined α and the body would leave its site inside a "
                 "stage — state the phase in hexagonal axes (:H)")
-        # the members on a special position, which a free Z-matrix internal
-        # may not move either (``refuse_free_internals``, WP-1814)
-        return frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
+        return sites
 
     def _refuse_body_image_overlap(self, sg, phase, body, index) -> None:
         """``RIGID_BODY_IMAGE_OVERLAP``: a body that straddles a symmetry element.
@@ -3035,7 +3012,11 @@ class ParameterTable:
         preserving whatever asymmetry the starting values carried.  θ₀ is
         therefore the least-squares projection of the input tensor onto the
         basis, and an input that does not lie in it is an error, not something
-        to silently symmetrise.
+        to silently symmetrise.  The one exception is a tensor a fit ended with
+        as it carried the atom onto a special position
+        (:func:`~rietx.crystallography.twins.keep_landed_tensors`): the part
+        the position forbids is carried as a constant, so the row's value is
+        the fit's.
 
         Components the site symmetry forces to zero (empty rows) are locked;
         the DOFs are unbounded, so ``min``/``max`` on a component do not
@@ -3046,11 +3027,16 @@ class ParameterTable:
         if atom.aniso is None:
             self._add(f"{base}.biso", atom.biso)
             return
-        xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
+        xyz = _symmetry_position(base, atom, self._site_positions)
         basis = adp_basis(stabilizer_rotations(sg, xyz))  # (n_free, 6)
         u0 = np.array(atom.aniso.values(), dtype=np.float64)
         coef, nearest, compatible = adp_projection(basis, u0)
-        if not compatible:
+        #: the part of a fit's own tensor that its position forbids to one atom,
+        #: carried as the fit left it (``keep_landed_tensors``, WP-2418)
+        kept = np.zeros(len(U_NAMES))
+        if not compatible and (self._recorded or keeps_landed_tensor(atom)):
+            kept = u0 - nearest
+        elif not compatible:
             worst = int(np.argmax(np.abs(nearest - u0)))
             raise ValueError(
                 f"{base}: the anisotropic tensor of {atom.label!r}, {u0.tolist()}, "
@@ -3065,7 +3051,8 @@ class ParameterTable:
             terms = tuple((dof_paths[k], float(basis[k][v]))
                           for k in range(len(basis)) if basis[k][v] != 0)
             if terms:
-                self._add(f"{base}.{name}", p, tie=AffineTie(terms=terms))
+                self._add(f"{base}.{name}", p,
+                          tie=AffineTie(terms=terms, const=float(kept[v])))
             else:
                 self._add(f"{base}.{name}", p, force_fixed=True)
         for k, path in enumerate(dof_paths):
@@ -3290,9 +3277,9 @@ class ParameterTable:
         """
         frames: dict[str, np.ndarray] = {}
         for base in self._moment_frames:
-            _, ip, _, j = base.split(".")
-            phase = structure.phases[int(ip)]
-            atom = phase.atoms[int(j)]
+            ip, j = _atom_paths.locate(base, structure.phases)
+            phase = structure.phases[ip]
+            atom = phase.atoms[j]
             xyz = (atom.x.value, atom.y.value, atom.z.value)
             frames[base] = moment_frame(
                 phase.magnetic_symmetry.group().allowed_moment_basis(xyz),
@@ -3324,7 +3311,7 @@ class ParameterTable:
         values = self.decode(self.x0())
         frames: dict[str, np.ndarray] = {}
         for base, held in self._moment_frames.items():
-            phase = base.split(".")[1]
+            phase = _atom_paths.split(base).phase
             keys = [f"phases.{phase}.cell.{k}"
                     for k in ("a", "b", "c", "alpha", "beta", "gamma")]
             if all(k in values for k in keys):
@@ -3405,16 +3392,17 @@ class ParameterTable:
         for base, frame in self._moment_frames.items():
             if self._model_frame(model, base) is None:
                 continue
-            _, ip, _, j = base.split(".")
-            model.phases[int(ip)].magnetic.frames[int(j)] = frame
+            at = _atom_paths.split(base)
+            cp = model.phases[at.phase]
+            cp.magnetic.frames[cp.atom_places[at.atom]] = frame
 
     def _model_frame(self, model, base: str) -> np.ndarray | None:
         """``model``'s frame for the site at ``base``, checked against ours."""
-        _, ip, _, j = base.split(".")
-        msites = getattr(model.phases[int(ip)], "magnetic", None)
+        at = _atom_paths.split(base)
+        msites = getattr(model.phases[at.phase], "magnetic", None)
         if msites is None:
             return None
-        own = msites.frames[int(j)]
+        own = msites.frames[model.phases[at.phase].atom_places[at.atom]]
         mine = self._moment_frames[base]
         if own is None or own.shape != mine.shape:
             raise ValueError(
@@ -3581,9 +3569,7 @@ class ParameterTable:
             raise ValueError(
                 f"{path} cannot vary on a neutron_tof bank: it is a "
                 f"constant-wavelength parameter, and a bank carries its role "
-                f"under its own name (widths in instrument.source.profile_tof.*, "
-                f"the zero in instrument.source.tzero, the position "
-                f"calibration in instrument.source.difc/difa). A bank's table "
+                f"under its own name ({BANK_ROLES}). A bank's table "
                 f"has no {path} row (issue #442)")
 
     def _collect_cw_source(self, source) -> None:
@@ -3824,9 +3810,15 @@ class ParameterTable:
             return
         p = np.array([e.value for e in self.entries], dtype=np.float64)
         self._apply_derived(p)
-        for _, outs in self._derived_idx:
-            for i in outs:
-                self.entries[int(i)].value = float(p[int(i)])
+        for block, (ins, outs) in zip(self.derived, self._derived_idx, strict=True):
+            for k, i in enumerate(outs):
+                e, v = self.entries[int(i)], float(p[int(i)])
+                if not e.lo <= v <= e.hi and math.isfinite(v):
+                    # to first order the terms a formula adds are ∂f/∂x·x
+                    with np.errstate(invalid="ignore"):
+                        size = float(np.abs(block.jacobian(p[ins])[k]) @ np.abs(p[ins]))
+                    v = p[int(i)] = landed(v, e.lo, e.hi, size)
+                e.value = v
             # a derived row is held in the affine block, so ``d`` carries it
             self._d[outs] = p[outs]
 
@@ -3907,7 +3899,10 @@ class ParameterTable:
         An empty intersection is **refused, not clipped**: two declarations that
         cannot both hold is the caller contradicting themselves, and this table
         has no diagnostics channel to say so in (the rule that puts a CIF's
-        angle repair in the reader instead).
+        angle repair in the reader instead).  Limits that meet at the value the
+        source is at contradict nothing, though their arithmetic can cross by a
+        rounding (0.1 against 1 − 0.9): the row has no room, which is the
+        solve's to refuse if it is still free then (:meth:`no_room`).
         """
         # each side carries the dependent that set it, because the fix for a
         # window is almost never on the parameter the window is *on*
@@ -3937,7 +3932,9 @@ class ParameterTable:
         out: dict[int, tuple[float, float]] = {}
         for j, (lo, from_lo, hi, from_hi) in acc.items():
             e = self.entries[j]
-            if max(lo, e.lo) > min(hi, e.hi):
+            if max(lo, e.lo) > min(hi, e.hi) and not (
+                    e.lo <= e.value <= e.hi
+                    and all(self._keeps_its_bounds(p) for p in (from_lo, from_hi))):
                 blame = from_lo if lo > e.lo else from_hi
                 raise ValueError(
                     f"{blame!r} follows {e.path!r}, and staying inside its own "
@@ -4028,7 +4025,7 @@ class ParameterTable:
         """Append a synthetic parameter (e.g. a Wyckoff displacement DOF).
 
         Synthetic paths must not collide with existing entries; pick names
-        outside the model tree, e.g. ``phases.0.atoms.2.dof.0``.  ``unit`` is
+        outside the model tree, e.g. ``phases.0.atoms.O3.dof.0``.  ``unit`` is
         recorded as :meth:`_add` records a model parameter's, so a named
         variable sized like the width it replaces gets that width's floor seed.
         """
@@ -4043,6 +4040,25 @@ class ParameterTable:
             self._caller_held.add(path)
             self._setting_held.add(path)
         self._units[path] = unit
+        self._rebuild()
+
+    def remove_parameter(self, path: str) -> None:
+        """Take back :meth:`add_parameter`.  Refused while another row reads it."""
+        if path not in self._paths:
+            raise ValueError(f"unknown parameter {path!r}")
+        readers = [e.path for e in self.entries if e.path != path and e.tie is not None
+                   and any(src == path for src, _ in e.tie.terms)]
+        readers += [q for b in self.derived if path in b.inputs for q in b.outputs]
+        if readers or path in self.derived_paths():
+            raise ValueError(f"cannot remove {path!r}: "
+                             + (f"{readers[0]!r} follows it" if readers
+                                else "an expression sets it"))
+        del self.entries[self._paths[path]]
+        for record in (self._settings, self._units):
+            record.pop(path, None)
+        for marks in (self._caller_held, self._setting_held, self._verb_held,
+                      self._caller_tied):
+            marks.discard(path)
         self._rebuild()
 
     def tie_source_refusal(self, tie: AffineTie) -> tuple[str, str] | None:
@@ -4101,6 +4117,9 @@ class ParameterTable:
         e.tie = tie
         if tie is not None:
             e.vary = False
+            self._caller_tied.add(path)
+        else:
+            self._caller_tied.discard(path)
         if self._origin:
             # a tie can fix the origin itself, or tie away the entry holding
             # it; the fix ends in the rebuild, so one is enough
@@ -4226,6 +4245,7 @@ class ParameterTable:
             followers.append((f.path, coeff, const))
         e.vary = False
         e.locked = True
+        ties = {path: self.entries[self._paths[path]].tie for path, _, _ in followers}
         for path, _, _ in followers:
             fe = self.entries[self._paths[path]]
             fe.tie = None
@@ -4236,7 +4256,27 @@ class ParameterTable:
                                 {n: constants[n] for n in expr.names if n in constants},
                                 followers)
         self.add_derived(block)
+        self._formula_ties[target] = ties
         return block
+
+    def remove_expression(self, target: str) -> None:
+        """Take back :meth:`add_expression`: ``target`` is a row of its own again.
+
+        It comes back fixed, at the value the formula gave it and with the hold
+        it had.  Every row the block wrote for the target (a cubic ``b`` and
+        ``c``) gets back the tie it had, so the symmetry never lets go.
+        """
+        block = next((b for b in self.derived if getattr(b, "target", None) == target),
+                     None)
+        if block is None:
+            raise ValueError(f"no expression sets {target!r}")
+        self.derived.remove(block)
+        self.entries[self._paths[target]].locked = False
+        for path, tie in self._formula_ties.pop(target).items():
+            e = self.entries[self._paths[path]]
+            e.locked = False
+            e.tie = tie
+        self._rebuild()
 
     def set_held(self, paths: str | Iterable[str], held: bool) -> list[str]:
         """Mark entries as the caller's declared hold.  Returns the ones that exist.
@@ -4758,6 +4798,40 @@ class ParameterTable:
                           *(p for paths in self._anchored_torsions.values()
                             for p in paths)))
 
+    def turns_since(self, start: ParameterTable) -> dict[str, float]:
+        """How far each body turned between ``start``'s record and this table's.
+
+        One number per :attr:`anchored_rotation_paths` row, in that row's unit:
+        a rotation DOF's component of Log(R·R_startᵀ) (rad) on this table's
+        increment axes, or a torsion's angle difference taken into
+        (−180, 180] (degrees).  Every commit zeroes those rows, so a fit from
+        ``start``'s answer has to be read off the anchors: by value both fits
+        read 0 whatever the body did (WP-2418).  A linear body's is the turn of
+        its axis alone, since a turn about that axis moves no atom and the two
+        records may differ by one.  A body only one of the two tables has gets
+        no row.
+        """
+        from ..crystallography import rotation
+        from .bodies import wrap_degrees
+
+        blocks = {bbase: block for bbase, _, block in self._bodies}
+        out: dict[str, float] = {}
+        for bbase, _, was in start._bodies:
+            now = blocks.get(bbase)
+            if now is None:
+                continue
+            if now.n_rot and now.body_axes.shape[1] == was.body_axes.shape[1] == 2:
+                a, b = (k.r0 @ np.cross(k.body_axes[:, 0], k.body_axes[:, 1])
+                        for k in (was, now))
+                omega = _axis_turn(a, b, now.axes[:, 0])
+            else:
+                omega = np.asarray(rotation.vector_from_matrix(now.r0 @ was.r0.T))
+            out.update(zip(now.rotation_paths(bbase),
+                           (float(v) for v in now.axes.T @ omega), strict=True))
+            out.update((q, wrap_degrees(b - a)) for q, a, b in zip(
+                start._anchored_torsions[bbase], was.phi0, now.phi0))
+        return out
+
     @property
     def dihedral_paths(self) -> frozenset[str]:
         """Every Z-matrix dihedral (degrees, WP-1814): compared across fits
@@ -4923,24 +4997,7 @@ class ParameterTable:
                                    dtype=np.float64)
             else:
                 u = np.cross(block.body_axes[:, 0], block.body_axes[:, 1])
-                a, b = block.r0 @ u, r_t @ u
-                axis = np.cross(a, b)
-                sin, cos = float(np.linalg.norm(axis)), float(a @ b)
-                # near antiparallel the cross product is rounding noise, with
-                # a component along ``a`` that E's plane would drop, shortening
-                # the turn (1e-5 in a coordinate at sin = 6e-17); any axis
-                # normal to ``a`` is exact there, so project onto that plane
-                axis = axis - (axis @ a) * a
-                norm = float(np.linalg.norm(axis))
-                if norm != 0.0:
-                    omega = axis / norm * math.atan2(sin, cos)
-                elif cos > 0.0:
-                    omega = np.zeros(3)
-                else:
-                    # exactly antiparallel: a half turn about any axis normal
-                    # to the body's, and E's first column is one (#801)
-                    e0 = block.axes[:, 0]
-                    omega = math.pi * e0 / np.linalg.norm(e0)
+                omega = _axis_turn(block.r0 @ u, r_t @ u, block.axes[:, 0])
             theta, *_ = lapack.lstsq(block.axes, omega, rcond=None)
             for path, value in zip(paths, theta, strict=True):
                 e = self.entries[self._paths[path]]
@@ -5039,7 +5096,295 @@ class ParameterTable:
     def _implied(self, tie: AffineTie, path: str) -> float:
         """The value a tie implies right now, chains flattened onto free rows."""
         terms, const = self._flatten(tie, (path,))
-        return const + sum(c * self.entries[j].value for j, c in terms)
+        parts = [c * self.entries[j].value for j, c in terms]
+        e = self.entries[self._paths[path]]
+        return landed(const + sum(parts), e.lo, e.hi,
+                      abs(const) + sum(map(abs, parts)))
+
+    def _keeps_its_bounds(self, path: str) -> bool:
+        """Whether the tied row ``path`` is inside its bounds at the values the
+        table holds, a rounding past one counting as on it (:func:`landed`)."""
+        e = self.entries[self._paths[path]]
+        return e.lo <= self._implied(e.tie, path) <= e.hi
+
+    def linear_row(self, path: str, moving: Collection[int]
+                   ) -> tuple[dict[int, float], float] | None:
+        """``path`` as Σ c·entry + const over the entries ``moving``, the
+        others at the values the table holds, or ``None`` where it is not
+        linear in them.
+
+        A tie always is.  A formula is where its text says so
+        (:func:`~rietx.params.expression.affine_in`), and then the row is
+        exact wherever the solver goes, so the default driver can hold the
+        formula's own limits as it holds a tie's (WP-2156).
+        """
+        i = self._paths[path]
+        e = self.entries[i]
+        block = next((b for b in self.derived if path in b.outputs), None)
+        if e.tie is None and block is None:
+            return ({i: 1.0}, 0.0) if i in moving else ({}, e.value)
+        out: dict[int, float] = {}
+        if e.tie is not None:
+            const, parts = e.tie.const, e.tie.terms
+        else:
+            x = np.array([self.entries[self._paths[q]].value for q in block.inputs])
+            k = block.outputs.index(path)
+            const = float(block.evaluate(x)[k])
+            slopes = block.jacobian(x)[k]
+            parts, live = [], set()
+            for q, slope, at in zip(block.inputs, slopes, x, strict=True):
+                row = self.linear_row(q, moving)
+                if row is None:
+                    return None
+                if row[0]:
+                    live.add(q)
+                    parts.append((q, float(slope)))
+                    const -= float(slope) * float(at)
+            if not (block.affine_in(live) and math.isfinite(const)):
+                return None
+        for q, coeff in parts:
+            row = self.linear_row(q, moving)
+            if row is None:
+                return None
+            const += coeff * row[1]
+            for j, c in row[0].items():
+                out[j] = out.get(j, 0.0) + coeff * c
+        return out, const
+
+    def past_limits(self) -> list[Entry]:
+        """The rows a caller's tie or formula puts outside their own limits,
+        and the rows that follow one of those alone.
+
+        The solver's box holds a free row and the window of a one-source tie,
+        and the default driver holds every limit that is linear in the free
+        columns (:func:`~rietx.optimize.least_squares.tied_bound_inequalities`).
+        What is left is a formula that is not linear, a tie to several sources
+        under ``solver="trf"``, and a row that started outside.  A row the
+        package itself places is none of these (:meth:`crossed_limits`).
+        """
+        out = [e for e in self.entries if e.value < e.lo or e.value > e.hi]
+        if not out:
+            return out
+        alone = self._follow_alone()
+        return [e for e in out if self._head(e.path, alone)[0] in self._declared()]
+
+    def crossed_limits(self) -> list[Entry]:
+        """The rows the package places that a solve took outside their limits.
+
+        A rigid body places its atoms, a parent cell its child's cell, the
+        distortion modes the coordinates they move, the moment's directions
+        its components, and several site directions one coordinate or U^ij.
+        The model states what places such a row, so it cannot hold the limit
+        beside it as it does for a caller's tie (:meth:`past_limits`): an atom
+        moved off its body is a model the next table refuses.  So
+        :meth:`apply_to_models` writes the answer and opens the side of the
+        limit it crossed.  Empty until a solve has answered: an edit that
+        moves such a row past its limit is refused.
+        """
+        return self._placed_past() if self.holds_answer else []
+
+    def _placed_past(self) -> list[Entry]:
+        """The rows the package places that are outside their limits."""
+        out = [e for e in self.entries
+               if (e.value < e.lo or e.value > e.hi) and math.isfinite(e.value)]
+        if not out:
+            return out
+        alone, declared = self._follow_alone(), self._declared()
+        return [e for e in out
+                if (head := self._head(e.path, alone)[0]) not in declared
+                and self._is_placed(head)]
+
+    def _is_placed(self, path: str) -> bool:
+        """Whether several parameters give ``path``, and no one free row."""
+        tie = self.entries[self._paths[path]].tie
+        base, _, name = path.rpartition(".moment.")
+        return (len(tie.terms) > 1 if tie is not None
+                else path in self.derived_paths()
+                or (base in self._moment_frames and name in MOMENT_COMPONENTS))
+
+    def reopen_limits(self, limits: Mapping[str, tuple[float, float]]) -> None:
+        """Give rows an earlier answer opened their ``limits`` back.
+
+        The models hold an answer past them (a series' warm start), so the
+        table reads as that answer's: a fit that ends past one says so, and
+        one that ends inside writes the limit back.  A row whose own limits
+        are no longer as :meth:`apply_to_models` left them (a hook set one, a
+        restore brought one back) keeps what it has.
+        """
+        for path, (lo, hi) in limits.items():
+            if path not in self._paths:
+                continue
+            e = self.entries[self._paths[path]]
+            if e.lo in (lo, -math.inf) and e.hi in (hi, math.inf):
+                e.lo, e.hi = lo, hi
+                self._opened.add(path)
+                self.holds_answer = True
+
+    def opened_limits(self) -> dict[str, tuple[float, float]]:
+        """``{path: (min, max)}`` of the rows whose limit the models lost."""
+        return {p: (e.lo, e.hi) for p in sorted(self._opened)
+                for e in (self.entries[self._paths[p]],)}
+
+    def what_places(self, path: str) -> tuple[str, str]:
+        """What places ``path``, and the parameters a limit belongs on instead."""
+        path = self._head(path, self._follow_alone())[0]
+        phase = ".".join(path.split(".")[:2])
+        for base, name, block in self._bodies:
+            if path in block.outputs:
+                return f"rigid body {name!r}", f"{base}.origin.x, y and z"
+        if path in self.derived_paths():
+            return "its parent's cell", (f"{phase}.parent_cell.cell and "
+                                         f"{phase}.parent_cell.strain")
+        tie = self.entries[self._paths[path]].tie
+        if tie is not None and any(".distortion_modes." in q for q, _ in tie.terms):
+            return ("the distortion modes",
+                    f"{phase}.distortion_modes.modes.*.amplitude")
+        if ".moment." in path:
+            return "the moment's size and direction", ""
+        return "its site's directions", ""
+
+    def _declared(self) -> set[str]:
+        """The rows a caller's tie or formula sets."""
+        return self._caller_tied | {
+            t for b in self.derived if (t := getattr(b, "target", None)) is not None}
+
+    def _follow_alone(self) -> dict[str, tuple[str, float, float]]:
+        """row → (the one computed row it follows, coefficient, constant)."""
+        derived = self.derived_paths()
+        alone = {p: (b.target, c, k) for b in self.derived
+                 for p, c, k in getattr(b, "followers", ())}
+        for e in self.entries:
+            if e.tie is not None and len(e.tie.terms) == 1:
+                (source, coeff), = e.tie.terms
+                if (coeff != 0.0 and (source in derived or
+                                      self.entries[self._paths[source]].tie is not None)):
+                    alone[e.path] = (source, coeff, e.tie.const)
+        return alone
+
+    @staticmethod
+    def _head(path: str, alone: dict) -> tuple[str, float, float]:
+        """The row at the top of ``path``'s chain, and ``path`` = c·head + k."""
+        c, k = 1.0, 0.0
+        while path in alone:
+            path, c1, k1 = alone[path]
+            c, k = c * c1, c * k1 + k
+        return path, c, k
+
+    def model_values(self) -> dict[str, float]:
+        """Every row's value as a model can hold it: the table's own, but a
+        row a caller's tie or formula put past a limit (:meth:`past_limits`)
+        at that limit.
+
+        What follows it moves with it.  A cubic ``b`` follows ``a``, and a
+        cell whose ``a`` stopped at a limit ``b`` passed is one the space group
+        refuses.  So the clamp is made on the row the others follow alone,
+        inside the limits of all of them, and any other row that reads one of
+        them is computed again from what the model holds.
+        """
+        values = {e.path: e.value for e in self.entries}
+        past = self.past_limits()
+        if not past:
+            return values
+        alone = self._follow_alone()
+        at = [(e, *self._head(e.path, alone)) for e in self.entries]
+        done: set[str] = set()
+        for top in {self._head(e.path, alone)[0] for e in past}:
+            rows = [(e, c, k) for e, head, c, k in at if head == top]
+            ends = [sorted(((e.lo - k) / c, (e.hi - k) / c)) for e, c, k in rows]
+            value = min(max(values[top], max(lo for lo, _ in ends)),
+                        min(hi for _, hi in ends))
+            for e, c, k in rows:
+                values[e.path] = min(max(c * value + k, e.lo), e.hi)
+                done.add(e.path)
+
+        blocks = {p: (b, k) for b in self.derived for k, p in enumerate(b.outputs)}
+        seen: set[str] = set()
+
+        def follow(path: str) -> None:
+            if path in done or path in seen:
+                return
+            seen.add(path)
+            e = self.entries[self._paths[path]]
+            sources = ([p for p, _ in e.tie.terms] if e.tie is not None
+                       else blocks[path][0].inputs if path in blocks else ())
+            for p in sources:
+                follow(p)
+            if all(values[p] == self.entries[self._paths[p]].value for p in sources):
+                return
+            if e.tie is not None:
+                values[path] = self._landed(e, e.tie.const + sum(
+                    c * values[p] for p, c in e.tie.terms), values)
+            else:
+                block, k = blocks[path]
+                values[path] = float(block.evaluate(
+                    np.array([values[p] for p in sources]))[k])
+
+        for e in self.entries:
+            follow(e.path)
+        return values
+
+    def refuse_past_limits(self, before: Mapping[str, float]) -> None:
+        """Refuse an edit that leaves a computed row it moved outside its limits.
+
+        ``before`` holds each row's value before the edit.  A row an earlier
+        fit left past a limit, which this edit did not move, is no reason to
+        refuse it (WP-2156).
+        """
+        for e in [*self.past_limits(), *self._placed_past()]:
+            if e.value != before[e.path]:
+                raise ValueError(self._breaks_its_bounds(e))
+
+    def follows_text(self, path: str) -> str:
+        """What a computed row is written from, as its caller wrote it: the
+        tie or the formula, and ``""`` for any other row."""
+        tie = self.entries[self._paths[path]].tie
+        if tie is not None:
+            return _tie_text(tie)
+        return next((b.follows_text(path) for b in self.derived
+                     if path in b.outputs), "")
+
+    def _breaks_its_bounds(self, e: Entry) -> str:
+        follows = self.follows_text(e.path)
+        tie = f"; it follows {follows}" if follows else ""
+        return (f"writing {e.path}={e.value:g} back to the model breaks "
+                f"its own bounds [{e.lo:g}, {e.hi:g}]{tie}")
+
+    def no_room(self, path: str) -> str:
+        """Why the free row ``path``, whose solver bounds meet, cannot move.
+
+        Its own limits, then each tied row that follows it and has a limit,
+        with the rows beside it in that tie: the usual way in is to free one
+        species of a full site and leave the one it trades with fixed.
+        """
+        i = self._paths[path]
+        e = self.entries[i]
+        said, beside = [f"it is at {e.value:g}, with bounds [{e.lo:g}, {e.hi:g}]"], {}
+        for t in self.entries:
+            if t.tie is None or not (math.isfinite(t.lo) or math.isfinite(t.hi)):
+                continue
+            terms = [j for j, c in self._flatten(t.tie, (t.path,))[0] if c]
+            if i in terms:
+                said.append(f"{t.path} follows {_tie_text(t.tie)} and is at "
+                            f"{t.value:g}, with bounds [{t.lo:g}, {t.hi:g}]")
+                beside.update((self.entries[j].path, None) for j in terms
+                              if j != i and not self.entries[j].vary
+                              and not self.entries[j].locked)
+        free = "Widen"
+        if beside:
+            # fixed by the caller, the plan or one of the stage's own holds
+            said.append(f"{', '.join(beside)} is fixed in this stage")
+            free = f"Free {', '.join(beside)} too, widen"
+        return f"{'; '.join(said)}. {free} one of these bounds, or fix {path}"
+
+    def _landed(self, e: Entry, value: float, values: Mapping[str, float]) -> float:
+        """``value``, which the decoded ``values`` give ``e``, on the bound it
+        crossed by rounding alone (:func:`landed`).  A row with no tie is the
+        solver's own number, which its box holds, and comes back as it is."""
+        if e.tie is None or e.lo <= value <= e.hi:
+            return value
+        terms, const = self._flatten(e.tie, (e.path,))
+        return landed(value, e.lo, e.hi, abs(const) + sum(
+            abs(c * values[self.entries[j].path]) for j, c in terms))
 
     # -- vary control (used by the staged strategy) --------------------
     def set_vary(self, path_globs: list[str], vary: bool) -> list[str]:
@@ -5067,6 +5412,7 @@ class ParameterTable:
         # ``vary=True`` is a claim rather than a broad sweep, and is refused
         # loudly instead — at the solve, by
         # :meth:`check_wavelength_against_cell`.
+        self.refuse_numbered(path_globs)
         lam_paths = self._wavelength_paths()
         globs = _split_globs(path_globs)
         if self._origin_held:
@@ -5099,6 +5445,17 @@ class ParameterTable:
         if vary and self._distortion:
             self._refuse_unseeded_distortion()
         return hits
+
+    def refuse_numbered(self, path_globs: Iterable[str], *, past_end: bool = False) -> None:
+        """Refuse a path or glob that names an atom by its place (WP-2140).
+
+        A verb and a plan ask before any work.  Asked again here, since every
+        plan frees through this table and a place would match nothing without a
+        word.  A place past the end is a path the model lacks, for a plan's
+        ``STAGE_PATH_UNKNOWN`` to report.
+        """
+        _atom_paths.refuse_numbered(
+            path_globs, [p[2] for p in self.numbered_from.phases], past_end=past_end)
 
     @staticmethod
     def _glob_reaches(e: Entry, globs: _Globs, vary: bool) -> bool:
@@ -5143,9 +5500,9 @@ class ParameterTable:
         """Clear the hold on each held entry at ``paths``, returning them.
 
         For a measurement that frees a held row and fixes it again before it
-        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
-        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
-        reads the flag.
+        returns: the support test's (WP-2320) and the exchange scan's;
+        :meth:`_restore_holds` puts each hold back.  Nothing is rebuilt, since
+        only ``set_vary`` reads the flag.
         """
         lifted = [e for e in self.entries if e.path in paths and e.held]
         for e in lifted:
@@ -5167,6 +5524,7 @@ class ParameterTable:
         about any other family gets exactly ``set_vary``'s answer (WP-1343,
         for a plan check that runs before the stage does).
         """
+        self.refuse_numbered(path_globs)
         globs = _split_globs(path_globs)
         return [e.path for e in self._reachable_rows(globs)
                 if self._glob_reaches(e, globs, True)
@@ -5203,8 +5561,8 @@ class ParameterTable:
         answers "what did this free", and an empty list is the same answer for
         a pattern that legitimately matched nothing, for a row declined as
         locked, tied or held, and for a path that does not exist.  Only the
-        last is the caller's mistake, and only a literal or a retired spelling
-        can be seen to make it (:func:`unknown_paths_among`), so this reports
+        last is the caller's mistake, and only a literal, a retired spelling
+        or a picked phase or atom can be seen to make it (:func:`unknown_paths_among`), so this reports
         exactly those: a declined row *was* found, and
         ``ParameterRow.held_because`` says why.
 
@@ -5280,8 +5638,15 @@ class ParameterTable:
                 self.entries[self._paths[path]].value = target
                 seeded.append(path)
         if seeded:
-            self._rebuild()
+            # a tied row follows here, so the compile sizes the pair's tail (WP-2012)
+            self.refresh_ties()
         return seeded
+
+    def on_floor(self, paths: list[str]) -> list[str]:
+        """The rows of ``paths`` that are free and on a floor at or above 0:
+        the ones :meth:`seed_floored` lifts, its seed permitting."""
+        rows = [self.entries[self._paths[p]] for p in paths if p in self._paths]
+        return [e.path for e in rows if e.vary and 0.0 <= e.lo and e.value <= e.lo]
 
     def _floor_seed_target(self, path: str, value: float) -> float | None:
         """What :meth:`seed_floored` would write at ``path``, or None."""
@@ -5500,28 +5865,15 @@ class ParameterTable:
         s = self._value_scale.get(e.path)
         return e.value if s is None else e.value / s
 
-    def freeze_cell_windows(self, phases: set[int] | None) -> None:
-        """Declare which phases' cells get the default window this stage.
-
-        Frozen at stage compile like every other per-stage decision, and
-        ``None`` means **no claim made** and windows nothing — the
-        ``moving_paths`` convention, where an empty set is the claim that
-        nothing needs one.  Held on the table rather than passed to
-        :meth:`bounds` so that every reader agrees: ``run_least_squares`` solves
-        against these bounds and ``staged.check_guards`` calls ``bounds()``
-        again afterwards to decide ``at_bounds``, and a window the solver used
-        but the guard did not see would be a bound hit nothing could report.
-        """
-        self._cell_window_phases = phases
-
     def freeze_strain_cap(self, cap: float | None) -> None:
         """Declare the sample-strain cap (a width, deg 2θ) for this stage.
 
         ``None`` means **no claim made** and caps nothing — the
-        ``freeze_cell_windows`` convention.  The number comes from the fitted
+        ``moving_paths`` convention.  The number comes from the fitted
         2θ range (:func:`strain_cap`), which is a property of the *data*, so it
         is frozen where every other per-stage decision is and held on the table
-        for the same reason cell windows are: ``run_least_squares`` solves
+        rather than passed to :meth:`bounds`, so that every reader agrees:
+        ``run_least_squares`` solves
         against these bounds and ``staged.check_guards`` calls ``bounds()``
         again afterwards to decide ``at_bounds``, and a cap the solver used but
         the guard did not see would be a bound hit nothing could report.
@@ -5532,7 +5884,7 @@ class ParameterTable:
         """Declare the sample-size cap (a width, deg 2θ) for this stage.
 
         ``None`` means **no claim made** and caps nothing — the
-        ``freeze_cell_windows``/``freeze_strain_cap`` convention.  The width
+        ``freeze_strain_cap`` convention.  The width
         comes from :func:`size_cap` (the fitted 2θ range, a property of the
         *data*), and is held on the table
         for the same reason the strain cap is: the solver used it and
@@ -5606,39 +5958,31 @@ class ParameterTable:
     def bounds(self) -> tuple[np.ndarray, np.ndarray]:
         """Internal-space bounds for the free vector, in ``free_paths`` order.
 
-        This is where :func:`cell_window`, :func:`strain_cap_hi`,
+        This is where :func:`strain_cap_hi`,
         :func:`size_cap_hi` and :func:`tie_window` are applied, rather than on
-        the :class:`Entry`, and the distinction is the point: all four are
+        the :class:`Entry`, and the distinction is the point: all three are
         **solver** bounds for the stage about to run, not facts about the
         stored parameter.  Putting any of them on the entry would surface it
         through ``ParameterRow`` and the ``.rxt`` document, both of which tell a
         reader that bounds come from the schema — and there it would read as a
         claim the caller never made.
-        ``bound_findings`` is fed from here, so a cell that reaches its window,
-        a strain/size term held at its cap, or a tie source held where its
+        ``bound_findings`` is fed from here, so a strain/size term held at its cap, or a tie source held where its
         dependent's own limits put it (:func:`tie_window`) is still reported.
 
-        **They do not commute, and a new one goes last.**  :func:`cell_window`
+        **They do not commute, and a new one goes last.**  Each cap
         reads an *infinite* side as the side nobody claimed and applies its
-        runaway default only there, so anything that makes a side finite ahead
-        of it passes as a claim the caller never made and disarms the guard —
-        measured, an unsupported phase's cell came back at a tied dependent's
-        [0, 100] instead of [3.89877, 4.41443].  Each of the four only ever
-        narrows, so appending a fifth is always safe and inserting one is not
+        default only there, so anything that makes a side finite ahead
+        of it passes as a claim the caller never made and disarms it.
+        Each of the three only ever
+        narrows, so appending a fourth is always safe and inserting one is not
         (WP-1119).
         """
-        windowed = getattr(self, "_cell_window_phases", None)
         cap = getattr(self, "_strain_cap", None)
         size_cap_width = getattr(self, "_size_cap", None)
         lo, hi = [], []
         for i in self._free_idx:
             e = self.entries[i]
             e_lo, e_hi = e.lo, e.hi
-            if windowed:
-                cell_name = _cell_parameter_name(e.path, phases=windowed)
-                if cell_name is not None:
-                    e_lo, e_hi = cell_window(cell_name, e.value, e_lo, e_hi,
-                                             path=e.path)
             if cap is not None:
                 strain_name = _strain_parameter_name(e.path)
                 if strain_name is not None:
@@ -5649,14 +5993,11 @@ class ParameterTable:
                     e_hi = size_cap_hi(size_name, e.value, e_hi, size_cap_width)
             tied_window = self._tie_windows.get(i)
             if tied_window is not None:
-                # **last of the four, and the order is load-bearing.**
-                # ``cell_window`` branches on whether a side is infinite — an
-                # infinite one being the side nobody claimed — so a tie window
-                # applied ahead of it would hand it a finite bound the caller
-                # never wrote and suppress the runaway guard it exists to be.
-                # Narrowing afterwards cannot: every one of the three only ever
-                # narrows, so intersecting last is the tightest of all four and
-                # leaves each of their decisions reading the stored bounds.
+                # **last of the three, and the order is load-bearing.**  Each
+                # cap branches on whether a side is infinite — an infinite one
+                # being the side nobody claimed — so a tie window applied ahead
+                # of it would hand it a finite bound the caller never wrote and
+                # switch it off.  Narrowing afterwards cannot.
                 e_lo, e_hi = max(e_lo, tied_window[0]), min(e_hi, tied_window[1])
             domain = self._strain_domain.get(e.path)
             if domain is not None:
@@ -5673,6 +6014,16 @@ class ParameterTable:
             lo.append(e_lo)
             hi.append(e_hi)
         return np.asarray(lo), np.asarray(hi)
+
+    def free_bounds(self) -> dict[str, tuple[float, float]]:
+        """:meth:`bounds` by path and in physical units, whatever
+        :meth:`apply_value_scale` did to the free columns."""
+        lo, hi = self.bounds()
+        out = {}
+        for path, a, b in zip(self.free_paths, lo, hi, strict=True):
+            s = self._value_scale.get(path, 1.0)
+            out[path] = (float(a * s), float(b * s))
+        return out
 
     def decode(self, theta: np.ndarray) -> dict[str, float]:
         """Free vector → full physical value dict, via C·θ + d."""
@@ -5725,8 +6076,9 @@ class ParameterTable:
         values = self.decode(theta)
         if self._bodies:
             before = self._commit_state()
+        self.holds_answer = True
         for e in self.entries:
-            e.value = values[e.path]
+            e.value = self._landed(e, values[e.path], values)
         signs = self._canonicalise_moment_dofs()
         signs = self._merge_signs(signs, self._canonicalise_box_sign())
         # the moment components are locked entries fed by a *non-affine* map,
@@ -5996,6 +6348,19 @@ class ParameterTable:
                 f"directions it was given. {remedy}")
         self._refuse_shared_turns("JointRefinement" if joint else "Refinement")
 
+    def _is_straight_arm(self, bbase, block, values, k: int) -> bool:
+        """Whether Z-matrix line ``k`` ≥ 2 lies on one line with its two references,
+        on a body whose listed atoms lie on one line."""
+        from ..crystallography.fragments import zmatrix_points
+        from .bodies import rotation_axes
+
+        if rotation_axes(block.template).shape[1] != 2:
+            return False
+        refs = block.zmatrix.refs
+        at = zmatrix_points(refs, block.zmatrix._values(
+            [values[q] for q in self._zmatrix_paths[bbase]]))
+        return rotation_axes(at[[k, refs[k][0], refs[k][1]]]).shape[1] == 2
+
     def _refuse_shared_turns(self, who: str) -> None:
         """``RIGID_BODY_SHARED_TURN``: bodies share a turn no commit can carry (WP-2114).
 
@@ -6070,7 +6435,9 @@ class ParameterTable:
                 + " and ".join(f"{who}.tie_equal('{b}.rotation.*')" for b in group)
                 + ".")
 
-    def refuse_free_internals(self, *, joint: bool = False) -> None:
+    def refuse_free_internals(self, *, joint: bool = False,
+                              live: set[str] | None = None,
+                              scoped: Callable[[str], str] = str) -> None:
         """The refusals of a free Z-matrix internal, at stage start (WP-1814).
 
         Read where :meth:`refuse_partial_turns` is, once the stage's globs, the
@@ -6085,6 +6452,10 @@ class ParameterTable:
         * ``RIGID_BODY_LINEAR_BEND``: an angle or a dihedral of a linear body
           (inertia rank 2).  Bent, it lies in the half-plane the Z-matrix's
           frame fixes, and the body has no third turn to choose that plane.
+          On a special position the same holds of a line on one straight line
+          with its references, where the listed atoms lie on one line too: the
+          images may take the whole body off a line (Ni–C≡N of Ni(CN)₄ on a
+          4-fold), but no turn of it chooses the plane of that bend.
         * ``RIGID_BODY_INERT_DIHEDRAL``: a dihedral on a line whose angle is
           exactly 0° or 180°, where it moves nothing.
         * ``RIGID_BODY_TORSION_REACH``: a dihedral beside a free
@@ -6101,10 +6472,33 @@ class ParameterTable:
           together is not refused.
         * ``RIGID_BODY_COLLINEAR_ANGLE``: a free angle over a collinear
           reference triple (above).
-        * ``RIGID_BODY_INERT_INTERNAL``: an internal that moves no atom (only
-          dummies): its column is zero.
+        * ``RIGID_BODY_INERT_INTERNAL``: an internal that moves no atom: its
+          exact tangent on the body's atoms is zero at the anchor.  Either
+          every line it reaches is a dummy, or the atoms it reaches take a
+          dummy it moves only as a direction it does not turn (a dummy's ``r``
+          along the ray from its ``b``, when later lines use the dummy only as
+          a ``c`` or a ``d`` from that same ``b``; #1665's round 3; or, in a
+          flat group, any in-plane move of a dummy used only as a ``d``).  The
+          reach pattern sees the second kind as reached, so the test reads the
+          tangent.  Judged once per free column that drives an internal (the
+          internal's own, or a variable it is tied to): refused where the
+          column moves no atom of any body and nothing else.  An internal tied
+          to a column that moves something is not inert; a column that moves
+          nothing is refused whatever else drives the internal.
+
+        ``live`` is the columns that move something
+        (:meth:`columns_that_move`, this table's by default) and ``scoped``
+        spells a path of this table as ``live`` and the messages name it.  A
+        joint fit passes the union over its patterns' tables, under the joint
+        names: a column is shared or one pattern's own, and may move something
+        in one pattern only.
         """
+        if not self._zmatrix_bodies:
+            return
         moving = set(self.moving_paths)
+        if live is None:
+            live = {scoped(p) for p in self.columns_that_move()}
+        verb = "JointRefinement" if joint else "Refinement"
         for bbase, (body, on_site) in self._zmatrix_bodies.items():
             free = [q for q in self._zmatrix_paths[bbase] if q in moving]
             if not free:
@@ -6113,6 +6507,9 @@ class ParameterTable:
             values = {q: self.entries[self._paths[q]].value
                       for q in self._zmatrix_paths[bbase]}
             pattern = block.reach_pattern()
+            tan = self._zmatrix_tangents(bbase, body, values)
+            columns = self._zmatrix_columns(bbase)
+            zpaths = self._zmatrix_paths[bbase]
 
             def reach(path):
                 col = block.inputs.index(path)
@@ -6122,9 +6519,17 @@ class ParameterTable:
                 k, name = int(q.split(".")[-2]), q.rsplit(".", 1)[1]
                 line = body.zmatrix[k]
                 who = (f"rigid body {body.name!r}: Z-matrix line {k} "
-                       f"({line.atom or 'dummy'})'s {name} ({q}) is free")
-                fix = ("drop it from the stage's turn_on: a joint fit has no hold verb"
-                       if joint else f"hold it (Refinement.hold({q!r}))")
+                       f"({line.atom or 'dummy'})'s {name} ({scoped(q)}) is free")
+                if q in self.free_paths:
+                    fix = f"hold it ({verb}.hold({scoped(q)!r}))"
+                else:
+                    # hold() on a tied row leaves its variable free where a
+                    # stage names the variable, so name what drives it
+                    driving = [path for path, terms in columns.items()
+                               if any(c == zpaths.index(q) for c, _ in terms)]
+                    fix = ("hold what drives it ("
+                           + ", ".join(f"{verb}.hold({scoped(path)!r})" for path in driving)
+                           + f"), or untie it ({verb}.untie({scoped(q)!r}))")
                 if line.atom in body.riding:
                     raise ValueError(
                         f"RIGID_BODY_RIDING_INTERNAL: {who}, and line {k} places "
@@ -6138,6 +6543,13 @@ class ParameterTable:
                         "bend puts it in the half-plane the Z-matrix's frame fixes, "
                         "and a linear body has no third turn to choose that plane; "
                         f"free only its lengths, and {fix}")
+                if name != "r" and self._is_straight_arm(bbase, block, values, k):
+                    raise ValueError(
+                        f"RIGID_BODY_LINEAR_BEND: {who}, and the line is straight: its "
+                        "atom and its references lie on one line, as the body's listed "
+                        "atoms do. A bend puts it in the half-plane the Z-matrix's "
+                        "frame fixes, and no turn the site allows chooses that plane; "
+                        f"{fix}")
                 angle = values.get(f"{bbase}.zmatrix.{k}.angle")
                 if name == "dihedral" and angle in (0.0, 180.0):
                     raise ValueError(
@@ -6177,13 +6589,111 @@ class ParameterTable:
                         "position; the internal takes it off the site. An internal "
                         "of a site body may move only atoms in general positions; "
                         f"{fix}")
+            for path, terms in columns.items():
+                if scoped(path) in live:
+                    continue
+                driven = [zpaths[c] for c, _ in sorted(terms)]
+                q = driven[0]
+                k, name = int(q.split(".")[-2]), q.rsplit(".", 1)[1]
+                through = "" if path == q else f", and {scoped(path)}, which drives it,"
+                who = (f"rigid body {body.name!r}: Z-matrix line {k} "
+                       f"({body.zmatrix[k].atom or 'dummy'})'s {name} ({scoped(q)}) is free"
+                       f"{through or ', and it'} moves nothing")
+                fix = f"hold it ({verb}.hold({scoped(path)!r}))"
+                # the reach is a pattern: a dummy the atoms take only as a
+                # direction is reached and still moves none of them
+                reached = set().union(*(reach(p) for p in driven))
                 if not reached:
                     raise ValueError(
-                        f"RIGID_BODY_INERT_INTERNAL: {who}, and it moves nothing: every line it places is a "
+                        f"RIGID_BODY_INERT_INTERNAL: {who}: every line it places is a "
                         f"dummy, so its column is zero; {fix}")
-            self._refuse_standin_drift(bbase, body, values, joint=joint)
+                if len(driven) > 1:
+                    # several internals on one column may also cancel
+                    raise ValueError(
+                        f"RIGID_BODY_INERT_INTERNAL: {who}: the internals it drives "
+                        f"move none of {', '.join(sorted(reached))} at this geometry, "
+                        f"so its column is zero; {fix}")
+                raise ValueError(
+                    f"RIGID_BODY_INERT_INTERNAL: {who}: the atoms it reaches "
+                    f"({', '.join(sorted(reached))}) take the dummy it moves only as a direction, "
+                    f"which it does not turn at this geometry, so its column is zero; {fix}")
+            self._refuse_standin_drift(bbase, body, tan, joint=joint, scoped=scoped)
 
-    def _refuse_standin_drift(self, bbase, body, values, *, joint) -> None:
+    def columns_that_move(self) -> set[str]:
+        """Free columns that move something: an atom of a Z-matrix body, or
+        anything besides Z-matrix internals.  Answered by a table with no
+        Z-matrix body too: in a joint fit its pattern may be what a column
+        moves."""
+        return self._columns_moving_elsewhere() | self._columns_moving_atoms()
+
+    def _columns_moving_elsewhere(self) -> set[str]:
+        """Free columns that move something besides Z-matrix internals.
+
+        A variable's own row is not something: the forward model never reads it
+        (:func:`is_variable_path`).  A row another derived block reads is, since
+        that block's outputs are not in **C** (an expression tie, WP-1334)."""
+        internals = {q for base in self._zmatrix_bodies for q in self._zmatrix_paths[base]}
+        bodies = {id(b) for _, _, b in self._bodies}
+        read = {q for b in self.derived if id(b) not in bodies for q in b.inputs}
+        csc = self._C.tocsc()
+        out = set()
+        for t, path in enumerate(self.free_paths):
+            sl = slice(csc.indptr[t], csc.indptr[t + 1])
+            rows = (self.entries[i].path for i, v in
+                    zip(csc.indices[sl], csc.data[sl], strict=True) if v != 0.0)
+            if any(p in read or not (p in internals or is_variable_path(p)) for p in rows):
+                out.add(path)
+        return out
+
+    def _columns_moving_atoms(self) -> set[str]:
+        """Free columns whose exact tangent through the internals moves an atom
+        of some Z-matrix body."""
+        out = set()
+        for bbase, (body, _) in self._zmatrix_bodies.items():
+            values = {q: self.entries[self._paths[q]].value
+                      for q in self._zmatrix_paths[bbase]}
+            tan = self._zmatrix_tangents(bbase, body, values)
+            member = [i for i, z in enumerate(body.zmatrix) if z.atom is not None]
+            for path, terms in self._zmatrix_columns(bbase).items():
+                d = sum(v * tan[c] for c, v in terms)
+                scale = max(1.0, float(np.linalg.norm(d)))
+                if float(np.linalg.norm(d[member])) > 1e-9 * scale:
+                    out.add(path)
+        return out
+
+    def _zmatrix_columns(self, bbase) -> dict[str, list[tuple[int, float]]]:
+        """Each free column that drives an internal of the body: its path → the
+        internals it moves, as (index in ``_zmatrix_paths``, coefficient of
+        **C**)."""
+        col = {q: c for c, q in enumerate(self._zmatrix_paths[bbase])}
+        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
+        # stand-in twice as far as the image, which a pattern reads as the same
+        csc = self._C.tocsc()
+        out = {}
+        for t, path in enumerate(self.free_paths):
+            sl = slice(csc.indptr[t], csc.indptr[t + 1])
+            terms = [(col[p], float(v)) for i, v in zip(csc.indices[sl], csc.data[sl], strict=True)
+                     if v != 0.0 and (p := self.entries[i].path) in col]
+            if terms:
+                out[path] = terms
+        return out
+
+    def _zmatrix_tangents(self, bbase, body, values) -> np.ndarray:
+        """The body's Z-matrix tangent at the anchor, (m, n, 3) over every line,
+        dummies included (``fragments.zmatrix_points``; per Å for r, per degree
+        for an angle or a dihedral), its columns in ``_zmatrix_paths`` order."""
+        from ..crystallography.fragments import zmatrix_points
+
+        zpaths = self._zmatrix_paths[bbase]
+        refs = [z.refs() for z in body.zmatrix]
+        vals, c = [], 0
+        for i in range(len(refs)):
+            w = min(i, 3)
+            vals.append(tuple(values[q] for q in zpaths[c:c + w]))
+            c += w
+        return zmatrix_points(refs, vals, tangents=True)[1]
+
+    def _refuse_standin_drift(self, bbase, body, tan, *, joint, scoped) -> None:
         """``RIGID_BODY_NOT_INVARIANT`` for a free column that parts a stand-in
         from its site image (:meth:`refuse_free_internals`, #1665).
 
@@ -6193,30 +6703,10 @@ class ParameterTable:
         direction it is.  The stand-in j stays on the image of member line k
         under the body-frame operation W exactly when ∂z_j = W·∂z_k.
         """
-        from ..crystallography.fragments import zmatrix_points
-
         standins = self._zmatrix_standins.get(bbase)
         if not standins:
             return
-        zpaths = self._zmatrix_paths[bbase]
-        col = {q: c for c, q in enumerate(zpaths)}
-        refs = [z.refs() for z in body.zmatrix]
-        vals, c = [], 0
-        for i in range(len(refs)):
-            w = min(i, 3)
-            vals.append(tuple(values[q] for q in zpaths[c:c + w]))
-            c += w
-        _, tan = zmatrix_points(refs, vals, tangents=True)
-        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
-        # stand-in twice as far as the image, which a pattern reads as the same
-        csc = self._C.tocsc()
-        for t, path in enumerate(self.free_paths):
-            sl = slice(csc.indptr[t], csc.indptr[t + 1])
-            terms = [(col[self.entries[i].path], float(v))
-                     for i, v in zip(csc.indices[sl], csc.data[sl], strict=True)
-                     if v != 0.0 and self.entries[i].path in col]
-            if not terms:
-                continue
+        for path, terms in self._zmatrix_columns(bbase).items():
             d = sum(v * tan[k] for k, v in terms)
             for j, k, m, w in standins:
                 miss = float(np.linalg.norm(d[j] - w @ d[k]))
@@ -6224,10 +6714,10 @@ class ParameterTable:
                 if miss <= 1e-9 * scale:
                     continue
                 kept = body.zmatrix[k].atom
-                fix = ("drop it from the stage's turn_on: a joint fit has no hold verb"
-                       if joint else f"hold it (Refinement.hold({path!r}))")
+                verb = "JointRefinement.hold" if joint else "Refinement.hold"
+                fix = f"hold it ({verb}({scoped(path)!r}))"
                 raise ValueError(
-                    f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r}: {path} is "
+                    f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r}: {scoped(path)} is "
                     f"free, and it parts Z-matrix line {j} (dummy), which stands in "
                     f"for the site image of line {k} ({kept}), from that image. Line "
                     f"{m} ({body.zmatrix[m].atom}) is placed from line {j}, so it "
@@ -6292,6 +6782,46 @@ class ParameterTable:
             block.restore_torsions(phi0)
         self._precommit_anchor = {}
         self._precommit_torsions = {}
+
+    def fit_start(self) -> tuple[dict[str, float], dict[str, np.ndarray], list[tuple]]:
+        """The values, moment frames and body anchors now, for :meth:`put_back`."""
+        return self.decode(self.x0()), self.moment_frames(), self.body_anchors()
+
+    def put_back(self, start: tuple[dict[str, float], dict[str, np.ndarray], list[tuple]],
+                 paths: Iterable[str]) -> list[str]:
+        """Put ``paths`` back at ``start``, an earlier :meth:`fit_start`.
+
+        :meth:`restore_stage_start` across any number of commits: a body among
+        ``paths`` gets the anchor it had at ``start``, where that method steps
+        back over the last commit alone.  Returns the paths that had moved;
+        where none had, nothing is written.
+        """
+        values, frames, anchors = start
+        wanted = set(paths)
+        moved = {p for p in wanted
+                 if self.entries[self._paths[p]].value != values[p]}
+        for (bbase, _, block), (q0, r0, axes, phi0) in zip(
+                self._bodies, anchors, strict=True):
+            # a commit composes a turn into the anchor and zeroes the DOF, so
+            # the DOF's own value never says that the body turned
+            turned = wanted & set(block.rotation_paths(bbase))
+            if turned and not np.array_equal(block.q0, q0):
+                block.restore_anchor(q0, r0, axes)
+                self._precommit_anchor.pop(bbase, None)
+                moved |= turned
+            twists = self._anchored_torsions.get(bbase, [])
+            back = [t for t, q in enumerate(twists)
+                    if q in wanted and block.phi0[t] != phi0[t]]
+            if back:
+                now = block.phi0.copy()
+                now[back] = phi0[back]
+                block.restore_torsions(now)
+                self._precommit_torsions.pop(bbase, None)
+                moved |= {twists[t] for t in back}
+        if not moved:
+            return []
+        self.restore_stage_start(values, sorted(wanted), frames)
+        return sorted(moved)
 
     def stderr_physical(self, theta: np.ndarray, stderr_internal: np.ndarray,
                         correlation: np.ndarray | None = None, *,
@@ -6535,8 +7065,7 @@ class ParameterTable:
         return c_rows @ cov_free @ c_rows.T
 
     def apply_to_models(self, structure: Structure, instrument: Instrument,
-                        stderr: dict[str, float] | None = None, *,
-                        clamp: Iterable[str] = ()) -> None:
+                        stderr: dict[str, float] | None = None) -> None:
         """Write current table values back into (copies of) the pydantic models.
 
         With ``stderr`` (a path → esd map, e.g. from
@@ -6545,20 +7074,24 @@ class ParameterTable:
         esd from an earlier stage can never survive.  That is what lets the
         CIF exporter write standard uncertainties.
 
-        ``clamp`` names paths whose value past its own bounds is written at the
-        bound it crossed instead of refused.  A ``Parameter`` validates its
-        bounds, so the model cannot hold such a value at all.  The one caller is
-        a joint fit's parametric targets
-        (:meth:`~rietx.params.multi.MultiParameterTable.apply_to_models`):
-        there the value is the equation's, it stays in this table and on the
-        result's rows, and ``PARAMETRIC_OUT_OF_RANGE`` names it (WP-1325,
-        settled by Claude 2026-11-09 under the Stephens-cone precedent).
-        Every other path is refused as before.
+        **A computed row past its own limits is written at the limit it crossed**
+        (:meth:`model_values`).  A ``Parameter`` validates its bounds, so the
+        model cannot hold the value a tie or a formula gives there.  This table
+        and the result's rows keep it, and ``PARAMETRIC_OUT_OF_RANGE`` names
+        it, so a fit that ends there finishes (WP-1325 for a joint fit's
+        equations, WP-2156 for every computed row).  An edit that would put a
+        row there is refused by its verb, before this is called
+        (:meth:`refuse_past_limits`).
+
+        **A row the package places is written at the answer, and the side of
+        its limit that the solve crossed is opened** (:meth:`crossed_limits`).
+        A later write from this table that finds the row inside again gives the
+        limit back.  Any other row past its limits is refused here.
         """
-        clamped = frozenset(clamp)
         self._refresh_moment_components()
         self._refresh_derived()
-        values = {e.path: e.value for e in self.entries}
+        values = self.model_values()
+        crossed = {e.path: e for e in self.crossed_limits()}
         #: Every (parameter, path) the walk below reaches, written only once the
         #: walk is complete.  **The write is all-or-nothing**: the bound refusal
         #: under ``_write`` raises part-way through a tree of hundreds of
@@ -6577,35 +7110,32 @@ class ParameterTable:
             if not _bank_absent(instrument, path):
                 put(p, path)
 
-        def _refuse(path: str, value: float, exc: Exception | None = None):
-            # A bound broken *here* is one the solver never saw: the box
-            # covers free columns, and this is where a tied value first
-            # meets the schema.  :func:`tie_window` closes the single-source
-            # case exactly, so what survives is a multi-source tie's
-            # infeasible corner — rare, and previously arriving as a bare
-            # pydantic error naming no path, no phase and no tie, *after*
-            # the solve.  Naming all three is the least a caller needs to
-            # know which of their declarations to widen.
-            # ``ValueError`` rather than re-raising: pydantic's own
-            # ValidationError *is* a ValueError, so nothing catching the
-            # broad type notices, and nothing in the package catches the
-            # narrow one around this call.
-            entry = self.entries[self._paths[path]]
-            tie = (f"; it follows {_tie_text(entry.tie)}"
-                   if entry.tie is not None else "")
+        def _refuse(path: str, exc: Exception | None = None):
+            # A row the solver's box holds, so none is expected here.  Named,
+            # where pydantic's own error names no path (``ValueError``, which
+            # a ``ValidationError`` is too).
             raise ValueError(
-                f"writing {path}={value:g} back to the model breaks "
-                f"its own bounds [{entry.lo:g}, {entry.hi:g}]{tie}"
-            ) from exc
+                self._breaks_its_bounds(self.entries[self._paths[path]])) from exc
 
         def _write(p: Parameter, path: str) -> None:
             before = p.value
+            if (e := crossed.get(path)) is not None:
+                p.min = -math.inf if e.value < e.lo else e.lo
+                p.max = math.inf if e.value > e.hi else e.hi
+                self._opened.add(path)
             try:
                 p.value = values[path]
             except ValidationError as exc:
-                _refuse(path, values[path], exc)
+                _refuse(path, exc)
+            if path in self._opened and path not in crossed:
+                e = self.entries[self._paths[path]]
+                p.min, p.max = e.lo, e.hi
+                self._opened.discard(path)
             if stderr is not None:
-                p.stderr = stderr.get(path)
+                # an esd belongs to the value the table holds, so a model
+                # that holds a limit instead gets none
+                p.stderr = (stderr.get(path) if values[path]
+                            == self.entries[self._paths[path]].value else None)
             # A size refined on a bank is K/L, and the parameter says so: the
             # unit the table registered it in goes back with the value, so the
             # model a bank fit returns is refused on a scan rather than read
@@ -6628,11 +7158,8 @@ class ParameterTable:
         # as it found them; the assignment pass keeps the guard as a backstop
         # for anything the check does not model.
         for p, path in pending:
-            v = values[path]
-            if path in clamped:
-                v = values[path] = min(max(v, p.min), p.max)
-            if not (p.min <= v <= p.max):
-                _refuse(path, v)
+            if path not in crossed and not (p.min <= values[path] <= p.max):
+                _refuse(path)
         for p, path in pending:
             _write(p, path)
         # a Z body's template is the record of its internals, Z(ζ) − c₀
@@ -6721,21 +7248,21 @@ class ParameterTable:
                 # the atoms below, from their rows
                 for m, mode in enumerate(phase.distortion_modes.modes):
                     put(mode.amplitude, f"{base}.distortion_modes.modes.{m}.amplitude")
-            for j, atom in enumerate(phase.atoms):
+            for site, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                                  strict=True):
                 # coordinates too — without this, refined positions vanish at
                 # the next stage's recompile (models feed compile_phase_sites)
                 for name in ("x", "y", "z", "occ", "biso"):
-                    put(getattr(atom, name), f"{base}.atoms.{j}.{name}")
+                    put(getattr(atom, name), f"{site}.{name}")
                 if atom.aniso is not None:
                     for name in U_NAMES:
-                        put(getattr(atom.aniso, name), f"{base}.atoms.{j}.{name}")
+                        put(getattr(atom.aniso, name), f"{site}.{name}")
                 if atom.moment is not None:
                     # derived from the DOFs above, never refined directly; the
                     # esd map has no entry for them, so ``stderr`` is cleared
                     # rather than left holding a previous stage's number
                     for name in MOMENT_COMPONENTS:
-                        put(getattr(atom.moment, name),
-                            f"{base}.atoms.{j}.moment.{name}")
+                        put(getattr(atom.moment, name), f"{site}.moment.{name}")
         put_row(instrument.zero_shift, "instrument.zero_shift")
         put(instrument.source.polarization, "instrument.polarization")
         # The mirror of ``_collect_instrument``'s source branch: a

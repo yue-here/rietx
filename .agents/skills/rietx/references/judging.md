@@ -37,7 +37,7 @@ it writes beside them.
 
 **Where reflections crowd, a Pawley background can fall.** Free intensities bounded at zero let peak tails stand in for the background, which drops while high-angle intensities grow and Rwp holds (Wright 2004, *Z. Kristallogr.* **219**, 791, p.794). `result.y_background_esd` is the curve's esd per channel; read it as a fraction of `y_obs` at the high-angle end. A large fraction means the background and those intensities are not fixed by the data. A small one is no proof the curve is right: draw it. Where peaks overlap, the minima between them sit above the true background, so a correct curve runs under them there.
 
-**Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `PAWLEY_OVERLAP_UNRESOLVED` flags an unresolved overlap, within one phase or between two. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
+**Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `result.overlap_groups` lists each overlap, within one phase or between two, with its summed intensity and the sum's esd. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
 
 ## §3 rule 7 — before you tie
 
@@ -72,16 +72,16 @@ support a correction, not which of the two it belongs to. The swap is in
 
 ## §4 — adding a parameter: what `compare_freed` says
 
-BIC counts independent observations. A powder residual is serially correlated,
-so at raw N almost any χ² gain passes. `compare_freed` charges N/f², with f the
-fit's `esd_inflation`.
+A powder residual is serially correlated, so at raw N almost any χ² gain
+passes. `compare_freed` charges N/f², f the fit's `esd_inflation`.
 
 `suggest()` predicts ΔBIC at N/f² before you free anything. After the fit,
 compare the two fits:
 
 ```python
 trial = ref.branch()
-trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.2.occ"]))
+trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.O1.occ"]),
+                window_area_tol=ref.result_.stages[-1].window_area_tol)
 c = rx.report.compare_freed(ref, trial)
 [(p.path, p.t_ratio) for p in c.freed], c.delta_bic, c.delta_bic_raw_n
 ```
@@ -93,12 +93,13 @@ fit and none is measured. A ΔBIC far from t² − ln N_eff for one parameter me
 f moved between the two fits. `predict_then_verify` carries the same record on
 `VerificationOutcome.comparison`, beside its 1 % χ² rule.
 
-By hand, for a pair `compare_freed` refuses as not nested, remember that
-`result.statistics.chi2` is reduced. Multiply each by its own N − P before
+By hand, for a pair that is not nested, `result.statistics.chi2` is reduced.
+Multiply each by its own N − P before
 `rx.report.delta_bic`, and pass `n_effective=`. The reduced pair costs about
-one unit of raw-N ΔBIC per added parameter.
+one unit of raw-N ΔBIC per added parameter. Give both plans
+`closing_window_tol=1e-3`, or each cuts its peaks at its own widths.
 
-## §4b — `unmatched_calc` answers in Rietveld mode only
+## §4b — A missing line shows in Rietveld mode only
 
 Le Bail and Pawley clip each intensity at zero, so a predicted line with
 nothing under it is assigned nothing. `PawleyValidation.predicted_but_absent`
@@ -152,14 +153,15 @@ that term quotes each fraction as if the phase were known, which an agent did on
 16 of 48 patterns of a real series. The fractions themselves are the fit's.
 Remove the phase and refit for esds, or run `ref.profile_fraction(data, phase)`
 for a range. A scale that refined to 0.0 keeps its esd, reads `at_bound=True`
-and fires `FLOOR_HIT`, even when `PHASE_UNCONSTRAINED` is silent because the
-scale is the phase's only free parameter. It usually means the phase is absent.
+and fires `FLOOR_HIT`, or `PHASE_UNCONSTRAINED` says so where it fires. It
+usually means the phase is absent.
 
-`profile_fraction` pins each of the phase's free width terms at 12 widths (`axes=`
-names one), refits the rest, and reads the fraction and χ² at each:
+`profile_fraction` pins each of the phase's free width terms at a grid of widths
+(`axes=` names one), refits the rest, reads the fraction and χ² at each, and solves
+where the accepted range ends:
 
 ```python
-profile = ref.profile_fraction(data, "CaF2")   # 12 refits per free width term
+profile = ref.profile_fraction(data, "CaF2")   # 12-20 refits per free width term, or more
 profile.range_low, profile.range_high, profile.excess, profile.fit_admissible
 [(p.fwhm, p.weight_fraction, p.delta_chi2, p.admissible) for p in profile.points]
 ```
@@ -180,7 +182,7 @@ scale, ADPs and texture cannot produce, and the Le Bail gap ratio is 2.9. Phase 
 **done**. A structure determination is **not**: its next move is chemistry, since
 finer profile corrections cannot help.
 
-Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density in a difference Fourier map, add an atom there with free `occ` and a large `biso`, and `ref.unhold` the scale once every guest site is in; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
+Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density with `rx.fourier_maps`, add an atom there with free `occ` and a large `biso`, and `ref.unhold` the scale once every guest site is in; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
 
 ## Microstructure: what a domain size is, and what it is not
 
@@ -206,12 +208,11 @@ the block carries, and quote a Δd/d with its convention (rietx's is the FWHM of
 the d-spacing distribution; GSAS-II's `mustrain` is twice it, FullProf's
 apparent strain half of it before the breadth factor).
 
-**Read `separable` before either number.** Over a short 2θ range 1/cosθ and
+**Free both before you quote either number.** Over a short 2θ range 1/cosθ and
 tanθ are one curve, so the fit trades a size against a strain at no cost in
-Rwp. `PhaseMicrostructure.separable` is the width trend's own verdict and
-`size_strain_collinearity` the correlation it was decided on. `False` means collect a wider range. Refining one of the
-pair and holding the other is not a workaround: the answer then depends on
-which was held.
+Rwp (Williamson-Hall's problem). With both free each esd includes that trade, and
+`identifiability.top_correlations` lists the pair. A large esd asks for a
+wider range. With one held at zero the other takes its broadening.
 
 **Then read `size_agreement`.** rietx registers the Gaussian and Lorentzian
 halves of each mechanism as independent columns, where GSAS-II refines one

@@ -766,10 +766,10 @@ def test_the_displacement_is_the_one_value_a_exp_cannot_carry_exactly(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_EXP_VALUE_NARROWED"]
     assert row.level == "info"
-    assert "phases.0.atoms.0.biso" in row.where
+    assert "phases.0.atoms.Ca1.biso" in row.where
     # every other number in this phase fits its field, so only the two
     # displacements are named
-    assert row.where == ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    assert row.where == ["phases.0.atoms.Ca1.biso", "phases.0.atoms.F4.biso"]
 
 
 def test_two_phases_keep_their_own_records(tmp_path):
@@ -916,7 +916,7 @@ def test_a_flag_that_is_narrower_than_the_model_merges_and_says_so(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_EXP_REFINE_FLAG_MERGED"]
     assert row.level == "warning"
-    assert row.where == ["phases.0.cell", "phases.0.atoms.0.xyz"]
+    assert row.where == ["phases.0.cell", "phases.0.atoms.Ca1.xyz"]
     built = back.phases[0]
     # WP-2341 B2: the reader carries the file's flag again
     assert built.cell.alpha.vary is None
@@ -1209,6 +1209,18 @@ def test_an_overflowed_optional_field_is_absent_and_reported(tmp_path, key,
     assert not [d for d in _diagnostics(FAP) if d.code == "GSAS_FIELD_OVERFLOW"]
 
 
+def test_an_overflowed_displacement_reads_as_zero_and_is_reported(tmp_path):
+    """The case the warning is for: a U of asterisks comes back as 0, a number
+    the file could have stated."""
+    path = _fap_with(tmp_path, "overflow.EXP", "CRS1  AT  1B", 0, 10)
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    assert model.phases[0].atoms[0].uiso == 0.0
+    assert read_gsas_exp(FAP).phases[0].atoms[0].uiso > 0.0
+    (d,) = [d for d in diagnostics if d.code == "GSAS_FIELD_OVERFLOW"]
+    assert d.where == ["CRS1  AT  1B"]
+
+
 def _diagnostics(path):
     out: list = []
     read_gsas_exp(path, diagnostics=out)
@@ -1300,7 +1312,7 @@ def test_a_digitless_ion_is_written_as_the_atom_rietx_computes(
     said = [d for d in diagnostics
             if d.code == "GSAS_EXP_SPECIES_WRITTEN_NEUTRAL"]
     assert [d.where for d in said] == (
-        [["phases.0.atoms.0.species"]] if named else [])
+        [["phases.0.atoms.A1.species"]] if named else [])
 
 
 @pytest.mark.parametrize("species, element", [("Cval", "C"), ("Siva", "Si")])

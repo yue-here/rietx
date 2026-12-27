@@ -79,7 +79,7 @@ def test_a_twin_a_variable_drives_is_still_a_twin(how):
 
 @pytest.mark.parametrize("target, twin", [
     ("phases.0.lor_size", "vars.s"),
-    ("phases.0.atoms.0.biso", "phases.0.lor_size"),
+    ("phases.0.atoms.La.biso", "phases.0.lor_size"),
 ])
 def test_a_formula_with_no_finite_slope_at_the_start_does_not_stop_the_stage(target, twin):
     """``sqrt(s)`` at s = 0 has slope inf, and nan in every other column of its

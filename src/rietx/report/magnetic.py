@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import _atom_paths
 from ..schemas.common import Diagnostic
 from ..schemas.pattern import is_tof_model
 from ..schemas.structure import MOMENT_FLOOR_MU_B
@@ -91,6 +92,8 @@ def analyse_moments(model, values, structure=None, *,
     powder-degenerate pair (S2(a,b)-shaped: ``isotropy.determinable_amplitudes``
     would have called this the same rank deficiency, pre-fit, on the
     candidate's own amplitude Jacobian) — see :func:`_pair_degenerate_moments`.
+    Two rows listed there that both lack an esd pair at any ρ, when
+    ``covariance`` determines their quadrature sum.
     ``None`` (the default) leaves every row exactly as before Q5: a fit whose
     top-|ρ| list was not passed in, or that never measured one, reports each
     modulus on its own, which is the honest state when nothing said otherwise
@@ -334,7 +337,7 @@ def cosited_moments(model, values, esd: dict[str, float],
             total = np.zeros(n)
             parts = []
             for j in group:
-                site = f"phases.{ip}.atoms.{j}"
+                site = cp.atom_bases[j]
                 d = np.array([float(values[f"{site}.moment.dof{k}"])
                               for k in range(n)])
                 occ = float(values[f"{site}.occ"])
@@ -568,6 +571,20 @@ def _estimable_pair_esd(covariance, path_a: str, path_b: str,
     return math.sqrt(max(float(g[0] @ cov @ g[0]), 0.0))
 
 
+def _if_equal(m: float, esd_m: float) -> str:
+    """What a pair's quadrature sum gives each site *if* the two are equal.
+
+    √2 below the sum, with its esd: the per-site number of a refinement that
+    ties the two moduli equal, as Maier et al. (2021), Phys. Rev. B 103, 054115,
+    do for the two Fe orbits of Ba2FeSbSe5.  Stated as a condition, because a bare per-site
+    figure reads as each site's moment, which the data do not determine.
+    """
+    return (f"If the two were equal each would be {m / math.sqrt(2.0):.3f} "
+            f"+/- {esd_m / math.sqrt(2.0):.3f}, the number to compare with a "
+            f"refinement that ties them; the data do not say that they are "
+            f"equal.")
+
+
 def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                              signed: dict[str, float], *,
                              skip: set[str] = frozenset(),
@@ -609,16 +626,32 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
 
     A row with no esd (its modulus on a discarded direction, WP-2219) folds
     only through ``covariance`` (:func:`_estimable_pair_esd`), and only when
-    the sum is estimable; the two rows keep their absent esds.
+    the sum is estimable; the two rows keep their absent esds.  Two such rows
+    are a pair on that test alone, whatever their ρ.  The solve has already
+    found that neither modulus is measured on its own, and what is left to
+    ask is whether their sum is, which ``estimable`` answers.  A |ρ| bar adds
+    nothing there and misses the case it is for.  On a site with a 3-dim
+    moment the discarded direction runs through both moduli *and* their
+    angles, so the two modulus columns of the pseudo-inverse correlate far
+    from ±1.  Measured on a synthetic trirutile P-1 truth (two Cr
+    sublattices along generic directions, k = (0, 1/2, 1/2)): ρ = −0.153,
+    with the quadrature sum determined to 0.005 μ_B.  Under the bar the true
+    class had no supported moment and a nested class solved.
     """
     by_path = {r.path: i for i, r in enumerate(rows)
                if r.path and r.path not in skip}
+
+    def _no_esd(path: str) -> bool:
+        return rows[by_path[path]].magnitude_esd is None
+
     claimed: set[str] = set()
     updated = list(rows)
     ranked = sorted(
         (c for c in correlations
-         if abs(getattr(c, "rho", 0.0)) >= MOMENT_PAIR_RHO_MIN
-         and c.path_a in by_path and c.path_b in by_path),
+         if c.path_a in by_path and c.path_b in by_path
+         and (abs(getattr(c, "rho", 0.0)) >= MOMENT_PAIR_RHO_MIN
+              or (covariance is not None
+                  and _no_esd(c.path_a) and _no_esd(c.path_b)))),
         key=lambda c: -abs(c.rho))
     for c in ranked:
         if c.path_a in claimed or c.path_b in claimed:
@@ -642,16 +675,17 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                      + g_b ** 2 * b.magnitude_esd ** 2
                      + 2.0 * g_a * g_b * cov_ab)
             esd_m = math.sqrt(max(var_m, 0.0))
+        why = (f"are correlated at rho={c.rho:.3f}"
+               if abs(c.rho) >= MOMENT_PAIR_RHO_MIN else
+               "have no esd of their own (a direction the solve discarded "
+               "runs through both)")
+        tail = (f"the powder measures their quadrature sum, sqrt(m_a^2 + "
+                f"m_b^2) = {m:.3f} +/- {esd_m:.3f}, and not each on its own "
+                f"(MOMENT_PAIR_DEGENERATE). {_if_equal(m, esd_m)}")
         note = (f"not separately determined: this modulus and {b.atom}'s "
-                f"({b.path}) are correlated at rho={c.rho:.3f} — the powder "
-                f"measures their quadrature sum, sqrt(m_a^2 + m_b^2) = "
-                f"{m:.3f} +/- {esd_m:.3f}, and not each on its own "
-                f"(MOMENT_PAIR_DEGENERATE)")
+                f"({b.path}) {why} — {tail}")
         note_b = (f"not separately determined: this modulus and {a.atom}'s "
-                  f"({a.path}) are correlated at rho={c.rho:.3f} — the powder "
-                  f"measures their quadrature sum, sqrt(m_a^2 + m_b^2) = "
-                  f"{m:.3f} +/- {esd_m:.3f}, and not each on its own "
-                  f"(MOMENT_PAIR_DEGENERATE)")
+                  f"({a.path}) {why} — {tail}")
         updated[ia] = a.model_copy(update={
             "paired_with": [b.path], "paired_magnitude": m,
             "paired_magnitude_esd": esd_m, "note": note})
@@ -681,7 +715,8 @@ def moment_pair_diagnostics(rows: list[MomentEvidence]) -> list[Diagnostic]:
             message=(f"{r.path} and {other} are a powder-degenerate moment "
                      f"pair. Only their quadrature sum is determined: "
                      f"sqrt(m_a^2 + m_b^2) = {r.paired_magnitude:.3f} +/- "
-                     f"{r.paired_magnitude_esd:.3f}."),
+                     f"{r.paired_magnitude_esd:.3f}. "
+                     f"{_if_equal(r.paired_magnitude, r.paired_magnitude_esd)}"),
             where=[r.path, other], value=r.paired_magnitude))
     return out
 
@@ -877,7 +912,7 @@ def _stationary_direction(structure, site: str, passed, rows, held) -> str | Non
         return None
     if any(is_variable_path(p) for p in passed.paths):
         return None
-    atom = phase.atoms[int(site.rsplit(".", 1)[1])]
+    atom = phase.atoms[_atom_paths.locate(site, structure.phases)[1]]
     if atom.moment is None:
         return None
     cell = phase.cell.lengths_angles()
@@ -1445,7 +1480,7 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
     )
     from ..crystallography.magnetic.operators import moment_magnitude
 
-    site = f"phases.{ip}.atoms.{j}"
+    site = cp.atom_bases[j]
     base = f"{site}.moment"
     n = msites.n_dofs(j)
     dofs = np.array([values[f"{base}.dof{k}"] for k in range(n)])
@@ -1454,7 +1489,7 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
     names = DOF_NAMES[n]
     unmeasured = [names[k] for k in range(1, n) if f"{base}.dof{k}" in held_set]
     label = (structure.phases[ip].atoms[j].label if structure is not None
-             else f"atoms.{j}")
+             else site.partition(f"phases.{ip}.")[2])
     sigma = esd.get(f"{base}.dof0")
     at_floor = modulus <= MOMENT_FLOOR_MU_B
     # ``None`` where there is no esd: the modulus was stated and held, or it
@@ -2723,7 +2758,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     # the moment is the number the shift lands on, so ``where`` names it:
     # every moment-carrying site of the phases whose magnetic-only lines are
     # listed (the apertures alone read ``info`` under the magnetic purpose)
-    moments = [f"phases.{ip}.atoms.{j}.moment" for ip in phases
+    moments = [f"{model.phases[ip].atom_bases[j]}.moment" for ip in phases
                for j in range(model.phases[ip].sites.n_asym)
                if model.phases[ip].magnetic is not None
                and model.phases[ip].magnetic.n_dofs(j) > 0]

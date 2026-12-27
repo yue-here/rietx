@@ -54,7 +54,7 @@ WIDTH = ("instrument.profile.*", "phases.*.gauss_size", "phases.*.gauss_strain",
          "phases.*.lor_size", "phases.*.lor_strain")
 SHIFT = ("instrument.zero_shift", "instrument.geometry.sample_*")
 CELL = ("phases.*.cell.*",)
-OTHER = ("phases.0.scale", "phases.0.atoms.1.biso")
+OTHER = ("phases.0.scale", "phases.0.atoms.C.biso")
 
 
 def _cubic() -> Phase:

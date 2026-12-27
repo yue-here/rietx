@@ -292,9 +292,9 @@ def test_paths_name_the_site_they_are_about_after_a_site_is_dropped(tmp_path):
     atoms = structure_from_cif(path, diagnostics=diagnostics).phases[0].atoms
     assert [a.label for a in atoms] == ["Ni1", "O1"]
     (twice,) = [d for d in diagnostics if d.code == "CIF_SITE_LISTED_TWICE"]
-    assert twice.where == ["phases.0.atoms.0"]
+    assert twice.where == ["phases.0.atoms.Ni1"]
     (species,) = [d for d in diagnostics if d.code == "CIF_SPECIES_NORMALISED"]
-    assert species.where == ["phases.0.atoms.1.species"]
+    assert species.where == ["phases.0.atoms.O1.species"]
 
 
 def test_paths_name_the_site_after_the_magnetic_pass_drops_one(tmp_path):
@@ -306,7 +306,7 @@ def test_paths_name_the_site_after_the_magnetic_pass_drops_one(tmp_path):
                               diagnostics=diagnostics).phases[0].atoms
     assert [a.label for a in atoms] == ["Mn1", "F1"]
     (species,) = [d for d in diagnostics if d.code == "CIF_SPECIES_NORMALISED"]
-    assert species.where == ["phases.0.atoms.1.species"]
+    assert species.where == ["phases.0.atoms.F1.species"]
 
 
 _WITH_B_AND_DISORDER = (_ROCKSALT.split("{extra}")[0]
@@ -351,6 +351,51 @@ def test_two_quoted_occupancies_summing_to_just_over_one_are_not_an_overfill(tmp
     assert not [d for d in diagnostics if d.code == "CIF_SITE_LISTED_TWICE"]
 
 
+@pytest.mark.parametrize("pair, read", [
+    (("0.505", "0.505"), True),      # a half and a half, each off by a whole 0.005
+    (("0.51", "0.50"), True),        # 1.01, the bar
+    (("0.30", "0.45"), True),        # well under one: a position partly empty
+    (("0.52", "0.50"), False),       # 1.02: no rounding to two decimals gives it
+])
+def test_the_occupancy_bar_is_two_roundings_to_the_second_decimal(tmp_path, pair, read):
+    """:data:`OCCUPANCY_TOLERANCE`, both sides: past it the two sites are one orbit
+    listed twice, and these differ in occupancy or not, so they are refused or dropped."""
+    path = tmp_path / "split.cif"
+    path.write_text(_ROCKSALT.replace("Ni1 Ni 0 0 0 1", f"Ni1 Ni 0 0 0 {pair[0]}")
+                    .format(extra=f"Ni2 Ni 0.5 0.5 0.0001 {pair[1]}\n"),
+                    encoding="utf-8")
+    if read:
+        assert len(structure_from_cif(path).phases[0].atoms) == 3
+    else:
+        with pytest.raises(ValueError, match="overfill one position"):
+            structure_from_cif(path)
+
+
+def test_two_copies_a_whole_bar_apart_in_occupancy_agree(tmp_path):
+    """1.00 and 0.99 differ by the bar, whatever their difference's last bits say."""
+    path = tmp_path / "twice.cif"
+    path.write_text(_ROCKSALT.format(extra="Ni2 Ni 0.5 0.5 0.0001 0.99\n"),
+                    encoding="utf-8")
+    assert len(structure_from_cif(path).phases[0].atoms) == 2
+
+
+@pytest.mark.parametrize("u, dropped", [
+    ("0.0051", True),       # one value rounded each way at the fourth decimal
+    ("0.0052", True),       # the bar, whatever 0.0052 - 0.0050's last bits say
+    ("0.0053", False),
+])
+def test_the_displacement_bar_is_a_value_printed_to_four_decimals(tmp_path, u, dropped):
+    """:data:`DUPLICATE_U_TOLERANCE`, both sides, through B = 8π²U."""
+    path = tmp_path / "twice.cif"
+    path.write_text(_WITH_B_AND_DISORDER + f"Ni2 Ni 0.5 0.5 0.0001 1 {u} . .\n",
+                    encoding="utf-8")
+    if dropped:
+        assert len(structure_from_cif(path).phases[0].atoms) == 2
+    else:
+        with pytest.raises(ValueError, match="differ in isotropic B"):
+            structure_from_cif(path)
+
+
 def test_one_diagnostics_list_across_two_reads_keeps_the_first_reads_paths(tmp_path):
     """``_locate`` rewrites this call's rows, never the ones the caller already holds."""
     first = tmp_path / "first.cif"
@@ -361,10 +406,10 @@ def test_one_diagnostics_list_across_two_reads_keeps_the_first_reads_paths(tmp_p
     diagnostics: list = []
     structure_from_cif(first, diagnostics=diagnostics)
     (before,) = [d for d in diagnostics if d.code == "CIF_SITE_LISTED_TWICE"]
-    assert before.where == ["phases.0.atoms.0"]
+    assert before.where == ["phases.0.atoms.Ni1"]
     structure_from_cif(second, diagnostics=diagnostics)
     (after,) = [d for d in diagnostics if d.code == "CIF_SITE_LISTED_TWICE"]
-    assert after.where == ["phases.0.atoms.0"]
+    assert after.where == ["phases.0.atoms.Ni1"]
 
 
 def test_a_merged_site_that_is_then_dropped_points_at_the_site_it_repeats(tmp_path):
@@ -375,7 +420,7 @@ def test_a_merged_site_that_is_then_dropped_points_at_the_site_it_repeats(tmp_pa
     atoms = structure_from_cif(path, diagnostics=diagnostics).phases[0].atoms
     assert [a.label for a in atoms] == ["Co1"]
     merged = [d for d in diagnostics if d.code == "CIF_SITE_TWINS_MERGED"]
-    assert merged and all(d.where == ["phases.0.atoms.0"] for d in merged)
+    assert merged and all(d.where == ["phases.0.atoms.Co1"] for d in merged)
 
 
 def test_a_copy_that_differs_in_anisotropic_displacement_is_refused(tmp_path):

@@ -14,7 +14,8 @@ The table is rebuilt from the models at every stage boundary, so a row is never 
 ## Names
 
 A name is a dot-path that starts at `phases`, `instrument` or `vars`, the last for a variable you declared with `Refinement.add_variable`.
-A number in the middle is a list index, counted from 0 in the order the model stores the list.
+An atom goes by its label: `phases.0.atoms.O1.biso` is the Biso of the atom labelled `O1`.
+Any other number in the middle is a list index, counted from 0.
 The same names, with `*` and `?` as wildcards, are what `Refinement.set_vary`, `Refinement.untie` and a stage's `turn_on` list take.
 
 A name never contains square brackets.
@@ -22,7 +23,7 @@ The matching reads `[0]` as a set of characters, so `phases[0].cell.a` matches n
 A stage raises no error for it, and `set_vary` only warns.
 
 Some names exist only when the model declares the block they belong to.
-`phases.0.microstrain.dof.*` appears once the phase carries a `StephensStrain`, `phases.0.atoms.2.adp.*` once that atom carries an `AnisoU`, and `instrument.geometry.capillary_offset_along_beam` only on a capillary geometry.
+`phases.0.microstrain.dof.*` appears once the phase carries a `StephensStrain`, `phases.0.atoms.O1.adp.*` once that atom carries an `AnisoU`, and `instrument.geometry.capillary_offset_along_beam` only on a capillary geometry.
 A wildcard over an absent block matches nothing, so the built-in plans' broad names are safe on any model.
 
 ## Rows
@@ -55,8 +56,6 @@ held = {row.path: row.held_because for row in rows if not row.refinable}
 assert held["phases.0.cell.b"] == "tied: = 1·phases.0.cell.a"
 assert held["phases.0.cell.alpha"] == "structurally fixed by symmetry or by the model"
 ```
-
-Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 
 | Field | Type | Holds |
 |---|---|---|
@@ -143,26 +142,27 @@ A Le Bail phase must carry a dummy atom to exist at all, and that atom's `biso` 
 | `TieSpec.describe` | the right-hand side as text, such as `1·phases.0.cell.a`, or the formula as written |
 
 A symmetry tie and a tie you declared hold a row the same way, and `held_because` reads the same for both.
-`TieSpec.user` tells them apart.
 A symmetry tie is derived again from the space group every time the table is built, and nothing removes it.
 A tie you declared lives in the history, and `Refinement.untie` removes it.
 Symmetry outranks a tie of your own, so a coordinate refuses one.
 [How to tie parameters together](../guides/tie.md) gives the calls, what they refuse and how a dependent's bounds carry onto its source.
 
 A cell tie is an identity, `1·phases.0.cell.a`.
-A coordinate tie carries the starting position in its constant: on the LaB6 table above, `phases.0.atoms.1.x` describes itself as `0.19964 + 1·phases.0.atoms.1.dof.0`.
+A coordinate tie carries the starting position in its constant: on the LaB6 table above, `phases.0.atoms.B.x` describes itself as `0.19964 + 1·phases.0.atoms.B.dof.0`.
 A coordinate's degree of freedom is a displacement from the stored coordinate {eq}`par-coord`.
 Anisotropic displacement and Stephens degrees of freedom are absolute instead, which holds their site symmetry exactly.
 
 Tying a coordinate's degree of freedom to another is how two atoms are made to move together.
 The anchor is the coordinate as it stood when the tie was declared.
-`phases.0.atoms.1.dof.0` then reads the displacement its tie implies, and `phases.0.atoms.1.x` reads the sum of the two.
+`phases.0.atoms.B.dof.0` then reads the displacement its tie implies, and `phases.0.atoms.B.x` reads the sum of the two.
 That holds at every rebuild for as long as the tie is declared, so a second `Refinement.fit` reports the amplitude the first one did.
 
 A dependent's bounds carry onto its source exactly where the tie has one source, which is every tie rietx derives and most that anyone writes.
-With several sources the allowed region is a slanted boundary, and the solver can only be given a range.
-It is given the smallest range containing every allowed point, which rules out no answer you asked for and can leave a corner where two sources together push the dependent outside its bounds.
-If a fit lands in that corner, writing the values back to the models refuses, naming the parameter, its bounds and the tie that drove it.
+With several sources the default solver holds the dependent's bounds inside each step, and so it does for a formula that is linear in what the stage frees.
+A fit that ends past a bound it could not hold, as under `solver="trf"`, reports [`PARAMETRIC_OUT_OF_RANGE`](diagnostics-series.md#parametric_out_of_range).
+[How to set limits](../guides/limit.md#guide-limit-equation) says what the result and the models then hold.
+A stage that frees a row whose limits leave it one value is refused before its solve: free the row it trades with too, widen a bound, or fix it.
+The default solver keeps such a row at that value instead when the stage frees more than 128 columns.
 
 ## A child refined on its mode amplitudes
 
@@ -280,7 +280,7 @@ Its `stabiliser` gives the operations that leave given amplitudes unchanged, the
 
 A restraint adds a row to the residual and leaves the table as it is.
 It is an observation with an uncertainty, a distance, an angle or a value known from chemistry, and the parameters it touches stay free.
-Restraints are declared on `Phase.restraints`, and [How to restrain a bond length or an angle](../guides/restrain.md) gives the procedure.
+They go on `Phase.restraints`, or on `Structure.restraints` for a sum or a formula ([How to restrain](../guides/restrain.md)).
 
 | Field | `BondRestraint` | `AngleRestraint` | `ValueRestraint` |
 |---|---|---|---|
@@ -290,9 +290,9 @@ Restraints are declared on `Phase.restraints`, and [How to restrain a bond lengt
 | a multiplier on the row | `BondRestraint.weight`, 1 by default | `AngleRestraint.weight`, 1 by default | `ValueRestraint.weight`, 1 by default |
 | the symmetry image | `BondRestraint.op_index`, `BondRestraint.translation` | `AngleRestraint.op_index_i`, `AngleRestraint.translation_i`, `AngleRestraint.op_index_k`, `AngleRestraint.translation_k` | none |
 
-An atom field is a position in `Phase.atoms`, counted from 0, as in the names.
+An atom field is a position in `Phase.atoms`, counted from 0.
 Each restraint adds one row, √weight·(computed − target)/σ, after the data rows {eq}`par-restraint`.
-`sigma` sets how hard the restraint pulls, and `weight` multiplies the row on top of it.
+`sigma` sets how hard the restraint pulls, and `weight` multiplies the row.
 `Stage.restraint_weight_scale` multiplies every row for one stage {eq}`par-restraint-weight`.
 
 The rows enter the covariance, so they tighten the esds of the parameters they touch.
@@ -330,20 +330,20 @@ So `Parameter(value=0.5, min=-1.0, transform="softplus")` builds with `min=0.0`,
 
 ### Bounds a stage adds
 
-A stage adds three default bounds of its own, each only on a side you left at ±inf.
+A stage bounds two kinds of parameter by default, the sample strain and size widths, each only on a side you left at ±inf.
+A strain width is held to the width the fitted 2θ range can express, and a size width to the same width read through 1/cos θ ({ref}`the strain bound <sec-strain-cap>`, {ref}`the size bound <sec-size-cap>`).
 A bound you set wins, so setting any finite bound on that side turns the default off.
-None of them is written to the stored parameter, so `ParameterRow.hi` can read `inf` on a row that stopped on one.
+Neither is written to the stored parameter, so `ParameterRow.hi` can read `inf` on a row that stopped on one.
+Each is armed only on a term that has already reached it.
+Under the default solver, a bound the step never reaches leaves each step unchanged.
+Under `solver="trf"` a bound changes how a parameter moves even when it is never reached, because TRF scales its step by the distance to the bounds.
+No default bound limits the crystallite size itself.
+`RefinementResult.microstructure` gives the size a width implies.
 
+A cell has no default bound.
 A phase whose summed contribution sits below {{ PHASE_SUPPORT_SIGMA }}σ of the counting noise when the stage begins contributes nothing the fit can see.
 Every structural parameter of a phase reaches the pattern only through scale × \|F\|² × profile, so its cell could then move without changing Rwp at all, out of the physical range.
-The stage bounds that phase's cell: each length to ±5 % of the value the stage starts from, plus 0.05 Å, with a floor of 1.5 Å, and each angle to ±2°.
-The bounds follow TOPAS's default cell limits, re-centred at each stage rather than at each iteration.
-Only that phase's cell is bounded.
-Under the default solver, a bound the step never reaches leaves each step unchanged.
-Under `solver="trf"` a bound changes how a parameter moves even when it is never reached, because TRF scales its step by the distance to the bounds, so the window is kept off every phase the data can see.
-Such a cell can report [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) while its `ParameterRow.hi` still reads `inf`.
-
-In a staged plan the window is rarely reached, because the stage holds that phase's structural parameters instead (`StageResult.held`, [Held parameters](refinement.md#held-parameters)).
+The stage holds that phase's structural parameters instead (`StageResult.held`, [Held parameters](refinement.md#held-parameters)).
 [`PHASE_UNCONSTRAINED`](diagnostics-refinement.md#phase_unconstrained) names a phase the data cannot tell from absent and says what the run did with its parameters.
 
 A free cell that moves more than ±15 % in length or ±6° in angle within one stage has run away.
@@ -352,11 +352,6 @@ Before 1.10 the check clamped the value to the 15 % edge, which left a number th
 `StageResult.cell_reset` lists the parameters put back, and [`CELL_RUNAWAY`](diagnostics-refinement.md#cell_runaway) reports it.
 That check reads the answer and is never a bound the solver sees.
 A runaway in the final stage leaves the cell at its start values and withholds its esd, and the esd of every parameter tied to it.
-
-The sample strain and size widths get the other two default bounds, armed only on a term that has already reached them.
-A strain width is held to the width the fitted 2θ range can express, and a size width to the same width read through 1/cos θ ({ref}`the strain bound <sec-strain-cap>`, {ref}`the size bound <sec-size-cap>`).
-No default bound limits the crystallite size itself.
-`RefinementResult.microstructure` gives the size a width implies.
 
 ## Editing the table
 
@@ -384,7 +379,7 @@ ref = rx.Refinement(lab6, rx.Instrument.debye_scherrer(wavelength=0.4139),
 assert ref.set_vary("phases.*.cell.*") == ["phases.0.cell.a"]   # five of six are held
 assert ref.set_vary("phases.*.cell.alpha") == []                # locked by symmetry
 # B's x takes the setting and its site direction follows; La's x is fixed by symmetry
-assert ref.set_vary("phases.*.atoms.*.x") == ["phases.0.atoms.1.x", "phases.0.atoms.1.dof.0"]
+assert ref.set_vary("phases.*.atoms.*.x") == ["phases.0.atoms.B.x", "phases.0.atoms.B.dof.0"]
 assert ref.set_vary("instrument.profile.u", vary=False) == ["instrument.profile.u"]
 ```
 
@@ -401,12 +396,12 @@ A pattern that matches no parameter returns `[]` and warns with a `UserWarning` 
 So do `Refinement.suggest`'s `include` and `exclude`, and `SequentialRefinement.carry`.
 `Refinement.tie_equal` warns for such a pattern when its other patterns tie a group, and raises when no pattern matches anything.
 A pattern that matched rows and changed none of them stays silent, so a repeated `set_vary` says nothing.
-A stage's pattern that matches nothing also stays silent, since plans reach components that some models lack.
+A stage's pattern that matches nothing also stays silent, since plans reach components that some models lack, unless it names one missing atom.
 
 `set_vary` warns with a `UserWarning` when it frees nothing for a row that exists.
 It also warns when a pattern under a spelling a release retired matches nothing, and names the current spelling.
 When freeing, a phase path, or a pattern naming one atom site or one phase's cell, gets the reason a stage gives under `STAGE_PATH_NOT_FREE`.
-On LaB6, `set_vary("phases.0.atoms.0.dof.*")` returns `[]` and warns that every coordinate of La on 1a is fixed by its site symmetry.
+On LaB6, `set_vary("phases.0.atoms.La.dof.*")` returns `[]` and warns that every coordinate of La on 1a is fixed by its site symmetry.
 A wildcard pattern such as `phases.*.atoms.*.x` declines rows without a warning, since a sweep declining rows is how plans work.
 
 `set_vary` writes the setting onto the models, the same `vary` a model file carries.
@@ -463,11 +458,12 @@ A value resting on a bound the data push against is not a measurement, so do not
 |---|---|
 | `True` | the fit stopped against a bound with the data still pushing outward; the same rows [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and [`FLOOR_HIT`](diagnostics-refinement.md#floor_hit) name |
 | `False` | tested, and the bound carried no load |
-| `None` | not tested, so no answer either way |
+| `None` | no answer either way |
 
-`None` covers two cases.
-A tied row is never tested, because it is not in the free vector the fit solves, and it can sit on its own declared bound while every source is interior.
+`None` covers three cases.
+A tied row is tested only where the default solver holds its own bound, because the fit does not solve for it.
 A result built without a fit behind it has nothing to report, so every row of a [`replay`](history.md) is `None`.
+Where several limits meet, one the answer may not need is `None`.
 A free scale or width on its floor of 0 is tested like any other bound, and an absent phase's scale reads `True` when the data push it onto that floor.
 It keeps its value and its esd, and so does every other row: no esd is computed as if the floored row were fixed.
 A floor reports as `FLOOR_HIT` (a lower bound of 0, or W's floor) and any other bound as `BOUND_HIT`, because only the second can be widened.
@@ -478,8 +474,8 @@ Under `solver="trf"` a value only comes close, so a row is on its bound when it 
 The default solver takes that second test too when a stage frees more than 128 columns.
 Neither test reads the distance alone, so a wide `min=1e-14, max=1e14` written to mean "leave this alone" does not make a value read as pinned.
 
-The flag and the two diagnostics come from one bound test, so they cannot disagree.
-Read the diagnostic for the list, and the flag when you are already iterating rows.
+The flag and the two diagnostics come from one bound test and cannot disagree.
+Read the diagnostic for the list, and the flag while iterating rows.
 
 ### The table against the result
 
@@ -515,9 +511,11 @@ The two factors put the threshold on the scale of the esds, so on a quadratic pr
 
 Each side steps out by 1, 2, 4, … esd until χ² passes the threshold, then solves for the end to a thousandth of an esd.
 A side that reaches the parameter's own limit first reports the limit as its end.
-Each pinned value is refitted until its χ² stops falling, up to four times, because a stage keeps the peak windows it sized when it started.
+A tied dependent's limits count too: with three occupancies tied to fill one site, a species cannot rise past the point where the others are at their floors.
+A formula's limits count where it is linear in what moves, and a side that breaks any other formula's limit stops on `"error"`.
+Each pinned value is refitted until its χ² stops falling, because a refit whose peaks outgrow the fit's windows is solved again on wider ones.
 `max_refits` caps each side at {{ PARAMETER_INTERVAL_MAX_REFITS }} refits by default.
-Every refit runs on a branch, so the working state, `Refinement.result_` and the history's head are left as they were.
+Every refit runs on a branch, so the working state and `Refinement.result_` are left as they were.
 A fit must have run, and the path must have been free in it; a tied, locked or fixed path is refused with the reason.
 
 | Field | Holds |
@@ -546,12 +544,12 @@ A fit must have run, and the path must have been free in it; a tied, locked or f
 | `ParameterIntervalPoint.delta_chi2` | its distance above `ParameterInterval.chi2_fit`, negative below it |
 | `ParameterIntervalPoint.status` | how the refit's stage ended |
 | `ParameterIntervalPoint.error` | why a refit raised |
-| `ParameterIntervalPoint.node_id` | the history node the refit recorded, and `None` where it recorded none: history disabled, or an interval the fit computed itself |
+| `ParameterIntervalPoint.node_id` | the history node the refit recorded, and `None` where it recorded none: history disabled, a joint fit, or an interval the fit computed itself |
 
 | Stop | Means |
 |---|---|
 | `"threshold"` | χ² rose by the threshold, and the end is that point |
-| `"bound"` | the side reached the parameter's own limit first, and the end is the limit; a one-sided interval's bounded end reads this |
+| `"bound"` | the side reached the parameter's own limit first, or the one its ties leave it, and the end is the limit; a one-sided interval's bounded end reads this |
 | `"refits"` | the side ran out of refits, and has no end |
 | `"error"` | a refit raised, and the side has no end |
 

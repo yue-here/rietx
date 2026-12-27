@@ -36,7 +36,7 @@ for d in result.patterns[1].diagnostics:
 # guide: joint end
 
 # guide: esd start
-for path in ("phases.0.atoms.0.z", "phases.0.atoms.1.x"):
+for path in ("phases.0.atoms.Al.z", "phases.0.atoms.O.x"):
     x, n, j = (r.parameter(path) for r in (*alone, result))
     print(f"{path}  X-ray {rx.format_su(x.value, x.stderr)}  "
           f"neutron {rx.format_su(n.value, n.stderr)}  joint {rx.format_su(j.value, j.stderr)}")
@@ -58,11 +58,11 @@ assert f"{abs(a.value - CELL[0]) / a.stderr:.1f}" == "1.4"
 assert [d.code for d in result.patterns[1].diagnostics if d.code == "WAVELENGTH_CALIBRATION"] == [
     "WAVELENGTH_CALIBRATION"]
 # The page: every coordinate within 2 esd of the truth, and the esd ratios.
-for path in ("phases.0.atoms.0.z", "phases.0.atoms.1.x"):
+for path in ("phases.0.atoms.Al.z", "phases.0.atoms.O.x"):
     p = result.parameter(path)
     assert abs(p.value - TRUTH[path]) < 2 * p.stderr, path
 esd = {path: [r.parameter(path).stderr for r in (*alone, result)]
-       for path in ("phases.0.atoms.0.z", "phases.0.atoms.1.x")}
+       for path in ("phases.0.atoms.Al.z", "phases.0.atoms.O.x")}
 (x_al, n_al, j_al), (x_o, n_o, j_o) = esd.values()
 assert round(n_al / x_al, 1) == 3.4 and round(n_o / x_o, 2) == 0.89
 assert round(j_al / x_al, 2) == 0.96 and round(j_o / x_o, 2) == 0.66
@@ -71,8 +71,8 @@ assert round(j_al / x_al, 2) == 0.96 and round(j_o / x_o, 2) == 0.66
 held = rx.JointRefinement(corundum(), [xray, neutron]).fit(patterns, plan="mccusker_structural")
 held_a = held.parameter("phases.0.cell.a")
 assert round(abs(held_a.value - CELL[0]) / held_a.stderr, 1) == 2.6
-assert round(held.parameter("phases.0.atoms.1.x").stderr / x_o, 1) == 1.2
-assert round(held.parameter("phases.0.atoms.0.z").stderr / x_al, 1) == 1.7
+assert round(held.parameter("phases.0.atoms.O.x").stderr / x_o, 1) == 1.2
+assert round(held.parameter("phases.0.atoms.Al.z").stderr / x_al, 1) == 1.7
 assert "WAVELENGTH_CALIBRATION" not in {d.code for h in held.patterns for d in h.diagnostics}
 # The page: freeing both wavelengths is refused.
 both = rx.RefinementPlan.mccusker_structural()

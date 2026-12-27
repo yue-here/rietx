@@ -18,7 +18,7 @@
   import { onMount, tick, untrack } from "svelte";
 
   import { ApiError, api } from "../api";
-  import { py } from "../lib/py";
+  import { heard, py } from "../lib/py";
   import FileMenu from "../panels/FileMenu.svelte";
   import NewProject from "../panels/NewProject.svelte";
   import Palette from "../panels/Palette.svelte";
@@ -39,6 +39,7 @@
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { planMode } from "../lib/method";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
+  import { phasesNamed } from "../lib/paramtree";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { findingCounts, findingWords, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
@@ -495,6 +496,11 @@
    *  asked for, or with `stopped` the one this window has lost. */
   let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
   const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
+  // an edit that also dropped something says so where a step put back does
+  heard.warning = (line) => {
+    say("output", line);
+    noteUndo(line);
+  };
   // a run or an edit refused for it asks again, beside the line in the Console
   refused.inUse = (facts) => {
     if (project && stopped && facts) inUse = { facts, stopped: true };
@@ -882,8 +888,14 @@
   /** History moved the head from `from` to `node`: a jump, which ⌘Z does
    *  not take back. The run frame may have reported the move first, so the
    *  move is recorded already, and is marked; else it is still to come. A
-   *  branch at the head moves nothing, and marks nothing. */
-  function historyMoved(node: string, from: string | null) {
+   *  branch at the head moves nothing, and marks nothing. The step's regions,
+   *  range and mode came back with it, and `said` is the line that names them
+   *  (WP-1990): in the Console for good, in the status bar for a few seconds. */
+  function historyMoved(node: string, from: string | null, said: string) {
+    if (said) {
+      say("comment", `# ${said}`);
+      noteUndo(said);
+    }
     if (from !== node) {
       if (headWas?.head === node) undoHistory.markJump(node);
       else jumpTo = node;
@@ -915,12 +927,15 @@
   let applying = $state(false);
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
-   *  and the head's move is this step's, never a new one. */
+   *  and the head's move is this step's, never a new one. The range and the
+   *  regions stay, since a change of one is a step of its own in this list;
+   *  the Console sets them again after a `checkout` that would not. */
   async function checkoutStep(node: string): Promise<boolean> {
     headTo.add(node);
     try {
       say("call", `ref.checkout(${JSON.stringify(node)})`);
-      await api.checkout(node);
+      const out = await api.checkout(node, true);
+      for (const line of out.kept ?? []) say("call", line);
     } catch (error) {
       headTo.delete(node);
       presses = []; // the rest would be refused too
@@ -1511,6 +1526,9 @@
       if ("excluded_regions" in patch)
         say("call", `p.set_excluded_regions(${py(patch.excluded_regions)})`);
       protocolError = "";
+      // a step drawn over other channels than its fit's is drawn again on
+      // these, which may be its own (WP-1990)
+      if ("excluded_regions" in patch && result?.other_channels) await loadResult();
     } catch (error) {
       protocolError = (error as Error).message;
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1543,6 +1561,33 @@
       // the panel reloads itself; the document answers next time
     }
     await loadResult();
+  }
+
+  /** The server's sentence once an edit left it no answer, while the page still
+   *  draws the fit before the edit (`applyPending`): the File menu and the
+   *  Report say it, so neither offers what the server would refuse. */
+  let noAnswer = $state.raw<{ of: any; why: string } | null>(null);
+  const outdated = $derived(noAnswer && result && noAnswer.of === result ? noAnswer.why : "");
+  $effect(() => {
+    const of = result;
+    void head;
+    if (!of || busy || watching) return;
+    api.result().then(() => { if (noAnswer?.of === of) noAnswer = null; }, (error) => {
+      if (error instanceof ApiError && error.empty)
+        noAnswer = { of, why: error.message[0].toUpperCase() + error.message.slice(1) };
+    });
+  });
+
+  /** The Text tab's edits are values, flags, settings and a plan, as the
+   *  Parameters tab's are, so the curve stays as it does there. The document
+   *  is read again: the text can set the mode, the range and the regions. */
+  async function textApplied() {
+    try {
+      project = await api.project();
+    } catch {
+      // the panel reloads itself; the document answers next time
+    }
+    if (result?.other_channels) await loadResult();
   }
 
   /** Apply the pending edits. A refusal is drawn in the panel that made
@@ -2033,7 +2078,7 @@
     const wait = !project || wf !== "refine" || !!paramsPanel?.structureWait();
     return names.map((name, i): Command => ({
       id: `spacegroup:${i}`,
-      label: names.length === 1 ? "Change space group…" : `Change space group of ${name}…`,
+      label: names.length === 1 ? "Change space group…" : `Change space group of ${phasesNamed([name])}…`,
       echo: "ref.edit(structure=…)", disabled: wait,
       run: () => { showModelTab("params"); paramsPanel?.changeSpaceGroup(i); } }));
   });
@@ -2395,7 +2440,7 @@
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} redrawn={!!result?.redrawn} covariance={!!result?.covariance} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} {outdated} unwritable={result?.unwritable} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed}
       {pictures} onpicture={(id) => void savePicture(id)} />
@@ -2453,6 +2498,7 @@
               {protocolError} onprotocol={setProtocol} onreadout={(r) => (reading = r)}
               projectPath={project?.path ?? null} ui={project?.doc?.ui ?? null} onui={saveUi}
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
+              noAtoms={seriesShown ? [] : project?.without_atoms ?? []}
               oncurves={(c) => { if (!seriesShown) baseCurves = c; }}
               source={seriesShown?.source ?? null}
               zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
@@ -2659,7 +2705,7 @@
           <Text bind:this={textPanel} head={readAt} {busy} readonly={watching} {say} dark={theme === "dark"}
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
-            onmoved={structureMoved} onapply={applyFromText}
+            onmoved={textApplied} onapply={applyFromText}
             onplanned={() => planPanel?.reread()}
             onpreview={(answer, why) => {
               textPreview = answer; textPreviewError = why;
@@ -2751,7 +2797,7 @@
         {#key opens}
           <History stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
+            onmoved={historyMoved} />
         {/key}
       </div>
       <div class="pane" class:gone={bottomTab !== "report"}>
@@ -2760,7 +2806,8 @@
         {#key opens}
           <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
-            read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
+            channels={result?.other_channels ? JSON.stringify(project?.doc?.excluded_regions ?? []) : null}
+            read={readDiags} {outdated} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
       </div>
       {/if}

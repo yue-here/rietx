@@ -30,7 +30,6 @@ import math
 import select
 import shutil
 import socket
-import sys
 import tempfile
 import threading
 import time
@@ -41,9 +40,11 @@ from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
 from .._http import CLIENT_LEFT, LingeringClose, LocalServer
+from .._nearmiss import check_choice
 from .._writer import WRITER_FILE, ProjectInUseError
+from ..backend.api import BACKEND_NAMES
 from ..history.store import _locked
-from ..optimize.least_squares import DEFAULT_SOLVER
+from ..optimize.least_squares import DEFAULT_SOLVER, SOLVERS
 from ..project import HISTORY_FILE, Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
@@ -51,7 +52,13 @@ from . import access, watching
 from .agent import AGENT_VIEW
 from .attached import write_record
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
-from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
+from .session import (
+    EXPORT_DEFAULTS,
+    RESERVED_ROUTES,
+    GuiError,
+    GuiSession,
+    refuse_unknown_keys,
+)
 
 #: ``compare`` owns 8730 and ``watch`` 8899; the GUI takes the next one up.
 DEFAULT_PORT = 8731
@@ -421,6 +428,78 @@ for _kind in sorted(EXPORT_DEFAULTS):
         lambda s, q, b, _k=_kind: s.export(_k, b))
 del _kind
 
+#: What a body may name, for each route whose session verb does not refuse a
+#: stranger itself.  A key nobody reads would answer 200 and do nothing, which
+#: is a person's typed value lost.  Every route that changes anything is here
+#: or refuses in its own words, and a test sends each one a key it has not got.
+BODY_KEYS: dict[tuple[str, str], frozenset[str]] = {
+    route: frozenset(keys.split()) for route, keys in {
+        ("POST", "/api/project/new"): "path pattern structure instrument mode plan "
+                                      "two_theta_limits excluded_regions reader_options ui",
+        ("POST", "/api/project/open"): "path copy take_over",
+        ("POST", "/api/project/save"): "",
+        ("POST", "/api/project/copy"): "directory name",
+        ("POST", "/api/project/rename"): "name",
+        ("POST", "/api/project/move"): "directory",
+        ("POST", "/api/project/close"): "",
+        ("POST", "/api/project/reveal"): "",
+        ("POST", "/api/recent/remove"): "path",
+        ("POST", "/api/recent/clear"): "",
+        ("POST", "/api/examples/open"): "name",
+        ("POST", "/api/examples/reset"): "name",
+        ("PATCH", "/api/params"): "values vary hold limits restraints positions "
+                                  "variables ties equal atoms",
+        ("POST", "/api/params/formula"): "path formula variables",
+        ("POST", "/api/params/atoms"): "atoms",
+        ("PUT", "/api/plan"): "preset saved plan",
+        ("POST", "/api/plans/saved/delete"): "name",
+        ("POST", "/api/structure3d"): "values",
+        ("PATCH", "/api/structure"): "structure label",
+        ("POST", "/api/structure/aniso"): "path on",
+        ("POST", "/api/structure/method"): "phase method",
+        ("POST", "/api/structure/position"): "atom xyz",
+        ("POST", "/api/structure/symmetry/preview"): "phase space_group",
+        ("POST", "/api/structure/symmetry"): "phase space_group",
+        ("PATCH", "/api/instrument"): "instrument label",
+        ("POST", "/api/cancel"): "",
+        ("POST", "/api/preview"): "values",
+        ("POST", "/api/report/apply"): "kind paths plan",
+        ("PUT", "/api/textdoc"): "text base_revision validate_only",
+        ("POST", "/api/peaks"): "two_theta_range shoulders flag_contamination",
+        ("POST", "/api/peaks/add"): "two_theta",
+        ("POST", "/api/peaks/remove"): "index",
+        ("POST", "/api/peaks/move"): "index two_theta",
+        ("POST", "/api/peaks/flag"): "index use_for_indexing flags",
+        ("POST", "/api/peaks/refit"): "group n_components",
+        ("POST", "/api/peaks/undo"): "",
+        ("POST", "/api/peaks/redo"): "",
+        ("POST", "/api/index/adopt"): "candidate space_group mode name",
+        ("POST", "/api/history/propose"): "copy title why node project_settings",
+        ("POST", "/api/agent/mode"): "mode",
+        ("POST", "/api/agent/answer"): "node_id answer reason",
+        ("POST", "/api/agent/note"): "text two_theta",
+        ("POST", "/api/agent/view"): "project page view withhold",
+        ("POST", "/api/agent/stop"): "run",
+        ("POST", "/api/agent/working"): "title project",
+        ("POST", "/api/agent/finish_without_proposal"): "title project",
+        ("POST", "/api/agent/copies"): "project",
+        ("POST", "/api/history/checkout"): "node_id settings",
+        ("POST", "/api/history/branch"): "node_id name",
+        ("POST", "/api/history/tag"): "node_id name",
+        ("POST", "/api/history/annotate"): "node_id label notes scores",
+        ("POST", "/api/watch/show"): "node_id",
+        ("POST", "/api/watch/copy"): "",
+        **{("POST", f"/api/export/{kind}"): "directory filename overwrite preview"
+           + (" script" if kind == "script" else "") for kind in EXPORT_DEFAULTS},
+    }.items()}
+
+
+def _refuse_unread(method: str, path: str, body: dict) -> None:
+    """Refuse a body key the route would not read, before the verb runs."""
+    known = BODY_KEYS.get((method, path))
+    if known is not None:
+        refuse_unknown_keys(body, known, f"{method} {path}")
+
 #: The routes that are the person's to call, so a script is refused (WP-2392).
 #: A browser says where a POST came from and a script does not, so this stops an
 #: agent that found the route and means no harm.  It is no lock: a program that
@@ -653,6 +732,7 @@ def _handler(session: GuiSession, holder: dict):
                     if (path == "/api/settings" and not a_page
                             and isinstance(body.get("ui"), dict) and AGENT_VIEW in body["ui"]):
                         raise _person_only()
+                    _refuse_unread(method, path, body)
                     answer = handler(session, query, body)
                     if method != "GET":
                         session.wake()
@@ -765,17 +845,6 @@ def _handler(session: GuiSession, holder: dict):
 # ----------------------------------------------------------------------
 # serving
 # ----------------------------------------------------------------------
-class _Server(LocalServer):
-    # http.server sets allow_reuse_address (SO_REUSEADDR), which on POSIX
-    # means "rebind a TIME_WAIT port" — but on Windows it means "bind over a
-    # port another process is actively LISTENING on".  With it set there, a
-    # busy port binds without an OSError, the fallback below never engages,
-    # and two servers silently share :8731 (found by the busy-port test on
-    # the first Windows CI run, WP-1003).  Windows has no TIME_WAIT rebind
-    # problem for this server, so the flag buys nothing there either.
-    allow_reuse_address = sys.platform != "win32"
-
-
 def build_server(session: GuiSession, *, port: int = DEFAULT_PORT):
     """A bound ``ThreadingHTTPServer``, falling back to an ephemeral port.
 
@@ -790,9 +859,9 @@ def build_server(session: GuiSession, *, port: int = DEFAULT_PORT):
     holder: dict = {}
     handler = _handler(session, holder)
     try:
-        httpd = _Server(("127.0.0.1", port), handler)
+        httpd = LocalServer(("127.0.0.1", port), handler)
     except OSError:
-        httpd = _Server(("127.0.0.1", 0), handler)
+        httpd = LocalServer(("127.0.0.1", 0), handler)
     httpd.daemon_threads = True
     port = httpd.server_address[1]
     httpd.url = f"http://127.0.0.1:{port}/"
@@ -906,14 +975,14 @@ def scratch_copy(project: str | Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    import argparse
+    from ..cli import CommandParser, port_number
 
-    parser = argparse.ArgumentParser(
+    parser = CommandParser(
         prog="rietx gui",
         description="Serve the rietx GUI for a project on localhost.")
     parser.add_argument("project", nargs="?", default=None,
                         help="a .rex project directory to open on boot")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--port", type=port_number, default=DEFAULT_PORT)
     parser.add_argument("--no-open", action="store_false", dest="open_browser",
                         help="do not open a browser window")
     parser.add_argument("--machine", action="store_true",
@@ -935,6 +1004,13 @@ def main(argv: list[str] | None = None) -> int:
                              f"(default: ${STATE_DIR_ENV}, else "
                              f"~/{STATE_DIR_NAME})")
     args = parser.parse_args(argv)
+    # here and not at the first project: without one the window would open and
+    # then refuse every project it is asked for
+    try:
+        check_choice("backend", args.backend, BACKEND_NAMES)
+        check_choice("solver", args.solver, SOLVERS)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     if args.watch:
         if args.project is None or args.scratch:

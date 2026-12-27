@@ -593,19 +593,56 @@ def test_an_empty_region_reports_none_rather_than_a_zero():
 
 # ============================== the multi-site sweep, and dead free-list entries
 
-def two_site(m1=None, m2=None, magnetic=None) -> Phase:
-    """The same parent with a moment on **two** sites, which is where the sweep bites."""
+def two_site(m1=None, m2=None, magnetic=None, b_mn2=0.4) -> Phase:
+    """The same parent with a moment on **two** sites, which is where the sweep bites.
+
+    Mn1 and Mn2 are related by c/2, so at equal Biso swapping their moduli
+    leaves the magnetic intensity unchanged; ``b_mn2`` sets them apart (#1424)."""
     return Phase(
         name="two-site", space_group="P n m a", cell=_cell(5.74, 7.70, 5.54),
         atoms=[_atom("Mn1", "Mn", (0.0, 0.0, 0.5), moment=m1),
-               _atom("Mn2", "Mn", (0.0, 0.0, 0.0), moment=m2),
+               _atom("Mn2", "Mn", (0.0, 0.0, 0.0), biso=b_mn2, moment=m2),
                _atom("O1", "O", (0.48, 0.25, 0.07)),
                _atom("O2", "O", (0.31, 0.04, 0.72))],
         magnetic_symmetry=magnetic)
 
 
+@pytest.fixture(scope="module")
+def two_site_solution():
+    """The two-site A-type solve, with every class's start Rwps recorded.
+
+    The spy wraps `_best_start` and changes nothing it returns, so the solve is
+    the one `solve_magnetic` runs by default.  **Consumers carry**
+    ``@pytest.mark.xdist_group("magnetic-solve-two-site")``, or each xdist
+    worker runs the solve again (about 8 s on macOS arm64).
+    """
+    instrument = neutron()
+    truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
+    ops, cent = truth.group.xyz_strings()
+    data = simulate(two_site(
+        m1=Moment.from_values((3.5, 0.0, 0.0), "Mn3+"),
+        m2=Moment.from_values((0.7, 0.0, 0.0), "Mn3+"),
+        magnetic=MagneticSymmetry(operations=list(ops),
+                                  centerings=list(cent))), instrument)
+    ref = nuclear_fit(two_site(), data, instrument)
+    starts = []
+    real = _magnetic_module._best_start
+
+    def spy(found, *phase):
+        found = list(found)
+        starts.append(found)
+        return real(found, *phase)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_magnetic_module, "_best_start", spy)
+        solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Mn2"], ion="Mn3+")
+    return solution, starts
+
+
 @pytest.mark.slow
-def test_a_class_with_two_magnetic_sites_is_started_from_every_one_of_them():
+@pytest.mark.xdist_group("magnetic-solve-two-site")
+def test_a_class_with_two_magnetic_sites_is_started_from_every_one_of_them(
+        two_site_solution):
     """The flat seed is not enough, and the answer records how many were tried.
 
     A moment stage over several sites is not convex.  Measured on Ba₆Co₆ with a
@@ -622,16 +659,7 @@ def test_a_class_with_two_magnetic_sites_is_started_from_every_one_of_them():
     visible; more than one minimum is a fact about the candidate, and it is a
     caveat on the answer rather than something the run hides.
     """
-    instrument = neutron()
-    truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
-    ops, cent = truth.group.xyz_strings()
-    data = simulate(two_site(
-        m1=Moment.from_values((3.5, 0.0, 0.0), "Mn3+"),
-        m2=Moment.from_values((0.7, 0.0, 0.0), "Mn3+"),
-        magnetic=MagneticSymmetry(operations=list(ops),
-                                  centerings=list(cent))), instrument)
-    ref = nuclear_fit(two_site(), data, instrument)
-    solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Mn2"], ion="Mn3+")
+    solution, _starts = two_site_solution
 
     winner = solution.trials[0]
     # flat + one per site
@@ -691,7 +719,7 @@ def test_a_dead_glob_is_detected_and_a_live_one_is_not():
 
     class _R:
         parameters = [_P("phases.0.scale", True),
-                      _P("phases.0.atoms.0.moment.dof0", True),
+                      _P("phases.0.atoms.Mn1.moment.dof0", True),
                       _P("phases.0.lor_size", False)]
 
     plan = rx.RefinementPlan(stages=[
@@ -1828,7 +1856,7 @@ def test_no_internal_fit_records_itself_as_a_run(monkeypatch):
 
     plan = rx.RefinementPlan(stages=[rx.Stage("m", ["phases.*.scale"])])
     monkeypatch.setattr(refine_module, "Refinement", _Stub)
-    _ref, result = _magnetic_module._fit(object(), _Instrument(), None, plan)
+    _ref, result = _magnetic_module._fit(rx.Structure(phases=[perovskite()]), _Instrument(), None, plan)
     assert result.status == "converged"
     assert len(calls) == 3                       # one fit and two continuations
     assert [c.get("telemetry", "unset") for c in calls] == [False] * 3
@@ -2063,7 +2091,8 @@ def test_descend_reports_a_subgroup_and_does_not_let_it_win_on_noise():
 
     audits, note, diagnostics = _descend(
         cubic(), winner_trial, winner_candidate, classes, magnetic, {},
-        plan, instrument, data, None, SOLVE_TIE_DELTA_BIC, True)
+        plan, instrument, data, None, SOLVE_TIE_DELTA_BIC, True,
+        reference_counts={0: 1000.0})
 
     assert len(audits) == 1, audits
     assert audits[0].bns_number == "12.62"
@@ -2078,7 +2107,7 @@ def test_descend_reports_a_subgroup_and_does_not_let_it_win_on_noise():
 def test_descend_is_not_attempted_off_k_equals_zero():
     audits, note, diagnostics = _descend(
         None, None, None, [], [], {}, None, None, None, None,
-        SOLVE_TIE_DELTA_BIC, False)
+        SOLVE_TIE_DELTA_BIC, False, reference_counts={})
     assert audits == ()
     assert "only a k = 0 statement is warm-started" in note
     assert diagnostics == ()
@@ -2155,7 +2184,7 @@ def _paired_trial(index, *, delta_bic, m, esd, pair_m, pair_esd, bns="1.1"):
     rows = tuple(
         MomentRow(label=lb, ion="Mn3+", magnitude=m, esd=esd,
                   crystalaxis=(m, 0.0, 0.0), supported=m > 3.0 * esd,
-                  paired_with=(f"phases.0.atoms.{1 - i}.moment.dof0",),
+                  paired_with=(f"phases.0.atoms.{('Mn2', 'Mn1')[i]}.moment.dof0",),
                   paired_magnitude=pair_m, paired_magnitude_esd=pair_esd)
         for i, lb in enumerate(("Mn1", "Mn2")))
     return MagneticTrial(
@@ -2288,14 +2317,14 @@ def test_a_modulus_with_no_esd_keeps_none_on_its_row(monkeypatch):
 
     untested = MomentEvidence(
         phase="p", atom="Mn1", ion="Mn3+",
-        path="phases.0.atoms.0.moment.dof0", magnitude=2.5,
+        path="phases.0.atoms.Mn1.moment.dof0", magnitude=2.5,
         magnitude_esd=None, crystalaxis=[2.5, 0.0, 0.0],
         approximation="test", supported=None)
     monkeypatch.setattr(report_magnetic, "analyse_moments",
                         lambda *a, **k: [untested])
     monkeypatch.setattr(_magnetic_module, "_values_of", lambda ref: {})
     monkeypatch.setattr(_magnetic_module, "_moment_correlations",
-                        lambda ref, result: [])
+                        lambda *a: [])
     monkeypatch.setattr(_magnetic_module, "_live_covariance",
                         lambda ref, result: None)
 
@@ -2416,7 +2445,7 @@ def _turned_off():
 @pytest.mark.parametrize("plan, k, tie", [
     (_plan(), (0, 0, 0), False),                                  # no moment stage
     (_plan("phases.*.atoms.*.moments.dof*"), (0, 0, 0), False),   # matches nothing
-    (_plan("phases.*.atoms.0.moment.dof*"), (0, 0, 0), False),    # not a magnetic atom
+    (_plan("phases.*.atoms.A1.moment.dof*"), (0, 0, 0), False),   # not a magnetic atom
     (_turned_off(), (0, 0, 0), False),                            # freed, then fixed
     (_plan(), (0, 0, "1/2"), True),                               # a child cell, tied
 ], ids=["no stage", "typo", "other atom", "turned off", "k and tie_to_parent"])
@@ -2434,13 +2463,22 @@ def test_a_plan_that_fits_no_moment_is_refused_before_any_fit(
     assert PACKAGE_MOMENTS in str(err.value)
 
 
+def test_a_plan_that_numbers_an_atom_is_refused_before_any_fit(monkeypatch):
+    """Each class's own fit refused it, so the answer read as four classes
+    refused and no moment found (WP-2140)."""
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: pytest.fail("a fit ran"))
+    with pytest.raises(ValueError, match=r"is now 'phases\.0\.atoms\.Mn1\.moment\.dof\*'"):
+        _solve_with_plan(perovskite(), _plan("phases.*.atoms.1.moment.dof*"))
+
+
 def test_a_plan_that_fits_a_moment_in_some_classes_only_is_refused(monkeypatch):
     """A class held at its starting moments cannot win and would be ranked, a
     guess, beside fits.  The refusal names those classes and no other."""
     monkeypatch.setattr(_magnetic_module, "_fit",
                         lambda *a, **kw: pytest.fail("a fit ran"))
     with pytest.raises(ValueError, match="candidate classes: class") as err:
-        _solve_with_plan(_mn_fe(), _plan("phases.*.atoms.0.moment.dof*"),
+        _solve_with_plan(_mn_fe(), _plan("phases.*.atoms.Mn1.moment.dof*"),
                          sites=("Mn1", "Fe1"))
     text = str(err.value)
     on_mn = {c.bns_number for c in candidates("P n m a", MN_SITE, (0, 0, 0))}
@@ -2457,7 +2495,7 @@ def test_a_plan_that_fits_a_moment_in_some_classes_only_is_refused(monkeypatch):
     (perovskite, ("Mn1",), _plan(PACKAGE_MOMENTS)),
     (_mn_fe, ("Mn1", "Fe1"), _plan(PACKAGE_MOMENTS)),
     (perovskite, ("Mn1",), _plan("phases.*.atoms.*.moment.dof0")),
-    (_two_mn, ("Mn1", "Mn2"), _plan("phases.*.atoms.0.moment.dof*")),
+    (_two_mn, ("Mn1", "Mn2"), _plan("phases.*.atoms.Mn1.moment.dof*")),
 ], ids=["built-in", "built-in, two sites", "every moment", "every moment, two sites",
         "angles held", "one site held"])
 def test_a_plan_that_fits_some_moment_of_every_class_reaches_the_fits(
@@ -2491,7 +2529,8 @@ def test_a_class_the_plan_check_cannot_read_is_left_to_its_trial(monkeypatch):
     monkeypatch.setattr(_magnetic_module, "_fit",
                         lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("stop")))
     solution = _solve_with_plan(perovskite(), _plan(PACKAGE_MOMENTS))
-    assert len(solution.trials) == 4 and len(ran) == 4
+    assert len(solution.trials) == 4
+    assert len(ran) == 8                  # the plan check and the reference, once a class
 
 
 def test_a_site_that_allows_no_moment_keeps_its_own_answer(monkeypatch):
@@ -2522,10 +2561,10 @@ def _cr2wo6_pair_fit(rho_final):
     from rietx.schemas.common import Diagnostic
     from rietx.schemas.results import CorrelationPair
 
-    a, b = "phases.0.atoms.0.moment.dof0", "phases.0.atoms.1.moment.dof0"
+    a, b = "phases.0.atoms.Cr1.moment.dof0", "phases.0.atoms.Cr2.moment.dof0"
     sa, sb = _CR2WO6_SIGMA
-    top = [CorrelationPair(path_a=f"phases.0.atoms.{i}.biso",
-                           path_b=f"phases.0.atoms.{i + 1}.biso", rho=1.0)
+    top = [CorrelationPair(path_a=f"phases.0.atoms.X{i}.biso",
+                           path_b=f"phases.0.atoms.X{i + 1}.biso", rho=1.0)
            for i in range(2, 7)]
     stale = Diagnostic(
         level="warning", code="HIGH_CORRELATION",
@@ -2537,7 +2576,7 @@ def _cr2wo6_pair_fit(rho_final):
         parameters=[SimpleNamespace(path=a, vary=True, stderr=sa),
                     SimpleNamespace(path=b, vary=True, stderr=sb),
                     # a tied partner correlates at ±1 by construction
-                    SimpleNamespace(path="phases.0.atoms.2.moment.dof0",
+                    SimpleNamespace(path="phases.0.atoms.Cr3.moment.dof0",
                                     vary=False, stderr=sa)])
     cov = np.array([[sa * sa, rho_final * sa * sb],
                     [rho_final * sa * sb, sb * sb]])

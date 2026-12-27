@@ -272,6 +272,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Soft restraints",
             "parameterisation § Weighting the restraints",
+            "restraints § A formula",
         ),
     ),
     "primary_extinction": Feature(
@@ -341,6 +342,12 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "corrections § Flat-plate absorption",
             "method § µR, µt, and what $\\Delta R_{wp}$ judges",
+        ),
+    ),
+    "automatic_divergence_slit": Feature(
+        "Automatic (variable) divergence slit",
+        theory=(
+            "corrections § An automatic divergence slit",
         ),
     ),
     "surface_roughness": Feature(
@@ -544,6 +551,7 @@ FEATURES: dict[str, Feature] = {
             "esds § Esds and the Bérar-Lelann inflation",
             "esds § A derived esd describes one basin",
             "esds § An interval for a parameter on its bound",
+            "esds § An interval from a joint fit",
             "esds § A scale and a B the range cannot separate",
             "esds § A combination of three or more",
             "esds § Why the uncorrected esd is too small",
@@ -604,6 +612,16 @@ FEATURES: dict[str, Feature] = {
             "subgroups § Splitting a Wyckoff position",
         ),
     ),
+    "fourier_maps": Feature(
+        "Observed and difference Fourier maps of a Rietveld fit (fourier_maps)",
+        theory=(
+            "fourier § The coefficients",
+            "fourier § The synthesis",
+            "fourier § The phase when f″ is declared",
+            "fourier § Peaks and their significance",
+            "fourier § Model bias",
+        ),
+    ),
 }
 
 NOT_FEATURES: dict[str, str] = {
@@ -621,8 +639,6 @@ NOT_FEATURES: dict[str, str] = {
     "forward-model § The residual row layout": "machinery",
     "forward-model § Discreteness frozen per stage": "machinery",
     "parameterisation § From tree to vector": "machinery (cell ties)",
-    "method § Two Coelho papers vs. their own tables": "method note",
-    "method § Coelho (2005), equation (1)": "solver method note",
     "method § Coelho (2018), equation (9)": "solver method note",
     "superspace § The operators": "group mathematics; no modulated refinement ships",
     "superspace § Generating the groups": "group mathematics",
@@ -630,5 +646,6 @@ NOT_FEATURES: dict[str, str] = {
     "superspace § Commensurate sections": "group mathematics",
     "superspace § Magnetic superspace groups": "group mathematics",
     "superspace § The group of an irrep at an incommensurate k": "group mathematics",
+    "superspace § The waves a group allows on a site": "group mathematics",
 }
 

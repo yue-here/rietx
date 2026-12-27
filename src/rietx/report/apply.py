@@ -4,9 +4,7 @@
 ``THRESHOLDS_VERSION``.  This module says *how* — and the two halves are
 deliberately separate files, because they version differently: the vocabulary is
 a contract an agent reads, while the mapping onto verbs is a property of what
-this build can actually do and changes when a verb *arrives* (indexing was the
-example: ``reindex_or_recheck_cell`` was in the vocabulary from v0.2 with
-nothing behind it until WP-1024).
+this build can actually do and changes when a verb *arrives*.
 
 Three rules.
 
@@ -24,10 +22,8 @@ sometimes with a phase index in them (texture), and a second copy here could
 disagree with the rationale printed beside it.
 
 **Not every kind is a button, and each non-button says why in its own terms.**
-Two of the sixteen are advice, and neither for want of effort:
+One of the fourteen is advice, and not for want of effort:
 
-* ``add_impurity_phase`` — nothing is named yet, so there is nothing to free.
-  Identifying the phase is the work, and adding it is an ``edit_model``.
 * ``increase_background_flexibility`` —
   this changes what the background can *absorb* rather than which parameters
   move.  A Chebyshev term, a knot spacing or a ``lambda_smooth`` is a property
@@ -37,17 +33,9 @@ Two of the sixteen are advice, and neither for want of effort:
   with WP-2005: following its advice moved neither the absorption nor the
   value it named.
 
-``increase_background_flexibility`` and ``reindex_or_recheck_cell`` are no longer
-suggested on their own (WP-2004): each names a rival in another action's
-``alternatives``, and its recipe says what taking it up means.
-
-One more — ``reindex_or_recheck_cell`` — is gated on a flag a client can watch:
-``capabilities().features["indexing"]``.  The design held up half-way: nothing
-here needed editing when the engine landed (WP-1024), but the flag it watches
-was mis-derived (``hasattr(rx, "index")`` against an export named
-``index_pattern``), so the refusal outlived the engine until WP-1037 fixed the
-name.  The gate still runs off the flag a caller passes, so a client talking to
-a build that reports no engine still gets the refusal with its reason.
+``increase_background_flexibility`` is no longer suggested on its own (WP-2004):
+it names a rival in another action's ``alternatives``, and its recipe says what
+taking it up means.
 """
 
 from __future__ import annotations
@@ -105,22 +93,7 @@ RECIPES: dict[ActionKind, Recipe] = {
     "refine_preferred_orientation": _stage("refine_preferred_orientation"),
     "refine_scale": _stage("refine_scale"),
 
-    # -- a search, not a stage
-    "reindex_or_recheck_cell": Recipe(
-        kind="reindex_or_recheck_cell", how="index",
-        note="indexing is a search over cells, not a stage over parameters: "
-             "pick the peaks, then run the engines and read the consensus. It is "
-             "the one action here that takes minutes rather than seconds, so it "
-             "runs through the same run-state machine a fit does."),
-
     # -- no verb; the note is the answer
-    "add_impurity_phase": Recipe(
-        kind="add_impurity_phase", how="advice",
-        note="no phase is named yet, so there is nothing to free. Identify what "
-             "the unindexed peaks belong to (their strongest is in "
-             "two_theta_range), then add it to the structure — that is an "
-             "edit_model move, and the search for a candidate is not something "
-             "this report can do for you."),
     "increase_background_flexibility": Recipe(
         kind="increase_background_flexibility", how="advice",
         note="this changes what the background can absorb, not which parameters "
@@ -243,8 +216,7 @@ def unreachable(action: SuggestedAction, held: Mapping[str, str]) -> dict[str, s
     return out
 
 
-def refusal(action: SuggestedAction, *, held: Mapping[str, str],
-            indexing: bool = False) -> str:
+def refusal(action: SuggestedAction, *, held: Mapping[str, str]) -> str:
     """Why this action cannot be applied here, or ``""`` when it can.
 
     Order matters and is the report's own hierarchy: **the veto outranks
@@ -257,10 +229,6 @@ def refusal(action: SuggestedAction, *, held: Mapping[str, str],
     rule = recipe(action.kind)
     if rule.how == "advice":
         return f"not a one-click action — {rule.note}"
-    if rule.how == "index" and not indexing:
-        return ("this build reports no indexing engine "
-                "(capabilities().features['indexing'] is False); "
-                f"{rule.note}")
     if not action.parameter_paths:
         # ``predict_then_verify``'s words for the same state, kept the same
         return "action carries no refinable parameter paths"
@@ -271,7 +239,7 @@ def refusal(action: SuggestedAction, *, held: Mapping[str, str],
 
 
 def describe_action(action: SuggestedAction, *, held: Mapping[str, str],
-                    indexing: bool = False, plan=None) -> dict:
+                    plan=None) -> dict:
     """One suggestion's applicability, as the arm a client renders from.
 
     Served beside the report (``GET /api/report``) rather than computed by the
@@ -281,7 +249,7 @@ def describe_action(action: SuggestedAction, *, held: Mapping[str, str],
     :func:`api_call`'s.
     """
     rule = recipe(action.kind)
-    why = refusal(action, held=held, indexing=indexing)
+    why = refusal(action, held=held)
     stage = (stage_for(action) if rule.how == "stage" and not why else None)
     return {
         "kind": action.kind,

@@ -54,7 +54,7 @@ Reference: Dollase (1986) J. Appl. Cryst. 19, 267.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
+from functools import lru_cache, partial
 
 import numpy as np
 from scipy import sparse
@@ -73,11 +73,16 @@ from .schemas import (
     TextureAnalysis,
     TextureCandidate,
 )
-from .strain import _Drawn
+from .strain import _Drawn, drawn_phases
 
-#: r grid (log-spaced) searched per candidate axis.  Wide enough for severe
-#: platy/needle habits; it brackets the minimum, which is then solved for.
-_R_GRID = np.geomspace(0.25, 4.0, 121)
+#: The widest March r searched per candidate axis, and its inverse the
+#: narrowest: a plate or needle habit severe enough that a texture past it is
+#: reported as "no r inside" the range rather than given a number.
+_R_GRID_LIMIT = 4.0
+#: How many r the search is read at, log-spaced.  They bracket the minimum,
+#: which is then solved for.
+_R_GRID_N = 121
+_R_GRID = np.geomspace(1.0 / _R_GRID_LIMIT, _R_GRID_LIMIT, _R_GRID_N)
 
 #: orbit members × r values evaluated in one block by :func:`_best_r`:
 #: 2²¹ elements, 16 MB per array of that shape (a block holds a few), which
@@ -170,13 +175,12 @@ class _Heights:
     and the scale and one temperature-factor shift are free beside it.
     """
 
-    def __init__(self, model: CompiledModel, values: dict[str, float], ip: int):
-        drawn = _Drawn(model, values, ip)
+    def __init__(self, drawn: _Drawn):
         ng = drawn.n_group
-        # no width columns: the heights alone
-        matrix, self.rhs = drawn.normal(
-            drawn.planes(drawn.current), np.ones(ng),
-            np.zeros((len(drawn.group), 0)), drawn.target)
+        # the heights alone, of the matrix the strain arm starts from
+        jtj, jtr = drawn.start.normal
+        matrix = jtj[:ng, :ng]
+        self.rhs = jtr[:ng] + matrix @ drawn.start.amp
         self.matrix = sparse.csr_matrix(matrix)     # only overlaps are filled
         self.group = drawn.group
         # reflections at one position share one height, their factors' mean
@@ -234,7 +238,8 @@ def _best_r(heights: _Heights, factor, n_members: int) -> tuple[float | None, fl
 
 
 def analyse_texture(model: CompiledModel, values: dict[str, float], *,
-                    max_index: int = 2, min_weight_frac: float = 1e-3
+                    max_index: int = 2, min_weight_frac: float = 1e-3,
+                    drawn: list[_Drawn] | None = None
                     ) -> list[TextureAnalysis]:
     """Rank the axes of a single-axis March-Dollase texture, one result per phase.
 
@@ -244,7 +249,9 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
     reflection count all to clear the pinned thresholds.  ``best_axis`` says along which axis, and is
     ``None`` where several fit alike.  Rietveld mode only (Le Bail / Pawley
     intensities are empirical, so there is no calculated pattern to compare
-    against): returns ``[]`` otherwise.
+    against): returns ``[]`` otherwise.  ``drawn`` is
+    :func:`.strain.drawn_phases`'s answer for this model and these values,
+    where the caller has it.
     """
     # Empty on a model whose grid is not an angle, the boundary check
     # ``report.strain`` carries for the same reason: March-Dollase averages
@@ -255,9 +262,11 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
     if model.mode != "rietveld" or is_tof_model(model):
         return []
     results: list[TextureAnalysis] = []
+    if drawn is None:
+        drawn = drawn_phases(model, values, heights_only=True)
     for ip, phase in enumerate(model.phases):
         refl = phase.reflections
-        heights = _Heights(model, values, ip)
+        heights = _Heights(drawn[ip])
         # a height the pattern hardly holds, weak or cut off by the range's
         # end, says nothing of texture
         held = heights.signal
@@ -280,11 +289,14 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
             (1.0 / counts[seg], (seg, np.arange(len(seg)))),
             shape=(len(counts), len(seg)))
 
+        # evaluated once per distinct cos²α, since an orbit repeats few
+        # angles to an axis and the power is what the grid costs.  One axis is
+        # read at every r before the next
+        angles = lru_cache(maxsize=1)(lambda axis: np.unique(
+            cos2_alpha(members, np.array(axis), gstar), return_inverse=True))
+
         def factor(axis, rs):
-            # evaluated once per distinct cos²α, since an orbit repeats few
-            # angles to an axis and the power is what the grid costs
-            cos2, member_of = np.unique(cos2_alpha(members, np.array(axis), gstar),
-                                        return_inverse=True)
+            cos2, member_of = angles(axis)
             term = march_term(cos2[:, None], np.asarray(rs)[None, :])
             return average @ term[member_of]
 

@@ -12,6 +12,8 @@ read once the edit is made (the positive arm: the fault named is the fault).
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from rietx.crystallography.cif import structure_from_cif
@@ -184,16 +186,20 @@ def test_cell_items_apart_are_refused(tmp_path):
     assert structure_from_cif(path).phases[0].cell.a.value == 4.2
 
 
-def test_a_dotted_cell_is_not_called_absent_only(tmp_path):
-    """A cell stated under the DDLm names is not read (#2324), and the refusal
-    says so rather than sending the reader to look for a missing line.  Once
-    those names are read this test asserts that the cell is."""
+def test_a_dotted_cell_is_read_and_refused_under_its_own_names(tmp_path):
+    """A cell stated under the DDLm names is read (#2324), and a refusal of one
+    of its numbers names the tag the file holds."""
     path = tmp_path / "dotted.cif"
-    path.write_bytes(_BASE.replace(b"_cell_length_", b"_cell.length_")
-                     .replace(b"_cell_angle_", b"_cell.angle_"))
-    with pytest.raises(ValueError, match="states no _cell_length_a") as info:
+    dotted = (_BASE.replace(b"_cell_length_", b"_cell.length_")
+              .replace(b"_cell_angle_", b"_cell.angle_"))
+    path.write_bytes(dotted)
+    assert structure_from_cif(path).phases[0].cell.a.value == 4.2
+    path.write_bytes(re.sub(rb"(_cell.length_b) \S+", rb"\1 -4.2", dotted))
+    with pytest.raises(ValueError, match=r"_cell\.length_b is -4\.2"):
         structure_from_cif(path)
-    assert "it states _cell.length_a" in str(info.value)
+    path.write_bytes(re.sub(rb"(_cell.length_b) \S+", rb"\1 5.1(3", dotted))
+    with pytest.raises(ValueError, match=r"_cell\.length_b is '5\.1\(3'"):
+        structure_from_cif(path)
 
 
 @pytest.mark.parametrize("symbol", ["F m -3 m", "P -1"])

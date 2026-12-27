@@ -40,8 +40,12 @@ def _second_difference_penalty_banded(n: int, lam: float) -> np.ndarray:
 
 def whittaker_solve(y: np.ndarray, weights: np.ndarray, lam: float) -> np.ndarray:
     """Solve (W + λ DᵀD) z = W y (Eilers 2003)."""
-    n = len(y)
-    ab = _second_difference_penalty_banded(n, lam)
+    return _solve_on(_second_difference_penalty_banded(len(y), lam), y, weights)
+
+
+def _solve_on(penalty: np.ndarray, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """:func:`whittaker_solve` on a λ·DᵀD already built, which is not changed."""
+    ab = penalty.copy()
     ab[2, :] += weights
     return solve_banded((2, 2), ab, weights * y)
 
@@ -56,13 +60,19 @@ def arpls(y: np.ndarray, lam: float = 1e7, *, max_iter: int = 50,
 
     ``lam`` controls stiffness; larger = smoother.  For powder patterns with
     ~10⁴ points, λ of 1e6–1e9 is typical (choose with :func:`auto_lambda`).
+
+    ``max_iter`` = 50 and ``tol`` = 1e-3 stay caller keywords at pybaselines'
+    defaults (recalled, not checked).  The stop is not tight: under
+    (500, 1e-6) the baseline moved by 4.6σ (WP-2017, Yue's 2026-11-17 note),
+    so tightening it moves every baseline the selector scores.
     """
     y = np.asarray(y, dtype=np.float64)
     n = len(y)
     w = np.ones(n)
     z = y.copy()
+    penalty = _second_difference_penalty_banded(n, lam)
     for _ in range(max_iter):
-        z = whittaker_solve(y, w, lam)
+        z = _solve_on(penalty, y, w)
         d = y - z
         dn = d[d < 0]
         if len(dn) < 2:
@@ -77,7 +87,7 @@ def arpls(y: np.ndarray, lam: float = 1e7, *, max_iter: int = 50,
             w = w_new
             break
         w = w_new
-    return whittaker_solve(y, w, lam)
+    return _solve_on(penalty, y, w)
 
 
 def snip(y: np.ndarray, max_half_window: int, *, decreasing: bool = True) -> np.ndarray:

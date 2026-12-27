@@ -262,12 +262,12 @@ def test_a_refined_value_with_no_esd_writes_an_unknown_su(tmp_path):
     ref = Refinement(structure, ins)
     for name in ("ba", "bb", "bc"):
         ref.add_variable(name, 0.15, vary=True)
-    ref.tie("phases.0.atoms.2.biso", {"vars.ba": 1.0, "vars.bb": 1.0, "vars.bc": 1.0})
+    ref.tie("phases.0.atoms.Gh.biso", {"vars.ba": 1.0, "vars.bb": 1.0, "vars.bc": 1.0})
     result = ref.fit(synthesize(), plan=RefinementPlan(stages=[
         Stage(name="scale+bkg", turn_on=["phases.*.scale", "instrument.background.*"]),
         Stage(name="cell", turn_on=["phases.*.cell.*", "vars.*"])]))
     rows = {p.path: p for p in result.parameters}
-    assert rows["phases.0.atoms.2.biso"].stderr is None
+    assert rows["phases.0.atoms.Gh.biso"].stderr is None
     assert rows["phases.0.cell.a"].stderr > 0.0
     ref.write_cif(tmp_path / "r.cif")
     block = gemmi.cif.read(str(tmp_path / "r.cif"))[0]
@@ -298,26 +298,6 @@ def test_a_joint_fit_gives_an_exact_pair_no_esd():
         for ip in (0, 1):
             assert rows[f"pattern.{h}.phases.{ip}.scale"].stderr is None
         assert rows[f"pattern.{h}.instrument.background.c0"].stderr > 0.0
-
-
-def test_an_overlap_split_with_no_esd_says_so_rather_than_inf_percent():
-    """A Pawley intensity on a discarded direction carries ``inf``; the
-    overlap report states it has no esd, never "reaches inf%"."""
-    from types import SimpleNamespace
-
-    from rietx.model.forward import PawleyBlock
-    from rietx.refine import _pawley_unresolved_diagnostics
-
-    pb = PawleyBlock(n=3, phase_slices=[(0, 3)], groups=[[0, 1]],
-                     stderr=np.array([1.0, np.inf, 2.0]))
-    hklm = np.array([[1, 0, 0, 0], [1, 1, 0, 0], [1, 1, 1, 0]])
-    model = SimpleNamespace(
-        pawley=pb, pawley_x0=lambda: np.array([10.0, 20.0, 30.0]),
-        phases=[SimpleNamespace(reflections=SimpleNamespace(hklm=hklm))])
-    structure = SimpleNamespace(phases=[SimpleNamespace(name="P")])
-    (d,) = _pawley_unresolved_diagnostics(model, structure)
-    assert "inf" not in d.message
-    assert d.message.endswith("an individual value has no esd.")
 
 
 _TRIPLE = ["instrument.profile.w", "phases.*.gauss_size", "phases.*.gauss_strain"]

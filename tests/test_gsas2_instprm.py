@@ -394,6 +394,7 @@ def test_an_axial_sum_below_gsas_ii_own_floor_is_named(tmp_path):
     rx.write_gsas2_instprm(inst, tmp_path / "small.instprm",
                            diagnostics=diagnostics)
     (row,) = [d for d in diagnostics if d.code == "GSAS2_INSTPRM_VALUE_FLOORED"]
+    assert row.level == "info"
     assert row.value == pytest.approx(0.001, rel=1e-12)
     assert str(INSTPRM_SHL_FLOOR) in row.message
 
@@ -409,16 +410,14 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
               if d.code == "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
     assert "the specimen displacement" in row.message
-    assert "every refine flag" in row.message
+    assert "refine flag" not in row.message    # nor a flag
     assert "background" not in row.message     # no .instprm holds one
 
     # an instrument that loses nothing by the format writes in silence
     # (WP-2006 Ruling 9): what no .instprm states is the docstring's
-    from rietx.io.instrument_profile import _iter_parameters
-
+    # and a refine flag is such a thing
     quiet_inst = _calibrated()
-    for param in _iter_parameters(quiet_inst):
-        param.vary = False
+    quiet_inst.profile.u.vary = True
     quiet: list = []
     rx.write_gsas2_instprm(quiet_inst, tmp_path / "quiet.instprm",
                            diagnostics=quiet)
@@ -491,11 +490,20 @@ def test_an_item_the_format_declares_and_a_file_omits_is_named(tmp_path):
     path = tmp_path / "thin.instprm"
     path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
                     "Type:PXC\nLam:1.5405\n", encoding="utf-8")
+    from rietx.schemas.results import level_under
+
     diagnostics: list = []
     read_gsas2_instprm(path, diagnostics=diagnostics)
     (row,) = [d for d in diagnostics
               if d.code == "GSAS2_INSTPRM_VALUE_DEFAULTED"]
     assert "SH/L" in row.message and "Polariz." in row.message
+    # each names its own parameter, so the warning stands under a purpose that
+    # reads it (a zero under "cell") and not only under the peak widths
+    assert {"instrument.zero_shift", "instrument.polarization",
+            "instrument.geometry.axial_sl", "instrument.profile.w"} <= set(row.where)
+    assert level_under(row, "cell") == level_under(row, "qpa") == "warning"
+    # neither reaches a parameter here, so no default stands in for it
+    assert "Azimuth" not in row.message and " Z," not in row.message
 
 
 # ------------------------------------- what the review pass measured (WP-1118)

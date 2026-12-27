@@ -257,7 +257,7 @@ def test_one_preset_serves_a_pawley_fit_and_the_rietveld_fit_after_it(nac):
     pawley = _fit(ref, nac, mode="pawley")
     assert [s.name for s in pawley.stages] == ["scale_bkg", "positions", "cell",
                                                "profile_w", "profile", "final"]
-    assert set(pawley.stages[-1].fixed_by_mode) >= {"phases.0.atoms.0.biso"}
+    assert set(pawley.stages[-1].fixed_by_mode) >= {"phases.0.atoms.Ca1.biso"}
     ref.set_vary([WIDTHS, ZERO], False)
     result = _fit(ref, nac)
     assert not _refined(result) & {ZERO, *_matching(ref, WIDTHS)}
@@ -305,9 +305,9 @@ def test_a_scale_that_follows_an_undecided_variable_is_refused():
 def test_a_parameter_set_to_refine_that_follows_an_undecided_one_is_refused():
     ref = Refinement(*perturbed_models())
     ref.use_preset("mccusker_default")
-    ref.set_vary("phases.0.atoms.1.biso", True)
-    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
-    with pytest.raises(ValueError, match=r"atoms\.0\.biso, which phases\.0\.atoms\.1"):
+    ref.set_vary("phases.0.atoms.B.biso", True)
+    ref.tie("phases.0.atoms.B.biso", "phases.0.atoms.La.biso")
+    with pytest.raises(ValueError, match=r"atoms\.La\.biso, which phases\.0\.atoms\.B"):
         ref.fit(synthesize())
 
 
@@ -374,7 +374,7 @@ def test_every_parameter_fixed_is_refused_with_the_way_out():
 @pytest.mark.parametrize("target, stage", [
     ("instrument.profile.w", "profile_w"), ("instrument.zero_shift", "positions")])
 def test_a_path_is_placed_by_the_earliest_row_it_moves(target, stage):
-    plan = plan_from_flags(["vars.q", "phases.0.scale", "phases.0.atoms.0.biso"],
+    plan = plan_from_flags(["vars.q", "phases.0.scale", "phases.0.atoms.La.biso"],
                            {"vars.q": ["vars.q", target]})
     assert next(s.name for s in plan.stages if "vars.q" in s.turn_on) == stage
 
@@ -477,8 +477,8 @@ def test_a_flag_on_a_row_a_joint_variable_drives_refines_the_variable():
     ref = _joint_ref()
     ref.use_preset("mccusker_default")
     ref.add_variable("B", 0.5)
-    ref.tie("phases.0.atoms.0.biso", "vars.B")
-    assert ref.set_vary("phases.0.atoms.0.biso", True) == ["vars.B"]
+    ref.tie("phases.0.atoms.La.biso", "vars.B")
+    assert ref.set_vary("phases.0.atoms.La.biso", True) == ["vars.B"]
     assert "vars.B" in _refined(ref.fit([synthesize()] * 2, telemetry=False))
     ref.set_vary("vars.B", False)
     assert "vars.B" not in _refined(ref.fit([synthesize()] * 2, telemetry=False))

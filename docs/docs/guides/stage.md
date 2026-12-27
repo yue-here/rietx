@@ -26,7 +26,7 @@ profile      converged  Rwp 0.0946
 Each call returns a full `RefinementResult` for the stage it ran, with the statistics, the parameters and their esds, and the diagnostics.
 Parameters freed in an earlier call stay free, so the `profile` stage refines the scale, background, specimen displacement and lattice parameters too.
 
-`run_stage` takes `two_theta_limits`, `mode`, `events`, `cancel` and `label` as `fit` does.
+`run_stage` takes a fit range, `mode`, `events`, `cancel` and `label` as `fit` does.
 It also takes its own `correlation_guard`, the correlation above which the fit reports a pair of parameters (0.98 by default), and its own `phase_support_sigma`, the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen (3 by default, `None` for no significance hold; a phase with no line in range is still held), because no plan supplies them.
 
 ## Decide between stages

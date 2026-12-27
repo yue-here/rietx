@@ -9,7 +9,7 @@ report = ref.report(plan="mccusker_structural")  # the plan supplies the Layer-2
 ```
 
 - **Layer 0** — model-free, always trustworthy: regions, per-region χ² share,
-  cumulative-χ² breakpoints, unmatched peaks. Use this when the fit is bad.
+  cumulative-χ² breakpoints, residual peaks. Use this when the fit is bad.
 - **Layer 1** — gated linear attribution: per region, how much of the misfit is
   a position error, a width error, an intensity error, a mixing error, an
   asymmetry error, with esds and each term's *share* of the explained misfit.
@@ -26,9 +26,7 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
   `refine_sample_size_broadening`, `refine_sample_strain_broadening`,
   `refine_axial_asymmetry`, `refine_preferred_orientation`.
 - **advice**, an edit that is yours, with `parameter_paths` empty by design:
-  `add_impurity_phase`.
-- only ever in another action's `alternatives`: `reindex_or_recheck_cell` (a search
-  over cells, §7d) and `increase_background_flexibility` (an edit).
+  `increase_background_flexibility`, only ever in another action's `alternatives`.
 
 `refine_preferred_orientation` names its path even when the phase declares no such
 block: first declare the block on the

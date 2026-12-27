@@ -53,8 +53,16 @@ function, built as March-Dollase where it is one, :func:`_preferred_orientation`
 limits read onto :attr:`FullProfModel.parameter_limits`, applied as the built
 entry's ``min``/``max`` where the manual's mapping holds and reported where it
 does not, :func:`limit_readings`), and the analytic backgrounds ``Nba = 0, -1, -3, -4, -5`` (their
-coefficients read onto :attr:`FullProfModel.background_coefficients`; no
-background is built from a ``.pcr`` of any kind).
+coefficients read onto :attr:`FullProfModel.background_coefficients`, and
+reported by :func:`to_instrument`, which builds only a list of points).
+
+**A nuclear phase's options and anisotropic strain**, in both layouts
+(WP-2058). ``More`` other than 0 adds LINE 19-1, whose ``Jvi`` and ``Jdi``
+choose printed output (``Jdi`` 3 or 4 adding LINES 20 to 21-2) and whose other
+fields read at 0. ``Str = 1`` adds the strain coefficients of the phase's Laue
+class and their Lorentzian share. They stay on :attr:`FullProfPhase.profile`,
+as every width of a ``.pcr`` does. Positions are the July 2001 manual's
+(pp. 88-94 and 117-121), checked against public files FullProf rewrote.
 
 **The multi-pattern ``NPATT`` layout, constant wavelength** (WP-2058): each
 pattern is read as the single-pattern file it would be, onto
@@ -195,9 +203,13 @@ import itertools
 import math
 import re
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ... import _atom_paths
+from ..._about import DIST_NAME
+from ..._atom_paths import SEGMENT
 from ...crystallography.symmetry import resolve_group, site_twin_merge
 from ...crystallography.twins import (
     labels_renamed,
@@ -207,6 +219,14 @@ from ...crystallography.twins import (
 )
 from ...schemas.common import Diagnostic, Parameter
 from ..formats.base import decode
+from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
+from .coverage import Stance
+from .import_loss import (
+    Item,
+    corrections_left_out,
+    listed,
+    settings_left_out,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -445,19 +465,54 @@ _PATTERN_CYCLE_FIELDS = ("thmin", "step", "thmax", "psd", "sent0")
 _MULTI_PHASE_FIELDS = ("nat", "dis", "ang_or_mom", "jbt", "isy", "str",
                        "furth", "atz", "nvk", "more")
 
+#: LINE 19-1, read where ``More`` is not 0 (pp. 88-92). A multi-pattern file
+#: writes six integers, between LINE 19 and ``JCONTR``. A single-pattern file
+#: writes the per-pattern ``Brind``, ``Rmua``-``Rmuc`` and ``Jtyp`` after them.
+#: Later FullProfs append the :data:`_LATER_FIELDS` named here, in this order:
+#: public files write seven fields in the multi-pattern layout, and twelve to
+#: fourteen in the single-pattern one.
+_MORE_FIELDS = ("jvi", "jdi", "hel", "sol", "mom", "ter")
+_MORE_EXTRA = ("n_domains",)
+_SINGLE_MORE_FIELDS = _MORE_FIELDS + ("brind", "rmua", "rmub", "rmuc", "jtyp")
+_SINGLE_MORE_EXTRA = ("nsp_ref", "ph_shift", "n_domains")
+
+#: The LINE 19-1 fields read only at 0: the name as the file spells it, what a
+#: value other than 0 does (pp. 91-92), and the edit that lets the file read.
+_MORE_OFF = {
+    "hel": ("Hel", "constrains the Fourier components of a magnetic moment to "
+                   "a helix, a constraint rietx does not have",
+            "Set it to 0 to read the phase without that constraint"),
+    "sol": ("Sol", "adds a block of hkl-dependent peak shifts (LINES 34-35) "
+                   "after the Pref/Asy line, a shift rietx does not have",
+            "Remove those lines and set it to 0 to read the phase without "
+            "those shifts"),
+    "mom": ("Mom", "the FullProf manual calls unused (p. 92)", "Set it to 0"),
+    "ter": ("Ter", "the FullProf manual calls unused (p. 92)", "Set it to 0"),
+}
+
+#: ``Jvi`` and ``Jdi`` choose files FullProf writes beside the refinement and
+#: change nothing it computes, so every value here is recorded and has no other
+#: effect. The manual defines Jvi 1, 2 and 11 (p. 91). It does not define 3, 5
+#: and -5, and no public file that states one has a line added for it. Jdi = 3
+#: or 4 adds LINE 20, and LINES 21 to 21-2 after it for a bond-valence sum.
+_JVI_VALUES = (0, 1, 2, 3, 5, -5, 11)
+_JDI_VALUES = (0, 1, -1, 2, 3, 4)
+
 #: LINE 19-3n, one per pattern the phase contributes to: ``Irf Npr Jtyp``
 #: (p. 88, three numbers). The PbSO4 file writes two more, ``Nsp_Ref
 #: Ph_Shift`` (:data:`_LATER_FIELDS`).
 _PHASE_PATTERN_FIELDS = ("irf", "npr", "jtyp")
 _PHASE_PATTERN_EXTRA = ("nsp_ref", "ph_shift")
 
-#: The four fields a later FullProf writes that the July 2001 manual lacks:
+#: The five fields a later FullProf writes that the July 2001 manual lacks:
 #: the name as the file spells it, what a value other than 0 does, and the
 #: edit that lets the file be read. 0 is each one's off value. The definitions
 #: are the program's own release notes, ``fp2k.inf`` (Rodríguez-Carvajal,
 #: shipped with FullProf; entries of 5 March 2003, 7 April, 14 April and 3 May
 #: 2004, 8 January 2007 and 31 August 2022). All but ``Anm`` change which lines
-#: come next, so a value ignored would misread the file.
+#: come next, so a value ignored would misread the file. ``N_Domains`` is the
+#: exception to the source: no public document read here defines it, and its 0
+#: is what the 96 public phase lines that write it state.
 _LATER_FIELDS = {
     "anm": ("Anm", "asks FullProf for anomalous-scattering difference plots",
             "Set it to 0: it changes only the plot files FullProf writes"),
@@ -474,6 +529,10 @@ _LATER_FIELDS = {
                              "(Zero_ph, SyCos_ph, SySin_ph)",
                  "Remove those lines and set it to 0; the phase then takes "
                  "only the pattern's zero, displacement and transparency shifts"),
+    "n_domains": ("N_Domains", "no FullProf document this reader was written "
+                               "against defines, so what it adds to the file "
+                               "is not known",
+                  "Remove any lines it added and set it to 0"),
 }
 
 #: LINE 19-4n: ``Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc`` (p. 88, seven reals).
@@ -504,6 +563,49 @@ _CELL_COLUMNS = ("a", "b", "c", "alpha", "beta", "gamma")
 #: trailing model selector.
 _ASYM_COLUMNS = ("pref1", "pref2", "asy1", "asy2", "asy3", "asy4", "s_l", "d_l")
 
+#: LINE 36 where ``Size-Model`` is 1 or -1 (manual p. 117), headed ``Platelet-Needle
+#: vector (Size)``: the axis of the platelet or needle, three numbers and no
+#: codeword line. A FullProf-run public file puts it after the Pref/Asy line.
+_SIZE_AXIS_COLUMNS = ("sz1", "sz2", "sz3")
+
+#: LINE 37 where ``Str`` is 0 and ``Strain-Model`` is 7 (manual p. 119), headed
+#: ``Axial vector Microstrain``: three numbers and no codeword line.
+_STRAIN_AXIS_COLUMNS = ("st1", "st2", "st3")
+
+#: LINE 37 where ``Str`` is 1 and ``Strain-Model`` is not 0 (manual
+#: pp. 119-120): the coefficients S_HKL of the quartic strain form that each
+#: Laue class leaves free, in Stephens's notation (1999, *J. Appl. Cryst.* 32,
+#: 281), by ``Strain-Model``. Each inner tuple is one value line with its
+#: codeword line under it. FullProf-run public files show models 2, 3, 4 and 7
+#: with these columns, their comment lines naming them. Model 1 is absent: the
+#: manual prints S_301 twice among its fifteen names and never S_310.
+_STRAIN_QUARTIC_LINES = {
+    2: (("s_400", "s_040", "s_004", "s_220", "s_202"),
+        ("s_022", "s_121", "s_301", "s_103")),
+    -2: (("s_400", "s_040", "s_004", "s_220", "s_202"),
+         ("s_022", "s_112", "s_310", "s_130")),
+    3: (("s_400", "s_040", "s_004", "s_220", "s_202", "s_022"),),
+    **dict.fromkeys((4, 5), (("s_400", "s_004", "s_220", "s_202"),)),
+    **dict.fromkeys((6, 7), (("s_400", "s_004", "s_112", "s_211"),)),
+    **dict.fromkeys((8, 9, 10, 11, 12), (("s_400", "s_004", "s_112"),)),
+    **dict.fromkeys((13, 14), (("s_400", "s_220"),)),
+}
+
+#: The other values of ``Str`` the manual defines (p. 91), and what each adds.
+_STR_REFUSED = {
+    -1: "which adds six generalised size parameters before the strain ones",
+    2: "which adds six generalised size parameters",
+    3: "which adds six generalised size and twelve generalised strain "
+       "parameters",
+}
+
+#: The profile columns that follow the Pref/Asy line, in file order: LINE 36's
+#: axis, LINE 37's axis or coefficients and LINE 38's ``XI``, the Lorentzian share of
+#: the strain broadening.
+_AFTER_ASYM_COLUMNS = _SIZE_AXIS_COLUMNS + _STRAIN_AXIS_COLUMNS + tuple(dict.fromkeys(
+    name for lines in _STRAIN_QUARTIC_LINES.values() for line in lines
+    for name in line)) + ("xi",)
+
 #: ``!Atom   Typ       X        Y        Z     Biso       Occ     In Fin N_t
 #: Spc /Codes`` — corpus file 2:87, atom on :88, codewords on :89. The
 #: label and the type consume the first two tokens; ``In``/``Fin``/``N_t``/
@@ -533,6 +635,162 @@ _N_T_EXTRA_LINES = {0: 0, 2: 2}
 #: already carries the factor 2 of the exponent) that no file here settles, and
 #: a wrong factor is a silently wrong Debye-Waller factor at high Q.
 _BETA_COLUMNS = ("beta11", "beta22", "beta33", "beta12", "beta13", "beta23")
+
+#: ``Ilo`` (LINE 4, manual p. 70): what each value does to the intensities
+#: where the Lorentz-polarisation factor is not the standard one. 0 is the
+#: standard factor. 3 is the same formula with the polarisation the file states
+#: in Rpolarz, which is an instrument's, so neither has a row.
+_ILO_FACTORS = {
+    1: "the Lorentz-polarisation factor of the flat-plate PSD geometry",
+    2: "the Lorentz-polarisation factor of a flat plate in transmission",
+    -1: "no Lorentz-polarisation factor, since the data were already corrected",
+}
+
+#: ``Iwg`` (LINE 4, manual p. 70) where it is not 0, the usual 1/σ² weights.
+_IWG_WEIGHTS = {1: "maximum-likelihood weights", 2: "unit weights"}
+
+
+def _stance(stance: Stance, why: str, *names: str) -> dict:
+    return dict.fromkeys(names, (stance, why))
+
+
+#: What this reader does with each column of a ``.pcr`` (WP-1911), by the line
+#: it stands on: ``coverage.py``'s rule and vocabulary. A ``.pcr`` has no
+#: keywords, so a column is its key. READ reaches the Structure or the
+#: Instrument. REPORTED is named by :func:`to_structure` where it is not off.
+#: What nearly every file states and a Structure has no place for is IGNORED: a
+#: note on every file tells nobody anything (WP-1911).
+#: REFUSED is refused at read or build at any value but the one that reads.
+#: IGNORED carries the argument for the silence. A number past the columns
+#: known here is named too (:meth:`_Cursor.beyond`). Pages are the July 2001
+#: manual's.
+COLUMN_STANCES: dict[str, dict[str, tuple[Stance, str]]] = {
+    # LINE 4 and LINE 4n
+    "control": {
+        **_stance(Stance.READ, "a count of lines or phases, asserted",
+                  "nph", "nba", "nex", "nsc", "nre"),
+        **_stance(Stance.READ, "the radiation", "job"),
+        **_stance(Stance.READ, "the preferred-orientation function", "nor"),
+        **_stance(Stance.IGNORED, "the peak shape of a phase whose own Npr is 0. "
+                  "A structure has no peak shape, and the value stays on the model",
+                  "npr"),
+        **_stance(Stance.REPORTED, "the weighting scheme", "iwg"),
+        **_stance(Stance.REPORTED, "the Lorentz-polarisation factor", "ilo"),
+        **_stance(Stance.REFUSED, "it changes the layout, the axis or the data",
+                  "res", "ste", "cry", "uni", "cor", "int"),
+        **_stance(Stance.REFUSED, "it asks for plots a later FullProf writes", "anm"),
+        **_stance(Stance.IGNORED, "when the run stops, reorders its reflections "
+                  "or takes a faster path, and how it numbers codewords",
+                  "dum", "ias", "opt", "aut"),
+    },
+    # LINE 7 and LINE 7n
+    "output": _stance(Stance.IGNORED, "which files the run reads and writes, and in "
+                      "what form", *_OUTPUT_FIELDS),
+    # LINE 8
+    "pattern": {
+        **_stance(Stance.READ, "the wavelengths", "lambda1", "lambda2", "ratio"),
+        **_stance(Stance.READ, "the X-ray polarisation", "cthm", "rpolarz"),
+        **_stance(Stance.IGNORED, "the origin of a polynomial background. A "
+                  "structure has no background, and to_instrument names the kinds "
+                  "it does not build", "bkpos"),
+        **_stance(Stance.REPORTED, "the specimen absorption", "mur", "mur2"),
+        **_stance(Stance.REPORTED, "the angle below which peaks are asymmetric",
+                  "asylim"),
+        **_stance(Stance.IGNORED, "how far the other program computes a peak; "
+                  "rietx has its own window tolerance", "wdt"),
+    },
+    # LINE 9 and LINE 9n
+    "cycles": {
+        **_stance(Stance.IGNORED, "cycles, the stop and the damping of the other "
+                  "program's steps; no pattern depends on them",
+                  "ncy", "eps", "r_at", "r_an", "r_pr", "r_gl"),
+        **_stance(Stance.IGNORED, "the 2θ range. A structure has none, and the "
+                  "value stays on the model", "thmin", "thmax"),
+        **_stance(Stance.IGNORED, "the step of a calculated pattern; the data file "
+                  "states the measured one (p. 77)", "step"),
+        **_stance(Stance.REPORTED, "the incident beam angle", "psd"),
+        **_stance(Stance.REPORTED, "the angle below which the beam misses part of "
+                  "the specimen", "sent0"),
+    },
+    # LINE 14
+    "zero": {
+        **_stance(Stance.READ, "the zero and the two specimen shifts",
+                  "zero", "sycos", "sysin"),
+        **_stance(Stance.IGNORED, "a slot FullProf leaves stale where its codeword "
+                  "is 0, and Lambda1 again where it is refined", "lambda_slot"),
+    },
+    # LINES 19, 19-3n and 19-4n
+    "phase": {
+        **_stance(Stance.READ, "a count of lines, asserted", "nat", "nvk"),
+        **_stance(Stance.READ, "the preferred-orientation axis", "pr1", "pr2", "pr3"),
+        **_stance(Stance.READ, "the peak shape and the lines that follow",
+                  "npr", "jbt", "isy", "str", "more"),
+        **_stance(Stance.REPORTED, "a reflection list of satellites alone", "irf"),
+        **_stance(Stance.REFUSED, "restraint, shift or user-parameter lines follow",
+                  "dis", "ang_or_mom", "furth", "nsp_ref", "ph_shift"),
+        **_stance(Stance.REFUSED, "a Structure has no stated Brindley factor", "brind"),
+        **_stance(Stance.IGNORED, "it turns a scale into a weight fraction (p. 91), "
+                  "which rietx computes from the cell and the sites", "atz"),
+        **_stance(Stance.IGNORED, "it acts on a list of integrated intensities alone "
+                  "(Irf = 4, p. 93), which is refused",
+                  "rmua", "rmub", "rmuc", "jtyp"),
+    },
+    # LINE 19-1
+    "more": {
+        **_stance(Stance.IGNORED, "which files the run writes beside the fit",
+                  "jvi", "jdi"),
+        **_stance(Stance.REFUSED, "a constraint or a shift rietx does not have, or "
+                  "a meaning no document gives", "hel", "sol", "mom", "ter",
+                  "n_domains"),
+    },
+    # LINE 26
+    "scale": {
+        **_stance(Stance.READ, "the scale and the overall B", "scale", "bov"),
+        **_stance(Stance.IGNORED, "the mixing of a shape other than Npr 7, which "
+                  "to_instrument refuses. The value stays on the model", "shape1"),
+        **_stance(Stance.REPORTED, "a strain broadening", "str1", "str2", "str3",
+                  "strain_model"),
+    },
+    # LINE 27
+    "width": {
+        **_stance(Stance.READ, "the widths", "u", "v", "w", "x", "y", "gausiz"),
+        **_stance(Stance.REPORTED, "an anisotropic size broadening", "lorsiz",
+                  "size_model"),
+    },
+    # LINE 29
+    "cell": _stance(Stance.READ, "the cell", *_CELL_COLUMNS),
+    # LINE 30
+    "asymmetry": {
+        **_stance(Stance.READ, "the March coefficient", "pref1"),
+        **_stance(Stance.REFUSED, "an untextured fraction rietx does not have", "pref2"),
+        **_stance(Stance.REPORTED, "FullProf's empirical asymmetry",
+                  "asy1", "asy2", "asy3", "asy4"),
+        **_stance(Stance.READ, "the axial divergence", "s_l", "d_l"),
+    },
+    # LINES 36 to 38
+    "broadening": _stance(Stance.REPORTED, "an anisotropic size or strain "
+                          "broadening", *_AFTER_ASYM_COLUMNS),
+    # LINE 25
+    "atom": {
+        **_stance(Stance.READ, "the site", *_ATOM_COLUMNS),
+        **_stance(Stance.READ, "the lines that follow", "n_t"),
+        **_stance(Stance.REPORTED, "the subset of operators applied to the atom",
+                  "in", "fin"),
+        **_stance(Stance.IGNORED, "it numbers the ion for a printed bond-valence "
+                  "sum (p. 102)", "spc"),
+    },
+    "beta": _stance(Stance.REFUSED, "a tensor whose convention no file settles",
+                    *_BETA_COLUMNS),
+    # LINE 25 of a magnetic phase, and the moment columns of a Jbt ±10 one
+    "magnetic": {
+        **_stance(Stance.READ, "the site and its moment", *_MAGNETIC_COLUMNS),
+        **_stance(Stance.REFUSED, "a Fourier component or a diagonal β",
+                  *_MAGNETIC_CONTINUATION),
+        **_stance(Stance.IGNORED, "which moment matrix and which propagation vector "
+                  "act on the atom, where only one matrix and k = 0 read",
+                  "mag", "vek"),
+    },
+}
 
 #: The analytic backgrounds' LINE 17, by ``Nba``: which coefficient groups
 #: follow the zero-shift line, each **six values on one line and their six
@@ -789,7 +1047,11 @@ class FullProfPhase:
     space_group_raw: str = ""
     atoms: list = field(default_factory=list)
     magnetic: MagneticSymmetry | None = None
-    #: :data:`_SCALE_COLUMNS` ∪ :data:`_WIDTH_COLUMNS` ∪ :data:`_ASYM_COLUMNS`.
+    #: :data:`_SCALE_COLUMNS` ∪ :data:`_WIDTH_COLUMNS` ∪ :data:`_ASYM_COLUMNS`,
+    #: and where they are read :data:`_AFTER_ASYM_COLUMNS`: the axis
+    #: ``sz1``-``sz3`` of ``Size-Model`` ±1, the axis ``st1``-``st3`` of
+    #: ``Strain-Model`` 7, and under ``Str = 1`` the strain coefficients
+    #: ``s_400``… in FullProf's units, with ``xi``.
     profile: dict = field(default_factory=dict)
     #: :data:`_CELL_COLUMNS`.
     cell: dict = field(default_factory=dict)
@@ -807,10 +1069,19 @@ class FullProfPhase:
     #: order FullProf lists them in its own output), read where the comment
     #: starts ``Mag``.
     time_reversal: tuple = ()
+    #: LINES 20 to 21-2, what ``Jdi = 3`` or ``4`` asks FullProf to print:
+    #: ``dis_max`` and ``ang_max`` in Å, whether bond-valence sums are asked for
+    #: (``bvs``), and then ``n_cations``, ``n_anions``, ``tolerance`` (%),
+    #: ``cations`` and ``anions``. Empty for any other ``Jdi``. It changes
+    #: nothing the refinement computes.
+    distance_output: dict = field(default_factory=dict)
     #: A multi-pattern file's LINE 19-2, ``JCONTR``: 1 for each pattern the
     #: phase contributes to and 0 for each it does not, in pattern order.
     #: ``None`` in a single-pattern file, which has no such line.
     contributes: tuple | None = None
+    #: Half a unit in the last digit the file printed ``Scale`` to; ``None`` for
+    #: a phase built in code.  Read by the magnetic Scale match only.
+    _scale_rounding: float | None = field(default=None, repr=False, compare=False)
 
     @property
     def jbt(self) -> int:
@@ -879,8 +1150,8 @@ class FullProfModel:
     #: How the background is stated, from ``Nba`` (:data:`_BACKGROUND_LINES`):
     #: ``"linear_interpolation"`` (``Nba >= 2`` points), ``"polynomial_6"`` (0),
     #: ``"polynomial_6_debye"`` (-1), ``"polynomial_12"`` (-3),
-    #: ``"fourier_cosine_18"`` (-4) or ``"chebyshev_24"`` (-5). Read and
-    #: reported: no background is built from a ``.pcr``, whichever kind.
+    #: ``"fourier_cosine_18"`` (-4) or ``"chebyshev_24"`` (-5).
+    #: :func:`to_instrument` builds the points and reports the rest.
     background_kind: str | None = None
     #: An analytic ``Nba``'s LINE-17 coefficients: ``"back"`` (6, 12, 18 or 24
     #: terms of the form :attr:`background_kind` names), and under ``Nba = -1``
@@ -932,6 +1203,9 @@ class FullProfModel:
     #: 2003; the July 2001 manual has the count alone). Only 1 is read.
     #: ``None`` where the line has no more.
     pattern_flags: tuple | None = None
+    #: Numbers past the columns this reader knows, one phrase per line, which
+    #: :func:`to_structure` names.
+    _unread: list = field(default_factory=list, repr=False, compare=False)
 
     def _one_pattern(self, what: str) -> None:
         """Refuse a per-pattern field on a multi-pattern file's own model,
@@ -1048,9 +1322,10 @@ _ISOTOPE_NAM = re.compile(r"([A-Z][A-Z]?)(\d+)")
 _NAM_WIDTH = 4
 
 #: How far a LINE-12 ``DFP`` may sit from the Sears b of the isotope its
-#: ``NAM`` names and still be read as that isotope, in fm. Sears prints b to
-#: at most three decimals of a fm (four of 10⁻¹² cm), so this admits a file
-#: FullProf rewrote at its own precision and nothing a different b could be.
+#: ``NAM`` names and still be read as that isotope, in fm. FullProf writes
+#: ``DFP`` to five decimals of 10⁻¹² cm; a file at four is off by at most
+#: 4e-4 fm. The natural element's b, where the isotope's differs from it, is
+#: never closer than 1.6e-3 fm, so no other element of the table is admitted.
 _USER_B_ATOL_FM = 1e-3
 
 
@@ -1158,7 +1433,7 @@ def _dispersion_disagreement(element: str, fp: float, fpp: float,
     The one test the reader applies to a file's pair and the writer applies to
     the pair it is about to write (a writer refuses what its reader refuses,
     ``io/CLAUDE.md`` § Project writers): within :data:`_DISPERSION_ATOL_E` of
-    plain Cromer-Liberman at ``lam``, and rietx has a value there.
+    the bundled table at ``lam``, and rietx has a value there.
     """
     from ...crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
     try:
@@ -1179,7 +1454,7 @@ def _check_stated_dispersion(line: _Line, tokens: list, path: Path,
 
     FullProf computes the structure factor with the f′/f″ the file states
     here, and a :class:`~rietx.schemas.Structure` carries none: the fit rietx
-    builds from it takes Cromer-Liberman values at the instrument's
+    builds from it takes the bundled table's values at the instrument's
     wavelength. So a stated pair is *read* — into :attr:`FullProfModel.dispersion`,
     keyed by element, in electrons — and **refused** where it differs from
     rietx's by more than :data:`_DISPERSION_ATOL_E` at the file's primary
@@ -1452,6 +1727,8 @@ class _Cursor:
         self.path = path
         self.lines = lines
         self.at = 0
+        #: See :attr:`FullProfModel._unread`.
+        self.unread: list[str] = []
 
     def _fail(self, what: str, detail: str, line: _Line | None = None) -> FullProfPcrError:
         where = f" line {line.number}" if line is not None else ""
@@ -1473,6 +1750,17 @@ class _Cursor:
         line = self.lines[self.at]
         self.at += 1
         return line
+
+    def beyond(self, line: _Line, numbers: list, known: int, what: str) -> None:
+        """Keep the numbers past the ``known`` columns of a line, to be named.
+
+        A zero is the off state of every column a later FullProf added
+        (:data:`_LATER_FIELDS`), so a line of zeros says nothing.
+        """
+        extra = [v for v in numbers[known:] if v]
+        if extra:
+            self.unread.append(f"{', '.join(f'{v:g}' for v in extra)} at the end of "
+                               f"line {line.number} ({what})")
 
     def remaining(self) -> list:
         rest = self.lines[self.at:]
@@ -1569,6 +1857,7 @@ def _block(cur: _Cursor, names: tuple, what: str, *, trailing: int = 0
     answer, not a rounded one.
     """
     line, values = cur.floats(what, at_least=len(names) + trailing)
+    cur.beyond(line, values, len(names) + trailing, what)
     _, codewords = cur.floats(f"{what} codewords", at_least=1)
     model = None
     if trailing and len(values) > len(names):
@@ -1758,7 +2047,9 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
                     bragg_patterns)
         _read_trailing(cur, path, model)
         _check_codewords(path, model)
+        model._unread = cur.unread
         for view in model.patterns:
+            view._unread = cur.unread
             # A limit belongs to the pattern whose codewords carry its number.
             view.parameter_limits = [lim for lim in model.parameter_limits
                                      if lim.number in view.parameter_numbers]
@@ -1789,7 +2080,8 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     model.output = dict(zip(_OUTPUT_FIELDS, output, strict=True))
 
     _read_lambda_line(cur, path, model)
-    _, cycles = cur.floats("the NCY/Eps/Thmin line", at_least=len(_CYCLE_FIELDS))
+    line, cycles = cur.floats("the NCY/Eps/Thmin line", at_least=len(_CYCLE_FIELDS))
+    cur.beyond(line, cycles, len(_CYCLE_FIELDS), "the NCY/Eps/Thmin line")
     model.cycles = dict(zip(_CYCLE_FIELDS, cycles[:len(_CYCLE_FIELDS)],
                             strict=True))
 
@@ -1845,6 +2137,7 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
 
     _read_trailing(cur, path, model)
     _check_codewords(path, model)
+    model._unread = cur.unread
     return model
 
 
@@ -1853,6 +2146,7 @@ def _read_lambda_line(cur: _Cursor, path, model: FullProfModel) -> None:
     lambda_line, pattern = cur.floats("the Lambda1/Lambda2 line",
                                       at_least=len(_PATTERN_FIELDS) - 1)
     model.pattern = dict(zip(_PATTERN_FIELDS, pattern[:len(_PATTERN_FIELDS)]))
+    cur.beyond(lambda_line, pattern, len(_PATTERN_FIELDS), "the Lambda1/Lambda2 line")
     if model.pattern["ratio"] < 0:
         raise FullProfPcrError(
             f"{path}: line {lambda_line.number}: Ratio = "
@@ -1970,8 +2264,9 @@ def _read_points(cur: _Cursor, path, model: FullProfModel) -> None:
     # dropped point moves the interpolated background under every peak it spans.
     points = nba if nba >= 2 else 0
     for i in range(points):
-        _, numbers = cur.floats(f"background point {i + 1} of {points}",
-                                at_least=2)
+        what = f"background point {i + 1} of {points}"
+        line, numbers = cur.floats(what, at_least=2)
+        cur.beyond(line, numbers, 3, what)
         codeword = numbers[2] if len(numbers) > 2 else None
         model.background.append(
             (numbers[0], Value(value=numbers[1], codeword=codeword)))
@@ -1981,8 +2276,9 @@ def _read_points(cur: _Cursor, path, model: FullProfModel) -> None:
             f"declared Nba = {nba}")
 
     for i in range(model.control["nex"]):
-        _, numbers = cur.floats(
-            f"excluded region {i + 1} of {model.control['nex']}", at_least=2)
+        what = f"excluded region {i + 1} of {model.control['nex']}"
+        line, numbers = cur.floats(what, at_least=2)
+        cur.beyond(line, numbers, 2, what)
         model.excluded_regions.append((numbers[0], numbers[1]))
 
 
@@ -1998,6 +2294,7 @@ def _read_zero_line(cur: _Cursor, path, model: FullProfModel) -> None:
             f"{path}: line {zero_line.number}: MORE = {zero[8]!r} on the "
             f"zero-shift line, which adds instrument lines whose position no "
             f"file here establishes")
+    cur.beyond(zero_line, zero, 9, "the Zero/SyCos/SySin/Lambda line")
 
 
 def _int_fields(cur: _Cursor, line: _Line, what: str, numbers: list) -> list:
@@ -2019,6 +2316,92 @@ def _later_fields_zero(label: str, line: _Line, own: dict, names: tuple,
             raise FullProfPcrError(
                 f"{label}: line {line.number}: {spelled} = {own[name]!r} on "
                 f"{where}, which {does}. Only {spelled} = 0 is read. {fix}.")
+
+
+def _read_more(cur: _Cursor, where: str, index: int, *, single: bool) -> dict:
+    """LINE 19-1, the optional codes a phase with ``More`` other than 0 states.
+
+    Exact counts, one per FullProf generation (:data:`_MORE_EXTRA`,
+    :data:`_SINGLE_MORE_EXTRA`), because the line is positional and an extra
+    field is one whose meaning nothing here knows.
+    """
+    base, extra = ((_SINGLE_MORE_FIELDS, _SINGLE_MORE_EXTRA) if single
+                   else (_MORE_FIELDS, _MORE_EXTRA))
+    names = base + extra
+    what = f"phase {index}'s Jvi/Jdi/Hel/Sol line (LINE 19-1, read because More is not 0)"
+    line, numbers = cur.floats(what, at_least=0)
+    if not len(base) <= len(numbers) <= len(names):
+        raise cur._fail(
+            what, f"expected {len(base)} fields (the manual's LINE 19-1), or up "
+                  f"to {len(names)} (a later FullProf's, adding "
+                  f"{', '.join(_LATER_FIELDS[name][0] for name in extra)}), "
+                  f"found {len(numbers)} in {line.text!r}", line)
+    row: dict = {}
+    for name, value in zip(names, numbers):
+        if name in ("brind", "rmua", "rmub", "rmuc"):
+            row[name] = value
+        else:
+            [row[name]] = _int_fields(cur, line, what, [value])
+    for name, (spelled, does, fix) in _MORE_OFF.items():
+        if row[name] != 0:
+            raise FullProfPcrError(
+                f"{where}: line {line.number}: {spelled} = {row[name]} on LINE "
+                f"19-1, which {does}. Only {spelled} = 0 is read. {fix}.")
+    _later_fields_zero(where, line, row, extra, "LINE 19-1")
+    for name, spelled, known in (("jvi", "Jvi", _JVI_VALUES),
+                                 ("jdi", "Jdi", _JDI_VALUES)):
+        if row[name] not in known:
+            raise FullProfPcrError(
+                f"{where}: line {line.number}: {spelled} = {row[name]} on LINE "
+                f"19-1. The field chooses files FullProf writes beside the "
+                f"refinement, and this value is not one of "
+                f"{', '.join(map(str, known))}, the ones known to add no line "
+                f"this reader cannot place. Remove any line it adds and set it "
+                f"to 0: it changes nothing the refinement computes.")
+    return row
+
+
+def _read_distance_output(cur: _Cursor, where: str, index: int) -> dict:
+    """LINES 20 to 21-2, read where ``Jdi`` is 3 or 4 (manual p. 94).
+
+    ``DIS_MAX ANG_MAX BVS``, and where the third word is ``BVS`` the counts and
+    tolerance, then one line of cation and one of anion names. All of it asks
+    for printed output. It is read so the walk stays in step, and kept on
+    :attr:`FullProfPhase.distance_output`.
+    """
+    what = f"phase {index}'s distance and angle output line (LINE 20, read because Jdi is 3 or 4)"
+    line = cur.take(what)
+    tokens = line.text.split()
+    numbers = _leading_numbers(tokens[:2])
+    if len(numbers) != 2 or len(tokens) > 3:
+        raise cur._fail(what, f"expected two distances and an optional word "
+                              f"(BVS for bond-valence sums), found "
+                              f"{line.text!r}", line)
+    out: dict = {"dis_max": numbers[0], "ang_max": numbers[1],
+                 "bvs": len(tokens) == 3 and tokens[2].upper() == "BVS"}
+    if not out["bvs"]:
+        if len(tokens) == 3 and tokens[2] != "0":
+            raise cur._fail(what, f"the third word is BVS, for bond-valence "
+                                  f"sums, or 0; found {tokens[2]!r}", line)
+        return out
+    what = f"phase {index}'s N_cations/N_anions/Tolerance line (LINE 21)"
+    line, numbers = cur.floats(what, at_least=0)
+    if len(numbers) != 3:
+        raise cur._fail(what, f"expected 3 numbers, found {len(numbers)} in "
+                              f"{line.text!r}", line)
+    counts = _int_fields(cur, line, what, numbers[:2])
+    out.update(n_cations=counts[0], n_anions=counts[1], tolerance=numbers[2])
+    for name, count, part in (("cations", counts[0], "LINE 21-1"),
+                              ("anions", counts[1], "LINE 21-2")):
+        what = f"phase {index}'s {name} line ({part})"
+        line = cur.take(what)
+        words = tuple(line.text.split())
+        if len(words) != count:
+            raise cur._fail(what, f"expected {count} names, as LINE 21 "
+                                  f"declares, found {len(words)} in "
+                                  f"{line.text!r}", line)
+        out[name] = words
+    return out
 
 
 def _leading_numbers(tokens: list) -> list[float]:
@@ -2122,13 +2505,15 @@ def _read_npatt(cur: _Cursor, path: Path, model: FullProfModel,
     for k, view in enumerate(views):
         _read_lambda_line(cur, label[k], view)
 
-    _, cycles = cur.floats("the common NCY/Eps line (LINE 9)",
-                           at_least=len(_COMMON_CYCLE_FIELDS))
+    line, cycles = cur.floats("the common NCY/Eps line (LINE 9)",
+                              at_least=len(_COMMON_CYCLE_FIELDS))
+    cur.beyond(line, cycles, len(_COMMON_CYCLE_FIELDS), "the NCY/Eps line")
     model.cycles = dict(zip(_COMMON_CYCLE_FIELDS,
                             cycles[:len(_COMMON_CYCLE_FIELDS)], strict=True))
     for k, view in enumerate(views):
-        _, span = cur.floats(f"pattern {k + 1}'s Thmin/Step/Thmax line (LINE 9n)",
-                             at_least=len(_PATTERN_CYCLE_FIELDS))
+        what = f"pattern {k + 1}'s Thmin/Step/Thmax line (LINE 9n)"
+        line, span = cur.floats(what, at_least=len(_PATTERN_CYCLE_FIELDS))
+        cur.beyond(line, span, len(_PATTERN_CYCLE_FIELDS), what)
         view.cycles = {**model.cycles, **dict(zip(
             _PATTERN_CYCLE_FIELDS, span[:len(_PATTERN_CYCLE_FIELDS)], strict=True))}
 
@@ -2146,13 +2531,20 @@ def _read_npatt(cur: _Cursor, path: Path, model: FullProfModel,
 
     for index in range(1, model.control["nph"] + 1):
         _read_npatt_phase(cur, path, index, views)
+    # The specimen has one isotope, so the one a neutron pattern's LINE 12
+    # names is the X-ray patterns' too, whose LINE 12 cannot name one and whose
+    # form factor is the element's. Another neutron pattern keeps its own LINE
+    # 12: FullProf runs a bare LI7 there at natural abundance.
+    named = {nam: user for view in views
+             for nam, user in view.user_scatterers.items()}
     for view in views:
         # The view is the single-pattern file this pattern would be, which
         # declares the phases it holds: those whose JCONTR names it.
         view.control["nph"] = len(view.phases)
+        isotopes = view.user_scatterers if view.job == 1 else named
         for ph in view.nuclear_phases:
             for atom in ph.atoms:
-                if (user := view.user_scatterers.get(atom.species_raw.upper())):
+                if (user := isotopes.get(atom.species_raw.upper())):
                     atom.species = user[1]
 
     # One R_Bragg comment per phase per pattern, each naming its pattern; they
@@ -2209,13 +2601,14 @@ def _read_npatt_phase(cur: _Cursor, path: Path, index: int, views: list) -> None
             f"layout was checked against has no other kind, so where such a "
             f"phase's own lines sit among the per-pattern blocks is not "
             f"established here.")
-    if int(shared["nvk"]) != 0 or int(shared["more"]) != 0:
+    if int(shared["nvk"]) != 0:
         raise FullProfPcrError(
-            f"{where}: Nvk = {int(shared['nvk'])}, More = "
-            f"{int(shared['more'])}. A non-zero Nvk adds propagation vectors "
-            f"and More = 1 adds LINE 19-1, and this reader reads neither in the "
-            f"NPATT layout. Remove those lines and set both to 0 to read the "
-            f"phase without them.")
+            f"{where}: Nvk = {int(shared['nvk'])}, which adds "
+            f"{abs(int(shared['nvk']))} propagation vector(s), two lines each. "
+            f"They are not read in the NPATT layout. Remove those lines and set "
+            f"Nvk to 0 to read the phase without them.")
+    options = (_read_more(cur, where, index, single=False)
+               if int(shared["more"]) != 0 else {})
     _, jcontr = cur.ints(f"phase {index} ({name}) pattern contributions "
                          f"(JCONTR, LINE 19-2)", expect=n)
     if any(j not in (0, 1) for j in jcontr) or not any(jcontr):
@@ -2254,12 +2647,13 @@ def _read_npatt_phase(cur: _Cursor, path: Path, index: int, views: list) -> None
         # so a value other than 1 is refused at build (`_brindley`), where the
         # file's other numbers stay readable (design decision 1).
         orientation = dict(zip(_PHASE_ORIENTATION_FIELDS, numbers, strict=True))
-        merged[k] = {**shared, **own, **orientation}
+        merged[k] = {**shared, **options, **own, **orientation}
 
     def control_for(k: int) -> dict:
         row = {name_: merged[k][name_] for name_ in _PHASE_FIELDS}
-        # Recorded beside the single-pattern fields. Jtyp and Rmua-Rmuc act
-        # only on an integrated-intensity list (Irf = 4, refused).
+        # Recorded beside the single-pattern fields: LINE 19-1's options, and
+        # Jtyp and Rmua-Rmuc, which act only on an integrated-intensity list
+        # (Irf = 4, refused).
         row.update({name_: merged[k][name_] for name_ in merged[k]
                     if name_ not in row})
         return row
@@ -2271,11 +2665,13 @@ def _read_npatt_phase(cur: _Cursor, path: Path, index: int, views: list) -> None
         _check_phase_control(
             dataclasses.replace(phase, control=control_for(k)),
             f"{where}, pattern {k + 1}", control_line)
+    if options.get("jdi") in (3, 4):
+        phase.distance_output = _read_distance_output(cur, where, index)
     _read_phase_sites(cur, phase, where, index)
     for k in sorted(merged):
         view_phase = dataclasses.replace(
             phase, control=control_for(k), atoms=copy.deepcopy(phase.atoms),
-            profile={}, cell={})
+            distance_output=dict(phase.distance_output), profile={}, cell={})
         _read_phase_profile(cur, view_phase, f"{where}, pattern {k + 1}", index)
         views[k].phases.append(view_phase)
 
@@ -2295,8 +2691,14 @@ def _read_phase(cur: _Cursor, path: Path, index: int) -> FullProfPhase:
         f"phase {index} ({phase.name}) control line", at_least=len(_PHASE_FIELDS))
     phase.control = dict(zip(_PHASE_FIELDS, control[:len(_PHASE_FIELDS)],
                              strict=True))
+    cur.beyond(control_line, control, len(_PHASE_FIELDS),
+               f"phase {index}'s control line")
     where = f"{path}: phase {index} ({phase.name!r})"
     _check_phase_control(phase, where, control_line)
+    if int(phase.control["more"]) != 0:
+        phase.control.update(_read_more(cur, where, index, single=True))
+        if phase.control["jdi"] in (3, 4):
+            phase.distance_output = _read_distance_output(cur, where, index)
     _read_phase_sites(cur, phase, where, index)
     _read_phase_profile(cur, phase, where, index)
 
@@ -2359,14 +2761,25 @@ def _check_phase_control(phase: FullProfPhase, where: str,
     ang_or_mom = int(phase.control["ang_or_mom"])
     for name, why in (
             ("dis", "distance-restraint lines follow it"),
-            ("str", "a strain-model block follows it"),
-            ("furth", "further-parameter lines follow it"),
-            ("more", "additional per-phase lines follow it")):
+            ("furth", "further-parameter lines follow it")):
         if int(phase.control[name]) != 0:
             raise FullProfPcrError(
                 f"{where}: {name.capitalize()} = {int(phase.control[name])} and "
                 f"{why}, at a position no file this reader was written against "
                 f"establishes")
+    strain, more = int(phase.control["str"]), int(phase.control["more"])
+    if jbt != 0 and (strain != 0 or more != 0):
+        raise FullProfPcrError(
+            f"{where}: Str = {strain}, More = {more} on a magnetic phase (Jbt = "
+            f"{jbt}). The lines each adds (LINE 19-1; LINES 37-38) are read for "
+            f"a nuclear phase (Jbt = 0) only. Remove them and set both to 0 to "
+            f"read the phase without them.")
+    if strain not in (0, 1):
+        what = _STR_REFUSED.get(strain, "which the FullProf manual does not define")
+        raise FullProfPcrError(
+            f"{where}: Str = {strain}, {what}. Only Str = 0 and Str = 1 are "
+            f"read. Remove the lines it adds after the Pref/Asy line and set it "
+            f"to 0 to read the phase without that broadening.")
     if jbt in (0, 10, -10) and ang_or_mom != 0:
         raise FullProfPcrError(
             f"{where}: Ang = {ang_or_mom} and angle-restraint lines follow it, "
@@ -2447,9 +2860,14 @@ def _read_phase_profile(cur: _Cursor, phase: FullProfPhase, where: str,
     """One profile block: scale, widths, cell, then preferred orientation and
     asymmetry. A multi-pattern file writes one per pattern the phase
     contributes to."""
+    if (line := cur.peek()) is not None and line.text.split():
+        phase._scale_rounding = _occ_rounding(line.text.split()[0])
     scale, phase.strain_model = _block(
         cur, _SCALE_COLUMNS, f"phase {index} scale/shape line", trailing=1)
-    if (phase.strain_model or 0) > 8:
+    quartic = int(phase.control["str"]) == 1
+    if quartic:
+        _check_strain_model(phase, where)
+    elif (phase.strain_model or 0) > 8:
         # FullProf's own writer labels the block that follows: "! 5 additional
         # strain parameters (IstrainModel>8)" (its example lab.pcr).
         raise FullProfPcrError(
@@ -2458,6 +2876,13 @@ def _read_phase_profile(cur: _Cursor, phase: FullProfPhase, where: str,
             f"strain terms do not state")
     width, phase.size_model = _block(
         cur, _WIDTH_COLUMNS, f"phase {index} U/V/W width line", trailing=1)
+    # LINE 36 (a Size-Model of +-1, below -1 or above 13) and the LINES 37-38 a
+    # Strain-Model adds under Str = 0 are walked only where More or Str is not
+    # 0. Elsewhere this reader has always read a file without them, and refusing
+    # one it reads is the maintainer's call (docs/rulings.md; WP-2058).
+    model_lines = quartic or int(phase.control["more"]) != 0
+    if model_lines:
+        _check_size_model(phase, where)
     phase.cell, _ = _block(cur, _CELL_COLUMNS, f"phase {index} cell line")
     # The cell line sits *after* the atoms, so the space-group symbol above was
     # normalised without it and an R symbol landed on gemmi's default hexagonal
@@ -2477,6 +2902,102 @@ def _read_phase_profile(cur: _Cursor, phase: FullProfPhase, where: str,
     columns = _ASYM_COLUMNS if npr == 7 else _ASYM_COLUMNS[:6]
     asym, _ = _block(cur, columns, f"phase {index} Pref/Asy line")
     phase.profile = {**scale, **width, **asym}
+    if not model_lines:
+        return
+    if abs(phase.size_model or 0) == 1:
+        phase.profile.update(_read_axis(
+            cur, _SIZE_AXIS_COLUMNS, f"phase {index}'s platelet or needle axis "
+            f"(LINE 36, read because Size-Model is {phase.size_model})"))
+    if quartic:
+        _read_strain_quartic(cur, phase, index)
+    elif phase.strain_model == 7:
+        phase.profile.update(_read_axis(
+            cur, _STRAIN_AXIS_COLUMNS, f"phase {index}'s microstrain axis (LINE "
+            f"37, read because Strain-Model is 7)"))
+    if quartic or (phase.strain_model and npr == 7):
+        what = (f"phase {index}'s Lorentzian strain coefficient and its codeword "
+                f"(LINE 38, read because Str is {int(phase.control['str'])} and "
+                f"Strain-Model {phase.strain_model})")
+        line, numbers = cur.floats(what, at_least=0)
+        if len(numbers) != 2:
+            raise cur._fail(what, f"expected 2 numbers, found {len(numbers)} in "
+                                  f"{line.text!r}", line)
+        phase.profile["xi"] = Value(value=numbers[0], codeword=numbers[1])
+
+
+def _read_axis(cur: _Cursor, names: tuple, what: str) -> dict:
+    """Three direction numbers, which FullProf may follow with a label.
+
+    No codeword line follows one, so no codeword: the axis cannot refine.
+    """
+    line, numbers = cur.floats(what, at_least=3, leading=True)
+    if len(numbers) != 3:
+        raise cur._fail(what, f"expected 3 numbers, found {len(numbers)} in "
+                              f"{line.text!r}", line)
+    return _row(names, numbers, None)
+
+
+def _check_size_model(phase: FullProfPhase, where: str) -> None:
+    """Refuse a ``Size-Model`` whose LINE 36 is not the ±1 axis (p. 117)."""
+    model = phase.size_model or 0
+    if -1 <= model <= 13:
+        return
+    if model < -1:
+        why = (f"which adds {-model} line(s) of selective (hkl) size "
+               f"broadening, a model rietx does not have")
+    elif 15 <= model <= 22:
+        why = ("which adds spherical-harmonic size coefficients, a model rietx "
+               "does not have")
+    else:
+        why = "which the FullProf manual (pp. 117-118) does not define"
+    raise FullProfPcrError(
+        f"{where}: Size-Model = {model}, {why}. Remove the lines it adds after "
+        f"the Pref/Asy line and set it to 0 to read the phase without that "
+        f"broadening.")
+
+
+def _check_strain_model(phase: FullProfPhase, where: str) -> None:
+    """Refuse a ``Strain-Model`` whose ``Str = 1`` lines are not established."""
+    model = phase.strain_model or 0
+    if model in _STRAIN_QUARTIC_LINES:
+        return
+    if model == 0:
+        why = ("which selects twelve generalised strain parameters STR4 to "
+               "STR15, a model rietx's strain terms do not state")
+    elif model == 1:
+        why = ("the triclinic model, whose fifteen coefficients the FullProf "
+               "manual (p. 119) names with S_301 twice and S_310 missing, so "
+               "which column is which cannot be told")
+    else:
+        why = "which the FullProf manual (pp. 119-120) does not define"
+    raise FullProfPcrError(
+        f"{where}: Str = 1 with Strain-Model = {model}, {why}. Remove the "
+        f"strain lines after the Pref/Asy line and set Str and Strain-Model to "
+        f"0 to read the phase without its anisotropic strain.")
+
+
+def _read_strain_quartic(cur: _Cursor, phase: FullProfPhase, index: int) -> None:
+    """LINE 37 under ``Str = 1``: the strain coefficients and their codewords.
+
+    FullProf's FWHM of the strain part goes as the square root of
+    Σ S_HKL h^H k^K l^L (manual pp. 22 and 121), and LINE 38's ``XI`` is the
+    Lorentzian share of it.
+    """
+    model = phase.strain_model
+    lines = _STRAIN_QUARTIC_LINES[model]
+    for n, names in enumerate(lines):
+        what = (f"phase {index}'s strain coefficients, line {n + 1} of "
+                f"{len(lines)} (LINE 37, Str = 1 with Strain-Model = {model})")
+        rows = []
+        for part in (what, f"{what}, its codewords"):
+            line, numbers = cur.floats(part, at_least=0)
+            if len(numbers) != len(names):
+                raise cur._fail(
+                    part, f"expected {len(names)} numbers "
+                          f"({' '.join(name.upper() for name in names)}), found "
+                          f"{len(numbers)} in {line.text!r}", line)
+            rows.append(numbers)
+        phase.profile.update(_row(names, *rows))
 
 
 def _labelled(cur: _Cursor, keyword: str, what: str, where: str) -> str:
@@ -2619,6 +3140,7 @@ def _read_nuclear_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfAt
             f"species and {len(_ATOM_COLUMNS)} numbers; found {len(tokens)} "
             f"tokens in {line.text!r}")
     numbers = _atom_floats(tokens[2:], _ATOM_COLUMNS, where, line)
+    cur.beyond(line, numbers, len(_ATOM_COLUMNS) + 4, f"atom {tokens[0]!r}")
     _, codewords = cur.floats(f"atom {i} codewords", at_least=1)
     atom = FullProfAtom(
         label=tokens[0], species_raw=tokens[1],
@@ -2663,6 +3185,7 @@ def _read_magnetic_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfA
             f"{len(tokens)} tokens in {line.text!r}")
     numbers = _atom_floats(tokens[2:], ("Mag", "Vek") + _MAGNETIC_COLUMNS,
                            where, line)
+    cur.beyond(line, numbers, 2 + len(_MAGNETIC_COLUMNS), f"atom {tokens[0]!r}")
     _, codewords = cur.floats(f"magnetic atom {i} codewords", at_least=1)
     _, continuation = cur.floats(f"magnetic atom {i} continuation",
                                  at_least=len(_MAGNETIC_CONTINUATION))
@@ -2672,7 +3195,9 @@ def _read_magnetic_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfA
     values.update(_row(_MAGNETIC_CONTINUATION, continuation, continuation_codes))
     return FullProfAtom(label=tokens[0], species_raw=tokens[1],
                         species=normalize_species(tokens[1]), values=values,
-                        flags=tuple(numbers[:2]))
+                        flags=tuple(numbers[:2]),
+                        _occ_rounding=_occ_rounding(
+                            tokens[4 + _MAGNETIC_COLUMNS.index("occ")]))
 
 
 #: LINE 25b (c) of a ``Jbt = ±10`` site carrying a moment, ``N_t = 1``
@@ -2759,6 +3284,7 @@ def _read_combined_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfA
     _, codewords = cur.floats(f"atom {i} codewords", at_least=1)
     values = _row(_ATOM_COLUMNS, numbers[2:7], codewords)
     flags = tuple(numbers[:2]) + tuple(numbers[7:])
+    cur.beyond(line, numbers, len(names) + 1, f"atom {tokens[0]!r}")
     n_t = int(numbers[7])
     if n_t == -1:
         # The manual (p. 105) reads the spherical form "if N_t=-1,-3", and
@@ -2949,16 +3475,12 @@ def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
 # --------------------------------------------------- to_structure
 
 
-#: How far the magnetic Scale x f^2 match (:func:`magnetic_reading`) lets
-#: its ratios spread.  The nuclear occupancy gate has its own number,
-#: :data:`_OCCUPANCY_REFUSED_FROM`.
-_OCCUPANCY_RTOL = 5e-3
-
-#: Where the nuclear occupancy gate starts to refuse: the largest difference
-#: between two sites' ``Occ x M_general/M_site``, over the largest ratio.
-#: Below it a phase is built full, and ``FULLPROF_OCCUPANCY_UNEQUAL`` warns
-#: where the difference is more than the file's own printing allows
-#: (:func:`_occ_rounding`).
+#: Where an occupancy gate starts to refuse: the largest difference between two
+#: sites' ``Occ x M_general/M_site``, over the largest ratio.  Below it a phase
+#: is built full, and ``FULLPROF_OCCUPANCY_UNEQUAL`` warns where the difference
+#: is more than the file's own printing allows (:func:`_occ_rounding`).  A
+#: magnetic phase's ``Occ`` column and its ``Scale x f^2`` match take the same
+#: rule (:func:`magnetic_reading`; Mike on #1059, 2026-12-26).
 #: *(Chosen: WP-2006, 2026-12-22 — ruled: a file off by less than 0.5 % is read
 #: with a warning, and one off by 0.5 % or more is refused.)*
 _OCCUPANCY_REFUSED_FROM = 5e-3
@@ -3104,23 +3626,46 @@ def _check_occupancies(phase: FullProfPhase,
             f"typed to too few digits (1/48 as 0.021). For the last, write Occ "
             f"to five decimals (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
-    # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
-    # and two ratios agree when they differ by no more than the two roundings
-    # together (WP-2006 Ruling 7).  A site built in code carries no printing,
-    # so nothing is claimed about one.  Every pair is asked, since one coarsely
-    # printed site (``1.``) agrees with all the others and hides none of them
+    below = _below_another(phase.atoms, ratios, reference)
+    return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
+                           max(below.values(), default=0.0))
+
+
+def _below_another(atoms: list, ratios: list[float], reference: float
+                   ) -> dict[int, float]:
+    """The sites whose ratio lies below another's by more than the printing.
+
+    Each ratio is ``Occ x M/m``, so its rounding is the printed ``Occ``'s times
+    M/m, and two ratios agree when they differ by no more than the two
+    roundings together (WP-2006 Ruling 7).  A site built in code carries no
+    printing, so nothing is claimed about one.  Every pair is asked, since one
+    coarsely printed site (``1.``) agrees with all the others and hides none.
+    Returns each such site's largest difference, over ``reference``.
+    """
     below: dict[int, float] = {}
-    printed = [a._occ_rounding for a in phase.atoms]
+    printed = [a._occ_rounding for a in atoms]
     if all(p is not None and math.isfinite(p) for p in printed):
         slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
-                 for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
+                 for p, r, a in zip(printed, ratios, atoms, strict=True)]
         share = [r / reference for r in ratios]
         for j, k in itertools.permutations(range(len(ratios)), 2):
             gap = share[k] - share[j]
             if gap > (slack[j] + slack[k]) / abs(reference) + 1e-12:
                 below[j] = max(gap, below.get(j, 0.0))
-    return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
-                           max(below.values(), default=0.0))
+    return below
+
+
+def _scale_f2_rounding(phase: FullProfPhase, ratios: list[float]) -> float | None:
+    """How far the file's printing lets ``Scale x f^2`` lie from the value it
+    states, relative to it: the printed ``Scale``'s rounding plus twice the
+    reference site's ``Occ``'s.  ``None`` where the phase states no printing."""
+    atom = phase.atoms[max(range(len(ratios)), key=lambda j: abs(ratios[j]))]
+    scale, occ = phase.profile["scale"].value, atom.values["occ"].value
+    printed = (phase._scale_rounding, atom._occ_rounding)
+    if (not scale or not occ
+            or any(p is None or not math.isfinite(p) for p in printed)):
+        return None
+    return abs(printed[0] / scale) + 2 * abs(printed[1] / occ)
 
 
 #: How close two numbers the stance below compares must be, and why each is
@@ -3128,7 +3673,7 @@ def _check_occupancies(phase: FullProfPhase,
 #: twice (FullProf's manual requires the magnetic phase's "scale factor and
 #: structural parameters" constrained to their crystallographic counterpart's),
 #: so they are compared at the precision a `.pcr` prints them. The scale
-#: product is a derived number and takes the occupancy tolerance above.
+#: product is a derived number and takes the occupancy gate's rule above.
 _MAGNETIC_MATCH_ATOL = 1e-4
 
 
@@ -3149,6 +3694,11 @@ class MagneticReading:
     #: symbol: a ``Jbt = ±10`` phase's is the group its SYMM operators generate
     #: (:func:`combined_reading`), its symbol only generating reflections.
     space_group: str | None = None
+    #: What the build evens out, each relative and 0 where the printed digits
+    #: account for it: the spread of the magnetic sites' ``Occ`` ratios, and the
+    #: difference between the two phases' ``Scale x f^2``.
+    occ_spread: float = 0.0
+    scale_spread: float = 0.0
 
 
 def _parse_msym(text: str) -> tuple[list[list[int]], float]:
@@ -3198,7 +3748,7 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
       crystallographic counterpart", so it is read as the moments of a
       nuclear phase *of this file*: the one ``Jbt = 0`` phase in **the same
       cell**, every magnetic atom on one of its sites (same position, same
-      Biso), and the two phases' ``Scale × f²`` equal, f being the Occ factor
+      B, which is Biso plus the phase's overall ``Bov``), and the two phases' ``Scale × f²`` equal, f being the Occ factor
       :func:`occupancy_factor` measures — the intensity of each is
       Scale·f²·|orbit sum|², so that product is what must agree for the merged
       model to predict the file's magnetic intensity. A nuclear phase in the
@@ -3314,7 +3864,7 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
                 "orthogonal")
     try:
         nuclear_sg = gemmi.SpaceGroup(partner.space_group)
-        f_n = occupancy_factor(partner)
+        occupancy = _check_occupancies(partner)
     except (FullProfPcrError, ValueError) as exc:
         # gemmi raises ValueError on a symbol it cannot parse; returned as a
         # reason, like every other refusal here, so to_structure names the file.
@@ -3350,11 +3900,16 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
             return (f"{label} at {tuple(xyz)} sits on {len(hits)} sites of "
                     f"{partner.name!r}, where its moment needs exactly one")
         site = partner.atoms[hits[0]]
-        if abs(site.values["biso"].value - v["biso"].value) > _MAGNETIC_MATCH_ATOL:
-            return (f"{label} has Biso {v['biso'].value} and its site "
-                    f"{site.label!r} {site.values['biso'].value}; the manual "
-                    f"requires them constrained equal, and one Biso is all the "
-                    f"built site has")
+        # FullProf adds each phase's overall B to its own atoms, so the B of a
+        # site is Biso + Bov on both sides (WP-2058, Mike's session on #1075)
+        b_m, bov_m = v["biso"].value, _stated(phase, "bov")
+        b_n, bov_n = site.values["biso"].value, _stated(partner, "bov")
+        if abs((b_n + bov_n) - (b_m + bov_m)) > _MAGNETIC_MATCH_ATOL:
+            return (f"{label} has B = {b_m + bov_m:g} (Biso {b_m:g} + Bov "
+                    f"{bov_m:g}) and its site {site.label!r} in "
+                    f"{partner.name!r} has B = {b_n + bov_n:g} (Biso {b_n:g} + "
+                    f"Bov {bov_n:g}); the manual requires them constrained "
+                    f"equal, and one B is all the built site has")
         m_mag = _orbit_size(ops, xyz)
         m_nuc = len(expand_positions(nuclear_sg, np.array(xyz)))
         if m_mag != m_nuc:
@@ -3385,18 +3940,52 @@ def magnetic_reading(model: FullProfModel, phase: FullProfPhase, *,
                 f"{'' if len(tied) == 1 else 's'} {tied}, a tie the built "
                 f"phase's moment DOFs do not reproduce")
     f_m = max(reduced, key=abs)
-    if any(abs(r - f_m) > _OCCUPANCY_RTOL * abs(f_m) for r in reduced):
+    limit = _OCCUPANCY_REFUSED_FROM - 1e-12
+    if f_m == 0.0 or any(abs(r - f_m) >= limit * abs(f_m) for r in reduced):
         return (f"its Occ column does not reduce to one factor "
                 f"({', '.join(f'{r:.4f}' for r in reduced)})")
     s_m = phase.profile["scale"].value * f_m ** 2
-    s_n = partner.profile["scale"].value * f_n ** 2
-    if abs(s_m - s_n) > _OCCUPANCY_RTOL * max(abs(s_n), abs(s_m)):
+    s_n = partner.profile["scale"].value * occupancy.factor ** 2
+    if s_m != s_n and abs(s_m - s_n) >= limit * max(abs(s_n), abs(s_m)):
         return (f"its Scale x f^2 is {s_m:.6g} and {partner.name!r}'s is "
                 f"{s_n:.6g}; the manual requires the two constrained equal, and "
                 f"one scale is all the built phase has, so its moments would "
                 f"come out scaled by {math.sqrt(s_m / s_n) if s_n else float('inf'):.4g}")
-    return MagneticReading(partner=same_cell[0], operations=operations,
-                           moments=moments)
+    off = abs(s_m - s_n) / max(abs(s_n), abs(s_m)) if s_m != s_n else 0.0
+    printing = [_scale_f2_rounding(phase, reduced),
+                _scale_f2_rounding(partner, list(occupancy.ratios))]
+    return MagneticReading(
+        partner=same_cell[0], operations=operations, moments=moments,
+        occ_spread=max(_below_another(phase.atoms, reduced, f_m).values(),
+                       default=0.0),
+        scale_spread=(off if None not in printing
+                      and off > sum(printing) + 1e-12 else 0.0))
+
+
+def _refined_apart(phase: FullProfPhase, partner: FullProfPhase,
+                   reading: MagneticReading) -> list[str]:
+    """What a ``Jbt = ±1`` phase refines under a codeword its nuclear phase does
+    not share, of the quantities the built phase holds once: Scale, Bov, the
+    cell, and each magnetic site's position and Biso.
+
+    :func:`magnetic_reading` holds their *values* equal, as the manual asks, so
+    the numbers come over, and the freedom to refine the two apart does not.
+    """
+    def own(value: Value | None, theirs: Value | None) -> bool:
+        code = None if value is None else value.code
+        other = None if theirs is None else theirs.code
+        return code is not None and (other is None or other.number != code.number)
+
+    out = [name for name, key in (("Scale", "scale"), ("Bov", "bov"))
+           if own(phase.profile.get(key), partner.profile.get(key))]
+    if any(own(phase.cell[k], partner.cell[k]) for k in _CELL_COLUMNS):
+        out.append("the cell")
+    # `magnetic_reading` fills `moments` in the order of the phase's atoms
+    for atom, j in zip(phase.atoms, reading.moments, strict=False):
+        out += [f"{name} of {atom.label!r}"
+                for name, key in (("x", "x"), ("y", "y"), ("z", "z"), ("Biso", "biso"))
+                if own(atom.values.get(key), partner.atoms[j].values.get(key))]
+    return out
 
 
 def _moment_sites(phase: FullProfPhase) -> list:
@@ -3956,7 +4545,7 @@ def _values_in_file_order(model: FullProfModel):
     :func:`limit_readings` maps to a Structure path. The order is the reader's
     walk: background points, the zero-shift line, LINE 17, then each phase's
     atoms (each site's values and then its β block), scale line, width line,
-    cell line, Pref/Asy line and propagation vectors.
+    cell line, Pref/Asy line, strain coefficients and propagation vectors.
     """
     for i, (position, value) in enumerate(model.background):
         yield value, f"background point {i + 1} (2theta {position:g})", None, ("none",)
@@ -3985,7 +4574,7 @@ def _values_in_file_order(model: FullProfModel):
         for key in _CELL_COLUMNS:
             if key in ph.cell:
                 yield ph.cell[key], f"{where} cell {key}", si, ("cell", key)
-        for key in _ASYM_COLUMNS:
+        for key in _ASYM_COLUMNS + _AFTER_ASYM_COLUMNS:
             if key in ph.profile:
                 yield (ph.profile[key], f"{where} {_column_label(key)}", si,
                        ("profile", key))
@@ -4004,17 +4593,20 @@ def _entry_reason(model: FullProfModel, si: int | None, entry: tuple,
     kind = entry[0]
     if kind == "none" or si is None and kind != "atom":
         return None, "it builds no entry of the Structure"
+    if si is not None:
+        atoms = (_built_labels(model.nuclear_phases[si])[0] if built is None
+                 else built[si].atoms)
     if kind == "atom":
         _, j, column = entry
         if column in ("m1", "m2", "m3"):
-            path = None if si is None else f"phases.{si}.atoms.{j}.moment"
+            path = None if si is None else f"{_atom_paths.base(si, atoms, j)}.moment"
             return path, ("a moment refines through its modulus and angles "
                           "(moment.dof), where a bound on a component binds "
                           "nothing")
         if si is None:
             return None, ("it is a column of a magnetic phase, which builds no "
                           "entry of its own")
-        path = f"phases.{si}.atoms.{j}.{column}"
+        path = f"{_atom_paths.base(si, atoms, j)}.{column}"
         if column in ("x", "y", "z"):
             return path, ("a coordinate refines through its site's displacement "
                           "DOFs, where a bound on x, y or z binds nothing")
@@ -4034,11 +4626,13 @@ def _entry_reason(model: FullProfModel, si: int | None, entry: tuple,
         return f"phases.{si}.scale", (
             "a phase scale never maps: rietx's scale is not in FullProf's units, "
             "which fold ATZ and the profile normalisation into it")
+    if key == "bov":
+        return None, "an overall B builds no entry of its own"
     if key == "pref1" and model.control.get("nor", 0) == 1 and (
             built is None or built[si].preferred_orientation is not None):
         return f"phases.{si}.preferred_orientation.r", None
-    return None, ("it builds no entry of the Structure: a .pcr builds no "
-                  "instrument, profile width or background")
+    return None, ("it builds no entry of the Structure, and a limit on a "
+                  "width or the zero shift is not carried")
 
 
 def _undefined_at(entry: tuple, model: FullProfModel,
@@ -4093,7 +4687,7 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
     :func:`cell_parameter_ties` and :func:`nuclear_parameter_ties`. The units
     are the file's own, so the limit is applied unchanged, and only to an
     entry that refines in those units: a cell length or angle (Å, degrees),
-    ``biso`` (B in Å², no 8π²) and March r (``Pref1`` under ``Nor = 1``).
+    ``biso`` (B in Å², no 8π²; moved by the ``Bov`` added to it) and March r (``Pref1`` under ``Nor = 1``).
     FullProf clamps such a parameter in least squares, not only in simulated
     annealing: Yue Wu ran fp2k 8.20 on FullProf's own ``ce1.pcr`` with a cell-a
     limit of [5.400, 5.405] Å below its converged 5.41222(3) Å, and a was held
@@ -4108,10 +4702,11 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
     * the value builds no entry that refines in FullProf's units: a scale or an
       occupancy (never, since rietx refines neither in FullProf's units), a
       coordinate or a moment component (they refine through DOFs, where a bound
-      binds nothing), a profile width, the zero shift or the background (no
-      instrument or background is built from a ``.pcr``), or a magnetic
-      phase's own column;
+      binds nothing), a profile width, the zero shift or the background (none
+      is on the Structure), or a magnetic phase's own column;
     * the value's multiplier is not +1, where the manual's mapping does not hold;
+    * it is on a ``Biso`` whose phase refines ``Bov`` beside it: the built
+      ``biso`` holds the sum, and no fixed interval on that is the limit;
     * ``IBOUND = 1``, a periodic boundary, which a box bound is not, and which
       no one has measured in FullProf's least squares;
     * the file's own value lies outside the interval, so the file was not
@@ -4157,12 +4752,31 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
         if reason is None and not limit.low <= value.value <= limit.high:
             reason = (f"the file's own value {value.value:g} lies outside it, "
                       f"and a bound there would refuse the value")
+        if (reason is None and entry[-1] == "biso"
+                and (bov := nuclear[si].profile.get("bov")) is not None
+                and bov.code is not None):
+            reason = ("the file refines the phase's overall B (Bov) beside it, "
+                      "and the built biso holds their sum")
         if reason is None and entry[0] == "cell":
             reason = _cell_entry_tied(nuclear[si], entry[1],
                                       None if built is None else built[si])
         readings.append(LimitReading(limit=limit, value=value, label=label,
                                      path=path, reason=reason))
     return readings
+
+
+def _built_labels(phase: FullProfPhase) -> tuple[list[str], list[tuple[int, str, str]]]:
+    """The labels a phase's atoms are built with, and the renames behind them.
+
+    FullProf names an atom by its place in the list, so a repeated label, or
+    one that cannot be a path segment, is legal there and renaming it loses
+    nothing; a phase here refuses one (WP-2140).
+    """
+    labels = [atom.label for atom in phase.atoms]
+    renames = renamed_labels(labels, [atom.species for atom in phase.atoms])
+    for k, _, new in renames:
+        labels[k] = new
+    return labels, renames
 
 
 def _cell_entry_tied(phase: FullProfPhase | None, key: str,
@@ -4196,13 +4810,26 @@ def _cell_entry_tied(phase: FullProfPhase | None, key: str,
     return None
 
 
-def _set_bounds(phases: list, reading: LimitReading) -> None:
-    """Set an applied limit as the ``min`` and ``max`` of the entry it names."""
-    _, index, *rest = reading.path.split(".")
-    target = phases[int(index)]
+def _set_bounds(phases: list, reading: LimitReading,
+                overall_b: dict[int, float]) -> None:
+    """Set an applied limit as the ``min`` and ``max`` of the entry it names.
+
+    A limit on a ``Biso`` moves by the ``Bov`` that phase's ``biso`` holds
+    besides (``overall_b``), which :func:`limit_readings` lets through only
+    where the file fixes it."""
+    at = _atom_paths.locate(reading.path, phases)
+    if at is None:
+        _, phase, *rest = reading.path.split(".")
+        index = int(phase)
+        target = phases[index]
+    else:
+        index, j = at
+        target = phases[index].atoms[j]
+        rest = _atom_paths.split(reading.path).rest.split(".")
     for part in rest:
         target = target[int(part)] if part.isdigit() else getattr(target, part)
-    target.min, target.max = reading.limit.low, reading.limit.high
+    shift = overall_b.get(index, 0.0) if rest[-1] == "biso" else 0.0
+    target.min, target.max = reading.limit.low + shift, reading.limit.high + shift
 
 
 def _brindley(phase: FullProfPhase, where: str) -> None:
@@ -4243,10 +4870,12 @@ def _preferred_orientation(model: FullProfModel, phase: FullProfPhase,
       the March-Dollase factor (Dollase 1986, *J. Appl. Cryst.* 19, 267) with
       r = G₁, which is what :class:`~rietx.schemas.PreferredOrientation`
       computes, so ``Pref1`` becomes ``r`` with its refine flag. A non-zero
-      G₂, the untextured fraction, has no rietx term: refused. The manual's
-      geometry note — G₁ < 1 is platy and G₁ > 1 needle-like in Bragg-Brentano,
-      the opposite in Debye-Scherrer — is the same reading rietx's model module
-      states for r, so nothing is flipped.
+      G₂, the untextured fraction, has no rietx term: refused. The formula is
+      the same in every geometry, so nothing is flipped. The manual reads
+      G₁ < 1 as platy and G₁ > 1 as needle-like in Bragg-Brentano and the
+      opposite in Debye-Scherrer. rietx's model module agrees except for needles
+      along a capillary, which it derives as r > 1. That is a reading of the
+      number, and the number is carried as it stands.
     * ``Nor = 0``, the exponential function (eq. 3.31),
       P = G₂ + (1 − G₂)·exp(−G₁α²). rietx has no such function, so a non-zero
       G₁ is refused; at G₁ = 0 it is P ≡ 1 whatever G₂, and nothing is built —
@@ -4317,6 +4946,153 @@ def _preferred_orientation(model: FullProfModel, phase: FullProfPhase,
         r=parameter(g1, "Pref1, the March coefficient G1"))
 
 
+def _numbered(names: dict[str, float]) -> str:
+    """``U 0.2, W 0.1``: the values that are not zero, by the file's names."""
+    return ", ".join(f"{k} {v:g}" for k, v in names.items() if v)
+
+
+def _axis_phrase(row: dict, names: tuple) -> str:
+    if names[0] not in row:
+        return ""
+    return f" along ({' '.join(f'{row[k].value:g}' for k in names)})"
+
+
+def _orientation(phase: FullProfPhase, nor: int) -> tuple | None:
+    """``(Pref1, Pref2, axis)``, or ``None`` where the function is off."""
+    g1, g2 = _stated(phase, "pref1"), _stated(phase, "pref2")
+    if g1 == (1.0 if nor == 1 else 0.0) and (nor == 0 or not g2):
+        return None
+    return g1, g2, tuple(phase.control[k] for k in ("pr1", "pr2", "pr3"))
+
+
+def _phase_left_out(model: FullProfModel, phase: FullProfPhase, base: str,
+                    built_from: FullProfPhase
+                    ) -> tuple[list[Item], list[Item]]:
+    """The corrections and settings one phase states beyond the built one.
+
+    ``built_from`` is the nuclear phase that was built: ``phase`` itself, or
+    the phase whose moments ``phase`` gave.
+    """
+    at = f"phase {phase.index} ({phase.name!r})"
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    own = phase is built_from
+    if own and int(phase.control["irf"]) == -1:
+        corrections.append(("Irf = -1, which computes the satellite reflections "
+                            "alone", base, at))
+    if own and phase.propagation_vectors:
+        vectors = "; ".join(f"({' '.join(f'{x:g}' for x in k)})"
+                            for k, _ in phase.propagation_vectors)
+        corrections.append((f"satellite reflections at the propagation vector "
+                            f"{vectors}", f"{base}.propagation_vector", at))
+    if own and not phase.is_combined:
+        subset = [a.label for a in phase.atoms if any(a.flags[:2])]
+        if subset:
+            corrections.append((
+                f"a subset of the symmetry operators (In, Fin) applied to "
+                f"{listed(subset)}, where the build applies them all",
+                f"{base}.atoms", at))
+    nor = int(model.control["nor"])
+    if not own and (_orientation(phase, nor)
+                    != _orientation(built_from, nor)):
+        corrections.append((
+            f"a preferred orientation Pref1 = {_stated(phase, 'pref1'):g} on the "
+            f"magnetic reflections, where phase {built_from.index} has "
+            f"{_stated(built_from, 'pref1'):g} and the built phase has one for "
+            f"both", f"{base}.preferred_orientation", at))
+
+    row = phase.profile
+    if size := _stated(phase, "lorsiz"):
+        settings.append((
+            f"a size broadening LorSiz {size:g} of Size-Model "
+            f"{phase.size_model or 0}{_axis_phrase(row, _SIZE_AXIS_COLUMNS)}",
+            f"{base}.lor_size", at))
+    strain = {k: v for k, v in _added_widths(phase).items() if k != "Lorsiz"}
+    if strain:
+        if xi := _stated(phase, "xi"):
+            strain["XI"] = xi
+        settings.append((
+            f"a strain broadening {_numbered(strain)} of Strain-Model "
+            f"{phase.strain_model or 0}{_axis_phrase(row, _STRAIN_AXIS_COLUMNS)}",
+            f"{base}.lor_strain", at))
+    asymmetry = {_column_label(k): _stated(phase, k)
+                 for k in ("asy1", "asy2", "asy3", "asy4")}
+    if any(asymmetry.values()):
+        settings.append((
+            f"a peak asymmetry {_numbered(asymmetry)} below AsyLim = "
+            f"{model.pattern['asylim']:g}° 2θ", "instrument.geometry", at))
+    if phase.soft_moment_constraints:
+        settings.append((f"soft moment constraints on "
+                         f"{listed(c.key for c in phase.soft_moment_constraints)}",
+                         base, at))
+    return corrections, settings
+
+
+def _pattern_left_out(model: FullProfModel) -> tuple[list[Item], list[Item]]:
+    """The corrections and settings one pattern states beside its phases."""
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    line = model.pattern
+    ilo, iwg = int(model.control["ilo"]), int(model.control["iwg"])
+    if mur := float(line["mur"]):
+        corrections.append((f"an absorption muR of {mur:g}",
+                            "instrument.geometry.mu_r", ""))
+    if (second := float(line.get("mur2", mur))) != mur:
+        corrections.append((f"a second absorption 2nd-muR of {second:g}",
+                            "instrument.geometry.mu_r", ""))
+    psd = float(model.cycles["psd"])
+    if ilo not in (0, 3):
+        what = _ILO_FACTORS.get(ilo, "a Lorentz-polarisation factor its manual "
+                                     "does not define")
+        corrections.append((
+            f"{what} (Ilo = {ilo})"
+            + (f" at an incident angle PSD of {psd:g}°" if psd else ""),
+            "instrument.geometry", ""))
+    elif psd:
+        settings.append((f"an incident beam angle PSD of {psd:g}°",
+                         "instrument.geometry", ""))
+    if sent0 := float(model.cycles["sent0"]):
+        corrections.append((
+            f"a factor sin θ/sin(Sent0) on each reflection below θ = Sent0 = "
+            f"{sent0:g}°, for a beam wider than the specimen",
+            "instrument.geometry", ""))
+
+    if model.excluded_regions:
+        settings.append(("excluded regions " + ", ".join(
+            f"{lo:g} to {hi:g}" for lo, hi in model.excluded_regions), "", ""))
+    if iwg:
+        settings.append((_IWG_WEIGHTS.get(iwg, "a weighting its manual does not "
+                                               "define") + f" (Iwg = {iwg})", "", ""))
+    if model._unread:
+        settings.append(("numbers this reader does not know: "
+                         + "; ".join(model._unread), "", ""))
+    return corrections, settings
+
+
+def _left_out(model: FullProfModel, named: str, merged: dict,
+              diagnostics: list[Diagnostic]) -> None:
+    """Name what one pattern of the file states beyond the structure built
+    from it (WP-1911). A term at its off state is not named, and neither is
+    what nearly every file states: wavelengths, shifts, widths, a background, a
+    range, refine flags (:data:`COLUMN_STANCES`).
+
+    ``merged`` is :func:`to_structure`'s: the magnetic phase and its reading,
+    by the nuclear phase it was read onto.
+    """
+    corrections, settings = _pattern_left_out(model)
+    phases = [(i, ph, ph) for i, ph in enumerate(model.nuclear_phases)]
+    phases += [(i, ph, model.nuclear_phases[i])
+               for i, (ph, _) in sorted(merged.items()) if not ph.is_combined]
+    for i, ph, built_from in phases:
+        more = _phase_left_out(model, ph, f"phases.{i}", built_from)
+        corrections += more[0]
+        settings += more[1]
+    corrections_left_out(diagnostics, named, corrections,
+                         held="The numbers are on the FullProfModel.")
+    settings_left_out(diagnostics, named, settings,
+                      held="The numbers are on the FullProfModel.")
+
+
 def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                                 drop_parameter_ties: bool = False,
                                 cell_limits: bool = True,
@@ -4354,6 +5130,14 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     naming the substitution, with ``where`` carrying every affected atom path —
     the same channel and code shape as ``crystallography.cif.structure_from_cif``
     (``CIF_SPECIES_NORMALISED``). A file that needs no rewrite appends nothing.
+
+    FullProf multiplies a phase's F² by exp(-Bov·|h|²/2) = exp(-2·Bov·s²),
+    s = sinθ/λ, so its overall B adds to every atom's own (manual,
+    Rodríguez-Carvajal 2001, p. 58; the page prints |h| without the square that
+    a Bov in Å² needs). A non-zero ``Bov`` is therefore added to each ``biso``,
+    and ``FULLPROF_OVERALL_B_ADDED_TO_ATOMS`` names the phase and the value. A magnetic
+    phase states its own, and the file is refused where a moment's site comes
+    out with two values of ``Biso`` + ``Bov`` (:func:`magnetic_reading`).
 
     ``FULLPROF_OCCUPANCY_UNEQUAL`` warns that a phase was built fully occupied
     although its ``Occ`` column differs between sites by more than its printed
@@ -4442,6 +5226,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
 
     from ...schemas.structure import MagneticSymmetry as MagneticSymmetry_
 
+    several = bool(model.patterns)
     model = _select_pattern(model, dataset)
 
     magnetic = model.magnetic_phases
@@ -4518,6 +5303,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     unequal_occupancy: list[tuple[str, FullProfPhase, _OccupancyCheck]] = []
     #: Phases whose occupancy-ratio cross-check could not discriminate.
     unchecked_occupancy: list[tuple[str, str]] = []
+    #: {index of a built phase: the overall B added to each of its atoms' B}
+    overall_b: dict[int, float] = {}
     for structure_index, ph in enumerate(model.nuclear_phases):
         where = f"{model.path or '<model>'}: phase {ph.index} ({ph.name!r})"
         stated = merged.get(structure_index, (None, None))[1]
@@ -4613,8 +5400,9 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 f"(`phases.{structure_index}.atoms.I.dof.k`) for one in a "
                 f"coordinate column — a coordinate column already follows its "
                 f"own dof by site symmetry, so tie_equal refuses `.x` and takes "
-                f"`.dof.k`. `ref.tie(path, source, scale=multiplier)` for a "
-                f"signed one. "
+                f"`.dof.k`. `ref.tie(path, source, scale=m, offset=path's "
+                f"value - m*source's value)` for a signed one, m being path's "
+                f"multiplier over source's. "
                 f"Pass drop_parameter_ties=True to declare instead that the "
                 f"looser model is what you want.")
         for group in dropped:
@@ -4632,7 +5420,13 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         for group in cell_dropped:
             dropped_cell_ties.append((f"phases.{structure_index}.cell", group))
 
-        def _p(value: Value, what: str, **kw):
+        # A merged magnetic phase's own Bov is not read here: its sites were
+        # held to the same Biso + Bov as this phase's (`magnetic_reading`), and
+        # one it refines alone is said where the merge is (`_refined_apart`).
+        if bov := _stated(ph, "bov"):
+            overall_b[structure_index] = bov
+
+        def _p(value: Value, what: str, *, add: float = 0.0, **kw):
             """One rietx Parameter, its file flag checked and left to the plan.
 
             The tri-state is **not** collapsed here. ``vary is None`` means the
@@ -4652,7 +5446,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     f"held parameter, and reading it as vary=False would make it "
                     f"indistinguishable from one the file genuinely fixed.")
             del free    # decoded, carried from WP-2341 task B2
-            return rx.Parameter(value=value.value, **kw)
+            return rx.Parameter(value=value.value + add, **kw)
 
         # `rx.Cell` and the atoms are built *inside* the try with the phase: a
         # pydantic refusal on a degenerate cell length or an out-of-bound
@@ -4673,16 +5467,10 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 components, ion, _free = reading.moments[atom_index]
                 return rx.Moment.from_values(components, ion, vary=None)
 
-            # FullProf names an atom by its place in the list, so a repeated
-            # label, or one that cannot be a path segment, is legal there and
-            # renaming it loses nothing; a phase here refuses one (WP-2140)
-            labels = [atom.label for atom in ph.atoms]
-            renames = renamed_labels(labels, [atom.species for atom in ph.atoms])
-            for k, _, new in renames:
-                labels[k] = new
+            labels, renames = _built_labels(ph)
             if renames and diagnostics is not None:
                 diagnostics.append(labels_renamed(
-                    model.path or "<model>", ph.name, renames,
+                    model.path or "<model>", ph.name, renames, labels,
                     prefix=f"phases.{len(phases)}"))
             atoms = [
                 rx.Atom(label=labels[atom_index], species=atom.species,
@@ -4693,7 +5481,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                         # multiplicity-scaled quantity and stays on the model.
                         occ=rx.Parameter(value=1.0, min=0.0),
                         biso=_p(atom.values["biso"],
-                                f"atom {atom.label!r}'s Biso"),
+                                f"atom {atom.label!r}'s Biso",
+                                add=overall_b.get(structure_index, 0.0)),
                         moment=_moment(atom_index))
                 for atom_index, atom in enumerate(ph.atoms)]
             _brindley(ph, where)
@@ -4721,7 +5510,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         for atom_index, atom in enumerate(ph.atoms):
             if atom.species != atom.species_raw:
                 rewrites.setdefault(atom.species_raw, (atom.species, []))[1].append(
-                    f"phases.{structure_index}.atoms.{atom_index}.species")
+                    f"{_atom_paths.base(structure_index, phases[-1].atoms, atom_index)}"
+                    ".species")
     if not phases:
         raise FullProfPcrError(
             f"{model.path or '<model>'}: no nuclear phase to build. The file "
@@ -4738,7 +5528,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     if (r.path or "").split(".")[2:3] != ["cell"]]
     for reading in readings:
         if reading.applied:
-            _set_bounds(phases, reading)
+            _set_bounds(phases, reading, overall_b)
     if diagnostics is not None:
         named = model.path or "<model>"
         # A merged magnetic phase is a *derivation* — two phases of the file
@@ -4758,6 +5548,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             # (the `any` in `magnetic_reading`); said here, since the model
             # has no narrower form to carry it in.
             columns = ("M", "phi", "theta") if ph.jbt < 0 else ("Rx", "Ry", "Rz")
+            apart = ([] if ph.is_combined else
+                     _refined_apart(ph, model.nuclear_phases[structure_index], reading))
             partial = []
             for atom in (_moment_sites(ph) if ph.is_combined else ph.atoms):
                 free = [c for c, k in zip(columns, ("m1", "m2", "m3"), strict=True)
@@ -4767,7 +5559,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             diagnostics.append(Diagnostic(
                 level="info", code="FULLPROF_MAGNETIC_PHASE_READ",
                 where=[f"phases.{structure_index}.magnetic_symmetry"] + [
-                    f"phases.{structure_index}.atoms.{j}.moment"
+                    f"{_atom_paths.base(structure_index, built.atoms, j)}.moment"
                     for j in sorted(reading.moments)],
                 value=ph.r_bragg,
                 message=(f"{named}: "
@@ -4790,8 +5582,34 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          + (f" The file frees only part of the moment at "
                             f"{', '.join(partial)}. It is read with the whole "
                             f"moment free."
-                            if partial else "")),
+                            if partial else "")
+                         + (f" The file refines {', '.join(apart)} of the "
+                            f"magnetic phase under a codeword the nuclear phase "
+                            f"does not use. The built phase holds one value for "
+                            f"both, so rietx cannot refine the two apart."
+                            if apart else "")),
                 suggestion="Refine the merged phase as one."))
+            evened = [
+                text for spread, text in (
+                    (reading.occ_spread, "the magnetic sites' Occ ratios differ by up "
+                                         "to {:.3g} %"),
+                    (reading.scale_spread, "its Scale x Occ^2 and the nuclear phase's "
+                                           "differ by {:.3g} %")) if spread]
+            if evened:
+                spreads = [100 * v for v in (reading.occ_spread, reading.scale_spread)
+                           if v]
+                said = " and ".join(t.format(v) for t, v in
+                                    zip(evened, spreads, strict=True))
+                diagnostics.append(Diagnostic(
+                    level="warning", code="FULLPROF_OCCUPANCY_UNEQUAL",
+                    message=(f"{named}: in magnetic phase {ph.index} ({ph.name!r}) "
+                             f"{said}, more than the printed digits allow. The built "
+                             f"phase has one scale and full sites, and each moment is "
+                             f"the file's number."),
+                    suggestion="Refine the moments before you quote one.",
+                    where=[f"{_atom_paths.base(structure_index, built.atoms, j)}.moment"
+                           for j in sorted(reading.moments)],
+                    value=max(spreads) / 100))
         # `nuclear_only=True` makes the omission the *caller's* declared choice,
         # which is not the same as the omission being invisible (WP-1328): the
         # channel still says which phases went, what each stated, and its
@@ -4843,12 +5661,17 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # Structure, exactly as the species spelling is, so it is reported on
         # the same channel: FullProf writes no suffix at all, and which setting
         # a bare symbol means is a convention this reader supplied.
+        # On a one-site phase the occupancy check tested nothing, which
+        # FULLPROF_OCCUPANCY_UNCHECKED says, so it is not quoted as support here.
+        untested = {path for path, _ in unchecked_occupancy}
         for path, raw, resolved in origin_choices:
             diagnostics.append(Diagnostic(
                 level="info", code="FULLPROF_ORIGIN_CHOICE",
                 message=(f"Space group {raw!r} in {named} was read as "
-                         f"{resolved!r}. The occupancy-ratio check accepted "
-                         f"this setting."),
+                         f"{resolved!r}."
+                         + ("" if path in untested else
+                            " The occupancy-ratio check accepted this "
+                            "setting.")),
                 where=[f"{path}.space_group"]))
         for path, raw, resolved, cell in rhombohedral_axes:
             diagnostics.append(Diagnostic(
@@ -4861,7 +5684,31 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"α = β = 90°, γ = 120°, so FullProf would refine "
                          f"this file as a different cell."),
                 where=[f"{path}.space_group"]))
+        for i, ph in enumerate(model.nuclear_phases):
+            where = [f"{base}.biso" for base in _atom_paths.bases(i, phases[i].atoms)]
+            if (bov := overall_b.get(i)) is not None:
+                diagnostics.append(Diagnostic(
+                    level="info", code="FULLPROF_OVERALL_B_ADDED_TO_ATOMS",
+                    where=where, value=bov,
+                    message=(f"Phase {ph.index} ({ph.name!r}) of {named} states "
+                             f"an overall B, Bov = {bov:g} Å². FullProf adds it "
+                             f"to every atom, so each biso here is the file's "
+                             f"Biso plus {bov:g} Å².")))
+            # One refined Bov moves every atom's B together, from 0 as well.
+            if (len(ph.atoms) > 1
+                    and (word := ph.profile.get("bov")) is not None
+                    and word.code is not None):
+                diagnostics.append(Diagnostic(
+                    level="warning", code="FULLPROF_TIE_DROPPED", where=where,
+                    message=(f"Phase {ph.index} ({ph.name!r}) of {named} refines "
+                             f"its overall B (Bov), one parameter that moves "
+                             f"every atom's B together. The Structure has no "
+                             f"such parameter, so each biso is its own."),
+                    suggestion="To move them as one, tie each biso to the first "
+                               "with Refinement.tie(path, source, offset=path's "
+                               "value - source's value)."))
         for path, ph, check in unequal_occupancy:
+            built_atoms = phases[int(path.rpartition(".")[2])].atoms
             stated = ", ".join(
                 f"{a.label}={r / check.factor:.6f}"
                 for a, r in zip(ph.atoms, check.ratios, strict=True))
@@ -4874,7 +5721,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 suggestion=("If a site is partly vacant, set its occ. An Occ "
                             "typed to too few digits, such as 1/48 as 0.0208, "
                             "needs nothing."),
-                where=[f"{path}.atoms.{j}.occ" for j in check.unequal],
+                where=[f"{_atom_paths.under(path, built_atoms, j)}.occ"
+                       for j in check.unequal],
                 value=check.spread))
         for path, sg in unchecked_occupancy:
             diagnostics.append(Diagnostic(
@@ -4884,7 +5732,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"for {sg!r} without testing the origin choice."),
                 suggestion="Check the setting against the published "
                            "structure.",
-                where=[f"{path}.atoms.0.occ"]))
+                where=[f"{_atom_paths.under(path, phases[int(path.rpartition('.')[2])].atoms, 0)}.occ"]))
         for path, group in dropped_ties:
             diagnostics.append(Diagnostic(
                 level="warning", code="FULLPROF_TIE_DROPPED",
@@ -4907,8 +5755,11 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                             "column paths (phases.i.atoms.j.biso or .occ) for "
                             "a Biso or Occ group, and on the DOF paths "
                             "(phases.i.atoms.j.dof.k) for a coordinate group. "
-                            "Use Refinement.tie(path, source, scale=multiplier) "
-                            "for a signed group."),
+                            "For a signed group use Refinement.tie(path, "
+                            "source, scale=m, offset=path's value - m*source's "
+                            "value), m being path's multiplier over source's: "
+                            "FullProf's multiplier scales the shift, so both "
+                            "values stay."),
                 where=[path]))
         # A limit not applied is said once per limit. Where the file's own
         # value sits on it, FullProf's answer rested on it, so the loss is a
@@ -4951,6 +5802,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 suggestion="Re-declare it with Refinement.tie_equal or "
                            "Refinement.tie.",
                 where=[path]))
+        _left_out(model, named + (f": pattern {(dataset or 0) + 1}" if several
+                                  else ""), merged, diagnostics)
     try:
         structure = rx.Structure(phases=phases)
     except Exception as exc:
@@ -5008,6 +5861,737 @@ def _select_pattern(model: FullProfModel, dataset: int | None) -> FullProfModel:
     return view
 
 
+#: What FullProf's ``Npr = 7`` states about one phase's peak shape, and so what
+#: must agree before an instrument can stand for several phases.
+_SHAPE_COLUMNS = ("u", "v", "w", "x", "y", "gausiz", "asy1", "asy2", "asy3",
+                  "asy4", "s_l", "d_l")
+
+
+def _stated(phase: FullProfPhase, key: str) -> float:
+    value = phase.profile.get(key)
+    return 0.0 if value is None else float(value.value)
+
+
+def _added_widths(phase: FullProfPhase) -> dict[str, float]:
+    """The non-zero size and strain parameters (``LorSiz``, ``Str1`` to
+    ``Str3``, ``S_HKL``) that broaden ``phase`` beyond U to GauSiz."""
+    strain = [name for lines in _STRAIN_QUARTIC_LINES.values()
+              for line in lines for name in line]
+    return {_column_label(key): _stated(phase, key)
+            for key in dict.fromkeys(("lorsiz", "str1", "str2", "str3", *strain))
+            if _stated(phase, key)}
+
+
+def _shape(phase: FullProfPhase) -> dict:
+    """What decides ``phase``'s peak shape, by the file's own column names."""
+    return {
+        "Npr": int(phase.control["npr"]),
+        **{_column_label(key): _stated(phase, key) for key in _SHAPE_COLUMNS},
+        **_added_widths(phase),
+        "Size-Model": phase.size_model or 0,
+        "Strain-Model": phase.strain_model or 0}
+
+
+def _the_phase(view: FullProfModel, phase: str | None, where: str
+               ) -> FullProfPhase:
+    """The phase whose peak shape :func:`to_instrument` reads."""
+    names = ", ".join(repr(ph.name) for ph in view.phases)
+    chosen = [ph for ph in view.phases if phase is None or ph.name == phase]
+    if not chosen:
+        raise FullProfPcrError(
+            f"{where}: phase={phase!r} names no phase of this pattern (its "
+            f"phases: {names})")
+    shapes = [_shape(ph) for ph in chosen]
+    differ = [key for key in dict.fromkeys(k for s in shapes for k in s)
+              if len({s.get(key, 0.0) for s in shapes}) > 1]
+    if differ:
+        raise FullProfPcrError(
+            f"{where}: the {len(chosen)} phases "
+            f"{'of this pattern' if phase is None else f'named {phase!r}'} state "
+            f"different {', '.join(differ)}, and an instrument has one peak "
+            f"shape. "
+            + (f"Pass phase= to choose the phase whose shape to read (its "
+               f"phases: {names})" if phase is None else
+               "Give each phase its own name in the file, then pass phase="))
+    return chosen[0]
+
+
+def _fitted_range(view: FullProfModel) -> tuple[float, float] | None:
+    """The 2θ range the file fits, less an excluded region at either end.
+
+    ``None`` where it states none: :func:`write_fullprof_pcr` writes a
+    placeholder (:data:`_NO_RANGE`), since it is given no pattern. A range that
+    is empty, or wholly excluded, bounds nothing, so it is the whole axis.
+    """
+    start, end = (float(view.cycles[key]) for key in ("thmin", "thmax"))
+    if view.title == _OWN_TITLE and (start, end) == _NO_RANGE:
+        return None
+    if view.fitted_range is not None:
+        start, end = (float(x) for x in view.fitted_range[:2])
+    regions = sorted(view.excluded_regions)
+    for a, b in regions:
+        if a <= start < b:
+            start = b
+    for a, b in reversed(regions):
+        if a < end <= b:
+            end = a
+    return (start, end) if end > start else (0.0, 180.0)
+
+
+def _total_widths(ph: FullProfPhase, where: str,
+                  fitted: tuple[float, float] | None
+                  ) -> tuple[dict[str, float], list[str]]:
+    """rietx's U, V, W, X, Y for ``ph``'s ``Npr = 7`` total widths and the
+    words for each that goes negative outside ``fitted``, or a refusal naming
+    what they leave out (:func:`to_instrument`)."""
+    of = f"{where}: phase {ph.name!r}"
+    npr = int(ph.control["npr"])
+    if npr != 7:
+        raise FullProfPcrError(
+            f"{of} has Npr = {npr}, "
+            + ("which takes the pattern's default shape and states no S_L, D_L "
+               "of its own" if npr == 0 else
+               "a peak shape whose widths and mixing rietx's profile does not "
+               "share")
+            + ". Only Npr = 7, the Thompson-Cox-Hastings pseudo-Voigt, is read "
+            "onto an instrument. Refine the file with Npr = 7 in FullProf, or "
+            "calibrate the instrument in rietx")
+    if broad := _added_widths(ph):
+        raise FullProfPcrError(
+            f"{of} adds width of its own through a size or strain model "
+            f"(Size-Model {ph.size_model or 0}, Strain-Model "
+            f"{ph.strain_model or 0}): "
+            f"{', '.join(f'{k} = {v:g}' for k, v in broad.items())}. An "
+            f"instrument has no such term. Pass phase= to read a phase without "
+            f"one, or set these to 0 in the file and refine the broadening in "
+            f"rietx")
+    asymmetry = {_column_label(key): _stated(ph, key)
+                 for key in ("asy1", "asy2", "asy3", "asy4") if _stated(ph, key)}
+    if asymmetry:
+        raise FullProfPcrError(
+            f"{of} has {', '.join(f'{k} = {v:g}' for k, v in asymmetry.items())}, "
+            f"FullProf's empirical asymmetry (manual eq. 3.29), which rietx does "
+            f"not have. Set Asy1 to Asy4 to 0 in the file to read the widths "
+            f"without it, then refine instrument.geometry.axial_sl and axial_hl")
+    # HG² = U tan² + V tan + W + IG/cos² and 1/cos² = 1 + tan², so IG folds
+    # into both U and W. HL = X tan + Y/cos, whose letters rietx swaps.
+    u, v, w, x, y, ig = (_stated(ph, key)
+                         for key in ("u", "v", "w", "x", "y", "gausiz"))
+    widths = {"u": u + ig, "v": v, "w": w + ig, "x": y, "y": x}
+    if not all(math.isfinite(value) for value in widths.values()):
+        raise FullProfPcrError(f"{of} states a width that is not a finite number")
+    stated = (f"U = {u:g}, V = {v:g}, W = {w:g}, GauSiz = {ig:g}, X = {x:g}, "
+              f"Y = {y:g}")
+    inside = [f"{name} is negative at 2θ = 0°" for name, value in (
+        ("Gaussian FWHM²", widths["w"]), ("Lorentzian FWHM", y)) if value < 0.0]
+    outside: list[str] = []
+    if not inside:
+        inside, outside = judge_spans(negative_spans(**widths), fitted)
+        if inside:
+            inside[-1] += (f", inside the {fitted[0]:g} to {fitted[1]:g}° the "
+                           f"file fits")
+    if inside:
+        raise FullProfPcrError(
+            f"{of} states {stated}, whose {' and '.join(inside)}. A negative "
+            f"width is not a shape. Refine the instrument profile from rietx's "
+            f"own start instead")
+    return widths, outside
+
+
+def _the_wavelengths(view: FullProfModel, where: str) -> tuple[float, float, float]:
+    """``(Lambda1, Lambda2, Ratio)``, with ``Ratio`` 0 where one line is all
+    the file computes, or a refusal."""
+    lam1, lam2, ratio = (float(view.pattern[key])
+                         for key in ("lambda1", "lambda2", "ratio"))
+    if not all(map(math.isfinite, (lam1, lam2, ratio))) or lam1 <= 0.0:
+        raise FullProfPcrError(
+            f"{where}: Lambda1 = {lam1!r}, Lambda2 = {lam2!r}, Ratio = "
+            f"{ratio!r} state no wavelength")
+    slot = view.zero_shift.get("lambda_slot")
+    if slot is not None and slot.codeword and slot.value != lam1:
+        raise FullProfPcrError(
+            f"{where}: Lambda1 is {lam1:g} and the refined Lambda on the "
+            f"zero-shift line is {slot.value:g}, so the file states two "
+            f"wavelengths. Make them equal in the file")
+    if ratio == 0.0 or lam2 == lam1:
+        return lam1, lam1, 0.0
+    if lam2 <= 0.0:
+        raise FullProfPcrError(
+            f"{where}: Ratio = {ratio:g} gives weight to a second wavelength, "
+            f"and Lambda2 is {lam2:g}")
+    if view.job == 1:
+        raise FullProfPcrError(
+            f"{where}: a neutron pattern with a second wavelength (Lambda2 = "
+            f"{lam2:g}, Ratio = {ratio:g}), and rietx's neutron source has one. "
+            f"Set Ratio to 0 in the file, and declare a λ/n contamination on "
+            f"instrument.source.harmonics")
+    return lam1, lam2, ratio
+
+
+def _the_polarization(view: FullProfModel, where: str) -> float:
+    """``Source.polarization``, the fraction K of :class:`Source`.
+
+    Manual eq. 3.26: Lp ~ 1 - K' + K'·Cthm·cos²2θ, with K' = Rpolarz under
+    ``Ilo = 3`` and 0.5 otherwise. rietx's is K + (1 - K)·cos²2θ, so
+    K = (1 - K')/(1 - K' + K'·Cthm) and the rest falls into the scale.
+    """
+    k = float(view.pattern["rpolarz"]) if int(view.control["ilo"]) == 3 else 0.5
+    cthm = float(view.pattern["cthm"])
+    if not 0.0 <= k <= 1.0 or cthm < 0.0 or 1.0 - k + k * cthm <= 0.0:
+        raise FullProfPcrError(
+            f"{where}: Cthm = {cthm:g} and Rpolarz = {k:g} are no polarisation "
+            f"factor (manual eq. 3.26). Rpolarz is a fraction from 0 to 1, and "
+            f"Cthm is cos² of twice the monochromator angle")
+    return (1.0 - k) / (1.0 - k + k * cthm)
+
+
+#: The background :func:`from_structure` writes where it has none to state:
+#: ``Nba = 2``, the fewest points the reader accepts, both held.
+_NO_BACKGROUND = ((5.0, 10.0), (155.0, 10.0))
+#: The ``Thmin`` and ``Thmax`` :func:`from_structure` writes where it has no
+#: range to state.
+_NO_RANGE = (5.0, 100.0)
+
+#: The title :func:`from_structure` writes, by which :func:`_the_background`
+#: tells its own placeholder from a user's two points.
+_OWN_TITLE = f"Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"
+
+def _the_background(view: FullProfModel, where: str,
+                    diagnostics: list[Diagnostic] | None):
+    """The file's background points as a ``BackgroundManual``, or ``None``
+    where the instrument passed keeps its own, reported.
+
+    Manual (July 2001) p. 69: ``Nba`` >= 2 is "linear interpolation between
+    the N given points", which is ``curve="linear"`` exactly. Every height is
+    left to the plan, as :func:`to_structure` leaves each flag of the file
+    (WP-2341 task B2). The manual states no background outside the points, so
+    points short of what the file itself fits are not built: a fit over that
+    range would be refused.
+    """
+    from ...schemas.instrument import BackgroundManual
+
+    def kept(why: str, suggestion: str | None = None) -> None:
+        if diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED",
+                where=["instrument.background"],
+                message=(f"{where}: {why}. The instrument passed keeps its own "
+                         f"background, and the file's stays on the "
+                         f"FullProfModel."),
+                suggestion=suggestion))
+
+    # The words for each analytic form, and whether a Chebyshev background of as
+    # many terms draws the same curves. The forms are the manual's
+    # eqs 3.4 and 3.4' (p. 45). A polynomial of n terms and a Chebyshev series
+    # of n terms on any interval span the same curves, but the coefficients
+    # depend on the interval: rietx's is the fitted 2θ range, which a file read
+    # without its pattern does not give, so none is converted.
+    analytic = {
+        "polynomial_6": ("a polynomial in 2θ of 6 terms", True),
+        "polynomial_12": ("a polynomial in 2θ of 12 terms", True),
+        "polynomial_6_debye": ("a polynomial in 2θ of 6 terms plus 6 Debye-like "
+                               "sin(Qr)/(Qr) terms, which no rietx background "
+                               "has", False),
+        "fourier_cosine_18": ("a cosine series in 2θ, which no rietx background "
+                              "has", False),
+        "chebyshev_24": ("a Chebyshev series of 24 terms", True),
+    }
+    points = sorted(view.background, key=lambda point: point[0])
+    if not points:
+        what, same = analytic[view.background_kind]
+        # the terms the file uses, not the slots its format has: a spare term
+        # is flexibility that biases Biso and the scale
+        used = max((k for k, c in enumerate(
+            view.background_coefficients["back"], 1)
+            if c.value or c.codeword), default=1)
+        kept(f"Nba = {view.control['nba']} is {what}",
+             f"Refine BackgroundChebyshev.with_terms({used}), which draws the "
+             f"same curves as the terms the file uses." if same else None)
+        return None
+    if view.title == _OWN_TITLE and _NO_BACKGROUND == tuple(
+            (tt, v.value) for tt, v in points) and not any(
+            v.codeword for _, v in points):
+        return None     # this writer's own placeholder, which states none
+    lo, hi = points[0][0], points[-1][0]
+    if not all(math.isfinite(x) for tt, v in points for x in (tt, v.value)):
+        kept("a background point is not a finite number")
+        return None
+    if (twice := [a for (a, _), (b, _) in itertools.pairwise(points) if a == b]):
+        kept(f"two background points stand at 2θ = {twice[0]:g}°, and rietx's "
+             f"curve has one height at each position",
+             "Remove one of the two from the file.")
+        return None
+    step = abs(float(view.cycles["step"]))
+    start, end = _fitted_range(view) or (lo, hi)
+    if start < lo - step or end > hi + step:
+        kept(f"the background points run from {lo:g} to {hi:g}° 2θ and the file "
+             f"fits {start:g} to {end:g}°. FullProf's manual does not say what "
+             f"the background is outside the points",
+             "Give the file a point at each end of its fitted range.")
+        return None
+    if diagnostics is not None:
+        shared: dict[int, list[int]] = {}
+        for k, (_, v) in enumerate(points):
+            if v.code is not None:
+                shared.setdefault(v.code.number, []).append(k)
+        diagnostics.extend(Diagnostic(
+            level="warning", code="FULLPROF_TIE_DROPPED",
+            where=[f"instrument.background.h{k}" for k in tied],
+            message=(f"{where}: codeword parameter {number} ties the background "
+                     f"points at 2θ = "
+                     f"{', '.join(f'{points[k][0]:g}' for k in tied)}°, and each "
+                     f"refines alone here."),
+            suggestion="Re-declare it with Refinement.tie(path, source, scale=m, "
+                       "offset=path's value - m*source's value), m being path's "
+                       "multiplier over source's.")
+            for number, tied in shared.items() if len(tied) > 1)
+    return BackgroundManual(
+        two_theta=[tt for tt, _ in points], curve="linear",
+        heights=[Parameter(value=v.value, vary=None) for _, v in points])
+
+
+def to_instrument(model: FullProfModel, instrument, *,
+                  phase: str | None = None, dataset: int | None = None,
+                  diagnostics: list[Diagnostic] | None = None):
+    """The ``Instrument`` a ``.pcr``'s wavelength, zero and widths state.
+
+    Parameters
+    ----------
+    model
+        The file as :func:`read_fullprof_pcr` read it.
+    instrument
+        What supplies everything the file does not, such as the geometry. A
+        changed copy is returned, and the one passed in never changes.
+    phase
+        The phase whose peak shape to read, where the pattern's phases state
+        different ones. ``None`` is refused where they differ.
+    dataset
+        The pattern of a multi-pattern (``NPATT``) file, counted from 0, as
+        :func:`to_structure` takes it.
+    diagnostics
+        A list that gets one ``FULLPROF_PROFILE_ADJUSTED`` (``info``) per
+        value the read raised or widened a bound for, and one for widths that
+        go negative outside the range the file fits, and
+        one ``FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`` (``warning``) for the axial terms,
+        for ``muR`` and for the background, where the returned instrument
+        computes the file's differently, and one ``FULLPROF_TIE_DROPPED``
+        (``warning``) per codeword two background points share. ``None`` reads
+        silently and returns the same instrument.
+
+    Notes
+    -----
+    **The widths are totals.** A ``.pcr`` states each phase's instrument and
+    sample broadening in one number, and does not say how to divide them. This
+    call puts the whole on the instrument, as the TOPAS reader's does. The
+    calculated pattern is the file's, and a crystallite size or strain refined
+    from there measures only what the phase adds to the file's total, so it
+    means nothing as a size. For a size, calibrate the instrument on a
+    standard.
+
+    The file gives these, and each comes back held (``vary=False``):
+
+    - the wavelength, or the two of an X-ray doublet with ``Ratio`` as the
+      second line's weight;
+    - the X-ray ``source.polarization``, from ``Cthm`` (and ``Rpolarz`` under
+      ``Ilo = 3``), manual eq. 3.26;
+    - ``zero_shift``, FullProf's ``Zero`` in degrees with the same sign;
+    - U, V, W, X, Y, from ``Npr = 7`` (manual eqs 3.24 and 3.25; Thompson, Cox
+      & Hastings 1987, J. Appl. Cryst. 20, 79-83), whose FWHMs in degrees 2θ
+      are H_G² = U·tan²θ + V·tanθ + W + GauSiz/cos²θ and H_L = X·tanθ +
+      Y/cosθ. So ``u`` = U + GauSiz, ``v`` = V, ``w`` = W + GauSiz (1/cos²θ is
+      1 + tan²θ), and the Lorentzian letters swap: ``x`` = Y and ``y`` = X;
+    - ``axial_sl`` and ``axial_hl``, FullProf's ``S_L`` and ``D_L`` (Finger,
+      Cox & Jephcoat 1994, J. Appl. Cryst. 27, 892-900);
+    - on a Bragg-Brentano instrument, ``SyCos`` as ``sample_displacement`` and
+      ``SySin`` as ``sample_transparency`` (each left to the plan where both
+      the file and the instrument have 0), the
+      inverse of what :func:`write_fullprof_pcr` writes (manual eqs 3.37 and
+      3.38).
+
+    **The background.** A list of points (``Nba`` >= 2) comes back as a
+    :class:`~rietx.schemas.instrument.BackgroundManual` with straight lines
+    between them, as FullProf defines it. Every height is left to the plan
+    (``vary=None``), as :func:`to_structure` leaves the file's other flags,
+    and the codewords stay on ``FullProfModel.background``. An analytic background (``Nba`` 0, -1,
+    -3, -4, -5) is not built, and neither are points that stop short of the
+    range the file fits or share a position: the instrument passed keeps its
+    background, and ``FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`` says so. The two points
+    :func:`write_fullprof_pcr` writes for a background it cannot state are not
+    read as one.
+
+    Refused, each naming the file and what to change: phases whose shapes
+    differ with no ``phase=``; a peak shape other than ``Npr = 7``; a size or
+    strain model that adds width; ``Asy1`` to ``Asy4`` other than 0; an
+    instrument of the other radiation; ``SyCos`` or ``SySin`` on another
+    geometry; an ``Ilo`` other than 0 or 3; and a width that goes negative
+    inside the 2θ range the file fits. One that goes negative only outside it
+    draws no peak of the file's, so it is read and
+    ``FULLPROF_PROFILE_ADJUSTED`` names the angle.
+    """
+    from ...model.profiles.caglioti import _MIN_GAMMA_G2
+    from ...schemas.instrument import EmissionLine, Instrument, ProfileTCHZ
+
+    if not isinstance(instrument, Instrument):
+        raise TypeError(
+            f"instrument must be a rietx.Instrument, which gives the geometry "
+            f"the file does not state, not {type(instrument).__name__}")
+    view = _select_pattern(model, dataset)
+    where = view.path or "<model>"
+    if model.patterns:
+        where += f": pattern {(dataset or 0) + 1}"
+    kind, words, make = (
+        ("neutron_cw", "neutron", "rx.Instrument.constant_wavelength_neutron")
+        if view.job == 1 else
+        ("xray_cw", "X-ray", "rx.Instrument.bragg_brentano"))
+    if instrument.source.kind != kind:
+        raise FullProfPcrError(
+            f"{where}: Job = {view.job} is constant-wavelength {words} data, and "
+            f"the instrument passed has a {instrument.source.kind!r} source. "
+            f"Pass a constant-wavelength {words} instrument, such as {make}(…)")
+    if not isinstance(instrument.profile, ProfileTCHZ):
+        raise FullProfPcrError(
+            f"{where}: the instrument passed has a "
+            f"{type(instrument.profile).__name__} profile, and Npr = 7 reads "
+            f"into a ProfileTCHZ")
+    ilo = int(view.control["ilo"])
+    if ilo not in (0, 3):
+        raise FullProfPcrError(
+            f"{where}: Ilo = {ilo} asks for a Lorentz-polarisation correction "
+            f"rietx does not compute (manual p. 70), so the intensities would "
+            f"differ at every angle. Ilo 0 and 3 are read")
+    ph = _the_phase(view, phase, where)
+    fitted = _fitted_range(view)
+    widths, outside = _total_widths(ph, where, fitted)
+    s_l, d_l = _stated(ph, "s_l"), _stated(ph, "d_l")
+    if s_l < 0.0 or d_l < 0.0:
+        raise FullProfPcrError(
+            f"{where}: phase {ph.name!r} has S_L = {s_l:g} and D_L = {d_l:g}, "
+            f"and a length over the detector distance is not negative")
+    lam1, lam2, ratio = _the_wavelengths(view, where)
+    polarization = _the_polarization(view, where) if view.job == 0 else None
+    zero, sycos, sysin = (float(view.zero_shift[key].value)
+                          if key in view.zero_shift else 0.0
+                          for key in ("zero", "sycos", "sysin"))
+    geometry = instrument.geometry
+    if sycos or sysin:
+        if geometry.kind != "bragg_brentano":
+            raise FullProfPcrError(
+                f"{where}: SyCos = {sycos:g} and SySin = {sysin:g} shift every "
+                f"peak by an amount that depends on the angle, and only a "
+                f"bragg_brentano geometry has both terms (sample_displacement, "
+                f"sample_transparency). The instrument passed is "
+                f"{geometry.kind!r}. Set both to 0 in the file to read it "
+                f"without them, then refine instrument.zero_shift, since the "
+                f"file's Zero was refined beside them")
+        if sysin > 0.0:
+            raise FullProfPcrError(
+                f"{where}: SySin = {sysin:g} is a negative sample transparency, "
+                f"which rietx's bound at 0 does not take. Set it to 0 in the "
+                f"file to read it without the term, then refine "
+                f"instrument.zero_shift")
+
+    out = instrument.model_copy(deep=True)
+
+    def hold(path: str, column: str, value: float, *, floored: bool = False,
+             floor: float = -math.inf) -> None:
+        param = out
+        for part in path.split("."):
+            param = getattr(param, part)
+        moved = []
+        stated = value
+        if value < floor:
+            value = floor
+            moved.append(f"raised to {value:g}, the floor this package holds "
+                         f"the Gaussian variance Γ_G² at, as a stored W is")
+        moved += hold_at(param, value, floored=floored)
+        if moved and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="FULLPROF_PROFILE_ADJUSTED",
+                where=[f"instrument.{path}"],
+                message=(f"{where}: {column} gives {stated:g}, "
+                         + "; and ".join(moved)
+                         + ". The value is held (vary=False).")))
+
+    if view.job == 1:
+        hold("source.wavelength", "Lambda1", lam1, floored=True)
+    else:
+        out.source.lines = [EmissionLine(wavelength=lam1)] + ([EmissionLine(
+            wavelength=lam2, weight=Parameter(value=ratio, min=0.0))]
+            if ratio else [])
+        for line in out.source.lines:
+            line.wavelength.vary = line.weight.vary = False
+        hold("source.polarization", "Cthm", polarization)
+    hold("zero_shift", "Zero", zero)
+    hold("profile.u", "U + GauSiz", widths["u"])
+    hold("profile.v", "V", widths["v"])
+    hold("profile.w", "W + GauSiz", widths["w"], floored=True,
+         floor=_MIN_GAMMA_G2)
+    hold("profile.x", "Y", widths["x"], floored=True)
+    hold("profile.y", "X", widths["y"])
+    if outside and diagnostics is not None:
+        diagnostics.append(dip_outside(
+            "FULLPROF_PROFILE_ADJUSTED", where, outside,
+            "the fit it came from" if fitted is None else
+            f"the {fitted[0]:g} to {fitted[1]:g}° the file fits"))
+    hold("geometry.axial_sl", "S_L", s_l)
+    hold("geometry.axial_hl", "D_L", d_l)
+    if sycos or (geometry.kind == "bragg_brentano"
+                 and geometry.sample_displacement.value):
+        hold("geometry.sample_displacement", "SyCos", -sycos * math.pi / 180.0
+             * float(geometry.goniometer_radius_mm) / 2.0 + 0.0)
+    if sysin or (geometry.kind == "bragg_brentano"
+                 and geometry.sample_transparency.value):
+        hold("geometry.sample_transparency", "SySin", -sysin * math.pi / 180.0)
+    if (background := _the_background(view, where, diagnostics)) is not None:
+        out.background = background
+    if diagnostics is not None:
+        diagnostics.extend(_differs(view, out, s_l, d_l, where))
+    return out
+
+
+def _differs(view: FullProfModel, out, s_l: float, d_l: float,
+             where: str) -> list[Diagnostic]:
+    """One report per axial or absorption term of the file ``out`` computes
+    differently, the two this reader does not carry exactly."""
+    found: list[tuple[str, str, float]] = []
+    if s_l or d_l:
+        limit = float(view.pattern["asylim"])
+        found.append(("instrument.geometry.axial_sl", (
+            f"S_L = {s_l:g} and D_L = {d_l:g} are set, and FullProf computes "
+            f"the same Finger-Cox-Jephcoat asymmetry its own way, below 2θ = "
+            f"AsyLim = {limit:g}° only, where rietx applies it at every angle. "
+            f"Peak heights differ: by 3.6 % of the largest peak on FullProf's "
+            f"fluorapatite example at S_L = 0.03 and D_L = 0.02, and by more at "
+            f"wider slits and above AsyLim"), s_l))
+    mur = float(view.pattern["mur"])
+    if mur != (out.geometry.mu_r or 0.0):
+        capillary = out.geometry.kind == "debye_scherrer"
+        found.append(("instrument.geometry.mu_r", (
+            f"muR = {mur:g} is the file's absorption correction, and the "
+            f"instrument passed has mu_r = {out.geometry.mu_r}, which is kept. "
+            + ("Set mu_r where the file's value is the specimen's" if capillary
+               else f"rietx has mu_r on a debye_scherrer geometry only, and "
+                    f"this one is {out.geometry.kind!r}")), mur))
+    return [Diagnostic(level="warning", code="FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED",
+                       where=[path], value=value, message=f"{where}: {message}.")
+            for path, message, value in found]
+
+
+@dataclass(frozen=True)
+class FullProfJoint:
+    """What a multi-pattern ``.pcr`` states, as :func:`rietx.refine_joint`
+    takes it. Each field is named as the argument it goes to::
+
+        rx.refine_joint(data, joint.structure, joint.instruments,
+                        declare=joint.declare, weights=joint.weights)
+    """
+
+    #: one :class:`~rietx.schemas.Structure` per pattern, the same phases and
+    #: atoms in each
+    structure: list
+    #: one :class:`~rietx.schemas.Instrument` per pattern
+    instruments: list
+    #: the :class:`~rietx.schemas.declaration.Declaration`: a phase's cell parameters per pattern
+    #: where the file refines or states it per pattern, and the call's own
+    #: defaults for the rest
+    declare: object
+    #: ``W_PAT`` over its mean, or ``None`` where the file weighs its patterns
+    #: alike
+    weights: list | None
+
+
+def _one_per_pattern(value, n: int, name: str, where: str) -> list:
+    if isinstance(value, (list, tuple)) and len(value) == n:
+        return list(value)
+    given = (f"{len(value)}" if isinstance(value, (list, tuple))
+             else type(value).__name__)
+    raise FullProfPcrError(
+        f"{where}: {name}= takes a list with one entry per pattern, {n} here "
+        f"in the file's order, not {given}")
+
+
+def to_joint_refinement(model: FullProfModel, instruments, *,
+                        phase=None, drop_parameter_ties: bool = False,
+                        cell_limits: bool = True,
+                        diagnostics: list[Diagnostic] | None = None) -> FullProfJoint:
+    """The joint refinement a multi-pattern (``NPATT``) ``.pcr`` states.
+
+    Parameters
+    ----------
+    model
+        The file as :func:`read_fullprof_pcr` read it.
+    instruments
+        One :class:`~rietx.schemas.Instrument` per pattern, in the file's
+        order. Each gives what the file does not, as in :func:`to_instrument`.
+    phase
+        The phase whose peak shape :func:`to_instrument` reads: one name for
+        every pattern, or a list with one name or ``None`` per pattern.
+    drop_parameter_ties, cell_limits
+        As :func:`to_structure` takes them.
+    diagnostics
+        A list that gets what :func:`to_structure` and :func:`to_instrument`
+        report on each pattern, and one ``FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN``
+        (``info``) per phase and pattern with ``JCONTR = 0``.
+
+    Notes
+    -----
+    Every pattern gets every phase, since a joint refinement has one list. A
+    phase the file leaves out of a pattern (``JCONTR = 0``) is there with
+    ``scale`` 0, and that pattern's own parameters of it are held
+    (``vary=False``), so no plan frees them.
+
+    The atoms are shared, as in the file. A cell parameter is shared where
+    every pattern the phase contributes to states one value and one codeword
+    for it. Otherwise ``declare`` refines it per pattern, with those the space
+    group ties to it. Scale, preferred orientation and every instrument term
+    are per pattern, the joint call's own default. ``FULLPROF_TIE_DROPPED``
+    reports a codeword that ties a per-pattern cell parameter, scale or March r
+    across patterns.
+
+    ``W_PAT`` weighs each pattern's χ² in FullProf's sum (manual eq. 3.4), and
+    FullProf normalises the weights to sum to 1, so only their ratios matter.
+    :func:`rietx.refine_joint` multiplies the same χ² by ``weights``, which come
+    back with a mean of 1.
+
+    The patterns, their fitted ranges and their excluded regions stay on
+    ``model.patterns[N]``.
+
+    Refused before anything is built: a single-pattern file, a list of the
+    wrong length, a phase whose overall B (``Bov``) differs between patterns
+    (:func:`to_structure` adds it to each atom's B, and the atoms are shared), and an isotope one neutron pattern gives
+    a scattering length and another uses without one.
+    """
+    from ...crystallography.symmetry import cell_constraints
+    from ...schemas.declaration import Declaration
+
+    where = model.path or "<model>"
+    n = len(model.patterns)
+    if n < 2:
+        raise FullProfPcrError(
+            f"{where}: this file refines one pattern, so there is no joint "
+            f"refinement to build. Call to_structure(model) and "
+            f"to_instrument(model, instrument)")
+    instruments = _one_per_pattern(instruments, n, "instruments", where)
+    named = ([phase] * n if phase is None or isinstance(phase, str)
+             else _one_per_pattern(phase, n, "phase", where))
+    isotopes = {nam: user[1] for view in model.patterns
+                for nam, user in view.user_scatterers.items()}
+    overall_b: dict[int, tuple[int, float]] = {}
+    for k, view in enumerate(model.patterns):
+        for ph in view.phases:
+            bare = {a.species_raw.upper() for a in ph.atoms
+                    if a.species_raw.upper() in isotopes
+                    and a.species != isotopes[a.species_raw.upper()]}
+            if bare:
+                raise FullProfPcrError(
+                    f"{where}: neutron pattern {k + 1} uses {sorted(bare)} with "
+                    f"no scattering length on its own LINE 12, where another "
+                    f"pattern gives one. FullProf runs such a pattern at natural "
+                    f"abundance, and a joint refinement has one isotope at each "
+                    f"site. Repeat the LINE 12 entry in pattern {k + 1}")
+            bov = _stated(ph, "bov")
+            k0, bov0 = overall_b.setdefault(ph.index, (k, bov))
+            if bov != bov0:
+                raise FullProfPcrError(
+                    f"{where}: phase {ph.name!r} has Bov = {bov0:g} in pattern "
+                    f"{k0 + 1} and {bov:g} in pattern {k + 1}. FullProf adds "
+                    f"each to every atom's Biso, and a joint refinement has one "
+                    f"set of atoms. State one Bov for both, or build each "
+                    f"pattern alone with to_structure(model, dataset=N)")
+
+    built, optics = [], []
+    for k, view in enumerate(model.patterns):
+        found: list[Diagnostic] = []
+        built.append(to_structure(
+            model, dataset=k, drop_parameter_ties=drop_parameter_ties,
+            cell_limits=cell_limits, diagnostics=found))
+        # a phase is counted within its pattern there and within the file here
+        order = [ph.index - 1 for ph in view.phases]
+        in_file = partial(re.sub, r"\bphases\.(\d+)",
+                          lambda m, order=order: f"phases.{order[int(m[1])]}")
+        reports = [d.model_copy(update={
+            "where": [f"pattern.{k}.{p}" if p.startswith("instrument") else
+                      in_file(p) for p in d.where],
+            "message": in_file(d.message),
+            "suggestion": d.suggestion and in_file(d.suggestion)})
+            for d in found]
+        found = []
+        optics.append(to_instrument(model, instruments[k], phase=named[k],
+                                    dataset=k, diagnostics=found))
+        reports += [d.model_copy(update={
+            "where": [f"pattern.{k}.{p}" for p in d.where]}) for d in found]
+        for d in reports:
+            # the atoms are shared, so each pattern's build reports them again
+            if diagnostics is not None and d not in diagnostics:
+                diagnostics.append(d)
+
+    phases: list[list] = [[] for _ in range(n)]
+    per_pattern: list[str] = []
+    for i in range(int(model.control["nph"])):
+        mine = {k: (ph, built[k].phases[at])
+                for k, view in enumerate(model.patterns)
+                for at, ph in enumerate(view.phases) if ph.index == i + 1}
+        stand_in = next(iter(mine.values()))
+        terms = {f"cell.{key}": [ph.cell[key] for ph, _ in mine.values()]
+                 for key in _CELL_COLUMNS}
+        split = {key for key in _CELL_COLUMNS
+                 if len({(v.value, v.code) for v in terms[f"cell.{key}"]}) > 1}
+        ties = cell_constraints(resolve_group(
+            stand_in[1].space_group, stand_in[1].symmetry_operations)).ties
+        split |= {key for key in _CELL_COLUMNS
+                  if {ties.get(key, key)} & {ties.get(k, k) for k in split}}
+        per_pattern += [f"phases.{i}.cell.{key}" for key in _CELL_COLUMNS
+                        if key in split]
+        own = {f"cell.{key}": terms[f"cell.{key}"] for key in _CELL_COLUMNS
+               if key in split}
+        own["scale"] = [ph.profile.get("scale") for ph, _ in mine.values()]
+        if stand_in[1].preferred_orientation is not None:
+            own["preferred_orientation.r"] = [
+                ph.profile.get("pref1") for ph, _ in mine.values()]
+        tied = []
+        for path, values in own.items():
+            numbers = [v.code.number for v in values if v and v.code]
+            if len(set(numbers)) < len(numbers):
+                tied.append(f"phases.{i}.{path}")
+        if tied and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_TIE_DROPPED", where=tied,
+                message=(f"{where}: one codeword ties {', '.join(tied)} of "
+                         f"phase {stand_in[0].name!r} across patterns, and "
+                         f"each pattern refines its own here."),
+                suggestion="To refine one value for every pattern, start every "
+                           "structure at one value and list the path in "
+                           "Declaration.shared, out of per_pattern."))
+        for k in range(n):
+            if k in mine:
+                phases[k].append(mine[k][1])
+                continue
+            absent = stand_in[1].model_copy(deep=True)
+            absent.scale.value, absent.scale.vary = 0.0, False
+            if absent.preferred_orientation is not None:
+                absent.preferred_orientation.r.vary = False
+            for key in split:
+                getattr(absent.cell, key).vary = False
+            phases[k].append(absent)
+            if diagnostics is not None:
+                diagnostics.append(Diagnostic(
+                    level="info", code="FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN",
+                    where=[f"pattern.{k}.phases.{i}.scale"], value=0.0,
+                    message=(f"{where}: phase {stand_in[0].name!r} does not "
+                             f"contribute to pattern {k + 1} (JCONTR = 0), so "
+                             f"its scale there is held at 0.")))
+
+    weights = None
+    stated = model.pattern_weights
+    if stated is not None and len(set(stated)) > 1:
+        weights = [w * n / sum(stated) for w in stated]
+    return FullProfJoint(
+        structure=[s.model_copy(update={"phases": ps})
+                   for s, ps in zip(built, phases, strict=True)],
+        instruments=optics, declare=Declaration(per_pattern=per_pattern),
+        weights=weights)
+
+
 def _fmt(v: float) -> str:
     return f"{v:.4g}"
 
@@ -5028,7 +6612,7 @@ def _merged_message(d: Diagnostic, structure, path: str | None) -> str:
     """
     import numpy as np
 
-    i, j = (int(v) for v in (d.where[0].split(".")[1], d.where[0].split(".")[3]))
+    i, j = _atom_paths.locate(d.where[0], structure.phases)
     phase = structure.phases[i]
     atom = phase.atoms[j]
     sg = resolve_group(phase.space_group, phase.symmetry_operations)
@@ -5186,7 +6770,7 @@ def _instrument_terms(instrument: Instrument | None, *,
     (``write_zero_shift``); ``.prm``'s writer is the precedent for refusing it.
     Returns the LINE-3, LINE-8 and LINE-14 values to write.
     """
-    from .export_loss import setting_changed
+    from .export_loss import absorption_in_use, automatic_slit_in_use, setting_changed
 
     terms = dict(sycos=0.0, sysin=0.0, ilo=0, cthm=1.0, rpolarz=0.0, zero=0.0)
     if instrument is None:
@@ -5243,25 +6827,15 @@ def _instrument_terms(instrument: Instrument | None, *,
              f"not compute", "instrument.geometry.surface_roughness",
              f"Surface roughness ({geometry.surface_roughness.kind.capitalize()}). "
              f"The file states none.", "Surface roughness")
-    absorbing = None
-    if geometry.kind == "debye_scherrer":
-        if geometry.mu_r:
-            absorbing = f"instrument.geometry.mu_r is {geometry.mu_r!r}"
-        elif geometry.mu_r is None and geometry.capillary_radius_mm is not None:
-            absorbing = ("instrument.geometry.capillary_radius_mm is declared, "
-                         "so rietx estimates a mu_r from the composition")
-    elif geometry.kind == "flat_plate_transmission":
-        absorbing = ("instrument.geometry.kind is 'flat_plate_transmission', "
-                     "whose sec(theta) volume factor rietx always applies")
-    elif geometry.mu_t is not None or geometry.thickness_mm is not None:
-        absorbing = ("instrument.geometry.mu_t or thickness_mm is declared, so "
-                     "rietx applies a finite-thickness reflection correction")
+    absorbing = absorption_in_use(geometry)
     if absorbing:
-        lost(f"{absorbing}, and this writer writes muR = 0 with no absorption "
+        lost(f"{absorbing[1]}, and this writer writes muR = 0 with no absorption "
              f"correction, so the file would state intensities rietx does not "
              f"compute", "instrument.geometry",
              "Absorption correction. The file states muR = 0, "
              "with no absorption correction.", "Absorption correction")
+    if (slit := automatic_slit_in_use(geometry)) is not None:
+        lost(slit[1], slit[0], slit[2], "Automatic divergence slit")
     source = instrument.source
     if source.kind == "xray_cw" and source.polarization.value != 0.5:
         k = float(source.polarization.value)
@@ -5473,6 +7047,47 @@ def _widths(phase, instrument: Instrument | None, *, strict: bool = True,
             terms["gauss_size"]]
 
 
+def _held_flags(structure: Structure, instrument: Instrument | None,
+                numbers: dict[str, int], restated: list[str]) -> list[str]:
+    """The free parameters that got no codeword of their own (WP-1911).
+
+    ``numbers`` holds each source the writer gave a FullProf parameter number.
+    A FullProf width is the instrument's plus the sample's in one number, so no
+    codeword can state either flag, and every instrument term is written held
+    but a manual background's heights.  ``restated`` lists the phases written
+    on hexagonal axes, whose held cell and sites
+    ``FULLPROF_RHOMBOHEDRAL_RESTATED`` names.
+    """
+    from .topas_refined import stored_rows
+
+    def key(path: str) -> str:
+        head, _, rest = path.partition(".")
+        if head == "phases":
+            index, _, rest = rest.partition(".")
+            return f"{index}:phases.0.{rest}"
+        return f"background:{path.rsplit('.', 1)[-1]}"
+
+    def on_new_axes(path: str) -> bool:
+        # the cell and the coordinates alone: an occupancy is held there too,
+        # and the restatement's note does not say so
+        return any(re.match(rf"{re.escape(base)}\.(cell\.|atoms\.{SEGMENT}\.(x$|y$|z$|dof\.))",
+                            path) for base in restated)
+
+    # LINE 8 holds one neutron wavelength (a further line is a harmonic) or
+    # the first two X-ray lines
+    lines = 1 if instrument is not None and instrument.source.kind == "neutron_cw" else 2
+
+    def not_in_file(path: str) -> bool:
+        # an anisotropic site is written as its B, and an emission line past
+        # LINE 8's is left out; each has its own note
+        m = re.match(r"instrument\.source\.lines\.(\d+)\.", path)
+        return ".adp." in path or (m is not None and int(m[1]) >= lines)
+
+    return [r.path for r in stored_rows(structure, instrument)
+            if r.vary and key(r.path) not in numbers
+            and not on_new_axes(r.path) and not not_in_file(r.path)]
+
+
 def _limit_not_written(param: Parameter, number: int | None, entry: tuple,
                        phase, restated: bool) -> str | None:
     """Why a written cell edge's or Biso's bound cannot be a LINE-47 limit.
@@ -5609,15 +7224,25 @@ def from_structure(structure: Structure, *,
     identity: the zero shift (unless ``write_zero_shift``), a displacement or
     transparency off Bragg-Brentano, the capillary offsets, absorption (no
     ``mu_r``/``mu_t``/specimen dimension, and not a transmission plate),
-    surface roughness, declared extra components, texture and extinction (0).
-    Each is written at FullProf's identity (``Zero = 0``, ``muR = 0``), and
+    surface roughness, declared extra components, texture, extinction (0) and
+    a declared peak equation. Each is written at FullProf's identity (``Zero = 0``, ``muR = 0``), and
     each is **refused away from its identity** under ``strict=True`` (the
     ``.prm`` writer's zero shift is the precedent), because the file would
     compute a different model; ``strict=False`` writes it at the identity and
-    names it (:mod:`.export_loss`). Two things do not travel at any value, because they are the
-    receiving program's to refine against its own data rather than part of
-    the model: the background and the fitted 2θ range. The one exception is a
-    manual background, whose points the user placed and which FullProf states
+    names it (:mod:`.export_loss`). Two things do not travel at any value: the
+    fitted 2θ range and the background. FullProf has polynomial and Chebyshev
+    backgrounds (``_BACKGROUND_LINES``), and this writer does not translate a
+    fitted one into them. The file holds two points at height 10 in its place,
+    with codeword 0, so FullProf holds them until the user sets a background.
+    ``EXPORT_FIELD_NOT_WRITTEN`` says so at either ``strict`` when an
+    ``instrument`` is given (#2582); a call without one gave the writer no
+    background to lose. The same code names a phase whose intensities rietx
+    does not take from its atoms
+    (:func:`~.export_loss.intensities_not_written`), a restraint or a rigid
+    body, and a refine flag no codeword here states: a width's, a preferred
+    orientation's or an instrument term's (WP-1911). None of those last three
+    moves the calculated pattern. The one
+    exception on the background is a manual background, whose points the user placed and which FullProf states
     the same way (``Nba`` ≥ 2 points, each with its height and codeword, a
     held height's codeword 0). Its straight lines are written exactly. Its
     cubic spline is written as straight lines through the same points, the
@@ -5710,7 +7335,6 @@ def from_structure(structure: Structure, *,
     """
     import numpy as np
 
-    from ..._about import DIST_NAME
     from ...crystallography.symmetry import (
         expand_positions,
         get_spacegroup,
@@ -5719,11 +7343,21 @@ def from_structure(structure: Structure, *,
         refuse_operation_list,
         refuse_parent_cell,
     )
-    from .export_loss import check_strict, refuse_without_atoms, setting_changed
+    from .export_loss import (
+        check_strict,
+        lose_peak_equations,
+        peak_equations,
+        refuse_without_atoms,
+        setting_changed,
+    )
     refuse_without_atoms(structure, "write_fullprof_pcr()")
     check_strict(strict, diagnostics)
+    start = len(diagnostics) if diagnostics is not None else 0
     job, lambda1, lambda2, ratio = _radiation(instrument, strict=strict,
                                               diagnostics=diagnostics)
+    lose_peak_equations(partial(setting_changed, strict, diagnostics),
+                        peak_equations(structure, instrument),
+                        program="FullProf")
     neutron = job == 1
     terms = _instrument_terms(instrument, write_zero_shift=write_zero_shift,
                               strict=strict, diagnostics=diagnostics)
@@ -5839,6 +7473,10 @@ def from_structure(structure: Structure, *,
                         f"the line there — the same reason the phase name is "
                         f"refused this marker above")
             if atom.aniso is not None:
+                # B takes the codeword of the site's own biso flag
+                held = (not atom.biso.vary and any(
+                    getattr(atom.aniso, u).vary
+                    for u in ("u11", "u22", "u33", "u12", "u13", "u23")))
                 setting_changed(strict, diagnostics, (
                     f"phase {phase.name!r}: atom {atom.label!r} carries an "
                     f"anisotropic displacement tensor. FullProf's beta_ij "
@@ -5848,10 +7486,13 @@ def from_structure(structure: Structure, *,
                     f"one would assume a convention this reader refuses to "
                     f"read back — the same refusal to_structure makes on the "
                     f"way in."),
-                    where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.aniso",
+                    where=f"{_atom_paths.base(ip, phase.atoms, phase.atoms.index(atom))}"
+                          ".aniso",
                     message=f"Anisotropic displacement of {atom.label} in "
                             f"{phase.name}. The file states its isotropic "
-                            f"equivalent, B = 8π²·U_eq.",
+                            f"equivalent, B = 8π²·U_eq."
+                            + (" FullProf holds it until you free it there."
+                               if held else ""),
                     setting="Anisotropic displacement", instead="as isotropic B")
             if any(ch.isspace() for ch in atom.label) or any(
                     ch.isspace() for ch in atom.species):
@@ -5870,7 +7511,8 @@ def from_structure(structure: Structure, *,
                     f"in (it refuses one, or reads one under 0.5 % off as "
                     f"full); writing occ·m/M would not read back, and writing m/M would state a full "
                     f"site. The .prm writer refuses it for the same reason"),
-                    where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.occ",
+                    where=f"{_atom_paths.base(ip, phase.atoms, phase.atoms.index(atom))}"
+                          ".occ",
                     # FullProf's Occ is the chemical occupancy times m/M
                     # (manual p. 102), so occ·m/M is FullProf's own statement
                     # of it; only this module's reader does not read it back
@@ -6051,13 +7693,14 @@ def from_structure(structure: Structure, *,
             body.append(f"{atom.label} {typ} {atom.x.value!r} "
                        f"{atom.y.value!r} {atom.z.value!r} {biso!r} "
                        f"{occ!r}")
+            site = _atom_paths.base(0, phase.atoms, ia)
             # Occ carries no vary state on our side (to_structure discards the
             # column entire), so its own codeword is held.
-            codes = [_codeword(rows, index, f"phases.0.atoms.{ia}.{k}")
+            codes = [_codeword(rows, index, f"{site}.{k}")
                      for k in ("x", "y", "z")]
             codes.append(_bounded_code(
-                atom.biso, rows, index, f"phases.0.atoms.{ia}.biso",
-                f"phases.{index}.atoms.{ia}.biso",
+                atom.biso, rows, index, f"{site}.biso",
+                f"{_atom_paths.base(index, phase.atoms, ia)}.biso",
                 f"Biso_{atom.label}_ph{index + 1}", ("atom", "biso"), phase,
                 restated))
             body.append(" ".join(repr(c) for c in codes) + " 0.0")
@@ -6112,7 +7755,7 @@ def from_structure(structure: Structure, *,
               and isinstance(instrument.background, BackgroundManual) else None)
     if manual is None:
         # Nba = 2, a flat two-point background — the minimum this reader accepts.
-        point_lines = ["5.0 10.0 0.0", "155.0 10.0 0.0"]
+        point_lines = [f"{tt!r} {y!r} 0.0" for tt, y in _NO_BACKGROUND]
     else:
         point_lines = []
         for k, (tt, height) in enumerate(zip(manual.two_theta, manual.heights)):
@@ -6134,7 +7777,7 @@ def from_structure(structure: Structure, *,
                          "its release notes, so the file states the curve it "
                          "can state exactly. Between points the two curves "
                          "differ.")))
-    lines: list[str] = [f"COMM Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"]
+    lines: list[str] = [f"COMM {_OWN_TITLE}"]
     control = dict(job=job, npr=7, nph=len(structure.phases), nba=len(point_lines), nex=0,
                    nsc=len(user_scatterers), nor=nor, dum=0, iwg=0, ilo=terms["ilo"],
                    ias=0, res=0, ste=0,
@@ -6151,19 +7794,59 @@ def from_structure(structure: Structure, *,
                    asylim=180.0 if any(axial) else 50.0, rpolarz=terms["rpolarz"],
                    mur2=0.0)
     lines.append(" ".join(repr(pattern[k]) for k in _PATTERN_FIELDS))
+    # The range is a placeholder, except beside a manual background: its points
+    # cover the pattern it was placed on, and no program states what the
+    # background is outside them.
+    thmin, thmax = (_NO_RANGE if manual is None else
+                    (float(manual.two_theta[0]), float(manual.two_theta[-1])))
     cycles = dict(ncy=1, eps=0.01, r_at=1.0, r_an=1.0, r_pr=1.0, r_gl=1.0,
-                 thmin=5.0, step=0.02, thmax=100.0, psd=0.0, sent0=0.0)
+                 thmin=thmin, step=0.02, thmax=thmax, psd=0.0, sent0=0.0)
     lines.append(" ".join(repr(cycles[k]) for k in _CYCLE_FIELDS))
     # A manual background's points travel (Nba = N); any other kind writes a
     # flat two-point placeholder, the minimum this reader accepts, so the
-    # export dialog lists the background as left out (WP-2378)
+    # export dialog lists the background as left out (WP-2378), and a Python
+    # caller is told at either `strict` (#2582)
+    from .export_loss import (
+        CODE,
+        CODE_NOT_WRITTEN,
+        constraints_left_out,
+        flags_left_out,
+        intensities_not_written,
+        not_written,
+        record,
+    )
     if instrument is not None:
-        from .export_loss import record
         if manual is None:
             record("instrument.background", "Background")
+            not_written(
+                diagnostics, where=["instrument.background"], file=".pcr",
+                what="the background",
+                instead=("It holds two points at height 10 instead. Both are "
+                         "held, so FullProf keeps the background flat and does "
+                         "not refine it."),
+                suggestion=("Before you refine in FullProf, set a background "
+                            "there: your own points, or one of its "
+                            "polynomials."))
         elif manual.curve == "cubic":
             record("instrument.background", "Background curve",
                    "straight lines through the same points")
+    intensities_not_written(diagnostics, structure, file=".pcr",
+                            program="FullProf")
+    constraints_left_out(diagnostics, structure, code=CODE_NOT_WRITTEN,
+                         file=".pcr", program="FullProf")
+    if diagnostics is not None:
+        flags_left_out(
+            diagnostics, structure,
+            _held_flags(structure, instrument, numbers, rhombohedral),
+            # axial divergence is named for how FullProf computes it, with its
+            # values written, so its flags still need naming; the absorption
+            # correction and the extra emission lines are named at a whole
+            # block, whose other terms' flags they say nothing about
+            {w for d in diagnostics[start:]
+             if d.code in (CODE, CODE_NOT_WRITTEN) for w in d.where
+             if w not in ("instrument.geometry", "instrument.geometry.axial_sl",
+                          "instrument.source.lines")},
+            code=CODE_NOT_WRITTEN, file=".pcr", program="FullProf")
     lines.extend(point_lines)
     # LINE 12 (Nsc > 0), NAM DFP DFPP ITY. Neutron: an isotope's b as a user
     # scattering length, DFP in 10^-12 cm and ITY 0 ("only reads a user
@@ -6186,13 +7869,19 @@ def from_structure(structure: Structure, *,
         diagnostics.extend(_limits_not_written(unwritten, structure))
     if diagnostics is not None and rhombohedral:
         diagnostics.append(rhombohedral_restated_diagnostic(
-            rhombohedral, code="FULLPROF_RHOMBOHEDRAL_RESTATED", program="FullProf"))
+            where=rhombohedral, level="warning", code="FULLPROF_RHOMBOHEDRAL_RESTATED",
+            program="FullProf",
+            line="as hexagonal, all held",
+            lost=("Every lattice parameter and coordinate is held, and the "
+                  "scale is divided by 9."),
+            suggestion=("Free the hexagonal parameters you mean to refine in "
+                        "FullProf.")))
     # A neutron file writes the element for every ion, and rietx's b is the
     # element's too, so nothing was substituted there.
     if diagnostics is not None and not neutron:
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="FULLPROF_SPECIES_WRITTEN_NEUTRAL",
+            structure, level="info", code="FULLPROF_SPECIES_WRITTEN_NEUTRAL",
             program="FullProf"))
     return "\n".join(lines) + "\n"
 
@@ -6205,10 +7894,24 @@ def write_fullprof_pcr(structure: Structure, path: str | Path, *,
     """Write a ``.pcr``. ``structure`` goes to ``path``; see
     :func:`from_structure` for exactly what carries and what does not.
 
-    ``strict=False`` writes a model the file cannot state in full rather than
-    refusing it: each setting is written as its closest equivalent or left
-    out, and named in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it
-    then requires (:mod:`.export_loss`; provisional name, WP-2378)."""
+    The refusal policy is in :mod:`.export_loss`.
+
+    Parameters
+    ----------
+    strict
+        ``True`` raises on a setting this writer refuses because the file cannot
+        state it. ``False`` writes its closest equivalent, or leaves it out, and
+        names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then
+        requires. Neither changes what the file leaves out without refusing,
+        such as a fitted background curve, or what the writer always refuses,
+        such as a time-of-flight bank.
+
+    Notes
+    -----
+    The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).  A setting
+    FullProf reads exactly and rietx's own reader refuses is written in full
+    under ``strict=False``, and named as ``EXPORT_NOT_READ_BACK``.
+    """
     from ...schemas.pattern import require_two_theta
 
     if instrument is not None:

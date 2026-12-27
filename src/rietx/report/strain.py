@@ -54,59 +54,68 @@ gain from a width per reflection over one isotropic strain, the share the
 Laue-allowed patterns gain.  So it reads as "how much of the width variation
 is *directional*, over and above anything an isotropic strain could do".  A
 specimen whose widths are fine, or wrong but isotropically wrong, scores ~0.
-``anisotropy`` is read off the Stephens fit, where both its widths are seen.  A
-row whose solves did not reach their minima (``settled`` False) gives its
-numbers and no verdict.
 
-A width is seen where it stands ``PHASE_SUPPORT_SIGMA`` (3) of its esds from
-zero, the package's rule for a phase (WP-1523).  The esds are the Stephens
+``delta_bic`` is the same comparison as evidence, with each d-spacing's width as
+one observation: n·ln[(χ²_iso − χ²_free)/(χ²_Stephens − χ²_free)] − (p − 1)·ln n
+for n d-spacings and p patterns, the denominator held to n − p times the
+pattern's own χ² per point (:func:`evidence`).  With one d-spacing more than the
+patterns, noise alone takes it past 10 in 0.5 % of phases at six patterns, 3 % at
+nine and 9 % at fifteen, and with two or more in under 0.1 %.
+
+No field says whether the widths are directional.  Until WP-2004 ``detected``
+did, on an r² of one half, a ratio of 1.3 and six reflections: a reader who
+knows the specimen weighs the numbers better than a limit does.  ``settled``
+False marks numbers whose solves were cut short.  True says the stop was met,
+not that a minimum was: ``r2`` was then up to 0.052 off (:data:`_GAIN_TOL`).
+
+``anisotropy`` is read off the Stephens fit, where both its widths are seen.
+
+A width is seen where it stands ``STRAIN_WIDTH_SIGMA`` (3) of its esds from
+zero, the number the package asks of a phase's scale (WP-1523).  The width and
+not its square: near zero a peak answers in proportion to its Lorentzian width,
+so 3 of the square's esds would ask 6 of the width's.  The esds are the Stephens
 fit's own (:func:`_square_esds`).  A direction whose width is not seen is not
-named, and the ratio is not quoted: on simulated acridine such ratios read 1.5
+named, and the ratio is not quoted: on simulated acridine such ratios read 1.9
 to 14 times too large (WP-2004).  ``narrowest_over_esd`` is the number the 3 is
-compared with.  Where the narrowest alone is not seen, ``detected`` holds the
-ratio at the upper end of its 3 esds to ``STRAIN_MIN_ANISOTROPY`` instead.
-That ratio is not reported.  It read "at least 2.5" to "at least 32" where the
-planted ones were 2 and 3.4, since these esds leave out the error of what the
-arm holds, such as the instrument's widths.
+compared with.  The least ratio those 3 esds allow is not reported either.  It
+read "at least 2.5" to "at least 32" where the planted ones were 2 and 3.4,
+since these esds leave out the error of what the arm holds, such as the
+instrument's widths.
 
-``separable`` follows the Layer-1 rule that a collinear basis must be reported
-non-separable rather than resolved into a confident singleton: the individual
-S_HKL patterns are declared unresolved when the scale-normalised Gram of T over
-the *sampled* reflections is ill-conditioned.  The headline ``r2`` and
-``anisotropy`` survive that — "the widths are directional by 3×" is robust even
-when "which patterns" is not.
+``gram_condition`` is the scale-normalised condition of T over the *sampled*
+reflections.  Where it is large the individual S_HKL are not resolved, and
+``r2`` and ``anisotropy`` survive that: "the widths are directional by 3×" is
+robust even when "which patterns" is not.
 
 Like :mod:`.texture`, this runs independently of the maturity gate: strong
 uncorrected anisotropic broadening is a common *cause* of an immature fit, so
 the diagnostic must still speak when Layer 1 otherwise abstains.  It reports;
-acting on it (declaring a ``microstrain`` block) is the strategy engine's call.
+acting on it (declaring a ``microstrain`` block) is the caller's.
 
 Reference: Stephens (1999) J. Appl. Cryst. 32, 281.
 """
 
 from __future__ import annotations
 
+import copy
+from functools import cached_property
 from typing import NamedTuple
 
 import numpy as np
+from scipy import sparse
 
 from ..crystallography.lattice import d_spacings
 from ..crystallography.stephens import monomial_matrix, stephens_basis
 from ..crystallography.symmetry import resolve_group
 from ..model import compiled
 from ..model.forward import CompiledModel, accumulate_planes
+from ..model.profiles.fcj import fcj_offsets_weights_batch
 from ..optimize import lapack, lm
 from ..optimize.statistics import PINV_RCOND, _psd_pinv, covariance_from_factors
 from ..schemas.pattern import is_tof_model
-from ..schemas.plan import PHASE_SUPPORT_SIGMA
 from ..strategy.staged import STRAIN_SEED_PPM
-from .schemas import (
-    STRAIN_MAX_GRAM_CONDITION,
-    STRAIN_MIN_ANISOTROPY,
-    STRAIN_MIN_R2,
-    STRAIN_MIN_REFLECTIONS,
-    StrainAnalysis,
-)
+from .layer2 import delta_bic
+from .schemas import STRAIN_WIDTH_SIGMA, StrainAnalysis
 
 #: (180/π)·10⁻⁶ — the constant of ``stephens.strain_width_deg``, from which
 #: each trial width is built
@@ -119,17 +128,28 @@ _QUOTABLE_WEIGHT_FRAC = 0.01
 #: How much χ² a width model may still have to gain when its solve stops, in
 #: units of its own reduced χ² (one unit is what a parameter gains from noise
 #: alone).  ``r2`` divides one fall in χ² by another, and noise alone makes the
-#: divisor about one unit per reflection, so a tenth of a unit stays under the
-#: two decimals ``r2`` is read to.  See :func:`_solve`.
-_GAIN_TOL = 0.1
+#: divisor about one unit per reflection, so past two reflections a fiftieth of
+#: a unit stays under the two decimals ``r2`` is read to.  It is a predicted
+#: gain and no bound: with :data:`_GAIN_SHARE`, ``r2`` reads up to 0.052 high on
+#: simulated acridine, where widths the data hardly hold keep creeping, and
+#: 0.047 on LaMnO3.  See :func:`_solve`.
+_GAIN_TOL = 0.02
+
+#: The same, for the fit of a width per d-spacing, as a share of its fall in χ²,
+#: which is ``r2``'s divisor: a twentieth of ``r2``'s second decimal.  It is
+#: what one more step is predicted to gain and no bound on what is left, so it
+#: is set below that decimal and not at it (WP-2004 § 2026-12-25).  The same fit
+#: sets the scatter ``delta_bic`` is read against.
+_GAIN_SHARE = 0.0005
 
 #: Steps one solve may take before the row reads ``settled=False``.  A runaway
 #: guard, never the stop.
 _MAX_STEPS = 100
 
-#: Grid points per block of the normal matrix (:meth:`_Drawn.normal`), so its
-#: cost follows the peaks that share a block and not reflections × points.
-_BLOCK_POINTS = 2048
+#: The fewest grid points in a block of the normal matrix
+#: (:meth:`_Drawn.normal`).  A block is as long as the median peak window, so
+#: its cost follows the peaks that share it and not reflections × points.
+_BLOCK_POINTS = 512
 
 
 def _components(model: CompiledModel, values: dict[str, float], ip: int
@@ -203,33 +223,6 @@ def _degenerate_groups(d: np.ndarray, rtol: float = 1e-9) -> np.ndarray:
     return group
 
 
-def _magnetic_curve(model: CompiledModel, values: dict[str, float], ip: int,
-                    sl: float, hl: float) -> np.ndarray:
-    """Phase ip's magnetic component alone, on its own frozen windows.
-
-    WP-1343.  Only called for a phase whose magnetic component is drawn
-    separately (:meth:`~rietx.model.forward.CompiledModel.mag_split`); the
-    per-reflection loop is the one ``_phase_component_scalar`` runs, so the
-    two cannot disagree about the curve.
-    """
-    cp = model.phases[ip]
-    y = np.zeros(len(model.tt), dtype=np.float64)
-    peaks = model.phase_peaks(ip, values, component=1)
-    boxes = model.box_widths(values, peaks)
-    tails = model.tail_extents(values, peaks)
-    for il, (pos, gamma, eta, intensity) in enumerate(peaks):
-        for k in range(len(pos)):
-            prof = model._reflection_profile(
-                cp, il, k, pos[k], gamma[k], eta[k], sl, hl, component=1,
-                box=None if boxes is None else boxes[il][k],
-                tail=None if tails is None else tails[il][k])
-            if prof is None:
-                continue
-            i0, i1 = int(cp.win_mag[il, k, 0]), int(cp.win_mag[il, k, 1])
-            y[i0:i1] += np.asarray(intensity[k] * prof, dtype=np.float64)
-    return y
-
-
 class _Drawn:
     """One phase's peaks, redrawn at any strain coefficient per reflection.
 
@@ -240,8 +233,11 @@ class _Drawn:
     more strained peak is broader *and* more Lorentzian, as the physics has it.
     """
 
-    def __init__(self, model: CompiledModel, values: dict[str, float], ip: int):
+    def __init__(self, model: CompiledModel, values: dict[str, float], ip: int,
+                 y_calc: np.ndarray | None = None, *, heights_only: bool = False):
         cp = model.phases[ip]
+        #: no width is fitted on this drawing, so :meth:`slope` draws nothing
+        self.heights_only = heights_only
         lay = self.lay = cp.batch
         self.model = model
         self.apertures = (values["instrument.geometry.axial_sl"],
@@ -251,6 +247,8 @@ class _Drawn:
         self.tan_ok = np.isfinite(tan_theta[0]) & (tan_theta[0] > 0.0)
         self.group = _degenerate_groups(np.asarray(cp.reflections.d, dtype=np.float64))
         self.n_group = int(self.group.max()) + 1 if len(self.group) else 0
+        #: a member of each group, which carries the group's Λ
+        self.first = np.unique(self.group, return_index=True)[1]
         # per row of the frozen layout, one row per (emission line, reflection):
         # the Kα2 satellite of a reflection has its own widths and tanθ, and
         # carries the same strain coefficient
@@ -267,33 +265,44 @@ class _Drawn:
         self.box = model._gather_box(lay, values, peaks)
         self.tail = model._gather_tail(lay, values, peaks)
         self.sw = 1.0 / model.sigma
-        y_other = model.evaluate(values) - model.phase_component(ip, values)
-        if model.mag_split(ip):
-            # WP-1343: ``phase_peaks`` is the nuclear component only where the
-            # magnetic one has its own frozen family.  That component is held
-            # as drawn, or every magnetic-only reflection would read as a
-            # missing peak.
-            y_other = y_other + _magnetic_curve(model, values, ip, *self.apertures)
-        self.target = (model.y_obs - y_other) * self.sw
+        #: the asymmetry images of each row, which no width moves
+        self.nodes = {n: fcj_offsets_weights_batch(self.pos[rows], *self.apertures, n)
+                      for n, rows in lay.buckets.items() if n}
+        omega = self.omega(self.current)
+        own = accumulate_planes(len(self.sw), [(lay, [(self.intensity, omega)])])
+        # everything else the model draws stays, a magnetic component on
+        # windows of its own included (WP-1343): ``phase_peaks`` is then the
+        # nuclear one alone, and that is all ``own`` holds
+        self.target = (model.y_obs - (
+            (model.evaluate(values) if y_calc is None else y_calc) - own)) * self.sw
+        #: the phase as the fit left it
+        self.start = _Trial(self, self.current, np.ones(self.n_group), omega)
 
-    def planes(self, width: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """(Ω, ∂Ω/∂Λ) per row, at a strain coefficient Λ per reflection.
+    def omega(self, width: np.ndarray) -> np.ndarray:
+        """Ω per row, at a strain coefficient Λ per reflection."""
+        w1, w2 = self.model._peak_widths(
+            self.gam_g, np.maximum(self.gam_l + width[self.lay.k] * self.tan, 0.0))
+        return self.model._omega_batch(
+            self.lay, self.pos, w1, w2, self.finite, *self.apertures,
+            compiled.SPELL_BASIS, self.box, self.tail, nodes=self.nodes)
 
-        The derivative is a forward difference of the model's own profile: a
+    def slope(self, width: np.ndarray, omega: np.ndarray) -> np.ndarray | None:
+        """∂Ω/∂Λ per row, a forward difference of the model's own profile: a
         re-derivation here would have to duplicate the smear, the width
         combination and the shape dispatch, and could drift from them.
-        """
+        ``None`` on a drawing for heights alone."""
+        if self.heights_only:
+            return None
         step = 1e-6
+        out = self.omega(width + step)
+        out -= omega
+        out /= step
+        return out
 
-        def omega(lam):
-            w1, w2 = self.model._peak_widths(
-                self.gam_g, np.maximum(self.gam_l + lam[self.lay.k] * self.tan, 0.0))
-            return self.model._omega_batch(
-                self.lay, self.pos, w1, w2, self.finite, *self.apertures,
-                compiled.SPELL_BASIS, self.box, self.tail)
-
-        base = omega(width)
-        return base, (omega(width + step) - base) / step
+    def planes(self, width: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(Ω, ∂Ω/∂Λ) per row, at a strain coefficient Λ per reflection."""
+        omega = self.omega(width)
+        return omega, self.slope(width, omega)
 
     def residual(self, omega: np.ndarray, amp: np.ndarray) -> np.ndarray:
         """(observed − drawn)/σ over the grid, at an amplitude per group."""
@@ -301,13 +310,14 @@ class _Drawn:
         return self.target - self.sw * accumulate_planes(
             len(self.sw), [(self.lay, [(coef, omega)])])
 
-    def normal(self, planes: tuple[np.ndarray, np.ndarray], amp: np.ndarray,
-               jac: np.ndarray | None, resid: np.ndarray
+    def normal(self, planes: tuple[np.ndarray, np.ndarray | None],
+               amp: np.ndarray, jac: np.ndarray | None, resid: np.ndarray
                ) -> tuple[np.ndarray, np.ndarray]:
         """(JᵀJ, Jᵀr) over the group amplitudes, then the width parameters.
 
         ``jac`` is ∂Λ_k/∂p_j per reflection, or ``None`` where the parameters
-        are the groups' own Λ.  Built a block of grid points at a time from
+        are the groups' own Λ.  Without a slope the width rows are zero, and
+        the amplitudes' block is the same bits.  Built a block of grid points at a time from
         the peaks whose windows reach it.
         """
         lay, ng = self.lay, self.n_group
@@ -317,8 +327,11 @@ class _Drawn:
         jtr = np.zeros(ng + n_par)
         row_group = self.group[lay.k]
         drawn = self.intensity != 0.0
-        for c0 in range(0, len(self.sw), _BLOCK_POINTS):
-            c1 = min(c0 + _BLOCK_POINTS, len(self.sw))
+        block = _BLOCK_POINTS
+        if len(lay.i0):     # a phase may have no line in range
+            block = max(block, int(np.median(lay.i1 - lay.i0)))
+        for c0 in range(0, len(self.sw), block):
+            c1 = min(c0 + block, len(self.sw))
             rows = np.nonzero(drawn & (lay.i0 < c1) & (lay.i1 > c0))[0]
             if not len(rows):
                 continue
@@ -330,6 +343,8 @@ class _Drawn:
                 lo, hi = max(i0, c0), min(int(lay.i1[j]), c1)
                 scale = self.intensity[j] * self.sw[lo:hi]
                 columns[g, lo - c0:hi - c0] += scale * omega[j, lo - i0:hi - i0]
+                if d_omega is None:
+                    continue
                 wide = (amp[row_group[j]] * scale) * d_omega[j, lo - i0:hi - i0]
                 if jac is None:
                     columns[n_here + g, lo - c0:hi - c0] += wide
@@ -337,44 +352,122 @@ class _Drawn:
                     columns[n_here:, lo - c0:hi - c0] += jac[lay.k[j]][:, None] * wide
             at = np.concatenate([here, ng + here if jac is None
                                  else np.arange(ng, ng + n_par)])
-            jtj[np.ix_(at, at)] += columns @ columns.T
+            jtj[np.ix_(at, at)] += lapack.gram(columns)
             jtr[at] += columns @ resid[c0:c1]
         return jtj, jtr
 
-    def leverage(self, width: np.ndarray, amp: np.ndarray) -> np.ndarray:
+    def leverage(self, at: _Trial) -> np.ndarray:
         """Σ(∂y/∂Λ/σ)² per reflection, how hard the data hold its width; a
         degenerate group's is shared out over its members."""
-        jtj, _ = self.normal(self.planes(width), amp, None, np.zeros(len(self.sw)))
         share = np.bincount(self.group, minlength=self.n_group)
-        return (np.diag(jtj)[self.n_group:] / share)[self.group]
+        return (np.diag(at.normal[0])[self.n_group:] / share)[self.group]
+
+
+def drawn_phases(model: CompiledModel, values: dict[str, float], *,
+                 heights_only: bool = False) -> list[_Drawn]:
+    """Every phase drawn once, for the strain and texture arms to share, or
+    for the texture arm alone (``heights_only``), which reads no width."""
+    if model.mode != "rietveld" or is_tof_model(model):
+        return []
+    y_calc = model.evaluate(values)
+    return [_Drawn(model, values, ip, y_calc, heights_only=heights_only)
+            for ip in range(len(model.phases))]
+
+
+class _Trial:
+    """The phase drawn at one set of widths and amplitudes.
+
+    Every width model is a map onto a Λ per group, so one normal matrix, over
+    the groups' own amplitudes and Λ, serves them all: a model's own is its
+    projection.  It is built when a step first starts from here, since most of
+    a refused trial's cost would be a slope nothing reads.
+    """
+
+    def __init__(self, drawn: _Drawn, width: np.ndarray, amp: np.ndarray,
+                 omega: np.ndarray | None = None):
+        self.drawn, self.width, self.amp = drawn, width, amp
+        self.omega = drawn.omega(width) if omega is None else omega
+        self.resid = drawn.residual(self.omega, amp)
+        self.chi2 = float(self.resid @ self.resid)
+
+    @cached_property
+    def normal(self) -> tuple[np.ndarray, np.ndarray]:
+        """(JᵀJ, Jᵀr) over the group amplitudes, then the groups' own Λ."""
+        return self.drawn.normal(
+            (self.omega, self.drawn.slope(self.width, self.omega)), self.amp,
+            None, self.resid)
+
+    def projected(self, jac: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+        """:attr:`normal` over the amplitudes and a model's own parameters,
+        ``jac`` = ∂Λ_k/∂p_j per reflection; ``None`` where those are Λ."""
+        jtj, jtr = self.normal
+        if jac is None:
+            return jtj, jtr
+        ng = self.drawn.n_group
+        per_group = jac[self.drawn.first]
+        cross = jtj[:ng, ng:] @ per_group
+        return (np.block([[jtj[:ng, :ng], cross],
+                          [cross.T, per_group.T @ jtj[ng:, ng:] @ per_group]]),
+                np.concatenate([jtr[:ng], per_group.T @ jtr[ng:]]))
 
 
 class _Widths(NamedTuple):
     """One width model's answer: :func:`_solve`."""
 
-    width: np.ndarray     # Λ per reflection
-    amp: np.ndarray       # amplitude factor per degenerate group
+    at: _Trial            # Λ per reflection, and an amplitude per group
     par: np.ndarray       # the model's own parameters
-    chi2: float
     settled: bool
     at_1: np.ndarray | None = None   # ∂Λ²/∂par per reflection, a Stephens fit's
 
+    @property
+    def width(self) -> np.ndarray:
+        return self.at.width
+
+    @property
+    def amp(self) -> np.ndarray:
+        return self.at.amp
+
+    @property
+    def chi2(self) -> float:
+        return self.at.chi2
+
+
+#: A width fit's normal matrix is solved sparse where no more than this share
+#: of its entries is nonzero.  Two peaks that share no point have a zero
+#: between them, so the share falls as the pattern spreads out.  Either way
+#: the same model is solved to one tolerance, in the box (:func:`.lm._solve_step`)
+#: and on the strain cone, and a test holds the whole screen's numbers to 1e-6.
+#: On 834 reflections the sparse solve halved the CPU time at 0.13-0.24, drew
+#: at 0.35-0.54 and lost at 0.76-0.98.
+_SPARSE_FILL = 0.25
+
+
+def _as_solved(jtj: np.ndarray) -> np.ndarray | sparse.csr_matrix:
+    """``jtj`` as the step solve should read it: sparse where most of it is
+    zero and the solve is past the size it densifies at."""
+    if (len(jtj) <= lm.BVLS_MAX_COLUMNS
+            or np.count_nonzero(jtj) > _SPARSE_FILL * jtj.size):
+        return jtj
+    return sparse.csr_matrix(jtj)
+
 
 def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
-           width_of, jac_of,
-           cone: np.ndarray | None = None) -> _Widths:
+           width_of, jac_of, cone: np.ndarray | None = None,
+           at: _Trial | None = None, share_of: float | None = None) -> _Widths:
     """Fit one width model, every group's amplitude free beside it.
 
     ``width_of(par)`` is Λ per reflection and ``jac_of(par)`` its derivative.
+    ``at`` is the start where an earlier fit already drew it, and
+    ``share_of`` the χ² the answer's own fall is counted from, where that fall
+    is another's divisor (:data:`_GAIN_SHARE`).
     ``low`` holds each parameter, and the rows of ``cone`` hold
     ``cone @ par ≥ 0``.  Each step is the fit's own, over both
     (:func:`.lm._trial_step`), with Marquardt's (1963) scaling.
-    A step is kept only where it lowers χ² (Levenberg-Marquardt), so the
-    answer is a minimum and not a point on the way to one.  The solve stops
+    A step is kept only where it lowers χ² (Levenberg-Marquardt).  The solve stops
     when the most a further step is predicted to gain is under
     :data:`_GAIN_TOL`, at the damping the last refused step left (so a
     minimum on a zero width, where the slope is unbounded, ends it too).
-    That is the only accuracy its reader needs: the arm
+    It aims at the accuracy its reader needs: the arm
     compares the χ² of three width models.  Widths the data do not determine,
     such as those of two peaks at one position, may still be anywhere along
     their flat direction, and no number the arm reports depends on where.
@@ -390,46 +483,54 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
     rows = [] if cone is None else [lm.LinearInequality(
         T=np.hstack([np.zeros((len(cone), ng)), cone]), c=np.zeros(len(cone)),
         label="strain", interior=True)]
-    planes = drawn.planes(width_of(par))
-    resid = drawn.residual(planes[0], amp)
-    chi2 = float(resid @ resid)
+    if at is None:
+        at = _Trial(drawn, width_of(par), amp)
+    n_points = len(at.resid)
     # a pattern the model itself drew has no noise to measure against, and
     # its χ² stops falling at rounding
     floor = 1e-12 * float(drawn.target @ drawn.target)
+    held = None         # the bounds the last step was solved onto, a sparse solve's start
     for _ in range(_MAX_STEPS):
-        jtj, jtr = drawn.normal(planes, x[:ng], jac_of(x[ng:]), resid)
+        jtj, jtr = at.projected(jac_of(x[ng:]))
         # a peak past the end of the pattern reaches it by the last of its
         # tail, and as that peak narrows its column's square underflows.  The
         # step solve divides by it, so such a column is made exactly zero,
         # which the solve steps by zero
         gone = np.diag(jtj) < np.finfo(np.float64).tiny / np.finfo(np.float64).eps
-        jtj[gone], jtj[:, gone], jtr[gone] = 0.0, 0.0, 0.0
+        if gone.any():
+            jtj, jtr = jtj.copy(), jtr.copy()     # the trial's own is read again
+            jtj[gone], jtj[:, gone], jtr[gone] = 0.0, 0.0, 0.0
+        jtj = _as_solved(jtj)
         while True:
             step, side, _ = lm._trial_step(jtj, jtr, damp, x, low, high, rows,
-                                           n_rows=len(resid), scale=None, check=None)
+                                           n_rows=n_points, scale=None, check=None,
+                                           start=held)
+            held = side
             gain = float(2.0 * jtr @ step - step @ jtj @ step)
             if not np.isfinite(gain):   # no damping mends it: not a minimum
-                return _Widths(width_of(x[ng:]), x[:ng], x[ng:], chi2, False)
-            if gain <= _GAIN_TOL * chi2 / len(resid) + floor:
-                return _Widths(width_of(x[ng:]), x[:ng], x[ng:], chi2, True)
-            trial = lm._landed(step, side, x, low, high)
-            t_planes = drawn.planes(width_of(trial[ng:]))
-            t_resid = drawn.residual(t_planes[0], trial[:ng])
-            t_chi2 = float(t_resid @ t_resid)
-            if t_chi2 < chi2:
+                return _Widths(at, x[ng:], False)
+            enough = _GAIN_TOL * at.chi2 / n_points + floor
+            if share_of is not None:
+                enough = max(enough, _GAIN_SHARE * (share_of - at.chi2))
+            if gain <= enough:
+                return _Widths(at, x[ng:], True)
+            landed = lm._landed(step, side, x, low, high)
+            trial = _Trial(drawn, width_of(landed[ng:]), landed[:ng])
+            if trial.chi2 < at.chi2:
                 break
             damp = max(10.0 * damp, 1e-3)
-        ratio = (chi2 - t_chi2) / gain
+        ratio = (at.chi2 - trial.chi2) / gain
         damp = max(damp * (0.1 if ratio > 0.75 else 1.0 if ratio > 0.25 else 4.0), 1e-9)
-        x, planes, resid, chi2 = trial, t_planes, t_resid, t_chi2
-    return _Widths(width_of(x[ng:]), x[:ng], x[ng:], chi2, False)
+        x, at = landed, trial
+    return _Widths(at, x[ng:], False)
 
 
-def _isotropic(drawn: _Drawn, amp: np.ndarray, start: float) -> _Widths:
+def _isotropic(drawn: _Drawn, amp: np.ndarray, start: float,
+               at: _Trial | None = None) -> _Widths:
     """One Λ ≥ 0 for the whole phase: what ``lor_strain`` spans."""
     ones = np.ones((len(drawn.group), 1))
     return _solve(drawn, amp, np.array([start]), np.zeros(1),
-                  lambda p: np.full(len(ones), p[0]), lambda p: ones)
+                  lambda p: np.full(len(ones), p[0]), lambda p: ones, at=at)
 
 
 def _per_reflection(drawn: _Drawn, start: _Widths) -> _Widths:
@@ -441,7 +542,9 @@ def _per_reflection(drawn: _Drawn, start: _Widths) -> _Widths:
                   -drawn.gam_l[rows] / drawn.tan[rows])
     par = np.maximum(np.full(drawn.n_group, start.par[0]), low)
     return _solve(drawn, start.amp, par, low, lambda p: p[drawn.group],
-                  lambda p: None)
+                  lambda p: None,
+                  at=start.at if np.all(par == start.par[0]) else None,
+                  share_of=start.chi2)
 
 
 def _directional(drawn: _Drawn, templates: np.ndarray, start: _Widths) -> _Widths:
@@ -476,7 +579,8 @@ def _directional(drawn: _Drawn, templates: np.ndarray, start: _Widths) -> _Width
     # σ²(M) ≥ 0 at every reflection, held as the fit holds a declared block
     out = _solve(drawn, start.amp, unit * lam0 ** 2,
                  np.full(at_1.shape[1], -np.inf), width,
-                 lambda p: _root_slope(width(p), at_1), cone=pooled)
+                 lambda p: _root_slope(width(p), at_1), cone=pooled,
+                 at=start.at if start.par[0] > 0.0 else None)
     if out.chi2 > start.chi2:
         out = start._replace(par=unit * start.par[0] ** 2, settled=out.settled)
     return out._replace(at_1=at_1)
@@ -492,24 +596,22 @@ def _root_slope(width: np.ndarray, at_1: np.ndarray) -> np.ndarray:
 def _square_esds(drawn: _Drawn, fit: _Widths) -> np.ndarray:
     """The esd of Λ² per reflection, from a Stephens fit's own covariance.
 
-    Of Λ² and not Λ: the fit is linear in it, so its esd stays finite as a
-    width goes to zero.  The covariance is the package's, χ²_red times the
+    Of Λ² and not Λ: Λ² is linear in the Stephens coefficients, so its esd
+    stays finite as a width goes to zero.  The covariance is the package's, χ²_red times the
     pseudo-inverse of the normal matrix at unit diagonal
     (:func:`~rietx.optimize.statistics.normal_covariance`, whose docstring
-    says why), built from the blocks :meth:`_Drawn.normal` sums, since the
+    says why), built from the blocks :attr:`_Trial.normal` sums, since the
     whole design is points × reflections.  It is marginal over every peak
     height and holds what the arm holds: the instrument's widths, the
     background and the other phases.  A coefficient with no gradient leaves
     every width it reaches at an infinite esd.
     """
-    planes = drawn.planes(fit.width)
-    resid = drawn.residual(planes[0], fit.amp)
-    jtj, _ = drawn.normal(planes, fit.amp, _root_slope(fit.width, fit.at_1), resid)
+    jtj, _ = fit.at.projected(_root_slope(fit.width, fit.at_1))
     diag = np.diag(jtj)
     live = diag >= np.finfo(np.float64).tiny / np.finfo(np.float64).eps
     inv_d = np.where(live, 1.0 / np.sqrt(np.where(live, diag, 1.0)), 0.0)
     k = _psd_pinv(jtj * np.outer(inv_d, inv_d), PINV_RCOND)
-    k *= fit.chi2 / max(len(resid) - int(live.sum()), 1)
+    k *= fit.chi2 / max(len(fit.at.resid) - int(live.sum()), 1)
     par = slice(drawn.n_group, None)
     cov = covariance_from_factors(k[par, par], np.where(live, inv_d, 1.0)[par])
     esd = np.sqrt(np.maximum(np.einsum("ij,jk,ik->i", fit.at_1, cov, fit.at_1), 0.0))
@@ -517,11 +619,26 @@ def _square_esds(drawn: _Drawn, fit: _Widths) -> np.ndarray:
     return esd
 
 
+def evidence(gain: float, scatter: float, noise: float, n_width: int,
+             n_pattern: int) -> float | None:
+    """ΔBIC (Schwarz 1978) for the Stephens widths over one isotropic strain.
+
+    ``gain`` is the χ² the ``n_pattern`` patterns buy over one strain, and
+    ``scatter`` what a width per d-spacing still buys over them.  Each of the
+    ``n_width`` widths is one observation.  ``noise`` is the pattern's own χ²
+    per point, and the widths left over scatter by that each at least: lines
+    that overlap determine few of their widths, and the rest scatter by nothing.
+    """
+    left = max(scatter, (n_width - n_pattern) * noise)
+    return delta_bic(gain + left, left, n_width, n_pattern - 1)
+
+
 def analyse_strain(model: CompiledModel, values: dict[str, float], *,
                    min_weight_frac: float = 1e-6,
-                   instrument_y_refined: bool | None = None
+                   instrument_y_refined: bool | None = None,
+                   drawn: list[_Drawn] | None = None
                    ) -> list[StrainAnalysis]:
-    """Detect directional (Stephens) width misfit, one result per phase.
+    """Measure directional (Stephens) width misfit, one result per phase.
 
     Runs whether or not the phase already carries a ``microstrain`` block: with
     one, the question becomes "is there anisotropy *left*", which is how the
@@ -529,16 +646,15 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
     free structural parameter, a scale-only impurity or a phase whose widths
     are held from an instrument profile (WP-1335, #250).  The question is
     about the specimen's widths, and a held width model is where a
-    directional misfit has nowhere else to show.  Whether the strategy
-    should act on the finding is the Layer-2 veto's call, as for a refined
-    block.  Rietveld mode only — Le Bail and
+    directional misfit has nowhere else to show.  Rietveld mode only — Le Bail and
     Pawley widths are shared with empirical intensities, so a width error there
     is not separable from an intensity one.
 
     ``instrument_y_refined`` is the runner's record of whether Y was refined
     on this pattern, copied to every row.  It changes no number here: the
     model cannot say where its Y came from, and the reader needs it to know
-    what a ratio read with Y means.
+    what a ratio read with Y means.  ``drawn`` is :func:`drawn_phases`'s
+    answer for this model and these values, where the caller has it.
     """
     # Empty on a model whose grid is not an angle, and the reason runs through
     # the whole module rather than sitting on one line: it iterates
@@ -551,12 +667,11 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
     if model.mode != "rietveld" or is_tof_model(model):
         return []
     out: list[StrainAnalysis] = []
-    for ip, cp in enumerate(model.phases):
+    phases = drawn_phases(model, values) if drawn is None else drawn
+    for ip, (cp, drawn) in enumerate(zip(model.phases, phases, strict=True)):
         basis = stephens_basis(resolve_group(
             cp.reflections.spacegroup,
             cp.reflections.operations)).astype(np.float64)
-        min_refl = max(STRAIN_MIN_REFLECTIONS, len(basis) + 1)
-        drawn = _Drawn(model, values, ip)
         # ``live`` only excludes a reflection drawn with no intensity to speak
         # of.  A weak one costs nothing, since every solve weighs it by what
         # the data say of it.  Which directions may be *named* is a separate,
@@ -569,7 +684,10 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         common = dict(phase_index=ip, n_reflections_used=n_used,
                       n_patterns=len(basis),
                       instrument_y_refined=instrument_y_refined)
-        if n_used < min_refl:          # and it pays no solve (WP-1335)
+        # one d-spacing more than the patterns is the first that can disagree
+        # with them; fewer pay no solve (WP-1335)
+        n_width = len(np.unique(drawn.group[live]))
+        if n_width <= len(basis):
             out.append(StrainAnalysis(**common))
             continue
 
@@ -581,34 +699,40 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         # direction is rational, so only nuclear rows may be quoted (WP-1326)
         nameable = live & ~np.asarray(cp.reflections.is_satellite)
 
-        def read(start, amp):
-            """The isotropic and directional answers, and what may be named."""
-            iso = _isotropic(drawn, amp, start)
+        def read(iso):
+            """The directional answer, and what may be named."""
             fitted = _directional(drawn, templates, iso)
             # The ratio is quoted only over reflections that carry real
             # leverage.  Every live reflection informs the fit, but naming a
             # direction, and dividing by its width, on the strength of a weak
             # high-angle peak overstates: the model extrapolates freely where
             # nothing holds it down.
-            lev = np.where(live, drawn.leverage(fitted.width, fitted.amp), 0.0)
-            return iso, fitted, np.nonzero(
+            lev = np.where(live, drawn.leverage(fitted.at), 0.0)
+            return fitted, np.nonzero(
                 nameable & (lev > _QUOTABLE_WEIGHT_FRAC * lev.max()))[0]
 
-        iso, fitted, idx = read(float(np.median(drawn.current[live])),
-                                np.ones(drawn.n_group))
         # The instrument's Y is the same tanθ column as the phase's strain
         # (``lorentzian_fwhm`` adds them), and a plan that frees Y and not
         # ``lor_strain`` (``mccusker_default``) puts the specimen's strain
         # there.  The phase's own width then reaches zero along some
-        # direction.  That reading has no ratio, so the arm reads the whole
-        # tanθ width, Y included, and says so (WP-2348).
+        # direction, or along every one.  That reading has no ratio, so the arm
+        # reads the whole tanθ width, Y included, and says so (WP-2348).
         y_inst = float(values.get("instrument.profile.y", 0.0))
-        with_y = None
-        if len(idx) >= 2:
-            with_y = bool((fitted.width[idx] <= 0.0).any() and y_inst > 0.0)
-            if with_y:
-                drawn.gam_l = drawn.gam_l - y_inst * drawn.tan
-                iso, fitted, idx = read(float(iso.par[0]) + y_inst, iso.amp)
+        lam = float(np.median(drawn.current[live]))
+        iso = _isotropic(drawn, np.ones(drawn.n_group), lam,
+                         drawn.start if np.all(drawn.current == lam) else None)
+        with_y = y_inst > 0.0 and iso.par[0] <= 0.0
+        if not with_y:
+            fitted, idx = read(iso)
+            with_y = (y_inst > 0.0 and len(idx) >= 2
+                      and bool((fitted.width[idx] <= 0.0).any()))
+        if with_y:
+            # the same peaks, their tanθ width counted from Y down
+            iso.at.drawn = drawn = copy.copy(drawn)
+            drawn.gam_l = drawn.gam_l - y_inst * drawn.tan
+            iso.at.width = iso.at.width + y_inst
+            iso = _isotropic(drawn, iso.amp, float(iso.par[0]) + y_inst, iso.at)
+            fitted, idx = read(iso)
         # ``r2``: of what a width of its own for every reflection would gain
         # over one isotropic strain, the share the Laue-allowed patterns gain.
         # All three are χ² of nested models at their minima, so no choice
@@ -616,7 +740,11 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         free = _per_reflection(drawn, iso)
         most = iso.chi2 - min(free.chi2, fitted.chi2)
         r2 = (iso.chi2 - fitted.chi2) / most if most > 0.0 else 0.0
-        common |= dict(r2=r2, settled=iso.settled and fitted.settled and free.settled)
+        gain = iso.chi2 - fitted.chi2
+        common |= dict(
+            r2=r2, settled=iso.settled and fitted.settled and free.settled,
+            delta_bic=evidence(gain, most - gain, free.chi2 / len(free.at.resid),
+                               n_width, len(basis)))
         if len(idx) < 2:
             # one quotable direction is no contrast at all: a pattern whose
             # leverage sits on a single peak cannot say anything about
@@ -627,11 +755,12 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         at_live = templates[live]
         norm = at_live / np.maximum(np.linalg.norm(at_live, axis=0), 1e-300)
         cond = float(lapack.cond(norm.T @ norm)) if len(basis) > 1 else 1.0
-        common |= dict(gram_condition=cond,
-                       separable=bool(cond <= STRAIN_MAX_GRAM_CONDITION),
-                       instrument_y_included=with_y)
-        hi_i = idx[int(np.argmax(fitted.width[idx]))]
-        lo_i = idx[int(np.argmin(fitted.width[idx]))]
+        common |= dict(gram_condition=cond, instrument_y_included=with_y)
+        # directions one symmetry ties have one width to rounding, and the
+        # first of them is named
+        wide, tied = fitted.width[idx], 1e-9 * fitted.width[idx].max()
+        hi_i = idx[int(np.argmax(wide >= wide.max() - tied))]
+        lo_i = idx[int(np.argmax(wide <= wide.min() + tied))]
         lo, hi = float(fitted.width[lo_i]), float(fitted.width[hi_i])
         # each width over its esd, σ(Λ) = σ(Λ²)/2Λ
         esd2 = _square_esds(drawn, fitted)
@@ -640,21 +769,14 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
                 0.0 if width == 0.0 else float(2.0 * width ** 2 / esd2[i])
                 for i, width in ((lo_i, lo), (hi_i, hi)))
         common |= dict(narrowest_over_esd=lo_seen)
-        if hi_seen < PHASE_SUPPORT_SIGMA:
+        if hi_seen < STRAIN_WIDTH_SIGMA:
             # no strain width is seen in any direction
             out.append(StrainAnalysis(**common))
             continue
         hkl = cp.reflections.hkl
         common |= dict(broadest_hkl=tuple(int(v) for v in hkl[hi_i]))
-        if lo_seen < PHASE_SUPPORT_SIGMA:
-            # the verdict's alone, never quoted: see the module docstring
-            ratio = hi / float(np.sqrt(lo ** 2 + PHASE_SUPPORT_SIGMA * esd2[lo_i]))
-        else:
-            ratio = hi / lo
-            common |= dict(anisotropy=ratio,
+        if lo_seen >= STRAIN_WIDTH_SIGMA:
+            common |= dict(anisotropy=hi / lo,
                            narrowest_hkl=tuple(int(v) for v in hkl[lo_i]))
-        # a solve that did not reach its minimum has no verdict to give
-        out.append(StrainAnalysis(
-            **common, detected=(common["settled"] and r2 >= STRAIN_MIN_R2
-                                and ratio >= STRAIN_MIN_ANISOTROPY)))
+        out.append(StrainAnalysis(**common))
     return out

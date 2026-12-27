@@ -45,10 +45,29 @@ def _nac():
     return data, structure, instrument
 
 
-def _bound_hit_paths(result) -> set[str]:
-    # a floor's finding is ``FLOOR_HIT`` (WP-1929), and ``at_bound`` projects both
-    return {p for d in result.diagnostics if d.code in ("BOUND_HIT", "FLOOR_HIT")
-            for p in d.where}
+#: the codes whose every path is a bound finding ``at_bound`` projects: a
+#: box side, a floor (WP-1929), and the inequality rows an LM block holds the
+#: answer on (``CONSTRAINT_ACTIVE``)
+BOUND_CODES = ("BOUND_HIT", "FLOOR_HIT", "CONSTRAINT_ACTIVE")
+
+
+def _bound_hit_paths(result, record=()) -> set[str]:
+    """Every path the result's bound findings name, which ``at_bound`` must
+    equal.
+
+    ``PHASE_UNCONSTRAINED`` absorbs a ``FLOOR_HIT`` about its own phase and
+    names its paths beside the ones it held, which are not on a bound.  So
+    its share is read through ``record``, the diagnostics of the answer's
+    history node, which keeps the absorbed finding: a path counts when that
+    record's ``FLOOR_HIT`` names it and the result's ``PHASE_UNCONSTRAINED``
+    names it.
+    """
+    named = {p for d in result.diagnostics if d.code in BOUND_CODES
+             for p in d.where}
+    recorded = {p for d in record if d.code == "FLOOR_HIT" for p in d.where}
+    absorbed = {p for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"
+                for p in d.where if p in recorded}
+    return named | absorbed
 
 
 @pytest.fixture(scope="module")
@@ -307,13 +326,14 @@ def test_a_result_without_esds_has_no_uncorrected_esd(lebail):
                             stderr=0.1).stderr_uncorrected is None
 
 
-def test_a_joint_fit_divides_by_the_factor_of_its_weighted_residual(monkeypatch):
+def test_a_joint_fit_divides_by_the_factor_it_applied(monkeypatch):
     """The joint writer (``JointRefinement._parameters``), shared
-    and per-pattern rows alike.
+    and per-pattern rows alike, at weights 1:4 and at a common factor.
 
-    Weighted 1:4, the joint solve's factor reads the weighted residual and
-    ``Statistics.esd_inflation`` the unweighted one: 1.173 against 1.129
-    (measured 2026-10-20), so this fixture separates the two divisors.
+    The factor is read on Δ/σ, so it is the printed one at any weights, and
+    3:3 gives every esd of unit weight.  Read on the weighted residual it was
+    1.173 against a printed 1.129 at 1:4 (2026-10-20), and 3:3 moved every
+    esd by 4 %.
     """
     from rietx import JointRefinement
     from tests.test_multi_histogram import perturbed_inputs, synthesize
@@ -325,12 +345,24 @@ def test_a_joint_fit_divides_by_the_factor_of_its_weighted_residual(monkeypatch)
                    bkg=[70.0, 5.0, -2.0], seed=2),
     ]
 
-    def joint():
+    def joint(weights=(1.0, 4.0)):
         structure, instruments = perturbed_inputs()
         return JointRefinement(structure, instruments).fit(
-            patterns, plan="mccusker_default", weights=[1.0, 4.0])
+            patterns, plan="mccusker_default", weights=list(weights))
 
     result = joint()
+    unit, common = joint((1.0, 1.0)), joint((3.0, 3.0))
+    for r in (result, unit, common):
+        applied = [p.stderr / p.stderr_uncorrected for p in r.parameters
+                   if p.stderr is not None]
+        assert applied == pytest.approx([r.statistics.esd_inflation] * len(applied),
+                                        rel=0.0075)
+    at_unit = {p.path: (p.value, p.stderr) for p in unit.parameters}
+    for p in common.parameters:
+        value, esd = at_unit[p.path]
+        if esd is not None:
+            assert p.stderr == pytest.approx(esd, rel=1e-3), p.path
+            assert abs(p.value - value) < 0.01 * esd, p.path
     assert result.status == "converged"
     assert any(p.path.startswith("pattern.") and p.stderr is not None
                for p in result.parameters)

@@ -100,9 +100,7 @@ def _phase(name, sg, cell, atoms, **kw):
     a, b, c, al, be, ga = cell
     return rx.Phase(
         name=name, space_group=sg,
-        # cell bounds left open on purpose: the default per-stage window
-        # (params.vector.cell_window) is anchored on the value each stage
-        # starts from, and a finite bound here would suppress it
+        # cell bounds left open on purpose: a finite bound is the caller's claim
         cell=rx.Cell(a=_p(a), b=_p(b), c=_p(c),
                      alpha=_p(al), beta=_p(be), gamma=_p(ga)),
         atoms=[rx.Atom(label=lab, species=sp, x=_p(x), y=_p(y), z=_p(z),
@@ -333,15 +331,13 @@ def test_sample1_fractions_within_participant_spread(sample1_results, sample):
 @pytest.mark.slow
 @pytest.mark.xdist_group("qpa-sample1")
 @pytest.mark.parametrize("sample", SAMPLE1)
-def test_flank_lobes_name_their_peak_and_buy_no_impurity(sample1_results, sample):
+def test_flank_lobes_name_their_peak(sample1_results, sample):
     """WP-1977's acceptance.  Each strong line leaves a misfit lobe on its
     flank, 0.15-0.29° below it on cpd-1c and cpd-1f, and with the ticks on the
-    peaks (WP-1908) the 0.08° window lists them.  Each such row within 0.5°
+    peaks (WP-1908) they lie past 0.08° from any tick.  Each such row within 0.5°
     of a strong line (drawn height above a tenth of the pattern's tallest)
-    now says it sits unresolved on a drawn peak (``UnmatchedPeak.flank``),
-    and Layer 2 suggests no impurity phase: the mixtures were weighed from
-    three known phases.  On the tree before, cpd-1b got ``add_impurity_phase``
-    at 0.50 from such rows."""
+    says it sits unresolved on a drawn peak (``ResidualPeak.flank``).
+    The mixtures were weighed from three known phases."""
     result = sample1_results[sample]
     tt = np.asarray(result.two_theta)
     bragg = np.asarray(result.y_calc) - np.asarray(result.y_background)
@@ -349,20 +345,18 @@ def test_flank_lobes_name_their_peak_and_buy_no_impurity(sample1_results, sample
     height = bragg[np.clip(np.searchsorted(tt, ticks), 0, len(tt) - 1)]
     strong = ticks[height > 0.1 * bragg.max()]
     report = rx.build_report(result)
-    near = [u for u in report.unmatched if u.kind == "unmatched_obs"
+    near = [u for u in report.residual_peaks if u.height_over_sigma > 0
+            and np.min(np.abs(ticks - u.two_theta)) > 0.08
             and np.min(np.abs(strong - u.two_theta)) < 0.5]
     loose = [(round(u.two_theta, 2), round(u.height_over_sigma, 1))
              for u in near if not u.flank.on_flank]
     assert loose == [], f"{sample}: {loose}"
-    impurity = [a.confidence for a in report.suggested_actions
-                if a.kind == "add_impurity_phase" and a.active]
-    assert impurity == [], f"{sample}: add_impurity_phase {impurity}"
 
 
 @pytest.mark.slow
 @pytest.mark.xdist_group("qpa-sample1")
 def test_a_supported_trace_phase_is_never_held(sample1_results):
-    """``cell_window``'s own counter-example, one tier up (WP-1301).
+    """A bound on every cell cost this fit its answer; a hold must not (WP-1301).
 
     Lives here rather than beside the rest of the hold's tests
     (``tests/test_held_phase.py``) because it reads this suite's shared
@@ -430,8 +424,8 @@ def test_sample2_brucite_march_dollase():
     ``brucite_phase``); brucite index 3 in the phase list below."""
     _require_data()
     biso = ("phases.0.atoms.*.biso", "phases.1.atoms.*.biso",
-            "phases.2.atoms.*.biso", "phases.3.atoms.0.biso",
-            "phases.3.atoms.1.biso")
+            "phases.2.atoms.*.biso", "phases.3.atoms.Mg.biso",
+            "phases.3.atoms.O.biso")
     ref, result = _fit(
         "cpd-2",
         [corundum_phase(), zincite_phase(), fluorite_phase(),
@@ -455,11 +449,12 @@ def test_sample2_brucite_march_dollase():
 
     # each fitted step's covariance computed again at its stored values gives
     # this fit's derived esds back (WP-1990): four correlated scales
-    from tests.test_step_covariance import _derived, _same
+    from tests.test_step_covariance import _derived, _same, _same_screens
 
     ref.checkout(ref._head_id)
     ref._recompute_answer(rx.read_pattern(DATA / "cpd-2.prn"))
     _same(_derived(ref.result_), _derived(result))
+    _same_screens(ref.result_, result)
 
 
 @pytest.mark.slow
@@ -475,8 +470,8 @@ def test_sample2_brucite_spherical_harmonics(order):
     in the frame of WP-1960 D2 (ψ = 0 on a reflection plate) is positive."""
     _require_data()
     biso = ("phases.0.atoms.*.biso", "phases.1.atoms.*.biso",
-            "phases.2.atoms.*.biso", "phases.3.atoms.0.biso",
-            "phases.3.atoms.1.biso")
+            "phases.2.atoms.*.biso", "phases.3.atoms.Mg.biso",
+            "phases.3.atoms.O.biso")
     _ref, result = _fit(
         "cpd-2",
         [corundum_phase(), zincite_phase(), fluorite_phase(),

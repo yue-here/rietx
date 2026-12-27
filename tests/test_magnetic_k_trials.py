@@ -26,9 +26,11 @@ from rietx.schemas.structure import Atom, Cell, Phase
 from rietx.strategy.magnetic import (
     SOLVE_K_OFFSET_MARGIN_DEG,
     SOLVE_K_TIE_DELTA_BIC,
+    SOLVE_TOP_K,
     MagneticTrial,
     MomentRow,
     _best_eligible_delta_bic,
+    _k_from_the_report,
     _score_k_trials,
     _within_k_offset_margin,
 )
@@ -182,6 +184,35 @@ def test_k_trials_1_keeps_the_single_k_behaviour(true_k_and_data, monkeypatch):
     assert len(solution.k_trials) == 1
     assert solution.k_trials[0].k == ("0", "0", "1/2")
     assert not any(d.code == "K_VECTOR_UNSEPARATED" for d in solution.diagnostics)
+
+
+@pytest.mark.xdist_group("magnetic-k-trials-true-k")
+def test_top_k_cuts_the_reported_candidate_list_and_never_the_pick(true_k_and_data):
+    """`SOLVE_TOP_K`'s named synthetic case (WP-2017 group L, ruled 2026-11-18).
+
+    The real satellite arm (nothing monkeypatched) on this k = (0,0,1/2)
+    pattern lists five candidate k's: the true one matching 11 satellites and
+    four matching none, (0,1/2,0), (0,1/2,1/2), (1/2,1/2,0) and (1/2,1/2,1/2).
+    `top_k` cuts that list to what the solution reports in `k_candidates`; a
+    candidate that matches nothing is never walked, so the pick and its
+    ranking are the same at every cut.  At the shipped 3 the reported list
+    stops at (0,1/2,1/2); 2 or 4 shortens or lengthens it, and the pick does
+    not move.  Not marked slow: it is the case that reaches an audited
+    constant, three solves of about 1 s on macOS arm64.
+    """
+    ref, data, truth = true_k_and_data
+    shipped = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+")
+    assert [c[0] for c in shipped.k_candidates] == [
+        "(0, 0, 1/2)", "(0, 1/2, 0)", "(0, 1/2, 1/2)"], shipped.k_candidates
+    assert len(shipped.k_trials) == 1
+    for top_k, length in ((SOLVE_TOP_K - 1, 2), (SOLVE_TOP_K + 1, 4)):
+        moved = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+",
+                                  top_k=top_k)
+        assert len(moved.k_candidates) == length, moved.k_candidates
+        assert moved.k == shipped.k == ("0", "0", "1/2")
+        assert moved.best.bns_number == shipped.best.bns_number == truth.bns_number
+        assert ([(t.bns_number, t.delta_bic) for t in moved.trials]
+                == [(t.bns_number, t.delta_bic) for t in shipped.trials])
 
 
 # ================================================== the ranking helpers, direct
@@ -342,3 +373,37 @@ def test_score_k_trials_single_k_run_reports_nothing_extra():
     assert len(rows) == 1
     assert not diagnostics
     assert not caveats
+
+
+def _evidence(on_lines, ks, unexplained=1):
+    """The counts of #2457, with a candidate at each of ``ks`` that matches."""
+    return SatelliteEvidence(
+        phase_index=0, radiation="neutron",
+        n_residual_peaks=on_lines + unexplained, n_unexplained=unexplained,
+        excess_on_nuclear_lines=on_lines, excess_on_absent_lattice_lines=0,
+        generator="test_fake",
+        candidates=[SatelliteCandidate(
+            k=list(k), name="k", vector=f"({' '.join(k)})", n_satellites=11,
+            matched=1, matched_fraction=1.0, worst_offset_deg=0.1) for k in ks],
+        note="fake evidence")
+
+
+@pytest.mark.parametrize("ks, route", [
+    ([("1/2", "1/2", "1/2")], "satellite ranking"), ([], "no candidate k")])
+def test_the_k_step_says_when_k_0_went_untested(ks, route):
+    """Five residual peaks on nuclear lines and one stray: the step goes by the
+    stray, so both reasons it can give name the five, both readings of them, and
+    the call that tests k = 0 (#2457).  The k's handed on do not change."""
+    got, took, reason = _k_from_the_report(_evidence(5, ks), SOLVE_TOP_K)
+    assert took == route
+    said = ("5 residual peak(s) sit on nuclear lines: that is a nuclear misfit "
+            "or a k = 0 structure, and k = 0 was not tested. k=(0, 0, 0) tests it")
+    assert said in reason
+    plain_ks, plain_route, plain = _k_from_the_report(_evidence(0, ks), SOLVE_TOP_K)
+    assert (got, took) == (plain_ks, plain_route)
+    assert "nuclear lines" not in plain and "k = 0" not in plain
+    # a generator of the caller's that hands on k = 0 leaves nothing untested
+    if ks:
+        *_, listed = _k_from_the_report(
+            _evidence(5, [*ks, ("0", "0", "0")]), SOLVE_TOP_K)
+        assert "was not tested" not in listed

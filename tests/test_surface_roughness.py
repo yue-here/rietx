@@ -161,7 +161,7 @@ def test_b_is_bimodal_both_limits_are_the_identity():
 
     This is a genuine refinement hazard (a flat-gradient dead zone the
     optimiser can wander into), which is why the staged plan seeds b near the
-    sensitive region and roughness_depression is defined on the modelled
+    sensitive region and roughness_intensity_decrease is defined on the modelled
     depression rather than on b itself.
     """
     a = 0.5
@@ -180,7 +180,7 @@ def test_b_is_bimodal_both_limits_are_the_identity():
 def test_the_sensitive_b_moves_out_as_the_lowest_fitted_angle_rises():
     """Data starting at 20 deg is sensitive to a different b than data from 5.
 
-    The staged-plan seed and the reading of roughness_depression both depend
+    The staged-plan seed and the reading of roughness_intensity_decrease both depend
     on this, so pin it.
     """
     grid = np.geomspace(1e-3, 5.0, 4000)
@@ -459,8 +459,8 @@ def test_every_analytic_column_matches_fd_with_roughness_on(block):
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
     free = ["phases.0.scale", "phases.0.cell.a",
-            "phases.0.atoms.1.dof.0", "phases.0.atoms.0.adp.0",
-            "phases.0.atoms.0.adp.1", "phases.0.atoms.1.adp.0",
+            "phases.0.atoms.O.dof.0", "phases.0.atoms.Ti.adp.0",
+            "phases.0.atoms.Ti.adp.1", "phases.0.atoms.O.adp.0",
             "phases.0.preferred_orientation.r",
             "instrument.geometry.surface_roughness."
             + ("b" if block.kind == "suortti" else "c"),
@@ -697,7 +697,7 @@ def test_the_roughness_screen_reaches_a_single_and_a_joint_result():
         "phases.*.scale", "phases.*.atoms.*.biso", "instrument.background.c*",
         "instrument.geometry.surface_roughness.*"], max_iter=15)])
     keys = {f"instrument.geometry.surface_roughness.{k}" for k in "ab"} | {
-        f"phases.0.atoms.{j}.biso" for j in (0, 1)}
+        f"phases.0.atoms.{label}.biso" for label in ("La", "B")}
 
     def inputs(block):
         structure = make_lab6()
@@ -716,6 +716,12 @@ def test_the_roughness_screen_reaches_a_single_and_a_joint_result():
     assert all(0.0 <= v <= 1.0 for v in table.values()), table
     again = type(result).model_validate_json(result.model_dump_json())
     assert again.identifiability.roughness_absorption == table
+    # and the fit's step, drawn again in a window, measures the same (WP-1990)
+    kept = rx.Refinement(*inputs(rough()))
+    kept.fit(data, plan=plan, telemetry=False)
+    kept._recompute_answer(data)
+    assert kept.result_.identifiability.roughness_absorption == pytest.approx(
+        table, abs=1e-3)
     assert screen(None).identifiability.roughness_absorption == {}
 
     structure, plain = inputs(None)
@@ -731,30 +737,34 @@ def test_the_roughness_screen_reaches_a_single_and_a_joint_result():
     plt.close("all")
 
 
-def test_a_dead_roughness_correction_reads_as_a_depression_near_zero():
+#: the paths a fit that freed the Suortti b moved
+_MOVED = ("instrument.geometry.surface_roughness.b",)
+
+
+def test_a_dead_roughness_correction_reads_as_an_intensity_decrease_near_zero():
     """Both dead branches of the Suortti model give the same number: a large b
     is exactly as inert as a zero one, so the parameter would show only half
     the cases.  The size is a field and no finding (WP-2005): the 1 % line that
     made it a warning was rietx's own."""
-    from rietx.refine import _roughness_depression, _roughness_regime_diagnostics
+    from rietx.refine import _roughness_intensity_decrease, _roughness_regime_diagnostics
 
     for b in (1e-6, 60.0):
         model, values = _lab6_bb(RoughnessSuortti(
             a=Parameter(value=0.5, min=0.0, max=1.0),
             b=Parameter(value=b, min=0.0, max=100.0)))
-        assert 0.0 <= _roughness_depression(model, values) < 1e-3, b
-        assert not _roughness_regime_diagnostics(model, values), b
+        assert 0.0 <= _roughness_intensity_decrease(model, values) < 1e-3, b
+        assert not _roughness_regime_diagnostics(model, values, _MOVED), b
 
     # ... and a correction that genuinely bites
     model, values = _lab6_bb(RoughnessSuortti(
         a=Parameter(value=0.4, min=0.0, max=1.0),
         b=Parameter(value=0.3, min=0.0, max=5.0)))
-    assert _roughness_depression(model, values) > 0.05
-    assert not _roughness_regime_diagnostics(model, values)
+    assert _roughness_intensity_decrease(model, values) > 0.05
+    assert not _roughness_regime_diagnostics(model, values, _MOVED)
 
     # no roughness model: no number, never a zero
     model, values = _lab6_bb(None)
-    assert _roughness_depression(model, values) is None
+    assert _roughness_intensity_decrease(model, values) is None
 
 
 def test_a_switched_off_suortti_block_says_its_esds_depend_on_the_off_state():
@@ -770,8 +780,12 @@ def test_a_switched_off_suortti_block_says_its_esds_depend_on_the_off_state():
         model, values = _lab6_bb(RoughnessSuortti(
             a=Parameter(value=a, min=0.0, max=1.0),
             b=Parameter(value=b, min=0.0, max=5.0)))
-        return _roughness_regime_diagnostics(model, values)
+        return _roughness_regime_diagnostics(model, values, _MOVED)
 
+    model, values = _lab6_bb(RoughnessSuortti(
+        a=Parameter(value=0.5, min=0.0, max=1.0), b=Parameter(value=0.0, min=0.0, max=5.0)))
+    # a block no stage moved is the caller's own off state (WP-2004)
+    assert _roughness_regime_diagnostics(model, values, ()) == []
     for a, b, at in ((0.5, 0.0, "b = 0"), (1.0, 0.5, "a = 1")):
         (d,) = findings(a, b)
         assert (d.code, d.level) == ("ROUGHNESS_UNCONSTRAINED", "warning")
@@ -791,7 +805,7 @@ def test_pitschke_outside_its_regime_is_flagged_not_clamped():
         c=Parameter(value=1.0, min=0.0, max=4.0, transform="softplus"),
         tau=Parameter(value=0.15, min=0.0, max=0.3)), two_theta_min=7.0,
         structure=_big_cell_structure())
-    diags = [d for d in _roughness_regime_diagnostics(model, values)
+    diags = [d for d in _roughness_regime_diagnostics(model, values, _MOVED)
              if d.code == "ROUGHNESS_OUTSIDE_REGIME"]
     assert diags and diags[0].level == "warning"
     assert "exceeds sin(theta)" in diags[0].message
@@ -806,7 +820,7 @@ def test_pitschke_outside_its_regime_is_flagged_not_clamped():
         tau=Parameter(value=0.05, min=0.0, max=0.3)), two_theta_min=7.0,
         structure=_big_cell_structure())
     assert [(d.code, d.level) for d in
-            _roughness_regime_diagnostics(model, values)] == [
+            _roughness_regime_diagnostics(model, values, _MOVED)] == [
         ("ROUGHNESS_PAST_TURNOVER", "info")]
 
     # comfortably inside the regime: neither
@@ -814,7 +828,7 @@ def test_pitschke_outside_its_regime_is_flagged_not_clamped():
         c=Parameter(value=1.0, min=0.0, max=4.0, transform="softplus"),
         tau=Parameter(value=0.02, min=0.0, max=0.3)), two_theta_min=7.0,
         structure=_big_cell_structure())
-    assert not _roughness_regime_diagnostics(model, values)
+    assert not _roughness_regime_diagnostics(model, values, _MOVED)
 
 
 def test_background_absorption_numbers_are_unchanged_by_the_refactor():
@@ -922,17 +936,19 @@ def test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted():
 # What the refinements do:
 #
 #   phase      Rwp off   Rwp on    refined (a, b)     Biso off -> on
-#   corundum   0.1436    0.1430    (0.034, 4.92)      0.233 -> 0.417
+#   corundum   0.1436    0.1436    (0.927, 0)         0.233 -> 0.233
 #   zincite    0.1056    0.1056    (1.000, 0.31)      0.828 -> 0.828
-#   fluorite   0.1761    0.1760    (0.000, 0.0139)    0.394 -> 0.457
+#   fluorite   0.1761    0.1760    (0.286, 0.0192)    0.394 -> 0.455
 #
-# (Re-measured 2026-11-19, after qpa_plan moved lines_axial ahead of
-# sample_broadening.  Before that move corundum drove the correction back to
-# the exact identity at Rwp 0.1436 either way.)  Zincite's a = 1 is the
-# identity.  Corundum and fluorite each walk the roughness <-> Biso flat
-# direction: a low-angle depression *and* both Biso up to compensate, buying
-# 0.0006 and 0.0001 in Rwp.  That is the roughness<->Biso degeneracy moving along
-# its flat direction, which is exactly what this WP exists to make visible.
+# (Re-measured 2026-12-24.)  Corundum's b = 0 and zincite's a = 1 are the
+# identity.  Fluorite walks the roughness <-> Biso flat direction: a low-angle
+# depression *and* both Biso up to compensate, buying 0.0001 in Rwp.
+#
+# Corundum has a second minimum on that direction, at (0.03, 4.9) with Biso
+# 0.417 and an Rwp 0.0006 lower.  A start at a = 0.05, 0.3 or 0.8 with b seeded
+# at 1.0 still lands there, and would fail bar 1 below.  This test's start does
+# not.  It did on macOS from 2026-11-19 until the exact column for an
+# aperture at zero (WP-1955, 2026-11-24): see WP-2017 § Inherited.
 #
 # Consequence for WP-0502's open question: roughness is **not** a competing
 # explanation for the signed sample-1 QPA bias (zincite low, corundum high)
@@ -942,15 +958,7 @@ def test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted():
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("phase_name", [
-    pytest.param("corundum", marks=pytest.mark.xfail(strict=False, reason=(
-        "walks the roughness <-> Biso flat direction to b = 4.92 +/- 3.52, Biso "
-        "0.233 -> 0.417, at roughness_absorption 0.91, under HIGH_CORRELATION "
-        "(rho -0.99) and a roughness_depression of 1 % or more (under it on "
-        "Windows, 2026-12-24, where it passes), since qpa_plan ran "
-        "lines_axial before sample_broadening (WP-2017 § Inherited, kept by the "
-        "maintainer 2026-11-19; macOS arm64, one platform measured)"))),
-    "fluorite", "zincite"])
+@pytest.mark.parametrize("phase_name", ["corundum", "fluorite", "zincite"])
 def test_qarr_pure_phases_cannot_constrain_roughness(phase_name):
     """Real back-packed Bragg-Brentano specimens: the fences must hold.
 
@@ -1032,7 +1040,7 @@ def test_qarr_pure_phases_cannot_constrain_roughness(phase_name):
     #    is inert because a has gone to 1.0 is not a claim — R is identically 1
     #    there, so b has no gradient and its esd means nothing; the depression
     #    reads near zero there.)
-    if on.roughness_depression >= 0.01:
+    if on.roughness_intensity_decrease >= 0.01:
         assert b.stderr is None or b.stderr > b.value, (
             f"{phase_name}: b = {b.value:.4g} ± {b.stderr:.4g} claims a "
             f"resolved roughness from a pattern with no low-angle reflections")

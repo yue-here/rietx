@@ -156,12 +156,12 @@ def test_wrong_frees_globbing_and_last_successful_call(tmp_path):
         _call(parameters=[_param("instrument.zero_shift", 0.0)],
               freed=["instrument.zero_shift", "phases.0.cell.a",
                      "instrument.background.c1", "phases.0.scale",
-                     "phases.0.atoms.0.biso"]),
+                     "phases.0.atoms.La.biso"]),
         _call(ok=False),
     ], {"verdict": "converged", "summary": ""})
     card = score_episode(edir, truth)
     # scale is ALWAYS_LEGIT (textbook stage 1), biso is a genuine wrong-free
-    assert card["wrong_frees"] == ["phases.0.atoms.0.biso"]
+    assert card["wrong_frees"] == ["phases.0.atoms.La.biso"]
     assert card["n_failed_calls"] == 1
     assert card["passed"]  # graded on the successful call, not the failure
 
@@ -626,7 +626,7 @@ def _firing_report():
             "exchangeable": True}]},
         "summary": ("3 misfit regions; the top 3 carry 90% of χ².\n"
                     + ARCHIVED_CLAUSE),
-        "suggested_actions": [{"kind": "add_impurity_phase",
+        "suggested_actions": [{"kind": "refine_biso",
                                "confidence": 0.9, "execution": "advice"}],
     }, ARCHIVED_CLAUSE
 
@@ -808,7 +808,7 @@ def test_shim_strips_execution_when_the_condition_says_so(tmp_path,
     monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", lambda request: stub)
     response = run_episode(edir)
     actions = response["report"]["suggested_actions"]
-    assert actions == [{"kind": "add_impurity_phase", "confidence": 0.9}]
+    assert actions == [{"kind": "refine_biso", "confidence": 0.9}]
 
 
 # ----------------------------------------------------------------------
