@@ -1016,6 +1016,199 @@ what it costs here.
 
 ## Handover log
 
+### 2026-12-26, second entry — `compare_freed` refuses two fits on different cuts (#2648, ghostshift runner)
+
+Branch `compare-cuts-1226`, from `mike-repairs-1226`. This replaces what the entry below says a user is told: the
+message about two cuts is gone from `COMPARISON_UNCONVERGED`, and no field or code waits on Yue.
+
+*Settled by Claude under Rule 5, Convention, and Rule 4, A new API; a blind check agreed.* `compare_freed` raises
+`ValueError` where the two last stages left different shares of each peak outside their windows. It raises for every other
+pair it cannot compare, and `cumulative_delta_chi2` refuses the same defect. The alternative was a warning beside the
+ΔBIC. In the second row below that ΔBIC favours a false parameter in 11 of 12 pairs, and nothing else in the
+answer shows it. A comparison with a very large gain is refused too, and one call repairs it.
+
+*The message* names the looser fit and both shares, and ends in a `run_stage` call that frees nothing new. The call was run
+as printed on 24 unequal pairs (12 seeds, either fit the looser). ΔBIC then went against the false parameter in all 24, at
+-6.9 to -8.3. It carries the fit's own settings, so it also works on a branch and where a stage held a column.
+
+*Time of flight.* A bank's χ² is read on full windows whatever cut the stage was solved on, so a coarse `lorentz_window_tol`
+leaves the fit above its minimum. `compare_freed` refuses that pair too. `distortion_block_tests` lets it through, because its
+restart is what finishes such a fit (`_test_one`). It still refuses an unequal `window_area_tol`, and a test holds that the held
+refit, the restart and the reduced child all end on a closed parent's cut.
+
+*Other callers.* `predict_then_verify` runs its trial at the fit's own cut, so no unequal pair is known to reach it. It
+caught every `ValueError` in silence. It now stays silent only where nothing was added, and otherwise `reason`
+carries the refusal. Joint and sequential refinements are refused by type before this check. The magnetic solver, `suggest` and
+the GUI's server do not call `compare_freed`.
+
+*The manual and the skill* pass `window_area_tol=ref.result_.stages[-1].window_area_tol` in their example, which works after a
+closing stage and without one.
+
+*Also on this branch* (WP-1205 and WP-2133 are closed). The File menu's Export and Save a copy started beside the project, which
+the server refuses where the project lies outside the home folder and the folder `rietx gui` was started in. `project_doc` now
+sends `save_in`: the project's folder where the window may write there, otherwise home. The refusal names the folders to
+choose from. *Settled by Claude under WP-1205's ruling on the two roots, which is unchanged.* The alternative was the project's own
+`exports/`, which suits an export and not a copy.
+
+*Checked* (Windows 11, Python 3.12, `[dev]` with playwright, `-n 3`, other sessions' tests running beside it). The report, comparison,
+refine, magnetic, distortion, FullProf, GUI server and tree-wide files with their slow rows: 8903 passed, 20 skipped, 25 xfailed,
+2 failed. The two failures are `test_gui_dist.py` on the committed page, which is built from the older source. They pass on a local
+build, which is not committed (`GUI_DIST_PUBLISH` is on). `python -m tests.reader_output` is unchanged against
+`mike-repairs-1226`. The full suite was not run.
+
+### 2026-12-26 — two fits share peak windows only where both ended on the same cut (#2648, ghostshift runner)
+
+Mike's session answered the entry of 2026-12-25 on that day, from its own measurements, and asked for one
+change here. Branch `mike-repairs-1226`.
+
+*The defect.* `compare_freed` read the restricted fit on the fuller fit's windows even where one fit had a closing
+stage and the other had none. Each answer is the optimum on its own cut, so neither set reads both. Reproduced on
+the 12 nuclear pairs of `tests/test_one_window_set.py`, error of the χ² drop against both fits closed, rms (max):
+
+| restricted / fuller | own windows | `compare_freed` before | now |
+|---|---|---|---|
+| 2 % / 2 % | 0.77 (1.66) | 0.05 (0.16) | 0.05 (0.16) |
+| 2 % / 0.1 % | 22 (32) | 30 (30) | 22 (32) |
+| 0.1 % / 2 % | 22 (34) | 22 (34) | 22 (34) |
+| 2 % / 2 % with `window_slack_deg=0.5` | 9.4 (21) | 0.75 (0.80) | 0.75 (0.80) |
+
+*Built.* `share_windows` returns its model unchanged where the two `window_area_tol` differ, so every reader of
+shared windows has the rule. A bank never shares, so its Lorentzian fraction needs no rule there. Two slacks still
+share, since sharing helps there (last row).
+
+*No pair rietx makes itself is unequal.* `predict_then_verify`, `profile_interval` and `distortion_block_tests` refit at
+the fraction their fit ended on, and `rigid_body_misfit` runs both arms at 2 %. A test now holds the first two.
+
+*What a user is told.* In the third row the pair comes out of order, and `COMPARISON_UNCONVERGED` fired in 11 of 12. It
+blamed a missed optimum and advised more iterations, which change nothing. It now names the two cuts and says to end
+both fits on one. In the second row ΔBIC favours the false parameter in 11 of 12 pairs, and 11 carry no warning. That
+code does not cover it: neither fit is short of its optimum, and nothing is out of order. The manual, the docstring and the
+release note say it. A field or a code for it waits on Yue.
+
+*Corrected.* Only a fit with a magnetic width keeps its own windows. Moments without one share, and always did. The
+docstring, the manual, the release note and the entries below said every magnetic phase.
+
+*Left to Mike's session:* sharing the magnetic windows (`win_mag`), the guard for peaks too broad extended to them, and the
+unequal cuts of a default fit that frees a magnetic width.
+
+*Checked* (Windows 11, Python 3.12, `[dev]`, `-n 3`, another session's tests running beside it). The report, comparison, interval,
+refine, extinction, FullProf, magnetic and distortion files with their slow rows: 5035 passed, 14 skipped, 19 xfailed. Indexing
+with its acceptance file, project readers, joint fits and the tree-wide checks: 7276 passed, 7 skipped, 3 xfailed. The two
+selections overlap. `python -m tests.reader_output` is unchanged against the base. The full suite was not run.
+
+### 2026-12-25, second entry — the three items the entry below left (#2648, ghostshift runner)
+
+1. **Four refits in a row fell in χ² and each read `converged`.** The mechanism is
+   [WP-2084](2084-lab6-has-two-minima-in-the-widths.md)'s: a stage that starts a hair under a Γ_G² row drops
+   the row. It is recorded there with its fix, which changes default fits and waits on Yue.
+2. **`NESTED_COST_MARGIN` = 2 is read in χ²** (`468b8e7c7c`). WP-2220's ruling of 2026-11-20 gives the margin "in
+   units of the minimised cost (data χ² plus any restraint and penalty rows)", ΔBIC's units.
+   `chi2_ordered` compared `cost_final`, half of that, so it allowed 4. No other reader has the factor.
+   `sequential._better` compares two costs, where it cancels. `_entry_cost` reads the whole χ².
+3. **The two interval ends that moved from their reference stay.** Both moves are far under 0.1 esd:
+
+| end | before | now | windows at 0.1 % | move from the reference, in the fit's esd | in the interval's own σ (end / 1.645) |
+|---|---|---|---|---|---|
+| extinction, fluorapatite (µm²) | 0.752 | 0.736 | 0.749 | 0.007 (esd 1.96) | 0.03 (0.455) |
+| Y on its floor, `test_acceptance_wavelength.py` (deg) | 0.01630 | 0.01612 | 0.01631 | 0.010 (esd 0.0181) | 0.02 (0.0099) |
+
+*Settled by Claude* (blind `decision-check`).
+- Item 2 is a fix under the 2026-11-20 ruling. The alternative was to write 4 in the comment.
+- Item 3 keeps the form, since the shifts are a tenth of the bar. The alternative was a closing stage of 1e-3 on every
+  refit, at 1.3 to 1.6 times each fit's time.
+
+*Second review* (`generality-review` on the merged batch, stack 19). The action, the margin and the joint interval's scale
+hold. What it found was wording, fixed there: the audit rows and docstrings now say which windows each χ² is read on, and
+name the fits whose stopping noise passes the margin. A fit with a magnetic width keeps its own windows, but its ordering check
+moved with the margin. Not built: a field on `FreedComparison` that says whether the pair shared one window set. Without it, a
+pair that could not share them reads like one that did. Its name would be Yue's.
+
+### 2026-12-25 — two fits rietx compares are read on one set of peak windows (#2648, ghostshift runner)
+
+A refit from a fit's own answer lands on another χ². WP-2062's 20th session measured 1.5 rms and left it
+open. The cause is the frozen window. Each fit cuts a peak where 2 % of its area is left. A width that
+moves by a tenth of its esd carries the cut across a channel, and the peak's height there enters or
+leaves Σw·Δ². Tightening the solver's stop alone leaves the scatter. Windows at 0.1 % alone remove it.
+
+*Size* (simulated, two cubic phases, half-Lorentzian peaks, 8 seeds; refit minus fit in Σw·Δ², rms / max):
+
+| what varies | scatter |
+|---|---|
+| counts in the strongest peak 10³ / 10⁴ / 10⁵ / 10⁶ | 0 / 0.30 (0.82) / 0.46 (1.06) / 3.8 (6.2) |
+| channels per FWHM 2.5 / 5 / 10 / 20 | 0.03 / 0.30 / 0.66 (1.77) / 0.39 (1.03) |
+| phases 1 / 2 / 3 / 4 | 0.06 / 0.30 / 0.41 / 0.47 (1.29) |
+| Gaussian peaks | 0 |
+| fluorapatite, SRM 660c, `bigcell-structural`, `bigcell-pawley` | 0, 0.06, 0, 0.17 |
+
+Values move by under 0.15 esd in most cases, and by 0.48 at 10⁶ counts. Esds move by under 2 %, and by 7.8 % at 10⁶ counts.
+
+*What it does to a comparison.* A nested pair whose added parameter is truly zero, 12 seeds, error of the
+χ² drop against the same pair on 0.1 % windows, rms (max):
+
+| how the pair is read | error |
+|---|---|
+| two default fits | 0.11 to 1.49 (3.7) |
+| both answers on one fit's windows | 0.02 to 0.18 for a width, 0.05 to 0.44 for an occupancy |
+| statistics evaluated once at each answer on 0.1 % windows | 0.17 at 10³ counts, 1.5 at 10⁴, 16 at 10⁵ |
+| closing stage at 1e-3 on both | 0.002 to 0.008, at 1.3 to 1.6 times the wall time (loaded PC) |
+
+The bar is a likelihood-ratio 3.84 and BIC's ln N of 8 to 10 for each parameter, so 0.1 to 0.5 is enough.
+The third row is worst because the answer is not the minimum of the model it is read on.
+
+*Built.* A pair is read on the fuller fit's windows. `model.forward.share_windows` puts one compile on
+another's, reflection by reflection. `compare_freed` reads the restricted answer there, and `chi2_ordered`
+both costs. `predict_then_verify`, `distortion_block_tests` and `rigid_body_misfit` go through the same reading.
+`profile_interval` pins what the fit freed, so its refits compile on the fit's windows
+(`_trial(on_fit_windows=True)`). A refit whose peaks outgrow them sizes its own. No fit's own number moves.
+
+`compare_freed` as committed, 12 null pairs with Y truly zero: 0.05 rms and 0.16 at most, against 0.77 and
+1.67 on each fit's own windows.
+
+A first version gave every trial its fit's windows and quadrature counts, and two rows caught it.
+A trial that freed S/L drew no asymmetry, because the fit had no FCJ nodes. A cubic and a tetragonal model
+were paired by index, although (200) is another line in each. So node counts are never shared, a trial that
+frees more sizes its own windows, and two space groups are read each on its own.
+`profile_fraction` keeps its own windows. It walks a width out to half the pattern, and it was not measured.
+
+`profile_interval` on a Lorentzian width, distance of the ends from ±1.96 esd, 6 seeds at each of 10⁴, 10⁵ and
+10⁶ counts: 0.36, 0.67 and 0.47 esd rms before, 0.06, 0.06 and 0.09 now. Ten of the 18 converged fits
+read `fit_is_minimum` before, and all 18 do now. Refits fell from 27-41 to 21-22. On BT-1 LaMnO₃ the ends sit up to 0.2 esd from those with every
+window at 0.1 %, as before.
+
+*Moved pins.* `examples/guides/next.py`: ΔBIC +30.9 → +30.5, and +30.5 is what windows at 0.1 % give.
+`examples/guides/interval.py` (fluorapatite): the upper end of the extinction interval 0.752 → 0.736 µm², against 0.749 at 0.1 %. That one
+moved away from the reference. The cut itself sets that end: at cuts from 3 % to 0.5 % it runs from 0.79 to 0.74
+on either rule, so 0.752 at 2 % was a chance match. The Ca1 Biso interval went from 0.367-0.594 to 0.368-0.593.
+`test_acceptance_wavelength.py`, the one-sided end of Y on its floor: 0.01630 → 0.01612, against 0.01631 at 0.1 %. This one is a
+bias and holds at every cut. The fit sized its windows at Y = 0, and a pinned Y adds a tail they cut. It is 0.01 esd. The
+scatter it replaces was 0.4 to 0.7 esd on the simulated widths.
+
+*Settled by Claude* (blind `decision-check`, whose picks matched).
+1. A default fit's χ² stays as it is, and the manual says how to compare two by hand. A closing stage for
+   every fit is ruled out by Yue's 2026-11-19 ruling, and a wider reading of the statistics
+   measured worse. A taper at the cut would change every number and every golden.
+2. Sharing windows inside rietx's own comparisons is a fix, under the 2026-11-22 delegation on result and
+   report fields.
+
+*Waits on Mike* (answered, entry of 2026-12-26). A fit with a magnetic width is compared as before. Moments without one
+share windows. `share_windows` returns its model
+unchanged, and one condition there turns it on. The extinction screen's class fits also keep their
+own windows. The ΔBIC of `distortion_block_tests` moves with `compare_freed`'s reading. Its refits do not. On 8
+seeds with all blocks truly zero, refits on one window set gave the same rows as before.
+
+*Found beside it.*
+- `StageResult.cost_final` is half the sum of squares. So `NESTED_COST_MARGIN` = 2 let a fuller fit end
+  4 above in χ², while its comment reads the margin in ΔBIC's units. *Fixed the same day, entry above.*
+- On SRM 660c a closing stage at 1e-3 leaves the fit short of its minimum. Four refits in turn fell by 45, 214, 241 and 329
+  in χ² (18906) while U, V and W slid by 1.4 to 3 esd, each reported `converged`.
+  Turning the shift test off changes nothing. The Gaussian width variance sits on its floor there.
+  *Explained the same day, entry above.*
+
+*Tests.* `tests/test_one_window_set.py`. Release note `issue2648-windows.numbers-that-move.md`.
+*Gates* (Windows, `[dev]`, no jax or torch, so their rows skipped): the test files the change reaches with the documents' and
+tree-wide files, 4002 passed. Backends, goldens and compiled kernels passed on the same source. Slow rows of 14 files, 46 passed and
+the one pin above moved. The printout and the audit table are unchanged against the base. The full suite did not run. Branch `refit-scatter-1225`, on `pawley-chi2-1225`, no PR.
+
 ### 2026-12-23 — R7's narrower windows lost fits that start 2 % off in the cell; the stage now starts over on the wide ones (ghostshift runner)
 
 A single fit whose cell starts about 2 % off failed more often since R7. Such a fit finds its cell

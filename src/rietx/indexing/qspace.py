@@ -85,9 +85,12 @@ def design_matrix(hkl: np.ndarray) -> np.ndarray:
     h = np.asarray(hkl, dtype=np.float64)
     if h.ndim != 2 or h.shape[1] != 3:
         raise ValueError("hkl must be (N, 3)")
-    return np.column_stack([h[:, 0] ** 2, h[:, 1] ** 2, h[:, 2] ** 2,
-                            h[:, 1] * h[:, 2], h[:, 0] * h[:, 2],
-                            h[:, 0] * h[:, 1]])
+    m = np.empty((len(h), 6))
+    m[:, :3] = h * h
+    np.multiply(h[:, 1], h[:, 2], out=m[:, 3])
+    np.multiply(h[:, 0], h[:, 2], out=m[:, 4])
+    np.multiply(h[:, 0], h[:, 1], out=m[:, 5])
+    return m
 
 
 def centring_allows(hkl: np.ndarray, centring: str) -> np.ndarray:
@@ -180,9 +183,9 @@ def cell_from_af(af: np.ndarray) -> tuple[float, float, float, float, float, flo
             "lattice")
     g = np.linalg.inv(gstar)
     a, b, c = (float(np.sqrt(g[i, i])) for i in range(3))
-    alpha = float(np.degrees(np.arccos(np.clip(g[1, 2] / (b * c), -1.0, 1.0))))
-    beta = float(np.degrees(np.arccos(np.clip(g[0, 2] / (a * c), -1.0, 1.0))))
-    gamma = float(np.degrees(np.arccos(np.clip(g[0, 1] / (a * b), -1.0, 1.0))))
+    alpha, beta, gamma = (
+        float(np.degrees(np.arccos(min(max(cos, -1.0), 1.0))))
+        for cos in (g[1, 2] / (b * c), g[0, 2] / (a * c), g[0, 1] / (a * b)))
     return a, b, c, alpha, beta, gamma
 
 

@@ -940,7 +940,7 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
 
 
 def main(argv: list[str] | None = None) -> None:
-    from ..cli import CommandParser
+    from ..cli import CommandParser, port_number
 
     parser = CommandParser(
         prog="rietx watch",
@@ -949,12 +949,14 @@ def main(argv: list[str] | None = None) -> None:
                         help="directory to scan (default: the working "
                              "directory); a directory that is itself a run "
                              "opens straight onto it")
-    parser.add_argument("--port", type=int, default=8899)
+    parser.add_argument("--port", type=port_number, default=8899)
     parser.add_argument("--open", action="store_true", help="open a browser")
     parser.add_argument("--read-only", action="store_true",
                         help="serve without the two verbs: the page offers no "
                              "way to cancel a running fit and no way to open "
                              "one in the GUI, and both routes refuse")
     args = parser.parse_args(argv)
+    if args.directory is not None and not Path(args.directory).is_dir():
+        parser.error(f"{args.directory} is not a directory")
     serve(args.directory, port=args.port, open_browser=args.open,
           allow_cancel=not args.read_only, allow_gui=not args.read_only)

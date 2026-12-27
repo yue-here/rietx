@@ -24,7 +24,8 @@ from rietx.schemas.results import (
     Identifiability,
     RefinementResult,
     Statistics,
-    _cap_high_correlation,
+    _cap_pairs,
+    diagnostic_view,
 )
 
 PATHS = ["phases.0.scale", "phases.0.cell.a", "instrument.zero_shift"]
@@ -135,29 +136,17 @@ def _resolve(dotted: str) -> None:
         cls = models[0] if models else None
 
 
-def test_the_omitted_rows_suggestion_names_a_field_that_exists():
-    """The defect WP-1990 was filed for: the suggestion said
-    ``result.identifiability`` carried a full correlation matrix, and it
-    carried five pairs.  Each omitted-count row must now name the matrix by
-    its field, and every attribute it names must be declared."""
+def test_the_line_counting_the_rest_names_a_field_that_exists():
+    """The defect WP-1990 was filed for: the printed list named a field that did
+    not hold what it said.  Every attribute the counting line names is declared."""
     import re
 
     diags = [_corr_diag(f"a{i}", f"b{i}", 0.9 + i * 0.001) for i in range(12)]
-    rows = [d for d in _cap_high_correlation(diags)
-            if d.code.endswith("_OMITTED")]
-    assert rows
-    for row in rows:
-        named = re.findall(r"result(?:\.\w+)+", row.suggestion)
-        assert "result.identifiability.correlation" in named, row.suggestion
-        # a joint fit carries the top list too, so it is not "a single fit's"
-        assert "single fit" not in row.suggestion, row.suggestion
-        # the matrix holds None against a direction the data do not determine,
-        # which is what a FLAT_DIRECTION_OMITTED reader needs to be told
-        assert "None where the data leave a pair undetermined" in row.suggestion
-        # a replay prints this row too and has no identifiability
-        assert "a result from rietx.replay carries none" in row.suggestion
-        for dotted in named:
-            _resolve(dotted)
+    *_, line = _cap_pairs(diagnostic_view(diags))
+    named = re.findall(r"result(?:\.\w+)+", line)
+    assert named, line
+    for dotted in named:
+        _resolve(dotted)
 
 
 def _corr_diag(a: str, b: str, rho: float):

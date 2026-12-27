@@ -135,7 +135,8 @@ def test_a_slot_may_name_a_declared_parameter(tmp_path):
 
 @pytest.mark.parametrize("value, vary", [
     ("=u0;", None), ("= 2*u0 - 0.004;", None), ("=u0; min 0 max 1", None),
-    ("=u0;: 0.004", None), ("=other;: 0.004`_0.0002", True)])
+    ("=u0;: 0.004", None), ("=u0;: 5.e-3", None),
+    ("=other;: 0.004`_0.0002", True), ("=other;: 4.e-3`_2.e-4", True)])
 def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
     """``=expr;`` is how a ``.inp`` ties a slot to a ``prm`` (Technical
     Reference v6 §2.4), so its ``;`` belongs to the value. The number TOPAS
@@ -154,7 +155,7 @@ def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
     assert inst.profile.u.value == pytest.approx(0.034)
 
 
-@pytest.mark.parametrize("value", ["=nowhere;", "=0.004; 0.009", "=0.004;: 5.e-3"])
+@pytest.mark.parametrize("value", ["=nowhere;", "=0.004; 0.009", "=0.004;: n"])
 def test_a_slot_equation_that_is_not_read_whole_is_refused(tmp_path, value):
     model = _with_call(tmp_path, f"TCHZ_Peak_Type(pku, {value}, !pkv, -0.002, !pkw, 0.003, "
                                  "!pkx, 0.03, !pky, 0.008, !pkz, 0.0015)")
@@ -288,6 +289,29 @@ def test_the_refusal_says_what_was_measured_about_a_negative_variance(
     else:
         assert "negative X is not measured" in message
         assert "absolute value" not in message
+
+
+@pytest.mark.parametrize("cards, read", [
+    ("start_X 10\n finish_X 140", True), ("finish_X = 100 + 40;", True),
+    ("start_X 10\n finish_X 150", False), ("start_X 10", False),
+    ("finish_X nope", False), ("", False)])
+def test_a_width_is_judged_in_the_range_the_file_fits(tmp_path, cards, read):
+    """The dataset's ``start_X`` and ``finish_X``. A file stating no end is
+    judged to 180° (WP-2326)."""
+    call = ("TCHZ_Peak_Type(!a, -0.001, !b, 0.0, !c, 0.01, !d, 0.0, !e, 0.008, "
+            "!f, 0.001)")      # negative above 144.903°
+    model = _with_call(tmp_path, f"{cards}\n  {call}")
+    ref, _ = case_nacl_xray()
+    if not read:
+        with pytest.raises(ValueError, match=r"negative above 2θ = 144\.903°"):
+            topas.to_instrument(model, ref.fitted_instrument)
+        return
+    found = []
+    out = topas.to_instrument(model, ref.fitted_instrument, diagnostics=found)
+    assert out.profile.u.value == -0.001
+    (d,) = [d for d in found if "negative" in d.message]
+    assert (d.level, d.code) == ("info", "TOPAS_PROFILE_ADJUSTED")
+    assert "above 2θ = 144.903°" in d.message and "140° the file fits" in d.message
 
 
 def test_a_gaussian_variance_that_is_negative_only_to_rounding_is_read(tmp_path):

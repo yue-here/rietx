@@ -128,8 +128,8 @@ def test_two_starting_splits_report_the_same_moment_per_position(degenerate_patt
         assert result.identifiability is not None, tag
         rhos = {frozenset([c.path_a, c.path_b]): c.rho
                for c in result.identifiability.top_correlations}
-        pair_key = frozenset(["phases.0.atoms.0.moment.dof0",
-                              "phases.0.atoms.1.moment.dof0"])
+        pair_key = frozenset(["phases.0.atoms.Mn1.moment.dof0",
+                              "phases.0.atoms.Mn2.moment.dof0"])
         assert pair_key in rhos, (tag, rhos)
         assert abs(rhos[pair_key]) >= MOMENT_PAIR_RHO_MIN, (tag, rhos[pair_key])
 
@@ -174,7 +174,7 @@ def test_two_starting_splits_report_the_same_moment_per_position(degenerate_patt
 
     one = rx.Refinement(rx.Structure(phases=[single_moment_phase(2.0)]), neutron())
     one.fit(degenerate_pattern, plan=PLAN)
-    alone = one.result_.parameter("phases.0.atoms.0.moment.dof0")
+    alone = one.result_.parameter("phases.0.atoms.Mn1.moment.dof0")
     assert 2 * abs(alone.value) == pytest.approx(row_a.cosited_magnitude,
                                                  abs=2 * alone.stderr)
     for row in (row_a, row_b):
@@ -242,11 +242,11 @@ def test_pair_degenerate_moments_quadrature_and_esd_are_correct():
     rho, sqrt(m_a^2+m_b^2) and its covariance-propagated esd match a
     from-scratch formula."""
     a = MomentEvidence(phase="p", atom="Mn1", ion="Mn3+",
-                       path="phases.0.atoms.0.moment.dof0",
+                       path="phases.0.atoms.Mn1.moment.dof0",
                        magnitude=3.0, magnitude_esd=0.2,
                        crystalaxis=[3.0, 0.0, 0.0], approximation="MHO3")
     b = MomentEvidence(phase="p", atom="Mn2", ion="Mn3+",
-                       path="phases.0.atoms.1.moment.dof0",
+                       path="phases.0.atoms.Mn2.moment.dof0",
                        magnitude=4.0, magnitude_esd=0.3,
                        crystalaxis=[0.0, 4.0, 0.0], approximation="MHO3")
     rho = 0.97

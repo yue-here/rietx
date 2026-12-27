@@ -422,8 +422,8 @@ def _capillary_model(mu_r: float, *, kind: str = "debye_scherrer"):
                           intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    free = ["phases.0.atoms.1.dof.0", "phases.0.atoms.0.adp.0",
-            "phases.0.atoms.0.adp.1", "phases.0.atoms.1.adp.0",
+    free = ["phases.0.atoms.O.dof.0", "phases.0.atoms.Ti.adp.0",
+            "phases.0.atoms.Ti.adp.1", "phases.0.atoms.O.adp.0",
             "phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
             "phases.0.extinction"]
     for p in free:
@@ -764,8 +764,8 @@ def test_neglecting_capillary_absorption_biases_biso_low_by_the_predicted_amount
     ref_off, without = run(None)
     assert with_it.status == "converged" and without.status == "converged"
 
-    b_on = with_it.parameter("phases.0.atoms.0.biso")
-    b_off = without.parameter("phases.0.atoms.0.biso")
+    b_on = with_it.parameter("phases.0.atoms.La.biso")
+    b_off = without.parameter("phases.0.atoms.La.biso")
     assert b_on.stderr and b_on.stderr > 0
 
     # corrected: unbiased

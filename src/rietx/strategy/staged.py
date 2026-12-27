@@ -21,11 +21,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode
 from ..schemas.pattern import is_tof_model
 
-# INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, CORRELATION_GUARD,
+# INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, LEBAIL_PASSES, CORRELATION_GUARD,
 # PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL and CLOSING_WINDOW_TOL are defined
 # beside the mirror because the pydantic fields need them at class-definition
 # time and this module is the *upper* layer; they are re-exported here, where
@@ -35,6 +36,7 @@ from ..schemas.plan import (
     CORRELATION_GUARD,
     INTERMEDIATE_FTOL,
     INTERMEDIATE_LORENTZ_WINDOW_TOL,
+    LEBAIL_PASSES,
     MAGNETIC_WIDTH_NAMES,  # noqa: F401  re-exported beside the predicate
     PHASE_SUPPORT_SIGMA,
     SHIFT_OVER_ESD_TOL,
@@ -52,7 +54,7 @@ CLOSING_STAGE_NAME = "closing"
 
 #: ``phases.i.atoms.j.u11`` … — the stored anisotropic components, grouped by
 #: site for the positive-definiteness guard.
-_ADP_COMPONENT = re.compile(r"^(phases\.\d+\.atoms\.\d+)\.u(11|22|33|12|13|23)$")
+_ADP_COMPONENT = re.compile(rf"^(phases\.\d+\.atoms\.{SEGMENT})\.u(11|22|33|12|13|23)$")
 _U_ORDER = {"11": 0, "22": 1, "33": 2, "12": 3, "13": 4, "23": 5}
 
 #: The displacement-parameter stage frees whichever representation each site
@@ -140,7 +142,7 @@ class Stage:
     #: the measured worst-case trial-point rejection rate so a stage needing
     #: max_iter genuine iterations is never cut short.  A runaway guard, never
     #: a timer: every converging fit measured stays an order of magnitude
-    #: inside it, and a stage that hits it reports STAGE_MAX_ITER.
+    #: inside it, and a stage that hits it says so in its status.
     max_iter: int = 100
     #: this stage's own ftol (relative cost-decrease termination), overriding
     #: whatever schedule the plan sets.  ``None`` = take it from the plan
@@ -162,7 +164,8 @@ class Stage:
     #: start every row this stage frees that sits exactly on a lower bound of
     #: 0 or above at this value, before solving
     #: (``ParameterTable.seed_floored``; recorded in ``StageResult.seeded``).
-    #: 0 = no seed.  A row that can go negative is never seeded.  The
+    #: 0 = no seed.  A row that can go negative is never seeded, and an axial
+    #: ratio takes the lift's start instead (``forward.axial_lift_start``).  The
     #: roughness stage is the one shipped stage that seeds, at 0.3.  Suortti
     #: roughness is the identity at b = 0, so the seed says where its solve
     #: starts, near the band where the data see it.  The extinction and
@@ -205,7 +208,7 @@ class Stage:
     #: is ~0.1°); a fit that *tests a hypothesis it must not walk toward* —
     #: the indexing Pawley validation, whose candidate may be metrically
     #: wrong by design — declares the capture range its verdict needs
-    #: (``indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG``).  ``None`` = the
+    #: (``indexing.workflow.validation_window_slack_deg``).  ``None`` = the
     #: default; frozen at stage compile like every other discrete choice.
     window_slack_deg: float | None = None
     #: path globs this stage **fixes** after it frees ``turn_on`` (WP-2208,
@@ -367,9 +370,8 @@ _SAMPLE_PROFILE_GLOBS = ["phases.*.lor_size", "phases.*.lor_strain",
 #: whose peaks have not been placed yet is a peak hunting for whatever misfit
 #: the wrong zero and cell are producing.  By this stage the widths and
 #: positions are settled, which is what makes a broad feature distinguishable
-#: from a mis-modelled reflection at all — and the
-#: ``HUMP_TOO_NARROW`` guard is only meaningful once the resolution
-#: function it compares against has been refined.
+#: from a mis-modelled reflection at all — and a hump's width in instrument
+#: widths only means something once the resolution function has been refined.
 #:
 #: Only ``mccusker_structural``, deliberately.  The profile-only plans have no
 #: displacement parameter for a hump to bias, so a stage there would buy a
@@ -542,24 +544,23 @@ class RefinementPlan:
     intermediate_ftol: float | None = INTERMEDIATE_FTOL
     #: the cap on Le Bail passes (WP-1323).  A pass is one whole run of the plan;
     #: extracted intensities are frozen inside a run, so intensities and profile
-    #: converge only by alternating.  ``1`` is the single run every fit made
-    #: before this field, bit for bit.  Above 1 under ``mode="lebail"``,
-    #: ``Refinement.fit`` repeats the plan, keeps the best pass and records why
-    #: it stopped (``LEBAIL_ALTERNATION_STOPPED``).  Ignored in every
-    #: other mode, where there is nothing to alternate.
-    lebail_passes: int = 1
+    #: converge only by alternating.  ``1`` is a single run, the default until
+    #: 1.15 (:data:`~rietx.schemas.plan.LEBAIL_PASSES`).  Above 1 under
+    #: ``mode="lebail"``, ``Refinement.fit`` repeats the plan, keeps the best
+    #: pass and records why it stopped (``LEBAIL_ALTERNATION_STOPPED``).
+    #: Ignored in every other mode, where there is nothing to alternate.
+    lebail_passes: int = LEBAIL_PASSES
     #: the absent-phase hold's threshold, in esds of the phase's scale against
     #: the counting noise (WP-1301, WP-1523; a caller's option since WP-2002
     #: B1, ruled 2026-10-19).  At each stage start a phase under it has every
     #: free structural column held, its scale left free; at the answer a held
     #: phase now above it is released and one that fell under it is put back
-    #: where the stage found it and held, with one more solve.  The default cell
-    #: window (``params.vector.cell_window``) is applied to the same phases.
+    #: where the stage found it and held, with one more solve.
     #: Read by ``Refinement._run_stage`` through ``fit``,
     #: ``JointRefinement.fit`` and a series, each through
     #: :func:`~rietx.schemas.plan.check_phase_support_sigma`.  ``None`` switches
     #: all of that off: no stage holds, releases or restores a phase for
-    #: support, and no cell is windowed.  ``PHASE_UNCONSTRAINED`` still reports
+    #: support.  ``PHASE_UNCONSTRAINED`` still reports
     #: a phase under :data:`PHASE_SUPPORT_SIGMA`, whose structural parameters
     #: then refined without signal.  The default reproduces every fit before
     #: the field, bit for bit.  A phase with no reflection in the fitted range
@@ -963,8 +964,8 @@ class RefinementPlan:
         whose stages free something else is your own plan and runs as given
         (:func:`~rietx.strategy.calibration.settle_wavelength`).
 
-        **A declared H/L stays at its value**, the receiving slit's height
-        over the goniometer radius (WP-2012, the maintainer's ruling of
+        **A declared H/L stays at its value**, half the receiving slit's
+        height over the goniometer radius (WP-2012, the maintainer's ruling of
         2026-11-01).  The FCJ weight is symmetric under S/L ↔ H/L, so a
         pattern cannot tell the two apart.  With none declared (H/L at 0),
         H/L follows S/L and one number refines (``Stage.tie_axial_ratios``, his
@@ -1290,9 +1291,18 @@ _MODE_SUBSTITUTES: dict[tuple[str, str], str] = {
 #: ``lab_bragg_brentano`` comes with it: the Ka2 ratio and the axial ratios
 #: stay at the caller's values.  An unstated geometry, a capillary and a
 #: transmission plate swap nothing, so they run the name as it stands.
+#:
+#: That ruling names ``mccusker_default``.  Yue widened it to the three names
+#: after it on 2026-12-26 (issue #1409 item 8, WP-2369), so that a cell does
+#: not depend on which general preset was typed.  The two presets that free
+#: both offsets are absent: ``instrument_calibrate`` holds a
+#: certified cell, which is what separates the pair, and ``lab_bragg_brentano``
+#: is for an offset pinned outside the fit.
 _GEOMETRY_SWAPS: dict[tuple[str, str], tuple[tuple[str, ...], tuple[str, ...]]] = {
-    ("mccusker_default", "bragg_brentano"): (
-        ("instrument.geometry.sample_displacement",), ("instrument.zero_shift",)),
+    (name, "bragg_brentano"): (
+        ("instrument.geometry.sample_displacement",), ("instrument.zero_shift",))
+    for name in ("mccusker_default", "mccusker_structural", "profile_only",
+                 "pawley_default")
 }
 
 #: The glob naming the stage a geometry's swap acts in.
@@ -1348,7 +1358,8 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode,
     instrument's ``Geometry.kind``; a name in :data:`_GEOMETRY_SWAPS`
     under that kind frees its globs in the zero's stage *in place of* the
     zero, after the mode's substitution, so a Le Bail or Pawley run of
-    ``"mccusker_default"`` swaps too.  ``None`` makes no claim and swaps nothing, which is what a
+    ``"mccusker_default"`` swaps too, and ends on the plan ``profile_only``
+    or ``pawley_default`` runs under that geometry.  ``None`` makes no claim and swaps nothing, which is what a
     caller without an instrument passes.  A plan object or a ``PlanSpec`` is
     run as given: only a name is resolved.
     """
@@ -1405,12 +1416,13 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "The IUCr guideline's turn-on order (McCusker et al., 1999). It "
             "frees the scale and background, then the zero shift, then the "
             "lattice parameters, then the profile widths. Every structural "
-            "parameter stays fixed."),
+            "parameter stays fixed. On a stated Bragg-Brentano geometry the "
+            "specimen displacement refines in place of the zero shift."),
         modes=("rietveld",),
         when_to_use=(
             "A known structure after a Pawley fit of the same data has set "
             "the profile. Hold that profile with `Refinement.hold`, or this "
-            "plan frees its widths and zero shift again. On a calibrated "
+            "plan frees its widths and peak offset again. On a calibrated "
             "instrument, use `sample_refine` instead. Return to this plan "
             "whenever a structural refinement has gone wrong, because it "
             "converges the parameters everything else depends on."),
@@ -1423,7 +1435,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "free. Displacement parameters follow (Biso, or the anisotropic "
             "tensor each site declares). Then come preferred orientation "
             "(March-Dollase or spherical-harmonics texture), extinction and "
-            "surface roughness, where the structure declares them."),
+            "surface roughness, where the structure declares them. On a stated "
+            "Bragg-Brentano geometry the specimen displacement refines in "
+            "place of the zero shift."),
         modes=("rietveld",),
         when_to_use=(
             "A structure worth refining against data good enough to carry it. "
@@ -1464,7 +1478,8 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "or the specimen displacement, such as a calibrated goniometer or "
             "an internal standard. This plan frees both in one stage. Unpinned, "
             "they are collinear with the lattice parameters. "
-            "`mccusker_default` frees the zero shift, and on a stated "
+            "`mccusker_default` and `mccusker_structural` free the zero shift, "
+            "and on a stated "
             "Bragg-Brentano geometry the specimen displacement in its place, "
             "never both and never the emission-line weights or S/L. This plan "
             "refines specimen and instrument effects together, so read the "
@@ -1481,7 +1496,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "stays put. So does one beside a cell you left unfixed, and the "
             "result says so. Swapping the axial ratios S/L and H/L leaves the "
             "pattern unchanged, so only one number refines. If you know the "
-            "receiving slit's height, set H/L to it over the goniometer radius "
+            "receiving slit's height, set H/L to half of it over the goniometer radius "
             "first, and S/L refines alone. Where H/L is 0 it follows S/L. It ends "
             "with the closing stage, because every later fit inherits the "
             "calibration's error."),
@@ -1529,7 +1544,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
     "profile_only": PlanInfo(
         title="Cell + profile, no structure",
         description=(
-            "Background, zero shift, lattice parameters and widths. Every "
+            "Background, zero shift, lattice parameters and widths. On a "
+            "stated Bragg-Brentano geometry the specimen displacement refines "
+            "in place of the zero shift. Every "
             "structural parameter stays fixed. In Rietveld mode the first "
             "stage also refines each phase's scale. In Le Bail mode, the "
             "plan extracts the per-hkl intensities by "
@@ -1540,20 +1557,27 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "A known lattice with an unknown structure, or one you do not trust. Use it "
             "for indexing checks, for intensities to feed structure solution, "
             "or for a lattice parameter and width measurement that does not "
-            "depend on any structural model."),
+            "depend on any structural model. Le Bail mode needs a cell and peak "
+            "widths near the answer. From any other start use `pawley_default`."),
     ),
     "pawley_default": PlanInfo(
         title="Pawley whole-pattern",
         description=(
-            "The same order as the Le Bail plan. The per-hkl intensities "
+            "The same order as the Le Bail plan, with the same choice of zero "
+            "shift or specimen displacement. The per-hkl intensities "
             "refine inside the least squares, so they carry esds. No "
-            "restraint splits an overlapped group: the plan flags it, and "
-            "its members' esds say the data cannot split it."),
+            "restraint splits an overlapped group, and its members' esds say "
+            "how well the data split it. The plan frees no axial divergence, "
+            "which pulls the low-angle peaks down in 2θ."),
         modes=("pawley",),
         when_to_use=(
-            "Intensities that need uncertainties, for structure solution or a "
-            "peak-shape study. Read `PAWLEY_OVERLAP_UNRESOLVED` before using "
-            "an intensity from an overlapped group."),
+            "The first fit without a structure, for a cell or widths from a "
+            "rough start. Also intensities that need uncertainties, for "
+            "structure solution or a peak-shape study. `RefinementResult.overlap_groups` lists the "
+            "reflections too close to measure apart, with each group's summed "
+            "intensity and its esd. For an accurate cell, give the instrument "
+            "its calibrated axial divergence first, or ask `Refinement.suggest` "
+            "whether the data call for `instrument.geometry.axial_sl`."),
     ),
     "magnetic_width": PlanInfo(
         title="Magnetic broadening (three steps)",
@@ -1780,7 +1804,8 @@ def plan_from_flags(paths: Iterable[str],
     started from, so the answer is solved once more on windows cut at the
     widths it found, as the presets' own last stage does where the model has
     nothing for it to free.  It also starts an axial ratio S/L that stands at
-    zero from ``AXIAL_SL_START``.  A stage that frees S/L before the sample's
+    zero off it again, where the lift would (its ``seed`` asks for a start, and
+    :func:`~rietx.model.forward.axial_lift_start` gives the number).  A stage that frees S/L before the sample's
     widths can drive it to zero, where its column vanishes and no later stage
     moves it (:func:`~rietx.model.forward.apertures_to_lift`).  Half of the
     fluorapatite standard's points ended there, the cell 2.5 esd off.  Where the
@@ -1869,7 +1894,7 @@ class GuardFinding:
     #: ``FLOOR_HIT`` (WP-1434 gives that finding evidence to carry, WP-1325 a
     #: tied value's), :meth:`nonpositive_strain`, read by
     #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467), and
-    #: :meth:`narrow_hump` on a bank, read by ``HUMP_TOO_NARROW`` (a hump at
+    #: :meth:`narrow_hump`, read by ``HUMP_TOO_NARROW`` (a bank's hump at
     #: the schema's default width, #1548 round 6).  It
     #: is deliberately not part of :meth:`__str__`, which is the pre-v1.0 text
     #: byte for byte and is what the other diagnostics are built from.
@@ -1883,12 +1908,9 @@ class GuardFinding:
     #: limit.
     limit: tuple[str, float] | None = None
     #: the finding is stated in a time-of-flight bank's unit, µs.  Written
-    #: only by :meth:`narrow_hump`: ``True`` on a bank, ``False`` on a
-    #: constant-wavelength pattern.  ``None`` on every other finding, which
-    #: never asked (a bound or a correlation is no "bank" claim).  Read by
-    #: ``refine._guard_diagnostics`` to pick the ``HUMP_TOO_NARROW``
-    #: suggestion: a bank's census is in ``FitReport.tof_unmatched``, not the
-    #: Layer 0 list the scan's sentence names (#1548 round 6, #1978).
+    #: only by :meth:`narrow_hump`, always ``True``: since WP-2004 a scan's
+    #: hump makes no finding.  ``None`` on every other finding, which never
+    #: asked (a bound or a correlation is no "bank" claim).
     bank: bool | None = None
 
     def __str__(self) -> str:
@@ -1939,7 +1961,7 @@ class GuardFinding:
         """A tied value held on its own limit by the row the LM step keeps
         (:func:`tied_bound_findings`, WP-1325).  The code follows the limit as
         :meth:`at_bound`'s does, and ``detail`` says the value is tied, since
-        "refined to its bound" alone reads as a free column."""
+        "stopped on a limit" alone reads as a free column."""
         code = "FLOOR_HIT" if _at_zero_floor(limit) else "BOUND_HIT"
         return cls(code, (path,), None, path,
                    detail=(f" (a tied value, held there inside the step, "
@@ -2044,21 +2066,15 @@ class GuardFinding:
 
     @classmethod
     def narrow_hump(cls, path: str, fwhm: float, gamma_inst: float,
-                               position: float, *, bank: bool = False,
-                               default_width: bool = False) -> "GuardFinding":
-        """A declared hump narrower than ``HUMP_MIN_WIDTH_MULT`` instrument
-        widths.  ``bank`` renders the three widths and the position in µs, a
-        time-of-flight bank's unit; the constant-wavelength text is unchanged.
-        ``default_width`` (a bank only) writes :attr:`detail`, the clause
+                    position: float, *,
+                    default_width: bool = False) -> "GuardFinding":
+        """A time-of-flight bank's declared hump narrower than
+        ``HUMP_MIN_WIDTH_MULT`` instrument widths, the widths and the position
+        in µs.  ``default_width`` writes :attr:`detail`, the clause
         ``HUMP_TOO_NARROW`` says instead of "has narrowed": the width sits at
         :class:`~rietx.schemas.instrument.HumpComponent`'s default, which a
         bank reads as µs (#1548 round 6, follow-up 2)."""
         ratio = fwhm / gamma_inst if gamma_inst > 0.0 else float("inf")
-        if not bank:
-            return cls("HUMP_TOO_NARROW", (path,), float(ratio),
-                       f"{path} (FWHM {fwhm:.3f}° = {ratio:.1f}× the "
-                       f"instrumental {gamma_inst:.3f}° at {position:.3f}° 2θ)",
-                       bank=False)
         detail = (f"sits at HumpComponent's default width, {fwhm!r}, which a "
                   f"time-of-flight bank reads as {fwhm:g} µs"
                   if default_width else "")
@@ -2105,6 +2121,9 @@ class GuardReport:
 
     high_correlations: list[GuardFinding] = field(default_factory=list)
     at_bounds: list[GuardFinding] = field(default_factory=list)
+    # not findings: free paths on a limit whose load is not known, which
+    # ``RefinedParameter.at_bound`` reports as None (:func:`undetermined_bounds`)
+    undetermined_bounds: list[str] = field(default_factory=list)
     # anisotropic displacement tensors that are no longer ellipsoids
     nonpositive_adps: list[GuardFinding] = field(default_factory=list)
     # phases whose Stephens strain coefficients have left the physical cone
@@ -2136,7 +2155,7 @@ class GuardReport:
     # parameters sharing a direction the covariance solve discards (WP-1535):
     # a combination of columns, which no pairwise ρ reaches
     discarded_directions: list[GuardFinding] = field(default_factory=list)
-    # declared background peaks that are no longer describing a *broad* feature
+    # a time-of-flight bank's humps that no longer describe a *broad* feature
     # — a fitted width approaching the instrumental resolution is a reflection
     # being eaten, not diffuse scattering (see check_hump_width)
     narrow_humps: list[GuardFinding] = field(default_factory=list)
@@ -2183,7 +2202,10 @@ class GuardReport:
 
 #: The multiple of the **instrumental** FWHM at its own position below which a
 #: declared background peak is reported as not describing a background feature
-#: (:func:`check_hump_width`).
+#: (:func:`check_hump_width`, on a time-of-flight bank), and which
+#: ``indexing.extinction`` and ``report.residual_structure`` read as the
+#: narrowest background width.  A scan's hump is no finding: its width over the
+#: instrument's is ``RefinementResult.hump_width_ratios`` (WP-2004).
 #:
 #: This is the physical content of :class:`~rietx.schemas.instrument.HumpComponent`,
 #: not a numerical guard.  A free position, height and width *is* a Bragg peak
@@ -2220,8 +2242,8 @@ class GuardReport:
 #: instrument width in µs, since the question (is this width a reflection's?)
 #: is the same, but no bank carrying a known diffuse feature has been fitted.
 #:
-#: **Why a guard and not a bound.** The threshold is a function of U, V, W, X, Y
-#: *and* of the peak's own position, so it is not a box the solver can be handed
+#: **Why a guard and not a bound.** The threshold is a function of the bank's width
+#: terms *and* of the peak's own position, so it is not a box the solver can be handed
 #: — the :data:`STEPHENS_CONE_TOL` situation, and resolved the same way: report,
 #: never refuse.  A firing means "these background peaks are not quotable", and
 #: the honest fix is a model change (a second phase, a size-broadened phase) not
@@ -2233,107 +2255,49 @@ HUMP_MIN_WIDTH_MULT = 4.0
 
 
 def check_hump_width(table, model) -> list[GuardFinding]:
-    """Declared background peaks whose fitted width is not a *background* width.
+    """A time-of-flight bank's declared humps whose fitted width is not a
+    *background* width.
 
-    Reports every peak with
+    Reports every hump with
 
-        Γ_peak  <  HUMP_MIN_WIDTH_MULT · Γ_instrument(2θ₀)
+        Γ_hump  <  HUMP_MIN_WIDTH_MULT · Γ_instrument(t₀)
 
-    with Γ_instrument the TCH total FWHM of the resolution function alone
-    (``CompiledModel.instrument_fwhm_deg`` — instrument U,V,W,X,Y, no phase size
-    or strain, because the question is how narrow a *real* reflection can be at
-    that angle).
-
-    Evidence, never refusal, and never a seed: nothing in this package adds a
-    background peak on its own.  ``auto_background`` sizes the polynomial or the
-    spline and is untouched by this feature; the *diagnostics* may say a hump is
-    present (``background.diagnostics``' ``amorphous_hump_score``) but declaring
-    a peak stays the caller's act, because a model that grows its own free peaks
-    is the failure this guard exists to make visible.
-
-    Needs the compiled model for the frozen peak paths, so it returns ``[]``
-    without one — the ``check_stephens_positive`` convention one function up.
-
-    **On a time-of-flight bank the same question, in µs** (#1548 round 5,
-    follow-up 4).  A declared hump's ``position`` and ``fwhm`` are flight times
-    there, and Γ_instrument is
+    in µs (#1548 round 5, follow-up 4).  Γ_instrument is
     :meth:`~rietx.model.forward_tof.CompiledTOFModel.instrument_fwhm_us`: the
     bank's own instrument peak, the back-to-back exponential pair convoluted
-    with σ(d) and γ(d), at the d the hump's flight time maps to, again with no
-    phase's size or strain, for the constant-wavelength width's reason.  The
-    exponentials are in it because a real reflection on a bank carries them:
-    the guard asks how narrow a reflection can be, and leaving them out would
-    under-read that width (by up to 8 % on the suite's synthetic bank, more
-    where σ is small).  The bar is the same ``HUMP_MIN_WIDTH_MULT``.
+    with σ(d) and γ(d), at the d the hump's flight time maps to, with no
+    phase's size or strain, because the question is how narrow a *real*
+    reflection can be there.  The exponentials are in it because a real
+    reflection on a bank carries them: leaving them out would under-read that
+    width (by up to 8 % on the suite's synthetic bank, more where σ is small).
 
     A bank's hump given no width keeps the schema's 5.0, read as 5 µs, often
     narrower than one channel (round 6, follow-up 2).  That case needs no
     guard of its own: 5 µs is under four instrument widths wherever the bank's
     width exceeds 1.25 µs, and this guard reports it.  The finding then says
     the width is the default (``detail``), since "has narrowed" would describe
-    a width nobody gave.  Abstains, as below, where the width is not evaluable:
-    a flight time the calibration does not reach, a non-positive d, or the
+    a width nobody gave.
+
+    **An angle-scanned pattern gives no finding** (WP-2004).  A real feature
+    three peak widths wide is a background feature to a refiner who knows the
+    specimen, so the package states the ratio
+    (``RefinementResult.hump_width_ratios``) and the reader weighs it.
+
+    Evidence, never refusal, and never a seed: nothing in this package adds a
+    background peak on its own.  Needs the compiled model for the frozen hump
+    paths, so it returns ``[]`` without one, the ``check_stephens_positive``
+    convention one function up.  Abstains where the width is not evaluable: a
+    flight time the calibration does not reach, a non-positive d, or the
     ``nan`` ``instrument_fwhm_us`` returns where α or β is at the compile's
     rate floor.
-
-    **Abstains where the resolution is not evaluable.**  Γ_instrument is only a
-    real width while the Caglioti quadratic Γ_G² = U·tan²θ + V·tanθ + W stays
-    positive; a schema-legal but ill-conditioned refinement can drive it
-    negative at some angle, and ``gaussian_fwhm`` then clamps Γ_G² to the
-    numerical floor ``caglioti._MIN_GAMMA_G2`` (≈ (1e-4°)²) to keep the forward
-    model's √ real.  A background peak sitting at such an angle would be judged
-    against a resolution of ~1e-4° — a threshold any real width clears, so the
-    guard would silently *endorse* a peak it cannot actually assess.  That is a
-    guess, and this package's rule is report-or-abstain, never guess: when the
-    total Γ_instrument has collapsed to the floor (both the Gaussian quadratic
-    floored *and* no Lorentzian X/Y left to carry a physical width), the peak is
-    skipped rather than passed.  The instrument model being unphysical at that
-    angle is a separate, more fundamental defect and not this guard's to name.
-
-    Under the LM driver a single-pattern fit holds Γ_G² ≥ ``_MIN_GAMMA_G2``
-    at every reflection, so Γ_G ≥ 1e-4° there (WP-1938 D7,
-    ``optimize.least_squares.gaussian_width_inequalities``).  This guard's
-    floor of 10·√ε, 1e-3°, sits a decade above that, and the inequality also
-    counts the phase's Gaussian terms, which this instrument-only width does
-    not, nor a width peak equation's term (WP-2153).  So the abstention can
-    still happen under LM.
     """
-    from ..model.profiles.caglioti import _MIN_GAMMA_G2
-
-    # Ten times the Γ_G² floor's own √ — a decade above the numerical floor
-    # (1e-4°) and a decade below the finest real resolution (~1e-2° at a
-    # synchrotron), so it fires only when nothing physical survived.
-    resolution_floor = 10.0 * (_MIN_GAMMA_G2 ** 0.5)
-
-    if model is None or not model.component_paths:
-        return []
-    values = {e.path: e.value for e in table.entries}
-    if is_tof_model(model):
-        return _check_bank_hump_width(model, values)
-    out: list[GuardFinding] = []
-    for pos_path, _height_path, fwhm_path in model.component_paths:
-        position = values.get(pos_path)
-        fwhm = values.get(fwhm_path)
-        if position is None or fwhm is None:
-            continue
-        gamma = float(model.instrument_fwhm_deg(position, values))
-        if gamma <= resolution_floor:
-            # not evaluable here — abstain, do not endorse (see docstring)
-            continue
-        if fwhm < HUMP_MIN_WIDTH_MULT * gamma:
-            out.append(GuardFinding.narrow_hump(
-                fwhm_path, float(fwhm), gamma, float(position)))
-    return out
-
-
-def _check_bank_hump_width(model, values: dict[str, float]
-                           ) -> list[GuardFinding]:
-    """:func:`check_hump_width` on a time-of-flight bank, in µs (its
-    docstring says what is compared and where it abstains)."""
     import math
 
     from ..schemas.instrument import HumpComponent
 
+    if model is None or not model.component_paths or not is_tof_model(model):
+        return []
+    values = {e.path: e.value for e in table.entries}
     default = HumpComponent.model_fields["fwhm"].default_factory().value
     # "Nobody gave a width" is the component's own record, not the value: a
     # caller who typed the default is told the width narrowed.  The value is
@@ -2356,7 +2320,7 @@ def _check_bank_hump_width(model, values: dict[str, float]
             continue  # not evaluable here: abstain, do not endorse
         if fwhm < HUMP_MIN_WIDTH_MULT * gamma:
             out.append(GuardFinding.narrow_hump(
-                fwhm_path, float(fwhm), gamma, float(position), bank=True,
+                fwhm_path, float(fwhm), gamma, float(position),
                 default_width=(k < len(given) and not given[k]
                               and float(fwhm) == default)))
     return out
@@ -2835,13 +2799,13 @@ def biso_over_bound(table, model) -> list[tuple[str, float, float]]:
         # an atom in the cell, and counting it whole shrinks v and so the
         # bound, which is the one direction this guard must not err in (its
         # whole design is the loosest criterion the source quotes).
-        n_atoms = sum(values.get(f"{base}.atoms.{j}.occ", 1.0) * len(rot)
-                      for j, (rot, _tran) in enumerate(cp.sites.ops))
+        n_atoms = sum(values.get(f"{site}.occ", 1.0) * len(rot) for site, (rot, _tran)
+                      in zip(cp.atom_bases, cp.sites.ops, strict=True))
         bound = biso_melting_bound(volume, n_atoms)
         for j, is_aniso in enumerate(cp.sites.aniso):
             if is_aniso:
                 continue
-            path = f"{base}.atoms.{j}.biso"
+            path = f"{cp.atom_bases[j]}.biso"
             biso = values.get(path)
             if biso is not None and biso > bound:
                 out.append((path, float(biso), bound))
@@ -2865,7 +2829,7 @@ def check_biso_negative(table, model) -> list[GuardFinding]:
     out: list[GuardFinding] = []
     for ip, cp in enumerate(model.phases):
         for j, is_aniso in enumerate(cp.sites.aniso):
-            path = f"phases.{ip}.atoms.{j}.biso"
+            path = f"{cp.atom_bases[j]}.biso"
             biso = values.get(path)
             if not is_aniso and biso is not None and biso < 0.0:
                 out.append(GuardFinding.negative_biso(path, biso))
@@ -3051,10 +3015,10 @@ def _exact_active_bounds(outcome):
 def solved_bounds(outcome, bounds):
     """The box ``outcome``'s solve held, where it recorded one, else ``bounds``.
 
-    ``bounds`` is the table's own ``bounds()`` now.  The two differ where a
-    limit is anchored at a value the commit has since moved: the default cell
-    window, re-centred on the answer, reads the answer as interior although
-    the solver stopped on the window's edge (WP-2018 C3a, Q13).  So the bound
+    ``bounds`` is the table's own ``bounds()`` now.  The two can differ where a
+    limit depends on a value the commit has since moved, as the strain and
+    size caps do: a limit re-read there can call an answer interior although
+    the solver stopped on it (WP-2018 C3a, Q13).  So the bound
     test reads the limits the solver used (:attr:`~rietx.optimize.
     least_squares.LSQOutcome.bounds`), and the table's only on a column a
     chart change moved, which the record marks ``nan``, or where no solve
@@ -3070,8 +3034,24 @@ def solved_bounds(outcome, bounds):
     return (np.where(np.isnan(ulo), lo, ulo), np.where(np.isnan(uhi), hi, uhi))
 
 
+def undetermined_bounds(outcome, free: list[str]) -> list[str]:
+    """The free paths on a limit nobody can say holds the answer (#2507).
+
+    More limits meet at such a value than the gradient can tell apart
+    (:attr:`~rietx.optimize.least_squares.LSQOutcome.active_undetermined`):
+    some split of the load has this limit carrying part of it, and another has
+    it carrying none.  :func:`bound_findings` skips them, and
+    ``RefinedParameter.at_bound`` reads ``None`` there, never a guessed bit.
+    """
+    mask = getattr(outcome, "active_undetermined", None)
+    if mask is None:
+        return []
+    return [p for p, m in zip(free, mask, strict=False) if m]
+
+
 def bound_findings(bounds, free: list[str], theta, *,
-                   cos=None, esd=None, active=None) -> list[GuardFinding]:
+                   cos=None, esd=None, active=None,
+                   undetermined=()) -> list[GuardFinding]:
     """Free paths whose bound **carried load** — the one place this happens.
 
     ``bounds`` is the ``(lo, hi)`` pair from a
@@ -3089,6 +3069,8 @@ def bound_findings(bounds, free: list[str], theta, *,
     Only *free* paths are testable.  A tied path is not in ``theta`` and is
     never seen here, so a consumer must report it as unmeasured rather than as
     not-at-a-bound; that is what the flag's third state is for.
+    ``undetermined`` (:func:`undetermined_bounds`) names the free paths that
+    take the same third state, and none of them is a finding.
 
     **The question is "did the limit change the answer", never "is the value
     near the limit"** (WP-1434, issue #273).  An active set is identified by
@@ -3107,7 +3089,10 @@ def bound_findings(bounds, free: list[str], theta, *,
     whether a writer moved θ after the solve (a chart change, the
     cell-runaway clamp), to :data:`BOUND_HIT_RTOL`.  No esd window or angle
     is read on this path.  The finding still carries ``cos[k]`` as its
-    evidence, and no esd gap, since the row sits on the limit.
+    evidence, and no esd gap, since the row sits on the limit.  Beside an
+    inequality row on its face both are the limit's own, the row's share of
+    the gradient taken out (``lm._limits_holding``, issue #2507), so the sign
+    of ``cos[k]`` always names the finding's limit.
 
     **Elsewhere the test is a conjunction**: under TRF, and under LM above
     ``lm.BVLS_MAX_COLUMNS``.  TRF keeps its iterates strictly feasible, so
@@ -3163,7 +3148,7 @@ def bound_findings(bounds, free: list[str], theta, *,
     out: list[GuardFinding] = []
     if active is not None:
         for k, path in enumerate(free):
-            if active[k] == 0:
+            if active[k] == 0 or path in undetermined:
                 continue
             side, limit = ("lower", lo[k]) if active[k] < 0 else ("upper", hi[k])
             # a set read in another chart (``rechart_outcome`` carries it
@@ -3188,7 +3173,7 @@ def bound_findings(bounds, free: list[str], theta, *,
             gap, limit, sign, side = below, lo[k], +1.0, "lower"
         else:
             gap, limit, sign, side = above, hi[k], -1.0, "upper"
-        if not np.isfinite(limit):
+        if not np.isfinite(limit) or path in undetermined:
             continue
 
         e = None if esd is None else esd[k]
@@ -3350,7 +3335,7 @@ def outcome_discarded_directions(outcome, free: list[str],
     and the missing esds name one set.  The test ran on the matrix the
     covariance cut, a Pawley intensity block and a joint fit's penalty rows
     included.  Only table paths are named: a touched intensity has no path,
-    and its own reports are ``PAWLEY_OVERLAP_UNRESOLVED`` and the off-data
+    and is read from ``RefinementResult.overlap_groups`` and the off-data
     note.  An outcome without the record (a chart matrix moved its columns)
     is read off its Jacobian as before, which a Pawley solve's omits.
     """
@@ -3541,11 +3526,13 @@ def check_guards(table, outcome, threshold: float,
             if getattr(outcome, "covariance_error", None) is None:
                 raise
 
+    report.undetermined_bounds = undetermined_bounds(outcome, free)
     report.at_bounds = bound_findings(
         solved_bounds(outcome, table.bounds()), free, outcome.theta,
         cos=getattr(outcome, "residual_cosine", None),
         esd=getattr(outcome, "stderr_internal", None),
-        active=_exact_active_bounds(outcome))
+        active=_exact_active_bounds(outcome),
+        undetermined=report.undetermined_bounds)
     # the rows an LM inequality block holds at the answer, taken as the box
     # is (WP-2018 Q4): ``at_bound`` projects them, ``CONSTRAINT_ACTIVE`` names
     # them, and ``refine._guard_diagnostics`` leaves them to that finding

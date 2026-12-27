@@ -6,8 +6,8 @@ behaviour the spike found a way to get wrong (the WP's § What the spike found),
 asserted from what the browser drew or holds rather than from what was asked.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI, as for
-``tests/test_watch_browser.py``, whose chromium lookup this borrows.
+the package or a cached chromium is missing, as
+``tests/test_watch_browser.py`` does, whose chromium lookup this borrows.
 """
 
 from __future__ import annotations

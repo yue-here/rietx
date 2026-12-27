@@ -44,7 +44,7 @@ START_SCALES = [1.0e-4, 1.0e-4, 1.0e-4, 1.0e-4]
 TRUE_B = {"corundum": 0.30, "zincite": 0.55, "fluorite": (0.55, 0.75),
           "iron": 0.35}
 FLUORITE, FE = 2, 3
-FE_B = "phases.3.atoms.0.biso"
+FE_B = "phases.3.atoms.Fe.biso"
 
 BIG = ["phases.*.scale", "instrument.background.*"]
 CELL = ["phases.*.cell.*", "instrument.zero_shift"]
@@ -207,7 +207,7 @@ def test_fe_b_is_held_in_every_stage_that_frees_it(ridge_fit):
         assert sr.released == []
     params = {p.path: p for p in res.parameters}
     assert FE_B not in params, "a held value is the caller's, not a result"
-    assert params[f"phases.{FLUORITE}.atoms.0.biso"].stderr is not None
+    assert params[f"phases.{FLUORITE}.atoms.Ca.biso"].stderr is not None
 
 
 def test_fe_b_stays_at_the_value_handed_in(ridge_fit):
@@ -333,7 +333,7 @@ def test_a_variable_shared_with_a_separable_phase_is_not_held(pattern):
     scale cannot imitate, so the pair is not a ridge and nothing is held."""
     ref = rx.Refinement(*_models(START_SCALES))
     ref.add_variable("B", TRUE_B["iron"])
-    ref.tie_equal([FE_B, f"phases.{FLUORITE}.atoms.0.biso"], source="vars.B")
+    ref.tie_equal([FE_B, f"phases.{FLUORITE}.atoms.Ca.biso"], source="vars.B")
     _, res = _fit(pattern, [Stage("s", BIG), Stage("b", BIG + BISO + ["vars.*"])],
                   ref=ref)
     sr = res.stages[-1]
@@ -388,8 +388,8 @@ def test_two_sites_on_two_reflections_are_one_ridge(narrow_pattern):
     sigma = np.asarray(model.sigma)
     a = np.asarray(model.phase_component(FLUORITE, values)) / sigma
     both = dict(values)
-    for j in (0, 1):
-        both[f"phases.{FLUORITE}.atoms.{j}.biso"] += SCALE_B_STEP
+    for label in ("Ca", "F"):
+        both[f"phases.{FLUORITE}.atoms.{label}.biso"] += SCALE_B_STEP
     uniform = np.asarray(model.phase_component(FLUORITE, both)) / sigma - a
     assert _column_separation([a], [uniform]) > SCALE_B_SEPARATION_FLOOR * 1e3
 
@@ -402,7 +402,7 @@ def test_the_block_hold_keeps_fluorite_off_the_walk(narrow_pattern):
     ref = rx.Refinement(*_narrow_models(START_SCALES))
     _, res = _fit(narrow_pattern, [Stage("s", BIG), Stage("b", BIG + BISO)], ref=ref)
     sr = res.stages[-1]
-    flu = [f"phases.{FLUORITE}.atoms.{j}.biso" for j in (0, 1)]
+    flu = [f"phases.{FLUORITE}.atoms.{label}.biso" for label in ("Ca", "F")]
     assert set(flu) <= set(sr.held)
     assert FLUORITE in sr.scale_b_held
     (finding,) = [f for f in _findings(res) if flu[0] in f.where]
@@ -437,7 +437,7 @@ def test_an_anisotropic_site_is_probed(pattern):
                   ref=rx.Refinement(structure, instrument))
     sr = res.stages[-1]
     assert list(sr.scale_b_held) == [FE]
-    assert all(p.startswith(f"phases.{FE}.atoms.0.adp.") for p in sr.held)
+    assert all(p.startswith(f"phases.{FE}.atoms.Fe.adp.") for p in sr.held)
 
 
 # ----------------------------------------------------------------------
@@ -1128,8 +1128,8 @@ def _split_line_fit(case, peak):
                   ref=rx.Refinement(*start))
     rows = {p.path: p for p in res.parameters}
     return res, [(rows[path], true) for path, true in (
-        ("phases.0.scale", scale), ("phases.0.atoms.0.biso", 0.4),
-        ("phases.0.atoms.1.biso", 0.6))]
+        ("phases.0.scale", scale), ("phases.0.atoms.M.biso", 0.4),
+        ("phases.0.atoms.X.biso", 0.6))]
 
 
 @pytest.mark.parametrize("case", list(SPLIT))

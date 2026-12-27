@@ -75,6 +75,7 @@ from ..crystallography.site_classes import GRID
 from ..crystallography.symmetry import _group_arrays, group_key
 from ..crystallography.wyckoff import floating_origin_basis
 from ..optimize import lapack
+from .chemistry import _lattice, _reach
 
 _ISOMETRY_RTOL = 1e-6
 _CELLS27 = np.array(list(itertools.product((-1, 0, 1), repeat=3)), dtype=np.float64)
@@ -219,17 +220,33 @@ def _reduce(found, rot, tran, cen, free):
 # ----------------------------------------------------------------------
 def _pair_d2(eq: Equivalence, xa: np.ndarray, xb: np.ndarray):
     """Squared distance (n_a, n_b) from each a to the nearest image of each b,
-    and the displacement a − image (n_a, n_b, 3) in fractions."""
+    and the displacement a − image (n_a, n_b, 3) in fractions.
+
+    The 27 cells around the minimum image hold the nearest one in most cells.
+    In an oblique or flat one they can miss it, so they only bound the
+    distance, and every cell that bound reaches is searched next
+    (``model.restraints._resolve_image``'s two passes).  The result is kept
+    where the wider search finds nothing nearer."""
     imgs = np.einsum("mij,bj->bmi", eq.rot, xb) + eq.tran            # (n_b, m, 3)
     d = imgs[None] - xa[:, None, None, :]                            # image − a
     d = d - np.floor(d + 0.5)
-    dd = d[..., None, :] + _CELLS27                                  # (a, b, m, 27, 3)
-    q = np.einsum("...i,ij,...j->...", dd, eq.g, dd)
-    flat = q.reshape(q.shape[0], q.shape[1], -1)
-    k = np.argmin(flat, axis=2)
-    d2 = np.take_along_axis(flat, k[..., None], axis=2)[..., 0]
-    vec = dd.reshape(q.shape[0], q.shape[1], -1, 3)
-    disp = -np.take_along_axis(vec, k[..., None, None], axis=2)[:, :, 0, :]
+
+    def nearest(cells):
+        dd = d[..., None, :] + cells                                 # (a, b, m, n, 3)
+        q = np.einsum("...i,ij,...j->...", dd, eq.g, dd)
+        flat = q.reshape(q.shape[0], q.shape[1], -1)
+        k = np.argmin(flat, axis=2)
+        d2 = np.take_along_axis(flat, k[..., None], axis=2)[..., 0]
+        vec = dd.reshape(q.shape[0], q.shape[1], -1, 3)
+        return d2, -np.take_along_axis(vec, k[..., None, None], axis=2)[:, :, 0, :]
+
+    d2, disp = nearest(_CELLS27)
+    reach = _reach(eq.g, float(np.sqrt(d2.max(initial=0.0))))
+    if max(reach) > 1:
+        wide, moved = nearest(_lattice(reach))
+        nearer = wide < d2 * (1.0 - 1e-12)
+        d2 = np.where(nearer, wide, d2)
+        disp = np.where(nearer[..., None], moved, disp)
     return d2, disp
 
 

@@ -16,7 +16,7 @@ draw is in its face when a load of its first family ended before it.
 Instrument Sans.
 
 Driven through playwright, with a real click for the Background tab. Skips
-without playwright, as every browser file does, so CI never runs it.
+without playwright, as every browser file does.
 """
 from __future__ import annotations
 

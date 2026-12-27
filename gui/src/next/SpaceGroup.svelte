@@ -35,6 +35,7 @@
   import { filterGroups, latticeLetter, matchGroups, namedRows, readQuery,
     type SpaceGroupRow } from "./spacegroups";
   import { tip } from "../lib/keys";
+  import { phasesNamed } from "../lib/paramtree";
 
   let {
     phase,
@@ -174,7 +175,7 @@
     error = "";
     try {
       await api.setSymmetry(phase, wanted);
-      say("call", `structure.phases[${phase}].space_group = "${wanted}"  # ref.edit(structure=…)`,
+      say("call", `structure.phases[${phase}].space_group = ${JSON.stringify(wanted)}  # ref.edit(structure=…)`,
           null);
       onchanged();
       onclose();
@@ -203,7 +204,7 @@
 
 <div class="scrim" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
-    <h2 id="sg-title">Change the space group of {name}</h2>
+    <h2 id="sg-title">Change the space group of {phasesNamed([name])}</h2>
     <form class="row" onsubmit={(e) => { e.preventDefault(); submit(); }}>
       <input class="textfield mono" bind:this={field} bind:value={typed} aria-label="Space group"
         placeholder="Number, symbol or crystal system" role="combobox" aria-expanded={matches.length > 0}
@@ -317,7 +318,7 @@
   /* two equal boxes, as wide together as the field and its button above */
   .filters {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
     gap: 8px;
     margin-top: 8px;
   }

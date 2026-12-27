@@ -140,6 +140,11 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-26, from WP-1949: a live preview does not carry a moment's components (#1626).** `EventStream(callback,
+  preview=True)` hands over every moving path's value. A moment's Cartesian components are locked rows that are
+  refreshed only at commit, so a viewer drawing moments has only the moment's own directions. Not built: no user
+  has asked.
+
 - **2026-12-24, from WP-2354: three open points on a moment angle's profile interval, all Mike's.**
   WP-2354 made the interval of an angle at an even direction opt-in and left these as they were.
   (1) An angle under `MOMENT_ANGLE_FLAT_ROTATION` still gets its interval unasked, by his ruling on

@@ -142,6 +142,8 @@ One specimen measured at two wavelengths therefore shows the same number of
 degrees of strain broadening, and size coefficients in the ratio
 $\lambda_2 / \lambda_1$, with their Gaussian variances in the ratio squared. A
 joint refinement shares the size rather than the coefficient.
+Where a source has several lines, $\lambda$ is the wavelength of the heaviest one,
+such as K$\alpha_1$ of a doublet.
 `rietx.params.multi` normalises it and reports the rescaling as the
 `SIZE_NORMALISED_ACROSS_WAVELENGTHS` diagnostic.
 
@@ -366,6 +368,17 @@ quadrature and $\zeta\,\Gamma_A$ the Lorentzian one (his equation 6). His two
 examples refined $\zeta$ to 0.40 and 0.56. TOPAS's Stephens macros carry the
 same split as `eta`, and GSAS-II as `Mustrain;mx`. rietx fixes $\zeta = 1$,
 so a protocol that refines the split cannot be mirrored here.
+
+```{warning}
+GSAS-II writes an integer in front of each monomial: 1 for $h^4$, 2 for
+$h^3k$, 3 for $h^2k^2$ and 4 for $h^2kl$. The $S_{HKL}$ here multiply the bare
+monomials, so each is GSAS-II's coefficient times that integer.
+
+Two of GSAS-II 5.12.0's terms are not invariant under their Laue group. On
+rhombohedral axes its $S_{310}$ term writes $lk^3$ twice and leaves out $hk^3$.
+In $\bar 3 1m$ its $S_{301}$ term is $4lh^3$ alone. Equivalent reflections then
+get different widths, so those coefficients have no counterpart here.
+```
 
 ## The positivity cone, the seed and the guard
 
