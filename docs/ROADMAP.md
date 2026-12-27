@@ -591,8 +591,7 @@ scope creep. Each item names what fenced it.
   design, #678 its cut, N-W1 landed as PR #682; N-W2 landed as
   [1992](wp/1992-nw2-magnetic-superspace-groups.md) and 2381, the seam as 2380, N-W3 as [1993](wp/1993-nw3-satellites-at-a-real-q.md)). **Magnetic structures left this fence 2026-09-02** for § Unscheduled's track (1326–1329). **A fit of an
   incommensurate cell and vector with no structural model (N-W4a) left it 2026-12-22** (ruling: 1993's
-  log), with one vector and a second (#2330) refused by name. The first structure factor of a satellite repairs
-  `satellite_reflections`' parent index first (#2304); the rest of the incommensurate case, polarised neutrons and magnetic X-rays stay fenced (1327's non-goals).
+  log), for one vector (several: #2330; the first satellite F repairs #2304 first); the rest of the incommensurate case, polarised neutrons and magnetic X-rays stay fenced (1327's non-goals).
   **Rigid bodies (#195), direct-space solution and stacking faults left it
   2026-09-28** for scoping in § Unscheduled (1514–1516; DESIGN.md has why); body TLS and the TOPAS rigid import stay (#759, 2026-10-16; 1433 found four archive files needing it).
   **Spherical-harmonics texture (#131) left it 2026-10-14** as [1960](wp/1960-spherical-harmonics-texture.md).
