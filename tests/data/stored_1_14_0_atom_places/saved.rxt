@@ -1,0 +1,84 @@
+rxt 1
+project "stored_1_14_0_atom_places"
+pattern "pbso4.xye"               # xy, sha256 b0aea3…, 500 pts, 15–94.84°, σ from file
+mode rietveld
+limits none
+excluded none
+
+plan custom
+tolerance 1e-06                   # intermediate_ftol: every declared stage but the last ('none' = converge them all)
+closing none                      # closing_window_tol: the closing stage's windows ('none' = no closing stage)
+stage scale    free phases.*.scale, instrument.background.*
+stage literal  free phases.0.atoms.0.biso, phases.0.atoms.3.biso
+stage mixed    free phases.0.atoms.[01].dof.*
+stage none     free phases.0.atoms.O*.occ, phases.*.cell.*
+
+phase 0 "PBSO4"                   # P n m a (No. 62), orthorhombic, Laue mmm
+  cell.a        @    8.48042567427  min 1
+  cell.b        @    5.39863697683  min 1
+  cell.c        @     6.9601168088  min 1
+  cell.alpha                    90  locked
+  cell.beta                     90  locked
+  cell.gamma                    90  locked
+  scale         @    1.00903244792  min 0
+  lor_size                       0  min 0
+  lor_strain                     0  min 0
+  gauss_size                     0  min 0
+  gauss_strain                   0  min 0
+  atoms.0.x        0.0809446666532  = 0.0809447 + 1·phases.0.atoms.0.dof.0           # O5 O
+  atoms.0.y        0.0277147548595  = 0.0277148 + 1·phases.0.atoms.0.dof.1           # O5 O
+  atoms.0.z         0.808960442677  = 0.80896 + 1·phases.0.atoms.0.dof.2             # O5 O
+  atoms.0.dof.0 @                0                                                   # O5 O
+  atoms.0.dof.1 @                0                                                   # O5 O
+  atoms.0.dof.2 @                0                                                   # O5 O
+  atoms.0.occ                 0.98  min 0                                            # O5 O
+  atoms.0.biso  @    1.29333436797                                                   # O5 O
+  atoms.1.x         0.187746470083  = 0.187746 + 1·phases.0.atoms.1.dof.0            # Pb1 Pb
+  atoms.1.y                   0.25  locked                                           # Pb1 Pb
+  atoms.1.z         0.167140034006  = 0.16714 + 1·phases.0.atoms.1.dof.1             # Pb1 Pb
+  atoms.1.dof.0 @                0                                                   # Pb1 Pb
+  atoms.1.dof.1 @                0                                                   # Pb1 Pb
+  atoms.1.occ                    1  min 0                                            # Pb1 Pb
+  atoms.1.biso  @    1.77500018356                                                   # Pb1 Pb
+  atoms.2.x         0.065100871471  = 0.0651009 + 1·phases.0.atoms.2.dof.0           # S2 S
+  atoms.2.y                   0.25  locked                                           # S2 S
+  atoms.2.z         0.684694252874  = 0.684694 + 1·phases.0.atoms.2.dof.1            # S2 S
+  atoms.2.dof.0 @                0                                                   # S2 S
+  atoms.2.dof.1 @                0                                                   # S2 S
+  atoms.2.occ                    1  min 0                                            # S2 S
+  atoms.2.biso      0.698489474206  held                                             # S2 S
+  atoms.3.x       -0.0919846178899  = -0.0919846 + 1·phases.0.atoms.3.dof.0          # O3 O
+  atoms.3.y                   0.25  locked                                           # O3 O
+  atoms.3.z          0.59531604024  = 0.595316 + 1·phases.0.atoms.3.dof.1            # O3 O
+  atoms.3.dof.0 @                0                                                   # O3 O
+  atoms.3.dof.1 @                0                                                   # O3 O
+  atoms.3.occ                    1  min 0                                            # O3 O
+  atoms.3.biso  @    1.76609465477                                                   # O3 O
+  atoms.4.x         0.193308337074  = 0.193308 + 1·phases.0.atoms.4.dof.0            # O4 O
+  atoms.4.y                   0.25  locked                                           # O4 O
+  atoms.4.z         0.542176267311  = 0.542176 + 1·phases.0.atoms.4.dof.1            # O4 O
+  atoms.4.dof.0 @                0                                                   # O4 O
+  atoms.4.dof.1 @                0                                                   # O4 O
+  atoms.4.occ                    1  min 0                                            # O4 O
+  atoms.4.biso       1.76609465477  = 1·phases.0.atoms.3.biso                        # O4 O
+
+instrument
+  zero_shift                                           0
+  polarization                                         1  min 1  max 1  locked
+  source.lines.0.weight                                1  min 0  locked
+  source.lines.0.wavelength                          1.5  min 0.001
+  geometry.sample_displacement                         0  locked
+  geometry.sample_transparency                         0  min 0  locked
+  geometry.axial_sl                                    0  min 0
+  geometry.axial_hl                                    0  min 0
+  geometry.capillary_offset_along_beam                 0  locked
+  geometry.capillary_offset_across_beam                0  locked
+  profile.u                                            0  min -32400  max 32400
+  profile.v                                            0  min -32400  max 32400
+  profile.w                                        0.001  min 1e-08  max 32400
+  profile.x                                        0.001  min 0  max 180
+  profile.y                                            0  min -180  max 180
+  background.c0                         @  130.209477909
+  background.c1                         @   22.940601319
+  background.c2                         @ -3.75671975842
+  background.c3                         @  7.35116146664

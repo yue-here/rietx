@@ -1,0 +1,2 @@
+- **A fit says when the polarisation it held contradicts the beam you described** (WP-2425).
+  The polarisation fraction K is supplied when you leave it out: 0.99 for a typed wavelength and 0.5 for a tube. A Cu Kα1 capillary typed as `debye_scherrer(1.5406)` therefore ran at a synchrotron's K, and Biso came out 1 to 2 Å² too high with a good fit. `POLARIZATION_DEFAULT_CONTRADICTED` now warns there, and where K stayed at 0.5 with a monochromator in the beam. It gives the formula and the value at your wavelength. No fitted number changes.

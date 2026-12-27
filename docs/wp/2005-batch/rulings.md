@@ -90,7 +90,7 @@ Every line changes what a reader of some fit receives, or asks for a tier-3 appr
 | `ROUGHNESS_OUTSIDE_REGIME` | I will split it and keep both halves: `ROUGHNESS_OUTSIDE_REGIME` (warning, sin θ_min < τ, tier 2 on Pitschke Eq 18) and `ROUGHNESS_PAST_TURNOVER` (`info`, τ < sin θ_min < 2τ, tier 1), because u(1 − u) peaks at u = ½, so the half is the formula's turnover (`RoughnessPitschke`'s docstring), unless you object. | yes: the batch dropped the `info` band as rietx's own | **Settled by Claude 2026-11-22, checked blind:** split into `ROUGHNESS_OUTSIDE_REGIME` (warning, tier 2) and `ROUGHNESS_PAST_TURNOVER` (`info`, tier 1), as proposed. Grounds: the maintainer's rulings of 2026-11-03 and 2026-11-16 ("a field, and the caller decides"). |
 | `DATA_SUPPORT_LOW` | I will split it into `DATA_SUPPORT_LOW` (warning, under three reflections per parameter) and `DATA_SUPPORT_BELOW_PREFERRED` (`info`, three to five), both tier 2 on McCusker et al. (1999) § 9, "at least three and preferably five" (read 2026-11-21), unless you object. | proposes the names; WP-2004 still tiers the two constants | **Settled by Claude 2026-11-22, checked blind:** split into `DATA_SUPPORT_LOW` (warning) and `DATA_SUPPORT_BELOW_PREFERRED` (`info`), both tier 2 on McCusker et al. (1999) § 9, as proposed. Grounds: the maintainer's rulings of 2026-11-03 and 2026-11-16 ("a field, and the caller decides"). |
 | `LEBAIL_ALTERNATION_STOPPED` | I will make it one `info` record naming why the opt-in passes stopped, because all three stop reasons rest on an Rwp change (`LEBAIL_CONVERGED_REL`), the family you reversed, and the kept pass is the best, unless you object. | no | **Settled by Claude 2026-11-22, checked blind:** one `info` record naming why the passes stopped, as proposed. Grounds: the maintainer's rulings of 2026-11-03 and 2026-11-16 ("a field, and the caller decides"). |
-| `MODEL_FAR_FROM_DATA` | I will tier the code row 3, citing its threshold's approval (2026-10-19) and the series quarantine its error level drives (WP-2003 C2 Q5), with the failing case written in: a correct model of flat Poisson data reads Rwp above 0.8 below about 0.65 counts per step under rietx's √max(y,1) weights (simulated 2026-11-21: 0.81 at 0.6, 0.77 at 1.0, 0.73 at 2.0), unless you object. | adds the measured case, which the judge had derived as 1-2 counts and which is lower | **Ruled by Yue 2026-11-22:** tier 3 approved, dated 2026-11-22, with the low-count failing case written in ("All as recommended"). |
+| `MODEL_FAR_FROM_DATA` | I will tier the code row 3, citing its threshold's approval (2026-10-19) and the series quarantine its error level drives (WP-2003 C2 Q5), with the failing case written in: a correct model of flat Poisson data reads Rwp above 0.8 below about 0.65 counts per step under rietx's √max(y,1) weights (simulated 2026-11-21: 0.81 at 0.6, 0.77 at 1.0, 0.73 at 2.0), unless you object. | adds the measured case, which the judge had derived as 1-2 counts and which is lower | **Ruled by Yue 2026-11-22:** tier 3 approved, dated 2026-11-22, with the low-count failing case written in ("All as recommended"). **Superseded 2026-12-24:** the code is gone, since Yue ruled that day that the number is enough (WP-2005's handover log). |
 | `PHASE_UNCONSTRAINED` | I will tier the code row 3 on the absent-phase hold's approval (2026-11-04), as `CELL_RUNAWAY` carries its clamp's, unless you object. | no | **Ruled by Yue 2026-11-22:** tier 3 approved, dated 2026-11-22 ("All as recommended"). The grounds cite the maintainer's approval of the absent-phase hold (2026-11-04) directly: `CELL_RUNAWAY`'s row cites its own ruling (B8, 2026-10-19), not its clamp's, so the precedent stated in the consent line was wrong (the blind check found this). |
 
 ## `HIGH_CORRELATION`, answered 2026-11-22
@@ -234,8 +234,94 @@ LaB6-cBN mixture on APS 11-BM (synchrotron); Co3O4 on ILL D1B and LaMnO3 on NIST
 | `CONSTRAINT_ACTIVE.suggestion` | no advice to restart | four restarts of the seven fits that raise it: a constrained row moves by up to 2.53 esd, and a fit that never raises it by up to 3.97 (profile terms) | keep the advice (the author's first pick) |
 | `LOW_ANGLE_EDGE_FWHM` | new name for the 2 widths `low_angle_residual` had inline; tier 3 | the eight standards: from 2 to 3 widths the ratio moves by at most 5 % on seven, and 0.103 to 0.060 on brucite; at 1 width it reads up to 4.8 times more | 3 widths |
 | `STAGE_MAX_ITER.suggestion` | fit again or raise `max_iter`; free fewer if it stops there again | 25 planted hits: a second fit cleared 19, a split stage 0 of 10. Three real hits, from wrong starts: a second fit cleared two, and nothing cleared a cell 5 % off. No degenerate stall was tried | the old advice |
-| `MODEL_FAR_FROM_DATA.suggestion` | no figure for how close the cell must be | 150 wrong starts on 6 patterns, 41 lost, 22 of them flagged. A cell 1 % off is lost on NAC and SRM 660c; three patterns recover from 2 % | say 0.5 % (the author's first pick) |
+| `MODEL_FAR_FROM_DATA.suggestion` | no figure for how close the cell must be | 150 wrong starts on 6 patterns, 41 lost, 22 of them flagged. A cell 1 % off is lost on NAC and SRM 660c; three patterns recover from 2 %. **Superseded 2026-12-24:** the code is gone, since Yue ruled that day that the number is enough (WP-2005's handover log). | say 0.5 % (the author's first pick) |
 | `SPECIES_FALLBACK_NEUTRAL.suggestion` | names a tabulated ion only where one lies between the neutral atom and the named ion, and gives the neutral spelling | each tabulated ion left out in turn, over sinθ/λ = 0.1 to 0.6: the ion between is nearer than the neutral atom for 38 of 38, the ion past it for 5 of 38 | no suggestion |
-| `SPECIES_FALLBACK_NEUTRAL` | waits for the maintainer: keep and warn, or refuse | `docs/practice.md` § An ion missing from the X-ray table | refuse, naming the tabulated species |
-| `PATTERN_DEAD_CHANNELS`, its three `DEAD_LEVEL_*`/`DEAD_WEIGHT_*` limits and its suggestion | waits for the maintainer | 27 of 58 files with a measured σ, all ILL D1B, all truly dead; no false hit in 1 260 planted trials on seven patterns; silent below about 100 counts of background, and on D1B's second dead pair at 0.8° | list the interval and stay silent |
+| `SPECIES_FALLBACK_NEUTRAL` | keep the neutral atom and warn, tier 2. Yue, 2026-12-24: "Ions: I think 1. Presumably careful qpa work will check the ions used" | `docs/practice.md` § An ion missing from the X-ray table | refuse, naming the tabulated species |
+| `PATTERN_DEAD_CHANNELS`, its three `DEAD_LEVEL_*`/`DEAD_WEIGHT_*` limits and its suggestion | the three limits are kept. Yue, 2026-12-24: "Approve dead channels". The code row and its suggestion are not tiered yet | 27 of 58 files with a measured σ, all ILL D1B, all truly dead; no false hit in 1 260 planted trials on seven patterns; silent below about 100 counts of background, and on D1B's second dead pair at 0.8° | list the interval and stay silent |
 | `PAWLEY_OVERLAP_UNRESOLVED` with its 0.3, `HUMP_TOO_NARROW` with its 4 | wait for the maintainer, since the checker chose otherwise | seven simulated structures, 883 overlapped reflections: in a flagged group 46 % are off by over 30 %, in an unflagged one 2 %. Humps on 4 patterns: see the handover entry of 2026-12-24 | |
+
+## A Le Bail line the data cover in part, settled by Claude, 2026-12-25
+
+Grounds: the maintainer's delegation of Le Bail calls (2026-12-12, [rulings.md](../../rulings.md) § Delegations).
+**Outcome: the number stays, and the export page and `ReflectionRow` say how poor it can be.** No cut-off was added.
+
+*Why the number is poor.* It is counting noise divided by a tiny share of the peak. The partition already divides
+by the share that was measured. On a pattern without noise it returns the whole pattern's value to 0.5 % for every isolated
+line, down to 0.03 % of the peak. The partition is convex and is solved to its fixed point, so no cycle runs away. In
+the case that raised this, seven points hold 1e-4 of the fluorapatite (2 0 2). They average 4 counts above a background of 202,
+less than the noise of that average (5), and dividing by 1e-4 gives 5943. Pawley reads the same points as 3056 ± 6886. A second, smaller part is
+a bias: the partition counts an observed value below the background as zero, so noise adds up in the tails. It is about 1 esd
+on a well-covered isolated line, 0.4 % of it, and up to 6 esds on a badly covered one. GSAS-II does the same.
+
+*The sweep.* Simulated fluorapatite, Cu Kα doublet, counting noise, the edge of a 3° excluded region moved across a line. The
+data lie below the region, so the Kα2 line goes first. 10 isolated lines and 13 overlapped ones, 4 noise seeds each. The columns
+give the error against the whole pattern without noise, as median / 90th percentile, and the rows over three times too large.
+
+| Kα1 centre inside the region by | share of the peak left | isolated | over 3× | overlapped | over 3× |
+|---|---|---|---|---|---|
+| −0.25 FWHM (on the data) | 0.51 | 1 / 3 % | 0 of 40 | 1 / 6 % | 0 of 52 |
+| 0 | 0.33 | 2 / 6 % | 0 | 2 / 23 % | 0 |
+| 0.25 | 0.19 | 2 / 10 % | 0 | 4 / 21 % | 0 |
+| 0.5 | 0.09 | 6 / 24 % | 0 | 7 / 29 % | 0 |
+| 0.75 | 0.02 | 14 / 57 % | 0 | 12 / 340 % | 8 |
+| 1 | 0.01 | 53 / 148 % | 4 | 55 / 858 % | 8 |
+| 1.5 | 0.002 | 260 / 990 % | 24 | 254 / 2212 % | 28 |
+| 2 | 0.001 | 376 / 1620 % | 28 | 377 / 2261 % | 32 |
+
+With the data above the region the Kα2 line stays longest, and the error stays under 5 % at the 90th percentile until its centre
+goes in too. A profile 5 % too wide changes the table little. A range end cuts a line by the same arithmetic,
+and a line centred past it is already blank.
+
+*Who reads the number.* The reflection table, its CSV, the relative intensities and the history. A poor number that is the
+largest of its phase scales every relative intensity. `Refinement.extracted_phase` refuses a Le Bail phase, and the
+structure solver and the Fourier maps read the pattern, so none of them meets it.
+
+*The alternatives.*
+- **Blank it where no line has a fitted point within half a FWHM of its centre**, which is `measured_mask`, the rule the
+  observation count and the Fourier maps use. A blind check picked this one, as a lean. In the sweep it blanks every row over
+  three times too large: of the 1732 rows it keeps, the median error is 0.6 % and the largest 13 %. It also
+  blanks 212 rows that are within 10 %. The half is rietx's own number and carries no approval, so it is not taken here.
+- Blank it where every line is centred inside a region, with no number at all. It also blanks a peak whose top alone is cut out by a
+  region narrower than the peak, though both flanks measure it well. The blind check found this.
+- An esd or a covered share as a column of the table. It would be a new public field, which is the maintainer's to name.
+- Count values below the background as they are. It would move every Le Bail fit away from what the programs do, and the noise would stay.
+
+## The fit codes' responses, settled by Claude, 2026-12-25
+
+WP-2004's row in [generality.md](../../milestones/generality.md) asks every code to declare what
+its reader does. Of the 71 codes with none, 35 are raised by a fit. `HUMP_TOO_NARROW` is Mike's
+since 2026-12-24 and `PATTERN_DEAD_CHANNELS` waits for its row, so this batch is 33. The grounds
+are Rule 1, § The rule's "Attention is a cost" and the 2026-11-16 entry of
+[rulings.md](../../rulings.md). Two blind checks read the evidence and the options without the
+author's picks, and agreed with each pick listed here. On `PAWLEY_OFF_DATA_RIDGED` they first chose a warning, and a second
+blind check the same day settled the row below. `generality-review`
+then read the rows and the code. It found that row's missing fact, seven sentences to correct, and a stage
+stop that went silent under a plan with `turn_off`. All were fixed. All data is development data.
+
+| Code | Outcome | Measured | Alternative |
+|---|---|---|---|
+| `STAGE_MAX_ITER` | fires for the last stage, and for the stage that last solved a parameter the plan then fixed (`turn_off`) | 46 earlier stages of six standards cut to 1 or 3 iterations: the last stage converged every time; 40 moved no value by 0.01 esd, two moved one by more than 1 esd (`axial_sl` 2.3 on zincite, V 1.1 on fluorite) | every stage, as it was |
+| `FLAT_DIRECTION` | read at the answer alone; the advice to free the pair in different stages goes, since both are free at the answer | of 16 pairs flat in some stage of five standards: the two flat early only (zero against displacement on zincite and fluorite) read 0.996 and 0.998 at the answer, with finite esds | name the early stages |
+| `COVARIANCE_UNAVAILABLE` | on the result for the last stage alone; an earlier one stays on its node and stage report | none seen | every stage |
+| `EXTRA_PEAK_NO_INTENSITY` | gone; `FLOOR_HIT` on the peak's area says its centre is not measured either | fired once in 225 fits, beside `FLOOR_HIT` on the same path. Measured later the same day on 800 synthetic fits: 22 of 324 areas at exactly 0 have no `FLOOR_HIT`, and the esds alone say it (WP-2004's log) | keep both |
+| `HIGH_CORRELATION_OMITTED`, `FLAT_DIRECTION_OMITTED` | gone; the printed list closes with one plain line | written by the printout, about the printout | info codes |
+| `PAWLEY_OFF_DATA_RIDGED` | the intensity is blank and the code stays info, so that a blank says why. The reflection table's `intensity` and `relative_intensity` are `None`; the history keeps the number, which seeds a restore, under an infinite esd. A Le Bail fit's table is blank by the same test, with no code. Settled by Claude after a blind check | 8 of 225 fits, 6 of them example scripts. On a synthetic fluorapatite the (6 0 2), 0.45° past the data, read 0 under Pawley and 214 under Le Bail, its flat start, against a median near 65 | a warning for a structure caller, with the restraint's number left in the rows |
+| the same blank inside an excluded region (no code) | a reflection with no fitted point under any of its lines is blank in both modes, under an infinite esd in a Pawley step, and has no row in `Refinement.extracted_phase`'s table. Settled by Claude as the row above continued. No code names it, since the caller declared the region | on the same fluorapatite with 31.5 to 34.5° excluded, (3 -1 1) read 213 in both modes, the flat start, where the whole pattern gives 2139 | the package's rule for a measured peak, a point within half a FWHM of the centre, which blanks a partly covered line too: (2 0 2), 0.38° inside the region with 7 points under its Kα2 flank, reads 3056 with an esd of 6886 under Pawley, and 5943 with no esd under Le Bail, where the whole pattern gives 1065. That rule does decide one thing: a held |F|² table that lacks a reflection is refused where a fitted point lies within half a FWHM of its centre, and draws it at zero past that, blank in the table. At that edge 12 % (Gaussian) to 25 % (Lorentzian) of the peak is on the data |
+| `PHASE_UNCONSTRAINED` | stays a warning; its advice says to look near the phase's own tick marks for unexplained peaks | none; an absent phase has no peaks to compare | the old text |
+| `ROUGHNESS_UNCONSTRAINED` | fires only where the fit moved a or b | a block nobody freed has no column in the covariance | every block that is off |
+| `ORIGIN_NOT_FIXED`, `STEPHENS_STRAIN_NOT_POSITIVE` | `where` names the coordinates that slide, and the phase's scale | a purpose reads its level off these paths | the phase, the strain block |
+| `BISO_NEGATIVE` | stays a warning, held and imported values included | 2 of 225 fits | an info row within one esd of zero |
+| the other 21 | the level each had | the counts are in WP-2004's handover | |
+
+**A code's `scope` counts beside its `where`.** Before, a scope was read only where `where` named no
+parameter. So a missing absorption correction (`where` = µR) read as info under every purpose, and
+so did a stage that named a parameter the model lacks. Two codes of other readers widen with the
+rule, each already declared `("all",)`: `FULLPROF_BINDING_LIMIT_NOT_APPLIED` and
+`HISTORY_MOMENT_ION_UNSTATED`. `QPA_INTENSITY_FACTOR` now names the phase's scale, the number its factor moves. A declared hump or extra peak now bears on fractions and
+structures, as the background does. A peak equation's parameter bears on every purpose, as a
+named variable does.
+
+**Known edges.** A flat pair with one member fixed by a later stage is not reported, though its fixed value
+stands; `HIGH_CORRELATION` still names the pair. A declared peak's area that a negative lower limit lets
+below zero raises no code; its value and esd are the report. `CELL_RUNAWAY` still speaks of every stage,
+because the reset is the package's own act, which the maintainer's ruling has said out loud.

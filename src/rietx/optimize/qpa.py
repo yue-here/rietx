@@ -51,6 +51,7 @@ from dataclasses import dataclass, field
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..crystallography.attenuation import (
     linear_attenuation,
     packed_mu_r,
@@ -672,10 +673,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                 else float(table.cell_mass_stderr) / float(table.cell_mass))
             scales.append(values[f"{base}.scale"])
             continue
-        atoms = [(atom.species,
-                  values[f"{base}.atoms.{j}.x"], values[f"{base}.atoms.{j}.y"],
-                  values[f"{base}.atoms.{j}.z"], values[f"{base}.atoms.{j}.occ"])
-                 for j, atom in enumerate(phase.atoms)]
+        atoms = _atoms_at(ip, phase, values)
         mult = multiplicities[ip] if multiplicities is not None else None
         zmvs.append(phase_zmv(
             resolve_group(phase.space_group, phase.symmetry_operations),
@@ -1008,6 +1006,13 @@ def estimate_flat_plate_mu_t(structure: Structure, values: dict[str, float],
     return float(mu_t), note
 
 
+def _atoms_at(ip: int, phase, values: dict[str, float]) -> list[tuple]:
+    """``(species, x, y, z, occ)`` of each atom of a phase, read from ``values``."""
+    return [(atom.species, *(values[f"{base}.{name}"] for name in ("x", "y", "z", "occ")))
+            for base, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                                  strict=True)]
+
+
 def _specimen_mu_and_volumes(structure: Structure, values: dict[str, float],
                              wavelength: float, multiplicities,
                              source_kind: str = "xray_cw",
@@ -1038,10 +1043,7 @@ def _specimen_mu_and_volumes(structure: Structure, values: dict[str, float],
             base = f"phases.{ip}"
             cell = tuple(values[f"{base}.cell.{n}"]
                          for n in ("a", "b", "c", "alpha", "beta", "gamma"))
-            atoms = [(atom.species,
-                      values[f"{base}.atoms.{j}.x"], values[f"{base}.atoms.{j}.y"],
-                      values[f"{base}.atoms.{j}.z"], values[f"{base}.atoms.{j}.occ"])
-                     for j, atom in enumerate(phase.atoms)]
+            atoms = _atoms_at(ip, phase, values)
             mult = multiplicities[ip] if multiplicities is not None else None
             zmvs.append(phase_zmv(
                 resolve_group(phase.space_group, phase.symmetry_operations),

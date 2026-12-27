@@ -219,7 +219,7 @@ def _caf2_lines(lo, hi):
 @pytest.mark.xdist_group("eval-nac")
 def test_w1_landing_lists_the_impurity_lines(w1_landing):
     """W1's registration at its landing state (measured Rwp 0.14025): strong
-    ``unmatched_obs`` at the CaF₂ lines (measured 5 of 6, three at ~110σ).
+    positive residual peaks at the CaF₂ lines (measured 5 of 6, three at ~110σ).
     The round it was registered for also read ``add_impurity_phase`` at 0.9,
     climbing 0.3 → 0.6 → 0.9 over the stages; the report has not made that
     suggestion since WP-2004."""
@@ -228,10 +228,10 @@ def test_w1_landing_lists_the_impurity_lines(w1_landing):
     report = ref.report()
     _plot(result, "eval_w1_landing")
 
-    unmatched = [u for u in report.unmatched if u.kind == "unmatched_obs"]
+    above = [p for p in report.residual_peaks if p.height_over_sigma > 0]
     lines = _caf2_lines(*ep["core"]["two_theta_limits"])
-    hits = {t: [u.height_over_sigma for u in unmatched
-                if abs(u.two_theta - t) <= 0.05]
+    hits = {t: [p.height_over_sigma for p in above
+                if abs(p.two_theta - t) <= 0.05]
             for t in lines}
     hit_lines = [t for t, sigmas in hits.items() if sigmas]
     assert len(hit_lines) >= 4, hits
@@ -276,16 +276,21 @@ def _ka2_predictions(result, lam1, lam2):
     return out
 
 
-def _unmatched_near(report, predictions, tol=0.08):
-    return [u.two_theta for u in report.unmatched
-            if u.kind == "unmatched_obs"
-            and any(abs(u.two_theta - p) <= tol for p in predictions)]
+def _unmatched_near(report, result, predictions, tol=0.08):
+    """Positive residual peaks at a predicted position with no tick within
+    ``tol``, the count this round was registered with (the report's own list
+    matched ticks at 0.08° until WP-2004)."""
+    ticks = [t for v in result.ticks.values() for t in v]
+    return [p.two_theta for p in report.residual_peaks
+            if p.height_over_sigma > 0
+            and all(abs(p.two_theta - t) > tol for t in ticks)
+            and any(abs(p.two_theta - q) <= tol for q in predictions)]
 
 
 @pytest.mark.xdist_group("eval-qarr")
 def test_w2_satellites_vanish_when_the_source_is_fixed():
     """W2's registration: under the single-line declaration the Kα2
-    satellites read impurity-shaped — measured 31 ``unmatched_obs`` at
+    satellites read impurity-shaped — measured 31 unticked peaks at
     predicted Kα2 positions — and declaring the doublet is
     decisive (measured ratio 2.5450 against the ≥ 1.10 band) **and** empties
     those positions (measured 0 — the vanishing criterion).  An impurity's
@@ -314,7 +319,7 @@ def test_w2_satellites_vanish_when_the_source_is_fixed():
     lam1 = doublet.source.lines[0].wavelength.value
     lam2 = doublet.source.lines[1].wavelength.value
     preds = _ka2_predictions(r1, lam1, lam2)
-    assert len(_unmatched_near(rep1, preds)) >= 10       # measured 31
+    assert len(_unmatched_near(rep1, r1, preds)) >= 10       # measured 31
 
     s2 = rx.Structure(phases=[corundum_phase()])
     seed_scales(s2, doublet, data)
@@ -322,7 +327,7 @@ def test_w2_satellites_vanish_when_the_source_is_fixed():
     r2 = ref2.fit(data, plan="mccusker_default")
     assert r2.status == "converged"
     assert r1.statistics.chi2 / r2.statistics.chi2 >= DECISIVE_MIN
-    assert _unmatched_near(ref2.report(), preds) == []   # vanished
+    assert _unmatched_near(ref2.report(), r2, preds) == []   # vanished
     _plot(r2, "eval_w2_doublet_refit")
 
 

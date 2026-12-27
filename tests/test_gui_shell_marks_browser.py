@@ -15,7 +15,7 @@
 
 Each check measures what the page drew, since jsdom has no layout. Driven
 through playwright, which is not a dependency, so the module skips where the
-package or a cached chromium is missing, as its siblings do. That includes CI.
+package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations

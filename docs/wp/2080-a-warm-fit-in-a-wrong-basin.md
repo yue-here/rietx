@@ -410,6 +410,13 @@ needed. WP-2003's note from this WP asks for nothing unless the ruling revisits 
 not. WP-2081 lists this trigger as a non-goal.
 
 
+### 2026-12-26 — open: a retry where the fit missed the peaks
+
+Asked whether a series should retry a pattern whose fit converged beside the peaks, Yue answered: "Wait on it for now. I feel that it will be
+clear after a run if a mistake has happened, and if so, we don't necessarily need to do anything because the user can judge how to
+fix it. I'm not ruling it out, however." So the ruling of 2026-11-16 below stands, and this leans to no retry. The built rule and its
+measurements are on branch `ahead-series-retry-2` (`9949eaf554`), which is in no stack.
+
 ### 2026-11-16 — Yue's ruling: option A, a field and no automatic retry
 
 Yue ruled option A in chat, in a session discussing series design rules for WP-2081.

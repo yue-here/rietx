@@ -6,7 +6,8 @@ name: slow suite due
 # A merge starts it rather than a `cron:` because GitHub runs this repository's
 # schedules late: nightly.yml's 06:00 UTC began between 11:10 and 01:41 the next
 # day over 2026-12-09 to 12-22.  The nightly stays the backstop for a main that
-# goes quiet inside the six hours.
+# goes quiet inside the six hours.  A run of the browser tests alone is no run
+# of the slow suite, so it is not counted.
 #
 # It dispatches nightly.yml rather than running the suite itself, so a run
 # listed under nightly.yml is always one that tested something.  Two merges
@@ -30,7 +31,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           recent=$(gh run list --workflow nightly.yml --branch main --limit 20 \
-            --json createdAt,conclusion --jq '[.[] | select(.conclusion != "cancelled"
+            --json createdAt,conclusion,displayTitle --jq '[.[] | select(.conclusion != "cancelled"
+              and .displayTitle != "nightly (browser)"
               and (.createdAt | fromdateiso8601) > (now - 6 * 3600))] | length')
           echo "nightly.yml runs on main in the last six hours: $recent"
           if [ "$recent" -eq 0 ]; then

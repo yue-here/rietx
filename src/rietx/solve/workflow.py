@@ -52,9 +52,10 @@ candidate, and ``units_not_run`` naming the rest.  With
 ``checkpoint=`` a run writes, atomically (temp file, flush, fsync, rename),
 the finished units' records and the in-flight unit's
 :class:`~rietx.solve.tempering.TemperState` at the engine's boundaries, at most
-every ``checkpoint_every_s`` and always when a unit finishes.  A ``score``
-unit is one evaluation, so it is not written and a resumed run scores it
-again.  A call with an existing checkpoint resumes from it and returns the uninterrupted run's
+every ``checkpoint_every_s`` and always when a unit finishes or the run stops,
+so a stopped unit resumes from its last boundary.  A ``score`` unit is one
+evaluation, so it is not written and a resumed run scores it again.  A call
+with an existing checkpoint resumes from it and returns the uninterrupted run's
 candidates and records, byte for byte
 (:meth:`~rietx.solve.solution.SolutionResult.comparable_json`); a checkpoint
 of another cost, another spec or another package version is refused by name
@@ -355,7 +356,10 @@ def _chi2_patterns(problem: tp.SearchProblem, visit: tp.Visit) -> list[float]:
 
 
 def _group_phase(phase, group: str):
-    if group == phase.space_group:
+    """``phase`` itself when ``group`` names its own setting in any spelling
+    (:func:`_setting`, the key the units gate and :func:`_repeated_groups` read),
+    else a copy in ``group``."""
+    if _setting(group) == _setting(phase.space_group):
         return phase
     return phase.model_copy(update={"space_group": group, "symmetry_operations": None},
                             deep=True)
@@ -661,7 +665,10 @@ def _run_unit(run: _Run, search: _Search, kind: str, idx: int, sweeps: int, *,
         run.current = None
         run.save(None, force=True)
     else:
+        # the stop writes past the throttle, so the in-flight unit resumes from its
+        # last boundary rather than from sweep 0 (#1262 round 2, follow-up)
         run.stopped = True
+        run.save(None if last["state"] is None else (uid, last["state"]), force=True)
     top = sorted(record.polished, key=lambda p: p.j)[:3]
     run.progress.end(uid, unit_kind=kind, space_group=search.group, assignment=search.assignment,
                      seed=idx, moves_done=record.moves, moves_planned=sweeps * run.spec.replicas,
@@ -737,8 +744,9 @@ def _candidate_structure(phase, group: str, layout: SearchLayout, xyz):
                   y=Parameter(value=float(x[1] % 1.0)), z=Parameter(value=float(x[2] % 1.0)),
                   occ=Parameter(value=a.occ), biso=Parameter(value=a.biso))
              for a, x in zip(layout.atoms, xyz, strict=True)]
-    return Structure(phases=[ph.model_copy(update={"atoms": atoms, "rigid_bodies": [],
-                                                   "restraints": [],
+    # the candidate carries the spelling the caller named, as its records do
+    return Structure(phases=[ph.model_copy(update={"space_group": group, "atoms": atoms,
+                                                   "rigid_bodies": [], "restraints": [],
                                                    "distortion_modes": None}, deep=True)])
 
 

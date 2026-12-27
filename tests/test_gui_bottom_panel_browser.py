@@ -5,7 +5,7 @@ status bar: "jank on the console", and "the bottom bar also seems narrower than
 it should (hard to click the console button)". jsdom has no layout, so these ask
 chromium: where the two boxes are, and which of them a click at each pixel
 reaches. Driven with real clicks and drags. Skips without playwright, as every
-browser file does, so CI never runs it.
+browser file does.
 """
 from __future__ import annotations
 

@@ -28,7 +28,7 @@ views, in increasing order of how much they actually settle:
 
 Alongside them go the statistics **and the structured diagnostics**, because a
 variant can win panel 3 and still be inadmissible (`STEPHENS_STRAIN_NOT_POSITIVE`,
-`ROUGHNESS_UNCONSTRAINED`, `HUMP_TOO_NARROW` …).  See the agent skill
+`ROUGHNESS_UNCONSTRAINED` …).  See the agent skill
 §7-8 (`docs/skill/rietx/references/diagnostics.md` and `surprises.md`).
 
 The standards mirror the acceptance suites' protocols exactly — same phases,
@@ -650,7 +650,7 @@ def _with_hump(inputs: StandardInputs) -> None:
     known hump**, which is what makes this variant informative in the honest
     direction: three free parameters over a background that is already right
     should buy essentially nothing, and what says so is
-    ``identifiability.background_absorption`` plus HUMP_TOO_NARROW — not Rwp, which a
+    ``identifiability.background_absorption`` plus ``hump_width_ratios`` — not Rwp, which a
     free peak can always improve.
 
     The stage is appended rather than merged into ``scale_bkg`` for the reason
@@ -868,6 +868,13 @@ def _with_flat_plate_absorption(inputs: StandardInputs) -> None:
     inputs.instrument.geometry.mu_t = 0.5
 
 
+def _with_automatic_slit(inputs: StandardInputs) -> None:
+    """Declares a slit no standard here was measured with, so it shows the size
+    of the mistake: the calculated peaks are multiplied by sin θ, and Biso and
+    the scale absorb what they can of it."""
+    inputs.instrument.geometry.divergence_slit = "automatic"
+
+
 VARIANTS: tuple[Variant, ...] = (
     Variant("baseline", "Baseline",
             "The standard's own acceptance protocol, unmodified. Every other "
@@ -909,9 +916,9 @@ VARIANTS: tuple[Variant, ...] = (
             "stage. None of these standards has a known hump, so the expected "
             "answer is 'buys nothing': read "
             "identifiability.background_absorption and "
-            "HUMP_TOO_NARROW, never Rwp — three free parameters "
+            "hump_width_ratios, never Rwp — three free parameters "
             "with an unconstrained position improve Rwp whether or not there "
-            "is anything there, which is why the width guard exists.",
+            "is anything there.",
             _with_hump),
     Variant("tail", "+ one-sided tail",
             "Every line convolved with a one-sided exponential of constant "
@@ -979,6 +986,13 @@ VARIANTS: tuple[Variant, ...] = (
             "point is the scale of the Biso shift a mis-declared thickness "
             "causes, which reaches Å².",
             _with_flat_plate_absorption, geometries=("bragg_brentano",)),
+    Variant("automatic_slit", "+ automatic divergence slit",
+            "Declares an automatic divergence slit, so every calculated peak is "
+            "multiplied by sin θ. These standards were measured with a fixed slit, "
+            "so the shift of Biso is the size of the error of the opposite "
+            "mistake: an automatic-slit scan fitted as a fixed-slit one moves "
+            "Biso as far the other way.",
+            _with_automatic_slit, geometries=("bragg_brentano",)),
 )
 
 VARIANT_BY_KEY = {v.key: v for v in VARIANTS}
