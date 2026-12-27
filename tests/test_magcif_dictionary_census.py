@@ -530,13 +530,6 @@ def test_a_modulation_dimension_of_no_number_is_refused(tmp_path):
             _read_cr2wo6(_cr2wo6(tmp_path, f"_cell_modulation_dimension {value}", "odd"))
 
 
-def test_a_magnetic_composite_is_refused(tmp_path):
-    """The cell is as wrong for a magnetic file as for a nuclear one."""
-    path = _cr2wo6(tmp_path, "_cell_subsystems_number 2", "composite")
-    with pytest.raises(ValueError, match="composite crystal of 2 subsystems"):
-        _read_cr2wo6(path)
-
-
 _TRANSFORM_LINE = "_space_group_magn.transform_BNS_Pp_abc  'b,-a,c;0,0,0'"
 _SPELLINGS = {
     "_space_group_magn.transform_BNS_Pp":

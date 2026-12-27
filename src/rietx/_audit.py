@@ -1895,8 +1895,8 @@ ROWS: tuple[Row, ...] = (
                   "and gives no coordinates. modulation_left_out names a CIF's modulated "
                   "structure (#1450), built as its average: it fires exactly when the block "
                   "gives a wave vector, a superspace group or its operators, or "
-                  "_cell_modulation_dimension of 1 or more, as 6 of 431 COD powder deposits "
-                  "do and are read, or a site's crenel or sawtooth width below 1. It also "
+                  "_cell_modulation_dimension of 1 or more, as 8 of 431 COD powder deposits "
+                  "do, or a site's crenel or sawtooth width below 1. It also "
                   "names a site listed below that width (cif._width_is_apart), since the "
                   "dictionary leaves open whether its occupancy counts the width; 1 of the 6 "
                   "has such sites, and its formula fits them as listed. The value is the file's own, and no number "
@@ -2376,45 +2376,6 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("declare a texture and refine it before quoting a scale, fraction, ADP or "
                   "occupancy")),
-    Row("GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED", "code", tier=1, ambiguity=1,
-        evidence=("warning; a record of what a read could not carry: "
-                  "io.projects.gsas2.to_instrument, one per term of the file left out. "
-                  "DisplaceX or DisplaceY not 0: the peak "
-                  "positions stored in 11 projects follow half the shift the two numbers give in "
-                  "a twelfth, saved by a later GSAS-II, and a .gpx does not say which rule wrote "
-                  "it (WP-1911). Transparency not 0: no project on disk has one, so its unit is "
-                  "unmeasured. A Shift with no goniometer radius. A roughness whose factor is "
-                  "not positive over the fitted range. An Absorption on a geometry with no mu_r, "
-                  "or a mu_r or a roughness on the caller's instrument alone: the caller's is "
-                  "kept. The background is not named here, since the read names it "
-                  "(GSAS2_GPX_BACKGROUND_NOT_CARRIED). Acts on nothing (tests/test_projects_gsas2_instrument.py)"),
-        response="warning",
-        responds=("before quoting a cell from a capillary, refine the two capillary offsets "
-                  "beside it; before quoting Biso or a phase fraction, check the absorption "
-                  "or the roughness named"),
-        scope=("all",)),
-    Row("GSAS2_GPX_PROFILE_ADJUSTED", "code", tier=1, ambiguity=1,
-        evidence=("info; io.projects.gsas2.to_instrument, one per bound of the caller's "
-                  "instrument moved to take the file's value, by the rule "
-                  "TOPAS_PROFILE_ADJUSTED's row states (_held_widths.hold_at is the calls' "
-                  "one box rule), and once where a width is negative only outside the 2theta "
-                  "range the file fits (_held_widths.judge_spans)"),
-        response="info",
-        responds=("nothing while the value is held; set the bound back before freeing the "
-                  "parameter"),
-        scope=("all",)),
-    Row("GSAS2_GPX_ROUGHNESS_UNPHYSICAL", "code", tier=1, ambiguity=1,
-        evidence=("warning; io.projects.gsas2.to_instrument, where the file's SurfRoughA and "
-                  "SurfRoughB give a Suortti factor above 1 at the start of the fitted range. "
-                  "Arithmetic on the file's two numbers: the factor is 1 at 2theta = 180 deg and "
-                  "a rough surface only weakens the lower angles (Suortti 1972). The pair is "
-                  "carried, since the project's own fit used it: two public projects hold A at "
-                  "1000, and their stored curves come back to 0.6 and 1.8 % with it and 12.3 and "
-                  "16.3 % without it (WP-1911)"),
-        response="warning",
-        responds=("hold back Biso, the scale and a fraction until the pattern is refitted "
-                  "without the roughness"),
-        scope=("all",)),
     Row("GSAS2_INSTPRM_CONVENTION_ASSUMED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1596 and the reader at :1536-1541: '
                   "SH/L, GSAS-II's combined (S+H)/L, is split evenly into axial_sl = axial_hl = "
@@ -17027,13 +16988,6 @@ ROWS: tuple[Row, ...] = (
         evidence=('read gsas2._report_cif: tells the caller to set the listed terms in GSAS-II, '
                   'or, for a peak equation, which rietx does not translate, to refine without '
                   'it before comparing; names no value')),
-    Row("GSAS2_GPX_ROUGHNESS_UNPHYSICAL.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("names the refit without the term, before B or a fraction is quoted; the "
-                  "factor above 1 is arithmetic on the file's own pair")),
-    Row("GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic and a record: a capillary displacement gives both starts the two measured rules imply and "
-                  "names refining the offsets with the cell. A Shift with no radius and a "
-                  "Transparency name the parameter to refine. None for the rest")),
     Row("GSAS2_GPX_BACKGROUND_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read gsas2.py:1404: 'Choose a background and refine it' names no background "
                   "and ranks none (auto_background is the caller's verb)")),

@@ -917,51 +917,25 @@ def test_a_modulation_tag_with_no_value_states_none(tmp_path, stated):
     assert not notes
 
 
-def _composite(tmp_path, pairs="", codes="1 2", hm=True):
-    """Two sites, each with its ``_atom_site_subsystem_code``."""
-    one, two = codes.split()
-    text = _CIF.format(pairs=pairs, n=".").replace(
-        "_atom_site_attached_hydrogens\n", "_atom_site_subsystem_code\n").replace(
-        "N1 N 0 0 0 .", f"N1 N 0 0 0 {one}\nO1 O 0.5 0.5 0.5 {two}")
+def test_a_composite_is_not_called_an_average(tmp_path):
+    """Each subsystem has its own cell, and the sites are built in one."""
     path = tmp_path / "two.cif"
-    path.write_text("".join(line for line in text.splitlines(True)
-                            if hm or "H-M" not in line), encoding="utf-8", newline="\n")
-    return path
-
-
-_SUBSYSTEMS = "loop_\n_cell_subsystem_code\n_cell_subsystem_description\n"
-
-
-@pytest.mark.parametrize(("pairs", "codes", "said"), [
-    ("", "1 2", "2 subsystems: 1 (N), 2 (O) (from _atom_site_subsystem_code)"),
-    ("_cell_subsystems_number 2", ". .", "2 subsystems (from _cell_subsystems_number 2)"),
-    ("_cell_subsystems.number 3", "1 2",
-     "3 subsystems: 1 (N), 2 (O) (from _cell_subsystems_number 3, _atom_site_subsystem_code)"),
-    (_SUBSYSTEMS + "NbS2 'the layer'\nLaS ?", ". .",
-     "2 subsystems: NbS2, LaS (from the _cell_subsystem loop)"),
-])
-@pytest.mark.parametrize("hm", [True, False])
-def test_a_composite_is_refused_naming_its_subsystems(tmp_path, pairs, codes, said, hm):
-    """#1450: each subsystem has a cell of its own, so sites built in one cell
-    are the wrong number of atoms (COD 7713484: 16 Ge for the formula's 6.568)."""
-    from rietx.crystallography.cif import structure_from_cif
-    path = _composite(tmp_path, pairs, codes, hm)
-    with pytest.raises(ValueError, match="a CIF of its own") as refused:
-        structure_from_cif(path)
-    assert f"{path} describes a composite crystal of {said}. " in str(refused.value)
-
-
-@pytest.mark.parametrize(("pairs", "codes"), [
-    ("", "1 1"), ("", "1 ."), ("_cell_subsystems_number 1", "1 1"),
-    ("_cell_subsystems_number ?", "? ?"),
-    (_SUBSYSTEMS + "1 'the only one'", "1 1"), (_SUBSYSTEMS + "? ?", ". ."),
-])
-def test_a_file_of_one_subsystem_reads(tmp_path, pairs, codes):
-    """What a composite's refusal advises, a file of one subsystem, reads."""
+    path.write_text(_CIF.format(pairs="_cell_modulation_dimension 1", n=".").replace(
+        "_atom_site_attached_hydrogens\n", "_atom_site_subsystem_code\n").replace(
+        "N1 N 0 0 0 .", "N1 N 0 0 0 1\nO1 O 0.5 0.5 0.5 2"), encoding="utf-8", newline="\n")
     from rietx.crystallography.cif import structure_from_cif
     notes = []
-    structure = structure_from_cif(_composite(tmp_path, pairs, codes), diagnostics=notes)
-    assert len(structure.phases[0].atoms) == 2 and not notes
+    structure_from_cif(path, diagnostics=notes)
+    [note] = notes
+    assert "2 subsystems with a cell each" in note.message
+    assert "average" not in note.message
+    # named by its superspace group alone, it is told of no average either
+    text = path.read_text(encoding="utf-8")
+    path.write_text("\n".join(line for line in text.splitlines() if "H-M" not in line)
+                    + "\n", encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match="2 subsystems with a cell each") as refused:
+        structure_from_cif(path)
+    assert "average" not in str(refused.value)
 
 
 def test_a_superspace_group_alone_is_refused_by_its_own_name(tmp_path):

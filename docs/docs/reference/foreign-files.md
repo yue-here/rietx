@@ -134,7 +134,7 @@ A project file states a whole experiment, and `to_structure` builds the phases.
 Two codes name what you would otherwise miss, with the file's own values:
 
 - [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried), a warning. The file's fit used a term that changes the intensities, such as a March–Dollase ratio, an extinction or an absorption. The structure built here has none, so rietx computes other intensities until you declare the term. A `.gpx` carries a March-Dollase ratio, an extinction and a texture [where one conversion holds](foreign-models.md#size-strain-march-dollase-and-extinction). A CIF that counts attached hydrogens without giving their positions is named here too.
-  An X-ray polarisation is named where an `Instrument` preset sets another K at the file's wavelength: 0.5 at a tube's Kα line, 0.99 elsewhere. A wrong K moves every B and barely moves Rwp, so set the file's value on the instrument and hold it. `fullprof.to_instrument`, `gsas2.to_instrument` and `topas.to_instrument` set it for you.
+  An X-ray polarisation is named where an `Instrument` preset sets another K at the file's wavelength: 0.5 at a tube's Kα line, 0.99 elsewhere. A wrong K moves every B and barely moves Rwp, so set the file's value on the instrument and hold it. `fullprof.to_instrument` and `topas.to_instrument` set it for you.
 - [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried), an info. The file departs from the usual refinement, for example with an excluded region, an anisotropic broadening or a phase the fit did not use. It also names every record or key the reader does not know.
 
 A term at its off state, such as a ratio of 1, is not named.
