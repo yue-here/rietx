@@ -3585,6 +3585,30 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     return out
 
 
+def _scale_with_structure_held(significance: np.ndarray,
+                               stage_results: list[StageResult] | None,
+                               sigma: float, measure: Callable[[], np.ndarray]
+                               ) -> dict[int, float]:
+    """Per phase the last stage held as unseen, its scale's significance with
+    the held structure left held, where that passes ``sigma`` (WP-2003).
+
+    ``significance`` decides a hold and frees the held columns, so a weak phase
+    whose cell went back to its start can read 2.4σ there while the scale the
+    result prints is 3.7σ from zero.  ``PHASE_UNCONSTRAINED`` then gives both.
+    ``measure`` is called only where the last stage held such a phase.
+    """
+    if not stage_results:
+        return {}
+    held, _ = _held_by_phase(stage_results[-1:], len(significance))
+    under = [ip for ip, paths in enumerate(held)
+             if significance[ip] < sigma
+             and any(not p.endswith(".scale") for p in paths)]
+    if not under:
+        return {}
+    reading = measure()
+    return {ip: float(reading[ip]) for ip in under if reading[ip] >= sigma}
+
+
 def _scales_read_at_the_data(models: Sequence[CompiledModel],
                              tables: Sequence[ParameterTable],
                              decided: bool) -> set[int]:
@@ -16009,7 +16033,12 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
         read_at_data=_scales_read_at_the_data([model], [table], decided),
         reach=table.column_reach(), absorb=diagnostics, absorbed=absorbed,
-        beside_pawley=_phases_beside_pawley(model, decided)),
+        beside_pawley=_phases_beside_pawley(model, decided),
+        structure_held=_scale_with_structure_held(
+            significance, stage_results if decided else None, support_sigma,
+            lambda: _answer_significance(
+                model, table, SimpleNamespace(theta=theta, jac=None), [], {},
+                backend, sigma=support_sigma))),
         absorbed)
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
@@ -18446,6 +18475,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                absorb: Sequence[Diagnostic] = (),
                                absorbed: list[Diagnostic] | None = None,
                                beside_pawley: Collection[int] = (),
+                               structure_held: Mapping[int, float] = MappingProxyType({}),
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -18512,6 +18542,9 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     Pawley phase's intensities (:func:`_phases_beside_pawley`).  Such a phase
     can read low because it is hidden rather than absent, and the reading
     cannot say which, so the message and the suggestion say that (WP-2062).
+    ``structure_held`` names the phases whose scale passes ``sigma`` while the
+    held structure stays held (:func:`_scale_with_structure_held`): the message
+    gives both readings and does not call the phase unseen.
 
     ``reach`` is each free column's reach (``ParameterTable.column_reach``).
     A column that also moves a **seen** phase is left out of "refined without
@@ -18553,6 +18586,9 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     for sr in stage_results or []:
         for q, moved in sr.held_reach.items():
             held_reach.setdefault(q, set()).update(moved)
+    # what the run moved before it held it, back at its starting value
+    put_back = ({q for sr in stage_results for q in sr.collapsed or ()}
+                & set(stage_results[-1].held) if stage_results else set())
     out: list[Diagnostic] = []
     # said once, on the first finding: the hold is about every phase at once
     instrument_held, instrument_stages = _instrument_held(stage_results or [])
@@ -18583,6 +18619,12 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
             cause = (f"Phase {ip} ({name})'s scale was held at the value handed "
                      "in, so it is not a measurement, though a reflection of "
                      "it lies in the fitted range at the answer.")
+        elif ip in structure_held:
+            cause = (f"Phase {ip} ({name})'s scale is {structure_held[ip]:.2g}σ from "
+                     f"zero {basis} with its structural parameters held. With "
+                     f"them free it was at most {support:.3g}σ, under the {sigma:g}σ "
+                     "a phase needs to count as seen. So the data may show the phase, "
+                     "and do not measure those parameters.")
         elif held and decided:
             # a held phase quotes the reading the last stage's answer kept or
             # took its hold on, which a second solve at the restored values
@@ -18625,6 +18667,11 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                f"{'' if len(structural) == 1 else 's'} "
                                f"{'was' if len(structural) == 1 else 'were'} "
                                f"held for {during}.")
+            if back := sum(p in put_back for p in structural):
+                clauses.append(
+                    f"The fit had moved {back} of them and put "
+                    f"{'it' if back == 1 else 'them'} back at the starting "
+                    f"value{'' if back == 1 else 's'}.")
             if scale_held:
                 scale_stages = []
                 scale_hists: set[int] = set()
@@ -18709,6 +18756,11 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 "reflection of it is already in range (or free the zero shift "
                 "first), so its scale refines from the first stage."
                 if scale_only else
+                "Treat those parameters as unmeasured: the scale rests on their "
+                "starting values. In a plot, look for peaks at this phase's tick "
+                "marks (its row in result.ticks). If there are none, take the "
+                "phase out of the model."
+                if ip in structure_held else
                 # before "take it out", which would discard a phase that is
                 # there: missed peaks read as unseen too, and telling the two
                 # apart needs a threshold this finding does not have

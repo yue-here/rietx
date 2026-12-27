@@ -236,6 +236,7 @@ from .refine import (
     _roughness_regime_diagnostics,
     _rwp_without_phases,
     _scale_b_ridge_diagnostics,
+    _scale_with_structure_held,
     _scales_read_at_the_data,
     _significance_columns,
     _site,
@@ -4643,7 +4644,12 @@ class JointRefinement:
                 models, self.mtable.tables, decided),
             reach={_unscoped(c): [_unscoped(q) for q in moved]
                    for c, moved in _joint_column_reach(mt).items()},
-            absorb=diagnostics, absorbed=absorbed), absorbed)
+            absorb=diagnostics, absorbed=absorbed,
+            structure_held=_scale_with_structure_held(
+                per_support.max(axis=0), support_stages if decided else None,
+                support_sigma, lambda: np.max(_joint_answer_significance(
+                    models, mt, outcome, [], {}, self._backend,
+                    sigma=support_sigma), axis=0))), absorbed)
         # the patterns where the support hold kept a phase's per-pattern
         # structure, which PHASE_UNCONSTRAINED's joint statement cannot name
         # (WP-2028): a record of the hold, read off the answer's stage

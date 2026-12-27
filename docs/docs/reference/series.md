@@ -286,12 +286,16 @@ Below that point the fit holds the phase's structural parameters, because the da
 The entries say so three ways:
 
 - `SeriesEntry.parameters` does not list them, because a held parameter was not free, has no esd and did not move.
-- `SeriesEntry.diagnostics` carries `PHASE_UNCONSTRAINED`, naming the phase, the stages that held it and the cell and scale the next pattern starts it from.
-- The fitted model keeps the value the pattern started from: yours until some pattern sees the phase, then the one from the last pattern that saw it. Read it as an input.
+- `SeriesEntry.diagnostics` carries `PHASE_UNCONSTRAINED`, naming the phase, the stages that held it and the `a` the next pattern starts it from.
+- The fitted model keeps each held parameter at the value the pattern started from: yours until some pattern sees the phase, then the one from the last pattern that saw it. Read it as an input.
 
 Above that point nothing is held, including in the pattern where the phase first appears.
 If the phase appears while a stage is still solving, that stage lifts the hold and solves again rather than deferring to the next pattern.
-The phase is looked for at the cell it had when last seen, so a phase that returns with a cell about 1 % away from that can be missed for some patterns. Fit that stretch again as its own series, from a cell near the expected one.
+A phase can also drop out of sight in a pattern's last solve, while its parameters are free. Its entry then keeps them where the noise left them, and `PHASE_UNCONSTRAINED` says how many were refined without signal.
+
+The next pattern starts the phase from the cell it had when last seen. To start from the declared one, leave the phase's cell out of `carry=`, or set a cell in `prepare=`.
+
+A phase that returns with its lines moved further than they are wide can be missed. Fit that stretch again as its own series, from a cell near the expected one.
 
 `SeriesResult.trajectory` reads the entries' parameter lists, so a held pattern contributes no point.
 `Trajectory.x` begins at the onset, and its length is the number of patterns that measured the parameter.
