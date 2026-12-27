@@ -30,9 +30,9 @@ export function tickedRun(stages: boolean): Record<string, unknown> {
  *  run: a tick shows what is free now, which a plan writes too, and `fit` reads
  *  the refine settings. */
 export function tickedCall(stages: boolean, settings = true): string {
-  const args = [settings ? "" : "plan=rx.PlanSpec(…the ticked parameters)",
+  const args = [settings ? "" : "plan=rx.PlanSpec(stages=[...])",
                 stages ? "" : "staged=False"].filter(Boolean);
-  return `p.fit(${args.join(", ")})`;
+  return `p.fit(${args.join(", ")})${settings ? "" : "  # the ticked parameters"}`;
 }
 
 /** Run plan's call. A project that stores no plan runs the default one. */

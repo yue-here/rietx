@@ -302,8 +302,8 @@ def _flat_plate_model(mu_t: float, kind: str):
                           intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    for p in ("phases.0.atoms.1.dof.0", "phases.0.atoms.0.adp.0",
-              "phases.0.atoms.0.adp.1", "phases.0.atoms.1.adp.0",
+    for p in ("phases.0.atoms.O.dof.0", "phases.0.atoms.Ti.adp.0",
+              "phases.0.atoms.Ti.adp.1", "phases.0.atoms.O.adp.0",
               "phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
               "phases.0.extinction"):
         assert table.set_vary([p], True), p

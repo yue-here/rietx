@@ -292,8 +292,8 @@ def test_jacobian_structural_columns_carry_the_po_factor():
     pat = PatternData(two_theta=grid.tolist(), intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(s, ins)
     table.set_vary(["*"], False)
-    free = ["phases.0.preferred_orientation.r", "phases.0.atoms.1.dof.0",
-            "phases.0.atoms.0.adp.0", "phases.0.atoms.1.adp.1",
+    free = ["phases.0.preferred_orientation.r", "phases.0.atoms.O.dof.0",
+            "phases.0.atoms.Ti.adp.0", "phases.0.atoms.O.adp.1",
             "phases.0.extinction", "phases.0.scale", "phases.0.cell.a", "phases.0.cell.c"]
     for p in free:
         assert table.set_vary([p], True), p

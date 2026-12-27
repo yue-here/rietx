@@ -103,6 +103,9 @@ export type MenuState = {
   hasResult: boolean;
   /** the drawn curve is calculated at a step no fit gave (WP-2406) */
   unfitted?: boolean;
+  /** the server's sentence where the model was edited after the fit whose curve
+   *  is still drawn, so it has no answer to write */
+  outdated?: string;
   /** by export kind, the server's own reason no file may state this result
    *  (`GuiSession._unwritable`): the page keeps no rule of its own (WP-1990) */
   unwritable?: Partial<Record<ExportKind["kind"], string>>;
@@ -233,6 +236,7 @@ export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
   if (s.busy) return BUSY;
   if ("series" in k) return s.hasSeries ? undefined : "Run a series first";
   if (!k.modelOnly && !s.hasResult) return "Run a fit first";
+  if (!k.modelOnly && s.outdated) return s.outdated;
   const unwritable = s.unwritable?.[k.kind];
   if (unwritable && s.unfitted) return "Run a fit first";
   if (k.kind === "qpa" && s.method !== "rietveld" && s.method !== "mixed") return "Phase fractions need a Rietveld fit";

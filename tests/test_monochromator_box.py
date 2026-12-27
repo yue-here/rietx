@@ -613,8 +613,7 @@ def test_the_width_census_declines_a_live_box():
     assert model.box
     tt = np.asarray(model.tt)
     positions, measured = width_census(
-        tt, np.asarray(model.y_obs), np.asarray(model.sigma),
-        np.asarray(model.instrument_fwhm_deg(tt, values)))
+        tt, np.asarray(model.y_obs), np.asarray(model.sigma))
     (w1, w2), = model._width_block(0, values, [positions], 0.0)
     law = float(np.median(np.asarray(model.peak_fwhm(w1, w2))))
     assert [d.code for d in refinement_width_diagnostics(measured, {0: ("LaB6", law)})] \

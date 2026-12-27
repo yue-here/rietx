@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-26 — a Le Bail fit repeats its plan up to ten times until Rwp stops falling (21st session); a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives, #2648 (20th session); a Le Bail or Pawley stage no longer counts the scale and Biso an earlier stage left free (19th session); a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -402,22 +402,13 @@ above, which come from lab and synchrotron single-phase patterns
   (PR #2558). A top-level export grows the public surface, so it is the maintainer's call, best made
   with decision 3's rename. The name says Le Bail, and the function serves both methods.
 
-- **From WP-1542, 2026-11-05: whether a Le Bail result's final compile should
-  re-partition. Decide it or retire it with this move.** `_final_compile` carries the
-  intensities onto the result's windows without a partition. A one-channel window
-  change then splits a near-overlap differently, which reads 1.6 σ on #740's pattern
-  until the next partition. Re-partitioning closes that gap. It would also change the
-  numbers of every Le Bail fit, and its cost is unmeasured. WP-1542 made no code
-  change, settled by Claude under Yue's delegation of 2026-11-05. The grounds: the
-  change moves every Le Bail fit for a method leaving the default.
-
 - **From WP-2316, 2026-12-10: a staged Le Bail fit's passes do not reach a fixed
   point.** On tutorial 03's aragonite pattern the Lorentzian width Y still creeps at
   pass 6, in the true group Pmcn as in Pmmm (WP-2316's handover entry of 2026-11-29,
   2nd session, has the table). So how many solve-partition passes a Le Bail fit runs
   changes its answer. WP-1323 owned the pass count and closed on 2026-10-03 without
-  this finding. Decide it with the re-partition question above, or retire it with
-  this move.
+  this finding. Decide it or retire it with this move. The partition on a result's own windows
+  (20th session) leaves it as it was.
 
 - **From WP-1542, 2026-11-05: under TRF a Pawley fit reads its seed on FAP.** With
   `solver="trf"` a 3-cycle seed stops at Rwp 8.17 % and a 300-cycle seed reaches 7.87 %
@@ -834,7 +825,7 @@ ruling.
 - [x] The two missing overlap-group tests of WP-2374 (`PawleyBlock.overlap_groups`, the two
       suggestion texts). *(2026-12-22, 15th session: four assertions and one hand-built
       block; each planted error now fails two tests.)*
-- [ ] After PR #2464 merges: `Refinement._run_stage` force-fixes only the paths the stage
+- [x] After PR #2464 merges: `Refinement._run_stage` force-fixes only the paths the stage
       itself frees, so a column left free by an earlier Rietveld stage stays in θ as a dead
       column under Pawley and Le Bail. A lifted hold (`refine.py`, the `set_vary(self._held,
       True)` above it) can bring back structural paths the same way (read, not run). The joint
@@ -842,6 +833,7 @@ ruling.
       free path, in its own change, since `n_free_parameters` and so χ²_red move on earlier
       `run_stage` fits (2.4e-4 relative on the synthetic pair). #2464 edits this block and
       keeps the caller's setting apart from the plan's, which is what makes the change safe.
+      *(2026-12-25, 19th session: fixed, and the working free set keeps the rows.)*
 
 ## Acceptance
 
@@ -863,6 +855,211 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-26 (21st session) — a Le Bail fit repeats its plan until Rwp stops falling
+
+A ghostshift runner, branch `lebail-gap-1226` on `pawley-cost-1226`. The question was why Le Bail
+stops at Rwp 0.233 on 11-BM CuCr₂O₄ (OH_53) where Pawley reaches 0.139. All numbers are Windows
+x86-64, `[dev]`, compiled tier on, on development data.
+
+*Two causes.*
+- *Ours: one pass.* rietx extracts only between solves, so one run of the plan is a few of another
+  program's cycles. With more passes the same plan reads 23.3, 17.9, 17.9 % and a lands on
+  Pawley's, from 70 ppm off. The background's start is not the cause.
+- *The method's: what a partition minimises.* At Pawley's own parameters the partition reads
+  15.6 %. It shares counts by the calculated ratio, which is not the least-squares solution, and
+  it drops counts below the background. Rwp %, everything else held:
+
+  | Pattern | Partition | Unclipped | χ² solve, I ≥ 0 | Pawley |
+  |---|---|---|---|---|
+  | OH_53 | 15.56 | 14.31 | 13.85 | 13.79 |
+  | OH_00 | 15.21 | 14.45 | 14.06 | 13.97 |
+  | corundum | 13.54 | 13.42 | 13.35 | 13.23 |
+  | FAP | 7.57 | 7.52 | 7.50 | 7.37 |
+  | 11-BM Si 640c | 6.79 | 6.61 | 6.51 | 6.52 |
+
+  GSAS-II clips the same way (`GSASIImpsubs.py:177`), so it stays (Rule 5).
+
+*How general* (`docs/wp/2062-probe/lebail_bench.py`). 26 patterns, up to five starts, 112 fits: cell 0.1 % long with the preset's widths,
+a third of them, three times them or a zero background, and cell 0.3 % long. "Lost" is Rwp over
+three times the best Pawley fit's; "a off" is over 2 esd from its a, lost fits included.
+
+  | | Pawley | Le Bail, one pass | up to ten |
+  |---|---|---|---|
+  | lost | 2 | 17 | 17 |
+  | a off | 3 | 37 | 28 |
+  | Rwp > 1.1 × Pawley's | 4 | 66 | 58 |
+
+Ten passes cost 1.8 times one at the median and 6.7 at most, and 1.2 times Pawley. Of the 17 lost
+Le Bail fits 10 start from widths a third of the true ones. SRM 660c's a moved from 0.1 to 2.0 esd
+(5 ppm) with the extra passes, and one CuCr₂O₄ start's from 4.7 to 10. The planted cells: Pawley
+lands within 1 esd on the corundum and the capillary, and 9 ppm (0.3 esd) off on fluorapatite once
+its 60 ppm wavelength difference is taken out. Le Bail lost the first from sharp widths and ran
+the capillary's cell away from a zero background.
+
+*Settled by Claude under the 2026-12-12 delegation (`docs/rulings.md`), checked blind.*
+1. `lebail_passes` is 10, was 1. Alternatives: 1 with the manual saying so, 3, no cap.
+2. A pass whose Rwp is above the background alone's ends the passes, and
+   `LEBAIL_ALTERNATION_STOPPED` gives both numbers at info. The checker narrowed this: the first
+   draft named a cause and advised Pawley, against "the number is enough" (Yue, 2026-12-24).
+   14 such starts on 10 patterns, run on without the stop, never came below it. NAC's second pass
+   took 265 s.
+3. `profile_only`'s stage order stays. Widths before the cell rescues the sharp start on four
+   patterns and breaks SRM 660c, Si 640c and OH_53.
+4. `LEBAIL_CONVERGED_REL` stays 1e-4 as a default stop.
+5. An `.rxt` plan with no `passes` line now reads 10. It meant 1. The release note says so.
+
+*Texts.* The mode table, the help and the plan descriptions say Le Bail needs a cell and widths
+near the answer (Le Bail 2005, p. 318) and that Pawley comes first.
+`docs/docs/reference/le-bail.md`, a new page, carries the table.
+
+*`PhaseMicrostructure.separable`* (item 8 of the guides' findings). It copies the width trend's
+verdict on the misfit a fit left over, and `derived.md` told the reader to use it on the refined
+size and strain. LaB₆ with 400 Å and 1.0 × 10⁻³ planted, three seeds: size alone reads 328(1) Å;
+both free read 397(3) to 400(3) Å with ρ −0.91, and the field reads `None`. The docstring, the
+manual, the skill and the printed label now say what it is. Removing or redefining it waits on Yue.
+
+*Axial divergence under `pawley_default`.* The presets stay (issue #1555, settled 2026-12-25,
+WP-2369). a in ppm from the certified, planted or with-axial value, displacement freed / zero freed:
+
+  | Pattern | With an axial stage | Without |
+  |---|---|---|
+  | SRM 660c | +5 / +92 | −96 / −47 |
+  | planted, S/L 0.025 | −2 / −3 | −119 / −174 |
+  | planted, S/L 0.010 | 0 / 0 | −23 / −33 |
+  | fluorapatite, between arms | 0 / −99 | −111 / −256 |
+  | magnetite, between arms | 0 / +32 | −189 / −226 |
+  | corundum, between arms | 0 / −197 | 0 / −197 |
+
+  The fit says nothing without the stage, but `Refinement.suggest` does: it puts
+  `instrument.geometry.axial_sl` first on SRM 660c (ΔBIC +190) and fluorapatite (+257), and puts
+  the Kα₂ weight first on corundum, whose S/L refines to 0. `pawley_default`'s description now
+  points there and to a calibrated instrument. `lab_bragg_brentano` and `instrument_calibrate`
+  are the presets with the stage.
+
+*Tests.* Seven files pinned one run of the plan without saying so and now declare
+`lebail_passes=1`; `test_placed_limits.py` switches the background stop off for its own count.
+
+*Gates* (Windows x86-64, `[dev]`, three workers). The 111 files that name Le Bail, fast rows: 11
+failures, each repaired and its file re-run green. Slow rows of the Le Bail, Pawley, width and
+cross-backend files: 151 passed, 13 skipped, 11 xfailed. `[jax,torch]` rows skipped. Slow indexing
+rows not run, since the indexer validates by Pawley. Sphinx `-E -W`, ruff, Vale, the skill caps,
+the audit delta and the rulebook limits pass. `tests.reader_output` reads unchanged. The full suite
+was not run. One failure is the base's: `test_tutorials.py::test_committed_notebooks_are_their_sources`,
+where notebooks 02 and 02b still name atoms by index (`atoms.6`) and their scripts by label.
+
+*Open.* The maintainer decides whether `PhaseMicrostructure.separable` is removed, redefined or
+kept. The guides `cell_without_structure.md` and `size_strain.md` on `stack/2026-12-26-c4aacd-24`
+speak of Le Bail and of `separable`, and want aligning with this branch when both are merged.
+
+*Added at the merge* (`stack/2026-12-26-c4aacd-25`). Both guides and the prose of tutorial 04 are aligned.
+On the guide's SRM 660c fit, from a 760 ppm too long, Le Bail's a was 0.3 ppm below Pawley's at one pass
+and is 4.8 ppm above it (two esds) at ten, Rwp 8.054 and 7.981 %. The certificate is 4.156826 Å: 4.6 ppm off
+then, 9.7 now. A second `generality-review` corrected the wording of eight audit rows and two help texts.
+Figures the rows quote and this entry lacked, read from the bench's own output: 5 of the 112 fits
+reached the cap (corundum from three starts, LaMnO₃ from two), and corundum's last gains were
+1.1e-3, 1.0e-3 and 3.6e-4 of Rwp. The bench holds 18 starts
+on 12 patterns that ran on past a first pass above the background, two or three passes each, none below it
+afterwards. The entry above says 14 on 10, and the audit row now quotes the 18.
+
+### 2026-12-25 (20th session) — a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives (#2648)
+
+A result is measured on one more compile, whose peak windows are sized at the answer. A Pawley
+fit skipped it and reported the windows its last stage started from. A Le Bail fit had it, and
+carried intensities partitioned on the older windows. `evaluate` extracts them on the answer's
+windows, so the two read different χ². Both kinds of fit now extract once more there, in
+`Refinement.fit`, `run_stage`, a joint fit and a series (`refine._on_answer_windows`,
+`least_squares.solve_pawley_intensities`). Esds, cells and widths stay the solve's.
+
+*Cause, measured.* Sizing the solved model's windows at the answer reproduces `evaluate` to 0.011 in
+χ². The remainder is the intensities solved again there. Node counts, overlap groups and the
+reflection list were the same. The gap is one channel gained or lost at a window's edge, for the
+lines of **both** phases. On the issue's small pattern only the strong lines show it. On the
+SrTiO₃ child with a 0.05° step it is all over the pattern. Both accounts in the issue are the one mechanism.
+
+| pattern | mode | χ² before | χ² now | `evaluate` − fit, before | now |
+|---|---|---|---|---|---|
+| CeO₂ + NaCl, four width starts | Pawley beside Rietveld | 4010 | | −0.003 to −0.10 | < 1e-6 |
+| CeO₂ + NaCl, two starts | Le Bail | 4500 | | +11.3, −31.5 | < 1e-4 |
+| SrTiO₃ child + NaCl, six seeds | Pawley beside Rietveld | 3050 | | −3.2 to +10.3 | < 1e-6 |
+| fluorapatite | Pawley | 11186.36 | 11186.27 | −0.09 | < 1e-6 |
+| fluorapatite | Le Bail | 20356.3 | 20184.1 | −172 | 1e-5 |
+| SRM 660c | Pawley / Le Bail | 15435.99 / 15668.07 | 15435.90 / 15667.95 | −0.09 / −0.12 | < 2e-4 |
+| bigcell, 886 lines | Pawley / Le Bail | 6094.71 / 9036.4 | 6096.27 / 8978.5 | +1.56 / −57.9 | < 5e-5 |
+| bigcell-120, 1568 lines | Pawley | 7220.56 | 7219.82 | −0.74 | 4e-6 |
+
+The reference value of each row is `evaluate` at the answer, which did not move. A Rietveld-only
+fit takes no new branch.
+
+*Cost*, as a share of the whole fit's wall time (loaded PC): the extra compile and the solve take 3.6 % of a 2.0 s
+fluorapatite Pawley fit, 4.2 % of a 1.2 s SRM 660c one, and 0.5 and 0.4 % of the two large cells.
+Le Bail had the compile already, and its partition adds 1.1, 1.9 and 0.7 %.
+
+*What stays.* A refit from a fit's values still lands on another χ², by 1.06 rms over 16 seeds of
+the child with a Pawley phase and 1.54 with Rietveld phases alone. A window's 2 % cut falls on
+another channel when a refit moves a parameter by a tenth of an esd. So the false ΔBIC of the
+issue can still occur at that size, in every mode. The two would have to be measured on one set of windows.
+[WP-2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md)'s entry of the same day does that
+for the comparisons rietx makes.
+
+*Settled by Claude* (blind `decision-check`; its picks matched the author's on all three).
+1. A Pawley result is extracted on the answer's windows. Carrying the solve's intensities
+   there without solving left up to 0.01. Having `evaluate` read the fit's own windows would make
+   it depend on what ran before.
+2. A Le Bail result is partitioned there too, under Yue's delegation of 2026-12-12. This closes the
+   question WP-1542 left here: the cost it had not measured is 0.7 to 1.9 %.
+3. Drawing a stored step again extracts as the fit did, so the drawn curve is the fit's. The step
+   keeps the intensities its own Rwp was measured with. Writing the final ones into it would change
+   what a stored field means.
+
+*Moved pin.* `test_lebail_alternation.WORSE_KEPT_RWP` 0.139185 → 0.138969, which is what `evaluate`
+read at that answer on both trees.
+
+*Tests.* `tests/test_structure_free_answer.py`, 30 rows. Of the 29 run on the old source 22 failed.
+The Rietveld rows, the cap row and the two stored-step rows passed there. Release note
+`issue2648.numbers-that-move.md`.
+*Gates* (Windows, `[dev]`, no jax or torch, so their rows skipped): the 194 test files the change can
+reach, 11254 passed and one failed. That one, in `test_api_choices.py`, read `refine.py` while its
+docstring was being edited, and the file passes on the final tree. Slow rows 231 passed, tree-wide
+files 2180 passed. Three Rietveld standards are bit-identical to the old source in curve, values
+and esds. The full suite did not run. Branch `pawley-chi2-1225`, no PR of its own.
+
+### 2026-12-25 (19th session) — a Le Bail or Pawley stage no longer counts what an earlier stage left free
+
+A Rietveld `run_stage` that freed the scale and Biso left them free for a Le Bail or Pawley stage
+after it. They moved nothing and had no esd, and they were counted, so χ²_red and every esd read
+slightly high. The stage now fixes every free row its mode cannot refine, as the joint runner
+does. The next Rietveld stage refines them again, as before. `fit()` never had this.
+
+*Measured* (Windows, `[dev]`; each standard's own protocol, then one stage on the cell, old tree
+against new):
+
+| pattern | mode | parameters | χ²_red | every esd | largest shift |
+|---|---|---|---|---|---|
+| SRM 660c | Le Bail / Pawley | 18 → 15 / 42 → 39 | −0.056 / −0.057 % | −0.028 % | 3e-8 esd |
+| fluorapatite | Le Bail / Pawley | 20 → 12 / 226 → 218 | −0.14 / −0.15 % | −0.070 / −0.072 % | 0 |
+| 11-BM NAC | Le Bail / Pawley | 24 → 14 / 86 → 76 | −0.046 % | −0.023 % | 2e-8 esd |
+
+Rwp and the diagnostics are the same. No row that left the result had an esd.
+
+*Settled by Claude* (blind `decision-check`; its picks matched the author's on all four).
+1. The working free set keeps the rows, as it keeps a phase the data could not see
+   (`_record_free_paths`). Dropping them, as a staged Pawley `fit()` does, left a Rietveld, Le Bail,
+   Rietveld sequence on SRM 660c with 15 free rows where it had 18, and no message.
+2. A history step stores that set, so drawing it again fixes the rows too. A step from release 1.14
+   or earlier keeps them free, and its count is the one its fit reported. The node's own schema
+   stamp tells the two apart, with the step's count of parameters for a development version's step.
+3. A row that was free and that the stage's own glob names stays in the set too. It left it before.
+4. `StageResult.fixed_by_mode` keeps its meaning: rows the caller set to refine.
+
+The check found two gaps in the draft, both fixed. The count alone misread an old step holding as
+many rows as the mode fixed. `result.parameter()` gave no reason for a missing row of a Pawley phase
+beside Rietveld ones.
+
+*Tests.* Five cases, three functions, all failing on the old source: `tests/test_refine_setting.py` and
+`tests/test_pawley_beside_rietveld.py`. Release note `wp2062-earlier-stage.numbers-that-move.md`.
+
+*Next.* The pseudo-symmetric cell field waits on Yue. Branch `small-fixes-b-1225`, no PR of its own.
 
 ### 2026-12-24 (18th session) — the widened hold measured on more structure types, on real data and on phases in the clear
 
@@ -1221,8 +1418,10 @@ its picks matched the author's on both calls).
 *Code review* (`/code-review high`, without `--fix`, since the suite was running in this tree).
 Eight findings. Applied: the clamp, the "either" wording, the help entry's condition, the value
 rounding, and the test's choice of covariance solve. Declined: (a) carrying the sum's esd on the
-result or the history record, which is alternative 1 above and a decision for Yue; (b) the
-skill row, which the review misread (its column lists what not to do, and "use an individual
+result or the history record, which is alternative 1 above. *Corrected 2026-12-24 (WP-2004):* the
+result half was never his. A result field is settled in its PR with a blind check (his ruling of
+2026-11-22), and it landed as `RefinementResult.overlap_groups` when the diagnostic was removed.
+The history record is a stored format, so that half is his; (b) the skill row, which the review misread (its column lists what not to do, and "use an individual
 intensity" belongs there); (c) a stale `PawleyBlock.stderr` after a later solve whose
 covariance fails, which is older than this change and shared by both fields.
 

@@ -39,6 +39,7 @@
 
   let el: HTMLFormElement | undefined = $state();
   let width = $state(0);
+  let height = $state(0);
   /** the fields' first values: the form is made for one question and closed
    *  after, so later props are not followed */
   const initial = () => Object.fromEntries(fields.map((f) => [f.id, f.value]));
@@ -47,6 +48,7 @@
   let sending = $state(false);
 
   const left = $derived(Math.max(4, Math.min(at.x, window.innerWidth - width - 4)));
+  const top = $derived(Math.max(4, Math.min(at.y, window.innerHeight - height - 4)));
 
   async function send(event: SubmitEvent) {
     event.preventDefault();
@@ -82,8 +84,8 @@
 
 <svelte:window onkeydowncapture={keydown} onpointerdowncapture={away} onresize={onclose} />
 
-<form class="ask" aria-label={label} bind:this={el} bind:offsetWidth={width}
-  style="left: {left}px; top: {at.y}px" onsubmit={send}>
+<form class="ask" aria-label={label} bind:this={el} bind:offsetWidth={width} bind:offsetHeight={height}
+  style="left: {left}px; top: {top}px" onsubmit={send}>
   <div class="fields" class:row={fields.length > 2}>
     {#each fields as f (f.id)}
       <label>
@@ -107,7 +109,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    max-width: 420px;
+    /* as wide as its fields, which wrap where the window is narrower. A width
+       of its own cut the z box of Add atom… (WP-2378) */
+    width: max-content;
+    max-width: calc(100vw - 8px);
     padding: 10px 12px;
     background: var(--panel);
     border: 1px solid var(--line);
@@ -123,7 +128,7 @@
 
   /* label, species and a position read as one line, as an atom row does */
   .fields.row {
-    flex-direction: row;
+    flex-flow: row wrap;
   }
 
   label {
@@ -142,6 +147,17 @@
 
   .fields.row input {
     width: calc(7ch + 22px);
+  }
+
+  /* narrower than the five in a line, the position keeps a line to itself */
+  @media (max-width: 480px) {
+    .fields.row label:nth-child(-n + 2) {
+      flex: 1 0 40%;
+    }
+
+    .fields.row label:nth-child(-n + 2) input {
+      width: 100%;
+    }
   }
 
   .mono {

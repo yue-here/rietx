@@ -28,9 +28,11 @@ from rietx import cli, skill
 from rietx._nearmiss import near_misses
 from rietx.gui import textdoc as td
 from rietx.indexing.engines import (
+    ASKABLE_CENTRINGS,
     CENTRINGS,
     SHIFT_TEMPLATES,
     SYSTEM_ORDER,
+    SearchSpec,
     engine_names,
 )
 from rietx.io import instrument_profile
@@ -370,15 +372,13 @@ def test_every_option_of_every_command_is_offered(command, monkeypatch, capsys):
             cli.main([command])
         except Built:
             pass
-    if command == "html":     # two file names and no option
-        assert built == []
-        return
     (parser,) = built
     options = [o for a in parser._actions for o in a.option_strings if o.startswith("--")]
     for right, wrong in cases(options):
         # argparse reads a unique prefix as the option, before this is reached
         with pytest.raises(SystemExit):
-            parser.parse_args([wrong, *(["f"] if command in ("index", "events") else []),
+            parser.parse_args([wrong, *({"index": ["f"], "events": ["f"],
+                                  "html": ["f", "g"]}.get(command, [])),
                                *(["--wavelength", "1.5"] if command == "index" else [])])
         assert f"did you mean {right!r}" in capsys.readouterr().err
 
@@ -414,8 +414,8 @@ def test_the_skill_command_names_the_section_and_the_harness(tmp_path, capsys):
 # ----------------------------------------------------------------------
 # a search, a reader option, a recipe
 # ----------------------------------------------------------------------
-@pytest.mark.parametrize("cls", [SearchSpecSpec])
-def test_a_stored_search_refuses_a_word_no_search_knows(cls):
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_a_search_and_its_stored_form_refuse_the_same_words(cls):
     for right, wrong in cases(SYSTEM_ORDER):
         for bad in ({"systems": (wrong,)}, {"centrings": {wrong: ("P",)}}):
             with pytest.raises(ValueError, match=f"did you mean {right!r}"):
@@ -425,9 +425,40 @@ def test_a_stored_search_refuses_a_word_no_search_knows(cls):
             cls(shift_template=wrong)
     with pytest.raises(ValueError, match="takes 'P', 'I' or 'F'"):
         cls(centrings={"cubic": ("R",)})
-    good = cls(systems=SYSTEM_ORDER, centrings=CENTRINGS)
+    good = cls(systems=SYSTEM_ORDER, centrings=ASKABLE_CENTRINGS)
     assert tuple(good.systems) == tuple(SYSTEM_ORDER)
     assert all(cls(shift_template=t).shift_template == t for t in SHIFT_TEMPLATES)
+
+
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_monoclinic_i_is_searched_when_asked_for_and_never_by_default(cls):
+    """Mike, 2026-12-25 (PR #2616): the default stays P and C."""
+    asked = cls(centrings={"monoclinic": ("I",)})
+    default = cls()
+    if cls is SearchSpecSpec:
+        assert cls.model_validate_json(asked.model_dump_json()) == asked
+        asked, default = asked.to_spec(), default.to_spec()
+    assert asked.centrings_for("monoclinic") == ("I",)
+    assert {s: default.centrings_for(s) for s in SYSTEM_ORDER} == CENTRINGS
+    assert CENTRINGS["monoclinic"] == ("P", "C")
+    assert {(s, c) for s in SYSTEM_ORDER for c in ASKABLE_CENTRINGS[s]
+            if c not in CENTRINGS[s]} == {
+                ("monoclinic", "A"), ("monoclinic", "I"),
+                ("orthorhombic", "A"), ("orthorhombic", "B")}
+
+
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_a_centring_its_system_cannot_have_is_refused(cls):
+    """These end in "unknown space group symbol" in mid-search."""
+    for system, letter in (("cubic", "C"), ("tetragonal", "C"),
+                           ("hexagonal", "R"), ("monoclinic", "B")):
+        with pytest.raises(ValueError, match=f"unknown centrings.*{letter!r}"):
+            cls(centrings={system: (letter,)})
+
+
+def test_a_search_refuses_one_system_typed_as_a_bare_string():
+    with pytest.raises(ValueError, match=re.escape("systems=['cubic']")):
+        SearchSpec(systems="cubic")
 
 
 def test_an_unknown_reader_option_names_the_option(pattern_file):
@@ -481,3 +512,64 @@ def test_every_recipe_field_that_is_read_is_missed_when_misspelt():
             silent.append(".".join(map(str, path)))
     assert tried > 40
     assert silent == [], silent
+
+
+@pytest.mark.parametrize("argv, said", [
+    (["html", "missing.json", "o.html"], "cannot read missing.json"),
+    (["html", "text.txt", "o.html"], "not a RefinementResult saved as JSON"),
+    (["html", "empty.json", "o.html"], "not a RefinementResult saved as JSON"),
+    (["watch", "missing"], "missing is not a directory"),
+    (["watch", "text.txt"], "text.txt is not a directory"),
+    (["compare", "--data", "missing"], "missing is not a directory"),
+    (["skill", "--install", "text.txt"], "cannot install into text.txt"),
+])
+def test_a_command_given_a_wrong_path_says_so_and_exits_2(
+        argv, said, tmp_path, monkeypatch, capsys):
+    """``events``, ``runs`` and ``gui`` refused in a line; these printed a
+    traceback, and ``compare`` started its server."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "text.txt").write_text("x y z\n", encoding="utf-8")
+    (tmp_path / "empty.json").write_text("", encoding="utf-8")
+    try:
+        code = cli.main(argv)
+    except SystemExit as exc:
+        code = exc.code
+    assert code == 2
+    assert said in capsys.readouterr().err
+
+
+def test_a_page_that_cannot_be_written_says_so(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("rietx.schemas.results.RefinementResult.model_validate_json",
+                        lambda text: type("R", (), {"patterns": []})())
+    monkeypatch.setattr("rietx.viz.html.write_html",
+                        lambda result, out: open(out, "wb"))
+    (tmp_path / "r.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["html", "r.json", "nodir/x.html"])
+    assert stop.value.code == 2 and "cannot write nodir/x.html" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["gui", "watch", "compare"])
+def test_a_port_that_cannot_be_served_is_said_in_one_line(command, tmp_path, monkeypatch,
+                                                          capsys):
+    """A traceback and exit 1 until then.  The GUI takes another port when its
+    own is busy, so only the range is asked of it."""
+    from rietx import _http
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RIETX_STATE_DIR", str(tmp_path / "state"))
+    with pytest.raises(SystemExit) as stop:
+        cli.main([command, "--port", "99999"])
+    assert stop.value.code == 2 and "99999 is not a port" in capsys.readouterr().err
+    if command == "gui":
+        return
+
+    def taken(self):
+        raise OSError(98, "Address already in use")
+
+    monkeypatch.setattr(_http.http.server.ThreadingHTTPServer, "server_bind", taken)
+    assert cli.main([command, "--port", "8000"]) == 2
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1
+    assert f"rietx {command}: cannot listen on port 8000: Address already in use" in err

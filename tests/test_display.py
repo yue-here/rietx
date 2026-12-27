@@ -93,7 +93,8 @@ def test_diagnostics_print_every_field_under_its_heading(fap):
         expected += [heading, *names]
     assert [ln.split(":")[0].strip() for ln in lines[1:]] == expected
     assert lines[1] == "  checked on every pattern"
-    assert lines[2].startswith("    signal_cutoffs:"), "an empty finding is printed, first"
+    assert any(ln.startswith("    contamination:") and ln.endswith(" none") for ln in lines), (
+        "an empty finding is printed")
 
 
 def test_diagnostics_cut_their_numbers_and_say_which_checks_did_not_run(fap):
@@ -107,8 +108,7 @@ def test_diagnostics_cut_their_numbers_and_say_which_checks_did_not_run(fap):
         assert rows[name] == "not checked (no measured σ)", name
     assert rows["contamination"] == "none", "the screen ran and found nothing"
     assert d.contamination_searches == ["kbeta", "tungsten_la"]
-    assert rows["signal_cutoffs"] == "none"
-    assert rows["steps_per_fwhm"] == "4.65" and rows["baseline_lambda"] == "10000"
+    assert rows["steps_per_fwhm"] == "4.65"
     assert rows["peak_density_per_deg"] == "0.843"
 
     blind = rx.diagnose(fap["data"])
@@ -238,6 +238,10 @@ def test_a_structure_figure_shows_its_picture(fap):
     clear = rx.viz.render_structure(fap["structure"], size=120, background=None)
     assert Image.open(io.BytesIO(clear._repr_png_()[0])).mode == "RGBA"  # its alpha kept
     assert len(repr(fig)) < 100
+    # the default picture shows as wide as a fit figure's 7.6 in page, at twice the dots
+    big = rx.viz.render_structure(fap["structure"], size=(2280, 900))
+    data, md = big._repr_png_()
+    assert md == {"width": 760} and Image.open(io.BytesIO(data)).size == (1520, 600)
 
 
 def test_a_structure_figure_carries_a_dark_copy_drawn_from_what_it_was(fap):
@@ -443,8 +447,7 @@ def test_a_microstructure_block_prints_one_row_a_term_and_its_verdict():
     assert lines[2].split() == ["phases.0.lor_size", "298.9(22)", "Å"]
     assert lines[3].split() == ["phases.0.gauss_size", "at_zero"]
     assert lines[4].split() == ["phases.0.lor_strain", "0.000966(42)"]
-    assert lines[5:] == ["  size_agreement: 7.91   strain_agreement: None",
-                         "  separable: None   size_strain_collinearity: None"]
+    assert lines[5:] == ["  size_agreement: 7.91   strain_agreement: None"]
 
 
 def test_a_trajectory_prints_one_row_a_point_with_its_esd():
@@ -615,3 +618,13 @@ def test_ipython_text_plain_stays_short(fap, name):
     bundle, _ = formatters.DisplayFormatter().format(fap[name])
     assert len(bundle["text/plain"]) < 10_000
     assert "two_theta=" not in bundle["text/plain"], "the str view, not pydantic's repr"
+
+
+def test_two_numbers_said_to_differ_print_apart():
+    from rietx._display import moved
+
+    assert moved(0.5, 0.6) == ("0.5", "0.6")                  # no digit added
+    assert moved(0.5, 0.50000123) == ("0.5", "0.500001")
+    assert moved(12.3, 12.301, ".1f") == ("12.300", "12.301")
+    assert moved(1.0, 1.0) == ("1", "1")
+    assert len(set(moved(0.1, 0.09999999999999998))) == 2

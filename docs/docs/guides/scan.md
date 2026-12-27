@@ -6,6 +6,7 @@ Fix the parameter with `JointRefinement.set_vary`, set it to each grid value in 
 A scan shows the shape of χ² along one parameter: where its minimum is, how fast it rises, and whether it rises the same on both sides.
 It is worth its cost for a parameter that is poorly determined for a physical reason, such as an antisite fraction between two elements whose scattering lengths barely differ.
 An esd comes from the curvature at the answer alone, and a scan checks that curvature against the data.
+For the range alone, call `JointRefinement.profile_interval` ([How to quote a parameter that ended on its bound](interval.md#profile-a-joint-fit)).
 
 ## Fit, then refit
 
@@ -36,11 +37,12 @@ The `refit` placed the windows again, and moved one peak-width parameter by 0.28
 
 `refit` with `result=best` puts every other parameter back to the answer, so one grid point never seeds the next.
 It leaves alone a row you have both set and fixed.
-Pass `two_theta_limits` to each `refit` if the fit had them, because a result does not keep its limits.
+It fits each scan over the 2θ range the result records.
+Pass `tof_limits` to each `refit` if a time-of-flight bank was cut, because the result does not record a bank's range.
 
 Name the row as `JointRefinement.parameters()` prints it.
 A shared path moves in every pattern, and a `pattern.{h}.` path moves in one pattern only, a different experiment.
-A row that follows another cannot be set, and the refusal names the row to scan instead: an atom's `phases.0.atoms.0.z` follows `phases.0.atoms.0.dof.0`.
+A row that follows another cannot be set, and the refusal names the row to scan instead: an atom's `phases.0.atoms.Al.z` follows `phases.0.atoms.Al.dof.0`.
 
 ## Read the curve
 
@@ -65,7 +67,7 @@ B(O) = 0.3678 Å²  rise 3.99
 The value is where the curve is lowest, and the 1σ range is where the rise is below 1.
 On a parabola the rise is 1 at one esd and 4 at two.
 This curve is close to one, so the esd of B(O) describes the data well.
-If a curve rises faster on one side, quote the range read off the curve instead of the esd.
+If a curve rises faster on one side, quote the range from `JointRefinement.profile_interval` instead of the esd.
 
 The pooled χ² counts every pattern at weight 1.
 For a fit with `weights`, build the curve and its unit from `RefinementResult.patterns` instead: sum `PatternResult.weight` times each pattern's own whole χ².

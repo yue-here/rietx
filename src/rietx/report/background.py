@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..schemas.results import RefinementResult
+from ..schemas.results import RefinementResult, one_pattern
 from .schemas import BackgroundEvidence
 
 
@@ -82,6 +82,7 @@ def assess_background(result: RefinementResult,
     residual statistics, and the stiff ones are indistinguishable from it on
     the projection — which is why both halves of this section exist.
     """
+    result = one_pattern(result, "assess_background()")
     if not result.y_background:
         return None
     # The result's own abscissa.  Every number this function computes is a

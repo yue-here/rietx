@@ -35,7 +35,7 @@ import numpy as np
 from scipy.special import ndtri
 
 from ..optimize.identifiability import NULL_IDENTITY
-from ..schemas.results import ExchangeRow, RefinementResult
+from ..schemas.results import ExchangeRow, RefinementResult, one_pattern
 from .schemas import (
     ExchangeFinding,
     IdentifiabilityEvidence,
@@ -88,6 +88,7 @@ def _assess_exchange(row: ExchangeRow,
 def assess_identifiability(result: RefinementResult
                            ) -> IdentifiabilityEvidence | None:
     """Assemble the section; ``None`` only for a result with no channels."""
+    result = one_pattern(result, "assess_identifiability()")
     if not result.y_obs:
         return None
     dr = _delta_r(result)

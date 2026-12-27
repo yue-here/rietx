@@ -1,0 +1,1 @@
+- `RECIPE_VALUE_DEFAULTED` warns when a PowderLine recipe states no polarisation. The reader still uses 0.99, the value of the APS 11-BM synchrotron (WP-2369).

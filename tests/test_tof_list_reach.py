@@ -340,7 +340,7 @@ def test_a_line_past_the_end_no_longer_moves_the_answer():
         data, plan=PLAN)
     assert chi_squared(data, result) < 1.0
     assert result.parameter("phases.0.scale").value == pytest.approx(scale, rel=2e-4)
-    assert result.parameter("phases.0.atoms.0.biso").value == pytest.approx(0.5, abs=5e-3)
+    assert result.parameter("phases.0.atoms.Fe.biso").value == pytest.approx(0.5, abs=5e-3)
 
 
 def test_a_width_that_grows_brings_its_line_in_at_the_next_compile():
@@ -448,7 +448,7 @@ def test_predict_on_the_fitted_data_draws_the_fit(width, history):
         assert off(result, rx.replay(tree, tree.head, data).y_calc) == 0.0
 
     # no width moved: freeing, holding, or writing another kind of value
-    ref.set_vary("phases.0.atoms.0.biso", False)
+    ref.set_vary("phases.0.atoms.Fe.biso", False)
     assert off(result, ref.predict(data)) == 0.0
     scale = ref.structure.phases[0].scale.value
     ref.set_values({"phases.0.scale": scale * (1.0 + 1e-9)})

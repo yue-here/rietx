@@ -107,6 +107,17 @@ def test_a_page_s_connections_wait_for_a_busy_server():
     assert len(waiting) == 30
 
 
+def test_a_port_in_use_is_refused_by_every_server():
+    """On Windows ``watch`` and ``compare`` bound over a port another server was
+    listening on, and a page then reached either one."""
+    first = _http.LocalServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
+    try:
+        with pytest.raises(_http.PortUnavailable, match="cannot listen on port"):
+            _http.LocalServer(first.server_address, http.server.BaseHTTPRequestHandler)
+    finally:
+        first.server_close()
+
+
 def test_a_free_port_is_one_a_browser_opens(monkeypatch):
     """Chrome refuses a page on 2049 or 6566, and Windows gave both (WP-2385)."""
     class Refuses(list):

@@ -9,7 +9,7 @@ report = ref.report(plan="mccusker_structural")  # the plan supplies the Layer-2
 ```
 
 - **Layer 0** — model-free, always trustworthy: regions, per-region χ² share,
-  cumulative-χ² breakpoints, unmatched peaks. Use this when the fit is bad.
+  cumulative-χ² breakpoints, residual peaks. Use this when the fit is bad.
 - **Layer 1** — gated linear attribution: per region, how much of the misfit is
   a position error, a width error, an intensity error, a mixing error, an
   asymmetry error, with esds and each term's *share* of the explained misfit.
