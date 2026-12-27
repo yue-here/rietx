@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-27 — the strain screen finishes on a pattern whose peaks nearly all overlap: COD 4002100 (5 129 reflections) reports in 251 s, where it had not finished in 14 minutes; its fit takes 135 s, so the report still costs more; four items are left in Tasks
+Milestone: unscheduled · Status: 🔄 2026-12-27 — a stop asked while a stage report is built is read within about a second, where it waited for the whole report (up to minutes on a large cell); a report still costs more than its fit there; three items are left in Tasks
 Track: A long run is not one fit
 Depends on: —
 Priority: P3 2026-12-24 — was P2: the report of several minutes and the 4 GB design are gone, and what is left is cost alone, near a minute at 2 100 reflections
@@ -154,9 +154,6 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
     66-95 % of the flat start's processor time on six of these patterns, and the ratio agrees to 6
     parts in 10⁴ or better. The number of cycles can go up: 833 against 745 at 2 608 reflections. So
     the product that builds the Hessian is the larger saving.
-  - *Cancel.* `fit(stage_reports=True, cancel=...)` reads no token while a stage report is built, so
-    a stop request waits for the whole report. `lebail_update` takes a `check`; `build_report` passes
-    none. Read in the code, not timed.
 - **From WP-2347 (2026-12-08): the report's misfit twin evaluates over windows a third of the
   pattern wide.** `report/__init__.py::_reading_models` compiles it at `CLOSING_WINDOW_TOL` = 1e-3.
   A pure Lorentzian window there spans ±318 FWHM (k = 1/(π·tol)), and the mean window is 38 % of
@@ -260,8 +257,8 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
       **Done 2026-12-26** (that entry): solved sparse where at most a quarter of it is nonzero.
 - [ ] The misfit twin's windows (Inherited, WP-2347).
 - [ ] A cheaper product for the Le Bail gap's Hessian, chosen on density (Inherited, WP-2004).
-- [ ] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
-      report is built (Inherited, WP-2004).
+- [x] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
+      report is built (Inherited, WP-2004). **Done 2026-12-27** (that day's second entry).
 - [x] A large normal matrix no longer costs 60 times more on many BLAS threads than on one
       (`lapack.gram`, 2026-12-24).
 - [ ] `eigh` and `solve` still slow down on every logical core (2026-12-24 entry, *Left*). The cure
