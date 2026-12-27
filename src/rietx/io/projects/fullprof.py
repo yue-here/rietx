@@ -129,8 +129,9 @@ The three design decisions, and why
    quantity a file states is a set of site occupancies *up to one arbitrary
    common factor*, and the corpus proves the factor is not conventional: two
    corpus files carry a factor of 2 where two others carry 1. What is recoverable is the *ratio* between sites, so
-   :func:`to_structure` divides each ``Occ`` by its site multiplicity, and
-   **requires the result to be the same for every atom in the phase** — which
+   :func:`to_structure` divides each ``Occ`` by its site multiplicity, adds the
+   atoms at one position, and
+   **requires the result to be the same for every site in the phase** — which
    is the statement "this phase is fully occupied", the only case where the
    arbitrary factor cancels. A phase where it is not constant is **refused**,
    naming the ratios, because a partially occupied site's chemical occupancy is
@@ -3513,6 +3514,10 @@ class _OccupancyCheck:
     unequal: tuple[int, ...]
     #: The largest such difference, over ``factor``.
     spread: float
+    #: Each atom's part of its own site: 1.0 where it has the site to itself.
+    shares: tuple[float, ...]
+    #: How many sites the ratios were compared between.
+    n_sites: int
 
 
 def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
@@ -3525,9 +3530,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     factor of 2 on two of its files and 1 on two others.
 
     So ``Occ_i × M_general / M_i`` is the site occupancy up to one unknown
-    common factor. Where it is the *same* for every site the phase is fully
-    occupied, the factor cancels, and every rietx ``occ`` is 1.0 — which is the
-    only case a chemical occupancy is recoverable in. Where it is not, the
+    common factor. Atoms at one position share a site, and theirs are added
+    before anything is compared: a solid solution writes one line per element.
+    Where the total is the *same* for every site the phase is fully occupied and
+    the factor cancels, so every rietx ``occ`` is the atom's part of its site
+    (1.0 where it is alone there) — which is the only case a chemical occupancy
+    is recoverable in. Where it is not, the
     factor and the partial occupancies are not separable and the phase is
     refused, naming the ratios: handing the column through would be a silently
     wrong structure factor.
@@ -3592,7 +3600,8 @@ def _check_occupancies(phase: FullProfPhase,
     # common factor F (the corpus has 1 and 2, and 0.5 is as legal), and a gate
     # fed Occ x M/m x F decides differently at each F for the same file
     # (#1014 round 7, item 3).  What the gate asks is the chemical occupancy.
-    top = max((abs(o) for o in occupancies), default=0.0)
+    sites = _shared_sites(phase.atoms)
+    top = max(abs(o) for o in _site_totals(sites, occupancies))
     if top > 0.0:
         occupancies = [o / top for o in occupancies]
     applied, _ = ({}, {}) if cell is None else applied_twin_merges(
@@ -3605,15 +3614,21 @@ def _check_occupancies(phase: FullProfPhase,
                 for j, a in enumerate(phase.atoms)]
 
     ratios = ratios_under(applied)
-    reference = max(ratios, key=abs)
+    limit = _OCCUPANCY_REFUSED_FROM - 1e-12
+    totals = _site_totals(sites, ratios)
+    if len(sites) < len(ratios) and not _agree(totals, limit) and _agree(ratios, limit):
+        # every line states a full atom, so the file's own reading is one site
+        # each, whatever positions they repeat
+        sites, totals = [[j] for j in range(len(ratios))], ratios
+    reference = max(totals, key=abs)
     # refused first, whatever the file printed: an Occ spelled ``1.`` prints to
     # the units place, and its half-unit reach would let the factor-of-two
     # origin error through.  1e-12 keeps a difference of exactly the limit on
     # the refused side of the division's own rounding
-    limit = (_OCCUPANCY_REFUSED_FROM - 1e-12) * abs(reference)
-    if reference == 0.0 or any(abs(r - reference) >= limit for r in ratios):
-        stated = ", ".join(f"{a.label}={r:.6f}"
-                           for a, r in zip(phase.atoms, ratios, strict=True))
+    if not _agree(totals, limit):
+        stated = ", ".join(
+            f"{'+'.join(phase.atoms[j].label for j in site)}={total:.6f}"
+            for site, total in zip(sites, totals, strict=True))
         raise FullProfPcrError(
             f"{where}: FullProf's Occ column does not reduce to one chemical "
             f"occupancy. Occ x M_general/M_site is [{stated}] under "
@@ -3626,32 +3641,74 @@ def _check_occupancies(phase: FullProfPhase,
             f"typed to too few digits (1/48 as 0.021). For the last, write Occ "
             f"to five decimals (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
-    below = _below_another(phase.atoms, ratios, reference)
+    below = _below_another(phase.atoms, ratios, reference, sites)
+    shares = [1.0] * len(ratios)
+    for site, total in zip(sites, totals, strict=True):
+        if len(site) > 1:
+            for j in site:
+                shares[j] = ratios[j] / total
     return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
-                           max(below.values(), default=0.0))
+                           max(below.values(), default=0.0), tuple(shares),
+                           len(sites))
 
 
-def _below_another(atoms: list, ratios: list[float], reference: float
-                   ) -> dict[int, float]:
-    """The sites whose ratio lies below another's by more than the printing.
+def _shared_sites(atoms: list) -> list[list[int]]:
+    """The atom indices at each position, in the file's order.
+
+    One position is one printed coordinate triple, modulo a lattice translation
+    (:data:`_MAGNETIC_MATCH_ATOL`): a mixed site repeats its triple per element.
+    """
+    sites: list[list[int]] = []
+    for j, atom in enumerate(atoms):
+        for site in sites:
+            gaps = [abs(atom.values[k].value - atoms[site[0]].values[k].value) % 1.0
+                    for k in ("x", "y", "z")]
+            if all(min(g, 1.0 - g) <= _MAGNETIC_MATCH_ATOL for g in gaps):
+                site.append(j)
+                break
+        else:
+            sites.append([j])
+    return sites
+
+
+def _site_totals(sites: list[list[int]], values: list[float]) -> list[float]:
+    """``values`` added over each site, one lone value coming back untouched."""
+    return [values[site[0]] if len(site) == 1 else math.fsum(values[j] for j in site)
+            for site in sites]
+
+
+def _agree(ratios: list[float], limit: float) -> bool:
+    """Whether every ratio is within ``limit`` of the largest, over it."""
+    reference = max(ratios, key=abs)
+    return reference != 0.0 and all(
+        abs(r - reference) < limit * abs(reference) for r in ratios)
+
+
+def _below_another(atoms: list, ratios: list[float], reference: float,
+                   sites: list[list[int]] | None = None) -> dict[int, float]:
+    """The atoms whose site's ratio lies below another's by more than the printing.
 
     Each ratio is ``Occ x M/m``, so its rounding is the printed ``Occ``'s times
     M/m, and two ratios agree when they differ by no more than the two
     roundings together (WP-2006 Ruling 7).  A site built in code carries no
     printing, so nothing is claimed about one.  Every pair is asked, since one
     coarsely printed site (``1.``) agrees with all the others and hides none.
-    Returns each such site's largest difference, over ``reference``.
+    Atoms on one of ``sites`` are asked as one, their ratios and roundings
+    added.  Returns each such atom's largest difference, over ``reference``.
     """
+    sites = sites or [[j] for j in range(len(ratios))]
     below: dict[int, float] = {}
     printed = [a._occ_rounding for a in atoms]
     if all(p is not None and math.isfinite(p) for p in printed):
         slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
                  for p, r, a in zip(printed, ratios, atoms, strict=True)]
-        share = [r / reference for r in ratios]
-        for j, k in itertools.permutations(range(len(ratios)), 2):
-            gap = share[k] - share[j]
-            if gap > (slack[j] + slack[k]) / abs(reference) + 1e-12:
-                below[j] = max(gap, below.get(j, 0.0))
+        slack = _site_totals(sites, slack)
+        share = [r / reference for r in _site_totals(sites, ratios)]
+        for a, b in itertools.permutations(range(len(sites)), 2):
+            gap = share[b] - share[a]
+            if gap > (slack[a] + slack[b]) / abs(reference) + 1e-12:
+                for j in sites[a]:
+                    below[j] = max(gap, below.get(j, 0.0))
     return below
 
 
@@ -5345,7 +5402,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # equation in two unknowns — so it is reported rather than fixed, and
         # only where an origin was chosen: a symbol with one origin setting
         # leaves the check nothing to license (WP-2006 Ruling 8).
-        if (len(ph.atoms) == 1 and ph.space_group.endswith((":1", ":2"))
+        if (check.n_sites == 1 and ph.space_group.endswith((":1", ":2"))
                 and ":" not in ph.space_group_raw):
             unchecked_occupancy.append(
                 (f"phases.{structure_index}", ph.space_group))
@@ -5477,9 +5534,10 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                         x=_p(atom.values["x"], f"atom {atom.label!r}'s x"),
                         y=_p(atom.values["y"], f"atom {atom.label!r}'s y"),
                         z=_p(atom.values["z"], f"atom {atom.label!r}'s z"),
-                        # Fully occupied, verified above; the file's own Occ is a
-                        # multiplicity-scaled quantity and stays on the model.
-                        occ=rx.Parameter(value=1.0, min=0.0),
+                        # A full site, verified above, and the atom's part of
+                        # it; the file's own Occ is a multiplicity-scaled
+                        # quantity and stays on the model.
+                        occ=rx.Parameter(value=check.shares[atom_index], min=0.0),
                         biso=_p(atom.values["biso"],
                                 f"atom {atom.label!r}'s Biso",
                                 add=overall_b.get(structure_index, 0.0)),
