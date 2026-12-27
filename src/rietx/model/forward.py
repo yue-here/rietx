@@ -110,6 +110,7 @@ from ..crystallography.structure_factor import (
 from ..crystallography.symmetry import (
     D_RANGE_SLACK,
     ReflectionSet,
+    _refuse_large_range,
     generate_reflections,
     lattice_coincidences,
     reflection_orbits,
@@ -7162,13 +7163,14 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     tt, y_obs, sigma = tt_all[mask], y_all[mask], s_all[mask]
     sigma_rule = pattern.sigma_rule(window)
     sigma_uniform = bool(sigma.size) and bool(np.all(sigma == sigma[0]))
-    if len(tt) < 10:
+    fewest = 10
+    if len(tt) < fewest:
         why = ""
         if sigma_rule.n_nonpositive_excluded:
             why = (f"; {sigma_rule.n_nonpositive_excluded} of them were left out "
                    "because their σ is zero or below (nonpositive_sigma='exclude'), "
                    "so set nonpositive_sigma='poisson' or sigma=None to weight them")
-        raise ValueError(f"fewer than 10 points remain in the fit range{why}")
+        raise ValueError(f"fewer than {fewest} points remain in the fit range{why}")
     tt_min, tt_max = float(tt[0]), float(tt[-1])
 
     lams = tuple(line.wavelength.value for line in instrument.source.lines)
@@ -7287,9 +7289,41 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     # a reflection is kept if *any* line draws it in range, over the window
     # the satellite report arm shares (``generation_window``, WP-2034), here at
     # the geometry's shift at the values the stage compiles from (WP-1908)
-    gen_min, hi_eff = generation_window(
-        tt_min, tt_max, zero, lams, _shift_est,
-        None if inst_tail is None else _tail_est)
+    def _window(end: float) -> tuple[float, float]:
+        return generation_window(tt_min, end, zero, lams, _shift_est,
+                                 None if inst_tail is None else _tail_est)
+
+    gen_min, hi_eff = _window(tt_max)
+
+    # a list too large to hold is refused here, where the pattern can say which
+    # 2θ to end at (#2173).  The end is searched in whole hundredths of a degree
+    def _refuse_grid(grids: list[tuple[tuple[float, ...], int]],
+                     widen: float = 0.0) -> None:
+        def d_min(hi: float) -> float:
+            return lam_gen / (2.0 * math.sin(math.radians(min(hi + widen, 180.0) / 2.0)))
+
+        _refuse_large_range(
+            grids, d_min(hi_eff), lambda k: d_min(_window(k / 100)[1]),
+            math.ceil(tt_max * 100), math.ceil(tt[fewest - 1] * 100),
+            f"λ={lam_gen:g} Å, 2θ={tt_max:g}° at the end of the range, with "
+            f"reflections listed to {min(hi_eff + widen, 180.0):.5g}°",
+            wrong="the wavelength or 2θ range",
+            fix=lambda k: (
+                f"End the range at 2θ = {k / 100:.2f}° or lower (PatternData.crop "
+                f"or excluded_regions), which makes d_min larger, or use a smaller "
+                f"cell."),
+            none_fits=(
+                f"No lower 2θ end that keeps {fewest} channels of the fitted range "
+                f"makes the list short enough, so the cell is the likely fault: it is "
+                f"collapsed or mis-scaled. Otherwise the wavelength is wrong" + (
+                    "." if tt_min <= tt_all[0] else
+                    f", or the range starts too high: at 2θ = {tt_min:g}°, where the "
+                    f"pattern starts at {float(tt_all[0]):g}°.")))
+
+    # a satellite's parents run one index further (``satellites._parent_grid``)
+    grids = [(phase.cell.lengths_angles(), 1 if phase.propagation_vector is None else 2)
+             for phase in structure.phases]
+    _refuse_grid(grids)
 
     # Anomalous scattering: f′ + i·f″ per species, frozen for the stage.  The
     # source owns it (it is a property of the wavelength, not the structure),
@@ -7354,6 +7388,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 if moved.size:
                     widest = max(widest, float(np.max(np.abs(moved))))
             if widest > 0.0:
+                _refuse_grid(grids[ip:ip + 1], widest)
                 refl = _omit_reflections(generate_reflections(
                     group, cell, lam_gen, two_theta_max=min(hi_eff + widest, 180.0),
                     two_theta_min=max(gen_min - widest, 0.05)))

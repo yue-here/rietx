@@ -8336,7 +8336,9 @@ ROWS: tuple[Row, ...] = (
                  "indexing.dichotomy.MAX_GRID_BYTES and "
                  "crystallography.site_classes.MAX_SITE_ASSIGNMENTS; it ranks and moves "
                  "nothing. The refusal names both ways past it, a larger d_min (a "
-                 "narrower range) and a smaller cell. The 30M figure is rietx's own. Approved at its value by the "
+                 "narrower range, whose end a fit gives) and a smaller cell. Where "
+                 "no narrower end that keeps 10 channels fits, it names the cell first, then the "
+                 "calibration or wavelength, then a fitted range cut short. The 30M figure is rietx's own. Approved at its value by the "
                  "maintainer (WP-2006 § Rulings 16)."),
         approved="2026-12-22"),
     Row("rietx.crystallography.symmetry.SITE_TOL", "constant", tier=2, value=0.0001,

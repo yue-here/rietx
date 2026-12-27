@@ -119,7 +119,7 @@ from ..crystallography.structure_factor import (
     structure_factors_squared,
 )
 from ..crystallography.symmetry import (
-    _refuse_large_grid,
+    _refuse_large_range,
     generate_reflections,
     resolve_group,
 )
@@ -1504,8 +1504,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     # ends still gets a (possibly empty) window rather than being absent from
     # the list: a peak whose tail reaches into the data must be modelled.
     edge = _list_margin(tof_max)
+
+    def list_d_min(start: float) -> float:
+        """The list's d_min for a fitted range that starts at ``start`` µs."""
+        return float(src.d_from_tof(max(start - edge, 1e-6)))
+
     d_hi = float(src.d_from_tof(tof_max + edge))
-    d_lo = float(src.d_from_tof(max(tof_min - edge, 1e-6)))
+    d_lo = list_d_min(tof_min)
     _require(d_hi > d_lo > 0.0,
              f"compile_tof_model(): the fitted window {tof_min:.1f}-"
              f"{tof_max:.1f} µs maps to d = {d_lo:.4g}-{d_hi:.4g} Å under this "
@@ -1524,21 +1529,31 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     _require(lorentz_tol is None or 0.0 < lorentz_tol < 0.5,
              f"compile_tof_model(): lorentz_window_tol = {lorentz_window_tol!r} "
              f"is a per-side fraction of a peak's area and must lie in (0, 0.5).")
+    # in the bank's words: the λ and 2θ passed below are stand-ins (#2173).
+    # The times are the range's start, the number crop takes; the list starts
+    # the margin above earlier
+    _refuse_large_range(
+        [(phase.cell.lengths_angles(), 1) for phase in structure.phases],
+        d_lo, list_d_min, math.floor(tof_min), math.floor(tof[-fewest]),
+        f"t={tof_min:.6g} µs on this bank, less {min(edge, tof_min):.4g} µs "
+        f"for a peak that starts before the range",
+        wrong="the bank's DIFC, DIFA or TZERO",
+        fix=lambda start: (
+            f"Start the range at {start} µs or later, with the same end "
+            f"(PatternData.crop or excluded_regions, both in µs here), which "
+            f"makes d_min larger, or use a smaller cell."),
+        none_fits=(
+            f"No later start that keeps {fewest} channels of the fitted range makes "
+            f"the list short enough, so the cell is the likely fault: it is "
+            f"collapsed or mis-scaled. Otherwise the bank's DIFC, DIFA or TZERO is "
+            f"wrong" + ("." if tof_max >= x_all[-1] else
+                        f", or the range ends too early: at {tof_max:.6g} µs, where "
+                        f"the pattern runs to {float(x_all[-1]):.6g} µs.")))
+
     phases: list[CompiledPhase] = []
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
-        # in the bank's words: the λ and 2θ passed below are stand-ins (#2173).
-        # The time is the range's start, the number crop takes; d_lo is that
-        # less the margin above
-        _refuse_large_grid(
-            cell, d_lo,
-            f"t={tof_min:.6g} µs on this bank, less {min(edge, tof_min):.4g} µs "
-            f"for a peak that starts before the range",
-            "the bank's DIFC, DIFA or TZERO",
-            "Fit a range that starts at a longer flight time (PatternData.crop "
-            "or excluded_regions, both in µs here), which makes d_min larger, "
-            "or use a smaller cell.")
         # The phase's own operation list when it carries one, through the one
         # place the choice is made (``resolve_group``): a child cell whose
         # bracketed label no symbol generates has its absences and

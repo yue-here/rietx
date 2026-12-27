@@ -23,6 +23,7 @@ import functools
 import itertools
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import gemmi
@@ -2018,28 +2019,76 @@ def _order_by_d(d: np.ndarray) -> np.ndarray:
     return out
 
 
+def _hkl_grid(cell: tuple[float, ...], d_min: float,
+              margin: int = 1) -> tuple[list[int], int]:
+    """The index ranges of an enumeration, each ``margin`` past ⌊a_i / d_min⌋,
+    and how many hkl they span."""
+    h, k, l = (int(np.floor(x / d_min)) + margin for x in cell[:3])  # noqa: E741
+    return [h, k, l], (2 * h + 1) * (2 * k + 1) * (2 * l + 1)
+
+
+#: the causes a refusal names where a narrower range is a way past it
+_GRID_CAUSES = ("Either the cell is collapsed or mis-scaled, or {wrong} implies an "
+                "unphysical resolution, or a large cell is being fitted to a high "
+                "resolution. {fix}")
+
+
 def _refuse_large_grid(cell: tuple[float, ...], d_min: float, where: str,
-                       wrong: str = "the wavelength or 2θ range",
-                       fix: str = HKL_GRID_FIX, *, what: str = "reflections",
-                       margin: int = 1) -> None:
+                       closing: str = _GRID_CAUSES.format(
+                           wrong="the wavelength or 2θ range", fix=HKL_GRID_FIX),
+                       *, what: str = "reflections", margin: int = 1) -> None:
     """Refuse a cell and d_min whose hkl grid passes :data:`MAX_HKL_GRID_POINTS`.
 
-    ``where`` is the range as the caller gave it, ``wrong`` what else in that
-    range could imply too high a resolution, and ``fix`` the way past.  Each
-    index runs ``margin`` past ⌊a_i / d_min⌋.  A time-of-flight compile asks first in its own words, since it gives
-    :func:`generate_reflections` a λ and 2θ no user set (issue #2173).
+    ``where`` is the range as the caller gave it, and ``closing`` the causes
+    and the way past.
     """
-    a, b, c = cell[:3]
-    hmax, kmax, lmax = (int(np.floor(x / d_min)) + margin for x in (a, b, c))
-    n_grid = (2 * hmax + 1) * (2 * kmax + 1) * (2 * lmax + 1)
+    (h, k, l), n_grid = _hkl_grid(cell, d_min, margin)  # noqa: E741
     if n_grid > MAX_HKL_GRID_POINTS:
+        a, b, c = cell[:3]
         raise ValueError(
             f"refusing to enumerate {what} for cell a={a:g}, b={b:g}, "
-            f"c={c:g} Å at d_min={d_min:.4g} Å ({where}): index ranges ±{hmax}, "
-            f"±{kmax}, ±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). Either the cell is collapsed or "
-            f"mis-scaled, or {wrong} implies an unphysical resolution, or a "
-            f"large cell is being fitted to a high resolution. {fix}")
+            f"c={c:g} Å at d_min={d_min:.4g} Å ({where}): index ranges ±{h}, "
+            f"±{k}, ±{l} span {n_grid:.2e} grid points "
+            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {closing}")
+
+
+def _refuse_large_range(phases: list[tuple[tuple[float, ...], int]], d_min: float,
+                        d_min_at: Callable[[int], float], first: int, last: int,
+                        where: str, *, wrong: str, fix: Callable[[int], str],
+                        none_fits: str) -> None:
+    """:func:`_refuse_large_grid` for a fit, whose caller can narrow the range.
+
+    ``phases`` is each phase's cell and index margin, and ``d_min`` the list's
+    at the range as given.  The high-resolution end that would fit is searched
+    over whole steps of the caller's printed unit, from ``first``, the range as
+    given, to ``last``, the narrowest range that keeps enough channels;
+    ``d_min_at`` is the list's d_min with the end there.  So the number ``fix``
+    prints passes this same test, for every phase, and nothing is enumerated to
+    find it.  It leaves one more index per axis where it can, since the cell
+    refines and the next stage's list would otherwise be refused.  Where no end
+    fits, ``none_fits`` closes the message and no number is given (issue #2173).
+    """
+    def fits(end: int, spare: int) -> bool:
+        d = d_min_at(end)
+        return all(_hkl_grid(cell, d, margin + spare)[1] <= MAX_HKL_GRID_POINTS
+                   for cell, margin in phases)
+
+    refused = [p for p in phases if _hkl_grid(p[0], d_min, p[1])[1] > MAX_HKL_GRID_POINTS]
+    if not refused:
+        return
+    closing = none_fits
+    for spare in (1, 0):
+        if fits(last, spare):
+            bad, good = first, last
+            while abs(good - bad) > 1:
+                mid = (good + bad) // 2
+                bad, good = (bad, mid) if fits(mid, spare) else (mid, good)
+            closing = _GRID_CAUSES.format(wrong=wrong, fix=fix(good))
+            break
+    # the phase that needs the narrowest range, so that its cell is the one named
+    d_last = d_min_at(last)
+    cell, margin = max(refused, key=lambda p: _hkl_grid(p[0], d_last, p[1])[1])
+    _refuse_large_grid(cell, d_min, where, closing, margin=margin)
 
 
 def generate_reflections(sg_symbol: str,
