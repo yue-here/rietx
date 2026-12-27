@@ -371,7 +371,7 @@ groups of the 2026-12-26 list, the choices made while building, and the question
 
 ## Handover log
 
-### 2026-12-27 — Mike's yes dated into the audit table; svd stops claiming a search its clock cut (ghostshift runner, branch `wp2007-mikes-indexing-answers`)
+### 2026-12-27 — Mike's yes dated into the audit table; svd stops claiming a search its clock cut (ghostshift runner, PR #2660, branch `wp2007-mikes-indexing-answers`)
 
 83 of indexing's and the picker's numbers and messages now say why they are what they are, with Mike's approval and what
 would go wrong if they moved. 65 rows stay open. One bug goes: a search that ran out of time on its last volume step told the
@@ -397,7 +397,8 @@ never tested it, no orthorhombic list was tried, and the comment above it still 
 - Fast suite, before the last merge of main: 28 260 passed, 655 skipped, 30 xfailed. One test is new and nothing is newly skipped by it.
 - `tests/test_indexing_engines.py` with its slow rows: 118 passed.
 - The new test takes about 20 s here, two whole hexagonal searches. A cubic list takes 3 s and passes without the fix, so it was not used.
-- `python -m tests.reader_output`: unchanged.
+- On main at `0828dc9949` merged in: the audit, docs, help, portability and indexing files without slow rows, 1 133 passed, 1 skipped.
+- `python -m tests.reader_output`: unchanged. The slow suite was not started on the branch, by the shift's rule.
 
 *Calls settled by Claude,* checked by a fresh subagent that found the picks already in the tree, so not fully blind. It agreed with all four.
 1. The six rows of "the rest of that list" are dated under his yes. For three of them that is a lean.
