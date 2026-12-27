@@ -189,6 +189,7 @@ TABLES: dict[str, tuple[str, ...]] = {
         "crystallography.species._HYDROGEN_NUCLIDE_MASS_NUMBER",
         "crystallography.spherical_harmonics._C4Z",
         "crystallography.stephens.S_EXPONENTS",
+        "crystallography.superspace.constraints._QUARTER_TURNS",
         "crystallography.superspace.generation._E",
         "crystallography.superspace.magnetic._SUBSCRIPTS",
         "crystallography.superspace.operators.IDENTITY",
