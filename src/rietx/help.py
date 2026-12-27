@@ -8292,7 +8292,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each row this stage moved before solving, with the value it started at. An "
             "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
-            "(`axial_hl`), a freed row sitting on a floor starts at the stage's `seed`, and an all-zero "
+            "(`axial_hl`), a freed row sitting on a floor starts at the stage's `seed`. Where a "
+            "mixture's phases first refine widths of their own, the instrument's refined X (or Y) "
+            "is added to each phase's and set to 0, which leaves the pattern as it was. An all-zero "
             "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
             "moved there because it started outside its cone (`strain_start_moved`). An "
             "empty mapping lifted nothing; `None` means a result stored before the field."

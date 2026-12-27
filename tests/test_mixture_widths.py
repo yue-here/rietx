@@ -93,6 +93,31 @@ def test_a_minor_phase_with_small_crystallites_reads_what_was_put_in():
     assert "phase_widths" in [s.name for s in own.stages]
 
 
+def test_a_minor_phase_sharper_than_the_rest_is_reached_too():
+    """The shared width an earlier stage refined is an average, and a phase's
+    own size stops at 0, so without the hand-over the sharp phase read 5.5."""
+    data = _pattern({"corundum": 0.08, "zincite": 0.0, "fluorite": 0.08})
+    result = rx.refine(data, *_start(data), plan="mccusker_default")
+    w, _ = _zincite(result)
+    assert abs(w - 5.0) < 0.2
+    stage = next(s for s in result.stages if s.name == "phase_widths")
+    # the pattern is unchanged by the move, so each phase gets the same width
+    assert stage.seeded["instrument.profile.x"] == 0.0
+    sizes = {stage.seeded[f"phases.{ip}.lor_size"] for ip in range(3)}
+    assert len(sizes) == 1 and sizes.pop() > 0.0
+
+
+def test_a_calibrated_width_is_not_handed_to_the_phases():
+    """X fixed by the caller is the instrument's own, so it stays with it."""
+    data = _pattern({"corundum": 0.08, "zincite": 0.0, "fluorite": 0.08})
+    ref = rx.Refinement(*_start(data))
+    ref.hold("instrument.profile.x")
+    result = ref.fit(data, plan="mccusker_default")
+    stage = next(s for s in result.stages if s.name == "phase_widths")
+    assert "instrument.profile.x" not in stage.seeded
+    assert ref.instrument.profile.x.value == 0.06
+
+
 def test_a_mixture_that_shares_one_width_is_not_hurt():
     data = _pattern(dict.fromkeys(_WT, 0.0))
     w, esd = _zincite(rx.refine(data, *_start(data), plan="mccusker_default"))
