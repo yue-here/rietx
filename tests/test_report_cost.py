@@ -246,49 +246,41 @@ def test_a_rung_built_without_the_geometry_search_is_the_same_rung(monkeypatch):
 # --- a stop asked while a rung is built -----------------------------------
 
 
-def _stop_in_rung(monkeypatch, where: str, rung: int) -> tuple[CancelToken, list[int]]:
-    """A token set at the second unit of work of the ``rung``-th rung's Le Bail
-    gap (a cycle) or texture screen (an axis), and the units run in that rung."""
-    token, units, begun = CancelToken(), [], []
+def _stop_in_rung(monkeypatch, rung: int) -> tuple[CancelToken, list[int]]:
+    """A token set in the second cycle of the ``rung``-th rung's Le Bail gap,
+    and the cycles that began in that rung."""
+    token, cycles, gaps = CancelToken(), [], []
+    solve = forward._newton_partition
 
-    def unit(real):
-        def counted(*args):
-            if len(begun) == rung:
-                units.append(1)
-                if len(units) == 2:
+    def counting(cycle, *rest):
+        gaps.append(1)
+
+        def counted(x):
+            if len(gaps) == rung:
+                cycles.append(1)
+                if len(cycles) == 2:
                     token.cancel()
-            return real(*args)
-        return counted
+            return cycle(x)
+        return solve(counted, *rest)
 
-    owner, name = {"gap": (report_mod, "lebail_gap"),
-                   "texture": (report_mod, "analyse_texture")}[where]
-    arm = getattr(owner, name)
-    monkeypatch.setattr(owner, name,
-                        lambda *a, **k: begun.append(1) or arm(*a, **k))
-    if where == "gap":
-        solve = forward._newton_partition
-        monkeypatch.setattr(forward, "_newton_partition",
-                            lambda cycle, *rest: solve(unit(cycle), *rest))
-    else:
-        monkeypatch.setattr(texture_mod, "_best_r", unit(texture_mod._best_r))
-    return token, units
+    monkeypatch.setattr(forward, "_newton_partition", counting)
+    return token, cycles
 
 
 @pytest.mark.parametrize("history", [True, False])
-@pytest.mark.parametrize("where", ["gap", "texture"])
-def test_a_stop_during_a_rung_ends_it_and_keeps_its_stage(monkeypatch, where, history):
+def test_a_stop_during_a_rung_ends_it_and_keeps_its_stage(monkeypatch, history):
     """It waited for the whole rung.  The stage the rung reads has finished, so
     its node and its values stand, and the next stage is the one abandoned."""
     one = _fit(False, [], history=True)
     after_scale = one.history.nodes["n0001"].state
 
-    token, units = _stop_in_rung(monkeypatch, where, rung=1)
+    token, cycles = _stop_in_rung(monkeypatch, rung=1)
     events: list[dict] = []
     made: list = []
     with pytest.raises(RefinementCancelled) as stop:
         _fit(True, events, history=history, cancel=token, made=made)
     (ref,) = made
-    assert len(units) == 2                     # none after the stop was asked
+    assert len(cycles) == 2                    # the third read the token
     assert stop.value.stage == "cell"
     assert [s.name for s in stop.value.completed_stages] == ["scale_bkg"]
     assert ref.stage_reports_ == []
@@ -302,13 +294,12 @@ def test_a_stop_during_a_rung_ends_it_and_keeps_its_stage(monkeypatch, where, hi
     assert end["data"]["stage_report_seconds"] > 0.0
 
 
-@pytest.mark.parametrize("where", ["gap", "texture"])
-def test_a_stop_during_the_last_rung_returns_the_answer(monkeypatch, where):
+def test_a_stop_during_the_last_rung_returns_the_answer(monkeypatch):
     """Every stage has finished, so only the rung is dropped."""
     whole = _fit(True, [], history=True)
-    token, units = _stop_in_rung(monkeypatch, where, rung=2)
+    token, cycles = _stop_in_rung(monkeypatch, rung=2)
     ref = _fit(True, [], history=True, cancel=token)
-    assert len(units) == 2
+    assert len(cycles) == 2
     assert [r.stage for r in ref.stage_reports_] == ["scale_bkg"]
     assert ref._head_id == whole._head_id == "n0002"
     assert ref.structure == whole.structure
@@ -635,20 +626,20 @@ def test_the_heights_are_read_without_a_width(monkeypatch):
     assert draws == [1]             # the slope's
 
 
-def test_a_rung_runs_neither_arm_a_stage_report_has_no_field_for(monkeypatch):
-    """The strain and satellite arms are over half of a report, and a rung
-    built with them is the same rung."""
+def test_a_rung_runs_no_arm_a_stage_report_has_no_field_for(monkeypatch):
+    """The texture, strain and satellite arms are over half of a report, and a
+    rung built with them is the same rung."""
     ref = _fit(False, [])
     kw = dict(model=ref._model, values=ref._answer["values"],
               structure=ref._answer["structure"],
               instrument=ref._answer["instrument"])
     full = report_mod.build_report(ref.result_, **kw)
-    assert full.strain and full.satellites is not None
+    assert full.texture and full.strain and full.satellites is not None
 
     def refuse(*args, **kwargs):
         raise AssertionError("a rung ran an arm it drops")
 
-    for name in ("analyse_strain", "analyse_satellites"):
+    for name in ("analyse_texture", "analyse_strain", "analyse_satellites"):
         monkeypatch.setattr(report_mod, name, refuse)
     rung = report_mod._built(ref.result_, rung=True, **kw)
     assert rung.for_stage("s") == full.for_stage("s")

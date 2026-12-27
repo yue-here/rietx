@@ -384,6 +384,18 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-27 (last of the day) — the preferred-orientation suggestion is taken out (ghostshift runner)
+
+**Ruled by Yue, 2026-12-27:** drop, asked whether to keep the suggestion to refine preferred orientation or to drop it "if rietx should never suggest a correction the user hasn't turned on". It applies his ruling of 2026-11-04 (WP-1944) to this suggestion and covers no other.
+
+- `refine_preferred_orientation` leaves `ActionKind`, and `texture_actions` goes. A stored report that holds it opens without it.
+- `FitReport.texture` keeps every field, and the limits it reads stay, since `detected` and the ranking read all of them.
+- A stage report no longer computes the texture. It has no field for it, and only the suggestion carried it there.
+- An abstained report now suggests nothing, because this was the one suggestion that did not rest on Layer 1.
+- A phase that declares the block with r fixed loses the line too, and in the GUI the Apply button that freed r. `FitReport.texture` still shows what remains beyond that r.
+
+**Next.** WP-1974's third task, a suggestion that names a harmonic order, was not part of the question.
+
 ### 2026-12-27 (night) — the line with the three largest atom shifts is taken out (ghostshift runner)
 
 Settled by Claude through the decision funnel, checked blind.

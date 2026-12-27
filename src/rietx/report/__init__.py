@@ -52,7 +52,6 @@ from .layer2 import (
     hamilton_justified,
     predict_then_verify,
     suggest_actions,
-    texture_actions,
 )
 from .localisation import (
     cumulative_chi2,
@@ -186,7 +185,6 @@ __all__ = [
     "stage_for",
     "structured_residual",
     "suggest_actions",
-    "texture_actions",
     "weighted_residual",
 ]
 
@@ -462,15 +460,15 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     """:func:`build_report`'s own work.
 
     ``rung`` builds the report a stage trajectory projects
-    (:meth:`~.schemas.FitReport.for_stage`) without the strain and satellite
-    arms.  No ``StageReport`` field, action or summary line reads either, and
-    they are more than half of what a report costs.
+    (:meth:`~.schemas.FitReport.for_stage`) without the texture, strain and
+    satellite arms.  No ``StageReport`` field, action or summary line reads
+    them, and they are more than half of what a report costs.
 
     ``check`` raises to stop the build, a fit's cancel read while a rung is
-    built (WP-1335).  It runs before and after the misfit twins are compiled,
-    and inside the texture screen and the Le Bail gap, where a rung spends its
-    time.  The strain arm takes none: a fit builds
-    rungs, and nothing can ask a report built on demand to stop.
+    built (WP-1335).  It runs before and after the misfit twins are compiled
+    and before each cycle of the Le Bail gap, where a rung spends its time.
+    The three arms a rung leaves out take none: nothing can ask a report built
+    on demand to stop.
     """
     result = one_pattern(result, "build_report()")
     if (model is not None and model.mode != "pawley"
@@ -607,24 +605,17 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         # *direction* is a common *cause* of an immature fit, so these must
         # still speak when the rest of Layer 1 abstains.  The two share one
         # drawing where they read one model
-        shared = shapes is model and not rung
-        drawn = drawn_phases(shapes, values)
-        report.texture = analyse_texture(shapes, values, drawn=drawn,
-                                         check=check)
         if not rung:
+            drawn = drawn_phases(shapes, values)
+            report.texture = analyse_texture(shapes, values, drawn=drawn)
             report.strain = analyse_strain(
                 model, values, instrument_y_refined=instrument_y_refined,
-                drawn=drawn if shared else None)
+                drawn=drawn if shapes is model else None)
         # The Le Bail gap is measured, never linearised, so it too speaks on
         # both branches (None outside Rietveld mode — absent for cause).
         report.lebail_gap = lebail_gap(model, values,
                                        rwp_rietveld=result.statistics.rwp,
                                        check=check)
-    # phases carrying the spherical-harmonics texture (WP-1960), whose
-    # remedy for a leftover single-axis signature is the order, never a
-    # March-Dollase block the schema would refuse beside it
-    harmonic = frozenset(ip for ip, cp in enumerate(model.phases)
-                         if cp.tex_basis is not None)
     if not rung:
         # The satellite arm (WP-1326) is computed here, on the same terms and
         # for the same reason as texture and strain: intensity the model puts
@@ -659,16 +650,11 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     reason = maturity_gate(result.statistics.rwp, attributions)
     if reason is not None:
         # Abstain from *parameter-level* statements: keep the per-region
-        # evidence, publish no trends.  The texture suggestion rests on no
-        # linearisation, so it still stands, and the veto still applies to it.
+        # evidence, publish no trends and suggest nothing.
         kind = ("immature" if result.statistics.rwp > MATURITY_MAX_RWP
                 else "unreadable")
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = texture_actions(report.texture, harmonic_phases=harmonic)
-        if plan is not None or free_paths is not None:
-            actions = veto(actions)
-        report.suggested_actions = _stamped(actions)
         report.summary += f"\nLayer 1 abstained ({kind}). {reason}"
         return report
 
@@ -688,10 +674,6 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted
-    # texture and background actions join after the Δχ² stamp: their evidence
-    # is per-reflection or whole-pattern, not the gated region attribution the
-    # estimate covers
-    actions += texture_actions(report.texture, harmonic_phases=harmonic)
     if plan is not None or free_paths is not None:
         actions = veto(actions)
     report.suggested_actions = _stamped(actions)

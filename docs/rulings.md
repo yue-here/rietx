@@ -6,7 +6,7 @@ this file whole before you settle a call or bring one to him.
 The decision funnel (WP-2238):
 
 1. A design rule ([DESIGN-RULES.md](DESIGN-RULES.md)), a CLAUDE.md or a ruling here may already
-   decide the call. Then settle it on that ground and name the ground.
+   decide the call. Then settle it on that ground and name it.
 2. A trigger may send the call to the maintainer. The general ones are in his own
    instructions file, this project's in § Triggers.
 3. Otherwise settle it. The `decision-check` agent checks the batch blind: give it each
@@ -25,8 +25,8 @@ links. One recorded nowhere else is marked (recorded here).
 
 ## Triggers
 
-A call in one of these areas goes to the person named, even when the answer looks clear.
-An area becomes a trigger after two of his reversals in it, or when he says so.
+A call in these areas goes to the person named, even when the answer looks clear.
+An area becomes a trigger after two of his reversals, or when he says so.
 
 - **2026-11-16, Yue.** Thresholded verdicts over fit metrics or residuals. This covers an
   automatic action, warning, retry or summary line that fires on a tuned threshold. On his
@@ -128,7 +128,8 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   step reads it. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Yue.** A warning read off the residual that suggests an opt-in correction is
   removed. Findability means documentation, with the skill row "as concise as possible".
-  12-23: "Drop both" (two suggestions). Sources:
+  12-23: "Drop both" (two suggestions). 12-27: the preferred-orientation suggestion, only.
+  Sources:
   [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md),
   [WP-2004](wp/2004-the-fitreport-reasons-for-the-caller.md).
 - **2026-12-22, Yue.** "A believable value is more important than a better fit. If we're not
@@ -266,7 +267,7 @@ These files are the authority.
 
 ## Promoted
 
-Now design or CLAUDE.md rules. The rule's text is the authority.
+The rule's text is the authority.
 
 - Rule 1: the package computes and the caller decides; the unanimity gate; when a ranking may be
   picked from (2026-10-18, 10-19). An input that leaves a choice open is surfaced (2026-11-21,

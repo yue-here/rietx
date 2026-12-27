@@ -5,9 +5,8 @@ from outside, and there is no need for one.  :class:`CancelToken` is a flag the
 caller sets from another thread (the GUI server holds one per session and POST
 ``/api/cancel`` sets it), and the solver reads it **at eval boundaries** — in
 between two residual evaluations, where the compiled model is quiescent, and a
-Le Bail partition between its cycles.  A stage report reads it between the axes
-of its texture screen and the cycles of its Le Bail gap (WP-1335).  That
-is what keeps frozen-per-stage discreteness intact: nothing reaches into the
+Le Bail partition between its cycles, a stage report's Le Bail gap included
+(WP-1335).  That is what keeps frozen-per-stage discreteness intact: nothing reaches into the
 compiled state, and the stage simply stops being asked for more evaluations.
 
 The token is deliberately dumb — set it, read it — so that mapping an HTTP
