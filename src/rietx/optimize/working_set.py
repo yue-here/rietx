@@ -133,11 +133,13 @@ class Columns:
         A block of ``ineqs`` is written over the last variables, as many as
         its rows are long.
 
-        ``start`` is the side a neighbouring step ended with.  Without one the
-        columns now standing on their bounds are the ones held.
+        ``start`` is the side a neighbouring step ended with.  Without one every
+        bounded column is held, and the set grows to the free ones.  Let go
+        together, a crowd of heights comes back one face at a time: 190 s for
+        the first step on 8 285 reflections, against 4 s (COD 2022527).
         """
         free_of_bound = ~np.isfinite(low)
-        side = (np.where(x > low, 0, -1) if start is None else start).astype(np.int8)
+        side = (np.where(free_of_bound, 0, -1) if start is None else start).astype(np.int8)
         side[~self.live] = 0
         delta = np.where(side < 0, np.where(free_of_bound, 0.0, low - x), 0.0)
         unit = np.sqrt(np.where(self.live, self.square, 1.0))
