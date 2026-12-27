@@ -118,10 +118,11 @@ VALIDATION_METRIC_REL = 0.01
 #: other, recorded on every :class:`~rietx.schemas.indexing.PawleyValidation`
 #: it writes.  Pawley since WP-2011; :func:`validate_by_pawley` says why.
 VALIDATION_MODE = "pawley"
-#: Bounds on the derived slack: the floor keeps a short-range synchrotron
-#: validation from collapsing to tail-only windows (a candidate also carries
-#: zero-shift wrongness), the cap keeps tan θ from exploding near 180°.
-VALIDATION_SLACK_BOUNDS_DEG = (0.3, 6.0)
+#: The slack (°2θ) :func:`validation_plan` takes when its caller gives no upper
+#: angle to derive one from.  It is the derived slack of a pattern ending at
+#: 158° 2θ, so it captures a 1 % wrong metric on any shorter one.  No path in the
+#: package leaves the angle out.
+VALIDATION_SLACK_NO_RANGE_DEG = 6.0
 
 
 def validation_window_slack_deg(two_theta_max: float) -> float:
@@ -129,7 +130,7 @@ def validation_window_slack_deg(two_theta_max: float) -> float:
 
     Δ2θ = 2·tan θ·|Δd|/d is where a ±``VALIDATION_METRIC_REL`` metric error
     puts a line at the pattern's top angle — a lab pattern to 140° needs
-    ≈ 3.2°, a synchrotron pattern to 24° only the floor — so the slack is
+    ≈ 3.2°, a synchrotron pattern to 24° 0.24° — so the slack is
     derived from the range rather than fixed: a constant wide enough for the
     lab case makes a synchrotron validation absurdly wide (and measurably
     flips marginal weak lines of a *correct* cell to "absent" by moving the
@@ -138,16 +139,25 @@ def validation_window_slack_deg(two_theta_max: float) -> float:
     to serve this case — WP-1112 split the window's tail-coverage and
     capture-range jobs apart, and ``Stage.window_slack_deg`` is the capture
     half's declaration.
+
+    It has no floor and no cap since 2026-12-26 (#1059): five fits hold without
+    the 0.3° and 6° it was clipped to (Mike's session).
     """
-    lo, hi = VALIDATION_SLACK_BOUNDS_DEG
-    slack = np.degrees(2.0 * np.tan(np.radians(two_theta_max / 2.0))
-                       * VALIDATION_METRIC_REL)
-    return float(np.clip(slack, lo, hi))
+    return float(np.degrees(2.0 * np.tan(np.radians(two_theta_max / 2.0))
+                            * VALIDATION_METRIC_REL))
+
+
 #: Half-width of the integration window, in predicted FWHM.  Half a FWHM rather
 #: than a whole one: the question is whether there is intensity *at the position*,
 #: and a wider window on a dense supercell would collect a neighbour's tail and
-#: report a phantom reflection as present.
+#: report a phantom reflection as present.  :func:`_unmatched_observed` reads the
+#: same half from the other side: an observed peak within half a width of a
+#: predicted line is on it (ruled on #1059, 2026-12-25).
 ABSENT_WINDOW_FWHM = 0.5
+#: The wavelength, in Å, at which :func:`_unmatched_observed` uses the whole of
+#: ``LAYER0_MATCH_TOL_DEG``.  Shorter ones scale it down in proportion.  Every
+#: tabulated Cu Kα₁ is at or above 1.5405, so copper keeps the whole of it.
+_UNMATCHED_REFERENCE_ANGSTROM = 1.5405
 
 
 def structure_from_candidate(candidate: CellCandidate, *,
@@ -209,31 +219,48 @@ def validation_size(candidate: CellCandidate, wavelength: float,
                                     lo).hkl)
 
 
-def _unmatched_observed(result) -> list[float]:
+def _unmatched_observed(result, instrument: Instrument) -> list[float]:
     """° 2θ of each observed peak with no calculated reflection nearby.
 
     A positive residual peak, asked for its height alone
-    (``report.layer0.residual_peak_indices``), with no tick within
-    ``LAYER0_MATCH_TOL_DEG``.  This is the count's own rule: the fit report
-    lists every residual peak and matches none (WP-2004), and its second
-    condition, that a peak stand clear of the residual beside it, about halves
-    this count on real patterns, for right cells and wrong.
+    (``report.layer0.residual_peak_indices``).  This is the count's own rule:
+    the fit report lists every residual peak and matches none (WP-2004), and its
+    second condition, that a peak stand clear of the residual beside it, about
+    halves this count on real patterns, for right cells and wrong.
+
+    Nearby means no further from the nearest tick than
+
+        min(T, max(T·λ/1.5405 Å, FWHM/2)),   T = ``LAYER0_MATCH_TOL_DEG``
+
+    with FWHM the width ``instrument``, the fitted one, gives that line and the
+    half :data:`ABSENT_WINDOW_FWHM` (settled on #1059, 2026-12-25).  A fixed T
+    calls a wrong cell's peak matched at a short wavelength, where lines crowd:
+    on 11-BM NAC (0.41 Å) the right cell counts 83 and one 0.5 % too large 82.
+    λ alone undercuts a laboratory line's own width: on simulated Ag Kα lines
+    0.1° wide with an undeclared axial tail, the right cell counts 101 and an
+    unrelated cell 75 (WP-2007).
     """
     from ..report.layer0 import (
         LAYER0_MATCH_TOL_DEG,
         LAYER0_PEAK_SIGMA,
         residual_peak_indices,
     )
+    from .peaks import predicted_fwhm
 
     tt = require_two_theta_grid(result, "validate_by_pawley()")
     resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
     at = tt[residual_peak_indices(resid, min_peak_sigma=LAYER0_PEAK_SIGMA)]
     ticks = np.concatenate([np.asarray(v, dtype=np.float64)
                             for v in result.ticks.values()] or [np.zeros(0)])
-    if not len(ticks):
+    if not len(ticks) or not len(at):
         return [float(t) for t in at]
-    return [float(t) for t in at
-            if np.min(np.abs(ticks - t)) > LAYER0_MATCH_TOL_DEG]
+    gap = np.abs(at[:, None] - ticks[None, :])
+    nearest = np.argmin(gap, axis=1)
+    lam = instrument.source.lines[0].wavelength.value
+    tol = np.minimum(LAYER0_MATCH_TOL_DEG, np.maximum(
+        LAYER0_MATCH_TOL_DEG * lam / _UNMATCHED_REFERENCE_ANGSTROM,
+        ABSENT_WINDOW_FWHM * predicted_fwhm(ticks[nearest], instrument)))
+    return [float(t) for t in at[gap[np.arange(len(at)), nearest] > tol]]
 
 
 def absent_reflections(two_theta: np.ndarray, y_obs: np.ndarray,
@@ -380,9 +407,9 @@ def validation_plan(candidate: CellCandidate, instrument: Instrument,
     from ..strategy.staged import RefinementPlan, Stage
 
     # capture slack derived from the fitted range (see the function); a
-    # caller without a range gets the conservative cap
+    # caller without a range gets a wide one
     slack = (validation_window_slack_deg(two_theta_max)
-             if two_theta_max is not None else VALIDATION_SLACK_BOUNDS_DEG[1])
+             if two_theta_max is not None else VALIDATION_SLACK_NO_RANGE_DEG)
     stages = [
         Stage("bkg", ["instrument.background.*"], window_slack_deg=slack),
         Stage("shift", [_shift_path(candidate, instrument)],
@@ -651,7 +678,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
         absent_hkl = [(int(r.h), int(r.k), int(r.l))
                       for r, b in zip(rows, bad, strict=True) if b]
 
-    unmatched = _unmatched_observed(result)
+    unmatched = _unmatched_observed(result, ref.fitted_instrument)
     validation = PawleyValidation(
         rwp=float(result.statistics.rwp), gof=float(result.statistics.gof),
         space_group=symbol, n_reflections=len(rows),
@@ -1214,7 +1241,8 @@ def index_pattern(peaks: PeakList | None = None, *,
         t0 = time.monotonic()
         hit = dominant_zone_probe(peaks, systems=trial.systems_searched,
                                   spec=spec, quality=quality,
-                                  cancel=search_cancel, progress=progress)
+                                  cancel=search_cancel, progress=progress,
+                                  stats=trial.stats)
         trial.stats["probe.seconds"] = round(time.monotonic() - t0, 3)
         if hit is not None:
             trial.diagnostics.append(hit)
@@ -1434,6 +1462,7 @@ def _spec_notes(spec, names: Sequence[str], quality,
     chairs handing identical controls to this run produce identical notes,
     which is what the WP's acceptance asserts.
     """
+    from .ambiguity import MAX_AMBIGUITY_INDEX
     from .engines import (
         ANCHOR_LINES,
         DEFAULT_N_UNINDEXED,
@@ -1477,6 +1506,9 @@ def _spec_notes(spec, names: Sequence[str], quality,
         "shift_allowance_deg": f"{spec.shift_allowance_deg:g}",
         "budget_seconds": f"{spec.budget_seconds:g}",
         "max_candidates": str(spec.max_candidates),
+        # the ambiguity walk's own end: an empty partner list is silent about
+        # every sublattice past this index (Mike on #1059, 2026-12-26)
+        "max_ambiguity_index": str(MAX_AMBIGUITY_INDEX),
         **{k: v for k, v in optional.items() if v is not None},
         "seed": str(spec.seed),
         "indexing_thresholds_version": quality.thresholds_version,

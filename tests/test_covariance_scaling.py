@@ -294,13 +294,11 @@ def test_a_fit_whose_covariance_raises_returns_its_values(monkeypatch,
     assert any(p.stderr is not None for p in reference.parameters)
 
     fired = [d for d in result.diagnostics if d.code == "COVARIANCE_UNAVAILABLE"]
-    stages = [s.name for s in result.stages]
-    # one per stage, each naming its own, and the answer-producing one is the
-    # one that says the result's esds are gone
-    assert [d.where for d in fired] == [[name] for name in stages]
-    assert all(d.level == "warning" for d in fired)
+    # the answer-producing stage's alone: the others' esds are not the result's
+    # (WP-2004)
+    assert [(d.where, d.level) for d in fired] == [
+        ([result.stages[-1].name], "warning")]
     assert "Every esd, correlation and derived uncertainty" in fired[-1].message
-    assert all("intermediate stage" in d.message for d in fired[:-1])
     assert not any(d.code == "COVARIANCE_UNAVAILABLE"
                    for d in reference.diagnostics)
 
@@ -327,7 +325,8 @@ def test_the_soft_mode_screen_does_not_re_raise_the_same_failure(
 
 def test_an_intermediate_failure_leaves_the_answer_its_esds(monkeypatch,
                                                            _lab6_pattern):
-    """Only the first stage's eigensolve fails: the result keeps every esd."""
+    """Only the first stage's eigensolve fails: the result keeps every esd and
+    says nothing, since nothing is owed for it (WP-2004)."""
     from rietx.optimize import statistics
 
     real = statistics.normal_factors
@@ -343,9 +342,8 @@ def test_an_intermediate_failure_leaves_the_answer_its_esds(monkeypatch,
     monkeypatch.setattr(statistics, "normal_factors", first_fails)
     result = _fit(_lab6_pattern)
 
-    fired = [d for d in result.diagnostics if d.code == "COVARIANCE_UNAVAILABLE"]
-    assert [d.where for d in fired] == [[result.stages[0].name]]
-    assert "intermediate stage" in fired[0].message
+    assert calls["n"] > 1
+    assert "COVARIANCE_UNAVAILABLE" not in {d.code for d in result.diagnostics}
     assert [(p.path, p.value, p.stderr) for p in result.parameters] == \
         [(p.path, p.value, p.stderr) for p in reference.parameters]
 

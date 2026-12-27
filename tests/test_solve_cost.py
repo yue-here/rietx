@@ -243,12 +243,12 @@ def _moved(values, structure, rng):
     """``values`` with every coordinate, site degree of freedom and Biso of
     phase 0 moved at random: the atoms change, the frozen profile does not."""
     w = dict(values)
-    for ia in range(len(structure.phases[0].atoms)):
+    for atom in structure.phases[0].atoms:
         for q in ("x", "y", "z", "dof.0", "dof.1", "dof.2"):
-            key = f"phases.0.atoms.{ia}.{q}"
+            key = f"phases.0.atoms.{atom.label}.{q}"
             if key in w:
                 w[key] += rng.normal(scale=0.02)
-        key = f"phases.0.atoms.{ia}.biso"
+        key = f"phases.0.atoms.{atom.label}.biso"
         if key in w:
             w[key] = abs(w[key] + rng.normal(scale=0.3))
     return w
@@ -336,8 +336,9 @@ def test_a_wrong_omega_fails_the_evaluate_row(moved_case):
 def test_refuses_an_unconverged_extraction(nac):
     data, st, ins = nac
     ref = rx.Refinement(st, ins, history=False)
+    # one pass declared: a second would converge from the first's end
     result = ref.fit(data, mode="lebail", two_theta_limits=(2.0, 12.0), telemetry=False,
-                     plan=rx.RefinementPlan(stages=[rx.Stage(
+                     plan=rx.RefinementPlan(lebail_passes=1, stages=[rx.Stage(
                          "cell", ["phases.*.cell.*", "instrument.background.*"],
                          max_iter=1)]))
     assert result.status == "max_iter"
@@ -661,14 +662,15 @@ def test_chi2_does_not_depend_on_the_impurity_s_stored_scale(two_phase):
 
 
 def test_a_phase_with_restraints_is_blinded_without_them(two_phase):
-    """The dummy swap leaves one atom, so a restraint naming atom 1 would fail
+    """The dummy swap leaves one atom, so a restraint naming the second would fail
     the Phase validator on assignment; the cost reads no restraint row, so a
     blinded phase carries none.  A ``"scale"`` impurity keeps its atoms and
     its restraints."""
     ref, data = two_phase
     st = ref.fitted_structure.model_copy(deep=True)
     for ph in st.phases:
-        ph.restraints = [rx.BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01)]
+        ph.restraints = [rx.BondRestraint(atom_i=ph.atoms[0].label,
+                                          atom_j=ph.atoms[1].label, target=1.95, sigma=0.01)]
     blind = solve_cost.blind_structure(st, 0, "scale")
     assert blind.phases[0].restraints == [] and len(blind.phases[0].atoms) == 1
     assert len(blind.phases[1].restraints) == 1 and len(blind.phases[1].atoms) == 2

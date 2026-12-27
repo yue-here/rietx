@@ -34,8 +34,11 @@ ROOT = Path(rietx.__file__).parent
 #: so ``structure3d.build`` decides it once.
 #: 2026-12-24: ``viz._page``, the defaults every figure shares (WP-2419), which
 #: imports nothing either.
+#: 2026-12-25: ``_atom_paths``, how a path names an atom (WP-2140), which
+#: imports nothing from rietx, so the split can move it whole.
 BOUNDARY = {
     "rietx._about",
+    "rietx._atom_paths",
     "rietx.crystallography.adp",
     "rietx.crystallography.species",
     "rietx.crystallography.symmetry",

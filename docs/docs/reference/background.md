@@ -125,6 +125,7 @@ Every preset plan refines them.
 A fit that names no plan stops and asks, so pass `vary=True` for one.
 A point placed in the GUI arrives ticked.
 The points must cover the fitted range: a channel outside them is refused at the fit rather than extrapolated.
+In a joint fit each pattern has its own points, so the first height of the second pattern is `pattern.1.instrument.background.h0`.
 A time-of-flight bank refuses a manual background, because it has no 2θ axis to place the points on.
 
 ```python

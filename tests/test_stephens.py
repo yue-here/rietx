@@ -577,7 +577,7 @@ def test_guard_flags_coefficients_outside_the_physical_cone():
 
     diags = _guard_diagnostics(GuardReport(nonpositive_strain=flagged))
     assert [d.code for d in diags] == ["STEPHENS_STRAIN_NOT_POSITIVE"]
-    assert diags[0].where == ["phases.0.microstrain"]
+    assert diags[0].where == ["phases.0.microstrain", "phases.0.scale"]
 
 
 def test_the_finding_carries_the_intensity_share_the_clamp_zeroed():

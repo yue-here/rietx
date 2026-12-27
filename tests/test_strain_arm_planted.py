@@ -134,7 +134,8 @@ def test_twenty_degrees_with_a_free_profile_is_read():
     assert strain.broadest_hkl == (2, 0, 0)
 
 
-def _strained_brucite(*, along_c: float = 0.0, y_inst: float = 0.0):
+def _strained_brucite(*, along_c: float = 0.0, y_inst: float = 0.0,
+                      wavelength: float = 1.5406):
     """(structure, instrument, data): brucite strained 0.05°, no noise.
 
     ``along_c`` replaces that isotropic strain by one of so many ppm along c
@@ -149,7 +150,7 @@ def _strained_brucite(*, along_c: float = 0.0, y_inst: float = 0.0):
         phase.microstrain = rx.StephensStrain(s004=Parameter(value=s004))
     else:
         phase.lor_strain = Parameter(value=0.05)
-    inst = rx.Instrument.debye_scherrer(wavelength=1.5406)
+    inst = rx.Instrument.debye_scherrer(wavelength=wavelength)
     inst.profile.w.value = 3e-3
     inst.profile.y.value = y_inst
     grid = np.arange(15.0, 120.0, 0.02)
@@ -344,8 +345,8 @@ def test_the_numbers_do_not_depend_on_the_stop(monkeypatch):
     """CPD brucite, whose lines overlap and whose intensities are wrong by
     large factors (strong texture, not modelled here).  The arm used to take
     four Gauss-Newton steps toward a width per reflection: r² read 0.81
-    at 4, 0.33 at 16, 0.22 at 128.  Now a stop 100 times tighter
-    reads the same."""
+    at 4, 0.33 at 16, 0.22 at 128.  Now a stop 20 times tighter, with no
+    share of the fall, reads the same."""
     model, values = _compiled(*_standard("brucite"))
     (shipped,) = strain_mod.analyse_strain(model, values)
     assert shipped.settled and shipped.delta_bic < VERY_STRONG, shipped

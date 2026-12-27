@@ -560,7 +560,7 @@ class _Schur:
     def inverse_diagonal(self) -> np.ndarray:
         """The diagonal of :meth:`inverse`, without forming it."""
         w = self.w()
-        diag = np.einsum("ij,jk,ik->i", w, self.s_inv, w)
+        diag = lapack.quadratic_forms(w, self.s_inv)
         at = len(self.arrow.b_idx)
         for inv in self.pp_inv:
             m = inv.shape[0]
@@ -570,7 +570,7 @@ class _Schur:
             q = self.q
             gq = self._g_times(q)
             diag = (diag - 2.0 * np.einsum("ij,ij->i", q, gq)
-                    + np.einsum("ij,jk,ik->i", q, q.T @ gq, q))
+                    + lapack.quadratic_forms(q, q.T @ gq))
         return diag
 
 

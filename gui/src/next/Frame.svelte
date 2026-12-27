@@ -18,7 +18,7 @@
   import { onMount, tick, untrack } from "svelte";
 
   import { ApiError, api } from "../api";
-  import { py } from "../lib/py";
+  import { heard, py } from "../lib/py";
   import FileMenu from "../panels/FileMenu.svelte";
   import NewProject from "../panels/NewProject.svelte";
   import Palette from "../panels/Palette.svelte";
@@ -496,6 +496,11 @@
    *  asked for, or with `stopped` the one this window has lost. */
   let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
   const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
+  // an edit that also dropped something says so where a step put back does
+  heard.warning = (line) => {
+    say("output", line);
+    noteUndo(line);
+  };
   // a run or an edit refused for it asks again, beside the line in the Console
   refused.inUse = (facts) => {
     if (project && stopped && facts) inUse = { facts, stopped: true };
@@ -1558,6 +1563,33 @@
     await loadResult();
   }
 
+  /** The server's sentence once an edit left it no answer, while the page still
+   *  draws the fit before the edit (`applyPending`): the File menu and the
+   *  Report say it, so neither offers what the server would refuse. */
+  let noAnswer = $state.raw<{ of: any; why: string } | null>(null);
+  const outdated = $derived(noAnswer && result && noAnswer.of === result ? noAnswer.why : "");
+  $effect(() => {
+    const of = result;
+    void head;
+    if (!of || busy || watching) return;
+    api.result().then(() => { if (noAnswer?.of === of) noAnswer = null; }, (error) => {
+      if (error instanceof ApiError && error.empty)
+        noAnswer = { of, why: error.message[0].toUpperCase() + error.message.slice(1) };
+    });
+  });
+
+  /** The Text tab's edits are values, flags, settings and a plan, as the
+   *  Parameters tab's are, so the curve stays as it does there. The document
+   *  is read again: the text can set the mode, the range and the regions. */
+  async function textApplied() {
+    try {
+      project = await api.project();
+    } catch {
+      // the panel reloads itself; the document answers next time
+    }
+    if (result?.other_channels) await loadResult();
+  }
+
   /** Apply the pending edits. A refusal is drawn in the panel that made
    *  the edit, so a refused apply brings that tab, and the model panel,
    *  forward. The result is not refetched: a `set_values` keeps the last fit
@@ -2408,7 +2440,7 @@
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} unwritable={result?.unwritable} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} {outdated} unwritable={result?.unwritable} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed}
       {pictures} onpicture={(id) => void savePicture(id)} />
@@ -2673,7 +2705,7 @@
           <Text bind:this={textPanel} head={readAt} {busy} readonly={watching} {say} dark={theme === "dark"}
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
-            onmoved={structureMoved} onapply={applyFromText}
+            onmoved={textApplied} onapply={applyFromText}
             onplanned={() => planPanel?.reread()}
             onpreview={(answer, why) => {
               textPreview = answer; textPreviewError = why;
@@ -2765,7 +2797,7 @@
         {#key opens}
           <History stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
+            onmoved={historyMoved} />
         {/key}
       </div>
       <div class="pane" class:gone={bottomTab !== "report"}>
@@ -2775,7 +2807,7 @@
           <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             channels={result?.other_channels ? JSON.stringify(project?.doc?.excluded_regions ?? []) : null}
-            read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
+            read={readDiags} {outdated} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
       </div>
       {/if}

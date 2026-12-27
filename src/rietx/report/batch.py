@@ -138,7 +138,8 @@ def diagnostics_summary(results: Iterable[RefinementResult],
     ``results`` is any iterable of objects carrying ``.diagnostics``, such as
     a list of :class:`~rietx.schemas.results.RefinementResult`.  A
     :class:`~rietx.schemas.sequential.SeriesResult` counts as one result, with
-    its own series rows.  ``deliverable`` and ``levels`` mean what they mean
+    its own series rows.  A joint result counts as one too, with the fit's own
+    rows and every pattern's, so its warnings are summed over its patterns.  ``deliverable`` and ``levels`` mean what they mean
     to ``summary()``, and an unknown deliverable, code or level word is
     refused the same way, even on an empty batch.  An ``allow`` or ``warn``
     that would lower an error is refused too, and
@@ -158,7 +159,9 @@ def diagnostics_summary(results: Iterable[RefinementResult],
     warnings: Counter[str] = Counter()
     refused: dict[str, str] = {}
     for result in batch:
-        rows = diagnostic_view(result.diagnostics, deliverable, levels)
+        found = [*result.diagnostics,
+                 *(d for p in getattr(result, "patterns", ()) for d in p.diagnostics)]
+        rows = diagnostic_view(found, deliverable, levels)
         for row in rows:
             by_level.setdefault(row.diagnostic.code, Counter())[row.level] += 1
             if row.refused is not None:

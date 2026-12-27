@@ -195,7 +195,9 @@ RREF-derived form. An $x,x,z$ site gives $[[1,1,0],[0,0,1]]$, and a hexagonal
 three-fold site gives $U_{11} = U_{22} = 2U_{12}$ as $[2,2,0,1,0,0]$. Coordinate
 DOFs are affine ties through {eq}`par-affine`. ADP DOFs are absolute
 ($U = \sum_k \theta_k B_k$), which enforces the site symmetry exactly, and a
-tensor outside the allowed subspace raises rather than being symmetrised. The
+tensor outside the allowed subspace raises rather than being symmetrised. One a
+fit itself ended with, as it carried the atom onto the position, is kept as fitted:
+its forbidden part stays constant in later stages. The
 same construction one rank up yields the Stephens $S_{HKL}$ bases of
 {ref}`ch-microstructure`.
 

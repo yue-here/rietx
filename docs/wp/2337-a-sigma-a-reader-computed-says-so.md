@@ -161,6 +161,16 @@ the author's pick. No stored format changes. The measurements are in
   count ≤ 0 back in the fit removes its excluded region.
 
 
+### Inherited
+
+- **2026-12-26, from a trial on public series (branch `absent-cell-1226`): a Poisson σ far too large,
+  and nothing says so.** The 61 synchrotron patterns of a cement series (Zenodo 2565904, CC-BY 4.0)
+  carry a σ column that is zero throughout. `PATTERN_SIGMA_NONPOSITIVE` says so, and σ = √y is used.
+  The intensities are not counts: the scatter from point to point is 0.7 % of that σ. So GoF
+  reads 0.47 to 0.66 on fits with visible misfit, and every test in σ asks for far more than it says,
+  the 3σ line under which a phase is unseen among them. `PATTERN_INTENSITY_NOT_COUNTS`, this WP's
+  check, stays silent. Whether it should speak where σ is the fallback is this WP's question.
+
 ## Rulings
 
 **Ruled by Yue 2026-12-22** ("your leans"), on PR #2121's two open questions.

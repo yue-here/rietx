@@ -314,6 +314,16 @@ def test_statistics_are_the_stages_own(last_stage):
     assert payload["schema"] == snap.SCHEMA_VERSION
 
 
+def test_a_tick_row_is_named_after_its_phase(last_stage):
+    """The live page's legend read ``hkl: phase 0`` where the GUI names it."""
+    model, table, outcome, name = last_stage
+    assert list(snap.build_snapshot(model, table, outcome, name)["ticks"]) == ["LaB6"]
+    values = table.decode(outcome.theta)
+    assert list(snap.stage_ticks(model, values, names=[""])) == ["phase 0"]
+    # one row a phase, where two share a name
+    assert list(snap.stage_ticks(model, values, names=["a", "a"])) == ["a (phase 0)"]
+
+
 class _Built(EventStream):
     """A sink that builds each stage's payload inside the call, as the real
     sinks do, and keeps it beside the stage's name and model."""

@@ -94,8 +94,8 @@ def test_the_pattern_edge_is_no_apex():
 
 def test_noise_on_a_hump_is_no_peak():
     """WP-2004: a residual peak stands 5σ above the residual on both its sides.
-    Height alone, which the satellite search and a bank still ask, lists every
-    noise maximum of a hump over 5σ.  A few still pass, where noise 2-3σ up has
+    Height alone, which the satellite search still asks, lists every noise
+    maximum of a hump over 5σ.  A few still pass, where noise 2-3σ up has
     noise 2-3σ down on both sides; a line standing on the hump always does."""
     rng = np.random.default_rng(2004)
     x = np.arange(0.0, 40.0, 0.01)
@@ -106,6 +106,37 @@ def test_noise_on_a_hump_is_no_peak():
     line = hump + 15.0 * _gauss(x, 17.0, 0.1)
     found = x[residual_peak_indices(line, min_peak_sigma=K, stands_clear=True)]
     assert np.min(np.abs(found - 17.0)) < 0.05, found
+
+
+def test_a_region_with_no_counts_has_no_local_rwp(tmp_path):
+    """WP-2004: a detector gap written as zeros leaves Rwp nothing to divide by.
+    ``Region.local_rwp`` read 0.0 there, a perfect fit of lines the model draws
+    and the data lack.  The report round-trips, and the montage prints it."""
+    from rietx.report.schemas import FitReport
+    from rietx.viz.plots import plot_for_vlm
+
+    structure, ins, data = _truth()
+    result, _, _ = _result_for(structure, ins, data)
+    tt = np.asarray(result.two_theta)
+    edge = float(np.median(tt))
+    gap = result.model_copy(update={
+        "y_obs": np.where(tt > edge, 0.0, np.asarray(result.y_obs)).tolist()})
+    report = build_layer0(gap, top_n=999)
+    empty = [r for r in report.regions if r.two_theta_lo > edge]
+    assert empty and all(r.local_rwp is None for r in empty)
+    rest = [r for r in report.regions if r.two_theta_hi <= edge]
+    assert rest and all(r.local_rwp > 0.0 for r in rest)
+    assert FitReport.model_validate_json(report.model_dump_json()) == report
+
+    fig = plot_for_vlm(gap, report, path=str(tmp_path / "gap.png"))
+    titles = [ax.get_title() for ax in fig.axes]
+    assert any("no counts, " in t.replace("\n", " ") for t in titles), titles
+
+    # a clean fit draws no region and no mark, and its title keys neither
+    clean = report.model_copy(update={"regions": [], "residual_peaks": []})
+    fig = plot_for_vlm(result, clean, path=str(tmp_path / "clean.png"))
+    assert "marks below" not in fig.axes[0].get_title()
+    assert "shaded" not in fig.axes[0].get_title()
 
 
 def test_a_line_on_a_stronger_misfits_shoulder_keeps_its_region():

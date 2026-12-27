@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — Angle 7 measured and not built; a strain fit on coincident reflections no longer falls back to the dense solve (446 s → 28-64 s on the user's case); next: the constrained step still takes 42 % of that fit
+Milestone: unscheduled · Status: 🔄 2026-12-26 — a step over mostly overlapped peaks is solved to its minimum (1 653 reflections: 448 s to 87-134 s; 2 719: 3 788 s to 530 s, single runs); a fit whose old stop was false can take longer, and its time depends on the start; the damping rule was measured on every family and stays; next: the constrained step
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P3 2026-12-23 — a cost-only item once the dense fallback went; one task left, on the large-cell track the maintainer ruled to proceed
@@ -236,6 +236,12 @@ free swap under LM.
 
 ### Inherited
 
+- **2026-12-26, from a trial on public series: a six-phase Pawley fit that says nothing for minutes.**
+  The last pattern of a cement series (Zenodo 2565904, 5-30° at 0.6225 Å, 5 999 points, six phases
+  with 893 reflections, most of them overlapped) was fitted with `mode="pawley"`. It had not finished in
+  several minutes, on the tree of 2026-12-26 (`9949eaf554`), and was stopped, so the full time is not
+  known. It printed nothing: progress is a line per stage. Time it on this WP's current step first.
+
 - **2026-11-30, from WP-2317 (the cone runner): the cone decision came back
   to the maintainer.** The maintainer ruled option B (the cone off by
   default, with an opt-in) behind a measurement gate. The gate stopped it:
@@ -337,6 +343,14 @@ free swap under LM.
       *Done 2026-12-23. Since 1.14 a coincident pair carries no restraint, its
       block is singular at λ = 0, and nearly every such step took the dense
       route.*
+- [x] The box-only step where most peaks overlap (`interior.solve_box`).
+      *Done 2026-12-26 (10th session): the walk returned an unsolved step and
+      the shift test read it.*
+- [x] The crawl that step uncovers: 83 to 321 last-stage iterations on a flat
+      valley, λ falling from 1 to 1e-7 and then returning to 1 on one rejected
+      step (`lm._LAMBDA_FAIL_FLOOR`, Coelho 2018 eq. 9). *Measured 2026-12-26
+      (11th session) and kept: no rule tried beats today's by more than a
+      change of the start does. The length of the crawl is mostly chance.*
 - [ ] The constrained step under a tenth of the user's Stephens fit (42 % on
       2026-12-23). `lm._block_step` factorises the free block once a pass, and
       a proximal step takes 40-100 factorisations. `bccg._FaceFactors` already
@@ -388,6 +402,217 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-12-26 (11th session) — the damping rule stays: no other rule is measurably better, and how long a flat fit crawls is mostly chance (ghostshift runner; branch `lm-damping-1226`)
+
+When a trial step makes the fit worse, the solver shortens the next one through a damping
+constant, λ. The 10th session's one-run patch raised λ less after a failed step, and a slow
+1 653-reflection fit finished in 57 iterations in place of 83. This session measured that patch and
+four other rules on every public family. Ordinary fits gained nothing. On the slow fits, moving the
+start by 1e-4 changes the work as much as changing the rule does. No code changed.
+
+*What the rule is.* λ starts at 0 in each stage. The normal matrix is scaled to a unit diagonal (Moré
+1978). Coelho (2018) eq. 9 has four branches:
+- a rejected step sets λ to 10·max(λ, 0.1), so a first rejection gives 1;
+- an accepted step at or under its predicted gain multiplies λ by 0.2 to 0.5;
+- an accepted step that overshoots raises λ, though χ² fell;
+- when most of the last ten steps overshot, λ falls tenfold.
+
+The paper prints 0.1 and never varies it.
+
+*What others do.* GSAS-II 5.8.4 starts at 0, and its first rejection sets 1e-3
+(`docs/practice.md` § Structure-free fitting). FullProf damps nothing and scales its shifts. TOPAS's
+rule is Coelho's. Nielsen (1999), read in Madsen, Nielsen & Tingleff (2004), eq. 2.21, sets λ from
+the ratio of actual to predicted gain, and starts it at 1e-6 to 1. Transtrum & Sethna
+(2012, § 2.1) raise λ by 1.5 to 2 and lower it by 3 to 5. They find that no one method wins on every problem.
+
+*Method.* `lm.minimize` was recompiled with its λ updates routed to a chosen rule. The bench is 17
+to 18 public patterns under eight plans (each case's own, five presets, Le Bail and Pawley). The starts
+are good, 0.3, 1 and 3 % off in the cell, 3× off in the widths, and four seeded random mixes. *Same*
+means χ² within one reduced χ² of today's answer. Floors of 0.07 and 0.15 in place of 0.1 are the
+**null arms**: they carry no idea, so what they change is chance.
+
+| rule | fits | path differs | worse | better | evaluations | Jacobians |
+|---|---|---|---|---|---|---|
+| first rejection 1e-3 (GSAS-II's; floor 1e-4) | 1 159 | 405 | 14 | 17 | +0.9 % | −1.1 % |
+| null, floor 0.07 | 1 117 | 354 | 11 | 12 | 0.0 % | 0.0 % |
+| null, floor 0.15 | 1 036 | 273 | 8 | 13 | −0.4 % | −0.1 % |
+| first rejection 1e-5 (the one-run patch) | 829 | 66 | 0 | 0 | +0.5 % | −2.8 % |
+| Nielsen, from 1e-3 | 264 | all | 3 | 8 | +0.8 % | −0.2 % |
+| Nielsen, from 1e-6 | 787 | all | 18 | 22 | +1.0 % | −1.4 % |
+| delayed gratification, ×1.5 / ÷5 | 227 | all | 1 | 7 | +15.6 % | −1.9 % |
+| today's without the overshoot branch | 1 201 | 5 | 0 | 0 | +1.6 % | +2.0 % |
+
+The work columns count the fits that took another path and landed the same. The arms ran on different
+sets of starts, so compare each with today's rule and never with each other. The one-run patch ran on few
+random starts, which may be why it shows no loss. From good starts and cells 0.3 % off, the 1e-3 rule was never
+worse. All its losses come from random mixes and from cells 3 % off, where most of the null arms' do too.
+
+Joint, series, magnetic, Stephens, texture and large simulated cells (14 cases, two starts each) land
+the same under the 1e-3 rule. The cpd-1 series falls from 894 evaluations to 745, and CuCr₂O₄'s
+from 247 to 171. The Cr₂WO₆ magnetic fit rises from 691 to 813, and LaMnO₃'s second start from 326 to 445.
+
+*The slow Pawley fits*, in evaluations. Starts 1 and 2 are the first with seeded cell errors under 1e-4.
+
+| fit | start | today | 1e-3 | null 0.07 | null 0.15 |
+|---|---|---|---|---|---|
+| 1 653, simulated | 0 | 85 | 57 | 66 | 68 |
+| | 1 | 102 | 82 | 100 | — |
+| | 2 | 63 | 54 | — | — |
+| COD 2107344, 0.4° | 0 | 297 | 146 | 188 | — |
+| | 1 | 174 | 160 | 151 | 212 |
+| | 2 | 212 | 256 | 163 | 193 |
+| COD 2107337, 0.4° | 0 | 403 | 200 | 568 | unfinished, stopped by hand at 3 090 CPU s |
+| | 1 | 196 | 366 | — | — |
+
+COD 2107337 is the case that decided it. From start 0 today's rule took 1 671 CPU s and the 1e-3 rule 276 s.
+From start 1 today's rule took 314 s and the 1e-3 rule 1 021 s. So the
+10th session's 500 s to 2 100 s is one draw from a wide spread. The χ² of the runs on it spans 3 609 to 3 622.
+
+At 412, 834 and 1 240 reflections, and on COD 2107337 at 0.15°, no step is rejected and the floor is never
+read. Nielsen's rule from 1e-6 was the quickest on the 1 653 fit (21 evaluations), on one start. On COD
+2107337 it took 249 and stopped 10.5 lower in χ². Neither was repeated from a second start.
+
+*Decision, settled by Claude under DESIGN-RULES Rule 5 and WP-2317 R0, checked blind.* Today's rule stays. The
+check leaned the same way, asked for the null arms on the slow fits, and named what would flip it: the 1e-3
+rule beating them on both. On the 1 653 fit it did, in all three starts. On the two COD fits it did not.
+The landing bar was changed from "no worse anywhere" to "no worse than the null arms" after the bench ran
+and before the slow fits' null arms did, because the null arms fail the first bar too. The runner-up is the
+1e-3 rule. It would also need the maintainer's approval, since its audit row is dated for 0.1 and it reaches every user's default.
+
+*The overshoot branch fires more than the record says.* It fired in 30 of 1 199 bench fits under today's
+rule, and in one series. Two of the 30 began from a good start (SRM 660c `mccusker_structural` and cpd-2's own
+plan), and a third is a Le Bail fit. WP-2017 saw it on none of its 13 starts. Without it every fit
+landed the same, and one moved by more than 0.2 esd. That bears on the open question of removing it. It was
+left in place.
+
+*Checked.* With the 1e-3 rule patched in, 38 solver, Pawley, joint, series, magnetic, cross-backend and
+acceptance files ran with their slow rows: 1 238 passed and 2 failed. The two failures expect today's path:
+a magnetic fit cut at three iterations, and a runaway the patch no longer reaches. Both pass on the tree
+as it stands. No source file changed, so no golden moved.
+
+*Not measured.* Nielsen's rule with the overshoot branch, delayed gratification with it, and ×2 / ÷3 away
+from the 1 653 fit. The null arms show the bench cannot separate rules this close.
+
+**Next:** the constrained step under the user's Stephens fit. The crawl itself is open only as a question
+about the stop: these fits walk a valley that changes χ² by a few units in 3 600.
+
+### 2026-12-26 (10th session) — a Pawley step over mostly overlapped peaks is now solved, and one of the fits it repairs takes longer (ghostshift runner; branch `pawley-cost-1226`)
+
+A Pawley fit whose peaks nearly all overlap took minutes, and it reported convergence before it
+had converged. The solver of each step gave up short of the answer, and the stop then read that
+unfinished step. The step is now finished by a second method wherever the first would give up.
+Most fits of this kind are quicker. One took longer, because it no longer stops early.
+
+*Added after the 11th session:* every time below is one run from one start. The 11th session moved the start of the
+slow case (COD 2107337, 0.4°) by less than 1e-4 in the cell, and it took 314 to 1 671 CPU s. So its 500 and 2 098 s
+give no ratio. The cheaper step and the end of the false stop do not rest on them.
+
+*The mechanism.* `bccg.projected_cg` walks from face to face of the box. On an ill-conditioned
+block it fails in two ways. At 834 reflections it fixes one variable a face and its budget goes in
+search trials. At 1 653 the free block is singular to rounding, and CG through its shifted factor
+ran 3 333 products a solve. The last undamped solve of the 1 653 fit still had 120 in χ² to fall.
+The shift test is ruled to read that step "solved over the box" (WP-2317 R6), and it was not.
+
+*Why #2539's proximal passes did not help.* `lm._proximal_block_step` runs only where a step
+crosses an inequality row. These steps cross none.
+
+*Done.*
+- `optimize/interior.py`, `solve_box`: Mehrotra's (1992) primal-dual interior point, certified by
+  the walk's own gradient test. No new dependency.
+- `projected_cg(must_settle=)` raises `Unsettled` where the walk would stop short, or where a face
+  needs a raised diagonal. `lm._solve_large_box` then takes the interior point, and the old walk if
+  that declines. `_solve_step` and `_block_step`'s re-check share it.
+- `tests/test_interior.py`: 13 rows. They count factorisations at 150, 300 and 600 columns.
+- WP-1335's `_SPARSE_FILL` has a test of the whole strain screen at both extremes.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, one BLAS thread, CPU seconds, single
+runs, other jobs beside them, so a figure repeats to about 1.5×). Synthetic: P-1, 4 000 points, a
+three-iteration plan that stops at 24 evaluations.
+
+| reflections | peaks | before | after | χ² before → after | stop before → after |
+|---|---|---|---|---|---|
+| 412 | overlapped | 1.3 | 1.4 | 3795.185, same | shift test, same |
+| 834 | overlapped | 4.9-7.1 | 4.0-5.9 | 3580.670 → 3580.668 | shift test at 4 → at 5 |
+| 1 653 | overlapped | 448-456 | 87-134 | 3403.6 → 3329.4 | shift test at 10 (false) → the cap |
+| 2 719 | overlapped | 3 788 | 530 | 3148.5 → 2983.2 | shift test at 12 (false) → at 16 |
+| 1 653 | separated | 9.7-13 | same route | same Rwp to the last digit | same |
+
+Run on to its own stop, the 1 653 fit takes 83 iterations and 320 s, to χ² 3329.08.
+
+Public patterns and cells, `pawley_default`. *In groups* is the reflections nearer than half a
+width to another. P-1 is a deliberately low symmetry. The last four rows are simulated from public
+CIFs at FAP's fitted laboratory widths, with a Lorentzian size width added.
+
+| case | intensities | in groups | before | after | largest move |
+|---|---|---|---|---|---|
+| FAP, true cell | 206 | 16 | 2.0 | 1.4 | none |
+| PbSO₄ X-ray, true cell | 384 | 174 | 2.9 | 2.2 | none |
+| PbSO₄ as P-1 | 1 387 | 1 322 | 23-30 | 21-26 | another minimum, below |
+| FAP as P-1 | 1 788 | 1 766 | 107 | 77 | Rwp 0.07393 → 0.07387 |
+| COD 2107344, 0.15° | 886 | 155 groups | 15.6 | 15.2 | none |
+| COD 2107337, 0 | 1 367 | 851 | 10.9 | 13.3 | none |
+| COD 2107337, 0.15° | 1 367 | 1 262 | 100 | 71 | 0.45 esd; group sums 0.70 |
+| COD 2107337, 0.4° | 1 367 | nearly all | 500 | 2 098, one start (314 to 1 671 from others) | 0.44 esd; group sums 0.24 |
+
+So none of the true cells met this below 1 000 intensities. The one of about 1 400 meets it once a size
+width of 0.15° or more is added to a laboratory instrument.
+
+*What moved, in esds.*
+- Where every old solve settled, nothing moved.
+- 834: at most 0.025 esd, group sums 0.004. Both codes sit 0.17 esd from a fit run to 1e-3 esd.
+- 1 653: the old answer is up to 0.98 esd in the cell, 1.2 in the Lorentzian width and 1.9 to 2.5
+  in the background from the converged one. The new one at the cap is up to 0.51 esd from it.
+- 2 719: the old answer is up to 0.55 esd in the cell, 0.64 in the width, 1.4 in the background and 1.0 in
+  a group's sum from the new one.
+- **The converged background is further from the truth.** The simulated c0 is 200. The old fit gives
+  −164 and the converged one −2 652, 2.2 esd off. The fit started at 200, so the old answer is near
+  partly because it had not moved. A Pawley background that falls is WP-2368's subject.
+- PbSO₄ as P-1 has four minima that mirror the angles about 90°, χ² 11 628 to 11 753. From the exactly
+  degenerate start the old code reached 11 630 and the new one 11 753. From five starts moved by
+  1e-4 both reached the same minimum each time.
+
+*Captured solves* (`bccg` problems pickled from the 412, 834 and 1 653 fits). All 69 were certified.
+A sample of 35 took 13-29 factorisations. `_TO_THE_BOUND` at 0.9, 0.99 and 0.9995 took 18-34, 13-29
+and 12-28, with the same curve to 5e-10 σ near convergence (3e-11 of itself on the first step) and at most one variable on another bound.
+
+*Checked* (Windows, `[dev]`). Pawley, Le Bail, strain, cross-backend, FAP acceptance and shim files with their
+slow rows: 919 passed, 383 skipped, 4 xfailed, the skips mostly rows for backends this venv lacks.
+`tests/test_acceptance_indexing.py`: 45 passed. The printed reader output is unchanged. The full suite
+was not run, and the Mac goldens were not run.
+
+*Candidates not taken.*
+- The proximal passes on the box step: 300-400 factorisations a solve at 1 653, one of three
+  captured solves failed in 40 passes, and the fit took 159 s.
+- A smaller shift in the walk's factor (1e-12, 1e-9): the solves still stop 30 to 8e7 short in χ².
+- One variable a group, or members held equal: another model. The equal-split restraint left the
+  default on 2026-12-04.
+- Stopping the walk at the singular mark: cheap, and the stop still reads an unsolved step.
+- The interior point always: 13-29 factorisations where a settled walk takes a few.
+
+*Practice* is in `docs/practice.md` § Structure-free fitting and § Reflections that coincide in d:
+GSAS-II ties only reflections its metric forces together or that agree within 1e-4 in d, and
+TOPAS leaves each intensity free. FullProf offers no Pawley. Pawley (1981) and Sivia & David (1994)
+were not read here. No program's step solver was compared.
+
+*Decisions, settled by Claude under DESIGN-RULES Rule 5 and WP-2317 R0, checked blind.*
+1. The interior point where the walk stops short. The check: a clear call. Its case against: a second
+   solver to keep, and a silent fallback to the walk if it declines, which no captured solve did.
+2. The moved numbers are a repair of a stop that broke its own rule. The check: a lean, on
+   the evidence before the 0.4° case was timed. **That case is new since the check**, so the
+   merge should weigh it.
+
+*Gotchas.*
+- `test_a_failed_guess_is_followed_by_its_flipped_signs` moved its coincident-pair row from seed 1 to
+  seed 4. Its starting guess is the box step's side, now the true minimiser's (3-13 variables from
+  the constrained answer over eight seeds, where the walk's was 6-61). From there seed 1's flips
+  cycle and take one re-check. The step is the same to 3e-15.
+- PR #2332 (tailed-profile kernels) touches no solver file. A tailed Pawley fit takes this step too.
+
+**Next:** the λ schedule. With the failed-step floor at 1e-6 in place of 0.1 the 1 653 fit stopped at 57
+iterations and χ² 3328.72, against 83 and 3329.08 (one run, in-process patch). Then the undamped
+solve, 479 s of the 0.4° case's first 553 s of step solves: a start from the last one's active set
+is refused on a dense A.
 
 ### 2026-12-23 (9th session) — Angle 7 does not pay, and a strain fit on coincident reflections loses its dense fallback (ghostshift runner; PR #2539)
 

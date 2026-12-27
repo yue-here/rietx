@@ -272,7 +272,7 @@ def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
         thresholds_version=THRESHOLDS_VERSION,
         suggested_actions=active[:2] + vetoed + active[2:], rwp=0.1, gof=1.0,
         summary="", abstained_reason=None, abstained_kind=None, residual_peaks=[],
-        tof_unmatched=[],
+        tof_residual_peaks=[],
         lebail_gap=None, background=None)
     rung = FitReport.for_stage(report, "s")
     kept = min(n_active, TRAJECTORY_MAX_ACTIONS)
@@ -290,7 +290,7 @@ def test_unreachable_globs_separate_absent_from_held():
     A Le Bail project's ``biso`` is *present and held*, and the reason is
     ``held_because`` verbatim rather than a guess between three possibilities.
     """
-    held = {"phases.0.atoms.0.biso":
+    held = {"phases.0.atoms.La.biso":
             "force-fixed by the intensity mode (lebail/pawley)",
             "phases.0.cell.a": ""}
 

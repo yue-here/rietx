@@ -1,10 +1,8 @@
 # WP-2380 — The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — claimed by @mustachefeeling; the build merged as #2337 (2026-12-22), bit-identical on every fixture; every task is done, ready for the maintainer to close
+Milestone: unscheduled · Status: ✅ 2026-12-27 — built and merged from outside as PR #2337, bit-identical on every fixture
 Track: Data and metadata in, a structure out
 Depends on: — (main only; 1993 soft, its (h k l m) rows (#2300) are the first real-q rows the block will carry)
-Priority: P3 2026-12-17 — library machinery with a contributor building it; the modulation schema and both modulated structure factors of #678
-wait on it, and the modulated track stays behind ROADMAP § v2+
 
 ## Goal
 
@@ -125,8 +123,6 @@ magnetic Fourier structure factor (a magnetic contribution) and the nuclear
 modulated structure factor (the nuclear contribution's second form). Each plugs in as
 a contribution, so neither the row list nor `compile_model`'s branches are re-cut.
 
-### Inherited
-
 ## Non-goals
 
 - Any structure factor at a satellite, magnetic or nuclear. Satellites
@@ -206,6 +202,9 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
 
 ## Handover log
 
+- **2026-12-27** — closed. PR #2337 merged on 2026-12-22 (`bfabd95d68`), every task is ticked, and the follow-up on
+  the citations in `forward.py` is text only. Written by a ghostshift runner on the working stack. *Next:* the modulation schema
+  and the two modulated structure factors build on the seam, each in a WP of its own, cut from #678.
 - **2026-12-24** — every task is ticked against #2337 as merged, and nothing is left to build. The
   baseline was `main` at `dce392764`: 927 tests of the named families, 542 of them with forward
   outputs, and no digest differed on either tier (127 902 compared on the compiled tier, 128 802

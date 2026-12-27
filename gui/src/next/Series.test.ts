@@ -580,6 +580,35 @@ describe("the Results step", () => {
     expect(text(document.querySelector("details.notes summary"))).toBe("Warnings across the series");
   });
 
+  it("says a pattern failed and why, and never calls one the run did not reach failed", async () => {
+    stored = { ...setupOf([pattern("T0", 10), pattern("T1", 20), pattern("T2", 30)]), has_result: true };
+    seriesResult.mockImplementation(async () => ({
+      result: { entries: [entry(0, 0.0419)], diagnostics: [], steps: [], direction_gaps: null, code_counts: [],
+                failures: [{ index: 1, label: "T1", exception: "ValueError('every count is zero')" }], n_failed: 1,
+                phase_names: ["LaB6"], atom_labels: [[]] },
+      trajectories: [], has_backward: false,
+    }) as any);
+    await boot(3);
+    expect(text(document.querySelector(".summary dd"))).toBe("1 of 1 fitted, 1 failed");
+    expect(cells(1)).toEqual(["2", "20", "—", "", "failed", ""]);
+    expect(cells(2)).toEqual(["3", "30", "—", "", "not fitted", ""]);
+    (document.querySelectorAll("table.rows tbody tr")[1] as HTMLElement).click();
+    flushSync();
+    expect(view()!.sub).toBe("at 20 K, 2 of 3, failed");
+    expect(text(document.querySelector(".body .dg"))).toBe("SERIES_PATTERN_FAILED every count is zero");
+    expect([...document.querySelectorAll(".body h3")].map(text)).toContain("T120");
+    (document.querySelectorAll("table.rows tbody tr")[2] as HTMLElement).click();
+    flushSync();
+    expect(view()!.sub).toBe("at 30 K, 3 of 3, not fitted");
+    expect(document.querySelector(".body .dg")).toBeNull();
+    unmount(app);
+    document.body.innerHTML = "";
+    await boot(2);
+    expect(text(document.querySelector(".status"))).toBe("Finished, 1 of 3 converged, 1 failed");
+    expect([1, 2].map((k) => cells(k)[4])).toEqual(["failed", ""]);
+    seriesResult.mockImplementation(async () => { throw new Error("no series has completed"); });
+  });
+
   it("plots on Trends: a tick per value under Plot, and each summary row's Plot (task 6)", async () => {
     stored = { ...setupOf([pattern("T0", 10), pattern("T1", 20)]), has_result: true };
     seriesResult.mockImplementationOnce(async () => ({

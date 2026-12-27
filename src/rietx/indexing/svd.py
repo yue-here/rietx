@@ -154,6 +154,7 @@ this module does not claim the strategy is free.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -289,6 +290,9 @@ def _predicted(af: np.ndarray, basis: np.ndarray, centring: str, q_max: float):
     per axis, the arithmetic ``engines.predicted_reflection_count`` guards — so
     the enumeration tracks the trial cell rather than covering the whole domain.
 
+    ``None`` where the box would pass :data:`MAX_BOX_INDEX`, which is a size cap
+    and not a statement about the cell.
+
     Merged to distinct **lines** at :data:`~rietx.indexing.fom.LINE_COINCIDENCE_RTOL`,
     which is what makes ``len(q)`` the N_c the gate wants (module docstring, rule 2).
     """
@@ -298,7 +302,7 @@ def _predicted(af: np.ndarray, basis: np.ndarray, centring: str, q_max: float):
         return np.zeros(0), np.zeros((0, 3), dtype=np.int64)
     hmax = int(np.floor(max(cell[:3]) * np.sqrt(max(q_max, 1e-12)))) + 1
     if hmax > MAX_BOX_INDEX:
-        return np.zeros(0), np.zeros((0, 3), dtype=np.int64)
+        return None
     hkl = _hkl_box(hmax, centring)
     q = design_matrix(hkl) @ np.asarray(af, dtype=np.float64)
     inside = (q > 0.0) & (q <= q_max)
@@ -443,7 +447,10 @@ def svd_iterate(af0: np.ndarray, q_obs: np.ndarray, two_theta: np.ndarray,
         # the assignment always sees the *corrected* observed lines; the fit
         # below always sees the uncorrected ones plus the column
         q_corr = q_obs - ze * col
-        q_cal, hkl_cal = _predicted(af, basis, centring, float(q_corr.max()))
+        lines = _predicted(af, basis, centring, float(q_corr.max()))
+        if lines is None:
+            return SvdPass(af, False, it, "box-cap", ze)
+        q_cal, hkl_cal = lines
         if not (NC_NO_LO <= len(q_cal) / n_o <= NC_NO_HI):
             return SvdPass(af, False, it, "gate", ze)
         assign = _nearest_assignment(q_corr, intensity, q_cal)
@@ -540,22 +547,22 @@ def svd_trial(af0: np.ndarray, q_obs: np.ndarray, two_theta: np.ndarray,
                         wavelength, m=m, sigma=sigma, trim=trim)
     if not (zero_error or cut_deg is not None):
         return first
-    if first.why in ("gate", "too-few-indexed", "degenerate-weights",
-                     "lstsq-failed", "non-finite"):
+    if first.why in ("gate", "box-cap", "too-few-indexed",
+                     "degenerate-weights", "lstsq-failed", "non-finite"):
         return first
     second = svd_iterate(first.af, q_obs, two_theta, intensity, basis, centring,
                          wavelength, m=m, sigma=sigma, trim=trim,
                          zero_error=zero_error)
-    if second.why in ("gate", "too-few-indexed", "degenerate-weights",
-                      "lstsq-failed", "non-finite"):
+    if second.why in ("gate", "box-cap", "too-few-indexed",
+                      "degenerate-weights", "lstsq-failed", "non-finite"):
         return SvdPass(first.af, first.converged, first.iterations, first.why,
                        0.0)
     third = svd_iterate(second.af, q_obs, two_theta, intensity, basis, centring,
                         wavelength, sigma=sigma, trim=trim,
                         zero_error=zero_error, ze0=second.ze, weight="d2",
                         cut_deg=cut_deg)
-    if third.why in ("gate", "too-few-indexed", "degenerate-weights",
-                     "lstsq-failed", "non-finite"):
+    if third.why in ("gate", "box-cap", "too-few-indexed",
+                     "degenerate-weights", "lstsq-failed", "non-finite"):
         return second
     return SvdPass(third.af, third.converged,
                    first.iterations + second.iterations + third.iterations,
@@ -631,7 +638,8 @@ def volume_window(n_observed: int, system: str, centring: str, q_max: float,
     for _ in range(KAPPA_PROBES):
         af = _project(scale_to_volume(_random_af(system, rng, 2.0, 25.0),
                                       KAPPA_VOLUME), basis)
-        q_cal, _hkl = _predicted(af, basis, centring, q_max)
+        lines = _predicted(af, basis, centring, q_max)
+        q_cal = np.zeros(0) if lines is None else lines[0]
         if len(q_cal):
             kappas.append(len(q_cal) / KAPPA_VOLUME)
     if not kappas:
@@ -782,6 +790,7 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
     seen: set[tuple[int, ...]] = set()
     zes: list[float] = []
     calls = 0
+    tally: Counter = Counter()
     complete = True
 
     # analogue priors seed the starting basin (WP-1045): each prior metric of
@@ -794,15 +803,16 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
     for centring in spec.search_centrings(system):
         for af_p in prior_seed_afs(spec, system, centring):
             if budget.expired():
-                return found, _stats(calls, budget, zes), False
+                return found, _stats(calls, budget, zes, tally), False
             out = svd_trial(_project(af_p, basis), q_search, tt_search,
                             i_search, basis, centring, peaks.wavelength,
                             sigma=sig_search, trim=trim)
             calls += 1
+            tally[out.why] += 1
             if out.converged and _keep(
                     out.af, basis, system, centring, spec, peaks, q_all,
                     sigma, tt_all, tt_max, search_lines, seen, found,
-                    vol_ceiling, ze=out.ze) > -np.inf:
+                    vol_ceiling, ze=out.ze, tally=tally) > -np.inf:
                 zes.append(out.ze)
         # The N_c/N_o window gates the **random ladder** and no part of a
         # prior's trial, so it is measured after them.  Its κ probes cost a
@@ -822,7 +832,7 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
         best_af, best_score = None, -np.inf
         while v1 <= v_hi:
             if budget.expired():
-                return found, _stats(calls, budget, zes), False
+                return found, _stats(calls, budget, zes, tally), False
             for _ in range(n1):
                 af0 = _project(scale_to_volume(
                     _random_af(system, rng, spec.min_d_axis, spec.max_d_axis),
@@ -831,11 +841,12 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                                 centring, peaks.wavelength, sigma=sig_search,
                                 trim=trim)
                 calls += 1
+                tally[out.why] += 1
                 if not out.converged:
                     continue
                 score = _keep(out.af, basis, system, centring, spec, peaks,
                               q_all, sigma, tt_all, tt_max, search_lines, seen,
-                              found, v_hi, ze=out.ze)
+                              found, v_hi, ze=out.ze, tally=tally)
                 if score > -np.inf:
                     zes.append(out.ze)
                 if score > best_score:
@@ -858,18 +869,20 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                                     centring, peaks.wavelength,
                                     sigma=sig_search, trim=trim)
                     calls += 1
+                    tally[out.why] += 1
                     if out.converged and _keep(
                             out.af, basis, system, centring, spec, peaks, q_all,
                             sigma, tt_all, tt_max, search_lines, seen, found,
-                            v_hi, ze=out.ze) > -np.inf:
+                            v_hi, ze=out.ze, tally=tally) > -np.inf:
                         zes.append(out.ze)
             v1 *= VOLUME_LADDER_RATIO
         if len(found) > 2000:
             found = dedup_candidates(found)
-    return found, _stats(calls, budget, zes), complete
+    return found, _stats(calls, budget, zes, tally), complete
 
 
-def _stats(calls: int, budget: Budget, zes: list[float]) -> dict[str, float]:
+def _stats(calls: int, budget: Budget, zes: list[float],
+           tally: Counter) -> dict[str, float]:
     """What one (engine × system) search reports about itself.
 
     ``ze_deg`` is the median zero error the accepted candidates were *found*
@@ -879,15 +892,26 @@ def _stats(calls: int, budget: Budget, zes: list[float]) -> dict[str, float]:
     road to the same quantity and declines on short lists — so where both speak
     they are worth comparing, and where only this one does it is evidence a
     caller can act on by declaring a template.
+
+    A key ending ``_cap`` is there only where that cap bound, and counts how
+    often: calls that had not settled after :data:`MAX_ITERATIONS`, calls given
+    up at :data:`MAX_BOX_INDEX`, and converged cells the reflection ceiling
+    refused (#1059, 2026-12-26).
     """
     out = {"calls": float(calls), "seconds": round(budget.elapsed, 3)}
+    for key, why in (("calls_at_iteration_cap", "max-iterations"),
+                     ("calls_at_box_cap", "box-cap"),
+                     ("cells_over_reflection_cap", "cells_over_reflection_cap")):
+        if tally[why]:
+            out[key] = float(tally[why])
     if zes:
         out["ze_deg"] = round(float(np.median(zes)), 5)
     return out
 
 
 def _keep(af, basis, system, centring, spec, peaks, q_all, sigma, tt_all,
-          tt_max, search_lines, seen, found, vol_max, ze: float = 0.0) -> float:
+          tt_max, search_lines, seen, found, vol_max, ze: float = 0.0,
+          tally: Counter | None = None) -> float:
     """Re-fit a converged metric properly, then apply the shared acceptance bar.
 
     The SVD loop's own cell is fitted under eq. (4)'s deliberately perverse
@@ -916,6 +940,8 @@ def _keep(af, basis, system, centring, spec, peaks, q_all, sigma, tt_all,
     except ValueError:
         return -np.inf
     if not reflection_ceiling_ok(cell, peaks.wavelength, tt_max):
+        if tally is not None:
+            tally["cells_over_reflection_cap"] += 1
         return -np.inf
     # keyed on the centring as well as the metric, because ``seen`` spans the
     # whole centring loop — ``engines.solution_key`` carries both measurements

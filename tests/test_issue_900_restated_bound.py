@@ -86,7 +86,7 @@ def test_the_default_driver_reaches_the_true_basin_from_a_restated_bound(synthet
     # times above it.
     assert chi2 < 2.0 * chi2_truth
     assert values["phases.0.scale"] == pytest.approx(TRUE_SCALE, rel=0.02)
-    assert values["phases.0.atoms.0.biso"] == pytest.approx(TRUE_BISO_PB, abs=0.3)
+    assert values["phases.0.atoms.Pb.biso"] == pytest.approx(TRUE_BISO_PB, abs=0.3)
     from rietx.viz.plots import plot_result
     out = Path(__file__).parent / "output"
     out.mkdir(exist_ok=True)

@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import re
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 playwright = pytest.importorskip("playwright")
 
+from tests.test_gui_edit_in_flight_browser import _retype_line  # noqa: E402
 from tests.test_gui_inventory_browser import (  # noqa: E402
     CHANGED_PIXELS,
     _bottom,
@@ -25,6 +27,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _edit_a_value,
     _frames,
     _item,
+    _model,
     _open,
     _over,
     _picture,
@@ -184,6 +187,11 @@ def test_undo_leaves_the_model_alone_while_a_run_is_on_its_way(browser, fitted_o
         page.close()
 
 
+def _restore(page, node: str) -> None:
+    page.locator(f'section.bottom [data-node="{node}"]').first.get_by_role(
+        "button", name="Restore", exact=True).click()
+
+
 def _curve_is(page, client, node: str, word: str) -> bytes:
     """The graph draws ``node``'s own curve under ``word``: read under the
     pointer at the strongest calculated channel, against the curve the history
@@ -225,22 +233,21 @@ def edited(tmp_path_factory):
         httpd.shutdown()
 
 
-def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
+def test_restore_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
     """A fitted step is drawn as its fit, and a step that only edited a value as
     a curve calculated there, under a name that claims no fit (WP-2406)."""
     url, client, fit, edit = edited
     page = _open(browser, url)
 
-    def make_current(node: str) -> None:
-        page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
-        _item(page, "Make current").click()
+    def restore(node: str) -> None:
+        _restore(page, node)
         _wait_head(client, node)
 
     try:
         _bottom(page, "History")
-        make_current(fit)
+        restore(fit)
         fitted = _curve_is(page, client, fit, "Last fit")
-        make_current(edit)
+        restore(edit)
         calculated = _curve_is(page, client, edit, "Current values")
         assert _changed(fitted, calculated) > CHANGED_PIXELS
         # no part of the longer name is cut in the key
@@ -254,15 +261,17 @@ def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
         page.close()
 
 
-def test_make_current_offers_the_fits_html_report(browser, edited):  # noqa: F811
+def test_restore_offers_the_fits_html_report(browser, edited, monkeypatch):  # noqa: F811
     """At a fitted step moved to, ``Export`` offers it; at a step no fit gave,
     the entry is refused and says why (WP-1990)."""
     url, client, fit, edit = edited
+    # the dialog writes beside the project, and the server writes only under the
+    # home folder or its own (WP-1205). A temporary folder is in neither but on Windows
+    monkeypatch.chdir(Path(client.get("/api/project")[1]["path"]).parent)
     page = _open(browser, url)
 
     def entry_at(node: str):
-        page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
-        _item(page, "Make current").click()
+        _restore(page, node)
         _wait_head(client, node)
         _curve_is(page, client, node, "Last fit" if node == fit else "Current values")
         page.locator("header .fm-name").click()
@@ -355,7 +364,7 @@ def _wait_regions(client, want: list, timeout: float = 30.0) -> None:
 def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
         browser, tmp_path_factory):  # noqa: F811
     """Fit A, exclude a region, fit B (WP-1990).  ⌘Z takes back the fit alone,
-    then the exclusion, and ⇧⌘Z puts each back.  Make current on A or B brings
+    then the exclusion, and ⇧⌘Z puts each back.  Restore on A or B brings
     that step's own regions, and the status bar and the Console say so."""
     httpd, client = _serve(tmp_path_factory, "undo-regions", phases=1, region=False,
                            fit={"kind": "fit"})
@@ -398,8 +407,7 @@ def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
         _bottom(page, "History")
         for node, want, words in ((a, [], "Excluded regions put back: none."),
                                   (b, out, "Excluded regions put back: ")):
-            page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
-            _item(page, "Make current").click()
+            _restore(page, node)
             _wait_head(client, node)
             _wait_regions(client, want)
             page.wait_for_function(
@@ -412,4 +420,72 @@ def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
         assert not page.errors
         page.close()
     finally:
+        httpd.shutdown()
+
+
+def test_deleting_an_atom_says_what_went_with_it(browser, tmp_path_factory):  # noqa: F811
+    """The tie dropped with the atom is named in the status bar and, under the
+    call, in the Console; the sentence reached the server's stderr alone."""
+    httpd, client = _serve(tmp_path_factory, "undo-delete", phases=1, region=False)
+    page = None
+    try:
+        kept, lost = (a["label"] for a in client.get("/api/structure")[1][
+            "structure"]["phases"][0]["atoms"])
+        tie = f"phases.0.atoms.{kept}.biso"
+        assert client.patch("/api/params", {
+            "ties": {tie: f"= phases.0.atoms.{lost}.biso"}})[0] == 200
+        page = _open(browser, httpd.link)
+        _bottom(page, "Console")
+        page.locator("table.atomtab tr[data-atom]").nth(1).click(button="right")
+        _item(page, "Delete").click()
+        page.wait_for_function(
+            "(t) => document.querySelector('footer.statusbar .run').textContent.includes(t)", arg=tie)
+        lines = page.locator("section.console").inner_text()
+        assert lines.index("del structure.phases[0].atoms[1]") < lines.index(tie)
+        assert not page.errors, page.errors
+    finally:
+        if page:
+            page.close()
+        httpd.shutdown()
+
+
+def test_an_applied_edit_leaves_the_curve_and_the_menu_says_why_it_is_not_a_file(
+        browser, tmp_path_factory):  # noqa: F811
+    """The same edit from the Parameters tab and from the Text tab: the curve
+    stays, named the last fit, and Export gives the server's own refusal."""
+    httpd, client = _serve(tmp_path_factory, "undo-edited", phases=1, region=False,
+                           fit={"kind": "stage", "stage": {
+                               "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
+    page = None
+    try:
+        fit = _head(client)
+        for tab in ("Parameters", "Text"):
+            assert client.post("/api/history/checkout", {"node_id": fit})[0] == 200
+            page = _open(browser, httpd.link)
+            title = page.locator(".pattern").filter(has_text="Last fit")
+            title.wait_for()
+            if tab == "Parameters":
+                _edit_a_value(page)
+            else:
+                _model(page, "Text")
+                _retype_line(page, page.locator(".cm-line", has_text="gauss_strain"),
+                             "gauss_strain 0.0004")
+            _btn(page.locator(".actions"), "Apply").click()
+            end = time.monotonic() + 15
+            while _head(client) == fit and time.monotonic() < end:
+                time.sleep(0.1)
+            assert _head(client) != fit, f"{tab}: nothing was applied"
+            said = client.post("/api/export/cif", {})[1]["error"]["message"]
+            page.wait_for_timeout(1500)
+            assert title.is_visible(), f"{tab}: the curve went"
+            page.locator("button.fm-name").click()
+            _item(page, "Export").click()
+            row = _item(page, "Refined structure")
+            assert row.first.is_disabled() and fit in said
+            assert row.first.get_attribute("title").lower() == said.lower(), tab
+            assert not page.errors, page.errors
+            page.close()
+    finally:
+        if page and not page.is_closed():
+            page.close()
         httpd.shutdown()

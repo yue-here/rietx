@@ -93,8 +93,8 @@ def interpolate_fixed(two_theta: np.ndarray, fixed_tt: np.ndarray,
                 f"2θ and the fit covers {tt_lo:.4f}-{tt_hi:.4f}°: "
                 f"{' and '.join(ends)} its range there is nothing to "
                 "interpolate, and carrying the end value would add counts the "
-                "curve never measured. Crop the fit range (two_theta_min/"
-                "two_theta_max) or supply a curve that covers it")
+                "curve never measured. Crop the fit range (two_theta_limits) "
+                "or supply a curve that covers it")
     return np.interp(tt, ft, fy)
 
 
@@ -139,7 +139,7 @@ def manual_design_matrix(two_theta: np.ndarray, point_tt: np.ndarray,
                 f"and the fit covers {tt_lo:.4f}-{tt_hi:.4f}°: {' and '.join(ends)} "
                 "the points there is no curve, and extending it would invent "
                 "background. Place a point at each end of the fit range, or crop "
-                "the fit range (two_theta_min/two_theta_max)")
+                "the fit range (two_theta_limits)")
     x = np.clip(tt, pt[0], pt[-1])
     eye = np.eye(n)
     if curve == "linear":

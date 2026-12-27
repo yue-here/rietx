@@ -303,12 +303,10 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | `MicrostructureTerm.value`, `MicrostructureTerm.esd` | the reading and its esd | `None` for a cause that `MicrostructureTerm.unavailable` names |
 | `MicrostructureTerm.lower`, `MicrostructureTerm.upper` | a one-sided 95 % bound, a size's `lower` or a strain's `upper` | set where the data cannot tell the width from zero, and printed in place of the value and esd; `None` where the width is measured or has no esd. [A width the data cannot tell from zero](#a-width-the-data-cannot-tell-from-zero) says when |
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |
-| `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the source's longest declared line, and the Scherrer K, so a size can be rescaled to another convention |
+| `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the wavelength of the source's heaviest line (Kα1 of a doublet), and the Scherrer K, so a size can be rescaled to another convention |
 | `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent or reads as a bound |
-| `PhaseMicrostructure.separable`, `PhaseMicrostructure.size_strain_collinearity` | whether size and strain are distinguishable over the range measured | read [Separating size from strain](#separating-size-from-strain) before quoting either number |
 
-`FitReport.microstructure` is a copy of the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
-The report adds one thing to its copy, the separability verdict.
+`FitReport.microstructure` is the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
 
 A coherent domain size is the length over which the lattice diffracts in phase.
 It is not a particle size and must not be reported as one.
@@ -322,17 +320,28 @@ Quote the size as an order of magnitude, with the K the row carries.
 ### Separating size from strain
 
 Over a short 2θ range 1/cosθ and tanθ are nearly the same curve, so a fit can trade a size against a strain with no change in Rwp.
-That is the Williamson-Hall problem, and it is why a size is reported with `PhaseMicrostructure.separable` beside it.
-The verdict is the width trend's own: `TrendAnalysis.separable` on the `"width"` observable, with `PhaseMicrostructure.size_strain_collinearity` carrying the correlation it was decided on.
-So the report holds one opinion about it.
+That is the Williamson-Hall problem.
+To quote both numbers, refine both, and read two things from the result:
 
-The report writes the verdict on its own copy, `FitReport.microstructure`.
-On `RefinementResult.microstructure` both fields stay `None`.
-On the report they are `None`, meaning no claim made, when Layer 1 abstained or no width trend was fitted.
+- the esds. With `lor_size` and `lor_strain` both free, each `MicrostructureTerm.esd` already includes the trade with the other. An esd that is a large part of its value says the pattern does not settle that number.
+- the correlation. `RefinementResult.identifiability.top_correlations` lists the strongest pairs, and a size against its strain is usually among them.
 
-Where it says `False`, quote neither number alone.
-Refining one of the pair and holding the other does not help, because the answer then depends on which one was held.
-Measuring over a wider range does.
+A number refined with the other held at zero has a small esd that means little, because it takes the other's broadening as its own.
+On calculated Mo Kα patterns with a planted size of 400 Å and a planted strain of 1.0 × 10<sup>−3</sup>, over three noise seeds:
+
+| Freed | 2θ range | Size (Å) | Strain (10<sup>−3</sup>) | Correlation |
+|---|---|---|---|---|
+| both | 5° to 42° | 397(3) to 400(3) | 0.95(3) to 0.99(3) | −0.91 |
+| both | 5° to 20° | 403(7) to 407(7) | 1.05(11) to 1.14(10) | −0.98 |
+| size alone | 5° to 42° | 328(1) | 0, held | |
+| strain alone | 5° to 42° | none, held | 6.1(1) | |
+
+The size refined alone is 18 % low, some 60 of its own esds.
+Where the esds are too large to use, measure over a wider 2θ range.
+
+The width misfit the fit left over is a separate question.
+The report fits what remains with one 1/cosθ curve and one tanθ curve, and gives the answer as the `"width"` entry of `FitReport.trends` ([Trends across regions](report.md#trends-across-regions)).
+Where one curve explains the remainder much better than the other, it points to the term to free next.
 
 ### Esds and absent readings
 

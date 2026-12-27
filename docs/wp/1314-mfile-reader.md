@@ -236,10 +236,11 @@ flipping).
     change goes to the maintainer with it.
   - A `.m41` cell far from the `.m50`'s is not reported. A real file shows
     whether Jana rewrites the `.m50` cell after a run, and that decides it.
-- [ ] Classify every name the reader meets, as `io/CLAUDE.md` asks of a
+- [x] Classify every name the reader meets, as `io/CLAUDE.md` asks of a
       project reader, before it joins `PROJECT_FORMATS`: `REFINE` commands
       other than `autkeys` and the constraints (not read), and the `.m41`
       sections that change intensities (on the model, not reported).
+      *2026-12-26: `tests/test_import_loss.py`'s Jana rows (Handover log).*
 - [ ] `capabilities()` model-format arm entry, skill routing-row widening
       (SKILL.md byte budget — see 1118's Inherited), manual section,
       provenance rows.
@@ -272,6 +273,18 @@ The shipping PR carries `Closes #147`.
 
 ## Handover log
 
+- **2026-12-26** (ghostshift runner, branch `import-loss-1226`) — every field the reader parses is
+  now sorted, and a test plants another value in each to check the sorting.
+  **What it means:** a set that Jana refined with a preferred orientation or an absorption now says
+  so when it builds. Before, the built structure lacked the term in silence.
+  - A `.m41` section is sorted by the words of its own title, since no manual in reach lists the
+    titles. Orientation, texture, absorption, roughness and extinction are a warning
+    (`IMPORT_CORRECTION_NOT_CARRIED`). Shift, background, Gaussian, Lorentzian and asymmetry are in
+    every set and say nothing. Any other title is named with its values as unknown.
+  - `JanaModel.refine_commands` holds the `REFINE` lines other than `autkeys` and the constraints.
+    A build names them (`IMPORT_SETTING_NOT_CARRIED`), except `cycles` and `damp`.
+  - Still open, and each needs Jana's own output or a ruling: the refine keys (WP-2341 B2), the
+    fixtures, the three conventions, the registry entry and the writer.
 - **2026-12-23** — round 8 of the review of PR #1627, after #2464 (WP-2341).
   **What it means:** a structure built from a Jana set now leaves every
   parameter to the plan, as the other project readers' do, so a later fit can

@@ -165,6 +165,8 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
+from ... import _atom_paths
+from ..._atom_paths import SEGMENT
 from ...crystallography.symmetry import (
     OperatorGroup,
     get_spacegroup,
@@ -179,6 +181,7 @@ from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
 from . import coverage as _coverage
+from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -219,10 +222,12 @@ _EMISSION_MACRO = re.compile(r"(?:Cu|Co|Cr|Fe|Mo|Ag)Ka\d?")
 #: unread: ``Radius`` and ``LP_Factor`` (instrument fields), ``STR`` (a phase),
 #: the ``A1``-``A3`` coordinate macros (:data:`_AXIS_MACROS`), and the
 #: time-of-flight macros :data:`_TOF_CONSTRUCT` names, whose dataset
-#: ``to_structure`` refuses by name (#193). The cell, emission and data-file
+#: ``to_structure`` refuses by name (#193). ``Multiplicities_Sum`` stands in the
+#: March-Dollase equation :mod:`.topas_texture` reads, and one it does not read
+#: is named through its ``scale_pks``. The cell, emission and data-file
 #: macros are added at the scan from their own tables (:func:`_unread_calls`).
 _READ_MACROS = frozenset({
-    "Radius", "LP_Factor", "STR", "A1", "A2", "A3", "TOF_LAM",
+    "Radius", "LP_Factor", "Multiplicities_Sum", "STR", "A1", "A2", "A3", "TOF_LAM",
     "TOF_x_axis_calibration", "TOF_Exponential", "TOF_PV", "TOF_CS_L",
     "TOF_CS_G"})
 
@@ -418,9 +423,14 @@ class TopasPhase:
     #: because no dependency here parses one, and the group then has to come
     #: from ``to_structure(magnetic_symmetry=...)``.
     mag_space_group: str | None = None
-    #: How the scale, ``weight_percent`` and each cell key were stated (name and
-    #: equation), as :attr:`TopasSite.stated`.
+    #: How the scale, ``weight_percent``, each cell key and the March parameter
+    #: (``"preferred_orientation.r"``) were stated (name and equation), as
+    #: :attr:`TopasSite.stated`.
     stated: dict = field(default_factory=dict)
+    #: The March-Dollase correction as ``((h, k, l), r)``, from its equation
+    #: (:mod:`.topas_texture`). ``None`` where the ``str`` states none
+    #: this reader reads; one it does not read is in ``TopasModel.coverage``.
+    preferred_orientation: tuple[tuple[int, int, int], float] | None = None
 
 
 @dataclass
@@ -519,14 +529,12 @@ class TopasModel:
     #: ``la``/``lo`` an array, and a doublet is two of them.
     emission_lines: list = field(default_factory=list)
     goniometer_radius_mm: float | None = None
-    #: ``"debye_scherrer"`` only where the file **states** a capillary construct
-    #: (:data:`_CAPILLARY`), ``None`` where every dataset is time of flight, and
-    #: otherwise ``"bragg_brentano"`` — which is this reader's **default**, not
-    #: something the file said: a ``neutron_data`` file or one carrying only a
-    #: ``Radius(…)`` arrives as ``"bragg_brentano"`` whatever its experiment
-    #: was. So choose the :class:`~rietx.schemas.instrument.Instrument`
-    #: preset from the radiation and the experiment you know, and read this
-    #: field only as "a capillary was declared, or not".
+    #: ``"debye_scherrer"`` where the file states a capillary construct
+    #: (:data:`_CAPILLARY`), and ``None`` where it states none or where every
+    #: dataset is time of flight.  ``None`` says nothing about the experiment: a
+    #: ``Radius(…)`` alone names no geometry.  So choose the
+    #: :class:`~rietx.schemas.instrument.Instrument` preset from the radiation
+    #: and the experiment you know.
     geometry: str | None = None
     #: The run's own converged ``r_wp``/``gof`` — the one stated at top level,
     #: above every block opener. ``None`` where the file states none there or
@@ -640,6 +648,12 @@ class TopasModel:
     #: Why a ``TCHZ_Peak_Type`` argument, an ``Rs`` or a ``Radius(…)`` has no
     #: value (:attr:`_Symbols.unread`), for :func:`to_instrument`'s refusal.
     _unread: dict = field(default_factory=dict, repr=False, compare=False)
+    #: ``dataset -> (start_X, finish_X)`` (:func:`_fitted_ranges`), the range
+    #: :func:`to_instrument` judges a width in.
+    _ranges: dict = field(default_factory=dict, repr=False, compare=False)
+    #: What :func:`~.topas_left_out.scan` found, for :func:`to_structure` to
+    #: name, or ``None`` on a model built by hand.
+    _found: object = field(default=None, repr=False, compare=False)
 
 
 def strip_comments(text: str) -> str:
@@ -2120,37 +2134,28 @@ _ADP_ANNOTATION = re.compile(r"_[^\s;{}]*")
 _ADP_WINDOW = re.compile(rf"\s*\b(?:min|max)\b\s*(?:=[^;\n]*;|{_NUM})")
 
 
+def _adps_slots(inner: str, symbols: dict[str, float] | None = None
+                ) -> tuple[list[str], list[_Read], str]:
+    """The slots of an ``ADPs { … }`` block in order: the text each starts at,
+    what each reads as, and what follows the sixth or did not read."""
+    tails: list[str] = []
+    reads: list[_Read] = []
+    text = inner
+    while True:
+        while m := _ADP_ANNOTATION.match(text) or _ADP_WINDOW.match(text):
+            text = text[m.end():]
+        if len(reads) == 6 or (read := _read_tail(text, symbols or {})) is None:
+            return tails, reads, text
+        tails.append(text)
+        reads.append(read)
+        text = read.rest
+
+
 def _read_adps_slots(inner: str, symbols: dict[str, float]) -> list[_Read] | None:
     """The six slot reads of an ``ADPs { … }`` block, in slot order, or None
     where the block does not read as exactly six values of the one grammar."""
-    reads: list[_Read] = []
-    text = inner
-    while len(reads) < 6:
-        while True:
-            if m := _ADP_ANNOTATION.match(text):
-                text = text[m.end():]
-                continue
-            if m := _ADP_WINDOW.match(text):
-                text = text[m.end():]
-                continue
-            break
-        if not text.strip():
-            break
-        if (read := _read_tail(text, symbols)) is None:
-            return None
-        reads.append(read)
-        text = read.rest
-    while True:
-        if m := _ADP_ANNOTATION.match(text):
-            text = text[m.end():]
-            continue
-        if m := _ADP_WINDOW.match(text):
-            text = text[m.end():]
-            continue
-        break
-    if len(reads) != 6 or text.strip():
-        return None
-    return reads
+    _, reads, rest = _adps_slots(inner, symbols)
+    return reads if len(reads) == 6 and not rest.strip() else None
 
 
 def _read(name: str, text: str, symbols: dict[str, float] | None = None,
@@ -2372,7 +2377,8 @@ def refined(name: str, text: str) -> bool | None:
 #: the first match won, so a real ``prm x 0.9999`` lost to an earlier site's
 #: ``x 0.1111``.
 _DECLARING_KEYWORDS = ("prm", "local", "a", "b", "c", "al", "be", "ga",
-                       "x", "y", "z", "beq", "occ", "scale", "weight_percent")
+                       "x", "y", "z", "beq", "occ", "scale", "weight_percent",
+                       "la", "lo", *_ADP_KEYS, *_MOMENT_KEYS)
 
 _DECLARATION = re.compile(rf"\b(?P<kw>{'|'.join(_DECLARING_KEYWORDS)})\b")
 
@@ -2622,9 +2628,12 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
     foreign: set[str] = set()       # named by a keyword that is not prm/local
     # Located outside every equation and string, and read off the text itself.
     located = _outside_equations(text)
-    for m in _DECLARATION.finditer(located):
-        tail = text[m.end():]
-        if m["kw"] == "occ":
+    slots = [(m["kw"], text[m.end():]) for m in _DECLARATION.finditer(located)]
+    # The brace form of a tensor names its slots by place, with no keyword.
+    slots += [("adps", tail) for m in _ADPS_BRACE.finditer(located)
+              for tail in _adps_slots(text[m.start(1):m.end(1)])[0]]
+    for kw, tail in slots:
+        if kw == "occ":
             # `occ La 1.` puts the *species* where the name slot is, so the old
             # sweep bound `La` to 1.0 and a `prm La` would silently have got
             # lanthanum's occupancy. Read past the species, as `_read` does.
@@ -2647,7 +2656,7 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
             continue
         spelled.setdefault(name, set()).add(
             one.read.value if one.read.expr is None else one.read.expr)
-        if m["kw"] not in ("prm", "local"):
+        if kw not in ("prm", "local"):
             foreign.add(name)
         # A stated number outranks an equation of the same name, and the first
         # of either is the one kept.
@@ -3298,7 +3307,9 @@ _UNDEFINED_CELL_MACROS = ("Orthorhombic", "Monoclinic", "Triclinic")
 #: ``TOF_XYE`` and ``TOF_GSAS`` are the two macros here, and they open a dataset
 #: (:data:`_DATASET_OPENERS` says why) — so a phase above one ends at it rather
 #: than running on through the next bank's dataset-level cards.
-_BLOCK_OPENERS = ("str", "hkl_Is", "xo_Is", "d_Is", "xdd_scr", "xdd_sum",
+#: ``dummy_str`` is a sibling of ``str`` in the § 5.1 tree (WP-1911): its cell
+#: and sites are its own and not the phase's above it.
+_BLOCK_OPENERS = ("str", "dummy_str", "hkl_Is", "xo_Is", "d_Is", "xdd_scr", "xdd_sum",
                   "xdd", "fit_obj", "STR", *_TOF_DATA_MACROS)
 
 #: ``xdd`` must follow ``xdd_scr``/``xdd_sum`` in the alternation above, and the
@@ -3673,8 +3684,30 @@ def _dataset_at(openers: list, offset: int) -> int | None:
     return n - 1 if n else None
 
 
+def _fitted_ranges(located: str, text: str, symbols: dict[str, float],
+                   openers: list) -> dict:
+    """The 2θ range each dataset states with ``start_X`` and ``finish_X``.
+
+    A dataset stating one of the two is open at the other end of the axis, and
+    one stating neither, or a value this reader cannot resolve, is left out.
+    A keyword is looked for in ``located``, :func:`_outside_equations` of
+    ``text``, and its value read off ``text``.
+    """
+    stated: dict = {}
+    unread = set()
+    for m in re.finditer(r"\b(start_X|finish_X)\b(?=\s)", located):
+        at = _dataset_at(openers, m.start())
+        read = _read_tail(text[m.end():], symbols)
+        if read is None or read.value is None:
+            unread.add(at)
+            continue
+        stated.setdefault(at, {}).setdefault(m.group(1), []).append(read.value)
+    return {at: (min(ends.get("start_X", [0.0])), max(ends.get("finish_X", [180.0])))
+            for at, ends in stated.items() if at not in unread}
+
+
 #: The block openers that start a **phase**, whose name ``phase=`` takes.
-_PHASE_OPENERS = ("str", "STR", "hkl_Is", "xo_Is", "d_Is")
+_PHASE_OPENERS = ("str", "STR", "dummy_str", "hkl_Is", "xo_Is", "d_Is")
 
 
 def _phase_datasets(active: str, openers: list) -> dict[str, tuple]:
@@ -4547,11 +4580,8 @@ def read_topas_inp(path: str | Path, *,
     if (len(set(model.secondary_radii)) == 1 and not model.radius_unread
             and 0.0 < model.secondary_radii[0] < math.inf):
         model.goniometer_radius_mm = model.secondary_radii[0]
-    model.geometry = ("debye_scherrer" if _CAPILLARY.search(active)
-                      else "bragg_brentano")
-    # A time-of-flight dataset has no diffractometer geometry of either kind,
-    # so a file whose every dataset is one states none — `bragg_brentano` was
-    # this reader's default, and on such a file it was a fact nobody wrote.
+    if _CAPILLARY.search(active):
+        model.geometry = "debye_scherrer"
     model.time_of_flight = _time_of_flight(stripped, active)
     if model.time_of_flight:
         from .topas_tof import read_tof_banks
@@ -4560,9 +4590,11 @@ def read_topas_inp(path: str | Path, *,
     if model.time_of_flight and set(model.time_of_flight) >= (
             set(range(model.n_datasets)) or {None}):
         model.geometry = None
-    if m := re.search(rf"bkg((?:{_BKG_SLOT})+)", masked):
-        refined, flags = False, []
-        for slot in re.finditer(_BKG_SLOT, m.group(1)):
+    # the list may carry a name, which is its refine flag (`_flag`): `bkg bk 9 1`
+    if m := re.search(rf"\bbkg(?:\s+(?P<held>!?)\s*(?P<name>{_NAME}))?"
+                      rf"(?P<slots>(?:{_BKG_SLOT})+)", masked):
+        refined, flags = m["name"] is not None and not m["held"], []
+        for slot in re.finditer(_BKG_SLOT, m["slots"]):
             refined = (slot["flag"] == "@") if slot["flag"] else refined
             flags.append(refined)
         model.background_terms = len(flags)
@@ -4583,7 +4615,7 @@ def read_topas_inp(path: str | Path, *,
     # `structure_from_cif` shape), and each translated origin suffix keyed to
     # the phase. Collected here and emitted once at the end, so N atoms sharing
     # a rewrite are one diagnostic, not N.
-    species_rewrites: dict[str, tuple[str, list[str]]] = {}
+    species_rewrites: dict[str, tuple[str, list[tuple[int, int]]]] = {}
     origin_translations: list[tuple[str, str, str]] = []
     #: ``(phase, space group, key, the key it is coupled to, how the file wrote
     #: it)`` — see :func:`_symmetry_reproduces` for why the space group travels
@@ -4592,16 +4624,14 @@ def read_topas_inp(path: str | Path, *,
     #: message that names the wrong one sends a reader looking for a line that
     #: is not in the file.
     cell_couplings: list[tuple[str, str, str, str, str]] = []
-    #: ``keyword -> the phases that stated it``, for every phase-scope construct
-    #: with a stance that produces an outcome (:data:`_COVERED`). Collected per
-    #: phase rather than per file so a report can say *which* phase carries the
-    #: rigid body — on a four-phase QPA file, "the file states a rigid body" is
-    #: a sentence a caller cannot act on.
-    covered: dict[str, set[str]] = {}
     #: ``(start, end, phase name)`` of each `str` chunk that became a phase, so
-    #: a macro invocation found by the file-wide scan below says which phase
-    #: stated it.
+    #: a construct found by the file-wide scan below says which phase stated it.
     phase_spans: list[tuple[int, int, str]] = []
+    from .topas_texture import R_KEY, read_march
+
+    #: The statements of each March-Dollase correction read, so the scans below
+    #: do not report what the phase carries.
+    march_read: list[tuple[int, int]] = []
     for index, opener in enumerate(openers):
         if opener["kw"] in _DATASET_OPENERS:
             dataset = 0 if dataset is None else dataset + 1
@@ -4693,13 +4723,19 @@ def read_topas_inp(path: str | Path, *,
                            dataset=dataset, mag_space_group=mag_space_group)
         if norm_sg != raw_sg:
             origin_translations.append((phase.name, raw_sg, norm_sg))
-        # What this phase states that the import does not carry. Scanned on THE
-        # masked chunk for the same reason every other token scan is: a `rotate`
-        # inside `Out_X_Ycalc("rotate.xy")` is a path, and `prm hat 0.1` names a
-        # parameter rather than invoking a convolution. The stances are
-        # `coverage`'s; the scan is this module's, because the mask is.
-        for m in _COVERED.finditer(mchunk):
-            covered.setdefault(m.group(), set()).add(phase.name)
+        march = None if dataset in model.time_of_flight else read_march(
+            _unquoted(chunk), symbols)
+        march_spans = []
+        if march is not None:
+            axis, read, march_spans = march
+            phase.preferred_orientation = (axis, read.value)
+            phase.stated[R_KEY] = read
+            if read.vary is not None:
+                phase.vary[R_KEY] = read.vary
+            elif any(symbol_reads[r].vary for r in _reach(read, symbol_reads)):
+                phase.vary[R_KEY] = True
+            march_read += [(opener.end() + a, opener.end() + b)
+                           for a, b in march_spans]
         phase_spans.append((opener.end(), end, phase.name))
         # The cell keys are read token-wise (WP-1118): the grammar is unified per
         # keyword but the scan was still per line, and TOPAS is whitespace-
@@ -5070,10 +5106,10 @@ def read_topas_inp(path: str | Path, *,
                     vary["occ"] = occ_read.vary
                 norm_species = normalize_species(species)
                 if norm_species != species:
-                    # path to this atom-to-be: this phase's future index, this
-                    # site's index within it (both before their appends)
+                    # this atom-to-be: this phase's future index, this site's
+                    # index within it (both before their appends)
                     species_rewrites.setdefault(species, (norm_species, []))[1].append(
-                        f"phases.{len(model.phases)}.atoms.{len(phase.sites)}.species")
+                        (len(model.phases), len(phase.sites)))
                 site_stated = {**reads, **stated}
                 if occ_read is not None:
                     site_stated["occ"] = occ_read
@@ -5093,21 +5129,21 @@ def read_topas_inp(path: str | Path, *,
         model.phases.append(phase)
     _refuse_unreadable(path, unreadable, model.skipped_blocks)
 
-    # The macro arm (#649): a library macro states a construct the way a
-    # keyword does, and is written inside a phase or at dataset level alike, so
-    # it is scanned over the whole active text and attributed to the phase
-    # whose chunk holds it, or to none. A `for` body stating only macros is not
-    # a reason to expand the loop (`_bears_on_the_model`): left where it is
-    # written it is still met here, unattributed, and reported rather than
-    # refused for a target TOPAS would not have found.
-    for m in _MACRO_CALL.finditer(outside):
-        owner = next((name for start, end, name in phase_spans
-                      if start <= m.start() < end), "")
-        covered.setdefault(m.group(1), set()).add(owner)
+    # What the file states that the import does not carry, inside a phase and
+    # outside one, as a keyword or as a macro (#649, WP-1911). A `for` body
+    # stating only macros is not a reason to expand the loop
+    # (`_bears_on_the_model`): left where it is written it is still met here.
+    from .topas_left_out import scan
+
+    found = model._found = scan(
+        active, masked, outside, conditionals.text, openers, symbols=symbols,
+        time_of_flight=model.time_of_flight, phase_spans=phase_spans,
+        march_read=march_read)
     # The TCHZ profile's slots, read for `to_instrument` and judged there
     # (WP-1455): a structure import never fails on a profile it does not use.
     model.tchz = _tchz_calls(_unquoted(active), active, symbols, openers)
     model._unread = symbols.unread
+    model._ranges = _fitted_ranges(outside, active, symbols, openers)
     model.phase_datasets = _phase_datasets(active, openers)
     # Set before the site-count guard's refusal has a chance to fire, so that on
     # every path where a model exists at all it carries its own coverage.
@@ -5117,7 +5153,10 @@ def read_topas_inp(path: str | Path, *,
     from .topas_ties import lift_magnetic_parts
 
     model.coverage = lift_magnetic_parts(
-        _coverage.classify(covered, _unread_calls(_unquoted(active), stripped)),
+        _coverage.classify(found.by_keyword(),
+                           _unread_calls(_unquoted(active), stripped),
+                           own_macros=tuple(sorted(found.own_macros)),
+                           unread_words=tuple(sorted(found.words))),
         model.phases)
 
     # A file-level count of `site` tokens, computed over THE masked text and so
@@ -5133,7 +5172,8 @@ def read_topas_inp(path: str | Path, *,
     # the tokens landed in phases (`parsed_site_tokens`), not `len(ph.sites)`.
     declared = len(re.findall(r"\bsite\b", masked))
     parsed = parsed_site_tokens
-    skipped = sum(sb.n_sites for sb in model.skipped_blocks)
+    skipped = (sum(sb.n_sites for sb in model.skipped_blocks)
+               + sum(b.n_sites for b in found.unbuilt if b.keyword == "dummy_str"))
     if declared != parsed + skipped:
         raise TopasInpError(
             f"{path}: counted {declared} `site` tokens in the file but read "
@@ -5175,11 +5215,12 @@ def read_topas_inp(path: str | Path, *,
                     "value as a number in place of its equation, name or macro, "
                     "which drops any tie it states."),
                 where=where))
-        for raw, (canonical, where) in species_rewrites.items():
+        for raw, (canonical, sites) in species_rewrites.items():
             diagnostics.append(Diagnostic(
                 level="info", code="TOPAS_SPECIES_NORMALISED",
                 message=f"Species {raw!r} in {path} was read as {canonical!r}.",
-                where=where))
+                where=[f"{_atom_paths.base(ip, _built_labels(model.phases[ip]), j)}.species"
+                       for ip, j in sites]))
         # The coupled-edge arm. `b = Get(a);` is *read* now where it used to
         # refuse the whole file, and the trade costs the tie: resolution copies
         # `a`'s number into `b` and nothing carries "these move together". Where
@@ -5206,17 +5247,20 @@ def read_topas_inp(path: str | Path, *,
         # structure, and the constructs in between used to be dropped exactly as
         # silently as the ones that do not matter. One diagnostic per stance,
         # not per keyword — a file stating six convolutions is one partial
-        # import, and a caller reading a message wants the feature's name.
-        if model.coverage.reported:
+        # import, and a caller reading a message wants the feature's name. Only
+        # a construct whose loss changes the numbers is warned of: every file
+        # states a peak shape, and rietx fits its own (`Feature.changes_numbers`).
+        lost = tuple(h for h in model.coverage.reported
+                     if h.feature.changes_numbers)
+        if lost:
             diagnostics.append(Diagnostic(
                 level="warning", code="TOPAS_FEATURES_NOT_IMPORTED",
                 message=(f"{path}: this import is partial. The file states "
-                         f"{model.coverage.summary_of(model.coverage.reported)}"
+                         f"{model.coverage.summary_of(lost)}"
                          f", and none of it reaches the built structure."),
-                suggestion="Read model.coverage for the list and "
-                           "model.phases for what the file states.",
-                where=[f"coverage.reported.{h.feature.name}"
-                       for h in model.coverage.reported]))
+                suggestion="Restate each in rietx before you quote a fraction, "
+                           "Biso, occupancy or coordinate as the file's model.",
+                where=[f"coverage.reported.{h.feature.name}" for h in lost]))
         if model.coverage.unread_calls:
             names = ", ".join(f"{n}(…)" for n in model.coverage.unread_calls)
             diagnostics.append(Diagnostic(
@@ -5562,6 +5606,15 @@ def _nuclear_groups(model: TopasModel, phases_in, specs) -> dict:
     return out
 
 
+def _built_labels(phase: TopasPhase) -> list[str]:
+    """The labels :func:`to_structure` gives a phase's atoms: the file's site
+    names, with one that repeats or cannot be a path segment renamed."""
+    labels = [site.label for site in phase.sites]
+    for k, _, new in renamed_labels(labels, [site.species for site in phase.sites]):
+        labels[k] = new
+    return labels
+
+
 def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
                                 group_from_file=frozenset(),
                                 nuclear_groups=None) -> list[Diagnostic]:
@@ -5624,7 +5677,7 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
         moment_sites = [s for s in ph.sites if s.moment is not None]
         out.append(Diagnostic(
             level="info", code="TOPAS_MOMENT_CONVENTION",
-            where=[f"phases.{ip}.atoms.{j}.moment"
+            where=[f"{_atom_paths.base(ip, _built_labels(ph), j)}.moment"
                    for j, s in enumerate(ph.sites) if s.moment is not None],
             message=(f"{path}: phase {ph.name!r}: mlx, mly and mlz on "
                      f"{', '.join(repr(s.label) for s in moment_sites)} were "
@@ -5643,7 +5696,8 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
         if g_free:
             out.append(Diagnostic(
                 level="warning", code="TOPAS_MOMENT_G_HELD",
-                where=[f"phases.{ip}.atoms.{j}.moment.g" for j, _ in g_free],
+                where=[f"{_atom_paths.base(ip, _built_labels(ph), j)}.moment.g"
+                       for j, _ in g_free],
                 message=(f"{path}: phase {ph.name!r}: the file refines the "
                          f"Landé g (mg) on "
                          + ", ".join(f"{s.label!r} (g = {s.moment['mg']:g})"
@@ -6050,7 +6104,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 atoms[k].label = new
             if renames and diagnostics is not None:
                 diagnostics.append(labels_renamed(
-                    model.path or "<model>", ph.name, renames,
+                    model.path or "<model>", ph.name, renames, atoms,
                     prefix=f"phases.{len(phases)}"))
             phases.append(rx.Phase(
                 name=ph.name,
@@ -6069,6 +6123,9 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 scale=rx.Parameter(value=(1e-4 if ph.scale is None
                                           else ph.scale / scale_divisor),
                                    min=0.0),
+                preferred_orientation=(
+                    None if ph.preferred_orientation is None
+                    else _march_block(*ph.preferred_orientation)),
                 **_reserved_phase_terms(model, len(phases), RESERVED_PHASE_TERMS,
                                         reserved_read)))
             from ...crystallography.magnetic.scattering import check_group_is_structure_symmetry
@@ -6143,7 +6200,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             diagnostics.append(Diagnostic(
                 level="info", code="TOPAS_MAGNETIC_PART_MERGED",
                 where=[f"phases.{ip}.magnetic_symmetry"] + [
-                    f"phases.{ip}.atoms.{j}.moment"
+                    f"{_atom_paths.base(ip, _built_labels(ph), j)}.moment"
                     for j, s in enumerate(ph.sites) if s.label in labels],
                 message=(f"{model.path or '<model>'}: str {part.name!r} was "
                          f"read as the magnetic half of {ph.name!r} and merged "
@@ -6162,12 +6219,41 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 suggestion="If the name is the file's own and means something "
                            "else, set the phase term back on the built "
                            "Structure."))
+    from .topas_left_out import left_out
+
+    left_out(model, building, {ph.dataset for ph in phases_in}, diagnostics,
+             ties=None if constraints is not None or diagnostics is None else
+             _unread_ties(model, phases_in, structure))
     if constraints is not None:
         found = derive_ties(model, phases_in, structure)
         constraints.ties.extend(found.ties)
         constraints.free.update(found.free)
         constraints.skipped.extend(found.skipped)
     return structure
+
+
+def _unread_ties(model, phases_in, structure) -> int:
+    """How many constraints a build with no ``constraints=`` leaves out.
+
+    A name the file states at two values is refused where a caller asks for the
+    ties, and is one constraint here: the structure itself still builds.
+    """
+    from .topas_ties import derive_ties
+
+    try:
+        found = derive_ties(model, phases_in, structure)
+    except TopasInpError:
+        return 1
+    return len(found.ties) + len(found.skipped)
+
+
+def _march_block(axis: tuple[int, int, int], r: float):
+    """``PreferredOrientation`` at the file's r, with rietx's own bounds."""
+    from ...schemas.structure import PreferredOrientation
+
+    po = PreferredOrientation(axis=axis)
+    po.r.value = r
+    return po
 
 
 #: What was measured about a negative Gaussian variance (issue #1650): the
@@ -6207,7 +6293,8 @@ def to_instrument(model: TopasModel, instrument, *,
         file's. ``None`` reads the file's where it states one.
     diagnostics
         A list that gets one ``TOPAS_PROFILE_ADJUSTED`` (``info``) per profile
-        parameter the read raised or widened a bound for. ``None`` reads
+        parameter the read raised or widened a bound for, and one for widths
+        that go negative outside the range the file fits. ``None`` reads
         silently and returns the same instrument.
 
     Notes
@@ -6254,9 +6341,11 @@ def to_instrument(model: TopasModel, instrument, *,
       variance (three zero-cycle runs, issue #1650) and ``ProfileTCHZ`` has no
       such term, so the widths would be wrong; for a negative X what TOPAS does
       is not measured;
-    - a Gaussian FWHM² U·tan²θ + V·tanθ + W that goes negative below
-      2θ = 180° (a W or V that is zero to rounding does not), and a
-      Lorentzian FWHM X/cosθ + Y·tanθ that does;
+    - a Gaussian FWHM² U·tan²θ + V·tanθ + W that goes negative inside the 2θ
+      range the file fits (a W or V that is zero to rounding does not), and a
+      Lorentzian FWHM X/cosθ + Y·tanθ that does. The range is the dataset's
+      ``start_X`` and ``finish_X``, or 0 to 180° where it states neither. A
+      width negative only outside it is read, and reported;
     - a value that is not finite;
     - with no ``radius_mm``: two different secondary radii (an ``Rs`` and a
       ``Radius`` disagreeing, or two datasets' radii), a radius stated in
@@ -6272,7 +6361,7 @@ def to_instrument(model: TopasModel, instrument, *,
     does. ``diagnostics`` names the file's value and what was moved, as
     :func:`to_structure` reports its repairs.
     """
-    from ...model.profiles.caglioti import _MIN_GAMMA_G2, lorentzian_negative_above
+    from ...model.profiles.caglioti import _MIN_GAMMA_G2
     from ...schemas.instrument import ProfileTCHZ
 
     where = model.path or "<model>"
@@ -6367,7 +6456,7 @@ def to_instrument(model: TopasModel, instrument, *,
     widths = tchz_widths(values)
     if -1e-9 * sum(abs(v) for v in values) < widths["w"] < 0.0:
         # W = slot 3 + slot 4 where the two cancel: rounding, not a negative
-        # variance (the same part in 1e9 as _gaussian_negative_above)
+        # variance (the same part in 1e9 as _held_widths.gaussian_negative_above)
         widths["w"] = 0.0
     if widths["w"] < 0.0 or widths["x"] < 0.0:
         name = "w" if widths["w"] < 0.0 else "x"
@@ -6383,20 +6472,24 @@ def to_instrument(model: TopasModel, instrument, *,
                "profile is refused rather than clamped. ")
             + "Refine the instrument profile from this package's own start "
             "instead")
-    gauss_edge = _gaussian_negative_above(widths["u"], widths["v"], widths["w"])
-    if gauss_edge < 180.0:
+    # Judged in the 2θ range the file fits (WP-2326). A dataset stating none is
+    # judged on the whole axis, as a time-of-flight bank with no window is.
+    ranges = [model._ranges.get(ds) for ds in {c.dataset for c in calls}]
+    fitted = ((0.0, 180.0) if None in ranges else
+              (min(a for a, _ in ranges), max(b for _, b in ranges)))
+    inside, outside = judge_spans(negative_spans(**widths), fitted)
+    if inside:
         raise ValueError(
-            f"{where}: TCHZ_Peak_Type{tuple(values)} gives U = {widths['u']:g}, "
-            f"V = {widths['v']:g} and W = {widths['w']:g}, whose Gaussian FWHM² "
-            f"U·tan²θ + V·tanθ + W is negative above 2θ = {gauss_edge:.3f}°. "
-            f"{_TOPAS_ABSOLUTE_VARIANCE}Refine the instrument profile from this "
-            f"package's own start instead")
-    edge = lorentzian_negative_above(widths["x"], widths["y"])
-    if edge < 180.0:
-        raise ValueError(
-            f"{where}: TCHZ_Peak_Type{tuple(values)} gives X = {widths['x']:g} and "
-            f"Y = {widths['y']:g}, whose Lorentzian FWHM X/cosθ + Y·tanθ is "
-            f"negative above 2θ = {edge:.3f}°, and a negative width is not a shape")
+            f"{where}: TCHZ_Peak_Type{tuple(values)} gives "
+            + ", ".join(f"{n.upper()} = {v:g}" for n, v in widths.items())
+            + f", whose {' and '.join(inside)}"
+            + ("" if None in ranges else
+               f", inside the {fitted[0]:g} to {fitted[1]:g}° the file fits")
+            + ". "
+            + (_TOPAS_ABSOLUTE_VARIANCE if inside[0].startswith("Gaussian") else
+               "A negative width is not a shape. ")
+            + "Refine the instrument profile from this package's own start "
+              "instead")
 
     radius = _the_radius(model, where, radius_mm, in_scope, datasets_named,
                          chosen=dataset is not None or phase is not None)
@@ -6414,20 +6507,9 @@ def to_instrument(model: TopasModel, instrument, *,
             moved.append(f"raised to {value:g}, the floor this package holds "
                          f"the Gaussian variance Γ_G² at, as a stored W is")
         param = getattr(out.profile, name)
-        if value < param.min:
-            # W and X sit on their floors at worst (refused below them above),
-            # so the box opens to the value itself and never past a floor
-            was = param.min
-            param.min = value if name in ("w", "x") else value - abs(value) - 1.0
-            moved.append(f"below the passed instrument's min {was:g}, so the "
-                         f"min was lowered to {param.min:g}")
-        if value > param.max:
-            was = param.max
-            param.max = value + abs(value) + 1.0
-            moved.append(f"above the passed instrument's max {was:g}, so the "
-                         f"max was raised to {param.max:g}")
-        param.value = value
-        param.vary = False
+        # W and X sit on their floors at worst (refused below them above), so
+        # their box opens to the value itself and never past a floor
+        moved += hold_at(param, value, floored=name in ("w", "x"))
         if moved and diagnostics is not None:
             diagnostics.append(Diagnostic(
                 level="info", code="TOPAS_PROFILE_ADJUSTED",
@@ -6435,6 +6517,10 @@ def to_instrument(model: TopasModel, instrument, *,
                 message=(f"{where}: TCHZ_Peak_Type gives {name.upper()} = "
                          f"{stated:g}, " + "; and ".join(moved) + ". The value "
                          "is held (vary=False).")))
+    if outside and diagnostics is not None:
+        diagnostics.append(dip_outside(
+            "TOPAS_PROFILE_ADJUSTED", where, outside,
+            f"the {fitted[0]:g} to {fitted[1]:g}° the file fits"))
     if radius is not None:
         out.geometry.goniometer_radius_mm = radius
     return out
@@ -6495,34 +6581,6 @@ def _refuse_a_partly_stated_profile(model: TopasModel, calls, where: str,
         f"peak shape or no call), so no phase of the file states the "
         f"instrument that would come back. Pass phase= to choose the phase "
         f"whose call to read")
-
-
-def _gaussian_negative_above(u: float, v: float, w: float) -> float:
-    """The 2θ (degrees) above which the Gaussian FWHM² U·tan²θ + V·tanθ + W
-    is negative, ``inf`` where it stays at or above zero below 2θ = 180°.
-
-    The smaller positive root of the quadratic in t = tanθ. W is not negative
-    here (``to_instrument`` refuses that first). A coefficient below a part
-    in 1e9 of the largest is rounding and counts as zero, so a fold of two
-    slots that cancel does not refuse a file; the comparison is otherwise
-    exact, as :func:`~rietx.model.profiles.caglioti.lorentzian_negative_above`
-    is."""
-    scale = max(abs(u), abs(v), abs(w))
-    if scale == 0.0:
-        return math.inf
-    u, v, w = (0.0 if abs(c) < 1e-9 * scale else c for c in (u, v, w))
-    if v >= 0.0 and u >= 0.0:
-        return math.inf
-    if w == 0.0:
-        # t·(u·t + v): negative at once for v < 0, else past t = -v/u
-        t = 0.0 if v < 0.0 else -v / u
-        return 2.0 * math.degrees(math.atan(t))
-    disc = v * v - 4.0 * u * w
-    if u > 0.0 and disc <= 0.0:
-        return math.inf
-    # the smaller positive root, 2w / (-v + sqrt(disc)), exact for u = 0 too
-    t = 2.0 * w / (-v + math.sqrt(disc))
-    return 2.0 * math.degrees(math.atan(t))
 
 
 def _the_radius(model: TopasModel, where: str, radius_mm, in_scope,
@@ -6900,7 +6958,7 @@ def _snapped_xyz(sg, atom) -> list[float]:
 
 
 #: A site's displacement, ADP or moment DOF.
-_SITE_DOF = re.compile(r"\.atoms\.\d+\.(dof\.|adp\.|moment\.)")
+_SITE_DOF = re.compile(rf"\.atoms\.{SEGMENT}\.(dof\.|adp\.|moment\.)")
 
 
 def _flags_misstate_the_table(structure: Structure) -> bool:
@@ -6929,7 +6987,7 @@ def _flags_misstate_the_table(structure: Structure) -> bool:
         for name in ("a", "b", "c", "alpha", "beta", "gamma"):
             plain[f"{base}.cell.{name}"] = getattr(phase.cell, name)
         for ia, atom in enumerate(phase.atoms):
-            site = f"{base}.atoms.{ia}"
+            site = _atom_paths.base(ip, phase.atoms, ia)
             for name in ("x", "y", "z", "occ"):
                 plain[f"{site}.{name}"] = getattr(atom, name)
             if atom.aniso is None:
@@ -7012,17 +7070,20 @@ def from_structure(structure: Structure, *,
     (:func:`_width_lines`), after the cell and before the sites, which TOPAS
     convolves into whatever peak type the input carries; a phase at every
     identity writes none, so its file is what it always was. The
-    magnetic-only widths, extinction and preferred orientation have no
-    ``str``-level statement here, so a phase carrying a non-default value
+    magnetic-only widths, extinction and a spherical-harmonics texture are
+    stated only with ``instrument=``, since the last two depend on the radiation
+    or the specimen's geometry. Without it a phase carrying a non-default value
     there is written without it, and TOPAS computes narrower magnetic lines
     or untextured, unextinguished intensities than rietx does. A peak equation
-    is not translated either. Pass
+    is not translated either. A March-Dollase preferred orientation is written
+    as its own equation (:mod:`.topas_texture`). Pass
     ``diagnostics=`` a list to have each such term named,
     ``TOPAS_FIELD_NOT_WRITTEN``, and with them a phase whose intensities rietx
     does not take from its atoms, the restraints, the rigid bodies
     (whose atoms are written where the body puts them) and any stored refine
-    flag the file cannot state, such as a March r's (WP-1911). None of these keywords is read back by
-    :func:`to_structure`; the reader reports them under ``coverage``.
+    flag the file cannot state, such as an extinction's (WP-1911).
+    :func:`to_structure` reads back the preferred orientation; the reader
+    reports the widths under ``coverage``.
 
     Space groups are written ``get_spacegroup(phase.space_group).xhm()``
     (:func:`_topas_space_group`: origin choice 1 is TOPAS's ``S`` suffix, since
@@ -7099,9 +7160,8 @@ def from_structure(structure: Structure, *,
     refused by name. The sample widths are stated once: folded into
     ``pv_fwhm``/``pv_lor`` with ``instrument=``, as :func:`_width_lines`'
     ``str``-level lines without it (a free width written over its name). A
-    whole input names only a preferred orientation with r ≠ 1 under
-    ``TOPAS_FIELD_NOT_WRITTEN``, the one phase term it neither writes nor
-    refuses.  The refusals include a peak equation and an absorption correction:
+    whole input also states a spherical-harmonics texture, as rietx's own series
+    (:func:`~.topas_texture.texture_items`).  The refusals include a peak equation and an absorption correction:
     one you state, one rietx works out from a capillary radius or a thickness,
     and the sec(theta) factor of a transmission plate, which that geometry
     cannot switch off (WP-1911).
@@ -7164,7 +7224,9 @@ def from_structure(structure: Structure, *,
         return text
     start = len(diagnostics) if diagnostics is not None else 0
     lines: list[str] = [f"' Written by {DIST_NAME}.io.projects.topas.write_topas_inp"]
-    for phase in structure.phases:
+    from .topas_texture import march_lines
+
+    for ip, phase in enumerate(structure.phases):
         if '"' in phase.name:
             raise ValueError(
                 f"phase name {phase.name!r} cannot be written to a TOPAS "
@@ -7205,6 +7267,7 @@ def from_structure(structure: Structure, *,
                            ("ga", cell.gamma)):
             lines.append(f"  {key} {_tail(param)}")
         lines.extend(_width_lines(phase))
+        lines.extend(march_lines(ip, phase))
         for atom in phase.atoms:
             if any(ch.isspace() for ch in atom.label) or any(
                     ch.isspace() for ch in atom.species):
@@ -7252,7 +7315,8 @@ def from_structure(structure: Structure, *,
     if diagnostics is not None:
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS"))
+            structure, level="info", code="TOPAS_SPECIES_WRITTEN_NEUTRAL",
+            program="TOPAS"))
         diagnostics.extend(_not_written_diagnostics(stated))
         if stated is not structure:
             # the restated copies are written held (WP-1911)
@@ -7389,25 +7453,23 @@ _TERM_WORDS = {
     "the magnetic Lorentzian size width": "Magnetic size broadening",
     "the magnetic Lorentzian strain width": "Magnetic strain broadening",
     "the extinction coefficient": "Extinction",
-    "the March-Dollase preferred orientation": "Preferred orientation",
     "the spherical-harmonics texture": "Spherical-harmonics texture",
 }
 
 
-def _not_written_diagnostics(structure: Structure, *,
-                             whole: bool = False) -> list[Diagnostic]:
+def _not_written_diagnostics(structure: Structure, instrument=None
+                             ) -> list[Diagnostic]:
     """``TOPAS_FIELD_NOT_WRITTEN``: each phase term away from its identity that
     the written ``str`` does not state, so TOPAS computes the phase without it.
 
     The magnetic-only widths (they apply to magnetic reflections alone, which
-    a structure-only ``str`` cannot single out), extinction, a preferred
-    orientation with r ≠ 1 and a spherical-harmonics texture coefficient away
-    from zero. ``whole``: the file is a whole input
-    (``instrument=``), which writes the extinction as ``scale_pks`` and a
-    magnetic-only width as a ``mag_only`` magnetic part, so only the texture is
-    left to name. One diagnostic
+    a structure-only ``str`` cannot single out), extinction and a
+    spherical-harmonics texture coefficient away from zero. With ``instrument``
+    the file writes the extinction and the texture as ``scale_pks`` and a
+    magnetic-only width as a ``mag_only`` magnetic part, so only the texture of
+    an instrument with no stated geometry is left to name. One diagnostic
     per file; ``where`` names each term by its parameter-table path
-    (``…preferred_orientation.r``, not the block).
+    (``…texture.c4_1``, not the block).
     """
     from .export_loss import (
         PEAK_EQUATION,
@@ -7416,7 +7478,9 @@ def _not_written_diagnostics(structure: Structure, *,
         peak_equations,
         record,
     )
+    from .topas_texture import texture_stated
 
+    whole = instrument is not None
     out: list[Diagnostic] = []
     intensities_not_written(out, structure, code="TOPAS_FIELD_NOT_WRITTEN",
                             file=".inp", program="TOPAS")
@@ -7429,11 +7493,7 @@ def _not_written_diagnostics(structure: Structure, *,
             term = getattr(phase, name)  # extinction is opt-in: None
             if term is not None and term.value != 0.0:
                 here.append((name, what))
-        po = phase.preferred_orientation
-        if po is not None and po.r.value != 1.0:
-            here.append(("preferred_orientation.r",
-                         "the March-Dollase preferred orientation"))
-        if phase.texture is not None:
+        if phase.texture is not None and not texture_stated(instrument):
             here += [(f"texture.{name}", "the spherical-harmonics texture")
                      for name, c in phase.texture.coefficients.items()
                      if c.value != 0.0]
@@ -7472,8 +7532,9 @@ def _refined_diagnostics(structure: Structure, instrument,
     from ...crystallography.scattering import written_neutral_diagnostics
 
     out = written_neutral_diagnostics(
-        structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS")
-    out += _not_written_diagnostics(structure, whole=instrument is not None)
+        structure, level="info", code="TOPAS_SPECIES_WRITTEN_NEUTRAL",
+        program="TOPAS")
+    out += _not_written_diagnostics(structure, instrument)
     if instrument is not None and pattern is None:
         out += _no_pattern_diagnostics(instrument)
     return out

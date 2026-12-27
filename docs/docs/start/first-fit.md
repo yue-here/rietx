@@ -85,12 +85,12 @@ warning under, because `print` passes no deliverable.
 RefinementResult: converged (rietveld)
   stage scale_bkg: converged (2 evals, ftol=1e-06)
   ...
-  stage closing: converged (4 evals, ftol=solver default), max|Δθ|/esd=0.000
+  stage profile: converged (6 evals, ftol=solver default), max|Δθ|/esd=0.000
   diagnostics: 1 row, 0 errors; no deliverable given, so none is printed in full
     CAPILLARY_OFFSET_UNAVAILABLE at instrument.geometry.goniometer_radius_mm: info
     pass deliverable= to summary() for the rows that decide your purpose; every row is in result.diagnostics
   provenance: rietx ..., backend=numpy, solver=lm
-  Rwp 0.1337 (background alone 0.7355) / Rexp 0.0357 (GoF 3.75), Rp 0.0723, χ² 14.0, DW 0.11
+  Rwp 0.1337 (background alone 0.7355) / Rexp 0.0357 (GoF 3.75), Rp 0.0723, χ² 14.1, DW 0.11
 ```
 
 `RefinementResult.status` is a plain string, one of `converged`, `max_iter` and
@@ -180,10 +180,10 @@ then does a Rietveld fit (`mode="rietveld"`, the default) face a fair question.
 This is the IUCr guidelines' own advice for a partial or uncertain model
 {cite}`mccusker1999`. The profile it reaches can then be held for the Rietveld
 fit. `mode="lebail"` is the other structure-free fit, with the intensities
-extracted between solves instead of refined. On lab data with Lorentzian peaks
-a Le Bail fit can stop far from the minimum and still report itself usable
-([Le Bail passes](../reference/refinement.md#le-bail-passes)), so fit Pawley
-there.
+extracted between solves instead of refined. It needs a cell and widths near
+the answer, and from a poorer start it can stop far from the minimum and still
+report itself usable
+([Le Bail against Pawley](../reference/le-bail.md#le-bail-against-pawley)).
 
 There is a second reason to run one. A Pawley report flags observed peaks the
 model does not account for, so an impurity phase shows up as residual peaks at
@@ -297,8 +297,8 @@ phase: Na2Ca3Al2F14, I 21 3, a=10.257 A, 6 asymmetric atoms
 Pawley:   status=converged  Rwp=0.1348  GoF=5.12  a=10.251213 A
 Rietveld: status=converged  Rwp=0.0933  GoF=3.54
           a = 10.251216 +/- 0.000040 A (COD reference 10.257(1); high-accuracy powder ~10.2497-10.2506)
-          warning[FLOOR_HIT]: phases.1.atoms.0.biso refined to its floor (ρ=+0.187).
-            at: phases.1.atoms.0.biso
+          warning[FLOOR_HIT]: phases.1.atoms.Ca.biso refined to its floor (ρ=+0.187).
+            at: phases.1.atoms.Ca.biso
             help: ...
           info[CAPILLARY_OFFSET_UNAVAILABLE]: ...
 ```

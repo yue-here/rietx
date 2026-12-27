@@ -62,7 +62,8 @@ from pathlib import Path
 import numpy as np
 
 from .._about import DIST_NAME
-from ..schemas.results import RefinementResult
+from ..schemas.pattern import WINDOW_KEYWORDS, fit_window
+from ..schemas.results import RefinementResult, one_pattern
 from ..schemas.sequential import _rejected
 from ._page import DPI, FONT_SIZE, WIDTH, check_annotate
 from .theme import PHASE_COLOURS
@@ -919,6 +920,7 @@ def _intensity_axis(ax, y_scale: str, forward, inverse, base: float, top: float,
 
 def plot_result(result: RefinementResult, *,
                 two_theta_limits: tuple[float, float] | None = None,
+                tof_limits: tuple[float, float] | None = None,
                 show_background: bool = True, weighted: bool = False,
                 wavelength: float | None = None,
                 x_axis: str | None = None, y_scale: str = "linear",
@@ -931,6 +933,12 @@ def plot_result(result: RefinementResult, *,
 
     Parameters
     ----------
+    two_theta_limits
+        ``(low, high)`` in degrees 2θ, for a scan: only the channels between them are
+        drawn. ``None`` draws them all.
+    tof_limits
+        The same in µs, for a time-of-flight bank, which refuses
+        ``two_theta_limits``.
     annotate
         ``False`` leaves out the line with Rwp and GoF, for a figure whose
         caption gives them ([figures](figures.md)).
@@ -975,13 +983,14 @@ def plot_result(result: RefinementResult, *,
     ``"curve"`` puts each name level with where its curve ends, which reads
     better when the curves stay apart.
 
-    ``two_theta_limits`` is a window on the pattern, not a crop of a whole-range
+    ``two_theta_limits`` (degrees 2θ, on a scan) and ``tof_limits`` (µs, on a
+    time-of-flight bank) are a window on the pattern, not a crop of a whole-range
     figure: the intensity scale, the residual offset and the tick rows are all
     built from what the window contains, so a zoom is a figure of its own data.
-    It is in the pattern's own abscissa unit, degrees 2θ on a scan and µs on a
-    time-of-flight bank, whatever ``x_axis`` is, because it selects channels
-    rather than describing the drawing.  The name says *limits* because it requests a window;
-    a field named ``two_theta_range`` describes the span something covers
+    It keeps that unit whatever ``x_axis`` is, because it selects channels
+    rather than describing the drawing, and the other axis's keyword is refused.
+    The name says *limits* because it requests a window; a field named
+    ``two_theta_range`` describes the span something covers
     (``DataRef.two_theta_range``).
 
     The 2θ axis names the radiation the fit used, which
@@ -1014,7 +1023,11 @@ def plot_result(result: RefinementResult, *,
     In axes of your own the names in the right-hand margin sit outside the
     axes, and a figure made with ``layout="constrained"`` leaves room for them.
     The rows of ticks are spaced for the axes' height at the call.
+
+    A joint result of several patterns is refused, because its own curves are
+    pattern 0's and its Rwp is pooled: plot ``result.for_pattern(h)``.
     """
+    result = one_pattern(result, "plot_result()")
     check_annotate(annotate)
     _check_ax(ax, plot_result, figsize=figsize, dpi=dpi, path=path)
     if ax is not None and (weighted or y_scale != "linear"):
@@ -1059,22 +1072,13 @@ def plot_result(result: RefinementResult, *,
     y_calc = np.asarray(result.y_calc, dtype=float)
     y_bkg = np.asarray(result.y_background, dtype=float)
     sigma = result.sig()
-    if two_theta_limits is not None:
-        keep = (tt >= two_theta_limits[0]) & (tt <= two_theta_limits[1])
+    limits = None if axis is None else fit_window(
+        result, "plot_result()", two_theta_limits=two_theta_limits,
+        tof_limits=tof_limits)
+    if limits is not None:
+        keep = (tt >= limits[0]) & (tt <= limits[1])
         if not keep.any():
-            bank = ""
-            if axis == "tof" and tt.size and (max(two_theta_limits) < tt.min()
-                                              or min(two_theta_limits) > tt.max()):
-                # the keyword says 2θ and a bank's channels are flight times:
-                # name the unit and the range the next call can choose from.
-                # A window between two channels, or written high to low over
-                # the bank, is in the right unit already
-                bank = (f". On a time-of-flight bank the limits are flight "
-                        f"times in µs, and this result's channels run from "
-                        f"{float(tt.min()):g} to {float(tt.max()):g} µs. Pass "
-                        f"two_theta_limits in µs inside that range")
-            raise ValueError(
-                f"two_theta_limits {two_theta_limits} contains no points{bank}")
+            raise ValueError(f"{WINDOW_KEYWORDS[axis]} {limits} contains no points")
         tt, y_obs, y_calc = tt[keep], y_obs[keep], y_calc[keep]
         sigma = sigma[keep]
         y_bkg = y_bkg[keep] if y_bkg.size == keep.size else y_bkg[:0]
@@ -1664,6 +1668,7 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     8.5 in at 140 dpi when you set neither, not the other figures' page and
     resolution, since a model scales a larger image down.
     """
+    result = one_pattern(result, "plot_for_vlm()")
     hue = _palette(style)
     check_annotate(annotate)
     if path is not None and not str(path).lower().endswith(".png"):
@@ -1688,15 +1693,13 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     delta = y_obs - y_calc
 
     # the list the report filled, in the abscissa plotted: a bank's regions and
-    # unmatched peaks are in ``tof_*``, in µs (#1978)
+    # residual peaks are in ``tof_*``, in µs (#1978)
     if result.axis == "tof":
         regions = [(r.tof_lo, r.tof_hi, r) for r in report.tof_regions]
-        peaks = [u.tof for u in report.tof_unmatched if u.kind == "unmatched_obs"]
-        marked = "observed peaks no reflection matches"
+        peaks = [p.tof for p in report.tof_residual_peaks if p.height_over_sigma > 0]
     else:
         regions = [(r.two_theta_lo, r.two_theta_hi, r) for r in report.regions]
         peaks = [p.two_theta for p in report.residual_peaks if p.height_over_sigma > 0]
-        marked = "residual peaks above the curve"
     regions = sorted(regions, key=lambda t: -t[2].chi2_share)[:n_regions]
     n_cols = max(len(regions), 1)
     residual_ink, region_ink = _VLM_INK[style]
@@ -1726,9 +1729,14 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
             ax.axvline(at, ymax=0.04, color=hue["unmatched"], lw=0.9)
         s = result.statistics
         if annotate:
+            # the key names what is drawn: a bank's report built from the
+            # result alone cuts no region (#2584), a clean fit marks no peak
+            key = ", ".join(text for text, drawn in (
+                ("shaded = worst regions", regions),
+                ("marks below = residual peaks above the curve", peaks)) if drawn)
             heads.append(ax.set_title(
-                f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
-                f"shaded = worst regions, marks below = {marked}"))
+                f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}"
+                + (f"; {key}" if key else "")))
         ax.set_ylabel("intensity")
         _legend(ax)             # the title is set by now, or absent
         # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's
@@ -1758,10 +1766,12 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
             axr.plot(tt[m], delta[m] - 0.15 * span, "-", lw=0.8, color=hue["index_diff"])
             ends = (f"{r_lo:.0f}-{r_hi:.0f} " + chr(956) + "s"
                     if result.axis == "tof" else f"{r_lo:.2f}-{r_hi:.2f}°")
+            local = ("no counts" if region.local_rwp is None
+                     else f"local Rwp={region.local_rwp:.3f}")
             if annotate:
                 heads.append(axr.set_title(
                     f"R{i + 1}: {ends}\n"
-                    f"local Rwp={region.local_rwp:.3f}, "
+                    f"{local}, "
                     f"{region.chi2_share:.0%} of χ², "
                     f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}"))
 

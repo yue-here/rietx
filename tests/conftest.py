@@ -191,7 +191,11 @@ def pytest_configure(config: pytest.Config) -> None:
     runs (no ``-n``, or ``-n 0``) are unaffected.  ``-n 1`` is refused with the
     rest: one worker cannot split a group, but the mode is still the one that
     ignores the marks, and ``-n 0`` is how to ask for a serial run.
+
+    It also makes ``tests/output/``, which a fresh checkout lacks, so a test
+    that draws there never depends on another having run first on its worker.
     """
+    (Path(__file__).parent / "output").mkdir(exist_ok=True)
     n = getattr(config.option, "numprocesses", None)
     if not n:  # None (no -n) or 0 (-n 0, explicitly serial)
         return

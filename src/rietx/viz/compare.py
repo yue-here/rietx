@@ -868,6 +868,13 @@ def _with_flat_plate_absorption(inputs: StandardInputs) -> None:
     inputs.instrument.geometry.mu_t = 0.5
 
 
+def _with_automatic_slit(inputs: StandardInputs) -> None:
+    """Declares a slit no standard here was measured with, so it shows the size
+    of the mistake: the calculated peaks are multiplied by sin θ, and Biso and
+    the scale absorb what they can of it."""
+    inputs.instrument.geometry.divergence_slit = "automatic"
+
+
 VARIANTS: tuple[Variant, ...] = (
     Variant("baseline", "Baseline",
             "The standard's own acceptance protocol, unmodified. Every other "
@@ -979,6 +986,13 @@ VARIANTS: tuple[Variant, ...] = (
             "point is the scale of the Biso shift a mis-declared thickness "
             "causes, which reaches Å².",
             _with_flat_plate_absorption, geometries=("bragg_brentano",)),
+    Variant("automatic_slit", "+ automatic divergence slit",
+            "Declares an automatic divergence slit, so every calculated peak is "
+            "multiplied by sin θ. These standards were measured with a fixed slit, "
+            "so the shift of Biso is the size of the error of the opposite "
+            "mistake: an automatic-slit scan fitted as a fixed-slit one moves "
+            "Biso as far the other way.",
+            _with_automatic_slit, geometries=("bragg_brentano",)),
 )
 
 VARIANT_BY_KEY = {v.key: v for v in VARIANTS}

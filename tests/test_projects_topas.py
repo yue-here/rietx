@@ -145,7 +145,7 @@ def test_a_written_ion_reads_back_and_a_substitution_is_named(tmp_path):
     back = to_structure(read_topas_inp(tmp_path / "syn.inp"))
     assert [a.species for a in back.phases[0].atoms] == ["Cu1+", "Fe"]
     [named] = [d for d in diags if d.code == "TOPAS_SPECIES_WRITTEN_NEUTRAL"]
-    assert named.where == ["phases.0.atoms.1.species"]
+    assert named.where == ["phases.0.atoms.A2.species"]
     assert "'Fe+'" in named.message and "neutral Fe" in named.message
 
 
@@ -190,7 +190,7 @@ def test_diagnostics_surface_the_species_and_origin_repairs(tmp_path):
               if d.code == "TOPAS_SPECIES_NORMALISED"}
     la = by_raw[True]
     assert "La+3" in la.message and "La3+" in la.message
-    assert la.where == ["phases.0.atoms.0.species", "phases.0.atoms.1.species"]
+    assert la.where == ["phases.0.atoms.La1.species", "phases.0.atoms.La2.species"]
     assert origin[0].where == ["phases.cu2o.space_group"]
     assert "Pn-3mZ" in origin[0].message and "Pn-3m:2" in origin[0].message
     assert all(d.level == "info" for d in diags)
@@ -1238,17 +1238,18 @@ def test_a_real_trailing_comment_is_still_cut(tmp_path):
     ("Cylindrical_2Th_Correction(@, 0.91181`)", "debye_scherrer"),
     ("Cylindrical_I_Correction(2.64)", "debye_scherrer"),
     # and what does not: a name, a path and a parameter are not declarations
-    ('phase_name "Debye_test_material"', "bragg_brentano"),
-    ('xdd "C:/data/debye_run3.xy"', "bragg_brentano"),
-    ("prm capillary_diam 0.7", "bragg_brentano"),
-    ('phase_name "MgO_cylindrical_ref"', "bragg_brentano"),
+    ('phase_name "Debye_test_material"', None),
+    ('xdd "C:/data/debye_run3.xy"', None),
+    ("prm capillary_diam 0.7", None),
+    ('phase_name "MgO_cylindrical_ref"', None),
 ])
 def test_the_geometry_is_decided_by_a_declaration_not_by_a_name(
         tmp_path, line, geometry):
     """The sniff matched `Cylindrical_|capillary|Debye` case-insensitively over
     the whole file, so a phase called `Debye_test_material` flipped a file
-    carrying `Radius(217.5)` and `LP_Factor(26.4)` — unambiguously
-    Bragg-Brentano — to `debye_scherrer`.
+    carrying `Radius(217.5)` and `LP_Factor(26.4)` to `debye_scherrer`.  A
+    file that declares no capillary states no geometry, so the field is `None`
+    and never the reader's own guess (WP-2369).
 
     A geometry is declared by a *statement*, so the token has to open a line.
     Incidence in the archive is 0, so this is latent; what the archive does
@@ -3237,8 +3238,11 @@ def test_for_xdds_takes_a_range_and_its_own_text_goes_to_each_dataset(tmp_path):
                '  for strs { site X1 x 0.5 y 0.5 z 0.5 occ O 1 beq 1 }\n}\n')
     model = read_topas_inp(inp)
     assert [len(ph.sites) for ph in model.phases] == [1, 2, 2]
-    # `scale_pks` reached datasets 2 and 3 at dataset level, not as a phase card
-    assert not any("scale_pks" in h.keywords for h in model.coverage.reported)
+    # `scale_pks` reached datasets 2 and 3 at dataset level, not as a phase card.
+    # It is reported there (WP-1911) and belongs to no phase.
+    (hit,) = [h for h in model.coverage.reported if "scale_pks" in h.keywords]
+    assert hit.phases == ()
+    assert [(s.phase, s.dataset) for s in model._found.statements] == [("", 1), ("", 2)]
 
 
 @pytest.mark.parametrize("text, needle", [
@@ -3355,7 +3359,7 @@ def test_neutron_data_alone_is_not_time_of_flight(tmp_path):
                                 '  scale_pks = D_spacing^2;\n' + _BANK_PHASE),
                            diagnostics=found)
     assert model.time_of_flight == {}
-    assert model.geometry == "bragg_brentano"
+    assert model.geometry is None       # the file states none (WP-2369)
     assert not [d for d in found if d.code == "TOPAS_FEATURE_REFUSED"]
     assert len(to_structure(model).phases) == 1
 
@@ -3373,7 +3377,7 @@ def test_a_mixed_file_builds_its_constant_wavelength_dataset(tmp_path):
     assert [ph.dataset for ph in model.phases] == [0, 1]
     assert model.n_datasets == 2
     assert model.time_of_flight == {1: ("TOF_XYE",)}
-    assert model.geometry == "bragg_brentano"       # the X-ray dataset's
+    assert model.geometry is None
     assert not any("scale_pks" in h.keywords for h in model.coverage.reported)
     assert len(to_structure(model, dataset=0).phases) == 1
     with pytest.raises(TopasInpError, match="to_tof_refinement"):
@@ -3448,6 +3452,9 @@ def test_every_phase_scope_keyword_has_exactly_one_stance():
     for feat in coverage.FEATURES:
         if feat.stance in (coverage.Stance.REFUSED, coverage.Stance.REPORTED):
             assert feat.why, f"{feat.name} takes a stance without an argument"
+        # and a dropped construct says whether losing it is warned of
+        assert (feat.changes_numbers is not None) == (
+            feat.stance is coverage.Stance.REPORTED), feat.name
 
 
 def test_scanned_is_exactly_the_stances_that_produce_an_outcome():
@@ -3472,23 +3479,26 @@ def test_a_file_this_reader_fully_understands_reports_nothing(tmp_path):
 
 
 def test_a_construct_the_import_drops_is_named_as_a_partial_import(tmp_path):
-    """`REPORTED`: the structure built is right as far as it goes, and one
-    diagnostic says how far. It still builds — a dropped peak shape does not
-    make the atoms wrong."""
+    """`REPORTED`: the structure built is right as far as it goes, and the
+    coverage says how far. It still builds — a dropped peak shape does not make
+    the atoms wrong. A dropped scale modifier changes a number the file states,
+    so that one is warned of as well (WP-2004)."""
     inp = _inp(tmp_path, "profile.inp",
-               _PLAIN + "lor_fwhm = 0.1;\npush_peak 0.01\n")
+               _PLAIN + "lor_fwhm = 0.1;\npush_peak 0.01\nscale_pks = 2;\n")
     diags = []
     model = read_topas_inp(inp, diagnostics=diags)
     assert model.coverage.partial is True
-    (hit,) = model.coverage.reported
+    hit, scale = model.coverage.reported
     assert hit.feature.name == "peak profile"
     assert hit.keywords == ("lor_fwhm", "push_peak")
     assert hit.phases == ("P",)
+    assert scale.feature.name == "phase scaling"
     (report,) = [d for d in diags if d.code == "TOPAS_FEATURES_NOT_IMPORTED"]
-    assert "peak profile" in report.message and "lor_fwhm" in report.message
+    assert "phase scaling" in report.message and "scale_pks" in report.message
+    assert report.where == ["coverage.reported.phase scaling"]
     # The keywords named are the ones the file wrote, not the feature's whole
-    # list: a message naming every convolution TOPAS has is one nobody reads.
-    assert "axial_conv" not in report.message
+    # list: a message naming every modifier TOPAS has is one nobody reads.
+    assert "auto_scale" not in report.message and "lor_fwhm" not in report.message
     assert to_structure(model).phases[0].cell.a.value == pytest.approx(5.0)
 
 
@@ -3603,6 +3613,10 @@ _XDD = 'xdd "a.xy"\n  bkg @ 10 0 0\n'
     ("Specimen_Displacement(@, 0.05)", "xdd", "2θ corrections"),
     ("SD(@, 0.05)", "xdd", "2θ corrections"),
     ("Absorption(@, 50)", "xdd", "specimen corrections"),
+    # the first holds the intensity factor and the peak shape (WP-2424)
+    ("Variable_Divergence(c, 15)", "xdd", "automatic divergence slit"),
+    ("Variable_Divergence_Intensity(c)", "xdd", "automatic divergence slit"),
+    ("Variable_Divergence_Shape(c, 15)", "xdd", "peak profile"),
     # WP-1530: the reference's §22.1 macros that had no row and read as unread.
     ("CuKa4_Holzer(0.0001)", "xdd", "emission profile"),
     ("CuKb4_Holzer(0.0001)", "xdd", "emission profile"),
@@ -3627,8 +3641,9 @@ def test_a_library_macro_is_named_as_a_partial_import(
     name = line.split("(")[0]
     assert hit.keywords == (name,)
     assert hit.phases == (("P",) if where == "str" else ())
-    (report,) = [d for d in diags if d.code == "TOPAS_FEATURES_NOT_IMPORTED"]
-    assert name in report.message
+    reports = [d for d in diags if d.code == "TOPAS_FEATURES_NOT_IMPORTED"]
+    assert [name in d.message for d in reports] == (
+        [True] if hit.feature.changes_numbers else [])
     # Reported, never refused: the structure still builds.
     assert to_structure(model).phases[0].cell.a.value == pytest.approx(5.0)
 
@@ -3948,7 +3963,7 @@ def test_write_topas_inp_writes_an_untabulated_ion_as_its_neutral_atom(tmp_path)
     (row,) = [d for d in diagnostics
               if d.code == "TOPAS_SPECIES_WRITTEN_NEUTRAL"]
     # f0(Al, 0) is 12.9986 electrons against the ion's 12
-    assert row.level == "warning" and row.value == pytest.approx(0.0832, abs=1e-4)
+    assert row.level == "info" and row.value == pytest.approx(0.0832, abs=1e-4)
 
 
 def test_write_topas_inp_writes_the_resolved_setting_not_the_bare_symbol(tmp_path):
@@ -3995,6 +4010,11 @@ def test_write_topas_inp_refuses_a_label_or_species_with_whitespace(tmp_path):
     species would be read back as an extra, silently dropped token."""
     structure = _cubic_al()
     structure.phases[0].atoms[0].label = "Al 1"
+    # every label is refused before the writer reads it (WP-2140)
+    with pytest.raises(ValueError, match="holds ' '"):
+        from_structure(structure)
+    structure = _cubic_al()
+    structure.phases[0].atoms[0].species = "Al 3+"
     with pytest.raises(ValueError, match="whitespace"):
         from_structure(structure)
 
@@ -4019,6 +4039,10 @@ def test_write_topas_inp_refuses_a_single_quote_in_a_label(tmp_path):
     drop x/y/z/occ/beq for that site rather than surviving as a character."""
     structure = _cubic_al()
     structure.phases[0].atoms[0].label = "O'Brien"
+    with pytest.raises(ValueError, match="""holds "'\""""):
+        from_structure(structure)
+    structure = _cubic_al()
+    structure.phases[0].atoms[0].species = "Al'"
     with pytest.raises(ValueError, match="single quote"):
         from_structure(structure)
 
@@ -4887,20 +4911,18 @@ def test_what_the_file_states_whole_is_not_named(tmp_path):
 
 def test_every_named_term_is_a_parameter_table_path(tmp_path):
     """``where`` is matched against ``ref.parameters()``, so each path must be
-    a real entry: texture is ``….preferred_orientation.r``, not the block."""
+    a real entry: texture is ``….texture.c4_1``, not the block."""
     from rietx.params.vector import ParameterTable
     from rietx.schemas.instrument import Instrument
-    from rietx.schemas.structure import PreferredOrientation
-
     structure = _rutile_with(
-        preferred_orientation=PreferredOrientation(
-            axis=(0, 0, 1), r=rx.Parameter(value=0.8, min=0.1, max=3.0)),
+        texture=rx.SphericalHarmonicTexture(
+            order=4, coefficients={"c4_0": rx.Parameter(value=0.3)}),
         extinction=rx.Parameter(value=40.0, min=0.0))
     diags: list = []
     write_topas_inp(structure, tmp_path / "t.inp", diagnostics=diags)
     [named] = diags
     assert sorted(named.where) == ["phases.0.extinction",
-                                   "phases.0.preferred_orientation.r"]
+                                   "phases.0.texture.c4_0"]
     table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
     assert set(named.where) <= {e.path for e in table.entries}
 
