@@ -220,7 +220,13 @@ from ...crystallography.twins import (
 )
 from ...schemas.common import Diagnostic, Parameter
 from ..formats.base import decode
-from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
+from ._held_widths import (
+    dip_outside,
+    hold_at,
+    judge_spans,
+    negative_spans,
+    one_width_for_every_phase,
+)
 from .coverage import Stance
 from .import_loss import (
     Item,
@@ -5972,7 +5978,8 @@ def _the_phase(view: FullProfModel, phase: str | None, where: str
             f"different {', '.join(differ)}, and an instrument has one peak "
             f"shape. "
             + (f"Pass phase= to choose the phase whose shape to read (its "
-               f"phases: {names})" if phase is None else
+               f"phases: {names}){one_width_for_every_phase('Y', 'X')}"
+               if phase is None else
                "Give each phase its own name in the file, then pass phase="))
     return chosen[0]
 
@@ -6024,8 +6031,8 @@ def _total_widths(ph: FullProfPhase, where: str,
             f"{ph.strain_model or 0}): "
             f"{', '.join(f'{k} = {v:g}' for k, v in broad.items())}. An "
             f"instrument has no such term. Pass phase= to read a phase without "
-            f"one, or set these to 0 in the file and refine the broadening in "
-            f"rietx")
+            f"one, whose width every phase then gets, or set these to 0 in the "
+            f"file and refine the broadening in rietx")
     # HG² = U tan² + V tan + W + IG/cos² and 1/cos² = 1 + tan², so IG folds
     # into both U and W. HL = X tan + Y/cos, whose letters rietx swaps.
     u, v, w, x, y, ig = (_stated(ph, key)
@@ -6288,7 +6295,11 @@ def to_instrument(model: FullProfModel, instrument, *,
         changed copy is returned, and the one passed in never changes.
     phase
         The phase whose peak shape to read, where the pattern's phases state
-        different ones. ``None`` is refused where they differ.
+        different ones. ``None`` is refused where they differ. The instrument
+        gives every phase the chosen one's width, so choose the narrowest. A
+        broader phase's difference goes on that phase: ``lor_size`` for Y,
+        ``lor_strain`` for X, ``gauss_size`` for W + GauSiz, and
+        ``gauss_strain`` for U less that for W.
     dataset
         The pattern of a multi-pattern (``NPATT``) file, counted from 0, as
         :func:`to_structure` takes it.

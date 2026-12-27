@@ -355,6 +355,8 @@ That reading is a hypothesis taken from the Technical Reference's text: both TOP
 A file with several datasets can state a profile and a radius for each, and an instrument describes one pattern.
 `dataset=` reads one dataset's, counting the file's `xdd` blocks from 0.
 `phase=` reads the call of that phase, or the dataset-level call of the dataset it sits in.
+The instrument then gives every phase that width, so name the narrowest phase.
+Put the difference of a broader one on that phase of the structure: value 6 in `lor_size`, value 5 in `lor_strain`.
 
 `to_instrument` refuses, naming the file:
 
@@ -452,6 +454,19 @@ For a polynomial or a Chebyshev series, the warning names the `BackgroundChebysh
 
 `dataset=` picks one pattern of a multi-pattern file, counted from 0.
 `phase=` names the phase whose widths to read.
+The instrument then gives every phase that width, so name the narrowest phase.
+Give each broader phase the difference as a width of its own, on that phase of the structure:
+
+| the broader phase's term, less the chosen phase's | goes on |
+|---|---|
+| Y | `lor_size` |
+| X | `lor_strain` |
+| W + `GauSiz` | `gauss_size` |
+| U − W | `gauss_strain` |
+
+A difference in V has no place on a phase, and none of the four goes below 0.
+A phase drawn with another phase's width takes the wrong scale.
+On a published four-phase pattern the main phase comes out at 71.7 % by weight with one width for all, and at 68.6 % with a width each; FullProf gives 67.9 %.
 
 `to_instrument` refuses, naming the file and what to change:
 

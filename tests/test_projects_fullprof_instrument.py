@@ -473,6 +473,38 @@ def test_a_named_phase_reads_its_own_shape(tmp_path):
     assert out.profile.u.value == pytest.approx(0.032)
 
 
+def test_the_refusal_says_where_another_phases_width_goes(tmp_path):
+    """Followed to the letter, the chosen phase's instrument and the broader
+    phase's own terms draw the pattern its own instrument draws (WP-1911)."""
+    own = dict(u=0.05, w=0.02, x=0.11, y=0.045, gausiz=0.006)
+    model = read_fullprof_pcr(joint_file(
+        tmp_path, shapes={(2, "Cu"): _width(SHAPES[2], **own)}))
+    with pytest.raises(FullProfPcrError) as refused:
+        to_instrument(model, _xray(), dataset=1)
+    for words in ("every phase that one width", "lor_size.value is its Y less",
+                  "lor_strain.value its X less"):
+        assert words in str(refused.value)
+    narrow, broad = (to_instrument(model, _xray(), dataset=1, phase=p)
+                     for p in ("PbSO4", "Cu"))
+    structure = to_structure(model, dataset=1)
+    structure = structure.model_copy(update={
+        "phases": [p for p in structure.phases if p.name == "Cu"]})
+    x = np.arange(30.0, 120.0, 0.01)
+
+    def drawn(structure, instrument):
+        return np.asarray(rx.Refinement(structure, instrument, history=False).predict(x))
+    wanted = drawn(structure, broad)
+    named = structure.model_copy(deep=True)
+    u, _, w, lx, ly, ig = STATED[2][:6]
+    phase = named.phases[0]
+    phase.lor_size.value = own["y"] - ly
+    phase.lor_strain.value = own["x"] - lx
+    phase.gauss_size.value = own["w"] + own["gausiz"] - w - ig
+    phase.gauss_strain.value = (own["u"] - own["w"]) - (u - w)
+    assert np.abs(drawn(structure, narrow) - wanted).max() > 0.2 * wanted.max()
+    assert drawn(named, narrow) == pytest.approx(wanted, abs=2e-3 * wanted.max())
+
+
 def test_a_shape_other_than_npr_7_is_refused(tmp_path):
     """The npatt fixture as it stands: Npr = 5, one η for every angle."""
     model = read_fullprof_pcr(_write(tmp_path, "npr5.pcr", _joint()))

@@ -181,7 +181,13 @@ from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
 from . import coverage as _coverage
-from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
+from ._held_widths import (
+    dip_outside,
+    hold_at,
+    judge_spans,
+    negative_spans,
+    one_width_for_every_phase,
+)
 from .import_loss import polarization_left_out, polarization_unread
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -6349,7 +6355,10 @@ def to_instrument(model: TopasModel, instrument, *,
     phase
         The phase whose ``TCHZ_Peak_Type`` call to take, where phases state
         different ones. ``None`` takes every phase's, and is refused where they
-        differ or only some state one.
+        differ or only some state one. The instrument gives every phase the
+        chosen one's width, so choose the narrowest and put a broader phase's
+        difference on that phase: ``lor_size`` for slot 6 and ``lor_strain``
+        for slot 5.
     dataset
         The file's dataset to read, 0 for its first ``xdd``-family block, where
         datasets state different calls or radii. ``None`` reads ``phase``'s own
@@ -6513,7 +6522,8 @@ def to_instrument(model: TopasModel, instrument, *,
                       f"instrument describes one pattern: pass dataset= to read "
                       f"one dataset's")
         elif phase is None:
-            advice = "Pass phase= to choose the phase whose call to read"
+            advice = ("Pass phase= to choose the phase whose call to read"
+                      + one_width_for_every_phase("slot 6", "slot 5"))
         else:
             advice = (f"The call in phase {phase!r} and a dataset-level call "
                       f"disagree, and which one TOPAS applies to it is not "
@@ -6658,7 +6668,8 @@ def _refuse_a_partly_stated_profile(model: TopasModel, calls, where: str,
         f"{', '.join(repr(n) for n in silent_names)} state none (another "
         f"peak shape or no call), so no phase of the file states the "
         f"instrument that would come back. Pass phase= to choose the phase "
-        f"whose call to read")
+        f"whose call to read. The instrument then gives every phase that one "
+        f"width")
 
 
 def _the_radius(model: TopasModel, where: str, radius_mm, in_scope,
