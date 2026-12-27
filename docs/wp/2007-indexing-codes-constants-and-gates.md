@@ -376,7 +376,7 @@ never tested it, no orthorhombic list was tried, and the comment above it still 
 - `tests/test_acceptance_indexing.py`: 45 passed, run on the svd fix and the first draft of the rows.
 - Fast suite, before the last merge of main: 28 260 passed, 655 skipped, 30 xfailed. One test is new and nothing is newly skipped by it.
 - `tests/test_indexing_engines.py` with its slow rows: 118 passed.
-- The new test: @T@
+- The new test takes about 20 s here, two whole hexagonal searches. A cubic list takes 3 s and passes without the fix, so it was not used.
 - `python -m tests.reader_output`: unchanged.
 
 *Calls settled by Claude,* checked by a fresh subagent that found the picks already in the tree, so not fully blind. It agreed with all four.
