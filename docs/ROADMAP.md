@@ -590,8 +590,8 @@ scope creep. Each item names what fenced it.
   maximum-entropy maps (McCusker §6; the partition input exists in `lebail_update`, the consumer is
   structure completion; #197); internal-standard and amorphous QPA; **modulated
   structures** (superspace — 1314 reads Jana's files without them; #258 the shared
-  design, #678 its cut, N-W1 landed as PR #682; N-W2's group half and N-W3 cut 2026-10-16
-  after T-1 merged, as [1992](wp/1992-nw2-magnetic-superspace-groups.md) and [1993](wp/1993-nw3-satellites-at-a-real-q.md)). **Magnetic structures left this fence 2026-09-02** for § Unscheduled's track (1326–1329). **A fit of an
+  design, #678 its cut, N-W1 landed as PR #682; N-W2 landed as
+  [1992](wp/1992-nw2-magnetic-superspace-groups.md) and 2381, the seam as 2380; N-W3 is [1993](wp/1993-nw3-satellites-at-a-real-q.md)). **Magnetic structures left this fence 2026-09-02** for § Unscheduled's track (1326–1329). **A fit of an
   incommensurate cell and vector with no structural model (N-W4a) left it 2026-12-22** (ruling: 1993's
   log); the rest of the incommensurate case, polarised neutrons and magnetic X-rays stay fenced (1327's non-goals).
   **Rigid bodies (#195), direct-space solution and stacking faults left it

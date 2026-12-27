@@ -1,9 +1,8 @@
 # WP-2381 — The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — claimed by @mustachefeeling; every task built in #2470
+Milestone: unscheduled · Status: ✅ 2026-12-27 — built and merged from outside as PR #2470; not yet validated, since no measurement is involved
 Track: Data and metadata in, a structure out
 Depends on: 1992 (the groups it reads, merged as PR #1060)
-Priority: P3 2026-12-17 — library code with a contributor ready to build it; the waves on `Atom` and the magnetic structure factor read it, and the modulated track stays behind ROADMAP § v2+
 
 ## Goal
 
@@ -103,8 +102,6 @@ redistribution, so the tests pin published cases and ship no table.
 magnetic Fourier structure factor. The rank-generic form is what a later (3+d)D
 operator list would feed (#2330), and nothing here builds d > 1.
 
-### Inherited
-
 ## Non-goals
 
 - The schema (`Phase.modulation`, waves on `Atom`, the refusal of a declared wave the
@@ -191,6 +188,10 @@ refused.
 
 ## Handover log
 
+- **2026-12-27** — closed. PR #2470 merged on 2026-12-26 (`1e3fa2a8ce`) and every task is ticked. The topic stays not
+  yet validated: its checks are published symmetry tables, which verify it. Written by a ghostshift runner on the working stack.
+  *Next:* PR #2528 renames `ModulationVector` in `wave_candidates.py` to `ModulationLine`. Left out of this WP:
+  `magnetic_representation` and `candidates` still read a bare two-origin symbol in silence.
 - **2026-12-26** — PR #2470 is out of draft, with `main` merged and the last review's findings
   fixed. No count changed. For a group built directly, with another centring listed before the
   identity, `allowed_waves` put a centring image of the site first in `orbit`, where the record
