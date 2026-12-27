@@ -40,6 +40,26 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#2650, a bug in two parts): one search does return both C lattices, and a centred
+  prior cell is listed as P.** Mike has a fix with tests on his fork (`fix/index-cc-merge-prior`) and asks that nobody
+  start on it. Both parts reproduce at `c00d000f8d` (Windows, `[dev]`).
+  1. *Two C lattices in one row.* This is the 2026-12-25 entry below, whose open question it answers. On 30 exact
+     lines of an F cell, 5.5 × 7.2 × 9.1 Å, `dichotomy` holds C 5.5, 7.2, 9.1 Å, and `svd` and `trial_error` hold
+     C 9.1, 7.2, 5.5 Å. The first row names all three engines, so its `found_by` counts an agreement that is not there.
+     The reporter finds such a row in 12 of 20 default searches on F and I lattices. The true lattice
+     was first in each (not re-run).
+  2. *A prior without its letter.* `prior_cells` takes no centring. The check keeps the first letter that indexes
+     the most lines, and P is tried first. So the C cell 5.1, 7.9, 11.3 Å given as a prior comes back as P, at twice the
+     volume per lattice point, with `prior` among its finders. Mike's branch lists every letter that indexes the
+     lines and picks none.
+- **2026-12-27, from the issue triage (#1468, items 2 and 3; item 1 landed in PR #1612): two readings WP-1956 left when it closed.** *Both
+  are Mike's.*
+  1. A pair with few extra lines is refuted on about half the draws. `SupercellEvidence.verdict` says
+     "refuted" where `n_seen <= n_extra * p0`. With `n_extra * p0` under 1, one chance hit blocks it. On the
+     tetragonal fixture of `tests/test_indexing_screen.py` the split read `refuted` on 4 of 8 seeds (the reporter's
+     count on PR #941). No wrong cell is promoted. The inequality is unchanged at `c00d000f8d`.
+  2. `fom_panel_disagrees` could compare lattices instead of cells. It was ruled to stay on 2026-11-07 (#916),
+     because the tolerance was safe only between 7e-4 and 2e-3. The revisit is due when a comparison has a margin of 10×.
 - **2026-12-25, from PR #2645 (listed there under "Not changed"): two C lattices on the same axes
   merge into one row.** Duplicate removal compares the metrics of two candidates with one letter,
   and a metric does not show which face is centred. So C 5.1, 7.9, 11.3 Å and C 7.9, 11.3, 5.1 Å

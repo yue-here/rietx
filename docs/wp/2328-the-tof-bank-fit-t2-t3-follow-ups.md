@@ -59,6 +59,13 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#362): the live view calls a bank's flight times degrees.** The accessor #362 asked for landed with
+  T-2/T-3, so `viz/snapshot.py` reads `model.grid` and a bank fit writes its snapshot. Run at `c00d000f8d` on
+  `tests/test_tof_refine.py`'s silicon bank, `snapshot.json` held 8000 to 45000 µs under the key `two_theta`, with
+  nothing naming the axis. The chart module then labels the axis "2θ (°)" (`viz/static/rxplot.mjs`) and a tick's text ends in "°"
+  (`watch/static/watch-core.mjs`, `tickText`); both read, not looked at in a browser. No test writes a bank's snapshot. A comment there
+  says that `CompiledTOFModel` has no `sigma_measured`, which it now has. The numbers are right and
+  only the words are wrong. How the axis is named is Mike's (time of flight).
 - **2026-12-24, from the issue triage in PR #2595: four time-of-flight issues, all reproduced.** Checked at `0b6208092` (Windows, `[dev]`),
   each with its issue's own script. All four are Mike's area, and he filed them.
   - **#2594, a silent wrong curve.** `predict(result.tof)` is wrong beside an excluded region on a

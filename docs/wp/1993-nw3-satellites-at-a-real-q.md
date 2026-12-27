@@ -1,9 +1,8 @@
 # WP-1993 — N-W3: satellites at a real q, to order m, with (h k l m) rows
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — all tasks done: N-W3a (`satellite_positions`) merged as PR #1871, its set follow-up as PR #2254, N-W3b (`satellite_rows`, the (h k l m) rows) as PR #2300; the refusal follow-ups of #2300 landed as PR #2498, their siblings are in PR #2605, and closing the WP and issue #678's N-W3 chunk waits on the maintainer
+Milestone: unscheduled · Status: ✅ 2026-12-27 — satellite positions and (h k l m) rows at a real q are on `main` (PRs #1871, #2254, #2300, #2498, #2605); issue #678 stays open for its other chunks
 Track: Data and metadata in, a structure out
 Depends on: — (N-W1 landed as PR #682; 1992 soft, the same package)
-Priority: P3 2026-10-16 — library code with a contributor ready to build it; the k-search (#795, WP-1418) and both future forward models read it
 
 ## Goal
 
@@ -53,66 +52,6 @@ The ruling is posted on #678. This paragraph records the decision the first
 task asks for. The task boxes are left as Mike's branch has them, so that
 branch merges clean.
 
-### Inherited
-
-- **2026-12-19, from the issue triage (#2330, a proposal on scope): several modulation
-  vectors on one magnetic phase, constrained through the irreps, with no (3+d)D group
-  catalogue.** #678's item 7 fences d > 1 and coupled modulation; this asks for the fence to
-  lift in one narrow form, after N-W5 and the candidate pass. Nothing is asked before then,
-  bar the stored form of `Modulation.q` the 2026-12-01 entry above already holds for the
-  maintainer. Three steps: positions and Pawley rows for declared harmonic vectors (m, n),
-  each vector on its own stratum; N-W5's structure factor summed over waves, each wave
-  constrained on its own line by the (3+1)D machinery, star mates tied through their
-  order-parameter direction; and the isotropy subgroup of the superposed irreps, which fixes
-  the relative phases by symmetry. The physics the report rests on: with every vector
-  incommensurate, each magnetic satellite depends on one wave alone, so wave amplitudes and
-  the rms moment per site are measured, while one relative phase between irreps is
-  invisible and sets the maximum moment. The reporter reproduces Colin et al. (2025, *Acta
-  Cryst.* B81, 37, SI Table S2: subgroups 6 and 7 refine to the same GOF 5.04 and Rwp 7.18)
-  and computes that the invisible phase moves the maximum from 11.05 to 14.50 μ_B at the same
-  rms 6.16 μ_B (not re-run here; no code on `main` carries a second vector). So the report
-  would give amplitudes and the rms as measured, and the maximum as a range or as the values
-  a stated group leaves. Nuclear modulation with two vectors, a commensurate vector beside
-  an incommensurate one, and non-linear ties stay fenced. **Two questions, both Yue's:** may
-  more than one vector leave #678's fence in this form (scope, and the v2+ fence, are his,
-  as on #1452's rung), and is step 1 scheduled with #1452's rung or after it. Placed here
-  because step 1 extends this WP's positions and the #1452 rung recorded above.
-
-- **2026-12-19, from the issue triage (#2304, a bug with no wrong number yet):
-  `satellite_reflections` names a parent H off the reciprocal lattice on I, F and R
-  lattices.** Where 2k is lattice-integral, Q = H − k is written as (H − 2k, m = +1) with no
-  test that H − 2k meets the centring condition. Reproduced at `46aab583f` (Windows,
-  `[dev]`): `satellite_reflections("I m -3 m", (4, 4, 4, 90, 90, 90), 1.5406, 60.0, (0, 0,
-  ½), two_theta_min=5.0)` gives 10 rows, all at m = +1, and five name a parent with h + k +
-  l odd: (1 0 0), (0 0 1), (1 1 1), (2 1 0), (2 0 1). The same Q as (1 0 0) + k is (1 0 1) −
-  k, whose parent is on the lattice. The reporter counts 1 061 of 41 709 rows in 18 of
-  WP-1326's 133 fixture cases (not re-run). Position, d and multiplicity are right, and
-  nothing reads the parent for a structure factor today, so no fit number is wrong; the
-  function's docstring calls `hkl` "the parent reciprocal-lattice vector H", which these rows
-  are not. This WP's N-W3b rows (`satellite_rows`, PR #2300, open) return these rows on the
-  lattice as (H, −1) and pin the count. **Where the fix goes:** with the first code that
-  reads the parent for a structure factor, which must read N-W3b's rows or repair this
-  function first; WP-1326, the function's owner, is closed, so the note sits with the rows.
-
-- **2026-12-01, from the issue triage (#1452, a proposal): a profile-only rung reads this
-  WP's rows.** Mike proposes a Le Bail/Pawley fit whose satellite rows come from N-W3a at a
-  real q, to a stated order cap |m| ≤ m_max, with q refined and no structure factor. It
-  would return the cell and q with esds, intensities per (hklm), and the residual per
-  order. The order cap follows JANA's powder module (Dušek et al. 2001, *J. Appl. Cryst.*
-  34, 398, p. 399). The issue's evidence is four public modulated sets run on `a84379aac`;
-  its numbers are the reporter's and are not reproduced here. Mike ruled the two
-  magnetic-path questions on the thread (2026-11-13, under #1075): the rung may land before
-  N-W4's full schema only as N-W4's own `Modulation.q`, the A3 door, with no precursor
-  field; and the real-q path sits beside `Phase.propagation_vector`, every rational
-  first-order fixture bit-identical. Two calls stay the maintainer's: whether the rung is
-  scheduled under the v2+ fence at all, and the stored form of `Modulation.q` if it lands
-  before N-W4 (a stored format). Questions 2 (default m_max) and 3 (per-order widths, N-W8)
-  are open. Checked against the tree at `adc4fcd79`: `K_MAX_DENOMINATOR` is 64
-  (`representation/irreps.py`); `superspace/operators.ModulationVector` (q as a rational part
-  plus free directions) exists, but no `Phase` field carries a real q. This WP's N-W3a
-  positions are the rung's first piece either way, so nothing here changes until the
-  scheduling call is made.
-
 ## Non-goals
 
 - The structure factor at a satellite (N-W5, N-W6) and satellite widths (N-W8).
@@ -142,6 +81,18 @@ branch merges clean.
 - Issues #678, #258, #795.
 
 ## Handover log
+
+- **2026-12-27, closed** (PR #2658, docs only, by a ghostshift runner) — rietx can list where the satellites of a modulated
+  structure fall when the modulation does not repeat with the lattice, and which of them the symmetry forbids. Every task was done by 2026-12-16
+  and its follow-ups by 2026-12-24, so nothing was left to build.
+  - *Settled by Claude* under Yue's instruction that a rule naming him as approver no longer sends a call to him where the
+    answer is clear. No entry here records a question for him about the close. A blind `decision-check` agreed.
+    Alternative: leave it open for him.
+  - *Where the Inherited notes went.* The profile-only rung (#1452) is WP-2420, built in PR #2528. The ruling of 2026-12-22 below
+    keeps a second modulation vector (#2330) refused by name. The wrong parent index of `satellite_reflections`
+    (#2304) waits for the first structure factor of a satellite. ROADMAP § v2+ names #2330 and #2304, and both
+    issues stay open with their evidence.
+  - *Next.* Nothing here. Issue #678 stays open for N-W4 onwards.
 
 - **2026-12-24** — A refused call now names the function the caller wrote, and an argument that
   function takes. Three calls used to advise a value they have no argument for. The two
