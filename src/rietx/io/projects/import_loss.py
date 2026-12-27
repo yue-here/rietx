@@ -11,7 +11,8 @@ Two cases differ in what the caller does next, so each has a code:
 * :data:`CODE_INTENSITY` (warning): the file's calculated intensities used the
   term and the built structure has none, such as a preferred orientation, an
   extinction or an absorption.  rietx computes another pattern from the same
-  sites until the caller declares the term.
+  sites until the caller declares the term.  A CIF's hydrogens without
+  positions and its modulation (:func:`modulation_left_out`) are named here.
 * :data:`CODE_SETTING` (info): the file departs from the usual refinement in a
   way a ``Structure`` has no place for, such as an excluded region, an
   anisotropic broadening or a phase the fit did not use.  A record or key the
@@ -81,6 +82,32 @@ def hydrogens_left_out(diagnostics: list[Diagnostic], named: str,
         suggestion=("Add each hydrogen as an atom, with its position from a "
                     "neutron structure or from geometry."),
         where=where))
+
+
+def modulation_left_out(diagnostics: list[Diagnostic], named: str, stated: str,
+                        subsystems: int) -> None:
+    """Say that a modulated structure was built as its average (#1450).
+
+    ``stated`` is what the file says of the modulation, and ``subsystems`` how
+    many its sites belong to.  A composite crystal's subsystems each have a
+    cell of their own (IUCr modulated-structures dictionary,
+    ``_cell_subsystem.matrix_W``), so sites built in one cell are not its
+    average either.
+    """
+    built = ("The structure built here is the average alone. It has no satellite "
+             "reflections, and its main reflections' intensities lack the modulation."
+             if subsystems < 2 else
+             f"The sites belong to {subsystems} subsystems with a cell each, and the "
+             f"structure built here puts them all in one cell, without the modulation. "
+             f"Its intensities are not the crystal's.")
+    diagnostics.append(Diagnostic(
+        level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
+        message=(f"{named}: the file describes a modulated structure, with "
+                 f"{stated}. {built}"),
+        suggestion=("rietx refines no modulation of a nuclear structure. Refine it in "
+                    "a program with a superspace model, and quote no Biso, occupancy "
+                    "or position fitted here as the modulated structure's."),
+        where=["phases.0"]))
 
 
 def settings_left_out(diagnostics: list[Diagnostic] | None, named: str,

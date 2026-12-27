@@ -159,6 +159,15 @@ The occupancy test sums over every atom sharing the position, so Fe 0.5 and Mn 0
 Two sites of one species on one orbit, to within 0.005 of a cell edge on every axis, with occupancies that sum to more than 1 and identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
 A pair that differs in any property is refused.
 
+### A modulated structure
+
+A CIF of a modulated structure, such as Jana writes, is read as its average structure.
+It has no satellite reflections, and the intensities of its main reflections lack the modulation.
+[`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) gives the superspace group and the wave vectors the file states.
+In a composite crystal each subsystem has a cell of its own. All its sites are built in the one cell the file gives first, and the message says so.
+A file that names only a superspace group is refused. To read its average, add the average structure's space group to a copy as `_space_group_name_H-M_alt`.
+A magnetic file that gives a wave vector or modulated moments is refused, see {ref}`below <magcif-refusals>`.
+
 ## Space-group settings
 
 A bare Hermann-Mauguin symbol resolves to the first setting the tables hold, and 40 symbols hold more than one: the `:1`/`:2` origin choices and the rhombohedral `:H`/`:R` axes.
@@ -248,6 +257,7 @@ A group whose rotations are in no tabulated orientation, such as a two-fold axis
 An operation list takes its crystal system and cell ties from the tabulated group with the same rotations, and there is none.
 A file whose space group cannot be resolved at all, from an ordinary tag or a parent symbol, is refused by name.
 
+(magcif-refusals)=
 ### What a magCIF read refuses
 
 A file using the pre-2016 draft magnetic tags (`_magnetic_atom_site_*`, `_magnetic_cell_*`, `_magnetic_space_group_symop_operation_*`) is refused by name.

@@ -876,11 +876,14 @@ data point not used for refinement". It states no meaning for a null.
 | MAUD 3.07 | `CIFDataFile.java:161, 219` sets each weight from √I and reads no weight or su column (checked (source) at tag v3.07) |
 | FullProf 8.20 | No pdCIF data input in the manual (checked (manual)) |
 | EasyDiffraction 0.21.1, cryspy 0.13.0 | No reader of `_pd_proc_ls_weight` in either package (checked (source) by search) |
+| Fox (ObjCryst++ `1ad697b36`, 2026-12-25) | Reads it point by point as 1/σ². A point whose weight is zero, null or negative takes σ = √y, and stays in the fit (`ObjCryst/ObjCryst/CIF.cpp:561-567`, `:989`; added 2026-12-27, checked (source)) |
 | TOPAS, RIETAN-FP, BGMN | Not checked; no pdCIF data reader is known |
 
-No program surveyed uses a pdCIF weight column at all. rietx's whole-column fallback
-therefore never trusts the file less than practice does. GSAS-II's unused code shows one
-intent: a null weight means an excluded point.
+Of these, Fox alone uses the column, and one bad entry costs it one point's weight.
+The survey of 2026-10-26 had not found Fox, and the ruling of that day rests on "no program".
+GSAS-II's unused code shows one intent: a null weight means an excluded point. Its CIF export
+writes a weight of 0 for a point outside the fitted range, never a null (`G2export_CIF.py:3139-3142`
+on master, 2026-12-27). The nulls in COD deposits are GSAS's.
 
 ## A NaN or infinite value in a pattern file
 

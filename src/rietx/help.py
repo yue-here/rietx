@@ -3157,7 +3157,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "reader does not carry it, so the structure has none. The message gives "
             "each term with its value. rietx computes other intensities from the "
             "same atoms until you declare it. Biso and the scale take up the difference. "
-            "A CIF that counts hydrogens without their positions is named here too."
+            "A CIF that counts hydrogens without their positions is named here too. So is "
+            "a CIF of a modulated structure. rietx builds its average, which has no "
+            "satellite peaks, and cannot refine the modulation."
         ),
     ),
     "IMPORT_FIELD_NOT_CARRIED": HelpEntry(

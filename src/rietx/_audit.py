@@ -1856,7 +1856,11 @@ ROWS: tuple[Row, ...] = (
                   "refinement used away from its off state and the built structure "
                   "lacks (a March-Dollase ratio, an extinction, an absorption, a "
                   "roughness). hydrogens_left_out names hydrogens a CIF counts "
-                  "and gives no coordinates. The value is the file's own, and no number "
+                  "and gives no coordinates. modulation_left_out names a CIF's modulated "
+                  "structure (#1450), built as its average: it fires exactly when the block "
+                  "gives a wave vector, a superspace group or its operators, or "
+                  "_cell_modulation_dimension of 1 or more, as 8 of 431 COD powder deposits "
+                  "do. The value is the file's own, and no number "
                   "of ours is compared. A CIF's orientation and extinction are "
                   "IMPORT_FIELD_NOT_CARRIED's: a CIF is read for its structure, often "
                   "for another specimen, where a project file is the refinement itself"),
@@ -16721,10 +16725,11 @@ ROWS: tuple[Row, ...] = (
                   "never fitted, a declared prior or density the data contradict, every class "
                   "refuted), which the message names; a raised fit standing alone is told to run "
                   "again; picks no class")),
-    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
-        evidence=("read both sites: a project file's names declaring the terms rietx models "
+    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
+        evidence=("read the three sites: a project file's names declaring the terms rietx models "
                   "from the file's value, and refining one only where the data support it. "
-                  "A CIF's names adding the counted hydrogens as atoms. Neither picks a value")),
+                  "A CIF's names adding the counted hydrogens as atoms. A modulated CIF's says "
+                  "rietx has no such model and what not to quote. None picks a value")),
     Row("IMPORT_FIELD_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read the site: it names reading each value and picks none")),
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

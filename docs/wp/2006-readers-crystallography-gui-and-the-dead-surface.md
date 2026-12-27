@@ -64,6 +64,19 @@ promise stages every break).
   the range still drops the column. (b) Any null is such a point. (c) As now. *Lean:* (a). The file says it
   twice, and `docs/practice.md` reads GSAS-II's unused code to the same intent. The ruling was made on the
   column as a whole, before this count.
+
+  *Counted by kind, 2026-12-27 (all 404).* 97 files leave out a range: 20 or more `.` rows at one end or both, with the
+  calculated column `.` on exactly the same rows, and a median of 47 % of the file's points. 80 have one `.`, on the
+  last row. 3 state `?` on every row, a missing column. No null stands inside a range. Where the authors also
+  say in words what they left out, the ends agree (2242861 below 3°, 4001888 above 39.2°). The pdCIF dictionary gives a
+  zero the meaning "not used for refinement" and a null none, so it does not settle this. Fox does use the
+  column, point by point, which the ruling's survey had not found (`docs/practice.md`). A fifth option:
+  (d) the column stays dropped, and the zeros in it, the dictionary's own mark, still exclude their points (107 files).
+  A sixth: (f) the exclusions of (a) with the Poisson σ kept, which leaves the ruling's σ half as it stands. 4 of the 177
+  columns look like esds. The file's σ is off the Poisson one by over 1.2 times in 47 of the 97 and 4 of the 80.
+  The blind check of 2026-12-27 found that the ruling covers the case, and picked (a) for `.` alone. If (a) is ruled,
+  `PATTERN_ZERO_WEIGHT_EXCLUDED`'s message ("carry _pd_proc_ls_weight = 0") needs other words and the share of points.
+  Nothing is built. The call waits on Yue.
 - **2026-12-26, from hunt 13: a case for Ruling 23's origin warning.** The anatase CIF of Zenodo 24091690 states
   `I 41/a m d` with origin-2 coordinates and no operators. rietx keeps origin 1 and warns, naming O16 Ti8
   against O8 Ti4. A user who reads past it gets 5.0 wt% anatase in a four-phase mixture where origin 2
