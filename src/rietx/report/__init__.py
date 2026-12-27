@@ -190,7 +190,7 @@ __all__ = [
 
 
 def _stamped(actions: list[SuggestedAction]) -> list[SuggestedAction]:
-    """Sort by confidence and stamp each action's ``execution`` class.
+    """Stamp each action's ``execution`` class.
 
     ``execution`` is quoted from ``RECIPES`` — ``report/apply.py`` stays the
     one authority for how a kind is carried out; the stamp only makes the
@@ -199,7 +199,6 @@ def _stamped(actions: list[SuggestedAction]) -> list[SuggestedAction]:
     """
     for action in actions:
         action.execution = RECIPES[action.kind].how
-    actions.sort(key=lambda a: -a.confidence)
     return actions
 
 

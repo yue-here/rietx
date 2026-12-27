@@ -125,7 +125,7 @@ def main() -> None:
     print("  Layer 2 suggested actions:")
     for action in report.suggested_actions[:5]:
         mark = " " if action.active else "x"
-        print(f"    [{mark}] {action.confidence:.2f} {action.kind}"
+        print(f"    [{mark}] {action.kind}"
               f"{'  vetoed: ' + action.vetoed_by if action.vetoed_by else ''}")
     if not report.suggested_actions:
         print("    (none — the remaining misfit is not attributable to a "

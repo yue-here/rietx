@@ -389,6 +389,7 @@ split) and the version bump's diff.
 Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them."
 
 - **10.** `rx.diagnose` loses `coverage_regions` (with `CoverageRegion`, `COVERAGE_INFLATION_THRESHOLD` and `COVERAGE_SMOOTH_DEG`), `n_peaks`, `peak_density_per_deg`, `peak_fraction` and `noise_sigma_median`; `FitReport.cumulative_chi2_breakpoints` and the code `EXTRA_PEAK_ON_REFLECTION` go too. Nothing in rietx read any of them, so no computation was kept in private. `counting_coverage` returns the plateau alone. `LAYER0_MATCH_TOL_DEG` has one reader left, the indexing count (Mike's).
+- **11.** `SuggestedAction.confidence` goes, with its caps and discounts. The list follows `TrendAnalysis.misfit_share`; within a trend the best-fitting shape is first, and `refine_profile_widths` stays after the sample terms. Settled by Claude: "listed apart" is the end of the one list, with no new field, because the share is already on `FitReport.trends` and in each trend's rationale. Alternatives: a `chi2_share` field on the action, or a second list. The closed-loop test now refuses an action whose trend is not separable, where it read the 0.3 cap.
 
 ### 2026-12-27 (last) — the texture reading at the starting atoms and the shifts' field are taken out (ghostshift runner, batch 30)
 

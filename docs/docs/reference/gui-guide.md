@@ -904,7 +904,7 @@ graph. Trends, attribution, texture and strain sit under `Advanced`.
 - A greyed suggestion giving a veto's reason is the engine agreeing with you and
   having already handled it. It looks like a refusal and is the opposite.
 - `Could not rule out` is the headline. Where two explanations fit the misfit
-  equally well, the report names both and caps its confidence rather than
+  equally well, the report names both rather than
   choosing. On the package's own test case, applying a zero-shift correction to
   a fit whose cell was wrong improved Rwp from 21.6 % to 9.3 % by putting the
   error in the wrong parameter, and the report had said so in advance.

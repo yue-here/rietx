@@ -13537,8 +13537,7 @@ ROWS: tuple[Row, ...] = (
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It sets "
                  "BasisCoefficient.significant, and so which regions make an asymmetry suggestion. It "
-                 "also picks the trend templates that become a suggestion and scales the "
-                 "confidence of the position and width ones. A dissenter exists: a statistician would report every estimate with "
+                 "also picks the trend templates that become a suggestion. A dissenter exists: a statistician would report every estimate with "
                  "its uncertainty, and the coefficients and their esds are fields either way. The "
                  "magnetic path's use of the same number is Mike's and not ruled on here."),
         approved="2026-12-23"),
@@ -13600,7 +13599,7 @@ ROWS: tuple[Row, ...] = (
                   "other entries. 1 and 4 leave the counts as they are and change 6 lists and 1"),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It withholds nothing: it "
-                 "sets TrendAnalysis.separable, which caps a trend suggestion at confidence 0.3 and "
+                 "sets TrendAnalysis.separable, and a trend suggestion says when it is false and "
                  "names its rivals. The templates and "
                  "the ratio are on FitReport.trends. The indexing shift fit reads the same number, "
                  "which is Mike's and not ruled on here."),

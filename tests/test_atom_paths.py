@@ -235,7 +235,7 @@ def test_a_counted_atom_in_a_suggested_step_is_refused():
     ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("s", ["phases.*.scale"], max_iter=3)]))
     with pytest.raises(ValueError, match=REFUSED):
         predict_then_verify(ref, data, rx.SuggestedAction(
-            kind="refine_biso", confidence=0.9, rationale="", parameter_paths=["phases.0.atoms.4.biso"]))
+            kind="refine_biso", rationale="", parameter_paths=["phases.0.atoms.4.biso"]))
 
 
 def test_a_counted_atom_in_a_restraint_is_refused_with_its_label():

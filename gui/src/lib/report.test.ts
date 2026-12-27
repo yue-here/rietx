@@ -1,14 +1,13 @@
 /**
  * What the report panel shows, and the four ways a renderer could lie about a
  * report whose numbers are correct: hide an abstention, sort a vetoed suggestion
- * out of sight, colour a deliberately-capped confidence like a high one, or print
+ * out of sight, or print
  * a whole-report estimate in a per-row column.
  */
 import { describe, expect, it } from "vitest";
 
 import {
   actionRows,
-  confidenceTone,
   findingCounts,
   findingWords,
   headline,
@@ -24,7 +23,7 @@ import {
 
 function suggestion(kind: string, over: Partial<Suggestion> = {}): Suggestion {
   return {
-    kind, confidence: 0.5, rationale: "because", parameter_paths: [`${kind}.path`],
+    kind, rationale: "because", parameter_paths: [`${kind}.path`],
     expected_delta_chi2: 16.19, alternatives: [], two_theta_range: null,
     vetoed_by: null, ...over,
   };
@@ -43,9 +42,9 @@ describe("the suggestion strip", () => {
     // two textured phases: same kind, different phases, different applicability
     const actions = [
       suggestion("refine_preferred_orientation", {
-        parameter_paths: ["phases.0.preferred_orientation.r"], confidence: 0.8 }),
+        parameter_paths: ["phases.0.preferred_orientation.r"] }),
       suggestion("refine_preferred_orientation", {
-        parameter_paths: ["phases.1.preferred_orientation.r"], confidence: 0.7 }),
+        parameter_paths: ["phases.1.preferred_orientation.r"] }),
     ];
     const arms = [
       arm("refine_preferred_orientation", { can_apply: false,
@@ -63,29 +62,18 @@ describe("the suggestion strip", () => {
 
   it("shows a vetoed action after the applicable ones and never drops it", () => {
     const rows = actionRows(
-      [suggestion("refine_scale", { confidence: 0.9, vetoed_by: "already refined by the staged plan" }),
-       suggestion("increase_background_flexibility", { confidence: 0.6 }),
-       suggestion("refine_cell", { confidence: 0.3 })],
+      [suggestion("refine_scale", { vetoed_by: "already refined by the staged plan" }),
+       suggestion("increase_background_flexibility"),
+       suggestion("refine_cell"), suggestion("refine_biso")],
       [arm("refine_scale", { can_apply: false, refusal: "vetoed: …", stage: null }),
        arm("increase_background_flexibility", { how: "advice", note: "add a term first", can_apply: false,
          refusal: "not a one-click action — add a term first", stage: null }),
-       arm("refine_cell")],
+       arm("refine_cell"), arm("refine_biso")],
     );
-    // applicable (0.3) first even at the lowest confidence, then the veto, then advice
+    // applicable first, in the report's order, then the veto, then advice
     expect(rows.map((r) => r.action.kind)).toEqual([
-      "refine_cell", "refine_scale", "increase_background_flexibility"]);
-    expect(rows).toHaveLength(3);
-  });
-
-  it("bands confidence at the values Layer 2 caps at", () => {
-    // 0.3 is the cap on a non-separable attribution, 0.4 on an unresolved
-    // texture axis: both are the report declining to call it, so neither is
-    // allowed to look like a confident suggestion
-    expect(confidenceTone(0.3)).toBe("low");
-    expect(confidenceTone(0.4)).toBe("medium");
-    expect(confidenceTone(0.6)).toBe("high");
-    expect(confidenceTone(1.0)).toBe("high");
-    expect(confidenceTone(0)).toBe("low");
+      "refine_cell", "refine_biso", "refine_scale", "increase_background_flexibility"]);
+    expect(rows).toHaveLength(4);
   });
 });
 

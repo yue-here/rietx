@@ -286,7 +286,6 @@
       {@const tt = row.action.two_theta_range}
       <div class="action" class:off={!arm?.can_apply}>
         <div class="aline">
-          <span class="mono tabular" title="Confidence: importance × quality, capped where the report could not choose">{num(row.action.confidence).toFixed(2)}</span>
           <span class="kind">{row.action.kind}</span>
           {#if arm && arm.how !== "stage"}<span class="muted">{arm.how}</span>{/if}
           <span class="spacer"></span>

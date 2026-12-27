@@ -141,7 +141,7 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
 | Calibration | instrument terms; the certified cell held | the cell never freed (`instrument_calibrate`, rule 5) |
 
-Before you execute one of `report.suggested_actions`, verify it with `rx.report.predict_then_verify(ref, data, action)` or on a history branch (§9). Treat a capped confidence as an open question, and never run a vetoed action.
+Before you execute one of `report.suggested_actions`, verify it with `rx.report.predict_then_verify(ref, data, action)` or on a history branch (§9). Treat one whose `rationale` says "NOT separable" as an open question, and never run a vetoed action.
 
 ---
 

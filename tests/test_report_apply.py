@@ -79,7 +79,7 @@ NARROW = [
 
 def _action(kind: ActionKind, paths: list[str] | None = None,
             **kw) -> SuggestedAction:
-    return SuggestedAction(kind=kind, confidence=0.5, rationale="because",
+    return SuggestedAction(kind=kind, rationale="because",
                            parameter_paths=paths or [], **kw)
 
 

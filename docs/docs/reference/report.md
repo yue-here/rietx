@@ -56,7 +56,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.layer1_available` | whether Layer 1 read the regions | true with the model when the global gate passed |
 | `FitReport.trends` | one `TrendAnalysis` per observable | when Layer 1 is available |
 | `FitReport.abstained_reason`, `FitReport.abstained_kind` | why Layer 1 abstained, and which kind of abstention | when the global gate refused |
-| `FitReport.suggested_actions` | the `SuggestedAction` list, highest confidence first | with the model |
+| `FitReport.suggested_actions` | the `SuggestedAction` list, by the share of χ² behind each | with the model |
 
 `FitReport.action(kind)` returns the first suggestion of that kind and raises `KeyError` when there is none.
 `FitReport.for_stage` puts the report into the shape of one stage's rung ([Reports at every stage](#reports-at-every-stage)).
@@ -401,7 +401,11 @@ It is empty without the model, without a declared moment, and on an X-ray patter
 
 ## Layer 2
 
-`FitReport.suggested_actions` is a list of `SuggestedAction`, highest confidence first.
+`FitReport.suggested_actions` is a list of `SuggestedAction`.
+Those that come from a trend are first, in the order of `TrendAnalysis.misfit_share`, the share of χ² behind the trend.
+Within one trend, the shape that fits best is first.
+Axial asymmetry and preferred orientation come last, because their evidence has no such share.
+The evidence is in `FitReport.trends` (the share, each shape's R² and `separable`) and in `FitReport.texture` for preferred orientation.
 The package does not apply them on its own.
 `rietx.report.predict_then_verify` tries one on a branch when you ask ([Trying a suggestion](comparison.md#trying-a-suggestion)).
 
@@ -410,7 +414,6 @@ The package does not apply them on its own.
 | `SuggestedAction.kind` | the action, from the closed vocabulary below | the field to branch on |
 | `SuggestedAction.parameter_paths` | the dot-paths the action would free | empty for an action that is not a parameter move: adding a phase or changing the background model edits the model, not the free set |
 | `SuggestedAction.rationale` | a paragraph of prose | written to be read, naming the competing readings where there are any |
-| `SuggestedAction.confidence` | 0 to 1 | the list's order; each emitter weighs the share of χ² at stake with the strength of its evidence, and caps the value where the evidence is ambiguous |
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |
 | `SuggestedAction.two_theta_range` | where the evidence is, in degrees | the span of the low-angle regions for axial asymmetry; `None` for the other kinds, whose evidence is a trend or the whole pattern |

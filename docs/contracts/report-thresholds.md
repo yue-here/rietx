@@ -563,6 +563,12 @@ sides, as a scan's does.  A report built from the result alone lists the peaks
 too, with ``reflection_tof`` and the offset ``None``.  No release wrote the old
 key, so a report a development build stored with it is refused.
 
+Also in 1.37 (Yue, 2026-12-27): ``SuggestedAction.confidence`` is removed, with
+the numbers that made it (the 0.3 and 0.4 caps, the fixed 0.5, the half for a
+runner-up).  The list is ordered by ``TrendAnalysis.misfit_share``, and within
+one trend by the template's R².  Axial asymmetry and preferred orientation
+follow.  A report stored with the score opens, and keeps its order.
+
 Also in 1.37 (Yue, 2026-12-27): ``FitReport.cumulative_chi2_breakpoints`` and the
 code ``EXTRA_PEAK_ON_REFLECTION`` are removed.  The running χ² is
 ``rietx.report.cumulative_chi2(result)``, and a declared peak's centre is in
