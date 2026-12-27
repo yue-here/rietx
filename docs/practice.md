@@ -476,6 +476,32 @@ partner. rietx's analogue of TOPAS's mark is `FLOOR_HIT` on a floor of 0 and `BO
 any other limit, and rietx marks a limit only when it carried load. No program holds an instrument width because its specimen twin is free
 (the table above), so none meets this case in the form rietx does.
 
+### A width per phase in a mixture, for quantification
+
+Read 2026-12-27 (WP-2073, hunt 13) by one agent. The session re-read each quotation below in its
+source; the MAUD row is the agent's reading alone. The question is what a program or a guide does with peak widths when the weight fractions of
+a mixture are wanted.
+
+| Source | Where a mixture's width lives | What it says to refine | A minor phase |
+|---|---|---|---|
+| TOPAS 5 | in each `str`, as its own `CS_L` and `Strain_*`; the macro's limits are 0.3 and 10000 nm (checked (manual)) | the Durham multiphase tutorial starts with one shape for all three phases, then "Try giving each phase a different set of peakshape parameters", with the sharpest phase as the instrument (checked (manual), step 9) | a Bruker course: "Check crystallite size of all phases for reasonable values", with a `min` and a `max` (checked (manual), Cordes, slide 59) |
+| GSAS-II | per phase and histogram: size 1 µm and microstrain 1000, neither refined until the user asks (`SetDefaultDData`, checked (source)) | no quantification tutorial was found | not found |
+| GSAS, León-Reina *et al.* 2016 | peak shape terms per phase | scales, background, cells, zero, "peak shape parameters", texture where needed (checked (paper), § 2.2.3) | not stated |
+| FullProf | in each phase's block (checked (manual)) | no advice found on widths for quantification | not found |
+| MAUD | a size and strain model per phase (`SizeStrainSymDefault.java`, checked (source)) | no order given | not found |
+| BGMN, Profex | `B1`, `k1`, `k2` in each phase's structure file (checked (manual)) | widths with everything else, in one step | "including upper limits for peak broadening" for rutile at 0.9 % and microcline at 1.1 % (checked (manual), BGMN manual pp. 66-67) |
+| Aranda, De la Torre & León-Reina 2012, *Rev. Mineral. Geochem.* **74**, 169, p. 197 | per phase | a high-content phase: two shape terms at least, one Gaussian and one Lorentzian. An intermediate one: fix one, refine the other, "and check that it does not get a very large, unreasonable, value" | "refined with extreme care or kept fixed to goods values". The three classes shift with peak overlap (checked (paper)) |
+| Rowles 2021, *J. Appl. Cryst.* **54**, 878 | per phase | with phases of like intensity the best model refined size and strain | "the best refinement model was one that refined a minimum of parameters" (checked (paper), preprint p. 38) |
+| Madsen *et al.* 2001, the round robin | — | lists as an error that "Peak widths were set to unrealistically small values and not refined", with "the potential to affect the scale factors and hence the QPA" (checked (paper), PDF p. 14) | — |
+| Scarlett *et al.* 2002, its second part | — | — | lists as an error refining the *structural* parameters of phases at "only a few wt%" (checked (paper)) |
+
+**The practice.** Every program read keeps the specimen's width with the phase. No source advises one
+width for all phases as the final model; the Durham tutorial starts there and leaves it. For the phases
+that carry the pattern, the guides free a width each. For a minor phase they part: hold it at a value
+from elsewhere (Aranda), limit it (BGMN, Bruker), or free as little as possible (Rowles). None gives a
+threshold that would carry over, and none measures how far a shared width moves a fraction. ITC Volume H,
+chapter 3.9, Hill & Howard (1987) and Bish & Howard (1988) were not read: no copy is held.
+
 ## Extinction
 
 Surveyed 2026-10-24 for WP-2044, one agent across six programs, with each

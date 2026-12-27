@@ -136,6 +136,29 @@ Read `fit_admissible` before you quote either number.
 
 Without `axes=`, it uses the phase's width terms that were free in the last fit, and refuses if none was.
 
+## Give each main phase a width of its own
+
+The standard presets refine one set of peak widths for all the phases.
+Each phase is a powder with its own crystallite size.
+Under one shared width a phase with broader peaks than the rest reads low, a sharper one reads high, and no finding says so.
+In a simulated mixture, 5 wt % of a phase with 32 nm crystallites among sharper phases read 2.0 wt %, and 5.0 wt % with a size of its own.
+
+1. Choose the background with [`auto_background`](check.md#size-the-background-from-the-diagnostics).
+2. Start from a preset: `ref.use_preset("mccusker_default")`.
+3. Free the Lorentzian size of each phase that carries the pattern: `ref.set_vary(["phases.0.lor_size", "phases.1.lor_size"], True)`.
+4. Fit with no plan named: `ref.fit(data)`.
+   A named plan refuses a parameter that none of its stages frees.
+
+These sizes hold a share of the instrument's width, and the fit warns with `INSTRUMENT_WIDTH_HELD` where every phase has one free.
+Use them for the fractions, and never quote them as crystallite sizes.
+
+Leave a minor phase's size fixed, or free it last and look at the width it reaches.
+[A review of quantification by Rietveld refinement](https://doi.org/10.2138/rmg.2012.74.5) refines such a width "with extreme care" or keeps it fixed.
+Freed over a background with too few terms, a phase that was not in the simulated specimen spread into a hump and read up to 73 wt %.
+
+A width is one cause of a wrong fraction among several.
+On a weighed mixture of calcite, gypsum and quartz, with 31.5 wt % of gypsum, a size for each phase moved the gypsum from 26.9 to 28.0 wt %.
+
 ## Correct a phase whose crystallites lie flat
 
 Plates and needles do not settle at random when a powder is pressed into a holder.
