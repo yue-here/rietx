@@ -2367,17 +2367,17 @@ CLAIMS: tuple[Claim, ...] = (
         "test_the_isospectral_rival_is_ranked_beside_the_truth",
         "srm660c", ("characterisation",),
         "both engines find the isospectral rival on the measured pattern, and "
-        "neither it nor the truth carries the caveat that should hold the pair",
+        "the smaller cell carries the caveat that names the truth as its partner",
         reference="The WP's 'a geometrical-ambiguity case where NEITHER "
                   "partner reaches high' row, answered on certified data "
                   "rather than synthetically -- and a stronger case, because "
                   "this partner is exactly isospectral rather than isospectral "
-                  "within a tolerance.  Nothing is promoted here for an "
-                  "unrelated reason (the allowance was assumed), so what is "
-                  "pinned is the missing geometric_ambiguity caveat",
+                  "within a tolerance.  The allowance was assumed, which alone "
+                  "keeps both below high, so what is pinned is which of the "
+                  "two carries geometric_ambiguity",
         measured="the half-volume tetragonal cell is ranked in the same list, "
-                 "found_by both engines; neither partner reaches high and "
-                 "neither carries geometric_ambiguity",
+                 "found_by both engines; neither partner reaches high, and the "
+                 "smaller carries geometric_ambiguity (#2526)",
         features=("indexing",),
     ),
     Claim(

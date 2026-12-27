@@ -190,7 +190,7 @@ def extras_absent_in_range(q_extra: np.ndarray, q_obs: np.ndarray,
     with no observed line there.
 
     Any one of them excludes the partner: it needs a reflection the pattern
-    demonstrably does not have.  The window is the *observed* line's own σ, the
+    demonstrably does not have.  The window ``q_esd`` is the *observed* line's, the
     same reversal :func:`~rietx.indexing.fom.predicted_seen_fraction` makes —
     the precision belongs to the measurement, so it stays attached to the
     observation even when the loop runs the other way.
@@ -238,6 +238,10 @@ def ambiguity_partners(cell: tuple[float, ...], system: str, centring: str,
     :data:`AMBIGUITY_EXTEND_FACTOR`·``two_theta_max`` (or below
     ``two_theta_min``).  The report is therefore literally "collect here and
     look", the structural twin of Layer 2's "extend the fit range".
+
+    ``q_esd`` is the σ(Q) each line is matched within.  For a fitted cell pass
+    ``engines.absence_window``, as ``consensus.enumerate_ambiguity`` does: the
+    counting error alone is narrower than the fit's misses (#2526).
 
     ``cancel`` is read before each derivative cell, so a stop waits one
     child's work rather than the whole sweep (#895, WP-1924).  On #780's
@@ -304,7 +308,7 @@ def _extra_mask(q_child: np.ndarray, q_parent: np.ndarray,
                 tol: float) -> np.ndarray:
     """Which of the partner's predictions the parent does not share.
 
-    Tolerance is the *median* observed σ(Q): a difference smaller than the data's
+    Tolerance is the *median* σ(Q) of the lines' windows: a difference smaller than the data's
     own precision would not settle anything, so a prediction that close to a
     parent line is the same line and not an extra.
     """

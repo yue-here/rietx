@@ -1369,7 +1369,8 @@ def index_pattern(peaks: PeakList | None = None, *,
     from .consensus import absence_excess, enumerate_ambiguity
 
     absence_excess(outcome.candidates)
-    enumerate_ambiguity(outcome, peaks, top=top, cancel=run_cancel)
+    enumerate_ambiguity(outcome, peaks, spec=spec, quality=quality, top=top,
+                        cancel=run_cancel)
 
     # the reserve boundary is part of the ceiling's scheduling: a search it
     # stopped is a budget statement exactly as the ceiling itself is

@@ -1800,11 +1800,11 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 `characterisation` · dataset `srm660c`
 
-**Claims:** both engines find the isospectral rival on the measured pattern, and neither it nor the truth carries the caveat that should hold the pair
+**Claims:** both engines find the isospectral rival on the measured pattern, and the smaller cell carries the caveat that names the truth as its partner
 
-**Referenced to:** The WP's 'a geometrical-ambiguity case where NEITHER partner reaches high' row, answered on certified data rather than synthetically -- and a stronger case, because this partner is exactly isospectral rather than isospectral within a tolerance.  Nothing is promoted here for an unrelated reason (the allowance was assumed), so what is pinned is the missing geometric_ambiguity caveat
+**Referenced to:** The WP's 'a geometrical-ambiguity case where NEITHER partner reaches high' row, answered on certified data rather than synthetically -- and a stronger case, because this partner is exactly isospectral rather than isospectral within a tolerance.  The allowance was assumed, which alone keeps both below high, so what is pinned is which of the two carries geometric_ambiguity
 
-**Measured:** the half-volume tetragonal cell is ranked in the same list, found_by both engines; neither partner reaches high and neither carries geometric_ambiguity
+**Measured:** the half-volume tetragonal cell is ranked in the same list, found_by both engines; neither partner reaches high, and the smaller carries geometric_ambiguity (#2526)
 
 #### `test_what_the_unflagged_tail_components_cost_the_certified_cell`
 

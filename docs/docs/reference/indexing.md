@@ -382,6 +382,7 @@ Either flag raises [`INDEX_BRAVAIS_AMBIGUOUS`](diagnostics-indexing.md#index_bra
 A powder pattern carries only the length of a reciprocal vector, so distinct lattices can produce the same line positions {eq}`idx-hnf`.
 Those are reported, never resolved, as `AmbiguityPartner` entries.
 The search walks the derivative lattices of index 2 to 4 (`Provenance.notes["max_ambiguity_index"]`), so an empty list says nothing about a higher index.
+Lines are matched in the window the ranking uses, never the bare counting error.
 A partner counts when it indexes at least as many observed lines with a mean discrepancy no more than 1.5 times worse, and no extra line it predicts inside the measured range is missing from the pattern.
 
 | Field | Holds |

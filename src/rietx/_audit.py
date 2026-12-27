@@ -8527,8 +8527,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK", "constant", value=1.5,
         evidence=("1.2 and 3 give the known cell no partner on the lists of SRM 660c, fluorite and "
                   "zincite (the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)), nor on the "
-                  "known cells of eleven patterns (#1059's comment of 26 December), which does not test a "
-                  "real ambiguity. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "known cells of eleven patterns (#1059's comment of 26 December). On a real "
+                  "ambiguity, the half-volume tetragonal cell of a cubic one, 1.2, 1.5 and 3 find the "
+                  "cubic partner on the same 40 of 42 synthetic lists, the cell 4.6e-4 off "
+                  "(2026-12-27, WP-2007). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR", "constant", tier="invariant", value=1.5,
         evidence=("how far past the range tie-breaking reflections are listed; at 1, 1.5 and "
                   "2 the partners, their transformations and so the grade are the same "
@@ -9101,9 +9103,9 @@ ROWS: tuple[Row, ...] = (
                   "zincite it stays first (the search sweep of 2026-12-26 "
                   "(docs/wp/2007-batch/README.md))"),
         grounds=("It decides which lines a cell explains. It fails either way, on Cr2WO6 alone "
-                 "of the four lists. The search for cells with the same lines matches without "
-                 "the shift term, and there it misses LaB6's cubic partner (#2526). Ruled by "
-                 "Mike on #1059, 2026-12-27: 'The numbers all stay.'")),
+                 "of the four lists. The search for cells with the same lines matched without "
+                 "the shift term until 2026-12-27, and there it missed LaB6's cubic partner "
+                 "(#2526). Ruled by Mike on #1059, 2026-12-27: 'The numbers all stay.'")),
     Row("rietx.indexing.fom.RESOLUTION_FWHM", "constant", tier=3, value=1.0,
         evidence=("Three roles, tested together: merge distance, seen half-width and p0's scale, "
                   "in FWHM. 1.0 over 0.5 on the synthetic tetragonal set (0.5 refuted a true "
