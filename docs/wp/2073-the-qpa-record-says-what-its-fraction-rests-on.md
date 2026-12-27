@@ -75,6 +75,30 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
+- **2026-12-26, from hunt 13: the default plan gives every phase of a mixture one width, the fractions move
+  by up to 4 wt%, and no output says so.** `mccusker_default` frees the instrument's widths and no
+  phase's. On weighed calcite, gypsum and quartz with anhydrite (Zenodo 1291900, CC-BY 4.0; León-Reina
+  *et al.* 2016, J. Appl. Cryst. 49, 722, Table 3; Cu Kα1), with both textures refined in each column:
+
+  | mixture | gypsum weighed | one width | `lor_size` and `lor_strain` of the three main phases free | authors |
+  |---|---|---|---|---|
+  | 0.25 % anhydrite | 31.7 | 28.5 | 31.9 | 31.6 |
+  | 0.50 % | 31.6 | 26.9 | 30.9 | 30.7 |
+  | 1.0 % | 31.5 | 27.1 ± 0.5 | 30.8 | 30.7 |
+  | 4.0 % | 30.5 | 27.8 | 31.0 | 30.5 |
+  | 0 % | 31.7 | 34.3 | 35.4 | 34.5 |
+
+  At 1.0 % the error is 9 of the reported esd. Rwp falls from 0.131 to 0.106, the report abstains with no
+  action, and `diagnostics under qpa` holds no warning. Of four mixtures its authors fitted in GSAS-II (Zenodo
+  24091690, CC-BY 4.0), two say it with no change in the fit to see. NiO reads 18.6 wt% with one width and 16.3 with its
+  own, where GSAS-II has 16.4(5), for Rwp 0.0742 and 0.0738. In the second NiO goes 22.6 → 19.4 (19.7(8)) and
+  CuO 12.1 → 14.9 (14.6(13)).
+
+  *Options.* (a) For a structure of several phases with no calibrated instrument, the plan's last profile
+  stage frees one Lorentzian size per phase that the data see. That changes a default, so it is Yue's.
+  (b) `report()` states each phase's own width misfit, as a field with no verdict. (c) One sentence in the
+  skill's QPA row. *Lean:* (a), after a survey of what the programs' QPA guides free, which was not made.
+
 - **2026-12-24 (PR #2638), from [2062](2062-pawley-is-the-structure-free-default.md) (PR #2606): a
   fraction whose scale the user held says nothing of it, and an absent phase can keep one with no
   warning of its own.** Reproduced on `main` at `ed1a60830` (win32, `[dev]`); nothing is built. It joins
