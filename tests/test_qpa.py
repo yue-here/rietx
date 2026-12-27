@@ -18,6 +18,7 @@ from rietx import (
     PatternData,
     Phase,
     Refinement,
+    RefinementPlan,
     Structure,
 )
 from rietx.crystallography.attenuation import (
@@ -632,7 +633,10 @@ def test_two_phase_synthetic_qpa():
     start.phases[0].cell.a.value += 0.01
     start.phases[0].cell.b.value = start.phases[0].cell.c.value = start.phases[0].cell.a.value  # the cell's ties follow a
     ref = Refinement(start, start_ins)
-    result = ref.fit(data, plan="mccusker_default")
+    # one width for both phases, declared: with a width each (WP-2073) the two
+    # scales' correlation drops until the two propagations below agree to
+    # 1.4e-4, and this pattern no longer tells them apart
+    result = ref.fit(data, plan=RefinementPlan.mccusker_default())
 
     assert result.status == "converged"
     assert result.qpa is not None and len(result.qpa.phases) == 2

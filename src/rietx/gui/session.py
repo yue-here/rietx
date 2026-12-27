@@ -771,7 +771,8 @@ class GuiSession:
             # would give an all-Pawley project a Rietveld plan's stages
             kw["plan"] = PlanSpec.from_plan(resolve_plan(
                 _as_plan_argument(body["plan"]),
-                method_mod.plan_mode(structure, mode), instrument.geometry.kind))
+                method_mod.plan_mode(structure, mode), instrument.geometry.kind,
+                len(structure.phases)))
         try:
             with model_read_from(files.read):
                 project = Project.create(path, pattern=pattern, structure=structure,
@@ -2693,26 +2694,29 @@ class GuiSession:
             PROPOSED_SETTINGS_NOTE: json.dumps({"mode": [p.doc.mode, "rietveld"]})})
 
     def _method_now(self, p: Project) -> tuple:
-        """The mode a plan's name is read under, and the geometry beside it, as
-        ``resolve_plan`` and ``PlanSpec.preset_name`` take them."""
+        """The mode a plan's name is read under, and the geometry and number of
+        phases beside it, as ``resolve_plan`` and ``PlanSpec.preset_name`` take
+        them."""
         return (method_mod.plan_mode(p.refinement.structure, p.doc.mode),
-                p.refinement.instrument.geometry.kind)
+                p.refinement.instrument.geometry.kind,
+                len(p.refinement.structure.phases))
 
     def _plan_follows(self, p: Project, was: tuple) -> str | None:
-        """Expand a stored preset again once the project's method (WP-2393)
-        or geometry (WP-2369) has changed from ``was``, :meth:`_method_now`'s
+        """Expand a stored preset again once the project's method (WP-2393),
+        geometry (WP-2369) or number of phases (WP-2073) has changed from ``was``, :meth:`_method_now`'s
         answer before it.
 
         A plan expanded for Pawley never frees a Rietveld phase's scale, and a
         step from before plans were recorded brings none back.  Returns the preset it
         now is, or ``None`` when the plan did not change.
         """
-        mode, geometry = self._method_now(p)
+        mode, geometry, n_phases = self._method_now(p)
         if not method_mod.follow_plan(p.doc, was[0], mode, geometry_was=was[1],
-                                      geometry=geometry):
+                                      geometry=geometry, n_phases_was=was[2],
+                                      n_phases=n_phases):
             return None
         p.save()
-        return p.doc.plan.preset_name(mode, geometry)
+        return p.doc.plan.preset_name(mode, geometry, n_phases)
 
     def instrument_patch(self, body: dict) -> dict:
         """Replace the instrument: one ``edit_model`` node, and what it asks
@@ -6887,7 +6891,7 @@ def _step_content(node) -> str:
 def _calls_setting(now: tuple, then: tuple, method: tuple) -> list[str]:
     """The calls that set ``now``'s regions, range, mode and plan over
     ``then``'s (``Project._settings_in_force``), for the Console.  ``method`` is
-    the mode and geometry a preset's name is read under."""
+    the mode, geometry and phase count a preset's name is read under."""
     calls = (f"p.set_excluded_regions({now[0]!r})", f"p.doc.two_theta_limits = {now[1]!r}",
              f"p.doc.mode = {now[2]!r}", f"p.doc.plan = {_plan_as_python(now[3], method)}")
     return [call for call, a, b in zip(calls, now, then, strict=True) if a != b]
@@ -6902,7 +6906,7 @@ def _plan_as_python(plan: PlanSpec | None, method: tuple) -> str:
     # preset's own expansion does not say
     if name and PlanSpec.from_plan(resolve_plan(name, *method)) == plan:
         return ("rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan("
-                f"{name!r}, {method[0]!r}, {method[1]!r}))")
+                + ", ".join(repr(a) for a in (name, *method)) + "))")
     return ("rx.PlanSpec.model_validate_json("
             f"{plan.model_dump_json(exclude_defaults=True)!r})")
 

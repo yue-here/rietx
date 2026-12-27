@@ -226,27 +226,30 @@ def _from_structure(node: HistoryNode, i: int, name: str) -> bool:
 
 
 def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
-                geometry: str) -> bool:
+                geometry: str, n_phases_was: int | None = None,
+                n_phases: int | None = None) -> bool:
     """Expand ``doc``'s stored preset again once the effective method has gone
     from ``was`` to ``now``, or the instrument's geometry from
     ``geometry_was`` to ``geometry``; ``True`` when the plan changed.
 
     Left alone, Pawley's stages would run on a Rietveld phase and never free
     its scale, and a capillary's would run on a flat plate and refine the zero
-    in place of the specimen displacement (WP-2369).  A preset that is not for ``now`` gives way to the default one,
+    in place of the specimen displacement (WP-2369).  A phase added or removed
+    counts too, as a mixture's preset has a stage a pure phase's has not
+    (WP-2073).  A preset that is not for ``now`` gives way to the default one,
     and its name is kept under :data:`PLAN_KEY` so that a switch back to
     Rietveld brings it back.  An edited plan, and no plan, stay as they are.
     """
-    if doc.plan is None or (was, geometry_was) == (now, geometry):
+    if doc.plan is None or (was, geometry_was, n_phases_was) == (now, geometry, n_phases):
         return False
     kept = doc.ui.get(PLAN_KEY)
     if now == "rietveld" and was != now:
         doc.ui.pop(PLAN_KEY, None)
     # the plan is still the one that stood in for the kept preset
     stands_in = kept in PLAN_INFO and doc.plan == PlanSpec.from_plan(
-        resolve_plan("mccusker_default", was, geometry_was))
+        resolve_plan("mccusker_default", was, geometry_was, n_phases_was))
     name = ("mccusker_default" if stands_in
-            else doc.plan.preset_name(was, geometry_was))
+            else doc.plan.preset_name(was, geometry_was, n_phases_was))
     if name is None:
         return False
     if now not in PLAN_INFO[name].modes:
@@ -255,7 +258,7 @@ def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
         name = "mccusker_default"
     if stands_in and now == "rietveld" and was != now:
         name = kept
-    new = PlanSpec.from_plan(resolve_plan(name, now, geometry))
+    new = PlanSpec.from_plan(resolve_plan(name, now, geometry, n_phases))
     if new == doc.plan:
         return False
     doc.plan = new

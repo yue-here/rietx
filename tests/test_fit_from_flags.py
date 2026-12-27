@@ -191,7 +191,10 @@ def test_a_phase_added_after_the_flags_is_refused_until_it_is_decided(nac):
     ref.edit(structure=structure)
     with pytest.raises(ValueError, match=r"phases\.1\.scale \(CaF2\)"):
         _fit(ref, nac)
-    assert set(ref.use_preset("mccusker_default")) == {"phases.1.scale", "phases.1.cell.a"}
+    # the added phase makes it a mixture, whose preset frees a size for each
+    # phase as well (WP-2073)
+    assert set(ref.use_preset("mccusker_default")) == {
+        "phases.1.scale", "phases.1.cell.a", "phases.0.lor_size", "phases.1.lor_size"}
     assert _fit(ref, nac).statistics.rwp < 0.10
 
 

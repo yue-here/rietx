@@ -431,7 +431,7 @@ def render(project) -> str:
 
     lines.extend(["", *_render_plan(
         doc, ref.instrument.geometry.kind,
-        method_mod.plan_mode(ref.structure, doc.mode))])
+        method_mod.plan_mode(ref.structure, doc.mode), len(ref.structure.phases))])
     rows = project.parameters()
     if not ref.structure.phases:
         # Said rather than left blank (WP-1207): a document with no phase block
@@ -498,7 +498,7 @@ def _render_peaks(project) -> list[str]:
 
 
 def _plan_of(doc: ProjectDoc, geometry: str | None,
-             mode: Mode | None = None) -> PlanSpec:
+             mode: Mode | None = None, n_phases: int | None = None) -> PlanSpec:
     """The plan Run plan runs: the project's, or the default one that
     ``fit`` falls back to where the project names none.
 
@@ -509,14 +509,14 @@ def _plan_of(doc: ProjectDoc, geometry: str | None,
     if doc.plan is not None:
         return doc.plan
     return PlanSpec.from_plan(resolve_plan("mccusker_default", mode or doc.mode,
-                                           geometry))
+                                           geometry, n_phases))
 
 
 def _render_plan(doc: ProjectDoc, geometry: str | None = None,
-                 mode: Mode | None = None) -> list[str]:
+                 mode: Mode | None = None, n_phases: int | None = None) -> list[str]:
     """The plan block."""
-    spec = _plan_of(doc, geometry, mode)
-    name = spec.preset_name(mode or doc.mode, geometry)
+    spec = _plan_of(doc, geometry, mode, n_phases)
+    name = spec.preset_name(mode or doc.mode, geometry, n_phases)
     head = f"plan {name or 'custom'}"
     if doc.plan is None:
         head = head.ljust(34) + "# no plan chosen yet, so a run uses this one"
@@ -1174,7 +1174,8 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             fail(line, numbered, stage.name)
     _plan_changes(parsed, doc, delta, fail,
                   project.refinement.instrument.geometry.kind,
-                  method_mod.plan_mode(project.refinement.structure, doc.mode))
+                  method_mod.plan_mode(project.refinement.structure, doc.mode),
+                  len(project.refinement.structure.phases))
 
     # Blocks before their rows, and a bad block *suppresses* its rows: a
     # mistyped 'phase 7' otherwise reports itself once and then twenty
@@ -1238,7 +1239,7 @@ def _regions(regions) -> list[tuple[float, float]]:
 
 
 def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
-                  fail, geometry: str | None, mode: Mode) -> None:
+                  fail, geometry: str | None, mode: Mode, n_phases: int) -> None:
     """The ``plan`` line names a preset; the ``stage`` lines are the plan itself.
 
     Both can be edited, and they can contradict each other, so the rule is
@@ -1247,8 +1248,8 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     discarding the stage lines the user is looking at is the worse failure.
 
     """
-    current = _plan_of(doc, geometry, mode)
-    current_name = current.preset_name(mode, geometry)
+    current = _plan_of(doc, geometry, mode, n_phases)
+    current_name = current.preset_name(mode, geometry, n_phases)
     # a document from before a preset's rename still opens
     named = STORED_PRESET_NAMES.get(parsed.plan_name, parsed.plan_name)
     name_changed = named is not None and named not in (
@@ -1614,6 +1615,7 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     # one the project will run in (:func:`rietx.gui.method.plan_mode`)
     structure = project.refinement.structure
     geometry = project.refinement.instrument.geometry.kind
+    n_phases = len(structure.phases)
     was = method_mod.plan_mode(structure, project.doc.mode)
     mode = method_mod.plan_mode(
         structure, delta.settings.get("mode", project.doc.mode))
@@ -1621,17 +1623,19 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
         # a preset is stored expanded through the mode the project will run
         # in, as the GUI's preset route stores it, because a project's plan
         # runs verbatim (WP-2102)
-        spec = (PlanSpec.from_plan(resolve_plan(delta.plan["preset"], mode, geometry))
+        spec = (PlanSpec.from_plan(resolve_plan(delta.plan["preset"], mode, geometry,
+                                                n_phases))
                 if "preset" in delta.plan
                 else PlanSpec.model_validate(delta.plan["plan"]))
         project.doc.plan = spec
-        calls.append(f"p.doc.plan = {_plan_as_python(spec, (mode, geometry))}")
+        calls.append(f"p.doc.plan = {_plan_as_python(spec, (mode, geometry, n_phases))}")
     else:
         # a stored preset follows the mode, as it does from the window (WP-2393)
         if method_mod.follow_plan(project.doc, was, mode, geometry_was=geometry,
-                                  geometry=geometry):
+                                  geometry=geometry, n_phases_was=n_phases,
+                                  n_phases=n_phases):
             calls.append("p.doc.plan = "
-                         f"{_plan_as_python(project.doc.plan, (mode, geometry))}")
+                         f"{_plan_as_python(project.doc.plan, (mode, geometry, n_phases))}")
     settings = delta.settings
     if "mode" in settings:
         project.doc.mode = settings["mode"]

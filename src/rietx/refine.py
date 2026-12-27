@@ -5954,7 +5954,8 @@ class Refinement:
         self._before_write()
         preset = current_preset(preset)
         check_choice("preset", preset, tuple(PLAN_PRESETS))
-        plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind)
+        plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind,
+                            len(self.structure.phases))
         if not _is_flags_alone(preset):
             raise ValueError(
                 f"{preset!r} solves to a tighter tolerance than a flag can carry. "
@@ -9292,7 +9293,8 @@ class Refinement:
             _refuse_unstated_texture(self.structure, self.instrument, mode, "fit()")
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
-                else resolve_plan(plan, mode, self.instrument.geometry.kind))
+                else resolve_plan(plan, mode, self.instrument.geometry.kind,
+                                  len(self.structure.phases)))
         refuse_numbered_stages(plan.stages, self.structure)
         plan, self._wavelength_note, self._tube_wavelength = settle_wavelength(
             plan, self._working_table(), self.instrument)
@@ -11576,7 +11578,8 @@ class Refinement:
             # (WP-2102); the geometry is the compiled model's kind, the one the
             # fit ran under, never the live instrument a later edit restated
             plan = resolve_plan(plan, self.result_.mode,
-                                self._model.geometry_kind)
+                                self._model.geometry_kind,
+                                len(self._model.phases))
         # the answer frozen with the result, never the live models: a later
         # cancelled fit keeps its completed stages and this result (WP-1421)
         answer = self._answer

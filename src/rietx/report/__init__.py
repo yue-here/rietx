@@ -483,7 +483,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         from ..strategy.staged import resolve_plan
 
         plan = resolve_plan(plan, result.mode,
-                            model.geometry_kind if model is not None else None)
+                            model.geometry_kind if model is not None else None,
+                            None if structure is None else len(structure.phases))
     # the drawn widths a residual peak's distance is counted in are the
     # model's, and a bank's regions are cut around its drawn lines (#1978)
     report = build_layer0(result, top_n=top_n, min_peak_sigma=min_peak_sigma,
