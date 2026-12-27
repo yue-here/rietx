@@ -48,6 +48,12 @@ NO_ATOMS = "This phase has a cell and no atoms. Add them from a CIF."
 MODULATED = ("This phase has a modulation, and only a Pawley fit gives its satellites "
              "an intensity.")
 
+#: Why a bare cell cannot be given back a modulated phase's atoms: they come back
+#: with the modulation, on Pawley (WP-2420).
+MODULATED_BEFORE = ("The atoms of this phase are in step {step}, where it has a modulation, "
+                    "and only a Pawley fit gives its satellites an intensity. Go to that "
+                    "step to have both back.")
+
 #: The ``ui`` key holding the Rietveld preset a switch to Pawley put aside.
 PLAN_KEY = "rietveld_plan"
 
@@ -191,6 +197,9 @@ def choices(structure: Structure, mode: str, tree: RefinementTree,
         elif why is None and needs_atoms(phase):
             if back is None:
                 to_rietveld = NO_ATOMS
+            elif any(ph.modulation is not None
+                     for ph in back.state.structure.phases[i:i + 1]):
+                to_rietveld = MODULATED_BEFORE.format(step=back.id)
             else:
                 source = back.id
         out.append({"phase": i, "method": now, "choices": {
@@ -288,10 +297,11 @@ def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
 def restored(source: Structure, current: Structure) -> Structure:
     """``source``'s phases fitted by Rietveld, then the phases of ``current``
     that were added since: those with atoms, under a name ``source`` lacks.  A
-    modulated phase stays on Pawley, the one method that fits it (WP-2420)."""
+    modulated phase stays on Pawley, the one method that fits it (WP-2420), and
+    a phase with a held table keeps it, as :func:`marked` leaves it."""
     out = marked(source, "rietveld")
     for phase in out.phases:
-        if phase.modulation is not None:
+        if phase.modulation is not None and phase.intensities != "extracted":
             phase.intensities = "pawley"
     names = {ph.name for ph in out.phases}
     out.phases.extend(ph.model_copy(deep=True) for ph in current.phases

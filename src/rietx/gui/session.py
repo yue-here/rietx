@@ -2590,10 +2590,23 @@ class GuiSession:
                    else method_mod.conflict(structure, p.doc.mode))
         if refused:
             raise GuiError(refused, where=["mode"])
-        node, said = self._edit(structure=structure,
-                                label=body.get("label") or "structure edited",
-                                read=files.read)
-        self._plan_follows(p, was)
+        # before the step, which records the plan: going back to it keeps the q
+        # of a first modulation (WP-2420)
+        stood = p.doc.plan, dict(p.doc.ui)
+        now = (method_mod.plan_mode(structure, p.doc.mode), was[1],
+               has_modulation(structure))
+        followed = method_mod.follow_plan(
+            p.doc, was[0], now[0], geometry_was=was[1], geometry=was[1],
+            modulated_was=was[2], modulated=now[2])
+        try:
+            node, said = self._edit(structure=structure,
+                                    label=body.get("label") or "structure edited",
+                                    read=files.read)
+        except Exception:
+            p.doc.plan, p.doc.ui = stood
+            raise
+        if followed:
+            p.save()
         return {"node_id": node, "warnings": said, **self.structure()}
 
     def structure_method(self, body: dict) -> dict:

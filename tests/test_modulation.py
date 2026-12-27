@@ -854,10 +854,17 @@ def test_a_plan_that_leaves_q_out_is_no_preset_beside_a_modulation(gui):
     assert project._plan_in_words(project.doc.plan).startswith("the stages ")
 
 
-def test_a_first_modulation_brings_a_stored_preset_its_q(tmp_path):
+def _refuses(**_):
+    from rietx.gui.session import GuiError
+
+    raise GuiError("no")
+
+
+def test_a_first_modulation_brings_a_stored_preset_its_q(tmp_path, monkeypatch):
     """The plan was the preset until the edit, so it is expanded again with it.  Left as
     stored, it no longer followed a change of fit mode either."""
     from rietx.gui import GuiSession
+    from rietx.gui.session import GuiError
     from tests.test_project import _write_xye
 
     project = rx.Project.create(
@@ -871,8 +878,19 @@ def test_a_first_modulation_brings_a_stored_preset_its_q(tmp_path):
     try:
         name = session.plan()["preset"]
         assert name is not None
-        session.structure_patch({"structure": rx.Structure(
-            phases=[_phase(_mod(vary=False))]).model_dump(mode="json")})
+        body = {"structure": rx.Structure(
+            phases=[_phase(_mod(vary=False))]).model_dump(mode="json")}
+        with monkeypatch.context() as patch, pytest.raises(GuiError, match="no"):
+            patch.setattr(session, "_edit", _refuses)
+            session.structure_patch(body)
+        assert session.project.doc.plan == _q_left_out(now)  # a refused edit moves nothing
+        session.structure_patch(body)
+        assert session.project.doc.plan == now
+        assert session.plan()["preset"] == name
+        # the step has it on record, so going back and forward keeps q
+        root, edited = project.history.order[0], project.refinement._head_id
+        session.history_checkout({"node_id": root})
+        session.history_checkout({"node_id": edited})
         assert session.project.doc.plan == now
         assert session.plan()["preset"] == name
     finally:
@@ -889,6 +907,36 @@ def test_a_phase_given_its_atoms_back_leaves_the_modulated_one_on_pawley():
     plain.intensities = "pawley"
     back = restored(rx.Structure(phases=[plain, held]), rx.Structure(phases=[plain, held]))
     assert [ph.intensities for ph in back.phases] == ["structure", "pawley"]
+
+    # a held table is the phase's own, and leaves with its mark
+    table = held.model_dump(mode="json") | {
+        "intensities": "extracted",
+        "extracted_intensities": {"hkl": [[1, 0, 0]], "f_squared": [1.0]}}
+    kept = rx.Structure(phases=[rx.Phase.model_validate(table)])
+    back = restored(kept, rx.Structure(phases=[plain]))
+    assert back.phases[0].intensities == "extracted"
+    rx.Structure.model_validate(back.model_dump())
+
+
+def test_a_step_with_a_modulation_is_no_way_back_to_rietveld():
+    """Its phase would come back on Pawley, under a step labelled Rietveld."""
+    from types import SimpleNamespace
+
+    from rietx.gui.method import choices
+    from rietx.schemas.structure import lebail_scaffold
+
+    cell = _phase(None).cell
+    bare = lebail_scaffold("P 1", tuple(
+        getattr(cell, k).value for k in ("a", "b", "c", "alpha", "beta", "gamma"))).phases[0]
+    for modulation, available in ((None, True), (_mod(), False)):
+        step = SimpleNamespace(id="n1", state=SimpleNamespace(
+            structure=rx.Structure(phases=[_phase(modulation)])))
+        tree = SimpleNamespace(lineage=lambda head, step=step: [step])
+        row = choices(rx.Structure(phases=[bare]), "pawley", tree, "n1")[0]
+        rietveld = row["choices"]["rietveld"]
+        assert rietveld["available"] is available
+        assert rietveld["restores_from"] == ("n1" if available else None)
+        assert available or "n1" in rietveld["reason"]
 
 
 def test_the_gui_offers_a_modulated_phase_pawley_alone(gui):
