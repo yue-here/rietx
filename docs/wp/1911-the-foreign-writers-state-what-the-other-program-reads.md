@@ -678,7 +678,8 @@ land alone before the transform exists.
   **What it means:** someone who refits a finished refinement in rietx starts from its beam, its widths and its zero,
   or is told which number to type in.
   - *Polarisation.* A file's K is named where an `Instrument` preset sets another one at that wavelength, to the
-    third decimal. `topas.to_instrument` now sets K from `LP_Factor`, as the FullProf call did. The conventions
+    third decimal (Yue, 2026-12-27: "Yes to all of the smaller ones", this comparison among
+    them). `topas.to_instrument` now sets K from `LP_Factor`, as the FullProf call did. The conventions
     were checked on numbers: FullProf K = 1/(1 + Cthm) under `Ilo` 0, GSAS-II `Polariz.` = K at `Azimuth` 0, TOPAS
     K = 1/(1 + cos²c), GSAS `POLA` = K at `IPOLA` 0. They reproduce FullProf's `CORR` to 3e-5 and GSAS-II's `Icorr` to 4e-4. A GSAS `IPOLA` away from 0, a GSAS-II azimuth and a Jana
     polarisation are named in the file's own words with no K. The rule that left K out was Claude's (`4bdfd02fb3`, `54b200e642`).
@@ -701,7 +702,7 @@ land alone before the transform exists.
     refusals are the time-of-flight banks, 36 detector slices with an azimuth, 3 with a `Z` and GSAS-II's own PbSO₄
     X-ray histogram, whose Gaussian width goes negative above 74.6°, inside its range. GSAS-II draws those peaks
     with no Gaussian part, and `read_gsas2_instprm` reads the same numbers. The refusal follows
-    `fullprof.to_instrument`'s rule (WP-2326). **The name waits for Yue.**
+    `fullprof.to_instrument`'s rule (WP-2326). **The name is ruled:** Yue, 2026-12-27: "Yes to all of the smaller ones", this name among them.
   - *Settled by Claude, with the blind check's pick.* (1) K is named where it differs, with a rounding tolerance
     alone: the check's pick, over a threshold of 0.03. (2) The `Asy` file is read, the term left out: the check's
     pick. It also asked the warning to name `axial_sl` and `axial_hl`. That part was measured on PbSO₄ against
