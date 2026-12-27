@@ -1906,6 +1906,12 @@ class FitReport(Base):
     #: compiled model is supplied, independent of the maturity gate (texture is
     #: a common *cause* of an immature fit, so it must still be reported)
     texture: list[TextureAnalysis] = Field(default_factory=list)
+    #: the same diagnostic read with the atoms at the coordinates the fit
+    #: began from and everything else at the answer, one row for each phase
+    #: that declares no texture and whose atoms moved.  Refined atoms can
+    #: imitate a texture and hide it from ``texture``.  ``None`` where it was
+    #: not measured: no such phase, or no record of where the atoms began
+    texture_at_start: list[TextureAnalysis] | None = None
     #: per-phase Stephens anisotropic-strain diagnostic; populated on the same
     #: terms as ``texture`` and for the same reason — a directional width error
     #: no model accounts for is a common cause of an immature fit, so it must
