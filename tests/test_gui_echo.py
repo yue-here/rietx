@@ -248,8 +248,12 @@ def _twice(model) -> str:
 
 
 @pytest.fixture
-def pair(base, tmp_path):
-    out = Pair(base, tmp_path)
+def pair(base, tmp_path, monkeypatch):
+    # the window writes under the home and working folders alone, and a pytest
+    # ``tmp_path`` may be under neither (``/tmp`` on Linux)
+    root = tmp_path.resolve()
+    monkeypatch.setattr(GuiSession, "_fs_roots", lambda self: [root])
+    out = Pair(base, root)
     yield out
     out.close()
 
