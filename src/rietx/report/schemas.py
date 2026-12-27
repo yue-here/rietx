@@ -22,7 +22,6 @@ from pydantic import Field, model_validator
 
 from ..schemas.common import Base, Diagnostic
 from ..schemas.results import (
-    AtomShift,
     CorrelationPair,
     GeometryTable,
     PhaseMicrostructure,
@@ -1921,12 +1920,6 @@ class FitReport(Base):
     #: Evidence, never a verdict: McCusker §11's "chemical sense of the
     #: structural model" is the reader's judgement, and nothing here scores it
     geometry: GeometryTable | None = None
-    #: how far the fits moved each refined atom from the coordinates the caller
-    #: set, largest first, with esds (WP-2004).  ``Refinement.report()`` fills
-    #: it, ``[]`` where no atom was refined.  ``None`` where no start is known:
-    #: a report built from a result alone, a reopened project, a joint or a
-    #: structure-free fit
-    atom_shifts: list[AtomShift] | None = None
     #: per-phase coherent domain size and microstrain with esds (WP-1131),
     #: carried through from the result.  Model-free like ``geometry`` — a
     #: width is a width whether or not the fit is mature enough to linearise —

@@ -102,7 +102,7 @@ open under the same track; neither tiers a gate.
   power instead. 7714351 is detected in one of its eight displaced starts, so the action helps a user whose structure is
   nearly right. *(Dated 2026-12-27: that count was of larger displacements than stated. The trial scaled each by a,
   so 0.1 Å along the 21 Å c axis was 0.35 Å. In true Å it is detected in 8 of 8 starts up to 0.1 Å and in 4 of 9 from 0.2
-  to 0.5 Å. Built: the entry of that date.)* The three missed throughout are a separate question, about the threshold.
+  to 0.5 Å. Built, and taken out the same day on Yue's word: the entries of that date.)* The three missed throughout are a separate question, about the threshold.
 
 - **From WP-2348 (2026-12-23): `strain._GAUSS_NEWTON_ITERATIONS` fails the tier-1 route
   `2004-batch/rows.json` gives it.** *(Dated 2026-12-24: answered. The constant and the step
@@ -384,9 +384,16 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-27 (last) — the texture reading at the starting atoms and the shifts' field are taken out (ghostshift runner, batch 30)
+
+**Taken out on Yue's word, 2026-12-27:** "where did this come from? my lean is against". Nobody had asked for the check. An agent
+built it after one published pattern, COD 7714351, where the refined atoms hid a texture. What went: `FitReport.texture_at_start`,
+the suggestion read from it, and `build_report(start_values=)`. `FitReport.atom_shifts` and `AtomShift` went with it, an agent's
+addition too. The line that prints the three largest atom shifts stays. The two entries below keep the measurements.
+
 ### 2026-12-27 (later) — the atom shifts are a field (ghostshift runner, branch `ahead-1227`)
 
-**Not approved: the name `atom_shifts` is a question for the maintainer.** One commit, which reverts alone. `FitReport.atom_shifts` lists
+*(Taken out the same day: the entry above.)* One commit, which reverts alone. `FitReport.atom_shifts` lists
 one `AtomShift` (`phase_index`, `atom`, `shift` in Å, `stderr`) per refined atom, largest first, from `geometry.atom_shifts`.
 `Refinement.report()` fills it, and the printed line reads its three largest, so the summary's text does not change.
 
@@ -401,11 +408,11 @@ Answers the hunt 13 item under § Inherited. Two parts, and the second, fc079e2b
 
 **1. The structure summary prints the three largest atom shifts** from the coordinates the fits began from, in Å with
 esds (`geometry.atom_shifts`). No field, no limit. **Settled by Claude as a printed number under the 2026-11-22
-delegation, checked blind.** The blind check would also put the number in a result field. That name is a question for the maintainer.
+delegation, checked blind.** The blind check would also put the number in a result field. That was built and taken out the same day.
 No existing code speaks of a shift, a bond length or a contact: on COD 7714351 the oxygen ends 1.72 Å from another oxygen
 and what prints is about negative Biso, polarisation, axial divergence and widths.
 
-**2. `FitReport.texture_at_start`, waiting on the maintainer** (a new field name, and a limit firing a suggestion in one more
+**2. `FitReport.texture_at_start`, taken out the same day (the first entry of this date)** (a new field name, and a limit firing a suggestion in one more
 place). The same check and limits, with the atoms' coordinates put back and all else at the answer, on a phase that
 declares no texture. Fits with no texture in the model:
 

@@ -268,7 +268,6 @@ from .schemas.plan import (
 from .schemas.results import (
     DELIVERABLES,
     AbsorptionCorrection,
-    AtomShift,
     CellMassCalibration,
     FitRange,
     GeometryRequest,
@@ -11723,16 +11722,14 @@ class Refinement:
         nulls = self._position_nulls
         kw.setdefault("position_nulls", nulls[1] if nulls is not None
                       and nulls[0] is self.result_ else None)
-        report = build_report(self.result_, model=self._model,
-                              values=answer["values"], plan=plan,
-                              structure=answer["structure"],
-                              instrument=answer["instrument"],
-                              held=list(answer["held"]),
-                              free_paths=refined,
-                              instrument_y_refined=answer["instrument_y_refined"],
-                              **kw)
-        report.atom_shifts = self._atom_shifts()
-        return report
+        return build_report(self.result_, model=self._model,
+                            values=answer["values"], plan=plan,
+                            structure=answer["structure"],
+                            instrument=answer["instrument"],
+                            held=list(answer["held"]),
+                            free_paths=refined,
+                            instrument_y_refined=answer["instrument_y_refined"],
+                            **kw)
 
     def split_site_tests(self, data: PatternData, *, sites=None):
         """Whether ``data`` can tell each split site from one elongated atom (WP-2053).
@@ -11983,7 +11980,7 @@ class Refinement:
             else:
                 lines.append("    qpa: none (Le Bail scales are degenerate)")
         elif deliverable == "structure":
-            lines += self._atom_shift_lines(report)
+            lines += self._atom_shift_lines()
             lines += _exchangeability_lines(result)
         elif deliverable == "cell":
             lines += _cell_lines(result)
@@ -12014,22 +12011,8 @@ class Refinement:
                 f"{', '.join(repr(d) for d in DELIVERABLES)}")
         return lines
 
-    def _atom_shifts(self) -> list[AtomShift] | None:
-        """:attr:`FitReport.atom_shifts`, or ``None`` where no fit of this
-        object left a record of where the atoms began."""
-        live, answer = self._answer_covariance, self._answer
-        if (live is None or live[0] is not self.result_ or not answer.get("atoms_from")
-                or self._model.mode != "rietveld"):
-            return None
-        _result, table, theta, stderr_internal, correlation, discarded = live
-        return atom_shifts([cp.sites for cp in self._model.phases], table, theta,
-                           answer["structure"], answer["atoms_from"],
-                           stderr_internal=stderr_internal,
-                           correlation=correlation, discarded=discarded)
-
-    def _atom_shift_lines(self, report) -> list[str]:
-        """How far the fit moved the atoms, the three largest of
-        ``report.atom_shifts``.
+    def _atom_shift_lines(self) -> list[str]:
+        """How far the fit moved the atoms, the three largest shifts.
 
         A number for the reader and no judgement: a large shift is the answer
         of a rough start and the damage of an effect the model leaves out
@@ -12038,14 +12021,21 @@ class Refinement:
         says when the atoms absorb a texture).
         Empty where no atom moved, and for a result no fit of this object made.
         """
-        moved = [row for row in report.atom_shifts or [] if row.shift > 0.0]
+        live, answer = self._answer_covariance, self._answer
+        if (live is None or answer is None or not answer.get("atoms_from")
+                or self._model is None or self._model.mode != "rietveld"):
+            return []
+        _result, table, theta, stderr_internal, correlation, discarded = live
+        moved = atom_shifts([cp.sites for cp in self._model.phases], table, theta,
+                            answer["structure"], answer["atoms_from"],
+                            stderr_internal=stderr_internal,
+                            correlation=correlation, discarded=discarded)
         if not moved:
             return []
-        phases = self._answer["structure"].phases
-        rows = [(f"{phases[row.phase_index].name} " if len(phases) > 1 else "")
-                + f"{row.atom} {row.shift:.2f} Å"
-                + (" (no esd)" if row.stderr is None else f" ± {row.stderr:.2g}")
-                for row in moved[:3]]
+        several = len(answer["structure"].phases) > 1
+        rows = [(f"{phase} " if several else "") + f"{label} {shift:.2f} Å"
+                + (" (no esd)" if esd is None else f" ± {esd:.2g}")
+                for phase, label, shift, esd in moved[:3]]
         return ["    largest atom shifts from the starting coordinates: "
                 + ", ".join(rows)]
 

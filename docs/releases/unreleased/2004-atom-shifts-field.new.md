@@ -1,1 +1,0 @@
-- **`FitReport.atom_shifts` holds how far the fit moved each refined atom** (WP-2004), in Å with its esd, largest first. `Refinement.report()` fills it, and it is `None` where the starting coordinates are not known, as in a reopened project.

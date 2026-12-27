@@ -712,11 +712,9 @@ def _covariance(table, theta, ip: int, bases: tuple[str, ...], stderr_internal,
 
 
 def atom_shifts(sites_of, table, theta: np.ndarray, structure, start: dict, *,
-                stderr_internal=None, correlation=None, discarded=None):
-    """One :class:`~rietx.schemas.results.AtomShift` per refined atom, largest first.
-
-    An atom is refined where the answer frees one of its coordinates, or where
-    it stands away from its start because an earlier fit moved it.
+                stderr_internal=None, correlation=None, discarded=None,
+                ) -> list[tuple[str, str, float, float | None]]:
+    """``(phase name, atom label, Å, esd)`` for each atom that moved, largest first.
 
     How far each atom stands from ``start[(phase index, atom index)]``, the
     fractional coordinates a fit began from.  The distance is to the
@@ -729,10 +727,7 @@ def atom_shifts(sites_of, table, theta: np.ndarray, structure, start: dict, *,
     measured nothing.  The cell's own esd
     is left out: it scales a shift by parts in 10⁴.
     """
-    from ..schemas.results import AtomShift
-
     values = table.decode(theta)
-    moving = set(table.moving_paths)
     neighbours = np.array(list(np.ndindex(3, 3, 3)), dtype=np.float64) - 1.0
     out = []
     for ip, (sites, phase) in enumerate(zip(sites_of, structure.phases, strict=True)):
@@ -747,27 +742,25 @@ def atom_shifts(sites_of, table, theta: np.ndarray, structure, start: dict, *,
             if began is None:
                 continue
             now = _xyz_np(values, bases, j)
-            if (np.array_equal(now, began)
-                    and moving.isdisjoint(f"{bases[j]}.{c}" for c in "xyz")):
+            if np.array_equal(now, began):
                 continue
             rot, tran = sites.ops[j]
             step = now - (np.einsum("mab,b->ma", rot, np.asarray(began)) + tran)
             step = ((step - np.round(step))[:, None, :] + neighbours).reshape(-1, 3)
             length = np.sqrt(np.einsum("ma,ab,mb->m", step, metric, step))
             at = int(np.argmin(length))
+            if length[at] <= 0.0:
+                continue
             row = np.zeros(3 * len(bases) + len(_CELL_NAMES))
-            if length[at] > 0.0:
-                row[3 * j:3 * j + 3] = metric @ step[at] / length[at]
-            moved.append((atom.label, float(length[at])))
+            row[3 * j:3 * j + 3] = metric @ step[at] / length[at]
+            moved.append((phase.name, atom.label, float(length[at])))
             rows.append(row)
         cov = _covariance(table, theta, ip, bases, stderr_internal, correlation,
                           discarded) if moved else None
         esds = ([None] * len(moved) if cov is None else
                 [full for full, _ in _row_sigmas(np.array(rows), np.array(rows), cov)])
-        out += [AtomShift(phase_index=ip, atom=label, shift=shift,
-                          stderr=esd if shift > 0.0 else None)
-                for (label, shift), esd in zip(moved, esds, strict=True)]
-    return sorted(out, key=lambda row: -row.shift)
+        out += [(*m, esd) for m, esd in zip(moved, esds, strict=True)]
+    return sorted(out, key=lambda row: -row[2])
 
 
 def _torsion_row(ip: int, labels, item: _Torsion, codes, values, sigma):

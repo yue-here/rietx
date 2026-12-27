@@ -644,8 +644,3 @@ half of the scan's rule.
 ``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
 before, now count its rows, and ``abstained_reason`` says that Layer 1 and
 Layer 2 did not run.  Nothing moved on a scan.
-
-Also in 1.37 (WP-2004): ``FitReport.atom_shifts`` is new, one ``AtomShift`` per refined atom:
-its distance in Å from the coordinates the caller set, with its esd.  ``None`` where no start is
-known.  ``summary(deliverable="structure")`` prints its three largest, as before.  An older build
-refuses a report holding the key.  No threshold moved.
