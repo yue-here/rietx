@@ -35,7 +35,11 @@ export function tickedCall(stages: boolean, settings = true): string {
   return `p.fit(${args.join(", ")})${settings ? "" : "  # the ticked parameters"}`;
 }
 
-/** Run plan's call. A project that stores no plan runs the default one. */
+/** Run plan's call. A project that stores no plan runs the default one, which
+ *  the server reads under what the project does. `p.fit` reads a name under
+ *  `doc.mode`, still "rietveld" where every phase is marked Pawley, so there
+ *  the call names Pawley's own default. */
 export function planCall(doc: any): string {
-  return doc?.doc?.plan ? "p.fit(plan=p.doc.plan)" : 'p.fit(plan="mccusker_default")';
+  if (doc?.doc?.plan) return "p.fit(plan=p.doc.plan)";
+  return doc?.method === "pawley" ? 'p.fit(plan="pawley_default")' : 'p.fit(plan="mccusker_default")';
 }

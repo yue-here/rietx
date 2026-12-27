@@ -334,6 +334,33 @@ def test_an_intensity_the_mode_fixes_is_not_suggested(fixed, expected):
     assert {a.kind: a.alternatives for a in actions} == expected
 
 
+@pytest.mark.parametrize("wavelength", [0.7, 1.4])
+def test_the_biso_trend_is_in_square_angstrom(wavelength):
+    """I ∝ exp(−2B sin²θ/λ²), so a model whose Biso is 0.02 Å² too high leaves
+    a relative error of slope 0.04 Å² at any wavelength; in Å⁻² it would move
+    by a factor of 16 between these two."""
+    from rietx.report.layer1 import analyse_trends
+    from rietx.report.layer2 import suggest_actions
+    from rietx.report.schemas import BasisCoefficient, RegionAttribution
+
+    regions = []
+    for tt in np.linspace(20.0, 120.0, 8):
+        s2 = (np.sin(np.radians(tt / 2)) / wavelength) ** 2
+        regions.append(RegionAttribution(
+            two_theta_lo=tt - 0.5, two_theta_hi=tt + 0.5, mean_two_theta=tt,
+            n_reflections=1, mean_fwhm=0.1, chi2_share=0.1, r2=0.9,
+            gram_condition=1.0, gates_passed=True, coefficients=[BasisCoefficient(
+                kind="intensity", value=float(np.expm1(2 * 0.02 * s2)), stderr=1e-3,
+                significant=True, share=1.0)]))
+    trends = analyse_trends(regions, wavelength)
+    slope = next(t for trend in trends for t in trend.templates
+                 if t.name == "sin2_over_lambda2")
+    assert slope.coefficient == pytest.approx(0.04, rel=0.05)
+    action = next(a for a in suggest_actions(regions, trends, rwp=0.1)
+                  if a.kind == "refine_biso")
+    assert f"({slope.coefficient:+.3g} ± {slope.stderr:.2g} Å², " in action.rationale
+
+
 def test_what_the_mode_fixes_is_read_per_phase():
     from types import SimpleNamespace
 

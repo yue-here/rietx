@@ -63,7 +63,7 @@
    *  the pending edits on the paths it ended. Returns the test for those
    *  paths, or `null` when it ended none. */
   function landedEdit(answer: InstrumentEdit, echo: string,
-                      script: string | null): ((path: string) => boolean) | null {
+                      script: string): ((path: string) => boolean) | null {
     for (const line of registerEcho(answer, echo))
       say("call", line, line === echo ? script : undefined);
     const ended = endedBy(answer);
@@ -242,8 +242,11 @@
     const went = edits;
     try {
       const preview = await api.uploadFile("instrument", file);
-      landedEdit(await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`),
-                 `ref.edit(instrument=rx.load_instrument_profile(${py(file.name)}))`, null);
+      const answer: any = await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`);
+      // the browser gives the file's name and no folder, so the script carries
+      // the instrument it held
+      landedEdit(answer, `ref.edit(instrument=rx.load_instrument_profile(${py(file.name)}))`,
+                 instrumentScript(answer.instrument));
       edits = unsent(edits, went);
       refusal = "";
       onlanded();

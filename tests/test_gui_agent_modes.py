@@ -312,7 +312,8 @@ def test_what_auto_took_is_said_while_an_older_proposal_waits(window):
     assert out.status == "current" and _head(session) == out.node
     answer = session.agent()
     assert answer["notice"]["node"] == waiting.node
-    assert answer["taken"] == {"node": out.node, "why": "another line", "from": mine}
+    assert answer["taken"] == {"node": out.node, "why": "another line", "from": mine,
+                               "kept": []}
 
 
 def test_a_proposal_that_ran_no_fit_shows_no_rwp_as_its_own(window):

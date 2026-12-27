@@ -207,7 +207,6 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   null cell length that symmetry leaves free stays refused (PR #2240), and so does a bare R
   symbol without its angles.
   Source: [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
-
 - **2026-12-24, Yue.** Going back in the history is "fully restoring the previous state", as in
   general software. "I'm not 100% though, since this is new territory for xrd". So a step stores
   its excluded regions, and going back restores its settings and plan (12-26: "yes"). [WP-1990](wp/1990-the-correlation-matrix-reaches-the-result.md).

@@ -496,7 +496,7 @@ These diagnostics fence that, and none of them alters a fitted value.
 
 | Code | Says |
 |---|---|
-| `SEQUENTIAL_RESEED` | the warm start was rejected and the pattern was refitted cold |
+| `SEQUENTIAL_RESEED` | the warm start was rejected and the pattern was refitted cold; not raised on a pattern the chain stepped over |
 | `SEQUENTIAL_UNRECOVERED` | the pattern's fit was rejected on every attempt; it seeded no successor and joined no median |
 | `SEQUENTIAL_PATH_CHECK_NOT_RUN` | under `direction="both"`, the comparison did not run |
 | `SEQUENTIAL_PATH_CHECK_INCOMPLETE` | under `direction="both"`, the comparison ran on fewer patterns or paths than the series has |

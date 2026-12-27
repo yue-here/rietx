@@ -84,6 +84,8 @@ _PDCIF_MONITOR = ("_pd_meas_counts_monitor", "_pd_meas_intensity_monitor")
 #: (dictionary), so it may hold a rate.
 _PDCIF_MONITOR_INTENSITY = "_pd_meas_intensity_monitor"
 _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
+#: The authors' calculated curve, never read as y.
+_PDCIF_CALC = ("_pd_calc_intensity_total", "_pd_calc_intensity_net")
 #: A net column whose every point stands at least this many σ above zero is
 #: reported as carrying a background.  The pdCIF dictionary defines the item as
 #: the intensities "after background subtraction", and a subtracted pattern
@@ -190,6 +192,13 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     reads, and ``PATTERN_ZERO_WEIGHT_EXCLUDED`` (info) counts them.  Every other
     point keeps σ = 1/√w.  Before, one zero dropped the whole column to the
     Poisson fallback and said nothing.
+
+    A run of ``.`` weights at an end of the scan, on points whose calculated
+    intensity is ``.`` as well, is a range the authors left out of their fit:
+    GSAS writes a point outside its fitted range so (:func:`_left_out_ends`).
+    Each run becomes an ``excluded_regions`` entry, whichever item gave σ, and
+    ``PATTERN_ZERO_WEIGHT_EXCLUDED`` says how many points and how to fit them.
+    σ is untouched: an empty weight still costs the column, as above.
 
     Intensity: the first of ``_pd_proc_intensity_total``,
     ``_pd_meas_intensity_total``, ``_pd_meas_counts_total`` and
@@ -322,6 +331,8 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
             report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
                                 diagnostics=diagnostics)
 
+    ends, calc_tag = _left_out_ends(chosen, len(y))
+    left_out = tt[ends]
     # σ = +∞ is the zero-weight marker above, so the finite-row check keeps it
     tt, y, sigma = ascending(tt, y, sigma, path=p, fmt=PDCIF,
                              keep_infinite_sigma=True, diagnostics=diagnostics)
@@ -340,6 +351,15 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                          f"refinement'. They became {len(excluded)} excluded "
                          f"region(s); every other point keeps σ = 1/√w."),
                 value=float((~used).sum()), where=["_pd_proc_ls_weight"]))
+    ends = np.isin(tt, left_out)
+    if ends.any():
+        used = used & ~ends
+        runs = excluded_runs(tt, ends)
+        excluded += runs
+        if diagnostics is not None:
+            diagnostics.append(_left_out_note(
+                p, tt, ends, len(runs), calc_tag,
+                _of_the_file(doc, chosen, "_pd_proc_info_excluded_regions")))
     net = y_tag == _PDCIF_NET
     if net and diagnostics is not None:
         diagnostics.extend(_net_findings(p, tt[used], y[used],
@@ -363,6 +383,51 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     if excluded:
         data.excluded_regions = excluded
     return data
+
+
+def _left_out_ends(block, n: int) -> tuple[np.ndarray, str | None]:
+    """The points the file marks as outside its authors' fit, and the
+    calculated column that says so with the weight.
+
+    A run of ``.`` weights that reaches an end of the scan, as far as every
+    calculated intensity the block states is ``.`` too.  CIF defines ``.`` as
+    "not applicable" and ``?`` as unknown, so a ``?`` marks nothing.  The
+    dictionary gives a missing weight no meaning, so the calculated column has
+    to say the same.  Of 404 deposits with the column, 97 leave out 20 points
+    or more this way and 79 their last point; none has a missing weight inside
+    the scan (WP-2006, counted 2026-12-27).
+    """
+    calc = [t for t in _PDCIF_CALC if len(block.find_loop(t)) == n]
+    out = np.zeros(n, dtype=bool)
+    if not calc or len(block.find_loop("_pd_proc_ls_weight")) != n:
+        return out, None
+    empty = np.logical_and.reduce([np.array([v == "." for v in block.find_loop(t)])
+                                   for t in ("_pd_proc_ls_weight", *calc)])
+    stated = np.flatnonzero(~empty)
+    if stated.size and empty.any():
+        out[:stated[0]] = out[stated[-1] + 1:] = True
+    return out, calc[0] if out.any() else None
+
+
+def _left_out_note(p: Path, tt: np.ndarray, ends: np.ndarray, n_regions: int,
+                   calc_tag: str, authors: str | None) -> Diagnostic:
+    """``PATTERN_ZERO_WEIGHT_EXCLUDED`` for :func:`_left_out_ends`, with the
+    authors' own words on it (``_pd_proc_info_excluded_regions``) if any."""
+    n = int(ends.sum())
+    at = np.flatnonzero(ends)
+    spans = " and ".join(f"{tt[i[0]]:.6g}-{tt[i[-1]]:.6g}°"
+                         for i in np.split(at, np.flatnonzero(np.diff(at) > 1) + 1))
+    quote = " ".join((authors or "").split())
+    return Diagnostic(
+        level="info", code="PATTERN_ZERO_WEIGHT_EXCLUDED",
+        message=(f"{p.name}: {n} of {tt.size} points ({100 * n / tt.size:.2g} %), at 2θ "
+                 f"{spans}, have neither a weight nor a calculated intensity, so the "
+                 f"file's authors left them out of their fit. They became {n_regions} "
+                 f"excluded region(s). To fit them, set the pattern's excluded_regions "
+                 f"to [], or in a project call project.set_excluded_regions([])."
+                 + (f" The file's _pd_proc_info_excluded_regions reads: {quote!r}."
+                    if quote else "")),
+        value=float(n), where=["_pd_proc_ls_weight", calc_tag])
 
 
 def weight_slope(y: np.ndarray, w: np.ndarray) -> float | None:
@@ -694,7 +759,8 @@ PDCIF = PatternFormat(
            "in parentheses on every intensity, else _pd_proc_ls_weight read "
            "as w = 1/σ² (a zero weight excludes its point, per the "
            "dictionary; a column that grows as an esd does is still read so, "
-           "with PATTERN_WEIGHT_SCALES_AS_ESD), else the Poisson fallback"),
+           "with PATTERN_WEIGHT_SCALES_AS_ESD), else the Poisson fallback. An end "
+           "of the scan with neither a weight nor a calculated intensity is excluded"),
     matches=lambda p: p.suffix.lower() == ".cif" or _looks_pdcif(p),
     read=read_pdcif,
     options=("block", "nonpositive_sigma"),

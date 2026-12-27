@@ -333,6 +333,17 @@ def test_no_call_is_refused(tmp_path):
         topas.to_instrument(model, ref.fitted_instrument)
 
 
+def test_a_phase_the_file_does_not_name_is_chosen_by_its_made_name(tmp_path):
+    second = RUN10[RUN10.index("str\n"):].replace(
+        "!pkx, 0.03", "!pkx, 0.02")
+    second = re.sub(r'phase_name\s+"NaCl"', "", second)
+    model = _inp(tmp_path, RUN10.replace("Out_X_Ycalc", "' Out_X_Ycalc") + second)
+    assert [c.phase for c in model.tchz] == ["NaCl", "phase 2"]
+    ref, _ = case_nacl_xray()
+    inst = topas.to_instrument(model, ref.fitted_instrument, phase="phase 2")
+    assert inst.profile.u.value == pytest.approx(0.004 + 0.02)
+
+
 def test_two_phases_stating_two_profiles_need_a_choice(tmp_path):
     second = RUN10[RUN10.index("str\n"):].replace('"NaCl"', '"KCl"').replace(
         "!pkx, 0.03", "!pkx, 0.02")
@@ -647,3 +658,27 @@ def test_a_call_stated_in_some_phases_only_is_refused(tmp_path):
         topas.to_instrument(model, ref.fitted_instrument)
     inst = topas.to_instrument(model, ref.fitted_instrument, phase="NaCl")
     assert inst.profile.u.value == pytest.approx(0.034)
+
+
+@pytest.mark.parametrize("card, k", [
+    ("LP_Factor(90)", 1.0), ("LP_Factor(!mono, 26.4)", 0.5548), ("", 0.7)])
+def test_the_files_polarisation_comes_with_its_profile(tmp_path, card, k):
+    """The caller's K stays where the file states none (WP-1911)."""
+    text = re.sub(r"\bLP_Factor\([^)]*\)", card, RUN10)
+    given = rx.Instrument.bragg_brentano()
+    given.source.polarization.value = 0.7
+    given.source.polarization.vary = True
+    made = topas.to_instrument(_inp(tmp_path, text), given).source.polarization
+    assert made.value == pytest.approx(k, abs=5e-5)
+    assert made.vary is (True if not card else False)
+    assert given.source.polarization.value == 0.7
+
+
+def test_a_polarisation_that_gives_no_angle_keeps_the_callers(tmp_path):
+    text = re.sub(r"\bLP_Factor\([^)]*\)", "LP_Factor(unset_name)", RUN10)
+    notes = []
+    made = topas.to_instrument(_inp(tmp_path, text), rx.Instrument.bragg_brentano(),
+                               diagnostics=notes)
+    assert made.source.polarization.value == 0.5
+    [note] = [d for d in notes if d.where == ["instrument.polarization"]]
+    assert note.level == "warning" and "LP_Factor(unset_name)" in note.message

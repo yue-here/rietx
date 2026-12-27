@@ -221,7 +221,7 @@ xdd "a.xye" xye_format
   start_X 15 finish_X 120
   bkg @ 10 -2 0.3
   weighting = 1 / SigmaYobs^2;
-  LP_Factor(26.6)
+  LP_Factor(0)
   CuKa5(0.0001)
   Rp 217.5 Rs 217.5
   Zero_Error(@, 0.01)
@@ -341,6 +341,48 @@ def test_a_named_background_list_is_read(read, text, terms, refined):
     assert (model.background_terms, model.background_refined) == (terms, refined)
 
 
+# --- the polarisation ---------------------------------------------------------
+
+_CU = "la 1 lo 1.5406 lh 0.5\n"
+
+
+@pytest.mark.parametrize("card, k", [
+    ("LP_Factor(90)", 1.0), ("LP_Factor( 26.6 )", 0.556), ("LP_Factor(17)", 0.522),
+    ("LP_Factor(!mono, 90)", 1.0), ("LP_Factor(@, 26.4`_0.2)", 0.555),
+    ("prm !mono 90\nLP_Factor(mono)", 1.0),
+    ("LP_Factor(0)", None), ("", None), ("neutron_data\nLP_Factor(90)", None)])
+@pytest.mark.parametrize("beam", [_CU, "CuKa5(0.0001)\n"])
+def test_a_polarisation_no_preset_sets_is_named(read, card, k, beam):
+    """Before, no form was named, and the two-argument one was not read."""
+    _, _, built = read(f'xdd "a.xy"\n{beam}{card}\n{_STR}')
+    said = [d for d in built if d.where == ["instrument.polarization"]]
+    assert len(said) == (k is not None)
+    if k is not None:
+        assert said[0].value == pytest.approx(k, abs=5e-4)
+        assert f"K = {k:.4g}"[:8] in said[0].message
+
+
+def test_an_angle_that_is_no_number_is_named_with_no_value(read):
+    model, _, built = read(f'xdd "a.xy"\n{_CU}LP_Factor(unset_name)\n{_STR}')
+    [note] = [d for d in built if d.where == ["instrument.polarization"]]
+    assert note.value is None and "LP_Factor(unset_name)" in note.message
+    with pytest.raises(topas.TopasInpError, match="give no one angle"):
+        to_structure(model, scale="rietx")
+
+
+def test_each_dataset_reads_its_own_polarisation(tmp_path):
+    """The first dataset's angle was used for every one's scale."""
+    second = _STR.replace('"P"', '"Q"')
+    path = tmp_path / "two.inp"
+    path.write_text(f'xdd "a.xy"\nLP_Factor(0)\n{_STR}xdd "b.xy"\nLP_Factor(90)\n'
+                    f"{second}", encoding="utf-8")
+    model = read_topas_inp(path)
+    for dataset, k in ((0, 0.5), (1, 1.0)):
+        file, ours = (to_structure(model, dataset=dataset, scale=scale).phases[0].scale.value
+                      for scale in ("file", "rietx"))
+        assert ours == pytest.approx(file / k)
+
+
 # --- the fields ---------------------------------------------------------------
 
 _MODEL = '''r_wp 9.1 gof 2.1
@@ -400,9 +442,10 @@ _FOR_TOF = "to_tof_refinement builds from it, and the bank's rows are below"
 _FATES = {
     "TopasModel": {
         "phases": "carried",
-        "path": "it names the file in a message and is no term of a model",
-        **dict.fromkeys(("anode", "emission_macro", "wavelength", "emission_lines"),
-                        _NO_INSTRUMENT),
+        "path": "named",
+        "wavelength": "named",     # which K a preset sets at it
+        "anode": "the beam's wavelength where the file states none, as a macro does",
+        **dict.fromkeys(("emission_macro", "emission_lines"), _NO_INSTRUMENT),
         "goniometer_radius_mm": "the one value of secondary_radii, which is carried",
         "geometry": _NO_INSTRUMENT,
         **dict.fromkeys(("r_wp", "gof", "r_wp_all", "gof_all"), _FIGURE),
@@ -416,7 +459,7 @@ _FATES = {
         "tof_banks": _FOR_TOF,
         "symbols": "carried",
         "neutron": "carried",
-        "lp_factor": "carried",
+        "lp_factor": "carried", "_lp_calls": "refused",
         "tchz": "carried",
         "secondary_radii": "carried",
         "secondary_radius_datasets": "refused",
@@ -484,6 +527,7 @@ _PLANTS = {
     ("TopasModel", "phase_datasets"): lambda v: {},
     ("TopasModel", "radius_unread"): lambda v: [(200.0, 240.0)],
     ("TopasModel", "_unread"): lambda v: {"x": "a reason"},
+    ("TopasModel", "_lp_calls"): lambda v: [*v, (0, "LP_Factor(90)", 90.0)],
     ("TopasModel", "_ranges"): lambda v: {0: (0.0, 180.0)},
     ("TopasModel", "_found"): lambda v: topas_left_out.Found(
         [topas_left_out.Statement("exclude", "", 0, "exclude 20 30")]),

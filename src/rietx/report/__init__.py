@@ -596,7 +596,7 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         # still speak when the rest of Layer 1 abstains.  The two share one
         # drawing where they read one model
         shared = shapes is model and not rung
-        drawn = drawn_phases(shapes, values, heights_only=not shared)
+        drawn = drawn_phases(shapes, values)
         report.texture = analyse_texture(shapes, values, drawn=drawn)
         if not rung:
             report.strain = analyse_strain(

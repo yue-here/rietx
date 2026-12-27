@@ -147,6 +147,9 @@ def test_the_blocked_texture_grid_reads_the_same(rows, monkeypatch):
         def gain(self, p):
             return (p * np.arange(1, len(p) + 1)[:, None]).sum(0)
 
+        def gain_between(self, factor, lo, hi):
+            return lambda x: float(self.gain(factor(np.exp([x])))[0])
+
     def factor(rs):
         x = np.log(np.asarray(rs))
         return np.stack([1.0 - (x - 0.3) ** 2, 2.0 - np.abs(x - 0.3)])
@@ -500,20 +503,21 @@ def test_the_kernels_leave_the_pad_tail_zero():
     assert pad.any() and not omega[pad].any()
 
 
-def test_a_drawing_for_heights_alone_gives_the_same_heights(monkeypatch):
+def test_the_heights_are_read_without_a_width(monkeypatch):
+    """The texture arm asks for the heights' own matrix: no profile is drawn
+    for it, and it is the heights' part of the width fits' matrix."""
     model, values = _brucite_model(15.0, 120.0)
+    (drawn,) = strain_mod.drawn_phases(model, values)
     draws: list[int] = []
     real = strain_mod._Drawn.omega
     monkeypatch.setattr(strain_mod._Drawn, "omega",
                         lambda *a: draws.append(1) or real(*a))
-    (whole,) = strain_mod.drawn_phases(model, values)
-    (lean,) = strain_mod.drawn_phases(model, values, heights_only=True)
-    draws.clear()
-    jtj, jtr = lean.start.normal
-    assert draws == []
-    ng = whole.n_group
-    assert np.array_equal(jtj[:ng, :ng], whole.start.normal[0][:ng, :ng])
-    assert np.array_equal(jtr[:ng], whole.start.normal[1][:ng])
+    jtj, jtr = drawn.heights()
+    assert draws == [] and jtj.shape == (drawn.n_group,) * 2
+    ng = drawn.n_group
+    for got, whole in ((jtj, drawn.start.normal[0][:ng, :ng]),
+                       (jtr, drawn.start.normal[1][:ng])):
+        np.testing.assert_allclose(got, whole, rtol=1e-12, atol=1e-12 * whole.max())
     assert draws == [1]             # the slope's
 
 

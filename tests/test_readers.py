@@ -5329,6 +5329,132 @@ def test_a_cif_null_among_positive_weights_is_counted_as_missing(tmp_path, null)
     assert "1 negative weight(s) and 2 missing weight(s)" in found[0].message
 
 
+def _left_out_pdcif(path, **columns):
+    """The authors fitted 10.01° to 10.03°: outside it the weight and the
+    calculated intensity are both ``.``, as GSAS writes a deposit."""
+    return _write_pdcif(path, {
+        "_pd_proc_2theta_corrected": _TT, "_pd_meas_intensity_total": _Y,
+        "_pd_proc_ls_weight": [".", *_W[1:4], ".", "."],
+        "_pd_calc_intensity_total": [".", 405.0, 890.0, 1190.0, ".", "."], **columns})
+
+
+def test_a_range_the_authors_left_out_is_excluded(tmp_path):
+    """WP-2006: the empty runs at the ends become excluded regions, and the
+    note counts the points, places them and says how to fit them.  An empty
+    weight still costs the column its σ (the ruling of 2026-10-26)."""
+    found: list = []
+    pat = rx.read_pattern(_left_out_pdcif(tmp_path / "e.cif"), diagnostics=found)
+    assert pat.two_theta == _TT and pat.intensity == _Y
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+    assert pat.sigma is None
+    dropped, note = found
+    assert (dropped.code, dropped.value) == ("PATTERN_WEIGHT_UNUSABLE", 3.0)
+    assert (note.level, note.code, note.value) == ("info", "PATTERN_ZERO_WEIGHT_EXCLUDED", 3.0)
+    assert note.where == ["_pd_proc_ls_weight", "_pd_calc_intensity_total"]
+    assert note.message == (
+        "e.cif: 3 of 6 points (50 %), at 2θ 10-10° and 10.04-10.05°, have neither a "
+        "weight nor a calculated intensity, so the file's authors left them out of "
+        "their fit. They became 2 excluded region(s). To fit them, set the pattern's "
+        "excluded_regions to [], or in a project call project.set_excluded_regions([]).")
+    pat.excluded_regions = []
+    assert pat.in_range_mask().all()
+
+
+def test_the_authors_own_words_on_the_range_are_quoted(tmp_path):
+    p = _left_out_pdcif(tmp_path / "q.cif")
+    p.write_bytes(p.read_bytes().rstrip() + b"\n\n_pd_proc_info_excluded_regions\n"
+                  b";\nBelow 10.01 deg:\n  beam stop.\n;\n")
+    found: list = []
+    rx.read_pattern(p, diagnostics=found)
+    assert found[-1].message.endswith(
+        "The file's _pd_proc_info_excluded_regions reads: 'Below 10.01 deg: beam stop.'.")
+
+
+@pytest.mark.parametrize("columns", [
+    # nothing beside the weight says the points were left out
+    {"_pd_calc_intensity_total": [400.0, 405.0, 890.0, 1190.0, 415.0, 400.0]},
+    # unknown, which marks nothing
+    {"_pd_proc_ls_weight": ["?", *_W[1:4], "?", "?"]},
+    # one of two calculated columns has a value there
+    {"_pd_calc_intensity_net": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0]},
+])
+def test_any_other_missing_weight_excludes_nothing(tmp_path, columns):
+    found: list = []
+    pat = rx.read_pattern(_left_out_pdcif(tmp_path / "d.cif", **columns), diagnostics=found)
+    assert pat.sigma is None and pat.excluded_regions == []
+    assert [d.code for d in found] == ["PATTERN_WEIGHT_UNUSABLE"]
+
+
+def test_a_missing_weight_inside_the_scan_excludes_nothing(tmp_path):
+    """Only the runs that reach an end are left out."""
+    pat = rx.read_pattern(_left_out_pdcif(
+        tmp_path / "i.cif", _pd_proc_ls_weight=[".", _W[1], ".", _W[3], ".", "."],
+        _pd_calc_intensity_total=[".", 405.0, ".", 1190.0, ".", "."]))
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+
+
+def test_a_range_left_out_is_read_where_the_su_gives_sigma(tmp_path):
+    """55 of the 97 COD deposits with a range left out write the su on the
+    intensity, ``153(7)``.  It stays σ on every point, on a scan stored high
+    to low too."""
+    y = [f"{v:.0f}({k})" for v, k in zip(_Y, (21, 22, 31, 36, 23, 24))]
+    columns = {"_pd_proc_2theta_corrected": _TT, "_pd_meas_intensity_total": y,
+               "_pd_proc_ls_weight": [".", *_W[1:4], ".", "."],
+               "_pd_calc_intensity_total": [".", 405.0, 890.0, 1190.0, ".", "."]}
+    su = [21.0, 22.0, 31.0, 36.0, 23.0, 24.0]
+    found: list = []
+    pat = rx.read_pattern(_write_pdcif(tmp_path / "su.cif", columns), diagnostics=found)
+    assert pat.sigma == su
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+    assert [d.code for d in found] == ["PATTERN_ZERO_WEIGHT_EXCLUDED"]
+    back = rx.read_pattern(_write_pdcif(tmp_path / "back.cif",
+                                        {k: v[::-1] for k, v in columns.items()}))
+    assert back.sigma == su and back.excluded_regions == pat.excluded_regions
+
+
+def test_a_series_member_keeps_the_range_its_authors_left_out(tmp_path):
+    from types import SimpleNamespace
+
+    from rietx.gui import series as series_mod
+
+    p = _left_out_pdcif(tmp_path / "m.cif")
+    setup = SimpleNamespace(members=[SimpleNamespace(path=p, options={})])
+    member, = series_mod.read_members(setup, [])
+    assert member.in_range_mask().tolist() == [False, True, True, True, False, False]
+
+
+def test_a_project_from_before_keeps_its_fit_and_is_told(tmp_path):
+    """1.14.0 recorded no region for a range the authors left out.  Opening
+    such a project moves no number, and the note gives the call that leaves
+    the points out."""
+    import json
+
+    from tests.test_refine_synthetic import perturbed_models
+
+    structure, ins = perturbed_models()
+    project = rx.Project.create(tmp_path / "p.rex", structure=structure, instrument=ins,
+                                pattern=_left_out_pdcif(tmp_path / "e.cif"))
+    again = rx.Project.open(project.path)
+    assert again.data.in_range_mask().sum() == 3
+    assert "saved without" not in again.data_diagnostics[-1].message
+
+    doc = project.path / "project.json"
+    raw = json.loads(doc.read_text(encoding="utf-8"))
+    regions, raw["excluded_regions"] = raw["excluded_regions"], []
+    doc.write_text(json.dumps(raw), encoding="utf-8")
+    old = rx.Project.open(project.path)
+    assert old.data.in_range_mask().all()
+    note = old.data_diagnostics[-1]
+    assert "saved without 2 of these regions" in note.message
+    assert f"set_excluded_regions({[tuple(r) for r in regions]})" in note.message
+    assert old.data.diagnostics == old.data_diagnostics
+
+    # a wider region of the user's own already leaves every such point out
+    raw["excluded_regions"] = [[regions[0][0] - 1, regions[0][1]], [regions[1][0], 170.0]]
+    doc.write_text(json.dumps(raw), encoding="utf-8")
+    assert "saved without" not in rx.Project.open(project.path).data_diagnostics[-1].message
+
+
 def test_a_usable_weight_column_does_not_fire_the_fallback_code(tmp_path):
     """T10c: positive weights, and weights with zeros among positives, read."""
     for name, w in (("pos", list(_W)), ("zero", [0.0] + list(_W[1:]))):

@@ -240,6 +240,20 @@ def _cell_filled_silent() -> list:
     return _read_cif(cif("P 42/m n m", RUTILE))
 
 
+def _occupancy_averaged_fires() -> list:
+    """A full site that exists over half the period: read at 0.5 and said."""
+    from tests.test_cif_modulated_occupancy import CRENEL, cif
+
+    return _read_cif(cif(["N1 N 0 0 0 1"], CRENEL + "N1 0.25 0.5"))
+
+
+def _occupancy_averaged_silent() -> list:
+    """The same site listed at its average."""
+    from tests.test_cif_modulated_occupancy import CRENEL, cif
+
+    return _read_cif(cif(["N1 N 0 0 0 0.5"], CRENEL + "N1 0.25 0.5"))
+
+
 def _cell_tie_fires() -> list:
     """A cubic b printed 5.64101 beside a = 5.641: one value within the file's
     digits, read as a and said (``cif.py``'s ``_correct_cell_ties``)."""
@@ -3172,6 +3186,20 @@ def _pcr_instrument(s_l: str) -> list:
     return found
 
 
+def _gpx_instrument(**sample: float) -> list:
+    """What reading a flat plate's instrument from a ``.gpx`` whose sample
+    parameters state these says."""
+    import rietx as rx
+    from rietx.io.projects.gsas2 import to_instrument
+    from tests.test_projects_gsas2_instrument import _plate
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        to_instrument(_plate(pathlib.Path(tmp), **sample),
+                      rx.Instrument.bragg_brentano(), diagnostics=found)
+    return found
+
+
 def _pcr_shared_biso() -> list:
     from tests.test_projects_fullprof import _SHARED_BISO_SITES
 
@@ -3398,6 +3426,9 @@ SILENCE: dict[str, Pair] = {
         _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
+    "CIF_OCCUPANCY_AVERAGED": Pair(
+        _occupancy_averaged_fires, _occupancy_averaged_silent,
+        "tests/test_cif_modulated_occupancy.py"),
     "CIF_PARENT_CONTRADICTED": Pair(
         _parent_contradicted_fires, _parent_contradicted_silent, "tests/test_cif_parent.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
@@ -3451,6 +3482,14 @@ SILENCE: dict[str, Pair] = {
         _occ_unequal_fires, _occ_unequal_silent, "tests/test_projects_fullprof.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
+    "GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED": Pair(
+        functools.partial(_gpx_instrument, Transparency=0.4),
+        functools.partial(_gpx_instrument, Transparency=0.0),
+        "tests/test_projects_gsas2_instrument.py::test_a_term_with_no_known_meaning_is_left_and_named"),
+    "GSAS2_GPX_ROUGHNESS_UNPHYSICAL": Pair(
+        functools.partial(_gpx_instrument, SurfRoughA=1000.0, SurfRoughB=0.5),
+        functools.partial(_gpx_instrument, SurfRoughA=0.6, SurfRoughB=0.5),
+        "tests/test_projects_gsas2_instrument.py::test_a_roughness_that_strengthens_the_low_angles_is_read_and_said"),
     "GSAS2_CIF_FIELD_NOT_WRITTEN": Pair(_phase_cif_fires, _phase_cif_silent,
         "tests/test_projects_gsas2.py::test_a_term_at_its_off_state_is_no_loss_to_the_phase_cif"),
     "GSAS2_GPX_CONSTRAINT_NOT_CARRIED": Pair(

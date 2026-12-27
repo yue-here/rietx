@@ -1189,6 +1189,35 @@ ROWS: tuple[Row, ...] = (
                   "TOPAS, FullProf and VESTA not checked."),
         grounds=("The maintainer's ruling of 2026-12-22, \"Fill it in\" (docs/rulings.md). "
                  "No refiner would write another number under the same group.")),
+    Row("CIF_OCCUPANCY_AVERAGED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("compare the composition or the density with the file's before quoting "
+                  "a weight fraction: the site named was read at its listed occupancy "
+                  "times the fraction of the modulation period it exists over"),
+        evidence=("arithmetic: a site present over a fraction w of the modulation period, "
+                  "at an occupancy of at most 1 there, averages at most w, so a listed "
+                  "occupancy above w cannot be the average; it is the one inside, and the "
+                  "average is their product where it is constant inside. Fires where the "
+                  "listed one is above a crenel's or a sawtooth's width "
+                  "(cif._EXISTENCE_TAGS) by more than their errors, the larger of "
+                  "OCCUPANCY_TOLERANCE and three su of the difference (cif._width_is_apart), "
+                  "since an average refined as one number with w can print above it; there "
+                  "and below w nothing moves. The IUCr dictionary cif_ms.dic 3.2.5 defines a "
+                  "crenel as 0 outside its width. It defines a sawtooth on its interval and does "
+                  "not say the atom is absent outside: that is read off its example "
+                  "delta1-CoZn7.8, with Zn/Co = 7.80 with both widths counted and 2.5 without. "
+                  "A caller that passes no diagnostics list hears nothing, as with the "
+                  "reader's other repairs. "
+                  "Of 448 COD files it fires on one, 4002590, whose density goes from 7.24 to "
+                  "4.239 g/cm3 where the file states 4.2379 (WP-1933; "
+                  "tests/test_cif_modulated_occupancy.py). Practice: GSAS-II at dba7ffb13a keeps the "
+                  "listed occupancy and the crenel, since it models the modulation, and does "
+                  "not read the sawtooth (imports/G2phase_CIF.py:486-610); Jana, TOPAS and "
+                  "FullProf not checked."),
+        grounds=("No refiner would hold a site in an average structure at an occupancy its "
+                 "own width rules out. Kept as listed, two atoms that take turns at one "
+                 "position are both counted in full. Suggested by Mike's side on #1450. "
+                 "Yue approved the averaged reading on 2026-12-27 (WP-1933).")),
     Row("CIF_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("check the named cell parameter against the source before quoting it: "
@@ -1777,8 +1806,13 @@ ROWS: tuple[Row, ...] = (
                   "the fit out of the angles named")),
     Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read could not carry: "
-                  "io.projects.fullprof.to_instrument, for the three terms it does not carry "
-                  "exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
+                  "io.projects.fullprof.to_instrument, for the four terms it does not carry "
+                  "exactly. Asy1 to Asy4 not 0: rietx has no such term, so it is left out and "
+                  "the message gives how far it moves the file's own peak tops at each end of "
+                  "the range below AsyLim. The formula reproduces FullProf's own curve of its PbSO4 example "
+                  "to 0.03 %. Fitted to that curve, the cell is 0.03 % off with the file's "
+                  "Zero held, 0.005 % with it refined and 0.06 % with axial_sl and axial_hl "
+                  "refined too, so the suggestion names the zero (WP-1911). S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
                   "otherwise, 3.6 % of the largest peak against FullProf 8.20 on one "
                   "example at S/L 0.03 and H/L 0.02 (WP-2378), more above AsyLim. "
                   "muR differing from the caller's mu_r, a 0 in either included. Reported "
@@ -1790,7 +1824,8 @@ ROWS: tuple[Row, ...] = (
                   "coefficients need the fitted range, which the file does not settle "
                   "(WP-2382). Acts on nothing"),
         response="warning",
-        responds=("before quoting Biso or a phase fraction, set mu_r on a capillary to the "
+        responds=("before quoting a cell, for Asy1 to Asy4 refine zero_shift beside it; before "
+                  "quoting Biso or a phase fraction, set mu_r on a capillary to the "
                   "specimen's value, for the axial terms refine them against the data, and "
                   "for the background check that the instrument's own form suits the pattern"),
         scope=("all",)),
@@ -1856,22 +1891,38 @@ ROWS: tuple[Row, ...] = (
                   "refinement used away from its off state and the built structure "
                   "lacks (a March-Dollase ratio, an extinction, an absorption, a "
                   "roughness). hydrogens_left_out names hydrogens a CIF counts "
-                  "and gives no coordinates. The value is the file's own, and no number "
+                  "and gives no coordinates. modulation_left_out names a CIF's modulated "
+                  "structure (#1450), built as its average: it fires exactly when the block "
+                  "gives a wave vector, a superspace group or its operators, or "
+                  "_cell_modulation_dimension of 1 or more, as 6 of 431 COD powder deposits "
+                  "do and are read, or a site's crenel or sawtooth width below 1. It also "
+                  "names a site listed below that width (cif._width_is_apart), since the "
+                  "dictionary leaves open whether its occupancy counts the width; 1 of the 6 "
+                  "has such sites, and its formula fits them as listed. The value is the file's own, and no number "
                   "of ours is compared. A CIF's orientation and extinction are "
                   "IMPORT_FIELD_NOT_CARRIED's: a CIF is read for its structure, often "
-                  "for another specimen, where a project file is the refinement itself"),
+                  "for another specimen, where a project file is the refinement itself. "
+                  "polarization_left_out does compare one of ours: the file's K with the one an "
+                  "Instrument preset sets at its wavelength (0.5 at a tube's Ka line, 0.99 "
+                  "elsewhere), to the three decimals a file's digits give, silent "
+                  "where they agree. A published Fe-Sb file's K = 1 read at 0.5 gives B "
+                  "-0.63(12) against its authors' 1.12(5), and 1.13(11) at 1. The "
+                  "conversions reproduce FullProf's CORR to 3e-5 and GSAS-II's Icorr to "
+                  "4e-4 (WP-1911). polarization_unread names a convention not established here "
+                  "(IPOLA, Jana's lpfactor, a GSAS-II azimuth) and gives no K."),
         grounds=("Leaving the term out changes the calculated intensities, by the term's "
                  "own definition in the format's documentation or the CIF dictionary."),
         response='warning',
-        responds=('hold back Biso, the scale and a fraction until the term is declared, or '
+        responds=('hold back Biso, the scale and a fraction until the term is declared or K is set, or '
                   'say it is missing')),
     Row("IMPORT_FIELD_NOT_CARRIED", "code", tier=1, ambiguity=1,
         evidence=("a record of what a build left out (io/projects/import_loss."
                   "settings_left_out): where the file departs from the usual refinement "
                   "and a Structure has no field for it (an excluded region, an "
-                  "anisotropic broadening, a phase not used, a lattice strain), and any "
+                  "anisotropic broadening, a phase not used, a lattice strain, an isotropic size or strain "
+                  "no one number states for the whole project), and any "
                   "record or key no row of the reader's table sorts. What nearly every "
-                  "file states (wavelength, widths, zero, range, scale, refine flags) "
+                  "file states (wavelength, instrument widths, zero, range, scale, refine flags) "
                   "stays on the parsed model and fires nothing"),
         grounds="The schema has no field for them on a structure.",
         response='info',
@@ -2324,6 +2375,45 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("declare a texture and refine it before quoting a scale, fraction, ADP or "
                   "occupancy")),
+    Row("GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED", "code", tier=1, ambiguity=1,
+        evidence=("warning; a record of what a read could not carry: "
+                  "io.projects.gsas2.to_instrument, one per term of the file left out. "
+                  "DisplaceX or DisplaceY not 0: the peak "
+                  "positions stored in 11 projects follow half the shift the two numbers give in "
+                  "a twelfth, saved by a later GSAS-II, and a .gpx does not say which rule wrote "
+                  "it (WP-1911). Transparency not 0: no project on disk has one, so its unit is "
+                  "unmeasured. A Shift with no goniometer radius. A roughness whose factor is "
+                  "not positive over the fitted range. An Absorption on a geometry with no mu_r, "
+                  "or a mu_r or a roughness on the caller's instrument alone: the caller's is "
+                  "kept. The background is not named here, since the read names it "
+                  "(GSAS2_GPX_BACKGROUND_NOT_CARRIED). Acts on nothing (tests/test_projects_gsas2_instrument.py)"),
+        response="warning",
+        responds=("before quoting a cell from a capillary, refine the two capillary offsets "
+                  "beside it; before quoting Biso or a phase fraction, check the absorption "
+                  "or the roughness named"),
+        scope=("all",)),
+    Row("GSAS2_GPX_PROFILE_ADJUSTED", "code", tier=1, ambiguity=1,
+        evidence=("info; io.projects.gsas2.to_instrument, one per bound of the caller's "
+                  "instrument moved to take the file's value, by the rule "
+                  "TOPAS_PROFILE_ADJUSTED's row states (_held_widths.hold_at is the calls' "
+                  "one box rule), and once where a width is negative only outside the 2theta "
+                  "range the file fits (_held_widths.judge_spans)"),
+        response="info",
+        responds=("nothing while the value is held; set the bound back before freeing the "
+                  "parameter"),
+        scope=("all",)),
+    Row("GSAS2_GPX_ROUGHNESS_UNPHYSICAL", "code", tier=1, ambiguity=1,
+        evidence=("warning; io.projects.gsas2.to_instrument, where the file's SurfRoughA and "
+                  "SurfRoughB give a Suortti factor above 1 at the start of the fitted range. "
+                  "Arithmetic on the file's two numbers: the factor is 1 at 2theta = 180 deg and "
+                  "a rough surface only weakens the lower angles (Suortti 1972). The pair is "
+                  "carried, since the project's own fit used it: two public projects hold A at "
+                  "1000, and their stored curves come back to 0.6 and 1.8 % with it and 12.3 and "
+                  "16.3 % without it (WP-1911)"),
+        response="warning",
+        responds=("hold back Biso, the scale and a fraction until the pattern is refitted "
+                  "without the roughness"),
+        scope=("all",)),
     Row("GSAS2_INSTPRM_CONVENTION_ASSUMED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1596 and the reader at :1536-1541: '
                   "SH/L, GSAS-II's combined (S+H)/L, is split evenly into axial_sl = axial_hl = "
@@ -4208,14 +4298,23 @@ ROWS: tuple[Row, ...] = (
                   "point of weight 0 adds nothing to sum(w r^2). Two of its sites read the "
                   "file's own zero weight: the pdCIF dictionary defines _pd_proc_ls_weight = 0 "
                   "as 'a data point not used for refinement', and a GSAS-II .gpx histogram "
-                  "stores w = 0. The third, a FullProf Ins = 0 count of zero or below, takes "
+                  "stores w = 0. The pdCIF site also takes a run of '.' weights at an end of the "
+                  "scan whose calculated intensity is '.' too: the dictionary gives an empty "
+                  "weight no meaning, and the file says twice that its authors did not fit "
+                  "the points. Counted on 404 COD deposits with the column: 97 leave out 20 "
+                  "points or more so, none has an empty weight inside the scan, and in the two "
+                  "whose authors name an end in words the run starts there (2026-12-27, "
+                  "WP-2006). The third, a FullProf Ins = 0 count of zero or below, takes "
                   "the default of both programs checked: FullProf 8.20 fits it at variance 1e6 "
                   "('Intensity fixed to 1.0 and variance to 1E6', measured WP-2309) and "
                   "GSAS-II 5.8.4 sets w = 0 (imports/G2pwd_FP.py:117-123, checked 2026-12-09)"),
         grounds=("Tier 2 for the Ins = 0 site, established practice; the other two are the "
                  "file's own word. Leaving zeros out biases a mean of a few counts up (a true "
                  "1.0 fits as 1.30) and keeping them at sigma = 1 biases it down (0.74), so "
-                 "neither is right there and practice decides (WP-2337 § Rulings 2)."),
+                 "neither is right there and practice decides (WP-2337 § Rulings 2). "
+                 "The date below approves the sites of that day. The pdCIF empty run came "
+                 "after it, settled by Claude on 2026-12-27 when Yue left it to Claude "
+                 "(WP-2006 § Inherited)."),
         approved="2026-12-22",
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "
@@ -5016,7 +5115,8 @@ ROWS: tuple[Row, ...] = (
                   "maintainer 2026-11-03)")),
     Row("SEQUENTIAL_RESEED", "code", tier=3, ambiguity=1,
         evidence=("warning at its one site (sequential.py _reseed_diagnostics, where = the "
-                  "label); fires when the kept rung is cold on a warm-startable pattern, its "
+                  "label); fires when the kept rung is cold on a warm-startable pattern the chain "
+                  "carried on (never one it stepped over, settled by Claude 2026-12-27), its "
                   "trigger _reseed_needed (a rejected best attempt: diverged, or an "
                   "error-level diagnostic since C2 q5, settled by Claude 2026-10-26; one no better than the "
                   "background alone, an error until WP-2005 and this trigger's own clause since, "
@@ -5448,8 +5548,8 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing, where the bank's channels hold counts; if the export had already "
                   "divided by the bin width, declare intensity_basis='density' and refit")),
     Row("TOPAS_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,
-        evidence=("read the site in topas.read_topas_inp: a str block that states no phase_name or"
-                  " no space_group is skipped as a phase, recorded on model.skipped_blocks with "
+        evidence=("read the site in topas.read_topas_inp: a str block that states no space_group,"
+                  " or no phase_name beside a magnetic group, a moment or no cell, is skipped as a phase, recorded on model.skipped_blocks with "
                   "what it lacked and carried, and reported. to_structure then refuses to build "
                   "while other phases would, where the block carries a cell or a site (weight "
                   "fractions would not sum); for a block carrying neither, this report is the only"
@@ -5592,6 +5692,17 @@ ROWS: tuple[Row, ...] = (
                  'choice.'),
         response='info',
         responds='note the setting the file named, which is the one built'),
+    Row("TOPAS_PHASE_UNNAMED", "code", tier=1, ambiguity=1,
+        evidence=("read the site in topas.read_topas_inp: fires once per str block that states a "
+                  "space group and a cell and no phase_name, which is read as phase N, the "
+                  "file's N-th str (the next N no phase of the file goes by). One published "
+                  "refinement's file states one (WP-1911). A magnetic one stays "
+                  "skipped (tests/test_projects_topas.py::"
+                  "test_a_str_block_with_no_phase_name_is_a_phase_under_a_made_name)"),
+        grounds=("A name is a label and enters no intensity. Refusing the file, or leaving the "
+                 "phase out, loses a phase the file states."),
+        response="info",
+        responds="nothing, or rename the phase"),
     Row("TOPAS_PHASE_RESTATED_IN_P1", "code", tier='caller', ambiguity=1,
         evidence=('caller: read the site at topas_input.py:927; fires only under '
                   "p1_expand='auto' (or True), default False in the writer (topas_input.py:881, "
@@ -7457,7 +7568,10 @@ ROWS: tuple[Row, ...] = (
                  "orbit listed twice. Then it decides whether the two state one occupancy, so a "
                  "copy is dropped with a report where they differ by up to 0.01 and refused past "
                  "it. report/split_site.py takes "
-                 "half of it, one rounding, for each of a site's k images.")),
+                 "half of it, one rounding, for each of a site's k images. The CIF reader "
+                 "takes a modulated site's occupancy within it of the width the site exists "
+                 "over as that width printed twice, so as the average, and averages no "
+                 "further (cif._width_is_apart, CIF_OCCUPANCY_AVERAGED).")),
     Row("rietx.crystallography.dispersion.LINE_SHARE_TOL", "constant", tier=1, value=0.005,
         evidence=("numerical setting: an emission line whose f' and f'' stay within 0.5 % of "
                   "Z of line 0's reuses line 0's |F|^2 in place of its own "
@@ -12415,6 +12529,44 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.PINV_RCOND", "constant", tier=1, value=1e-15,
         evidence=("numerical floor: 1e-15 = 4.5 eps_fp64, numpy.linalg.pinv's own default (checked:"
                   " numpy 2.5.4 docstring)")),
+    Row("rietx.optimize.working_set._BLOCK_POINTS", "constant", tier="invariant", value=512,
+        evidence=("numerical setting: the fewest grid points summed at a time into the products "
+                  "between the set's columns, as report.strain._BLOCK_POINTS. It regroups one sum, "
+                  "so it moves memory and time and no answer beyond rounding; "
+                  "tests/test_cost_growth.py::"
+                  "test_the_step_on_a_working_set_is_the_whole_problems holds the step built on "
+                  "it to 1e-8 of the whole matrix's (WP-1335)")),
+    Row("rietx.optimize.working_set._GROWTH", "constant", tier="invariant", value=0.5,
+        evidence=("numerical setting: the most columns one enlargement frees, as a share of those "
+                  "free. It decides cost: the step is returned only when the optimality conditions "
+                  "hold over every column. tests/test_cost_growth.py::"
+                  "test_how_the_set_grows_moves_no_step starts with every column held and gets the "
+                  "whole problem's step to 1e-8 at 0.1, 0.5 and 10. "
+                  "On nine steps captured on COD 4002100, 0.25 and 0.5 took 0.5-7.8 s and no cap "
+                  "0.5-69 s, each to the same bounds (Windows, 2026-12-27, WP-1335)")),
+    Row("rietx.optimize.working_set._GROWTH_FLOOR", "constant", tier="invariant", value=200,
+        evidence=("numerical setting: the least count of free columns _GROWTH's share is taken of, "
+                  "so a set that starts empty can grow. It decides cost, as _GROWTH does: "
+                  "tests/test_cost_growth.py::test_how_the_set_grows_moves_no_step gets one step "
+                  "to 1e-8 at 20, 200 and 2000 (WP-1335)")),
+    Row("rietx.optimize.working_set._KEEP_ALL_AFTER", "constant", tier="invariant", value=100,
+        evidence=("numerical guard: enlargements after which no column leaves the working set, so a "
+                  "walk that rounding keeps turning ends. The step is certified either way: "
+                  "tests/test_cost_growth.py::test_how_the_set_grows_moves_no_step gets it to 1e-8 "
+                  "with the guard acting from the first enlargement. The most seen is 16 "
+                  "(COD 4002100, WP-1335)")),
+    Row("rietx.optimize.working_set._SPARSE_FILL", "constant", tier="invariant", value=0.25,
+        evidence=("the share of nonzero entries up to which a width fit's normal matrix, past "
+                  "lm.BVLS_MAX_COLUMNS, is solved sparse, and past which a width fit is solved "
+                  "on a working set (report.strain._Drawn.whole). Every route holds one model to "
+                  "one tolerance: tests/test_cost_growth.py::"
+                  "test_the_strain_screen_reads_the_same_numbers_either_way_it_solves runs the "
+                  "whole screen at 0 and at 1, with and without a binding cone, and every number "
+                  "agrees to 1e-6; test_a_width_fits_step_is_solved_sparse_and_is_the_same_step "
+                  "holds one box-only step to 1e-8. CPU seconds of the whole matrix solved "
+                  "dense/sparse, before the working set replaced the dense route, 834 reflections, "
+                  "single runs on a busy machine: 12.5/6.5 at 0.13-0.24, 17.8/18.0 at 0.35-0.54, "
+                  "41/65 at 0.76-0.98 (WP-1335)")),
     Row("rietx.params.bodies.TORSION_STILL_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: guards the division by the axis length and a zero Jacobian "
                   "column, and writes as exact zeros a body column's partials at an atom it "
@@ -13596,16 +13748,14 @@ ROWS: tuple[Row, ...] = (
                   "beyond rounding; tests/test_report_cost.py::"
                   "test_the_width_fits_normal_matrix_is_the_same_in_blocks holds two block "
                   "sizes to 1e-12 (WP-2004)")),
-    Row("rietx.report.strain._SPARSE_FILL", "constant", tier="invariant", value=0.25,
-        evidence=("the share of nonzero entries up to which a width fit's normal matrix, past "
-                  "lm.BVLS_MAX_COLUMNS, is solved sparse. Both spellings hold one model to one "
-                  "tolerance: tests/test_cost_growth.py::"
-                  "test_the_strain_screen_reads_the_same_numbers_either_way_it_solves runs the "
-                  "whole screen at 0 and at 1, with and without a binding cone, and every number "
-                  "agrees to 1e-6; test_a_width_fits_step_is_solved_sparse_and_is_the_same_step "
-                  "holds one box-only step to 1e-8. CPU seconds dense/sparse, 834 reflections, "
-                  "single runs on a busy machine: 12.5/6.5 at 0.13-0.24, 17.8/18.0 at 0.35-0.54, "
-                  "41/65 at 0.76-0.98 (WP-1335)")),
+    Row("rietx.report.strain._WHOLE_UNKNOWNS", "constant", tier="invariant", value=6000,
+        evidence=("numerical setting: the most unknowns a width fit's normal matrix is formed over "
+                  "whole, 290 MB. Past it the steps are solved on a working set, certified over "
+                  "every unknown: tests/test_cost_growth.py::"
+                  "test_the_step_on_a_working_set_is_the_whole_problems holds one step of the two to "
+                  "1e-8, on 628 reflections. At "
+                  "3 905 reflections both routes took 36 s, one at 3.2 GB and one at 1.4 "
+                  "(Windows, 2026-12-27, WP-1335)")),
     Row("rietx.report.strain._GAIN_TOL", "constant", tier=3, value=0.02,
         evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
@@ -13800,6 +13950,13 @@ ROWS: tuple[Row, ...] = (
                   "is second order: r2 is the same to 1e-5 and the next axis's lag to 1e-3 at 1e-7, "
                   "1e-8, 1e-10 and 1e-12 on the nine phases of the eight standards of rietx compare "
                   "(Windows, 2026-12-24, WP-2004)")),
+    Row("rietx.report.texture._NODES", "constant", tier=1, value=8,
+        evidence=("numerical setting with a bounded error: the Chebyshev points the pattern's "
+                  "heights are interpolated through between two neighbours of a grid r. The March term's nearest singularity is pi/3 off the "
+                  "real axis in ln r and the interval 0.046 wide, so the error falls by 90 a point "
+                  "(Trefethen 2013, ch. 8), 1e-15 at eight; tests/test_cost_growth.py::"
+                  "test_the_polynomial_between_two_grid_points_is_the_gain_itself holds it to 1e-11 "
+                  "(WP-1335)")),
     Row("rietx.report.texture._R_GRID_LIMIT", "constant", tier=3, value=4.0,
         evidence=("The March r searched is 0.25 to 4 on each axis. WP-2006, 2026-12-24, planted "
                   "textures on four measured standards (corundum, SRM 660c, fluorite, zincite; "
@@ -13820,6 +13977,12 @@ ROWS: tuple[Row, ...] = (
                   "itself and the evidence within 1e-3 in BIC, on four planted patterns "
                   "(tests/test_texture_arm_planted.py::"
                   "test_the_r_grid_only_brackets_the_minimum)")),
+    Row("rietx.report.texture._TILE_ROWS", "constant", tier="invariant", value=256,
+        evidence=("numerical setting: rows of one block of a product with the peak-overlap matrix. It "
+                  "regroups one product and widens the band its solve reads by zeros, so it moves "
+                  "time and no answer beyond rounding; "
+                  "tests/test_cost_growth.py::"
+                  "test_the_overlap_matrix_multiplies_and_solves_as_the_whole_one (WP-1335)")),
     Row("rietx.report.texture._ORDER_RANK_TOL", "constant", tier=1, value=1e-08,
         evidence=("numerical floor: the rank cut of the order screen's weighted solve "
                   "(WP-1974), on columns scaled to their unpartitioned norm, so for a column "
@@ -16717,6 +16880,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the value follows from the space group and a stated "
                   "number, so a source that gives another value contradicts one of the "
                   "two; names the comparison to make and does not say which is wrong")),
+    Row("CIF_OCCUPANCY_AVERAGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: the composition and the density follow from the occupancies, "
+                  "so the file's own formula or density tells the two readings apart; "
+                  "names that comparison and the one term the product leaves out")),
     Row("CIF_CELL_TIE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: names the one way a real difference can be kept, a space "
                   "group (or, for an operation-list phase, the operations) of the lower "
@@ -16843,10 +17010,13 @@ ROWS: tuple[Row, ...] = (
                   "never fitted, a declared prior or density the data contradict, every class "
                   "refuted), which the message names; a raised fit standing alone is told to run "
                   "again; picks no class")),
-    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
-        evidence=("read both sites: a project file's names declaring the terms rietx models "
+    Row("IMPORT_CORRECTION_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=5,
+        evidence=("read the five sites: a project file's names declaring the terms rietx models "
                   "from the file's value, and refining one only where the data support it. "
-                  "A CIF's names adding the counted hydrogens as atoms. Neither picks a value")),
+                  "A CIF's names adding the counted hydrogens as atoms. A polarisation's "
+                  "names setting the file's own K and holding it, or the beam's own where "
+                  "the file's convention gives none. A modulated CIF's says "
+                  "rietx has no such model and what not to quote. None picks a value")),
     Row("IMPORT_FIELD_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read the site: it names reading each value and picks none")),
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
@@ -16885,11 +17055,13 @@ ROWS: tuple[Row, ...] = (
                   "rounded Occ nothing; ranks neither. A magnetic phase's says to refine the "
                   "moments, since the built phase has one scale where the file states two "
                   "(arithmetic: at one intensity a moment goes as the inverse square root of the scale)")),
-    Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: for a polynomial or Chebyshev background names the "
                   "BackgroundChebyshev of as many terms as the file uses (its last with a "
                   "value or a codeword), which spans the same curves on any interval; for points it names the point to add or remove. None for a form "
-                  "rietx has no equal of")),
+                  "rietx has no equal of. For Asy1 to Asy4 it names refining the zero beside "
+                  "the cell, measured on one pattern, FullProf's PbSO4 example (WP-1911): on its "
+                  "calculated curve the cell is 0.03 % off with the zero held and 0.005 % with it free")),
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
         evidence=('read the six sites: four in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
@@ -16911,6 +17083,13 @@ ROWS: tuple[Row, ...] = (
         evidence=('read gsas2._report_cif: tells the caller to set the listed terms in GSAS-II, '
                   'or, for a peak equation, which rietx does not translate, to refine without '
                   'it before comparing; names no value')),
+    Row("GSAS2_GPX_ROUGHNESS_UNPHYSICAL.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("names the refit without the term, before B or a fraction is quoted; the "
+                  "factor above 1 is arithmetic on the file's own pair")),
+    Row("GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic and a record: a capillary displacement gives both starts the two measured rules imply and "
+                  "names refining the offsets with the cell. A Shift with no radius and a "
+                  "Transparency name the parameter to refine. None for the rest")),
     Row("GSAS2_GPX_BACKGROUND_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read gsas2.py:1404: 'Choose a background and refine it' names no background "
                   "and ranks none (auto_background is the caller's verb)")),
@@ -17422,7 +17601,7 @@ ROWS: tuple[Row, ...] = (
                   "for a date")),
     Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: four cases, each read off the record (no line in range, scale held, "
-                  "scale seen only with the structure held, phase unseen), each naming dropping the phase or the one change that lets its "
+                  "scale seen only with the structure held, phase unseen), each naming dropping the phase from that pattern or the one change that lets its "
                   "scale refine; the unseen case asks for unexplained peaks near the phase's own "
                   "tick marks, since a start off the peaks reads the same as an absent phase, and "
                   "says what can show a phase hidden under Pawley lines; picks none")),
@@ -17564,8 +17743,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in, as its code: re-run direction='both' to completion (sequential.py "
                   "_path_check_not_run), the one way to have the check the caller asked for")),
     Row("SEQUENTIAL_RESEED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: points at the code that already says why "
-                  "(SEQUENTIAL_UNRECOVERED on a rejected cold fit) or at a specimen or model "
+        evidence=("arithmetic: points at a specimen or model "
                   "change at that pattern (sequential.py _reseed_diagnostics); "
                   "settled by Claude 2026-10-26 under the maintainer's delegation "
                   "(2003-batch/batch.md, C1)")),

@@ -1059,10 +1059,12 @@ def suggest_actions(attributions: list[RegionAttribution],
         fixed = {f"refine_{name}" for name in fixed_by_mode}
         adp = _significant(intensity.templates, "sin2_over_lambda2")
         if adp is not None and "refine_biso" not in fixed:
+            # Å²: a dimensionless relative error over sin²θ/λ² in Å⁻².  With
+            # I ∝ exp(−2B·sin²θ/λ²) it is twice the model's excess in Biso
             actions.append(SuggestedAction(
                 kind="refine_biso", confidence=_conf("sin2_over_lambda2"),
                 rationale=(f"relative intensity error trends with sin²θ/λ² "
-                           f"({adp[0]:+.3g} ± {adp[1]:.2g} Å⁻²·rel, "
+                           f"({adp[0]:+.3g} ± {adp[1]:.2g} Å², "
                            f"{intensity.misfit_share:.0%} of χ²) — the atomic "
                            "displacement-parameter signature"),
                 parameter_paths=["phases.*.atoms.*.biso"],
