@@ -327,6 +327,35 @@ def test_the_step_on_a_working_set_is_the_whole_problems(crowded, cone):
     assert (side < 0).sum() > 0.2 * ng
 
 
+@pytest.mark.parametrize("name, values", [
+    ("_GROWTH", (0.1, 0.5, 10.0)), ("_GROWTH_FLOOR", (20, 200, 2000)),
+    ("_KEEP_ALL_AFTER", (1, 100))])
+def test_how_the_set_grows_moves_no_step(crowded, monkeypatch, name, values):
+    """From a set holding every column out, whichever way it is enlarged."""
+    model, at_values = crowded
+    (drawn,) = strain_mod.drawn_phases(model, at_values)
+    ng, at = drawn.n_group, drawn.start
+    x, low = np.concatenate([at.amp, np.full(ng, 0.1)]), np.zeros(2 * ng)
+    jtj, jtr = drawn.normal((at.omega, drawn.slope(at.width, at.omega)), at.amp, None,
+                            at.resid)
+    want, side, _ = lm._trial_step(jtj, jtr, 1e-4, x, low, np.full(len(x), np.inf), [],
+                                   n_rows=len(at.resid), scale=None, check=None)
+    turns, real = [], lm._trial_step
+    monkeypatch.setattr(lm, "_trial_step",
+                        lambda a, *rest, **kw: turns.append(len(a)) or real(a, *rest, **kw))
+    paths = set()
+    for value in values:
+        monkeypatch.setattr(working_set, name, value)
+        turns.clear()
+        got, got_side, _ = drawn.design(at, None).step(
+            1e-4, x, low, [], np.full(len(x), -1))
+        np.testing.assert_array_equal(got_side, side)
+        np.testing.assert_allclose(got, want, atol=1e-8 * np.abs(want).max(), rtol=0)
+        assert len(turns) >= 2
+        paths.add(tuple(turns))
+    assert len(paths) == len(values)               # the setting did act
+
+
 # --- the texture screen -----------------------------------------------------
 
 
