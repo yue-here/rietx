@@ -141,6 +141,23 @@ def test_the_same_pattern_at_its_own_cell_passes_the_gate(si):
         _leads_with_fd_and_abstains(screen)
 
 
+def test_the_screen_counts_the_lines_its_cell_leaves_out(si):
+    """Two lines of a second phase are two, and change no class and no finding."""
+    data, instrument, _peaks = si
+    alone = _screen(si, 1.0, refine_cell=False)
+    tt, y = np.array(data.two_theta), np.array(data.intensity)
+    for centre in (20.0, 33.0):
+        y = y + np.round(3e4 * np.exp(-4 * np.log(2) * ((tt - centre) / 0.02) ** 2))
+    mixed = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                           sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
+    both = _screen((mixed, instrument, rx.pick_peaks(
+        mixed, instrument, two_theta_limits=LIMITS)), 1.0, refine_cell=False)
+    assert (alone.unmatched_observed, both.unmatched_observed) == (0, 2)
+    assert _codes(both) == _codes(alone)
+    assert ([(c.symbol, c.refuted) for c in both.candidates]
+            == [(c.symbol, c.refuted) for c in alone.candidates])
+
+
 def test_a_cell_outside_the_prefits_basin_reaches_the_gate(si):
     """2 % off at this resolution: the prefit cannot bring it back, and the
     screen says so rather than ranking on the wreckage.  Since WP-2317 (R7)

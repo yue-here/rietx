@@ -161,6 +161,7 @@ Even that returns a class, which lists its space groups, so the type cannot expr
 | `ExtinctionScreen.prefit_rwp` | the cell-free Pawley fit, `None` when the cell was held |
 | `ExtinctionScreen.reference_rwp_net` | the reference fit's misfit over the net signal, the gate's quantity |
 | `ExtinctionScreen.perfect_fit_rwp_net` | what `reference_rwp_net` would read for a fit leaving only the noise, √(N/(N+S)) |
+| `ExtinctionScreen.unmatched_observed` | the observed peaks the reference fit leaves with no reflection of the cell nearby, counted as `PawleyValidation.unmatched_observed` is. No class can explain them. A second phase leaves some too, so nothing reads the count; `None` when the reference fit failed or drew no line |
 | `ExtinctionScreen.prior` | the declared `ExtinctionPrior`, or `None` |
 | `ExtinctionScreen.z` | the formula units per cell the member filter used, or `None` |
 | `ExtinctionScreen.z_from_density` | the Z the declared density gives on `cell`, not rounded, or `None` |

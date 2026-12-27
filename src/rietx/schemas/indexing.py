@@ -2594,6 +2594,12 @@ class ExtinctionScreen(Base):
     #: misfit.  ``None``
     #: until the reference fit ran
     perfect_fit_rwp_net: float | None = None
+    #: observed peaks of the reference fit with no reflection of the cell
+    #: nearby, counted as :attr:`PawleyValidation.unmatched_observed` counts
+    #: them.  The cell leaves them out, and so every class does.  A second
+    #: phase leaves lines out too, so nothing reads it.  ``None`` until the
+    #: reference fit ran, and where that fit drew no line
+    unmatched_observed: int | None = None
     #: formula units per cell the member filter used: the declared ``z``, or
     #: the one whole number the declared density gives on :attr:`cell`.
     #: ``None`` with no Z declared, and when a declared density does not give
