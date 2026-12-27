@@ -425,10 +425,7 @@ A predicted better fit is not evidence of a better value, and only someone who k
 It also decides which diagnostics print in full: the errors and the warnings for that purpose, with every other row on one line.
 `"phase_id"` adds the count of residual peaks above the calculated curve and the Le Bail gap ratio.
 `"qpa"` adds the worst entry of `background.absorption` and the weight fractions with esds.
-`"structure"` adds the three largest atom shifts from the coordinates the fit began from, in Å with their esds, then `identifiability.exchangeability`.
-A shift is a number and no verdict: a rough start moves its atoms a long way, and so does an effect the model leaves out, such as preferred orientation.
-Compare it with the bond lengths before you quote the structure.
-Fits in a row count from the first one's start, and an atom you edit or restore from a history step counts from there.
+`"structure"` adds the three largest atom shifts since you last set the atoms, in Å with esds, then `identifiability.exchangeability`.
 `"cell"` adds each phase's refined cell with its esds and volume, then the rows of `identifiability.exchangeability` that name a cell path.
 `"microstructure"` adds each phase's `result.microstructure` readings, or says the size and strain are not quotable when `RESOLUTION_UNCONSTRAINED` fired.
 `"calibration"` adds the instrument parameters the fit refined, and whether the standard's cell was held fixed, as a calibration needs.
