@@ -1113,6 +1113,46 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-27 (a constraint the fit had let go of, a ghostshift runner)** — `CONSTRAINT_ACTIVE` now speaks
+  only of a constraint the answer sits on. No fitted value changes. Branch `constraint-active-false-c4aacd`.
+  - *What showed it.* `test_the_step_a_fit_ends_on_says_what_the_fit_said_of_its_run` failed once on GitHub's
+    Windows runner. The fit's W ended at 2.2e-4, 40 esd above its floor of 1e-8, and the finding said the data
+    asked for no Gaussian width. Moving the starting scale by 1e-14 to 1e-10 gave it in 3 of 24 fits, with the
+    same answer.
+  - *Why.* The finding read the solver's count of steps held on a constraint. That count is of the search.
+    A rejected trial counts, and so do a crossing the fit later left and a stage's first solve where a second
+    replaced it. A trial onto W's own floor also counts where it rounds under the Γ_G² row beside it.
+  - *Now* the solver records which blocks of rows the answer sits on the face of (`LMOutcome.blocks_on_face`),
+    by the 1e-9 test `active_rows` already used. The finding needs both, a counted step and the face
+    (`staged.pressed_blocks`). The 24 fits give it in none. Where one block holds the answer and another let
+    go, the message lists the one that holds, with its own step count, and advises on that one alone.
+  - *Measured* over the constraint tests' fits. Blocks that hold end within 1e-15 of their face, as a fraction
+    of the block's largest slack or of 1. Those that let go end 1.2e-3 or more of it away for the strain cone,
+    and 2.4e-5 deg² or more for the width floor. On `main`, a fit in nine of those tests was told that
+    its strain coefficients sat on the edge, or that the data asked for no Gaussian width, when neither held.
+  - *Sibling fixed.* A tied value's `BOUND_HIT` or `FLOOR_HIT` read the same count beside its distance test of
+    0.01 esd. It reads the corrected record now. The tests of tied limits pass unchanged.
+  - *Sibling left.* `n_degenerate_cell_probes` counts trials too, and its texts say so. The help and manual
+    entries of `n_constraint_truncations` said a nonzero count placed the answer on a constraint, and now do not.
+  - *Settled by Claude* under this WP's Q4 and Rule 4. A blind check picked the same on (1) to (3) and
+    the tied value, though it had met the branch's docstrings for two of them. (1) The face, and not a
+    positive multiplier: two rows that coincide share one load, and the solve can give it all to either.
+    (2) The rounding allowance in `LinearInequality.crossed` stays. Widening it would change which steps are
+    solved again, and the finding no longer depends on it. (3) The count stays a count of the search.
+    (4) A block that let go is left out of the message. The first draft listed it with its count, and the
+    check's reason against that was taken: it asks nothing of the reader, and it would still come and go
+    with the start's last digit.
+  - *Generality review:* tier 1 holds. `lm._ON_FACE`'s row now names this third use.
+  - *The solver's path is untouched*: the new record is read off the returned point. Every solve of eight
+    constraint test files, 803 of them, was compared with `main` on its answer, cost and evaluation count to the
+    last bit. 801 match when the files share three workers. The other two are in `test_bounds_beside_rows.py`,
+    whose 589 all match when it runs alone.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): solver, constraint, tie, history,
+    joint, series, audit, docs, manual, help, skill, golden and compiled-kernel files with slow rows, 1273 passed,
+    81 skipped, 1 xfailed. The golden arrays compare bit for bit only on macOS arm64, so those rows are among
+    the skips. The message's last edit came after that run, and its files were run again. CI's lints pass, Vale
+    at error level included, and `python -m tests.reader_output` is unchanged.
+
 - **2026-12-25 (two refusals over tied limits, a ghostshift runner)** — The two points the next entry left
   open now say what to do. No fit that finished changes. Branch `trf-ties-1225`, on `tied-bound-1225`.
   - *What trf did.* Data with Zr and Ca alone, and Zn = 1 - Zr - Ca: noise put Zn at -0.014 to -0.050 in 4 of

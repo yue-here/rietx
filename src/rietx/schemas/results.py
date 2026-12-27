@@ -1868,10 +1868,11 @@ class StageResult(Base):
     #: before D8, when such a step was truncated).  A cone row counts when
     #: the step for the box alone crosses its face, and not where the step
     #: is only stopped short of it (WP-2317).  Always 0 under
-    #: TRF, which has no such vocabulary.  Nonzero in the *final* stage means
-    #: the answer sits on or near a constraint face and additionally raises a
-    #: ``CONSTRAINT_ACTIVE`` diagnostic — the only signal that a declared
-    #: constraint was active rather than merely present (WP-0601).
+    #: TRF, which has no such vocabulary.  It counts the search, never the
+    #: answer: a rejected trial counts, and so does a crossing the fit later
+    #: left.  Where the *final* stage's answer still sits on such a face, a
+    #: ``CONSTRAINT_ACTIVE`` diagnostic says so — the only signal that a
+    #: declared constraint was active rather than merely present (WP-0601).
     n_constraint_truncations: int = 0
     #: trial cells this stage's residual refused as degenerate (zero or
     #: negative volume, ``crystallography.lattice.DegenerateCellError``)

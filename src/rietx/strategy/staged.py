@@ -3234,6 +3234,21 @@ def row_findings(outcome, free: list[str]) -> list[GuardFinding]:
     return out
 
 
+def pressed_blocks(outcome) -> dict[str, int]:
+    """The inequality blocks that shaped a step and that the answer sits on,
+    with their step counts.
+
+    :attr:`~rietx.optimize.least_squares.LSQOutcome.truncated_by` is the
+    search's record.  A trial that was rejected, a crossing the fit later left,
+    and a rounding at a box face a row coincides with all count there, so a
+    statement about the answer reads this instead (WP-2018).  An outcome that
+    did not record its faces withdraws nothing.
+    """
+    by = getattr(outcome, "truncated_by", None) or {}
+    face = getattr(outcome, "blocks_on_face", None)
+    return dict(by) if face is None else {k: n for k, n in by.items() if k in face}
+
+
 def pressed_tied_paths(truncated_by) -> set[str]:
     """The tied entries whose bound rows shaped a step, read off the labels
     :func:`~rietx.optimize.least_squares.tied_bound_inequalities` writes
@@ -3265,8 +3280,9 @@ def tied_bound_findings(table, pressed: set[str], esd: dict[str, float], *,
     every diagnostic carries its paths in ``where``).
 
     It is :func:`bound_findings`' conjunction, read for a row.  *Pushed into
-    the limit*: the row shaped at least one step of the stage (``pressed``,
-    from :func:`pressed_tied_paths`), the driver's own record that the limit
+    the limit*: the row shaped at least one step of the stage and the answer
+    is on its face (``pressed``, from :func:`pressed_tied_paths` over
+    :func:`pressed_blocks`), the driver's own record that the limit
     carried load.  *And still on it at the answer*: the value sits within
     :data:`BOUND_HIT_ESD_FRAC` of its own esd of the nearer limit.  The face
     is :data:`~rietx.optimize.least_squares.TIED_BOUND_MARGIN` of the row's
@@ -3530,7 +3546,7 @@ def check_guards(table, outcome, threshold: float,
     report.at_bounds += row_findings(outcome, free)
     # a tied value the LM step held on its own limit (WP-1325): the esds are
     # built only when a tied bound row pressed, which a default table never has
-    pressed = pressed_tied_paths(getattr(outcome, "truncated_by", None))
+    pressed = pressed_tied_paths(pressed_blocks(outcome))
     sd_internal = getattr(outcome, "stderr_internal", None)
     if pressed and sd_internal is not None:
         report.at_bounds += tied_bound_findings(
