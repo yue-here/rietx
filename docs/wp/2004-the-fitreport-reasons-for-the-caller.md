@@ -66,6 +66,42 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-26, from hunt 13: a texture the caller did not declare is seen before the atoms are freed, and
+  the final report no longer says it.** Seven COD deposits whose intensities a March-Dollase r explains were
+  fitted from the published structure with no `preferred_orientation`, by the structural recipe (Pawley for
+  the profile, then `mccusker_structural`). The texture screen was read with the atoms held, and again after
+  the plan had refined them.
+
+  | COD | Rwp, no r → r (published) | atoms held: top axis, R², detected | atoms refined |
+  |---|---|---|---|
+  | 7714351 | 0.291 → 0.112 (0.113) | (001), 0.93, yes | 0.44, **no** |
+  | 4343088 | 0.201 → 0.108 (0.096) | (100), 0.85, yes | 0.60, yes, no axis named |
+  | 2242869 | 0.175 → 0.148 (0.125) | (100), 0.70, yes | 0.36, **no** |
+  | 2300734 | 0.132 → 0.103 (0.079) | (101), 0.89, yes; (001) is third, 0.80 | 0.44, **no** |
+  | 4341500 | 0.216 → 0.069 (0.036) | (001), 0.85, **no** | 0.59, **no** |
+  | 2022377 | 0.094 → 0.084 (0.076) | (111), 0.55, **no** | 0.18, **no** |
+  | 7712660 | 0.046 → 0.035 (0.036) | (10−1), 0.60, **no** | 0.35, **no** |
+
+  The atoms take up the texture. In 7714351 one oxygen ends 1.5 Å from its place with B = 24 Å², and
+  the actions offered are axial asymmetry and the profile widths. With r refined it is back within 1.6 of
+  the published esds. Three deposits state their axis (2242869, 4341500, 2022377), and it ranks first in all
+  three with the atoms held. Three state a March-Dollase correction without its axis. 2300734 states none,
+  and r was refined there along (001), the one its own intensity table shows. The first four carry the action
+  in `stage_reports` up to the cell stage, so `references/history.md`'s "a rung that names a cause the final
+  report does not" is this case, behind a flag that is off. The last three miss `TEXTURE_DELTA_BIC`. A few strong lines hold the weight: from the printed
+  ΔBIC, the effective count is about 5 of 76 reflections in 4341500 and about 8 of 510 in 2022377. Seven
+  other deposits were read the same way (five state no texture, one says nothing, one states r = 0.97), and
+  none was detected.
+
+  *Options.* (a) `report()` also scores the texture at the coordinates the fit began from, with the scale
+  refitted, and gives the action from there, naming that state. It has the same test and no new number.
+  (b) The default plan keeps each stage's texture entry and the final report repeats one that has gone.
+  (c) A skill line: read `report.texture` with the atoms held before freeing them. (d) Nothing.
+  *Lean:* (a). A rough start raised no false alarm: five of the seven other deposits, their coordinates displaced at
+  random by 0.1 and by 0.3 Å (standard deviation, scaled by a; four seeds each), gave none in 40 fits. It costs
+  power instead. 7714351 is detected in one of its eight displaced starts, so the action helps a user whose structure is
+  nearly right. The three missed throughout are a separate question, about the threshold.
+
 - **From WP-2348 (2026-12-23): `strain._GAUSS_NEWTON_ITERATIONS` fails the tier-1 route
   `2004-batch/rows.json` gives it.** *(Dated 2026-12-24: answered. The constant and the step
   limits went with the extraction; this file's entry of that date, under "The strain screen", has the new solver.)* That route asks for a test that the error of four steps
