@@ -1859,8 +1859,8 @@ ROWS: tuple[Row, ...] = (
                   "and gives no coordinates. modulation_left_out names a CIF's modulated "
                   "structure (#1450), built as its average: it fires exactly when the block "
                   "gives a wave vector, a superspace group or its operators, or "
-                  "_cell_modulation_dimension of 1 or more, as 8 of 431 COD powder deposits "
-                  "do. The value is the file's own, and no number "
+                  "_cell_modulation_dimension of 1 or more, as 6 of 431 COD powder deposits "
+                  "do and are read. The value is the file's own, and no number "
                   "of ours is compared. A CIF's orientation and extinction are "
                   "IMPORT_FIELD_NOT_CARRIED's: a CIF is read for its structure, often "
                   "for another specimen, where a project file is the refinement itself"),
