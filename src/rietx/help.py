@@ -5514,7 +5514,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "an absent phase. To tell them apart, look near the phase's own tick marks "
             "for peaks that no other phase explains. Peaks beside the ticks, or displaced from all of them, mean the cell, "
             "the zero shift or the wavelength is off. No such peaks mean the phase is absent, or too weak "
-            "to refine, and belongs out of the model. With no reflection in the "
+            "to refine. That is expected where it has not formed yet. Take it out of that "
+            "pattern's model. In a series, `prepare=` does so for the patterns where it "
+            "does not exist. With no reflection in the "
             "range, widen the range. Beside a phase fitted by Pawley there is a further case: a "
             "phase whose lines all lie under Pawley lines usually reads this way, "
             "present in the specimen or not, because the Pawley intensities can draw "
@@ -6048,9 +6050,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "neighbour, so it is no evidence that the trajectory is continuous at this "
             "point. Check whether the specimen or the model changed there. The warm start "
             "fails when the fit diverges, raises, carries an error-level finding or fits "
-            "no better than the background alone. If the same "
-            "pattern also carries a finding the chain did not recover from, read that "
-            "first."
+            "no better than the background alone. A pattern the chain stepped over does "
+            "not carry this finding."
         ),
     ),
     "SEQUENTIAL_UNRECOVERED": HelpEntry(

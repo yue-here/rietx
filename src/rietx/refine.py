@@ -18520,6 +18520,12 @@ def _range_text(*models) -> str:
     return " and ".join(span(g, u) for g, u in ((scans, "°"), (banks, " µs")) if g)
 
 
+#: ``PHASE_UNCONSTRAINED``'s way out, one text for a single fit and a series:
+#: a phase absent from one pattern is often there in the next.
+_TAKE_OUT = ("take it out of this pattern's model (in a series, with `prepare=`, "
+             "for the patterns where it does not exist)")
+
+
 def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                line_counts: np.ndarray,
                                range_text: str,
@@ -18810,17 +18816,17 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
             value=support,
             message=message,
             suggestion=(
-                "Take the phase out of the model, or widen the fitted range "
+                f"{_TAKE_OUT[0].upper()}{_TAKE_OUT[1:]}, or widen the fitted range "
                 "to cover one of its reflections."
                 if no_lines else
-                "Take the phase out of the model, or start the run where a "
+                f"{_TAKE_OUT[0].upper()}{_TAKE_OUT[1:]}, or start the run where a "
                 "reflection of it is already in range (or free the zero shift "
                 "first), so its scale refines from the first stage."
                 if scale_only else
                 "Treat those parameters as unmeasured: the scale rests on their "
                 "starting values. In a plot, look for peaks at this phase's tick "
-                "marks (its row in result.ticks). If there are none, take the "
-                "phase out of the model."
+                "marks (its row in result.ticks). No such peaks are expected "
+                f"where the phase has not formed yet: {_TAKE_OUT}."
                 if ip in structure_held else
                 # before "take it out", which would discard a phase that is
                 # there: missed peaks read as unseen too, and telling the two
@@ -18831,7 +18837,8 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 "that no other phase explains. If there are some beside the "
                 "ticks, or displaced from all of them, its starting cell, the zero shift or the wavelength is "
                 "off: correct it and refit. If there are none, the phase is absent or too "
-                "weak to refine: take it out of the model."
+                "weak to refine, as expected where it has not formed yet: "
+                f"{_TAKE_OUT}."
                 + (" If Pawley lines cover its lines, only a line of it that "
                    "no Pawley line covers can show it, or a fit of the Pawley "
                    "phase from its structure." if hidden else "")),

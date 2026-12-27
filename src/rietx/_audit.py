@@ -5115,7 +5115,8 @@ ROWS: tuple[Row, ...] = (
                   "maintainer 2026-11-03)")),
     Row("SEQUENTIAL_RESEED", "code", tier=3, ambiguity=1,
         evidence=("warning at its one site (sequential.py _reseed_diagnostics, where = the "
-                  "label); fires when the kept rung is cold on a warm-startable pattern, its "
+                  "label); fires when the kept rung is cold on a warm-startable pattern the chain "
+                  "carried on (never one it stepped over, settled by Claude 2026-12-27), its "
                   "trigger _reseed_needed (a rejected best attempt: diverged, or an "
                   "error-level diagnostic since C2 q5, settled by Claude 2026-10-26; one no better than the "
                   "background alone, an error until WP-2005 and this trigger's own clause since, "
@@ -17600,7 +17601,7 @@ ROWS: tuple[Row, ...] = (
                   "for a date")),
     Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: four cases, each read off the record (no line in range, scale held, "
-                  "scale seen only with the structure held, phase unseen), each naming dropping the phase or the one change that lets its "
+                  "scale seen only with the structure held, phase unseen), each naming dropping the phase from that pattern or the one change that lets its "
                   "scale refine; the unseen case asks for unexplained peaks near the phase's own "
                   "tick marks, since a start off the peaks reads the same as an absent phase, and "
                   "says what can show a phase hidden under Pawley lines; picks none")),
@@ -17742,8 +17743,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in, as its code: re-run direction='both' to completion (sequential.py "
                   "_path_check_not_run), the one way to have the check the caller asked for")),
     Row("SEQUENTIAL_RESEED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: points at the code that already says why "
-                  "(SEQUENTIAL_UNRECOVERED on a rejected cold fit) or at a specimen or model "
+        evidence=("arithmetic: points at a specimen or model "
                   "change at that pattern (sequential.py _reseed_diagnostics); "
                   "settled by Claude 2026-10-26 under the maintainer's delegation "
                   "(2003-batch/batch.md, C1)")),
