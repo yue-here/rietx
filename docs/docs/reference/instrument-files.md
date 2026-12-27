@@ -426,6 +426,11 @@ To measure a size, [calibrate the instrument on a standard](../guides/calibrate.
 [`FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`](diagnostics-projects.md#fullprof_instrument_term_not_reproduced) names a term the instrument computes differently from the file.
 FullProf computes the axial asymmetry of `S_L` and `D_L` its own way, and only below its `AsyLim` angle.
 On FullProf's fluorapatite example (`S_L` 0.03, `D_L` 0.02) the two calculations differ by 3.6 % of the largest peak, and by more at wider slits.
+rietx has no form for the empirical asymmetry `Asy1` to `Asy4` (Bérar & Baldinozzi 1993).
+`to_instrument` leaves it out, and the warning says how far it moves the top of the file's own peaks at each end of the range the file fits.
+The file's `Zero` was refined beside that asymmetry, so refine the zero with the cell: `ref.set_vary("instrument.zero_shift", True)`.
+On the curve FullProf computes for its PbSO₄ example, the cell comes out 0.03 % too large with the zero held, and 0.005 % too small with it refined.
+Refining `axial_sl` and `axial_hl` too fits that curve better and moves the cell by 0.06 %, so refine them on a standard.
 Where the file's absorption `muR` and the `mu_r` of the instrument you pass differ, the difference is reported and yours is kept.
 
 A background given as points (`Nba` of 2 or more) comes back as a [`BackgroundManual`](background.md#manual-background) with straight lines between the points, as FullProf draws it.
@@ -453,7 +458,6 @@ For a polynomial or a Chebyshev series, the warning names the `BackgroundChebysh
 - phases whose widths differ, with no `phase=`;
 - a peak shape other than `Npr = 7`;
 - a size or strain model that adds width to some reflections;
-- `Asy1` to `Asy4` other than 0, because rietx has no form for that asymmetry;
 - an instrument of the other radiation, a neutron pattern with a second wavelength, or a refined wavelength that differs from `Lambda1`;
 - `SyCos` or `SySin` on a geometry other than `bragg_brentano`, or a positive `SySin`, which is a negative transparency;
 - an `Ilo` other than 0 or 3, because rietx does not compute those Lorentz-polarisation factors;

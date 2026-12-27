@@ -1777,8 +1777,13 @@ ROWS: tuple[Row, ...] = (
                   "the fit out of the angles named")),
     Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read could not carry: "
-                  "io.projects.fullprof.to_instrument, for the three terms it does not carry "
-                  "exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
+                  "io.projects.fullprof.to_instrument, for the four terms it does not carry "
+                  "exactly. Asy1 to Asy4 not 0: rietx has no such term, so it is left out and "
+                  "the message gives how far it moves the file's own peak tops at each end of "
+                  "the range. The formula reproduces FullProf's own curve of its PbSO4 example "
+                  "to 0.03 %. Fitted to that curve, the cell is 0.03 % off with the file's "
+                  "Zero held, 0.005 % with it refined and 0.06 % with axial_sl and axial_hl "
+                  "refined too, so the suggestion names the zero (WP-1911). S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
                   "otherwise, 3.6 % of the largest peak against FullProf 8.20 on one "
                   "example at S/L 0.03 and H/L 0.02 (WP-2378), more above AsyLim. "
                   "muR differing from the caller's mu_r, a 0 in either included. Reported "
@@ -1791,7 +1796,8 @@ ROWS: tuple[Row, ...] = (
                   "(WP-2382). Acts on nothing"),
         response="warning",
         responds=("before quoting Biso or a phase fraction, set mu_r on a capillary to the "
-                  "specimen's value, for the axial terms refine them against the data, and "
+                  "specimen's value, for the axial terms refine them against the data, for Asy1 to Asy4 refine "
+                  "zero_shift beside the cell, and "
                   "for the background check that the instrument's own form suits the pattern"),
         scope=("all",)),
     Row("FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN", "code", tier=1, ambiguity=1,
@@ -16888,11 +16894,13 @@ ROWS: tuple[Row, ...] = (
                   "rounded Occ nothing; ranks neither. A magnetic phase's says to refine the "
                   "moments, since the built phase has one scale where the file states two "
                   "(arithmetic: at one intensity a moment goes as the inverse square root of the scale)")),
-    Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: for a polynomial or Chebyshev background names the "
                   "BackgroundChebyshev of as many terms as the file uses (its last with a "
                   "value or a codeword), which spans the same curves on any interval; for points it names the point to add or remove. None for a form "
-                  "rietx has no equal of")),
+                  "rietx has no equal of. For Asy1 to Asy4 it names refining the zero beside "
+                  "the cell, measured on FullProf's own PbSO4 curve (WP-1911): the cell is "
+                  "0.03 % off with the zero held and 0.005 % with it free")),
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
         evidence=('read the six sites: four in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '

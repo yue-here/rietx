@@ -18,7 +18,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 - `rx.read_gsas_tof_iparm(path: str | Path, *, diagnostics: list[Diagnostic] | None = None) -> dict[int, Instrument]` — Read a GSAS-I TOF instrument-parameter file: `{bank number: Instrument}`.
 - `rx.read_gsas2_instprm(path: str | Path, *, bank: int | None = None, diagnostics: list[Diagnostic] | None = None) -> Instrument` — Read a GSAS-II `.instprm` file as a **frozen** `Instrument`.
 - `rx.write_gsas2_instprm(instrument: Instrument, path: str | Path, *, diagnostics: list[Diagnostic] | None = None, strict: bool = True)` — Write `instrument` to `path` as a GSAS-II `.instprm`.
-- `rietx.io.projects.topas.to_instrument(model: TopasModel, instrument, *, phase: str | None = None, dataset: int | None = None, radius_mm: float | None = None, diagnostics: list[Diagnostic] | None = None)` — The `Instrument` a `.inp`'s TCHZ profile and radius state (WP-1455).
+- `rietx.io.projects.topas.to_instrument(model: TopasModel, instrument, *, phase: str | None = None, dataset: int | None = None, radius_mm: float | None = None, diagnostics: list[Diagnostic] | None = None)` — The `Instrument` a `.inp`'s TCHZ profile, radius and polarisation state.
 - `rietx.io.projects.fullprof.to_instrument(model: FullProfModel, instrument, *, phase: str | None = None, dataset: int | None = None, diagnostics: list[Diagnostic] | None = None)` — The `Instrument` a `.pcr`'s wavelength, zero and widths state.
 - `rietx.io.projects.fullprof.to_joint_refinement(model: FullProfModel, instruments, *, phase=None, drop_parameter_ties: bool = False, cell_limits: bool = True, diagnostics: list[Diagnostic] | None = None) -> FullProfJoint` — The joint refinement a multi-pattern (`NPATT`) `.pcr` states.
 

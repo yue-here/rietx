@@ -6026,14 +6026,6 @@ def _total_widths(ph: FullProfPhase, where: str,
             f"instrument has no such term. Pass phase= to read a phase without "
             f"one, or set these to 0 in the file and refine the broadening in "
             f"rietx")
-    asymmetry = {_column_label(key): _stated(ph, key)
-                 for key in ("asy1", "asy2", "asy3", "asy4") if _stated(ph, key)}
-    if asymmetry:
-        raise FullProfPcrError(
-            f"{of} has {', '.join(f'{k} = {v:g}' for k, v in asymmetry.items())}, "
-            f"FullProf's empirical asymmetry (manual eq. 3.29), which rietx does "
-            f"not have. Set Asy1 to Asy4 to 0 in the file to read the widths "
-            f"without it, then refine instrument.geometry.axial_sl and axial_hl")
     # HG² = U tan² + V tan + W + IG/cos² and 1/cos² = 1 + tan², so IG folds
     # into both U and W. HL = X tan + Y/cos, whose letters rietx swaps.
     u, v, w, x, y, ig = (_stated(ph, key)
@@ -6087,6 +6079,61 @@ def _the_wavelengths(view: FullProfModel, where: str) -> tuple[float, float, flo
             f"Set Ratio to 0 in the file, and declare a λ/n contamination on "
             f"instrument.source.harmonics")
     return lam1, lam2, ratio
+
+
+def _asymmetry_shift(asy: tuple[float, ...], widths: dict[str, float],
+                     two_theta: float) -> float:
+    """How far ``Asy1`` to ``Asy4`` move the top of a peak at ``two_theta``, in
+    degrees 2θ, positive towards higher angle.
+
+    FullProf multiplies the peak by Bérar and Baldinozzi's factor (1993, J.
+    Appl. Cryst. 26, 128-129; manual eq. 3.29), which leaves its area alone. In
+    rietx's sign, z = (2θ - 2θ_h)/FWHM, it is 1 - [P₁F_a + P₂F_b]/tanθ_h -
+    [P₃F_a + P₄F_b]/tan2θ_h with F_a = 2z·exp(-z²) and F_b = (4z² - 3)F_a, and
+    0 where that is negative. The manual's text prints another F_b. This form
+    gives FullProf's own computed curve of its PbSO4 example to 0.03 %.
+    """
+    import numpy as np
+
+    from ...model.profiles.caglioti import gaussian_fwhm, lorentzian_fwhm
+    from ...model.profiles.pseudovoigt import pseudo_voigt, tch_gamma_eta
+
+    half = two_theta / 2.0
+    gamma, eta = tch_gamma_eta(
+        gaussian_fwhm(half, widths["u"], widths["v"], widths["w"]),
+        lorentzian_fwhm(half, widths["x"], widths["y"]))
+    theta = np.radians(half)
+    z = np.linspace(-1.5, 1.5, 3001)
+    f_a = 2.0 * z * np.exp(-z * z)
+    f_b = (4.0 * z * z - 3.0) * f_a
+    factor = (1.0 - (asy[0] * f_a + asy[1] * f_b) / np.tan(theta)
+              - (asy[2] * f_a + asy[3] * f_b) / np.tan(2.0 * theta))
+    peak = pseudo_voigt(z, 1.0, eta) * np.maximum(factor, 0.0)
+    return float(z[np.argmax(peak)] * gamma)
+
+
+def _asymmetry_left_out(ph: FullProfPhase, widths: dict[str, float],
+                        fitted: tuple[float, float] | None, limit: float,
+                        ) -> tuple[str, float] | None:
+    """The words for ``Asy1`` to ``Asy4`` and the largest shift of a peak's top
+    they make in the range the file fits, or ``None`` where they are 0."""
+    asy = {key: _stated(ph, key) for key in ("asy1", "asy2", "asy3", "asy4")}
+    if not any(asy.values()):
+        return None
+    said = ", ".join(f"{_column_label(k)} = {v:g}" for k, v in asy.items() if v)
+    start, end = fitted or (0.0, 180.0)
+    # the factor has no value at either end of the axis
+    ends = [x for x in (start, min(end, limit)) if start <= limit and 0.0 < x < 180.0]
+    shifts = [(_asymmetry_shift(tuple(asy.values()), widths, x), x)
+              for x in dict.fromkeys(ends)]
+    moved = " and ".join(f"by {s:+.3f}° at 2θ = {x:g}°" for s, x in shifts)
+    return (
+        f"{said} are the file's empirical asymmetry (manual eq. 3.29), below 2θ = "
+        f"AsyLim = {limit:g}°. rietx has no such term, so the peaks here are "
+        f"drawn without it"
+        + (f". In the file they move the top of a peak {moved}, and its area "
+           f"stays" if moved else ", and the file fits no angle below that"),
+        max((s for s, _ in shifts), key=abs, default=0.0))
 
 
 def _the_polarization(view: FullProfModel, where: str) -> float:
@@ -6250,7 +6297,7 @@ def to_instrument(model: FullProfModel, instrument, *,
         value the read raised or widened a bound for, and one for widths that
         go negative outside the range the file fits, and
         one ``FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`` (``warning``) for the axial terms,
-        for ``muR`` and for the background, where the returned instrument
+        for ``Asy1`` to ``Asy4``, for ``muR`` and for the background, where the returned instrument
         computes the file's differently, and one ``FULLPROF_TIE_DROPPED``
         (``warning``) per codeword two background points share. ``None`` reads
         silently and returns the same instrument.
@@ -6279,6 +6326,8 @@ def to_instrument(model: FullProfModel, instrument, *,
       1 + tan²θ), and the Lorentzian letters swap: ``x`` = Y and ``y`` = X;
     - ``axial_sl`` and ``axial_hl``, FullProf's ``S_L`` and ``D_L`` (Finger,
       Cox & Jephcoat 1994, J. Appl. Cryst. 27, 892-900);
+    - ``Asy1`` to ``Asy4`` are left out, since rietx has no such term, and the
+      warning says how far they move the file's own peaks;
     - on a Bragg-Brentano instrument, ``SyCos`` as ``sample_displacement`` and
       ``SySin`` as ``sample_transparency`` (each left to the plan where both
       the file and the instrument have 0), the
@@ -6298,9 +6347,8 @@ def to_instrument(model: FullProfModel, instrument, *,
 
     Refused, each naming the file and what to change: phases whose shapes
     differ with no ``phase=``; a peak shape other than ``Npr = 7``; a size or
-    strain model that adds width; ``Asy1`` to ``Asy4`` other than 0; an
-    instrument of the other radiation; ``SyCos`` or ``SySin`` on another
-    geometry; an ``Ilo`` other than 0 or 3; and a width that goes negative
+    strain model that adds width; an instrument of the other radiation;
+    ``SyCos`` or ``SySin`` on another geometry; an ``Ilo`` other than 0 or 3; and a width that goes negative
     inside the 2θ range the file fits. One that goes negative only outside it
     draws no peak of the file's, so it is read and
     ``FULLPROF_PROFILE_ADJUSTED`` names the angle.
@@ -6423,13 +6471,29 @@ def to_instrument(model: FullProfModel, instrument, *,
         out.background = background
     if diagnostics is not None:
         diagnostics.extend(_differs(view, out, s_l, d_l, where))
+        if left := _asymmetry_left_out(ph, widths, fitted,
+                                       float(view.pattern["asylim"])):
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED",
+                where=["instrument.zero_shift"],
+                value=left[1], message=f"{where}: {left[0]}.",
+                # measured on FullProf's own curve of its PbSO4 example, where
+                # the file's cell is the answer: 0.03 % off with the zero held,
+                # 0.005 % with it free, 0.06 % with the axial terms free too
+                suggestion="Refine the zero beside the cell, with "
+                           "ref.set_vary('instrument.zero_shift', True). The "
+                           "file's Zero was refined beside its asymmetry, so a "
+                           "cell refined with it held is biased. Free "
+                           "instrument.geometry.axial_sl and axial_hl only on a "
+                           "standard: they fit an asymmetry too, and they move "
+                           "the cell."))
     return out
 
 
 def _differs(view: FullProfModel, out, s_l: float, d_l: float,
              where: str) -> list[Diagnostic]:
     """One report per axial or absorption term of the file ``out`` computes
-    differently, the two this reader does not carry exactly."""
+    differently. ``Asy1`` to ``Asy4`` are :func:`_asymmetry_left_out`'s."""
     found: list[tuple[str, str, float]] = []
     if s_l or d_l:
         limit = float(view.pattern["asylim"])
