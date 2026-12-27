@@ -276,6 +276,7 @@
     min-width: 200px;
     padding: 4px;
     background: var(--panel);
+    color: var(--fg);
     border: 1px solid var(--line);
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
