@@ -11934,7 +11934,7 @@ class Refinement:
             return []
         several = len(answer["structure"].phases) > 1
         rows = [(f"{phase} " if several else "") + f"{label} {shift:.2f} Å"
-                + (" (no esd)" if esd is None else f" ± {esd:.2f}")
+                + (" (no esd)" if esd is None else f" ± {esd:.2g}")
                 for phase, label, shift, esd in moved[:3]]
         return ["    largest atom shifts from the starting coordinates: "
                 + ", ".join(rows)]

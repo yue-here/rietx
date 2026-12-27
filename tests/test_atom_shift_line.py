@@ -93,7 +93,7 @@ def test_the_line_states_the_shift_in_angstrom_with_its_esd(data):
     assert label == "O"                      # Ti, fixed by symmetry, has no row
     assert 0.05 < expected < 0.3
     assert float(shift) == pytest.approx(expected, abs=0.006)
-    assert float(esd) == pytest.approx(sigma, abs=0.006)
+    assert esd == f"{sigma:.2g}"             # two digits: an unmeasured one is no wall of them
     live = ref._answer_covariance
     (row,) = atom_shifts([cp.sites for cp in ref._model.phases], live[1], live[2],
                          ref._answer["structure"], {(0, 1): tuple(start)},
