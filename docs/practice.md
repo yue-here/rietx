@@ -587,6 +587,31 @@ habit. No source found says when two axes score too close to choose. rietx keeps
 axes and adds that test: an axis is named when the next trails by more than 10 in ΔBIC (Kass & Raftery
 1995, "very strong"), and the axes are ranked otherwise.
 
+## What a program says when the atoms absorb a texture
+
+Surveyed 2026-12-27 for WP-2004. A preferred orientation left out of the model moves the refined atoms,
+which then hide it. The question: what does a program print about that, or about how far the atoms moved?
+
+| Source | On a texture left out | On the atoms' movement |
+|---|---|---|
+| GSAS-II (master, `6cce0570`, 2026-12-25), checked (source) | nothing found in `GSASIIstrMain.py` | "Maximum shift/esd = … for all cycles" (`:411`): the largest total shift from the starting set over its esd, over all parameters, with no name and no length |
+| SHELXL, from a listing quoted in ShelXle's source, not run | not applicable, single crystal | each cycle's largest shift in Å with its atom, "Max. shift = … A for …", and the largest change of U |
+| TOPAS (Technical Reference, version 5), checked (text search) | nothing found | nothing found |
+| FullProf (manual), checked (text search) | nothing found | nothing found. It advises fixing displacement parameters that act "as a dumping ground for systematic errors" |
+
+The literature leaves the check to the refiner.
+
+- McCusker et al. (1999) § 4: where the intensities show a strong hkl dependence, "preferred orientation of the
+  crystallites should be suspected". Their checklist for a fit that converged with unreasonable thermal
+  parameters asks "Is there preferred orientation in the sample?". The second of their two main criteria is the chemical sense of the structure.
+- Ahtee et al. (1989): "some of the effects of texture are absorbed in the B values", and without the
+  correction a refinement "might fail totally".
+- Popa (1992) fixed the published Al₂O₃ structure in the early stages, refined the texture, and then freed all.
+
+So no program surveyed tests for a texture the atoms have absorbed. Reading the texture with a trusted
+structure held is practice. rietx prints the three largest shifts from the start, with the atom, the
+length and the esd, and no limit on them.
+
 ## A background peak that narrows onto a line
 
 Surveyed 2026-12-24 for WP-2005, on `HUMP_TOO_NARROW` (a background peak narrower than four

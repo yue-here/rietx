@@ -119,7 +119,7 @@ from .model.forward import (
     window_loss,
 )
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
-from .model.geometry import cell_volumes, fit_geometry_table
+from .model.geometry import atom_shifts, cell_volumes, fit_geometry_table
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import (
     CompiledOrigin,
@@ -4083,6 +4083,9 @@ class Refinement:
         #: ``_model``, frozen with ``result_`` (:meth:`_freeze_answer`), and
         #: dropped with it.
         self._answer: dict | None = None
+        #: ``(phase index, atom index) → (label, where the fits began, where the
+        #: last one left it)``, fractional, for :meth:`_atoms_before_fit`.
+        self._atom_track: dict[tuple[int, int], tuple] = {}
         #: the last ``fit(stage_reports=True)`` run's trajectory, one
         #: :class:`~rietx.report.StageReport` per completed stage (WP-1058).
         #: Empty after a fit that was not asked for one — a report is *derived*
@@ -4474,6 +4477,32 @@ class Refinement:
                 "instrument": self.instrument.model_copy(deep=True),
                 "held": list(self._held),
                 "free_paths": list(self._free_paths)}
+
+    def _atoms_now(self) -> dict[tuple[int, int], tuple]:
+        return {(ip, j): (atom.label, (atom.x.value, atom.y.value, atom.z.value))
+                for ip, phase in enumerate(self.structure.phases)
+                for j, atom in enumerate(phase.atoms)}
+
+    def _atoms_before_fit(self) -> dict[tuple[int, int], tuple]:
+        """Where each atom stood before any fit moved it, read as a fit starts.
+
+        An atom still where the last fit left it keeps the older position, so
+        two fits in a row report one move from the caller's coordinates.  One
+        that was edited, checked out or left by a cancelled fit starts here.
+        """
+        start = {}
+        for key, (label, xyz) in self._atoms_now().items():
+            began = self._atom_track.get(key)
+            start[key] = (began[1] if began is not None
+                          and began[0] == label and began[2] == xyz else xyz)
+        return start
+
+    def _track_atoms(self, start: dict[tuple[int, int], tuple]) -> dict:
+        """Keep ``start`` for the next fit; the answer's own copy, returned."""
+        now = self._atoms_now()
+        self._atom_track = {key: (now[key][0], xyz, now[key][1])
+                            for key, xyz in start.items() if key in now}
+        return {"atoms_from": start}
 
     def _instrument_y_refined(self, values: dict[str, float]) -> bool:
         """Whether the Y in ``values`` is one a stage here refined (WP-2348).
@@ -9985,6 +10014,8 @@ class Refinement:
             # the caller left out of the list on purpose
             stale_since = _anti_bump_start_phases(self.structure, mode)
 
+            atoms_from = self._atoms_before_fit()
+
             # the λ this Refinement was constructed with (or last edited to), so a
             # second λ-freeing call reports the cumulative move from the truly
             # declared value rather than from the first call's answer (WP-1134).
@@ -10104,7 +10135,7 @@ class Refinement:
                                        outcome.stderr_internal,
                                        outcome.correlation,
                                        outcome.discarded_subspace)
-            self._answer = self._freeze_answer()
+            self._answer = self._freeze_answer() | self._track_atoms(atoms_from)
             self._stamp(self.result_, tree)
             if self._auto_support:
                 # #1692 (the #1725 build): each co-sited position's support is
@@ -10810,6 +10841,7 @@ class Refinement:
                 _refuse_rows_on_held_values(self.structure, table,
                                             phase_modes(self.structure, mode), [stage])
             stale_since = _anti_bump_start_phases(self.structure, mode)
+            atoms_from = self._atoms_before_fit()
             # the constructed (or last-edited) λ, not the value the previous stage
             # left behind: a second λ-freeing stage reports cumulatively, matching
             # the joint path, rather than a delta from its own predecessor (WP-1134).
@@ -11003,7 +11035,7 @@ class Refinement:
                                        outcome.stderr_internal,
                                        outcome.correlation,
                                        outcome.discarded_subspace)
-            self._answer = self._freeze_answer()
+            self._answer = self._freeze_answer() | self._track_atoms(atoms_from)
             self._stamp(self.result_, tree)
             if self._auto_support:
                 # ``fit``'s rule (#1692), on this stage's own record
@@ -11848,6 +11880,7 @@ class Refinement:
             else:
                 lines.append("    qpa: none (Le Bail scales are degenerate)")
         elif deliverable == "structure":
+            lines += self._atom_shift_lines()
             lines += _exchangeability_lines(result)
         elif deliverable == "cell":
             lines += _cell_lines(result)
@@ -11877,6 +11910,34 @@ class Refinement:
                 f"unknown deliverable {deliverable!r}; one of "
                 f"{', '.join(repr(d) for d in DELIVERABLES)}")
         return lines
+
+    def _atom_shift_lines(self) -> list[str]:
+        """How far the fit moved the atoms, the three largest shifts.
+
+        A number for the reader and no judgement: a large shift is the answer
+        of a rough start and the damage of an effect the model leaves out
+        alike.  SHELXL's listing gives each cycle's largest shift in Å with its
+        atom; this one spans the fits (``docs/practice.md`` § What a program
+        says when the atoms absorb a texture).
+        Empty where no atom moved, and for a result no fit of this object made.
+        """
+        live, answer = self._answer_covariance, self._answer
+        if (live is None or answer is None or not answer.get("atoms_from")
+                or self._model is None or self._model.mode != "rietveld"):
+            return []
+        _result, table, theta, stderr_internal, correlation, discarded = live
+        moved = atom_shifts([cp.sites for cp in self._model.phases], table, theta,
+                            answer["structure"], answer["atoms_from"],
+                            stderr_internal=stderr_internal,
+                            correlation=correlation, discarded=discarded)
+        if not moved:
+            return []
+        several = len(answer["structure"].phases) > 1
+        rows = [(f"{phase} " if several else "") + f"{label} {shift:.2f} Å"
+                + (" (no esd)" if esd is None else f" ± {esd:.2f}")
+                for phase, label, shift, esd in moved[:3]]
+        return ["    largest atom shifts from the starting coordinates: "
+                + ", ".join(rows)]
 
     def _fitted_structure(self) -> Structure | None:
         """The structure the last fit ended on, as :meth:`report` reads it
