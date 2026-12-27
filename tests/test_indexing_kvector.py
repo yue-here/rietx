@@ -1055,7 +1055,7 @@ def test_the_bound_needs_its_arguments_and_something_scored():
     for alpha in (0.0, 1.0, -0.1):
         with pytest.raises(ValueError, match="alpha"):
             kgrid_bound(grid, alpha=alpha, weighting="flat")
-    with pytest.raises(ValueError, match="'flat'.*'stratum'"):
+    with pytest.raises(ValueError, match="^unknown weighting .*'flat' or 'stratum'"):
         kgrid_bound(grid, alpha=0.01, weighting="oversampled")  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="KGridScores"):
         kgrid_bound(grid.rows, alpha=0.01, weighting="flat")  # type: ignore[arg-type]

@@ -1550,28 +1550,29 @@ def _absorption_setup(background, *, broad=0.0):
     return _absorption_fit(background, broad=broad)[1]
 
 
-def test_background_absorption_guard_fires_on_slack_background():
+def test_background_absorption_is_high_on_a_slack_background():
     """A 1°-knot *unpenalized* spline against broad peaks is the textbook
     degenerate case: locally flexible enough to imitate the peaks themselves.
     Pairwise ρ stays ~0.2 there (each of ~60 coefficients contributes little),
-    so the guard must use the block-projection R² instead."""
+    so the block-projection R² is what measures it.  No code reads the number
+    (WP-2005)."""
     slack = BackgroundPSpline.for_range(15.0, 70.0, knot_step_deg=1.0,
                                         lambda_smooth=0.0)
     result = _absorption_setup(slack, broad=0.15)
-    codes = {d.code for d in result.diagnostics}
-    assert "BACKGROUND_ABSORPTION" in codes, f"guard silent; got {codes}"
-    msg = next(d for d in result.diagnostics if d.code == "BACKGROUND_ABSORPTION")
-    assert "R²=" in msg.message
-    assert msg.where and msg.where[0].endswith((".biso", ".scale"))
+    screened = result.identifiability.background_absorption
+    worst = max(screened, key=screened.get)
+    assert screened[worst] > 0.25, screened
+    assert worst.endswith((".biso", ".scale"))
+    assert "BACKGROUND_ABSORPTION" not in {d.code for d in result.diagnostics}
 
 
-def test_background_absorption_guard_silent_for_sane_backgrounds():
+def test_background_absorption_is_low_for_sane_backgrounds():
     for bkg in (BackgroundChebyshev.with_terms(6),
                 BackgroundPSpline.for_range(15.0, 70.0, knot_step_deg=8.0,
                                             lambda_smooth=1.0)):
         result = _absorption_setup(bkg)
-        codes = {d.code for d in result.diagnostics}
-        assert "BACKGROUND_ABSORPTION" not in codes, f"false positive on {bkg.kind}"
+        screened = result.identifiability.background_absorption
+        assert screened and max(screened.values()) < 0.1, (bkg.kind, screened)
 
 
 def test_penalty_rows_suppress_absorption():
@@ -1633,7 +1634,7 @@ def _biso_rms_error(result, truth=0.5):
     return float(np.sqrt(np.mean([(v - truth) ** 2 for v in b])))
 
 
-def test_over_flexible_background_is_flagged_while_rwp_improves():
+def test_over_flexible_background_is_measured_while_rwp_improves():
     """The pinned inversion, and the reason this section exists.
 
     Two backgrounds over the *same* broad-peak data, both converged.  The
@@ -1645,8 +1646,6 @@ def test_over_flexible_background_is_flagged_while_rwp_improves():
     one; only the projection says otherwise, which is the v0.5 rule that a
     correction's evidence is never an Rwp comparison.
     """
-    from rietx.strategy.staged import BACKGROUND_ABSORPTION_GUARD
-
     slack_ref, slack = _absorption_fit(_SLACK, broad=0.15)
     ref_ref, reference = _absorption_fit(BackgroundChebyshev.with_terms(6),
                                          broad=0.15)
@@ -1660,28 +1659,24 @@ def test_over_flexible_background_is_flagged_while_rwp_improves():
 
     bg = slack_ref.report().background
     assert bg is not None and bg.absorption
-    assert bg.worst_absorption > BACKGROUND_ABSORPTION_GUARD, bg
+    assert bg.worst_absorption > 0.25, bg
     assert bg.worst_absorption_path.endswith((".biso", ".scale"))
-    # the section is evidence: every screened pair travels, not just the fired
+    # the section is evidence: every screened pair travels
     assert len(bg.absorption) > 1
     assert bg.worst_absorption == max(bg.absorption.values())
 
-    report = slack_ref.report()
-    assert "block projection R²" in report.summary
-    action = report.action("decrease_background_flexibility")
-    assert action.active and action.confidence == pytest.approx(
-        bg.worst_absorption, abs=1e-3)
-    assert "biases" in action.rationale and "QPA" in action.rationale
-    # not a stage: the paths would be the background's own, which every plan
-    # already frees — the veto would grey it out for the wrong reason
-    assert action.parameter_paths == []
-
-    # and the correct background says nothing at all
+    # a number, with no sentence and no suggestion on either fit (WP-2005)
     good = ref_ref.report()
-    assert good.background.worst_absorption < BACKGROUND_ABSORPTION_GUARD
-    assert "block projection R²" not in good.summary
-    assert [a.kind for a in good.suggested_actions
-            if a.kind.endswith("_background_flexibility")] == []
+    assert good.background.worst_absorption < 0.1
+    for report in (slack_ref.report(), good):
+        assert "background can reproduce" not in report.summary
+        assert not [a.kind for a in report.suggested_actions
+                    if a.kind.endswith("_background_flexibility")]
+    # the summary for phase fractions prints it, with no verdict
+    text = slack_ref.summary(deliverable="qpa")
+    assert (f"background.absorption worst: {bg.worst_absorption_path} "
+            f"R²={bg.worst_absorption:.2f}") in text
+    assert "biased" not in text
 
     _plot(slack, "wp1055_over_flexible")
     _plot(reference, "wp1055_over_flexible_reference")
@@ -1698,8 +1693,6 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     the block absorption reads 0.02, i.e. the two failure modes do not
     contaminate each other's statistic.
     """
-    from rietx.report.schemas import OFF_REGION_CHI2_RED_HIGH, OFF_REGION_DW_LOW
-
     structure = make_lab6()
     structure.phases[0].scale.value = 3e-4
     ins = rx.Instrument.bragg_brentano(monochromator_two_theta=26.6)
@@ -1714,24 +1707,24 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     report = ref.report()
     bg = report.background
 
-    assert bg.off_region_chi2_reduced > 4 * OFF_REGION_CHI2_RED_HIGH, bg
-    assert bg.off_region_durbin_watson < 0.5 * OFF_REGION_DW_LOW, bg
+    assert bg.off_region_chi2_reduced > 6.0, bg
+    assert bg.off_region_durbin_watson < 0.5, bg
     assert bg.off_region_points > 1000
     # the absorption statistic must stay quiet: this background is too stiff
     # to imitate anything, which is the whole point of measuring both
     assert bg.worst_absorption < 0.1, bg
 
     # the summary passes no verdict on them (WP-2004): the fields above do
-    assert "the residual is systematic" not in report.summary
+    assert "Outside the regions" not in report.summary
     # and no suggestion rests on them: line tails give the same numbers, so
     # the maintainer dropped it (WP-2004, 2026-12-23)
     assert "increase_background_flexibility" not in [
         a.kind for a in report.suggested_actions]
-    # a residual this high clears the 5σ peak floor on noise alone, so an
-    # impurity is still suggested here on a specimen that has none, with
-    # nothing about the background: the open defect WP-2004 records
-    impurity = report.action("add_impurity_phase")
-    assert impurity.alternatives == ["reindex_or_recheck_cell"]
+    # noise on a residual this high clears 5σ and stands under 5σ above its
+    # neighbours, so it is no peak: the census listed 146 here (WP-2004)
+    obs = [p for p in report.residual_peaks if p.height_over_sigma > 0]
+    assert 0 < len(obs) <= 5, len(obs)
+    assert report.suggested_actions == []
 
     _plot(result, "wp1055_too_stiff")
 
@@ -1808,9 +1801,6 @@ def test_an_absorption_screen_with_nothing_to_screen_reads_not_measured(arm):
     bg = report.background
     assert bg.absorption is None, bg
     assert bg.worst_absorption is None and bg.worst_absorption_path is None
-    assert "decrease_background_flexibility" not in {
-        a.kind for a in report.suggested_actions}
-    assert "block projection R²" not in report.summary
     # the trajectory rung projects the same None
     assert report.for_stage("all").worst_absorption is None
     if mode == "rietveld":
@@ -1848,21 +1838,14 @@ def test_off_region_durbin_watson_is_pooled_within_runs():
 
 
 def test_identifiability_carries_the_quiet_measurements_too():
-    """A fired/not-fired bit is a verdict; 0.46-against-0.08 is evidence.
-
-    The sane background trips no guard, and the same numbers the guard
-    screened must still reach the result — otherwise a consumer cannot tell
-    "measured and fine" from "never measured", which is exactly the
-    distinction ``Identifiability = None`` is reserved for.
+    """A sane background's low numbers reach the result too, or a consumer
+    could not tell "measured and fine" from "never measured", which is what
+    ``Identifiability = None`` is reserved for.
     """
-    from rietx.strategy.staged import BACKGROUND_ABSORPTION_GUARD
-
     result = _absorption_setup(BackgroundChebyshev.with_terms(6))
-    assert "BACKGROUND_ABSORPTION" not in {d.code for d in result.diagnostics}
-
     ident = result.identifiability
     assert ident is not None and ident.background_absorption
-    assert all(r2 <= BACKGROUND_ABSORPTION_GUARD
+    assert all(r2 <= 0.1
                for r2 in ident.background_absorption.values()), ident
     assert any(p.endswith(".scale") for p in ident.background_absorption)
 
@@ -1873,244 +1856,17 @@ def test_identifiability_carries_the_quiet_measurements_too():
         ident.background_absorption
 
 
-# ----------------------------------------------------------------------
-# signal cutoffs — an end of the range the instrument was not seeing
-# through.  The real-data provenance (a private constant-wavelength neutron
-# PSD scan; NIST BT-1 for the coverage measure) is in ``signal_cutoffs``'
-# docstring; nothing here reads a drive.
-# ----------------------------------------------------------------------
-_LEVEL = 1.0e8
-#: σ²/y constant across the range, as on the private neutron PSD scans these
-#: cases are shaped after.
-_VARIANCE_PER_COUNT = 2.0e4
+def test_a_record_that_holds_a_removed_field_still_opens():
+    """``signal_cutoffs`` was a field until WP-2004, since a refiner chooses the
+    range from the plot, and ``baseline_lambda`` through 1.14, since nothing
+    read it.  A record stored with them opens without them."""
+    from rietx.background.diagnostics import PatternDiagnostics, diagnose
 
-
-def _cw_pattern(*, lo=5.0, hi=150.0, step=0.05, seed=3, peaks=(
-        (25.0, 3.0), (48.0, 1.5), (77.0, 2.2), (112.0, 1.2), (138.0, 0.9))):
-    """``(two_theta, y)`` for a flat-background pattern with broad peaks.
-
-    Shaped after a constant-wavelength neutron scan rather than built by the
-    forward model: these cases are about the *ends of the range*, so the peaks
-    exist only to make the interior level a realistic mixture of peak and
-    background, and a compiled model would tie the case to the profile code.
-    """
-    tt = np.arange(lo, hi + 0.5 * step, step)
-    y = np.full_like(tt, _LEVEL)
-    for centre, height in peaks:
-        y += height * _LEVEL * np.exp(-0.5 * ((tt - centre) / 0.5) ** 2)
-    rng = np.random.default_rng(seed)
-    return tt, y * (1.0 + 0.01 * rng.standard_normal(tt.size))
-
-
-def _sigma_like_the_file(y):
-    """σ with σ²/y constant — what makes the precision penalty derivable."""
-    return np.sqrt(_VARIANCE_PER_COUNT * np.maximum(y, 1.0))
-
-
-def _collapse(tt, y, *, at, edge, floor=0.02, deg=0.5):
-    """Taper ``y`` beyond ``at`` towards ``floor``, e-folding over ``deg``.
-
-    A factor of 50 in ≈2°, then a floor — the trailing shape of the private
-    neutron PSD scan ``signal_cutoffs`` documents.
-    """
-    x = (tt - at) if edge == "high" else (at - tt)
-    taper = np.where(x > 0.0, np.maximum(np.exp(-x / deg), floor), 1.0)
-    return y * taper
-
-
-def test_signal_cutoff_finds_a_trailing_cliff():
-    """The archetype: a level that collapses near the end and stays down.
-
-    The boundary reported is the *onset*, not the floor, so it must land on
-    the last channel that was still at level — within a channel or two of
-    where the taper was applied.
-    """
-    from rietx.background.diagnostics import signal_cutoffs
-
-    tt, clean = _cw_pattern()
-    y = _collapse(tt, clean, at=130.0, edge="high")
-    got = signal_cutoffs(tt, y, _sigma_like_the_file(y))
-
-    assert len(got) == 1, got
-    cut = got[0]
-    assert cut.edge == "high"
-    assert abs(cut.two_theta - 130.0) < 0.1, cut     # 0.05° step: two channels
-    assert cut.floor_fraction < 0.05, cut            # the floor, not the cliff
-    # what a trim at this boundary would drop, and it is most of the tail
-    assert cut.n_channels == int(np.sum(tt > cut.two_theta))
-    assert 350 < cut.n_channels < 420, cut
-
-
-def test_signal_cutoff_is_silent_on_clean_patterns():
-    """The false-positive guard, and the one that matters most.
-
-    A pattern whose ends are at its own interior level has no cutoff, and
-    neither does one whose background merely *falls* across the range — the
-    1/x air-scatter shape is the near miss, since it is highest at the end
-    this measure looks at.
-    """
-    from rietx.background.diagnostics import signal_cutoffs
-
-    tt, y = _cw_pattern()
-    assert signal_cutoffs(tt, y, _sigma_like_the_file(y)) == []
-
-    for background in (_flat_bkg, _air_scatter_bkg, _hump_bkg):
-        data = _peaky_pattern(background=background)
-        assert signal_cutoffs(data.tt(), data.y()) == [], background.__name__
-
-
-def test_signal_cutoff_ignores_an_interior_gap():
-    """A collapse that does not reach an end of the range is not a cutoff.
-
-    Same depth and more than the same width as the trailing case above — a
-    dead detector or an excised region, whose handling is an excluded region
-    and not a fit range.  Reaching the first or last channel is the whole
-    difference, so it is asserted against the case that only differs there.
-    """
-    from rietx.background.diagnostics import signal_cutoffs
-
-    tt, y = _cw_pattern()
-    gap = (tt > 60.0) & (tt < 68.0)
-    y = np.where(gap, 0.02 * y, y)
-    assert signal_cutoffs(tt, y, _sigma_like_the_file(y)) == []
-
-
-def test_signal_cutoff_finds_a_leading_cliff():
-    """The low end, which on real data is a beamstop rather than a detector.
-
-    Reported the same way and with the opposite ``edge``; the count is the
-    channels *below* the boundary, so the two edges' ``n_channels`` mean the
-    same thing for a caller trimming to them.
-    """
-    from rietx.background.diagnostics import signal_cutoffs
-
-    tt, clean = _cw_pattern()
-    y = _collapse(tt, clean, at=12.0, edge="low")
-    got = signal_cutoffs(tt, y, _sigma_like_the_file(y))
-
-    assert len(got) == 1, got
-    cut = got[0]
-    assert cut.edge == "low"
-    assert abs(cut.two_theta - 12.0) < 0.1, cut
-    assert cut.n_channels == int(np.sum(tt < cut.two_theta))
-
-
-def test_signal_cutoff_survives_a_strong_peak_in_the_last_channels():
-    """A pattern ending *on* a peak reports nothing.
-
-    The failure this guards is the mirror of the measure's own logic: the
-    interior level is a median over the middle, a peak at the last channel
-    sits far above it, and a rule keyed on "different from the interior"
-    rather than on "collapsed below it" would fire here.
-    """
-    from rietx.background.diagnostics import signal_cutoffs
-
-    tt, y = _cw_pattern(peaks=((25.0, 3.0), (149.8, 4.0)))
-    assert signal_cutoffs(tt, y, _sigma_like_the_file(y)) == []
-
-
-def test_signal_cutoff_relative_error_is_the_level_re_expressed():
-    """``relative_error_ratio`` is derived, and the test is that arithmetic.
-
-    With σ²/y constant, σ/y = √(σ²/y)/√y, so the region's precision penalty is
-    1/√``floor_fraction`` and carries no information the level did not.  It is
-    reported because it is the number the person who took the data reads, and
-    asserted here so that a later reader cannot mistake it for a second
-    observation.  Absent σ it is ``None``, not the Poisson identity.
-    """
-    from rietx.background.diagnostics import signal_cutoffs
-
-    tt, clean = _cw_pattern()
-    y = _collapse(tt, clean, at=130.0, edge="high")
-
-    cut = signal_cutoffs(tt, y, _sigma_like_the_file(y))[0]
-    assert cut.relative_error_ratio == pytest.approx(
-        1.0 / np.sqrt(cut.floor_fraction), rel=0.05)
-
-    assert signal_cutoffs(tt, y)[0].relative_error_ratio is None
-
-
-def test_signal_cutoff_degenerate_inputs_return_nothing():
-    """Every degenerate input is an empty list, and one of them is a *decision*.
-
-    A pattern with no live interior — dead but for a narrow band — comes back
-    empty rather than reporting itself as one long cutoff: the threshold is a
-    fraction of the pattern's own middle, so a collapse that consumed the
-    middle takes the reference down with it.  Silence where the evidence is
-    gone is the direction to fail in, and the alternative (a cutoff over the
-    whole range) is not an answer a caller could use.
-    """
-    from rietx.background.diagnostics import signal_cutoffs
-
-    two_points = np.array([10.0, 140.0])
-    assert signal_cutoffs(two_points, np.array([1.0, 1.0e8])) == []
-
-    tt, y = _cw_pattern()
-    assert signal_cutoffs(tt, np.zeros_like(tt)) == []          # nothing at all
-    assert signal_cutoffs(tt, np.full_like(tt, 3.0)) == []      # flat and low
-
-    holed = y.copy()
-    holed[[0, 17, 200, -1]] = np.nan
-    assert signal_cutoffs(tt, holed) == []                      # NaN opens no run
-    # and closes none either: the same cliff, with holes in it, is the same cut
-    cliff = _collapse(tt, y, at=130.0, edge="high")
-    cliff[[0, 500, 2100, -1]] = np.nan
-    assert signal_cutoffs(tt, cliff)[0].two_theta == pytest.approx(130.0, abs=0.1)
-
-    # dead but for a narrow live band: the reference went with the middle
-    assert signal_cutoffs(tt, np.where((tt > 70.0) & (tt < 85.0), y, 0.01 * y)) == []
-
-
-def test_diagnose_carries_the_cutoffs_and_the_others_still_read_the_range():
-    """``diagnose`` reports the cutoff; it does not re-measure anything on the
-    trimmed range, and the docstring's ordering claim is the reason.
-
-    Asserted both ways: the field arrives, and the other fields still describe
-    the range they were handed — the same pattern cropped to the reported
-    boundaries is a *different* answer, which is what makes reading the cutoffs
-    first the caller's job rather than a silent step.
-    """
-    from rietx.background.diagnostics import diagnose
-
-    tt, clean = _cw_pattern()
-    y = _collapse(tt, clean, at=130.0, edge="high")
-    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
-                          sigma=_sigma_like_the_file(y).tolist())
-
-    diag = diagnose(data)
-    assert [c.edge for c in diag.signal_cutoffs] == ["high"]
-    assert abs(diag.signal_cutoffs[0].two_theta - 130.0) < 0.1
-    assert diag.signal_cutoffs[0].relative_error_ratio is not None
-
-    trimmed = diagnose(data.crop(float(tt[0]), diag.signal_cutoffs[0].two_theta))
-    assert trimmed.signal_cutoffs == []
-    assert trimmed.amorphous_hump_score < 0.5 * diag.amorphous_hump_score
-
-    # and the whole object survives the JSON round trip an agent takes
-    from rietx.background.diagnostics import PatternDiagnostics
-    assert PatternDiagnostics.model_validate_json(
-        diag.model_dump_json()).signal_cutoffs == diag.signal_cutoffs
-
-
-def test_signal_cutoff_reports_one_boundary_per_edge():
-    """A collapse with a bump inside it is one cutoff, not two.
-
-    The real leading edge has this shape — a shadowed floor, then a broad bump
-    at an angle no lattice plane could put one, then the climb — and there the
-    bump stays under the threshold, so it is one run.  Built here to cross it:
-    two runs at the same edge, and the answer is the innermost boundary,
-    because whatever rose in between never got back to level and the usable
-    range starts after the last of them.
-    """
-    from rietx.background.diagnostics import signal_cutoffs
-
-    tt, clean = _cw_pattern()
-    y = _collapse(tt, clean, at=12.0, edge="low")
-    halo = 0.5 * _LEVEL * np.exp(-0.5 * ((tt - 7.0) / 0.6) ** 2)
-
-    got = signal_cutoffs(tt, y + halo, _sigma_like_the_file(y + halo))
-    assert [c.edge for c in got] == ["low"], got
-    assert abs(got[0].two_theta - 12.0) < 0.2, got
+    stored = diagnose(_peaky_pattern(background=_flat_bkg)).model_dump(mode="json")
+    old = {**stored, "signal_cutoffs": [
+        {"edge": "high", "two_theta": 130.0, "floor_fraction": 0.02, "n_channels": 400,
+         "relative_error_ratio": None}], "baseline_lambda": 10000.0}
+    assert PatternDiagnostics.model_validate(old).model_dump(mode="json") == stored
 
 
 def test_auto_background_hands_its_declared_source_to_the_screen(monkeypatch):

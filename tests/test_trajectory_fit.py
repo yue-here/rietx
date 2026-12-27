@@ -185,7 +185,7 @@ def test_each_refusal_names_its_cause(expression, variables, kw, fragment):
 
 
 def test_an_unknown_path_is_refused_with_the_near_miss():
-    with pytest.raises(ValueError, match="did you mean 'phases.0.cell.a'"):
+    with pytest.raises(KeyError, match="did you mean 'phases.0.cell.a'"):
         rx.fit_trajectory(_series(), "phases.0.cell.aa", "a0 + k*x",
                           {"a0": _free(4.0), "k": _free(0.0)})
 
@@ -443,7 +443,7 @@ def test_a_path_the_series_does_not_carry_says_why():
     with pytest.raises(ValueError, match="no phase named 'CuOO' carries a weight fraction"):
         rx.fit_trajectory(_series(), "qpa.CuOO", "a0 + k*x", two)
     with pytest.raises(ValueError, match="not a refined parameter of any entry") as caught:
-        rx.fit_trajectory(_series(), "phases.0.atoms.0.biso", "a0 + k*x", two)
+        rx.fit_trajectory(_series(), "phases.0.atoms.O1.biso", "a0 + k*x", two)
     assert "did you mean" not in str(caught.value)  # not another quantity's path
 
 

@@ -206,11 +206,8 @@ different bounds out of it, and no calibrated constant enters.
 ```{warning}
 This bounds the numerics and not the strain. It sits two orders of magnitude
 above anything a specimen produces (≈ 83 deg on a 10–80° scan), so it makes no
-judgement about whether a width is believable. That judgement is the
-`STRAIN_UNUSUALLY_LARGE` diagnostic, which fires above
-{{ STRAIN_FLAG_WIDTH }} deg, the top of a corpus of 606 solved refinements, and
-bounds nothing. Nanocrystalline and heavily defective specimens refine into that
-tail legitimately. Treat a flag there as a number to check.
+judgement about whether a width is believable. That judgement is yours.
+`RefinementResult.microstructure` gives the Δd/d each strain term implies.
 ```
 
 The bound is applied at the optimiser interface for one stage, and never on the
@@ -220,8 +217,7 @@ stored parameter. Two properties follow.
   the trust-region step in a coordinate even where nothing approaches it, so a
   fit whose strain stays inside {eq}`prof-strain-cap` gets no bound at all and
   is bit-identical to an unbounded build.
-* A finite stored `max` is the caller's claim and outranks it, by the rule the
-  per-stage cell window follows. Declaring any ceiling switches the default off,
+* A finite stored `max` is the caller's claim and outranks it. Declaring any ceiling switches the default off,
   a deliberately enormous one included.
 
 Enforcement is per stage rather than per iteration. A stage that starts below
@@ -289,10 +285,9 @@ beside this bound until 1.10. It was removed because a small crystallite is
 still a physical quantity, and a limit on one is yours to state with a finite
 `Parameter.max`. Below about 2 nm a crystallite is a few unit cells, and
 broadened Bragg peaks may not describe its pattern. The Debye scattering
-equation does. The `SIZE_UNUSUALLY_SMALL` diagnostic fires below
-{{ SIZE_FLAG_SIZE_NM }} nm, says so, and bounds nothing. TOPAS's `CS_L` macro
-limits size to 0.3-10 000 nm, and GSAS-II clamps it to 0.001-10 µm after each
-refinement. FullProf sets no limit.
+equation does. `RefinementResult.microstructure` gives the size each width
+implies. TOPAS's `CS_L` macro limits size to 0.3-10 000 nm, and GSAS-II clamps
+it to 0.001-10 µm after each refinement. FullProf sets no limit.
 ```
 
 The bound behaves as the {ref}`strain cap <sec-strain-cap>` does. It is armed only on a term that
@@ -658,10 +653,12 @@ clamped to [8, 64]. When the asymmetric extent falls below
 A compile at windows finer than the declared stages' takes
 {{ CLOSING_NODES_PER_FWHM }} nodes per FWHM, clamped to [10, 1024], and treats
 a peak as symmetric below {{ CLOSING_SKIP_EXTENT_FWHM_RATIO }}. The closing
-stage and any model evaluated outside a fit are such compiles. That rule keeps
+stage, `compile_model` called directly and `Refinement.predict` before a fit are
+such compiles. That rule keeps
 the composite peak within a tenth of the counting noise of a 512-node
 reference on lab and synchrotron peaks. The declared stages' rule misses it by
-up to eight times on a lab Lorentzian, and those stages only steer.
+up to eight times on a lab Lorentzian. A default fit runs no closing stage
+unless it frees a magnetic width, so its answer takes the declared stages' rule.
 
 With one aperture at zero the trapezoid {eq}`prof-fcj-weight` has no height,
 and {eq}`prof-fcj-integral` is a ratio of two zeros. Its limit as $h \to 0^+$

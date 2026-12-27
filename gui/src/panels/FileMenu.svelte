@@ -7,7 +7,7 @@
    * Save a copy… copies it with its history and the window stays on this one,
    * Rename… edits the name in place, Move to… picks a folder, Close returns to
    * the start screen. Export writes the server's export kinds into a folder
-   * the person picks, starting beside the project. A browser cannot show the
+   * the person picks, starting in the server's `save_in`. A browser cannot show the
    * system's save dialog, so every folder comes from the folder browser
    * (WP-1205), which is confined to the home and working directories.
    *
@@ -22,6 +22,7 @@
            lostState,
            projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
+  import { py } from "../lib/py";
   import { tip } from "../lib/keys";
 
   let {
@@ -29,7 +30,8 @@
     busy = false,
     hasResult = false,
     unfitted = false,
-    redrawn = false,
+    outdated = "",
+    unwritable = {},
     hasSeries = false,
     say = (_line: string) => {},
     onnew = () => {},
@@ -44,9 +46,11 @@
     project?: any;
     busy?: boolean;
     hasResult?: boolean;
-    /** what the drawn curve is where it is not this window's own fit (WP-2406) */
+    /** the drawn curve is calculated at a step no fit gave (WP-2406) */
     unfitted?: boolean;
-    redrawn?: boolean;
+    outdated?: string;
+    /** the server's reason, by export kind, no file may state it (WP-1990) */
+    unwritable?: Partial<Record<ExportKind["kind"], string>>;
     /** a series answer is loaded, so its table can be exported (WP-2243 task 12) */
     hasSeries?: boolean;
     say?: (line: string) => void;
@@ -93,8 +97,11 @@
 
   const path = $derived<string | null>(project?.path ?? null);
   const name = $derived(path ? projectStem(path) : "");
+  /** where Save a copy and Export start: beside the project, or the home
+   *  folder where the server may not write beside it */
+  const saveIn = $derived<string>(project?.save_in ?? (path ? folderOf(path) : ""));
   const items = $derived(fileMenu({
-    hasProject: !!project, busy, hasResult, unfitted, redrawn, hasSeries, nPhases: project?.n_phases ?? 0,
+    hasProject: !!project, busy, hasResult, unfitted, outdated, unwritable, hasSeries, nPhases: project?.n_phases ?? 0,
     method: project?.method ?? "", hasAtoms: project?.has_atoms ?? true, recent, current: path, mac, windows, scriptable: !!script,
     pictures, scratchOf: project?.scratch_of ?? null,
   }));
@@ -188,7 +195,7 @@
 
   function startCopy() {
     if (!path || busy) return;
-    dialog = { kind: "copy", name: `${name} copy`, where: folderOf(path), error: "",
+    dialog = { kind: "copy", name: `${name} copy`, where: saveIn, error: "",
                replace: false, working: false };
   }
 
@@ -226,7 +233,7 @@
     // the script and the other programs' inputs are named after the project,
     // as the prototype names the script
     const file = k.kind === "script" ? `${name}.py` : "ext" in k ? `${name}${k.ext}` : k.file;
-    dialog = { kind: k, name: file, where: folderOf(path),
+    dialog = { kind: k, name: file, where: saveIn,
                error: "", replace: false, working: false };
   }
 
@@ -237,7 +244,7 @@
   export function startForeign(kind: string = PROGRAMS[0].kind) {
     const k = PROGRAMS.find((e) => e.kind === kind);
     if (!k || !path) return;
-    dialog = { kind: k, name: `${name}${k.ext}`, where: folderOf(path), error: "",
+    dialog = { kind: k, name: `${name}${k.ext}`, where: saveIn, error: "",
                replace: false, working: false, foreign: true, lost: null };
     preview();
   }
@@ -276,7 +283,7 @@
     try {
       if (d.kind === "copy") {
         const out = await api.copyProject(d.where, d.name);
-        say(`shutil.copytree("${path}", "${out.path}")  # the folder, history included`);
+        say(`shutil.copytree(${py(path)}, ${py(out.path)})  # the folder, history included`);
         dialog = null;
         flash(`Saved a copy as ${out.name}`);
       } else {
@@ -302,12 +309,12 @@
   /** The Python call an export makes, for the console. */
   function exportEcho(kind: string, to: string): string {
     const calls: Record<string, string> = {
-      cif: `ref.write_cif("${to}")`,
-      reflections: `ref.write_reflection_table("${to}")`,
-      qpa: `ref.write_qpa_table("${to}")`,
-      html: `rx.viz.html.write_html(ref.result_, "${to}")`,
-      result_json: `open("${to}", "w").write(ref.result_.model_dump_json(indent=2))`,
-      instrument_profile: `rx.save_instrument_profile(ref.instrument, "${to}")`,
+      cif: `ref.write_cif(${py(to)})`,
+      reflections: `ref.write_reflection_table(${py(to)})`,
+      qpa: `ref.write_qpa_table(${py(to)})`,
+      html: `rx.viz.html.write_html(ref.result_, ${py(to)})`,
+      result_json: `open(${py(to)}, "w").write(ref.result_.model_dump_json(indent=2))`,
+      instrument_profile: `rx.save_instrument_profile(ref.instrument, ${py(to)})`,
       script: `# the console written to "${to}" as a script`,
       // the run's call binds no name, so the echo is a comment (WP-2243 task 12)
       series_table: `# the series written to "${to}" by SeriesResult.write_csv`,
@@ -315,15 +322,15 @@
       // writes them after a fit; `data` is the pattern cut to the limits
       // `strict=False` writes what the format cannot state as its closest
       // equivalent and lists it in `notes` (the dialog's list)
-      topas: `rx.write_topas_inp(ref.structure, "${to}", free=ref, scale="topas", `
+      topas: `rx.write_topas_inp(ref.structure, ${py(to)}, free=ref, scale="topas", `
         + `instrument=ref.instrument, pattern=data, strict=False, diagnostics=notes)`,
-      fullprof: `rx.write_fullprof_pcr(ref.structure, "${to}", instrument=ref.instrument, `
+      fullprof: `rx.write_fullprof_pcr(ref.structure, ${py(to)}, instrument=ref.instrument, `
         + `write_zero_shift=True, strict=False, diagnostics=notes)`,
-      gsas2: `rx.write_gsas2_phase_cif(ref.structure, "${to}"); `
-        + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}", `
+      gsas2: `rx.write_gsas2_phase_cif(ref.structure, ${py(to)}); `
+        + `rx.write_gsas2_instprm(ref.instrument, ${py(to.replace(/\.cif$/, ".instprm"))}, `
         + `strict=False, diagnostics=notes)`,
-      gsas: `rx.write_gsas_exp(ref.structure, "${to}"); `
-        + `rx.write_gsas_prm(ref.instrument, "${to.replace(/\.EXP$/, ".prm")}", `
+      gsas: `rx.write_gsas_exp(ref.structure, ${py(to)}); `
+        + `rx.write_gsas_prm(ref.instrument, ${py(to.replace(/\.EXP$/, ".prm"))}, `
         + `strict=False, diagnostics=notes)`,
     };
     return calls[kind] ?? `# export ${kind} to ${to}`;
@@ -343,7 +350,7 @@
     if (!commit || !text || text === name || !path) return;
     try {
       const doc = await api.renameProject(text);
-      say(`Path("${path}").rename("${doc.path}")`);
+      say(`Path(${py(path)}).rename(${py(doc.path)})`);
       onproject(doc);
       flash(`Renamed to ${projectStem(doc.path)}.rex`);
     } catch (error) {
@@ -356,7 +363,7 @@
     browse = null;
     try {
       const doc = await api.moveProject(directory);
-      say(`shutil.move("${path}", "${doc.path}")`);
+      say(`shutil.move(${py(path)}, ${py(doc.path)})`);
       onproject(doc);
       flash(`Moved to ${folderOf(doc.path)}`);
     } catch (error) {

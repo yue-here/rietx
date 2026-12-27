@@ -147,11 +147,18 @@ describe("the File menu", () => {
     const needsTheFit = ["cif", "qpa", "html", "result_json"].includes(kind);
     const ready = { ...OPEN, hasSeries: true };
     expect(exportBlocked(k, ready)).toBeUndefined();
-    const why = exportBlocked(k, { ...ready, redrawn: true });
-    if (needsTheFit) expect(why).toMatch(kind === "html" ? /which points the Rwp counted/ : /no covariance/);
-    else expect(why).toBeUndefined();
-    expect(exportBlocked(k, { ...ready, redrawn: true, unfitted: true }))
+    // the reason is the server's, whichever kinds it names (WP-1990)
+    const unwritable = needsTheFit ? { [kind]: "Step n0005 was fitted over other points" } : {};
+    expect(exportBlocked(k, { ...ready, unwritable })).toBe(unwritable[kind]);
+    expect(exportBlocked(k, { ...ready, unwritable: {} })).toBeUndefined();
+    expect(exportBlocked(k, { ...ready, unwritable, unfitted: true }))
       .toBe(needsTheFit ? "Run a fit first" : undefined);
+  });
+
+  it.each(EXPORT_KINDS.map((k) => [k.kind, k] as const))("gates %s after an edit past the fit on screen", (_, k) => {
+    const outdated = "The model was edited after the last fit, step n0005";
+    const needsAnAnswer = !k.modelOnly && !("series" in k);
+    expect(exportBlocked(k, { ...OPEN, hasSeries: true, outdated })).toBe(needsAnAnswer ? outdated : undefined);
   });
 
   it("offers the other programs through one row and one dialog (WP-2378, ruling of 2026-12-17)", () => {

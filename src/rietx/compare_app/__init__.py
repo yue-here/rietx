@@ -229,17 +229,19 @@ def serve(data_dir: Path | None = None, *, port: int = DEFAULT_PORT,
 
 
 def main(argv: list[str] | None = None) -> int:
-    import argparse
+    from ..cli import CommandParser, port_number
 
-    parser = argparse.ArgumentParser(
+    parser = CommandParser(
         prog="rietx compare",
         description="Compare refinement settings on the bundled standards.")
     parser.add_argument("--data", type=Path, default=None,
                         help="directory holding the standards (default: the "
                              "checkout's tests/data)")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--port", type=port_number, default=DEFAULT_PORT)
     parser.add_argument("--open", action="store_true", dest="open_browser",
                         help="open a browser window")
     args = parser.parse_args(argv)
+    if args.data is not None and not args.data.is_dir():
+        parser.error(f"--data {args.data} is not a directory")
     serve(args.data, port=args.port, open_browser=args.open_browser)
     return 0

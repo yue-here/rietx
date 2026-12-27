@@ -41,7 +41,9 @@ On a ten-pattern synthetic ramp, sharing the zero shift and the profile reduced 
 
 The esds assume the equation is the right shape.
 After the fit, rietx tests the declared form against freeing the cell edge in every pattern, which costs one Jacobian evaluation and no refit.
-`form.tied.statistic` is the fall in χ² the freed cell edges would give, in units of χ²/ν, and `form.tied.cut` is the 95 % point of χ² for that many extra parameters.
+`statistic` is the fall in χ² the freed lattice parameters would give, in units of χ²/ν, and `cut` is the 95 % point of χ² for that many extra parameters.
+With one equation the test has one reading, `form.tied`.
+With several, `form.others_freed` frees the other equations' targets too, and `form.rejected` is that reading's verdict.
 
 To show a rejection, the script fits a second ramp whose true cell edge bows 9.4 × 10⁻⁵ Å below the line at 600 K:
 
@@ -60,6 +62,8 @@ form rejected: True (statistic 498.3, cut 11.1)
 When the form is rejected, do not quote the coefficients or their esds.
 Add the next term (`["T", "T"]`) and fit again, or narrow the equation to the patterns where it holds with `patterns=`.
 Fit the same patterns as a series too, and plot the declared line over its trajectory, because the series shows where the data bend.
+If each added term is rejected as well, the range may cross a transition, or the setup may have drifted between patterns by more than their esds.
+Then quote the series' trajectory.
 
 The test sees the form only where each pattern measures the target.
 A pattern that cannot see the phase adds nothing to the statistic, and `PARAMETRIC_TARGET_UNSEEN` names it.
@@ -110,7 +114,7 @@ The row of `vars.a1` has `vary` False, so check that before changing the formula
 [Formula equations](../reference/parametric.md#formula-equations) says which stage frees a variable.
 
 A plan also frees an equation's coefficients only where one of its stages reaches the target.
-`mccusker_default` reaches the scales, the background, the zero shift, the cell and the peak widths.
+`mccusker_default` reaches the scales, the background, the zero shift or specimen displacement, the cell and the peak widths.
 This adds a line on La's B to the cell line and fits under that plan:
 
 ```{literalinclude} ../../../examples/guides/equation.py

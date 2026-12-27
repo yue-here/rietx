@@ -186,7 +186,7 @@ RAMP_T = [15.0, 35.0, 55.0, 60.0, 75.0, 95.0]
 RAMP_BRACKET = (60.0, 75.0)
 
 
-def _row(path="phases.0.atoms.0.moment.dof0", *, magnitude, esd, supported,
+def _row(path="phases.0.atoms.Mn.moment.dof0", *, magnitude, esd, supported,
          atom="Mn") -> MomentEvidence:
     return MomentEvidence(phase="MnF2", atom=atom, ion="Mn2+", path=path,
                           magnitude=magnitude, magnitude_esd=esd,
@@ -505,14 +505,14 @@ def test_a_pattern_without_the_site_is_skipped_rather_than_filled():
     traj = series.magnetic_trajectory()
 
     assert len(traj.value) == 1 and traj.x == [10.0]
-    assert series.magnetic_sites() == ["phases.0.atoms.0.moment.dof0"]
+    assert series.magnetic_sites() == ["phases.0.atoms.Mn.moment.dof0"]
 
 
 def test_two_magnetic_sites_must_be_named_and_are_not_silently_picked():
     """"The moment" is not well defined on a two-sublattice structure."""
     series = _hand_built([(10.0, 4.0, 0.05, True)])
     series.entries[0].magnetic.append(
-        _row(path="phases.0.atoms.1.moment.dof0", magnitude=1.0, esd=0.05,
+        _row(path="phases.0.atoms.Mn2.moment.dof0", magnitude=1.0, esd=0.05,
              supported=True, atom="Mn2"))
 
     assert len(series.magnetic_sites()) == 2
@@ -523,7 +523,7 @@ def test_two_magnetic_sites_must_be_named_and_are_not_silently_picked():
     # named, either way round, it resolves
     assert series.magnetic_trajectory("Mn2").value == [1.0]
     assert series.entries[0].moment(
-        "phases.0.atoms.1.moment.dof0").atom == "Mn2"
+        "phases.0.atoms.Mn2.moment.dof0").atom == "Mn2"
 
 
 def test_a_magnetic_display_path_resolves_through_the_one_dispatch():
@@ -538,7 +538,7 @@ def test_a_magnetic_display_path_resolves_through_the_one_dispatch():
     series = _hand_built([(10.0, 4.0, 0.05, True), (70.0, 0.02, 0.4, False)])
 
     for name in ("magnetic.", "magnetic.Mn",
-                 "magnetic.phases.0.atoms.0.moment.dof0"):
+                 "magnetic.phases.0.atoms.Mn.moment.dof0"):
         traj = series.resolve_trajectory(name)
         assert isinstance(traj, MagneticTrajectory), name
         assert traj.supported == [True, False], name
@@ -574,7 +574,7 @@ def test_a_magnetic_path_exports_through_to_table_and_write_csv(tmp_path):
 
     with pytest.raises(ValueError, match="no magnetic site 'Fe'") as err:
         series.to_table(paths=["magnetic.Fe"])
-    assert "phases.0.atoms.0.moment.dof0" in str(err.value)
+    assert "phases.0.atoms.Mn.moment.dof0" in str(err.value)
     assert "agreement index" not in str(err.value)
 
 
@@ -628,7 +628,7 @@ def test_the_floor_carry_scales_an_unsupported_modulus_and_keeps_its_direction()
 
     out, floored = _floor_unsupported_moments(structure, [row])
 
-    assert floored == ["phases.0.atoms.0.moment.dof0"]
+    assert floored == ["phases.0.atoms.Mn.moment.dof0"]
     components = out.phases[0].atoms[0].moment.values()
     assert components[2] == pytest.approx(MOMENT_FLOOR_MU_B)
     assert components[0] == components[1] == 0.0
@@ -714,7 +714,7 @@ def test_the_ramp_reports_both_codes_with_the_counts_and_the_bracket(ramp):
     assert hold.level == "warning"
     assert hold.value == pytest.approx(2.0), "two patterns above T_N"
     assert "2 of 6 pattern(s)" in hold.message and "33%" in hold.message
-    assert hold.where == ["phases.0.atoms.0.moment.dof0"]
+    assert hold.where == ["phases.0.atoms.Mn.moment.dof0"]
     assert "at or below" in hold.message
 
     onset = codes["SEQUENTIAL_MOMENT_ONSET"]
@@ -1727,12 +1727,13 @@ def _ba2fesbse5_ramp_fits():
     child = rx.Structure(phases=[statement.phase])
     moment_atoms = [j for j, a in enumerate(statement.phase.atoms)
                     if a.moment is not None]
+    labels = [a.label for a in statement.phase.atoms]
     first_child: dict[int, int] = {}
     biso_ties = []
     for j, (parent_atom, _coset) in enumerate(statement.site_map):
         if parent_atom in first_child:
-            biso_ties.append((f"phases.0.atoms.{j}.biso",
-                              f"phases.0.atoms.{first_child[parent_atom]}.biso"))
+            biso_ties.append((f"phases.0.atoms.{labels[j]}.biso",
+                              f"phases.0.atoms.{labels[first_child[parent_atom]]}.biso"))
         else:
             first_child[parent_atom] = j
 
@@ -1743,10 +1744,10 @@ def _ba2fesbse5_ramp_fits():
             r.tie(target, source, scale=scale, offset=offset)
         followers = {t for t, *_ in ties}
         free = [j for j in moment_atoms
-                if f"phases.0.atoms.{j}.moment.dof0" not in followers]
+                if f"phases.0.atoms.{labels[j]}.moment.dof0" not in followers]
         for j in free[1:]:
-            r.tie(f"phases.0.atoms.{j}.moment.dof0",
-                  f"phases.0.atoms.{free[0]}.moment.dof0", scale=1.0)
+            r.tie(f"phases.0.atoms.{labels[j]}.moment.dof0",
+                  f"phases.0.atoms.{labels[free[0]]}.moment.dof0", scale=1.0)
         # one Biso per parent site: every child of a parent atom follows the
         # first (``site_map``), as tie_to_parent does; freed one by one, the 28
         # child Biso ran to -8..+24 A^2 on the Fe children alone

@@ -64,16 +64,16 @@ describe("the suggestion strip", () => {
   it("shows a vetoed action after the applicable ones and never drops it", () => {
     const rows = actionRows(
       [suggestion("refine_scale", { confidence: 0.9, vetoed_by: "already refined by the staged plan" }),
-       suggestion("collect_better_data", { confidence: 0.6 }),
+       suggestion("increase_background_flexibility", { confidence: 0.6 }),
        suggestion("refine_cell", { confidence: 0.3 })],
       [arm("refine_scale", { can_apply: false, refusal: "vetoed: …", stage: null }),
-       arm("collect_better_data", { how: "advice", note: "count longer", can_apply: false,
-         refusal: "not a one-click action — count longer", stage: null }),
+       arm("increase_background_flexibility", { how: "advice", note: "add a term first", can_apply: false,
+         refusal: "not a one-click action — add a term first", stage: null }),
        arm("refine_cell")],
     );
     // applicable (0.3) first even at the lowest confidence, then the veto, then advice
     expect(rows.map((r) => r.action.kind)).toEqual([
-      "refine_cell", "refine_scale", "collect_better_data"]);
+      "refine_cell", "refine_scale", "increase_background_flexibility"]);
     expect(rows).toHaveLength(3);
   });
 
@@ -92,7 +92,7 @@ describe("the suggestion strip", () => {
 describe("the headline", () => {
   const REPORT = {
     rwp: 0.216, gof: 1.4,
-    unmatched: [{ two_theta: 9.1, height_over_sigma: 12, kind: "unmatched_obs" }],
+    residual_peaks: [{ two_theta: 9.1, height_over_sigma: 12 }],
     attribution: [
       { gates_passed: true, gate_failures: [], chi2_share: 0.4 },
       { gates_passed: false, chi2_share: 0.2, gate_failures: [
@@ -111,19 +111,12 @@ describe("the headline", () => {
     expect(head.abstained).toBeNull();
   });
 
-  it("counts the two unmatched kinds apart", () => {
-    // measured on a real report: a fit whose cell was 0.0005 Å off had 15
-    // `unmatched_calc` and 0 `unmatched_obs`, so one combined badge said
-    // "15 unindexed" beside a summary saying "0 unmatched observed peak(s)".
-    // A mispositioned model produces the second kind at *every* peak; only the
-    // first means "something is here that the model has no reflection for".
-    const head = headline({ ...REPORT, unmatched: [
-      { two_theta: 9.1, height_over_sigma: 12, kind: "unmatched_obs" },
-      { two_theta: 12.0, height_over_sigma: 30, kind: "unmatched_calc" },
-      { two_theta: 14.0, height_over_sigma: 22, kind: "unmatched_calc" },
+  it("counts every residual peak, above and below", () => {
+    const head = headline({ ...REPORT, residual_peaks: [
+      { two_theta: 12.0, height_over_sigma: -30 },
+      { two_theta: 9.1, height_over_sigma: 12 },
     ] });
-    expect(head.unindexed).toBe(1);
-    expect(head.unobserved).toBe(2);
+    expect(head.residualPeaks).toBe(2);
   });
 
   it("keeps an abstention as an abstention", () => {

@@ -51,6 +51,7 @@ from dataclasses import dataclass, field
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..crystallography.attenuation import (
     linear_attenuation,
     packed_mu_r,
@@ -71,7 +72,7 @@ from ..schemas.results import (
     PhaseQuantity,
     QuantitativePhaseAnalysis,
 )
-from ..schemas.structure import Structure
+from ..schemas.structure import Structure, is_scaffold_phase
 
 
 def atomic_weight(species: str) -> float:
@@ -554,6 +555,8 @@ def unmeasured_causes(qpa: QuantitativePhaseAnalysis
 
 def unmeasured_reason(qpa: QuantitativePhaseAnalysis, name: str) -> str:
     """Why phase ``name`` has no weight fraction, as one clause."""
+    if any(q.name == name and q.cell_mass is None for q in qpa.phases):
+        return "it states a cell and no atoms, so it has no Z·M·V"
     if name in qpa.structure_free_phases:
         return ("its intensities are fitted by Pawley or held extracted with no "
                 "calibrated cell mass, so it has no Z·M·V")
@@ -670,10 +673,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                 else float(table.cell_mass_stderr) / float(table.cell_mass))
             scales.append(values[f"{base}.scale"])
             continue
-        atoms = [(atom.species,
-                  values[f"{base}.atoms.{j}.x"], values[f"{base}.atoms.{j}.y"],
-                  values[f"{base}.atoms.{j}.z"], values[f"{base}.atoms.{j}.occ"])
-                 for j, atom in enumerate(phase.atoms)]
+        atoms = _atoms_at(ip, phase, values)
         mult = multiplicities[ip] if multiplicities is not None else None
         zmvs.append(phase_zmv(
             resolve_group(phase.space_group, phase.symmetry_operations),
@@ -782,6 +782,9 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             x_fu, x_fu_sigma = partition(
                 [z_of[ip] * zmvs[ip].cell_volume if ip in massive else 0.0
                  for ip in measured])
+    # a cell-only phase's one atom is a placeholder, and weighs nothing real
+    bare = {ip for ip, phase in enumerate(structure.phases)
+            if ip not in calibrated and is_scaffold_phase(phase)}
     rows = [
         PhaseQuantity(
             name=phase.name,
@@ -793,13 +796,15 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             mole_fraction_formula_unit_stderr=x_fu_sigma.get(ip),
             weight_fraction_calibration_stderr=share_of.get(ip),
             scale=float(scales[ip]),
-            z=None if ip in calibrated else z_of[ip],
-            z_source=None if ip in calibrated else z_source[ip],
-            molar_mass=(None if ip in calibrated
+            z=None if ip in calibrated or ip in bare else z_of[ip],
+            z_source=None if ip in calibrated or ip in bare else z_source[ip],
+            molar_mass=(None if ip in calibrated or ip in bare
                         else zmvs[ip].cell_mass / z_of[ip]),
-            cell_mass=zmvs[ip].cell_mass, cell_volume=zmvs[ip].cell_volume,
-            zmv=zmvs[ip].zmv,
-            element_counts=dict(zmvs[ip].element_counts),
+            cell_mass=None if ip in bare else zmvs[ip].cell_mass,
+            cell_volume=zmvs[ip].cell_volume,
+            zmv=None if ip in bare else zmvs[ip].zmv,
+            element_counts=(None if ip in bare
+                            else dict(zmvs[ip].element_counts)),
             support_sigma=(None if support_sigma is None
                            else float(support_sigma[ip])),
             conditional_on=(None if conditional_on is None
@@ -1001,6 +1006,13 @@ def estimate_flat_plate_mu_t(structure: Structure, values: dict[str, float],
     return float(mu_t), note
 
 
+def _atoms_at(ip: int, phase, values: dict[str, float]) -> list[tuple]:
+    """``(species, x, y, z, occ)`` of each atom of a phase, read from ``values``."""
+    return [(atom.species, *(values[f"{base}.{name}"] for name in ("x", "y", "z", "occ")))
+            for base, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                                  strict=True)]
+
+
 def _specimen_mu_and_volumes(structure: Structure, values: dict[str, float],
                              wavelength: float, multiplicities,
                              source_kind: str = "xray_cw",
@@ -1016,6 +1028,11 @@ def _specimen_mu_and_volumes(structure: Structure, values: dict[str, float],
     densities are mass densities and radiation-blind; only µ per phase reads
     ``source_kind``.
     """
+    unknown = [p.name for p in structure.phases if is_scaffold_phase(p)]
+    if unknown:
+        return None, (f"attenuation unavailable — {', '.join(unknown)} "
+                      f"state{'s' if len(unknown) == 1 else ''} a cell and no "
+                      "atoms, so the specimen's composition is unknown")
     attenuation = LINEAR_ATTENUATION_BY_SOURCE.get(source_kind)
     if attenuation is None:
         return None, (f"attenuation unavailable — no attenuation table for a "
@@ -1026,10 +1043,7 @@ def _specimen_mu_and_volumes(structure: Structure, values: dict[str, float],
             base = f"phases.{ip}"
             cell = tuple(values[f"{base}.cell.{n}"]
                          for n in ("a", "b", "c", "alpha", "beta", "gamma"))
-            atoms = [(atom.species,
-                      values[f"{base}.atoms.{j}.x"], values[f"{base}.atoms.{j}.y"],
-                      values[f"{base}.atoms.{j}.z"], values[f"{base}.atoms.{j}.occ"])
-                     for j, atom in enumerate(phase.atoms)]
+            atoms = _atoms_at(ip, phase, values)
             mult = multiplicities[ip] if multiplicities is not None else None
             zmvs.append(phase_zmv(
                 resolve_group(phase.space_group, phase.symmetry_operations),

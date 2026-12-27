@@ -38,7 +38,6 @@ from rietx.refine import _guard_diagnostics
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
 from rietx.strategy.staged import (
-    BACKGROUND_ABSORPTION_GUARD,
     GuardReport,
     check_adp_positive_definite,
 )
@@ -240,30 +239,30 @@ def test_adp_dofs_wired_from_site_symmetry():
     table = ParameterTable(make_aniso_rutile(),
                            Instrument.debye_scherrer(wavelength=1.5406))
     paths = {e.path: e for e in table.entries}
-    assert [f"phases.0.atoms.0.adp.{k}" in paths for k in range(4)] == [True] * 3 + [False]
+    assert [f"phases.0.atoms.Ti.adp.{k}" in paths for k in range(4)] == [True] * 3 + [False]
     # U11 and U22 ride the same DOF; U13/U23 are symmetry-zero, hence locked
-    assert paths["phases.0.atoms.0.u11"].tie.terms == (("phases.0.atoms.0.adp.0", 1.0),)
-    assert paths["phases.0.atoms.0.u22"].tie.terms == (("phases.0.atoms.0.adp.0", 1.0),)
-    assert paths["phases.0.atoms.0.u13"].locked
-    assert paths["phases.0.atoms.0.u23"].locked
+    assert paths["phases.0.atoms.Ti.u11"].tie.terms == (("phases.0.atoms.Ti.adp.0", 1.0),)
+    assert paths["phases.0.atoms.Ti.u22"].tie.terms == (("phases.0.atoms.Ti.adp.0", 1.0),)
+    assert paths["phases.0.atoms.Ti.u13"].locked
+    assert paths["phases.0.atoms.Ti.u23"].locked
     # biso exists for write-back but can never be freed alongside aniso
-    assert paths["phases.0.atoms.0.biso"].locked
+    assert paths["phases.0.atoms.Ti.biso"].locked
     assert not table.set_vary(["phases.0.atoms.*.biso"], True)
     freed = table.set_vary(["phases.0.atoms.*.adp.*"], True)
     assert len(freed) == 6  # three patterns on each of the two sites
 
     values = table.decode(table.x0())
-    assert values["phases.0.atoms.0.u11"] == pytest.approx(0.006)
-    assert values["phases.0.atoms.0.u22"] == pytest.approx(0.006)
-    assert values["phases.0.atoms.0.u12"] == pytest.approx(0.001)
-    assert values["phases.0.atoms.0.u13"] == 0.0
+    assert values["phases.0.atoms.Ti.u11"] == pytest.approx(0.006)
+    assert values["phases.0.atoms.Ti.u22"] == pytest.approx(0.006)
+    assert values["phases.0.atoms.Ti.u12"] == pytest.approx(0.001)
+    assert values["phases.0.atoms.Ti.u13"] == 0.0
 
 
 def test_vary_flag_on_any_component_seeds_the_site_dofs():
     table = ParameterTable(make_aniso_rutile(vary=True),
                            Instrument.debye_scherrer(wavelength=1.5406))
-    assert "phases.0.atoms.0.adp.0" in table.free_paths
-    assert "phases.0.atoms.0.u11" not in table.free_paths  # tied, not free
+    assert "phases.0.atoms.Ti.adp.0" in table.free_paths
+    assert "phases.0.atoms.Ti.u11" not in table.free_paths  # tied, not free
 
 
 def test_tensor_incompatible_with_site_symmetry_is_rejected():
@@ -284,12 +283,11 @@ def test_published_nac_tensors_satisfy_the_derived_constraints():
     structure = structure_from_cif(str(DATA / "cod_1000236.cif"), aniso=True)
     table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=0.4139))
     values = table.decode(table.x0())
-    for j, atom in enumerate(structure.phases[0].atoms):
+    for atom in structure.phases[0].atoms:
         for name, u in zip(adp.U_NAMES, atom.aniso.values(), strict=True):
-            assert values[f"phases.0.atoms.{j}.{name}"] == pytest.approx(u, abs=1e-12)
+            assert values[f"phases.0.atoms.{atom.label}.{name}"] == pytest.approx(u, abs=1e-12)
     # Al1 (.3.): two patterns, not six free components
-    al = next(j for j, a in enumerate(structure.phases[0].atoms) if a.label == "Al1")
-    assert f"phases.0.atoms.{al}.adp.2" not in {e.path for e in table.entries}
+    assert "phases.0.atoms.Al1.adp.2" not in {e.path for e in table.entries}
 
 
 def test_adp_write_back_survives_stage_boundary():
@@ -297,7 +295,7 @@ def test_adp_write_back_survives_stage_boundary():
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    table.set_vary(["phases.0.atoms.0.adp.*"], True)
+    table.set_vary(["phases.0.atoms.Ti.adp.*"], True)
 
     theta = table.x0()
     theta[0] += 0.002  # the U11 = U22 pattern
@@ -310,7 +308,7 @@ def test_adp_write_back_survives_stage_boundary():
     assert ti.aniso.u33.value == pytest.approx(0.005)
     # a fresh table re-projects the committed tensor without complaint
     assert ParameterTable(structure, ins).decode(
-        ParameterTable(structure, ins).x0())["phases.0.atoms.0.u22"] == pytest.approx(0.008)
+        ParameterTable(structure, ins).x0())["phases.0.atoms.Ti.u22"] == pytest.approx(0.008)
 
 
 # -- end-to-end refinement ---------------------------------------------
@@ -365,7 +363,7 @@ def test_round_trip_recovers_an_anisotropic_perturbation():
     o = ref.fitted_structure.phases[0].atoms[1]
     reported = {p.path: p for p in result.parameters}
     for name, truth in zip(adp.U_NAMES, TRUE_O, strict=True):
-        path = f"phases.0.atoms.1.{name}"
+        path = f"phases.0.atoms.O.{name}"
         if path not in reported:
             # U13 and U23 are symmetry-locked at zero on rutile's 4f site:
             # they never entered θ, so there is nothing to report or check
@@ -394,8 +392,8 @@ def test_round_trip_recovers_an_anisotropic_perturbation():
     # reconciliation, which is its subject; the trade it exposes — dispersion
     # *unbiases* displacement parameters while making the light-atom ones less
     # *precise* — is recorded in docs/VALIDATION.md.
-    u11 = result.parameter("phases.0.atoms.1.u11")
-    u33 = result.parameter("phases.0.atoms.1.u33")
+    u11 = result.parameter("phases.0.atoms.O.u11")
+    u33 = result.parameter("phases.0.atoms.O.u33")
     assert abs(u11.value - u33.value) > 2 * max(u11.stderr, u33.stderr)
     # and the tensors stayed physical throughout
     assert not [d for d in result.diagnostics
@@ -432,7 +430,7 @@ def test_background_absorption_of_adp_dofs_is_reported_and_low():
     adp_r2 = {p: v for p, v in r2.items() if ".adp." in p}
     assert adp_r2, "ADP DOFs must be screened, not skipped"
     worst = max(adp_r2.values())
-    assert worst < BACKGROUND_ABSORPTION_GUARD, \
+    assert worst < 0.25, \
         f"background absorbs {worst:.2f} of an ADP DOF: {adp_r2}"
 
 
@@ -521,14 +519,14 @@ def test_guard_flags_a_non_ellipsoidal_tensor():
     assert check_adp_positive_definite(table) == []
 
     table.set_vary(["*"], False)
-    table.set_vary(["phases.0.atoms.0.adp.*"], True)
+    table.set_vary(["phases.0.atoms.Ti.adp.*"], True)
     theta = table.x0()
     theta[2] = 0.02  # U12 ≫ U11 = U22 = 0.006 ⇒ negative eigenvalue
     table.commit(theta)
 
     flagged = check_adp_positive_definite(table)
     assert len(flagged) == 1
-    assert flagged[0].paths == ("phases.0.atoms.0",)
+    assert flagged[0].paths == ("phases.0.atoms.Ti",)
     assert flagged[0].value is not None and flagged[0].value < 0.0
     assert "min eigenvalue -" in str(flagged[0])
 
@@ -538,7 +536,7 @@ def test_guard_diagnostic_is_structured_and_actionable():
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    table.set_vary(["phases.0.atoms.0.adp.*"], True)
+    table.set_vary(["phases.0.atoms.Ti.adp.*"], True)
     theta = table.x0()
     theta[2] = 0.02
     table.commit(theta)
@@ -547,7 +545,7 @@ def test_guard_diagnostic_is_structured_and_actionable():
     diag = _guard_diagnostics(guard)
     assert [d.code for d in diag] == ["ADP_NOT_POSITIVE_DEFINITE"]
     assert diag[0].level == "warning"
-    assert diag[0].where == ["phases.0.atoms.0"]
+    assert diag[0].where == ["phases.0.atoms.Ti"]
     assert diag[0].suggestion
 
 
@@ -622,8 +620,8 @@ def test_a_tensor_off_its_site_symmetry_by_rounding_is_projected(tmp_path):
     assert zn[2] == 0.0108 and zn[4:] == (0.0, 0.0)
     (hit,) = hits
     assert hit.level == "info"
-    assert hit.where == ["phases.0.atoms.0.u11", "phases.0.atoms.0.u22",
-                         "phases.0.atoms.0.u12"]
+    assert hit.where == ["phases.0.atoms.Zn1.u11", "phases.0.atoms.Zn1.u22",
+                         "phases.0.atoms.Zn1.u12"]
     assert hit.value == pytest.approx(2 * a - 0.0123, abs=1e-15)
     assert "Zn1 (U11, U22, U12)" in hit.message
     assert "3.3e-05 A^2" in hit.message
@@ -670,3 +668,32 @@ def test_a_tensor_already_on_its_site_symmetry_is_read_silently(tmp_path):
     assert hits == []
     assert structure.phases[0].atoms[0].aniso.values() == (
         0.0124, 0.0124, 0.0108, 0.0062, 0.0, 0.0)
+
+
+def test_a_b_ij_loop_is_read_as_the_tensor_it_states(tmp_path):
+    """B^ij is a core dictionary item, 8π²·U^ij.  It was dropped in silence, and
+    a file with no isotropic column read at the 0.5 Å² seed.  The rounding is
+    judged in the digits of the B the file prints: 0.97 and 0.49 are 2:1 to two
+    decimals, 0.97 and 0.55 are not."""
+    b = "0.97 0.97 0.85 0.49 0 0"
+    text = _ZNO.format(zn=b).replace("aniso_U_", "aniso_B_")
+    path = tmp_path / "zno_b.cif"
+    path.write_text(text, encoding="utf-8")
+    notes: list = []
+    atom = structure_from_cif(path, aniso=True, diagnostics=notes).phases[0].atoms[0]
+    u = np.array(atom.aniso.values()) * 8 * np.pi**2
+    assert u[3] == pytest.approx(u[0] / 2) and u[0] == pytest.approx(u[1])
+    assert np.all(np.abs(u - [float(v) for v in b.split()]) <= 0.005 + 1e-12)
+    assert [d.code for d in notes] == ["CIF_ADP_SYMMETRY_PROJECTED"]
+    assert "print B^ij" in notes[0].message and "(B" in notes[0].message
+
+    notes.clear()
+    atom = structure_from_cif(path, diagnostics=notes).phases[0].atoms[0]
+    assert atom.aniso is None and atom.biso.value != 0.5
+    (note,) = [d for d in notes if d.code == "CIF_ANISO_COLLAPSED"]
+    assert "B_ij" in note.message
+
+    path.write_text(text.replace("0.49", "0.55"), encoding="utf-8")
+    structure = structure_from_cif(path, aniso=True)
+    with pytest.raises(ValueError, match="not compatible with the site symmetry"):
+        ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))

@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..model.forward import _holding_planes
+from ..optimize.least_squares import _main_line_wavelength
+from ..schemas.common import phase_modes
 from ..schemas.pattern import TOF_NOT_EVALUATED, PatternData
-from ..schemas.results import RefinementResult, require_two_theta_grid
+from ..schemas.results import RefinementResult, one_pattern, require_two_theta_grid
 from .apply import RECIPES, Recipe, describe_action, recipe, stage_for
 from .background import assess_background
 from .distortion import (
@@ -24,40 +27,30 @@ from .distortion import (
 )
 from .identifiability import (
     assess_identifiability,
-    identifiability_clause,
-    is_exchangeable,
 )
 from .layer0 import (
-    LAYER0_MATCH_TOL_DEG,
+    LAYER0_PEAK_SIGMA,
     background_clause,
     build_layer0,
     lebail_gap,
     residual_peak_indices,
-    too_flexible,
-    too_stiff,
 )
 from .layer1 import (
-    abstention_flavour,
     analyse_trends,
     attribute_regions,
-    contents_signature,
     maturity_gate,
 )
 from .layer2 import (
+    _veto_by_rows,
     apply_strategy_veto,
-    background_actions,
-    cap_texture_crosstalk,
     compare_freed,
     compare_rivals,
     delta_bic,
     estimate_delta_chi2,
     hamilton_justified,
-    layer0_actions,
     predict_then_verify,
-    resolution_limited_action,
     suggest_actions,
     texture_actions,
-    unidentified_phase,
 )
 from .localisation import (
     cumulative_chi2,
@@ -69,8 +62,7 @@ from .magnetic import analyse_moments, flat_rotation_fired
 from .residual_structure import background_bulge, replica_scan, structured_residual
 from .satellites import analyse_satellites
 from .schemas import (
-    LEBAIL_GAP_NOTABLE,
-    RIVAL_DECISIVE_MIN_CHI2_RATIO,
+    MATURITY_MAX_RWP,
     THRESHOLDS_VERSION,
     TRAJECTORY_MAX_ACTIONS,
     BackgroundEvidence,
@@ -93,6 +85,7 @@ from .schemas import (
     LeBailGap,
     Region,
     RegionAttribution,
+    ResidualPeak,
     RivalComparison,
     RivalFit,
     SatelliteCandidate,
@@ -105,19 +98,16 @@ from .schemas import (
     SuggestedAction,
     TextureAnalysis,
     TOFRegion,
-    TOFUnmatchedPeak,
+    TOFResidualPeak,
     TrendAnalysis,
     TrendTemplate,
-    UnidentifiedPhase,
-    UnmatchedPeak,
     VerificationOutcome,
 )
-from .strain import analyse_strain
+from .strain import analyse_strain, drawn_phases
 from .texture import analyse_texture
 
 __all__ = [
     "RECIPES",
-    "RIVAL_DECISIVE_MIN_CHI2_RATIO",
     "THRESHOLDS_VERSION",
     "TRAJECTORY_MAX_ACTIONS",
     "BackgroundEvidence",
@@ -153,13 +143,11 @@ __all__ = [
     "SuggestedAction",
     "TextureAnalysis",
     "TOFRegion",
-    "TOFUnmatchedPeak",
+    "TOFResidualPeak",
     "TrendAnalysis",
     "TrendTemplate",
-    "UnidentifiedPhase",
-    "UnmatchedPeak",
+    "ResidualPeak",
     "VerificationOutcome",
-    "abstention_flavour",
     "analyse_moments",
     "analyse_satellites",
     "analyse_strain",
@@ -169,17 +157,14 @@ __all__ = [
     "assess_background",
     "assess_identifiability",
     "attribute_regions",
-    "background_actions",
     "background_bulge",
     "background_clause",
     "block_collinearity",
     "block_comparison",
     "build_layer0",
     "build_report",
-    "cap_texture_crosstalk",
     "compare_freed",
     "compare_rivals",
-    "contents_signature",
     "cumulative_chi2",
     "cumulative_delta_chi2",
     "delta_bic",
@@ -189,23 +174,17 @@ __all__ = [
     "distortion_blocks",
     "estimate_delta_chi2",
     "hamilton_justified",
-    "identifiability_clause",
-    "is_exchangeable",
-    "layer0_actions",
     "lebail_gap",
     "maturity_gate",
     "predict_then_verify",
     "recipe",
     "replica_scan",
     "residual_peak_indices",
-    "resolution_limited_action",
     "split_localisation",
     "stage_for",
     "structured_residual",
     "suggest_actions",
     "texture_actions",
-    "too_flexible",
-    "too_stiff",
     "weighted_residual",
 ]
 
@@ -222,31 +201,6 @@ def _stamped(actions: list[SuggestedAction]) -> list[SuggestedAction]:
         action.execution = RECIPES[action.kind].how
     actions.sort(key=lambda a: -a.confidence)
     return actions
-
-
-def _attach_separability(report: FitReport) -> None:
-    """Copy the width trend's separability verdict onto every phase block.
-
-    One statistic (``TrendAnalysis.separable`` and its
-    ``max_template_collinearity``), two readers: the Layer-2 action already
-    caps its confidence on it, and a reported domain size now carries it.
-    Per *report* rather than per phase because the trend is fitted across
-    regions and is not resolved by phase — which is itself worth knowing, and
-    is why the field is a caveat rather than a per-phase measurement.
-
-    Leaves ``separable`` at ``None`` when there is no width trend to read: no
-    claim made, the ``freeze_cell_windows`` convention.  A trend fitted on
-    fewer than three regions is one with no templates, whose ``separable`` and
-    collinearity are the schema's defaults (True, 0.0), so it is no trend to
-    read either; copied, they told a fit that left no misfit to read
-    "separable" (WP-1545, a synthetic CeO₂ fit at GoF 1.00).
-    """
-    width = next((t for t in report.trends if t.observable == "width"), None)
-    if width is None or not width.templates:
-        return
-    for block in report.microstructure:
-        block.separable = width.separable
-        block.size_strain_collinearity = width.max_template_collinearity
 
 
 def _resid_norm(result: RefinementResult) -> np.ndarray:
@@ -348,12 +302,49 @@ def _nominal_axial(shapes, structure, instrument, values):
     return twin.derivative_bases(at)
 
 
+def _fixed_by_mode(structure, mode) -> frozenset[str]:
+    """Which of ``"scale"`` and ``"biso"`` no phase can refine in this mode.
+
+    Read per phase, so a Pawley phase beside a Rietveld one names neither, and
+    a pattern of extracted-|F|² phases (PONKCS) names ``biso`` alone
+    (:func:`rietx.refine.mode_fixed_path`).
+    """
+    from ..refine import mode_fixed_path
+
+    if structure is None or not structure.phases:
+        return frozenset()
+    modes = phase_modes(structure, mode)
+    path = {"scale": "phases.{}.scale", "biso": "phases.{}.atoms.*.biso"}
+    return frozenset(name for name, spelling in path.items()
+                     if all(mode_fixed_path(spelling.format(i), modes)
+                            for i in range(len(modes))))
+
+
+def _widths_at_floor(structure, values) -> frozenset[str]:
+    """The sample widths no phase can make any smaller.
+
+    A phase with a Stephens block is left out for ``lor_strain``: the block
+    replaces that width, so the stored value draws nothing.  With no phase left
+    to ask, nothing is claimed.
+    """
+    if structure is None:
+        return frozenset()
+    out = set()
+    for name in ("lor_size", "lor_strain"):
+        room = [values[f"phases.{i}.{name}"] > getattr(phase, name).min
+                for i, phase in enumerate(structure.phases)
+                if not (name == "lor_strain" and phase.microstrain is not None)]
+        if room and not any(room):
+            out.add(name)
+    return frozenset(out)
+
+
 def _twin(model, structure, instrument, window_area_tol):
     """``model`` compiled again at ``window_area_tol`` on its own grid: the
     same channels, σ, moment frames and orbit split (WP-2052), and its Le Bail
     intensities."""
     from ..model.forward import compile_model, orbit_split_of
-    from ..refine import _carry_lebail
+    from ..refine import _carry_lebail, _draw_without_atoms
 
     grid = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
@@ -367,57 +358,83 @@ def _twin(model, structure, instrument, window_area_tol):
             twin_cp.magnetic.frames = list(cp.magnetic.frames)
     if model.mode == "lebail":
         _carry_lebail(model, twin)
+    _draw_without_atoms(twin, structure)
     return twin
 
 
 def build_report(result: RefinementResult, *, model=None, values=None,
                  plan=None, free_paths: list[str] | None = None,
                  structure=None, instrument=None, held: list[str] | None = None,
-                 top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
-                 min_peak_sigma: float = 5.0,
+                 top_n: int = 15,
+                 min_peak_sigma: float = LAYER0_PEAK_SIGMA,
                  covariance: tuple | None = None,
-                 instrument_y_refined: bool | None = None) -> FitReport:
-    """Build the report, going as deep as the inputs allow.
+                 instrument_y_refined: bool | None = None,
+                 position_nulls=None) -> FitReport:
+    """Build the report as deep as the inputs allow.
 
     Parameters
     ----------
-    result:
-        The refinement result (Layer 0 needs nothing else).
-    model, values:
-        A :class:`~rietx.model.forward.CompiledModel` and its parameter
-        value dict.  Supplying both enables Layers 1-2; without them the
-        report is Layer 0 and ``layer1_available`` stays False.
-        ``Refinement.report()`` fills these in for you.
-    plan, free_paths:
-        Used by the Layer-2 strategy veto: actions the plan already performs,
-        or parameters already free, are marked inactive.  ``plan`` is a plan,
-        its ``PlanSpec`` or a preset name, read for ``result.mode`` as the fit
-        read it (``strategy.staged.resolve_plan``, WP-2102).
-    structure:
+    result
+        The refinement result.  With nothing else the report is Layer 0.
+    model
+        The :class:`~rietx.model.forward.CompiledModel` the fit ran on.  With
+        ``values`` it enables Layers 1-2, except for a time-of-flight fit; unless
+        it is Pawley it also needs ``structure`` and ``instrument``, and raises
+        without them.  ``Refinement.report()`` fills all four in for you.
+    values
+        The parameter value dict to read ``model`` at.  Without it the report
+        is Layer 0.
+    plan
+        The plan the fit ran: a plan, its ``PlanSpec`` or a preset name, read
+        for ``result.mode`` as the fit read it.  With ``free_paths`` it only
+        words the reason a suggested action is inactive.  Without them, an
+        action whose rows the plan would refine is inactive.  ``None`` checks
+        no plan.
+    free_paths
+        The parameter paths free in this fit.  A suggested action is marked
+        inactive where every parameter it could move is among them.  ``None``
+        checks no paths.
+    structure
         The :class:`~rietx.schemas.structure.Structure` the model was compiled
-        from.  Optional, and it buys two things the compiled model does not
-        carry: the moment arm (WP-1327) labels each row with the atom's own
-        label rather than its index, and the satellite arm (WP-1326) reports
-        which propagation vector each phase already *declares*.
-    instrument:
+        from, required with ``model`` unless that is Pawley.  It gives
+        ``FitReport.magnetic`` its atom labels and ``FitReport.satellites`` the
+        propagation vector each phase already declares.
+    instrument
         The :class:`~rietx.schemas.instrument.Instrument` the model was
-        compiled from.  With ``structure`` it lets Layer 1 and the texture
-        screen read the misfit at the closing stage's precision and fit it
-        with shapes at the declared stages' (:func:`_reading_models`).
-    held:
-        The last stage's hold list (``StageResult.held``), so the moment arm's
-        "unmeasured" directions are the refinement's answer rather than a
-        second opinion about it.
-    covariance:
+        compiled from, required with ``model`` unless that is Pawley.  With
+        ``structure``, Layer 1 and the texture screen
+        read the misfit at the closing stage's precision and fit it with the
+        peak shapes of the declared stages.
+    held
+        The last stage's hold list (``StageResult.held``), so the directions
+        ``FitReport.magnetic`` calls unmeasured are the refinement's answer
+        rather than a second opinion about it.  ``None`` states no holds.
+    covariance
         The live covariance of the fit that produced ``result``, which
         ``Refinement.report()`` passes and nothing serializes.  With it, a
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
-        that sum (WP-2230); without it such a pair is left unfolded.
-    instrument_y_refined:
+        that sum, and the moment arm propagates the esd of a
+        mixed-occupancy position's moment through it.  Without
+        it such a pair is left unfolded and the position is named on its rows
+        with no esd.
+    instrument_y_refined
         Whether the ``instrument.profile.y`` in ``values`` was refined on this
         pattern, copied to each :class:`~rietx.report.schemas.StrainAnalysis`.
         ``Refinement.report()`` reads it off the stages that ran.
+    position_nulls
+        The fit's zero-moment refit of each mixed-occupancy position
+        (``report.magnetic.PositionNull``), which ``Refinement.report()``
+        passes and nothing serializes.  A co-sited row's ``supported`` is read
+        on it; without it the row says the position was not tested.
+
+    Notes
+    -----
+    A preset name in ``plan`` is resolved by ``strategy.staged.resolve_plan``
+    (WP-2102).  ``structure`` serves the moment arm (WP-1327) and the
+    satellite arm (WP-1326); ``structure`` with ``instrument`` serves
+    :func:`_reading_models`; ``covariance`` serves the moment pairs of WP-2230
+    and the mixed-occupancy positions of issue #1692.
 
     ``model`` without ``structure`` and ``instrument`` is refused, except for a
     Pawley model, whose intensity block is the solve's and is read as it is.
@@ -425,6 +442,29 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     precision, and each precision alone misreads a measured case
     (:func:`_reading_models`), so the report would be wrong without saying so.
     """
+    return _built(result, rung=False, model=model, values=values, plan=plan,
+                  free_paths=free_paths, structure=structure,
+                  instrument=instrument, held=held, top_n=top_n,
+                  min_peak_sigma=min_peak_sigma, covariance=covariance,
+                  instrument_y_refined=instrument_y_refined,
+                  position_nulls=position_nulls)
+
+
+def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
+           plan=None, free_paths: list[str] | None = None,
+           structure=None, instrument=None, held: list[str] | None = None,
+           top_n: int = 15, min_peak_sigma: float = LAYER0_PEAK_SIGMA,
+           covariance: tuple | None = None,
+           instrument_y_refined: bool | None = None,
+           position_nulls=None) -> FitReport:
+    """:func:`build_report`'s own work.
+
+    ``rung`` builds the report a stage trajectory projects
+    (:meth:`~.schemas.FitReport.for_stage`) without the strain and satellite
+    arms.  No ``StageReport`` field, action or summary line reads either, and
+    they are more than half of what a report costs.
+    """
+    result = one_pattern(result, "build_report()")
     if (model is not None and model.mode != "pawley"
             and (structure is None or instrument is None)):
         missing = " and ".join(name for name, arg in (("structure=", structure),
@@ -442,11 +482,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
 
         plan = resolve_plan(plan, result.mode,
                             model.geometry_kind if model is not None else None)
-    # a bank's census reads its matching radius off the model's drawn widths
-    # (#1978), so the model goes in; a scan's Layer 0 does not read it
-    report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
-                          min_peak_sigma=min_peak_sigma, model=model,
-                          values=values)
+    # the drawn widths a residual peak's distance is counted in are the
+    # model's, and a bank's regions are cut around its drawn lines (#1978)
+    report = build_layer0(result, top_n=top_n, min_peak_sigma=min_peak_sigma,
+                          model=model, values=values)
     # Soft-restraint deviations are model-free (carried from the result), so they
     # surface even at Layer 0 — a restraint fighting the data is worth reporting
     # regardless of whether the fit is mature enough to linearise.
@@ -459,31 +498,14 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # The microstructure block rides through on exactly those terms (WP-1131):
     # a width is a width whether or not the fit is mature enough to linearise,
     # and "how big are the domains" is the question a reader asks of a broad
-    # pattern first.  Its separability caveat is the part that needs Layer 1
-    # and is attached below, so a block read from the abstained branch says
-    # ``separable=None`` — no claim made — rather than claiming separability
-    # nothing measured.
-    # Copied, not aliased: ``_attach_separability`` writes into these blocks,
-    # and a shared instance would leave the *result* carrying a verdict it
-    # never computed — and would let a second, abstaining report inherit the
-    # first one's ``separable`` instead of the ``None`` it promises.
-    report.microstructure = [b.model_copy(deep=True)
-                             for b in result.microstructure]
+    # pattern first.
+    report.microstructure = result.microstructure
     # The identifiability section (WP-1056) is likewise read from the stored
     # result plus what the fit screened at Jacobian time, never linearised —
-    # and an exchangeable held parameter is exactly the evidence a *converged*
+    # and a held parameter the free ones could absorb is evidence a *converged*
     # report must not withhold, so it speaks on every branch, abstention
     # included.
     report.identifiability = assess_identifiability(result)
-    clause = identifiability_clause(report.identifiability)
-    # One render, two writes (WP-1108): the summary keeps the sentence for
-    # its readers, and the statistics block — the one place measured agent
-    # consumers grep back out of a piped response — carries the same string
-    # verbatim.  This is Statistics' declared cross-document write, and it is
-    # unconditional so the field is always the renderer's current answer.
-    result.statistics.identifiability_clause = clause
-    if clause is not None:
-        report.summary += "\n" + clause
     if model is None or values is None:
         return report
     # The moment arm (WP-1327) is computed **above** the Layer-1 gate, because
@@ -522,7 +544,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         # guard flagged, read off the same record
         conditional=flat_rotation_fired(result.stages[-1] if result.stages
                                         else None),
-        covariance=covariance)
+        # the pair fold (WP-2230) and a mixed-occupancy position's moment
+        # (#1692) both take their esd from the answer's own covariance
+        covariance=covariance,
+        # the #1725 build (#1725): a co-sited verdict reads its zero-moment refit
+        nulls=position_nulls)
     if result.axis == "tof":
         # **Layer 1 and Layer 2 do not run on a flight-time fit, and the
         # report says so rather than returning an empty action list.**  Two
@@ -558,86 +584,76 @@ def build_report(result: RefinementResult, *, model=None, values=None,
 
     misfit, shapes = _reading_models(model, structure, instrument)
     nominal_axial = _nominal_axial(shapes, structure, instrument, values)
-    attributions = attribute_regions(misfit, values, report.regions,
-                                     shapes=shapes, axial_bases=nominal_axial)
-    report.attribution = attributions
-    # March-Dollase texture and Stephens anisotropic strain are computed before
-    # the maturity gate: an uncorrected intensity or width *direction* is a
-    # common *cause* of an immature fit, so these must still speak when the rest
-    # of Layer 1 abstains.
-    report.texture = analyse_texture(shapes, values)
+    # ``model`` is evaluated up to four times at these values, below and in
+    # the Le Bail gap: its profiles are drawn for the first and kept
+    with _holding_planes(model):
+        attributions = attribute_regions(misfit, values, report.regions,
+                                         shapes=shapes, axial_bases=nominal_axial)
+        report.attribution = attributions
+        # March-Dollase texture and Stephens anisotropic strain are computed
+        # before the maturity gate: an uncorrected intensity or width
+        # *direction* is a common *cause* of an immature fit, so these must
+        # still speak when the rest of Layer 1 abstains.  The two share one
+        # drawing where they read one model
+        shared = shapes is model and not rung
+        drawn = drawn_phases(shapes, values, heights_only=not shared)
+        report.texture = analyse_texture(shapes, values, drawn=drawn)
+        if not rung:
+            report.strain = analyse_strain(
+                model, values, instrument_y_refined=instrument_y_refined,
+                drawn=drawn if shared else None)
+        # The Le Bail gap is measured, never linearised, so it too speaks on
+        # both branches (None outside Rietveld mode — absent for cause).
+        report.lebail_gap = lebail_gap(model, values,
+                                       rwp_rietveld=result.statistics.rwp)
     # phases carrying the spherical-harmonics texture (WP-1960), whose
     # remedy for a leftover single-axis signature is the order, never a
     # March-Dollase block the schema would refuse beside it
     harmonic = frozenset(ip for ip, cp in enumerate(model.phases)
                          if cp.tex_basis is not None)
-    report.strain = analyse_strain(model, values,
-                                   instrument_y_refined=instrument_y_refined)
-    # The satellite arm (WP-1326) is computed here, on the same terms and for
-    # the same reason as texture and strain: intensity the model puts nowhere
-    # is a *cause* of an immature fit, so the arm must still speak when the
-    # rest of Layer 1 abstains — and "might this be magnetic?" is precisely
-    # the question a reader asks of a neutron pattern with unindexed low-angle
-    # peaks.  It is model-free in the same sense they are: positions only.
-    sat_ticks = np.asarray([t for positions in result.ticks.values()
-                            for t in positions], dtype=np.float64)
-    # every positive residual peak, not Layer 0's ``unmatched_obs`` subset: the
-    # arm sorts them itself so one radius decides both the tick test and the
-    # satellite test (``report/satellites.py``'s docstring has the measurement)
-    tt_res = require_two_theta_grid(result, "build_report()")
-    resid = _resid_norm(result)
-    peak_idx = residual_peak_indices(resid, min_peak_sigma=min_peak_sigma)
-    report.satellites = analyse_satellites(
-        model, values, residual_two_theta=tt_res[peak_idx], ticks=sat_ticks,
-        structure=structure, residual_height_over_sigma=resid[peak_idx])
-    # The Le Bail gap is measured, never linearised, so it too speaks on both
-    # branches (None outside Rietveld mode — absent for cause).  The summary
-    # quotes it only when notable: a converged fit reads ratio ≲ 1 and saying
-    # so every time would be noise.
-    report.lebail_gap = lebail_gap(model, values,
-                                   rwp_rietveld=result.statistics.rwp)
-    gap = report.lebail_gap
-    if gap is not None and gap.ratio >= LEBAIL_GAP_NOTABLE:
-        report.summary += (
-            f"\nA Le Bail partition at the frozen converged state reaches "
-            f"Rwp={gap.rwp_lebail:.4f} against the Rietveld "
-            f"Rwp={gap.rwp_rietveld:.4f} (×{gap.ratio:.1f}).\n"
-            f"Positions and profile account for the pattern, and the "
-            f"intensity model carries the misfit.\n"
-            f"Phase identification does not rest on that misfit.")
+    if not rung:
+        # The satellite arm (WP-1326) is computed here, on the same terms and
+        # for the same reason as texture and strain: intensity the model puts
+        # nowhere is a *cause* of an immature fit, so the arm must still speak
+        # when the rest of Layer 1 abstains — and "might this be magnetic?" is
+        # precisely the question a reader asks of a neutron pattern with
+        # unindexed low-angle peaks.  It is model-free in the same sense they
+        # are: positions only.
+        sat_ticks = np.asarray([t for positions in result.ticks.values()
+                                for t in positions], dtype=np.float64)
+        # every positive residual peak by height alone, not Layer 0's list: the
+        # arm sorts them itself so one radius decides both the tick test and the
+        # satellite test (``report/satellites.py``'s docstring has the measurement)
+        tt_res = require_two_theta_grid(result, "build_report()")
+        resid = _resid_norm(result)
+        peak_idx = residual_peak_indices(resid, min_peak_sigma=min_peak_sigma)
+        report.satellites = analyse_satellites(
+            model, values, residual_two_theta=tt_res[peak_idx], ticks=sat_ticks,
+            structure=structure, residual_height_over_sigma=resid[peak_idx])
 
-    ticks = [t for positions in result.ticks.values() for t in positions]
-    # Layer 0's impurity evidence as numbers, from the computation both
-    # branches' layer0_actions call words (same unmatched, attributions and
-    # ticks), so the record and the action agree on every branch
-    report.unidentified_phase = unidentified_phase(report.unmatched,
-                                                   attributions, ticks=ticks)
+    def veto(actions):
+        """The strategy veto, on the models' own rows where they are here."""
+        if structure is None or instrument is None:
+            return apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                       geometry=model.geometry_kind)
+        from ..params.vector import ParameterTable
+
+        return _veto_by_rows(actions, plan, ParameterTable(structure, instrument),
+                             free_paths=free_paths, held=held or (),
+                             ahead=rung or free_paths is None)
+
     reason = maturity_gate(result.statistics.rwp, attributions)
     if reason is not None:
         # Abstain from *parameter-level* statements: keep the per-region
-        # evidence, publish no trends.  Model-free actions (an unindexed peak
-        # is unindexed regardless of maturity — and is a common reason for it)
-        # still stand, and the veto still applies to them.
-        kind, extra = abstention_flavour(result.statistics.rwp, attributions)
-        if extra is not None:
-            reason += " " + extra
+        # evidence, publish no trends.  The texture suggestion rests on no
+        # linearisation, so it still stands, and the veto still applies to it.
+        kind = ("immature" if result.statistics.rwp > MATURITY_MAX_RWP
+                else "unreadable")
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
-                                 geometry=model.geometry_kind)
-        # the one action whose remedy is the beamline, emitted exactly on the
-        # abstention flavour that names the data as the limit (WP-1106)
-        actions += resolution_limited_action(report.abstained_kind)
-        actions += texture_actions(report.texture, harmonic_phases=harmonic)
-        # the background hypothesis stands here for the same reason texture
-        # does: its evidence never linearised anything, and an over-flexible
-        # background is a *cause* of an immature fit
-        actions += background_actions(report.background)
-        actions = cap_texture_crosstalk(actions, report.texture,
-                                        report.unmatched)
+        actions = texture_actions(report.texture, harmonic_phases=harmonic)
         if plan is not None or free_paths is not None:
-            actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
-                                          geometry=model.geometry_kind)
+            actions = veto(actions)
         report.suggested_actions = _stamped(actions)
         report.summary += f"\nLayer 1 abstained ({kind}). {reason}"
         return report
@@ -645,32 +661,16 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     report.layer1_available = True
     report.trends = analyse_trends(attributions, model.wavelength,
                                    model.geometry_kind)
-    # The size/strain separability caveat, carried **beside the number**
-    # (WP-1131): over a narrow 2θ range 1/cosθ and tanθ are collinear, and a
-    # domain size quoted without saying so is the confident wrong singleton
-    # this report exists to refuse.  Read off the width trend's own verdict
-    # rather than recomputed — one statistic, two readers.
-    _attach_separability(report)
-    # The contents-type clause (WP-1057): sign-alternating intensity misfit
-    # with no angular trend is the one signature the trend templates are
-    # structurally blind to, and the honest zero-action report it produces
-    # left the expert inference unstated.  Evidence stays in attribution and
-    # trends; this names what they support, and points at the gap that
-    # decides it.
-    clause = contents_signature(report.trends, attributions)
-    if clause is not None:
-        if report.lebail_gap is not None:
-            clause += (f"\nThe Le Bail gap (×{report.lebail_gap.ratio:.1f}) "
-                       f"is the deciding statistic.")
-        report.summary += "\n" + clause
-    actions = suggest_actions(attributions, report.trends, report.unmatched,
-                              rwp=result.statistics.rwp, ticks=ticks,
+    actions = suggest_actions(attributions, report.trends,
+                              rwp=result.statistics.rwp,
                               geometry=model.geometry_kind,
-                              wavelength=model.wavelength,
+                              wavelength=_main_line_wavelength(model, values),
                               axial_off=nominal_axial is not None,
                               capillary_offsets_held=(
                                   model.geometry_kind == "debye_scherrer"
-                                  and not model.radius_mm))
+                                  and not model.radius_mm),
+                              widths_at_floor=_widths_at_floor(structure, values),
+                              fixed_by_mode=_fixed_by_mode(structure, model.mode))
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted
@@ -678,11 +678,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # is per-reflection or whole-pattern, not the gated region attribution the
     # estimate covers
     actions += texture_actions(report.texture, harmonic_phases=harmonic)
-    actions += background_actions(report.background)
-    actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
     if plan is not None or free_paths is not None:
-        actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
-                                      geometry=model.geometry_kind)
+        actions = veto(actions)
     report.suggested_actions = _stamped(actions)
 
     n_active = sum(1 for a in actions if a.active)

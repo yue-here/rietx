@@ -103,6 +103,25 @@ def test_the_preview_says_what_the_reader_changed(blank):  # noqa: F811
     assert [d["code"] for d in several] == [ANGLE, SPECIES, SPECIES]
 
 
+def test_two_symbols_that_contradict_are_refused_where_the_file_is_chosen(
+        blank, tmp_path, pattern_file):  # noqa: F811
+    """The reader's own sentence reaches the page, on both routes that read a CIF
+    (issue #2548)."""
+    session, client = blank
+    text = WHOLE.replace("_symmetry_space", "_space_group_name_H-M_alt 'P n n m'\n_symmetry_space")
+    want = ("_space_group_name_H-M_alt 'P n n m' and _symmetry_space_group_name_H-M "
+            "'P 42/m n m' name different space groups or settings")
+    status, preview = client.upload("cif", text.encode(), filename="two.cif")
+    assert 400 <= status < 500 and want in json.dumps(preview), preview
+    path = tmp_path / "two.cif"
+    path.write_text(text, encoding="utf-8")
+    status, doc = client.post("/api/project/new", {
+        "path": str(tmp_path / "p.rex"), "pattern": str(pattern_file),
+        "structure": {"cif": str(path)},
+        "instrument": {"preset": "bragg_brentano", "radiation": "CuKa"}})
+    assert 400 <= status < 500 and want in json.dumps(doc), doc
+
+
 def test_a_new_projects_cif_keeps_its_notes_through_a_reopen(
         blank, tmp_path, pattern_file):  # noqa: F811
     session, client = blank
@@ -128,8 +147,8 @@ def test_two_files_each_name_their_own_phase(blank, tmp_path, pattern_file):  # 
              for n, text in (("whole", WHOLE), ("zircon", ZIRCON))]
     doc = _new(client, tmp_path, pattern_file, forms)
     assert _said(doc) == [(ANGLE, ["phases.1.cell.beta"]),
-                          (SPECIES, ["phases.1.atoms.0.species"]),
-                          (SPECIES, ["phases.1.atoms.1.species"])]
+                          (SPECIES, ["phases.1.atoms.Zr1.species"]),
+                          (SPECIES, ["phases.1.atoms.O1.species"])]
     # the first phase taken out: the rows follow the phase they are about
     structure = client.get("/api/structure")[1]["structure"]
     structure["phases"] = structure["phases"][1:]
@@ -210,7 +229,7 @@ def test_a_row_follows_its_atom(blank, tmp_path, pattern_file):  # noqa: F811
     del structure["phases"][0]["atoms"][0]
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     assert _said(client.get("/api/project")[1]) == [
-        (ANGLE, ["phases.0.cell.beta"]), (SPECIES, ["phases.0.atoms.0.species"])]
+        (ANGLE, ["phases.0.cell.beta"]), (SPECIES, ["phases.0.atoms.O1.species"])]
 
 
 def test_a_phase_never_takes_its_namesakes_notes(blank, tmp_path, pattern_file):  # noqa: F811

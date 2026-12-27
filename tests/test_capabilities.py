@@ -658,6 +658,7 @@ def test_the_documented_feature_keys_are_present(caps):
         "primary_extinction", "restraints", "peak_equations", "peak_equation_tables",
         "satellites", "magnetic_moments",
         "magnetic_interchange", "surface_roughness",
+        "automatic_divergence_slit",
         "capillary_absorption", "flat_plate_absorption", "anomalous_dispersion",
         "anomalous_dispersion_default_on", "extra_components",
         "joint_refinement",
@@ -700,14 +701,9 @@ RENDERINGS = [
                               "instrument.geometry.sample_displacement", 0.99987),
      "instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=+1.000)"),
     (GuardFinding.correlation("a", "b", -0.9912), "a ~ b (ρ=-0.991)"),
-    (GuardFinding.at_bound("phases.0.atoms.0.biso"), "phases.0.atoms.0.biso"),
-    (GuardFinding.background_absorption("phases.0.atoms.1.biso", 0.4612),
-     "phases.0.atoms.1.biso (R²=0.46)"),
-    (GuardFinding.roughness_absorption(
-        "instrument.geometry.surface_roughness.b", 0.9481),
-     "instrument.geometry.surface_roughness.b (R²=0.95)"),
-    (GuardFinding.nonpositive_adp("phases.0.atoms.0", -1.234e-3),
-     "phases.0.atoms.0 (min eigenvalue -1.23e-03 Å²)"),
+    (GuardFinding.at_bound("phases.0.atoms.O1.biso"), "phases.0.atoms.O1.biso"),
+    (GuardFinding.nonpositive_adp("phases.0.atoms.O1", -1.234e-3),
+     "phases.0.atoms.O1 (min eigenvalue -1.23e-03 Å²)"),
     (GuardFinding.nonpositive_strain("phases.0.microstrain", 12, 43,
                                      -5.6789e-5, (0, 0, 2)),
      "phases.0.microstrain (12 of 43 reflections, worst σ²(M) -5.68e-05 at (0, 0, 2))"),
@@ -726,8 +722,9 @@ def test_findings_carry_paths_and_a_number_instead_of_prose():
     assert rho.paths == ("a", "b") and rho.value == pytest.approx(-0.9912)
     bound = GuardFinding.at_bound("x")
     assert bound.paths == ("x",) and bound.value is None  # no number to report
-    r2 = GuardFinding.background_absorption("p", 0.46)
-    assert r2.code == "BACKGROUND_ABSORPTION" and r2.value == pytest.approx(0.46)
+    adp = GuardFinding.nonpositive_adp("p", -1.2e-3)
+    assert adp.code == "ADP_NOT_POSITIVE_DEFINITE"
+    assert adp.value == pytest.approx(-1.2e-3)
 
 
 def test_diagnostics_keep_their_messages_and_gain_their_paths():
@@ -744,7 +741,7 @@ def test_diagnostics_keep_their_messages_and_gain_their_paths():
             "instrument.zero_shift", "instrument.geometry.sample_displacement",
             0.99987)],
         at_bounds=[GuardFinding.at_bound("phases.0.scale")],
-        nonpositive_adps=[GuardFinding.nonpositive_adp("phases.0.atoms.0", -1.2e-3)],
+        nonpositive_adps=[GuardFinding.nonpositive_adp("phases.0.atoms.O1", -1.2e-3)],
     )
     diags = _guard_diagnostics(report)
     assert [d.code for d in diags] == [
@@ -756,8 +753,8 @@ def test_diagnostics_keep_their_messages_and_gain_their_paths():
     assert corr.where == ["instrument.zero_shift",
                           "instrument.geometry.sample_displacement"]
     assert diags[1].where == ["phases.0.scale"]
-    assert diags[1].message == "phases.0.scale refined to its bound."
-    assert diags[2].where == ["phases.0.atoms.0"]
+    assert diags[1].message == "phases.0.scale stopped on its limit."
+    assert diags[2].where == ["phases.0.atoms.O1"]
     assert "not positive definite" in diags[2].message
 
     # every finding reaches a diagnostic, and the codes are one vocabulary

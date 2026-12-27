@@ -35,8 +35,8 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `backend`, `solver` | constructor, `refine_joint` | `"numpy"`, `"lm"` | as for a single fit ([Entry points](refinement.md#entry-points)) |
 | `plan` | `fit`, `refine_joint` | `None`: the parameters set to refine ([What refines](#what-refines)) | a preset name, a `RefinementPlan` or its `PlanSpec` |
 | `mode` | `fit`, `refine_joint` | `"rietveld"` | `"rietveld"` or `"pawley"` ([Modes](#modes)); `"lebail"` raises `NotImplementedError` |
-| `two_theta_limits` | `fit`, `refine_joint` | `None` | one `(low, high)` for every pattern, or one per pattern |
-| `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern's residual block |
+| `two_theta_limits`, `tof_limits`, `d_limits` | `fit`, `refine_joint` | `None` | the fit range in degrees 2θ (scans), µs (time-of-flight banks) or Å (either): one `(low, high)` for every pattern, or a list with one entry per pattern, `None` where the pattern takes another keyword or its whole range |
+| `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern; the esds hold only where weight × χ²<sub>red</sub> is alike in all ([why](../theory/esds.md#an-interval-from-a-joint-fit)) |
 | `staged` | `fit`, `refine_joint` | `None` | `False` frees everything the fit refines at once, in one stage named `all_at_once`; `None` and `True` free it in stages |
 | `events`, `cancel`, `telemetry`, `label`, `progress` | `fit`, `refine_joint` | `None` | as on `Refinement.fit` ([Events and cancellation](#events-and-cancellation)) |
 
@@ -51,7 +51,8 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
-| `JointRefinement.run_stage`, `JointRefinement.profile_interval`, `JointRefinement.remove_variable`, `JointRefinement.checkout` | four more of a single fit's verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
+| `JointRefinement.profile_interval` | the refined range of one parameter ([Profile interval](#profile-interval)) |
+| `JointRefinement.run_stage`, `JointRefinement.checkout` | two more single-fit verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
 
 ## What refines
 
@@ -64,6 +65,12 @@ A setting on a parameter that an equation drives refines the equation's coeffici
 `fit` raises a `ValueError` before any work where nothing is set to refine, and where nobody has set the background or the scale of a phase in some pattern.
 The message names each such row.
 With a named plan, a parameter set to refine that no stage frees is refused too.
+
+A preset that follows the geometry, such as `mccusker_default`, corrects each pattern's peak positions by that pattern's own geometry ([The presets](../concepts/plans.md#the-presets)).
+A Bragg-Brentano pattern refines its specimen displacement and holds its zero shift, and a pattern of any other geometry refines its zero shift.
+Where patterns of different geometry share a zero shift that refines, they refine that zero and the displacement stays held.
+If you fix the shared zero, the displacement refines.
+A `RefinementPlan` or `PlanSpec` you pass runs as written.
 
 ## Modes
 
@@ -81,8 +88,9 @@ Every stage leaves out what a single Pawley fit leaves out: each atom parameter,
 The test reads what each column moves in every pattern, so a coefficient that drives only `biso` is left out too.
 `JointRefinement.parameters()` marks those rows `mode_fixed` after a Pawley fit, or when called with `mode="pawley"`.
 The intensities count as free parameters in each pattern's statistics and in the pooled ones.
-`PAWLEY_OVERLAP_UNRESOLVED` and `PAWLEY_OFF_DATA_RIDGED` go on the pattern they are about, in its `PatternResult.diagnostics`.
-A Pawley result keeps the last stage's compile, as a single Pawley fit does, so it never carries `FROZEN_COMPILE_STALE`.
+`PAWLEY_OFF_DATA_RIDGED` goes on the pattern it is about, in its `PatternResult.diagnostics`.
+Each pattern's overlapping reflections are its own too, in `PatternResult.overlap_groups`.
+A Pawley result keeps the last stage's compile, as a single Pawley fit does.
 
 Each pattern's intensities are its own columns of the solve, so a large Pawley library takes the blocked layout ([Large libraries](parametric.md#large-libraries)).
 On a synthetic LaB6 ramp of 4 200 points and 19 reflections a pattern, 100 patterns refined 2 208 columns in 1.05 GB, 1 900 of them intensities.
@@ -178,21 +186,22 @@ result = joint.refit(patterns)                      # again from the answer, in 
 | `JointRefinement.hold`, `JointRefinement.unhold` | a held row stays fixed whatever a plan frees; a stage whose glob reached one lists it on `StageResult.blocked_by_hold`, and the result says so once in `HOLD_BLOCKED_PLAN`; a bare glob holds every pattern's copy, a scoped one that pattern's; an unknown literal raises, and a pattern that matches no row warns, naming `JointRefinement.parameters()`; `unhold` warns the same way, and not where rows match but none is held; holding a row that an equation or a tie onto a variable drives fixes the coefficients or variables it reads, which are the rows returned, and a shared one stops every row that reads it; a literal naming a row that follows another way, such as cubic `b`, raises and names what to hold |
 | `JointRefinement.set_vary` | `True` refines a row in every fit, `False` fixes it and `None` leaves it to a named plan; a bare glob sets every pattern's copy, a scoped one that pattern's; returns the rows it changed |
 | `JointRefinement.use_preset` | sets to refine every parameter a preset refines, in every pattern; a row already set keeps its setting |
-| `JointRefinement.tie`, `JointRefinement.tie_equal`, `JointRefinement.untie` | `Refinement.tie`'s keywords and refusals, `expression=` included (`tie_equal` also raises on an unknown literal path, whatever else its globs match, and `untie` warns on a pattern that matches no row); a bare target is tied in every pattern, each to its own source where the source is a per-pattern row; a bare `tie_equal` glob that matches different rows in two patterns raises; a `pattern.{h}.` target is tied in that pattern alone; `untie` matches as `unhold` does, so a scoped pattern releases one copy of a tie declared bare |
+| `JointRefinement.tie`, `JointRefinement.tie_equal`, `JointRefinement.untie` | `Refinement.tie`'s keywords and refusals, `expression=` included (`tie_equal` also raises on an unknown literal path, whatever else its globs match, and `untie` warns on a pattern matching no row); a bare target is tied in every pattern, each to its own source where the source is a per-pattern row; a bare `tie_equal` glob that matches different rows in two patterns raises; a `pattern.{h}.` target is tied in that pattern alone; `untie` matches as `unhold` does, so a scoped pattern releases one copy of a tie declared bare, but never a tie that symmetry or `declare=` holds |
 | `JointRefinement.add_variable` | `vars.{name}`, one shared column (or one per pattern, where `declare=` says so) that a tie can name; a stage frees it through a glob naming it or reaching a row tied onto it, unless declared `vary=False` |
+| `JointRefinement.remove_variable` | deletes a variable from every pattern; refuses while a tie or a parametric equation reads it |
 | `JointRefinement.set_values` | values by row name, refused before any write as `Refinement.set_values` refuses them; the next fit starts there |
 | `JointRefinement.refit` | one stage, `"restart"`, freeing what the fit refined and starting from its answer: this object's last fit, or `result=` a saved one read back with `RefinementResult.model_validate_json` |
 
-Three refusals are the joint fit's own.
+Two refusals are the joint fit's own.
 One number across patterns is `declare=`, never a tie, so a tie whose source is in another pattern, or a bare target tied to one pattern's row, raises and says so.
 A shared target cannot follow a per-pattern source, which would give it a value per pattern.
-And `untie` refuses a formula tie, because a pattern's table cannot take a formula back: build the joint fit again without it.
 
-`JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (measured on the two LaB6 patterns below: 0.0 esd, in process and from a result saved to JSON).
+`JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (0.0 esd on the two LaB6 patterns below, in process and from saved JSON).
 That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.
 A row held since the fit is left out of the stage, so it stays put and no `HOLD_BLOCKED_PLAN` names the stage `restart`, which the caller did not write.
-The restart runs under the fit's own `weights` and `two_theta_limits` unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
-A result keeps each pattern's weight but not its limits, so `refit(result=)` raises for a pattern the result fitted on fewer channels than the pattern holds, until `two_theta_limits` is passed.
+The restart runs under the fit's own `weights` and fit ranges unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
+`refit(result=)` reads both from the result, which records no time-of-flight range: a cut bank raises until `tof_limits` or `d_limits` is passed.
+A scan read again without its excluded regions raises and names them.
 It raises too for a result of another pattern count, since a pattern the result lacks would restart with none of its rows freed.
 
 ## Two radiations
@@ -236,7 +245,7 @@ The moment is measured by the neutron pattern alone, against a structure both pa
 Three shared size coefficients, `lor_size`, `gauss_size` and `magnetic_lor_size`, are a different number per pattern.
 That is a matter of wavelength rather than radiation ([Size in a joint fit](derived.md#size-in-a-joint-fit), `rietx.params.multi.SIZE_LAMBDA_POWER`).
 
-The three diagnostics that key on the radiation, `DISPERSION_NEGLECTED`, `NEUTRON_RESONANT_ABSORBER` and `SPECIES_FALLBACK_NEUTRAL`, land on the pattern whose radiation raised them, never at the top level ([Diagnostic placement](#diagnostic-placement)).
+The four diagnostics that key on the radiation, `DISPERSION_NEGLECTED`, `NEUTRON_RESONANT_ABSORBER`, `NEUTRON_STRONG_ABSORBER` and `SPECIES_FALLBACK_NEUTRAL`, land on the pattern whose radiation raised them, never at the top level ([Diagnostic placement](#diagnostic-placement)).
 `PatternResult.radiation` records each pattern's source `kind` and each line's λ at the answer.
 `JointRefinement.fitted_instruments` holds each pattern's whole refined instrument.
 
@@ -304,7 +313,7 @@ A crossed pair is refused, naming its pattern.
 
 ### What a bank shares
 
-The default `SharingMap` keeps each bank's scale, background, calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile (`instrument.source.profile_tof.*`) per bank, and shares the structure, the extinction and the sample widths.
+The default `Declaration` keeps each bank's scale, background, calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile (`instrument.source.profile_tof.*`) per bank, and shares the structure, the extinction and the sample widths.
 One extinction column serves every bank: a bank's Sabine $x$ takes the neutron prefactor with no polarisation factor, so the extinction coefficient, D² in µm², is the same block size at every bank angle, and only the angular mixing of $E_B$ and $E_L$ differs between banks, as the physics says.
 A bank holds a crystallite size as K/L in Å⁻¹, and a scan holds (180/π)·K·λ/L in degrees, so a shared size column carries the factor (180/π)·λ between them (its square for `gauss_size`).
 With a bank in the list, the shared column is K/L in Å⁻¹ whatever the list order: state the start in `1/A`, and read `phases.0.lor_size` as K/L.
@@ -351,14 +360,12 @@ Two banks hold more information about the displacement parameters than one, and 
 The esd a fit reports also scales with its own reduced χ², so a joint esd need not come out smaller when one bank fits worse.
 On HRPD the 90° bank, not the 168.6° one, carries most of the intensity weight.
 
-## Profile scan
+## Profile interval
 
-A profile scan holds one parameter on a grid, refines everything else at each point, and reads the value off the minimum of χ² and the interval off its width.
-It suits a parameter that is poorly determined for a physical reason: an antisite fraction between two elements whose scattering lengths barely differ, a site occupancy, a small strain.
-Freed with everything else, such a parameter can land in a local minimum, and its esd comes from a linearised curvature the data does not have.
-
-No verb scans a joint fit.
-`JointRefinement.set_vary`, `JointRefinement.set_values` and `JointRefinement.refit` compose one, on one object and from one kept answer: [How to scan one parameter of a joint fit](../guides/scan.md) runs it and reads the curve.
+`JointRefinement.profile_interval` gives one parameter's range as [the single fit's verb](parameter-table.md#profile-interval) does, refitting every pattern at each pinned value.
+Name the row as the result prints it: a shared one bare, a pattern's own as `pattern.{h}.…`.
+χ² is each pattern's own times its weight, summed.
+[Profile a joint fit](../guides/interval.md#profile-a-joint-fit) gives its measured coverage, and [How to scan one parameter of a joint fit](../guides/scan.md) draws the whole curve.
 
 ## Joint result
 
@@ -378,25 +385,29 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.qpa` | its phase quantities |
 | `PatternResult.absorption` | its own absorption record, `None` where the pattern declares no correction or is a time-of-flight bank |
 | `PatternResult.air_scatter_chi2_share` | its own χ² share of an undeclared air-scatter term ([Undeclared air-scatter term](pattern-diagnostics.md#undeclared-air-scatter-term)) |
+| `PatternResult.roughness_intensity_decrease` | the largest fraction of intensity its surface roughness removes at a reflection |
+| `PatternResult.hump_width_ratios` | each of its declared humps' width in its own instrument's peak widths ([Hump widths](instrument.md#hump-widths)) |
+| `PatternResult.low_angle_residual` | its own residual below the first reflection ([Residual below the first reflection](pattern-diagnostics.md#residual-below-the-first-reflection)) |
+| `PatternResult.overlap_groups` | in a Pawley fit, its own overlapping reflections ([Overlapping reflections of a Pawley fit](derived.md#overlapping-reflections-of-a-pawley-fit)) |
+| `PatternResult.fit_range` | what of its file was fitted ([Fit range](fit-range.md)) |
 | `PatternResult.restraints` | its copy of the structure against every soft restraint ([Soft restraints](#soft-restraints)) |
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |
 
-A pooled Rwp is never quoted alone.
-A single pooled number can hide a badly fitting pattern, so each pattern reports its own.
+A pooled Rwp is never quoted alone, because it can hide a badly fitting pattern.
+`print(result)` gives each pattern's Rwp and diagnostic codes below it.
 On two synthetic LaB6 patterns of one crystal, at λ = 0.41390 Å (4200 points) and λ = 0.71070 Å (8000 points), the pooled Rwp was 0.0514 while the two patterns were at 0.0411 and 0.0613.
-The pooled figure describes neither.
 
 `PatternResult.weight` is 1.0 at unit weight, where each point's own esd governs.
-`Provenance.notes` records the weighting under `pattern_weights`, as `unit (each point's esd governs)` or as each pattern's weight, so a non-unit weighting is never silent.
+`Provenance.notes` records the weighting under `pattern_weights`, as `unit (each point's esd governs)` or as each pattern's weight.
 `RefinementResult.data_support` is `None` for a joint fit ([Diagnostic placement](#diagnostic-placement)).
 `RefinementResult.geometry` is `None` for a joint fit, which builds no bonding table ([Rigid bodies](#rigid-bodies)).
 
 `RefinementResult.for_pattern` returns a single-pattern view of one pattern.
-Its curves, statistics, ticks, radiation, phase quantities, absorption record, air-scatter share and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
+Its curves, statistics, ticks, radiation, phase quantities, absorption record, air-scatter share, fit range and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
+The figure, CIF and report functions take the view and refuse the joint result.
 The view's `parameters` keep the shared rows and that pattern's own rows.
-Its own rows lose their `pattern.<h>.` prefix, so they are spelled as a single fit spells them.
-Every other pattern's rows are dropped.
+Its own rows lose their `pattern.<h>.` prefix, and other patterns' rows are dropped.
 `RefinementResult.instrument_at_defaults` follows the same rule: the joint result lists every pattern's held package defaults, a pattern's own under its `pattern.<h>.` path, and the view keeps its own and the shared ones.
 The view carries that pattern's `tick_hkl` and `phase_agreement`, and the joint result's own `tick_hkl` mirrors pattern 0's beside its `ticks`.
 The view's `diagnostics` are that pattern's own, followed by the top-level findings a reader of that pattern needs, each once.
@@ -417,7 +428,11 @@ A restraint that reads a per-pattern parameter restrains a different quantity in
 That row is a prior on the pattern's own parameter and pulls against data scaled by the pattern's weight, so it carries `√w_h` like the background penalty: each pattern minimises `w_h·(S_y + S_G)`, whose minimum is the single fit's.
 A `ValueRestraint` on `instrument.zero_shift` restrains every pattern's zero shift.
 A bond under a per-pattern or parametric cell restrains the bond as each pattern's cell gives it.
-A `ValueRestraint` path with a `pattern.<h>.` prefix is refused, because a restraint on one pattern alone is not built.
+An `ExpressionRestraint` follows the same rule: held once when every parameter it reads is shared, and by each pattern when one of them is per-pattern.
+So `max(0, a - 9.40)` on a cell edge that an equation sets holds every pattern's edge near the limit.
+Its formula reads no pattern coordinate.
+`JointRefinement(variables=...)` declares the variables it reads, as it does an equation's.
+A path with a `pattern.<h>.` prefix is refused, because a restraint on one pattern alone is not built.
 
 `PatternResult.restraints` reports each pattern's copy of the structure against every restraint, and `RefinementResult.restraints` mirrors pattern 0's.
 A restraint the pattern holds of its own is read at that pattern's values, and a shared one at pattern 0's, the row the fit held.
@@ -432,7 +447,7 @@ A joint fit reports each diagnostic in one of two places, and the place follows 
 A finding about one pattern goes on that pattern's `PatternResult.diagnostics`, once per pattern: its radiation, its instrument, its counts, or how well the model fits it.
 A finding about the shared structure, the joint solve or the plan goes once on `RefinementResult.diagnostics`.
 So a mixed X-ray and neutron fit whose X-ray source declines anomalous dispersion raises `DISPERSION_NEGLECTED` on the X-ray pattern only.
-The same holds for `SPECIES_FALLBACK_NEUTRAL`, and `NEUTRON_RESONANT_ABSORBER` goes on the neutron pattern only.
+The same holds for `SPECIES_FALLBACK_NEUTRAL`, and the two neutron absorber codes go on the neutron pattern only.
 `STAGE_MAX_ITER` and `SPACE_GROUP_SETTING_ASSUMED` appear at the top level, once each.
 
 A structural path can belong to one pattern (preferred orientation by default, `Declaration(per_pattern=...)`, or a parametric target).
@@ -445,15 +460,11 @@ A scale held in one pattern is named here and nowhere else while another pattern
 A pattern that sees no phase also holds its own zero shift and profile widths, which reach it only through phase peaks, and one more `PHASE_HELD_IN_PATTERNS` finding names those rows and patterns.
 `PHASE_UNCONSTRAINED` names a phase that no pattern sees, and `PHASE_HELD_IN_PATTERNS` is not raised for a phase held in every pattern.
 
-`BACKGROUND_ABSORPTION` is the one finding on both lists.
-It is raised on its pattern's list and repeated once on `RefinementResult.diagnostics`, where it keeps its `pattern.<h>.` path.
-Each copy is the same finding about one pattern, so count it once.
-
 The rule is written as data.
 `rietx.joint.DIAGNOSTIC_SCOPES` places the output of each function that writes diagnostics, and `rietx.joint.GUARD_SCOPES` each field of a `GuardReport`, each row with its reason.
 Rows marked absent are diagnostics a joint fit does not compute, each with its reason.
 Among them are `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused) and `WARM_REFIT_REJECTED` (a joint fit has no one-stage collapse to fall back from).
-`DATA_SUPPORT_LOW` is withheld on purpose.
+`DATA_SUPPORT_LOW` and `DATA_SUPPORT_BELOW_PREFERRED` are withheld on purpose.
 Its ratio of observations to parameters has no agreed definition across patterns, and one pattern's reflections counted against the shared columns would warn about a fit the other patterns support.
 Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are about one measurement, so each pattern gets them.
 
@@ -525,13 +536,11 @@ The joint path runs no screen for exchangeable parameters, so that table is empt
 
 The specimen has one crystallite size, so every pattern's report carries the joint result's microstructure block, read off the shared column at pattern 0's wavelength.
 On a two-wavelength pair in `tests/test_joint_report.py` both reports quote 408.82(4.86) Å, and the two patterns refined alone give 408.71(8.05) Å and 409.20(6.43) Å.
-The separability caveat beside the size is each report's own, from that pattern's 2θ range.
 
 A joint result's curves come from a compile at its answer, as a single fit's do.
 The last stage solved on windows sized at the values it started from.
-If it broadened the peaks, their tails stop at those windows, and a report read off that compile counts the cut as unmatched peaks.
-On that size pair with the closing stage switched off, that compile gives 38 and 28 unmatched peaks, and the compile at the answer gives none.
-The two compiles' χ² are compared pattern by pattern. When any pattern's differ by more than 1 %, the result carries one [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale) naming the pattern that moved most.
+If it broadened the peaks, their tails stop at those windows, and a report read off that compile lists the cut as residual peaks.
+The last stage's `StageResult.rwp` keeps the pooled figure of its own compile, and its `stage_end` event keeps each pattern's.
 
 ## Precision of a joint fit
 

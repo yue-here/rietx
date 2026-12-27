@@ -78,6 +78,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Literal
 
 import gemmi
 import numpy as np
@@ -93,12 +94,11 @@ from .representation.irreps import (
 )
 from .symmetry import (
     D_RANGE_SLACK,
-    HKL_GRID_FIX,
-    MAX_HKL_GRID_POINTS,
     OperatorGroup,
     ReflectionSet,
     _laue_rotations,
     _order_by_d,
+    _refuse_large_grid,
     get_spacegroup,
 )
 
@@ -310,13 +310,8 @@ def lattice_two_theta(space_group,
     sg = _resolve(space_group)
     d_min = wavelength / (2.0 * np.sin(np.radians(two_theta_max / 2.0)))
     bounds = [int(np.floor(cell[i] / d_min)) + 1 for i in range(3)]
-    n_grid = np.prod([2 * b + 1 for b in bounds])
-    if n_grid > MAX_HKL_GRID_POINTS:
-        raise ValueError(
-            f"refusing to enumerate the reciprocal lattice for cell "
-            f"a={cell[0]:g}, b={cell[1]:g}, c={cell[2]:g} Å at "
-            f"d_min={d_min:.4g} Å: {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
+    _refuse_large_grid(cell, d_min, f"λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°",
+                       what="the reciprocal lattice")
     grids = np.meshgrid(*[np.arange(-b, b + 1) for b in bounds], indexing="ij")
     hkl = np.column_stack([g.ravel() for g in grids]).astype(np.int64)
     hkl = hkl[~np.all(hkl == 0, axis=1)]
@@ -358,14 +353,8 @@ def _parent_grid(sg, cell, wavelength: float, two_theta_max: float, *,
     hmax = int(np.floor(a / d_min)) + margin
     kmax = int(np.floor(b / d_min)) + margin
     lmax = int(np.floor(c / d_min)) + margin
-    n_grid = (2 * hmax + 1) * (2 * kmax + 1) * (2 * lmax + 1)
-    if n_grid > MAX_HKL_GRID_POINTS:
-        raise ValueError(
-            f"refusing to enumerate satellites for cell a={a:g}, b={b:g}, "
-            f"c={c:g} Å at d_min={d_min:.4g} Å (λ={wavelength:g} Å, "
-            f"2θ_max={two_theta_max:g}°): index ranges ±{hmax}, ±{kmax}, "
-            f"±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
+    _refuse_large_grid(cell, d_min, f"λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°",
+                       what="satellites", margin=margin)
 
     rng = [np.arange(-n, n + 1) for n in (hmax, kmax, lmax)]
     H, K, L = np.meshgrid(*rng, indexing="ij")
@@ -498,7 +487,7 @@ def satellite_reflections(sg_symbol,
     sg = _resolve(sg_symbol)
     kk = check_propagation_vector(sg, k)
     _check_code_width(sg, cell, wavelength, two_theta_max, kk, _ORDERS,
-                      caller="satellite_reflections")
+                      caller="satellite_reflections", names="k")
     parents = _parent_grid(sg, cell, wavelength, two_theta_max,
                            apply_structure_absences=apply_structure_absences)
     orbits = _satellite_orbits(sg, cell, parents, kk, wavelength,
@@ -550,13 +539,14 @@ def satellite_d_spacings(space_group,
     which ``tests/test_satellites.py`` asserts.
     """
     sg = _resolve(space_group)
-    parents = _parent_grid(sg, cell, wavelength, two_theta_max)
     images = _laue_images(sg)
-    out: list[np.ndarray] = []
-    for k in ks:
-        kk = check_propagation_vector(sg, k)
+    checked = [check_propagation_vector(sg, k) for k in ks]
+    for kk in checked:
         _check_code_width(sg, cell, wavelength, two_theta_max, kk, _ORDERS,
-                          images=images, caller="satellite_d_spacings")
+                          images=images, caller="satellite_d_spacings", names="k")
+    parents = _parent_grid(sg, cell, wavelength, two_theta_max)
+    out: list[np.ndarray] = []
+    for kk in checked:
         orbits = _satellite_orbits(sg, cell, parents, kk, wavelength,
                                    two_theta_max, two_theta_min)
         if orbits is None:
@@ -654,7 +644,7 @@ def _two_theta_window(two_theta_range, where: str) -> tuple[float, float]:
 def _row_orbits(images_op: np.ndarray, cell, parents: np.ndarray, rational,
                 free, lambdas, orders: tuple[int, ...], wavelength: float,
                 two_theta_max: float, two_theta_min: float, keep=None, *,
-                caller: str = "satellite_positions"):
+                caller: str):
     """The orbits of the rows Q = H + m·q in range, merged exactly.
 
     q = q_r + Σ_j λ_j f_j with ``rational`` the exact q_r, ``free`` the
@@ -771,7 +761,8 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
     The d column of :func:`_row_orbits` under the Laue group of ``sg``.
     """
     found = _row_orbits(_laue_images(sg), cell, parents, rational, free, lambdas,
-                        orders, wavelength, two_theta_max, two_theta_min)
+                        orders, wavelength, two_theta_max, two_theta_min,
+                        caller="satellite_positions")
     if found is None:
         return np.zeros(0, dtype=np.float64)
     d_reps = found[2][found[3]]
@@ -779,9 +770,13 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
 
 
 def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
-                      rational, orders: tuple[int, ...], *, images=None,
-                      caller: str = "satellite_positions") -> None:
+                      rational, orders: tuple[int, ...], *, caller: str,
+                      images=None, names: Literal["q", "k"] = "q") -> None:
     """Refuse a q whose exact part cannot be coded in int64, before any work.
+
+    ``caller`` is the call the refusal names, and ``names`` the argument that
+    call takes: a line ``q`` with its λ, or a commensurate ``k`` with none, so
+    the refusal never advises a λ to a call that has no such argument.
 
     A row is den·(H + m·q_r) and is coded with ``radix`` digits per component
     (:func:`_position_orbits`), so den·(reach of H and m·q_r) must keep
@@ -799,6 +794,14 @@ def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
     radix = 2 * (ops_max * rows_max + 1) + 1
     if radix ** 3 >= 2 ** 62:
         shown = ", ".join(f"{float(c):g}" for c in rational)
+        if names == "k":
+            raise ValueError(
+                f"{caller}: k = ({shown}) has denominator {den}, too large to code "
+                "its orbits exactly (they are int64 integers). Pass a shorter "
+                "rational (a Fraction built from a float, such as Fraction(0.691), "
+                "has denominator 2**53; Fraction(691, 1000) has 1000). "
+                "satellite_positions lists the positions of an incommensurate "
+                "vector, a line q with a float λ")
         raise ValueError(
             f"{caller}: the exact part of q, ({shown}), has denominator {den}, "
             "too large to code its orbits exactly (they are int64 integers). "
@@ -870,7 +873,7 @@ def satellite_positions(space_group,
     two_theta_min, two_theta_max = _two_theta_window(two_theta_range, name)
     if all(isinstance(v, Fraction) for v in values):
         kk = check_propagation_vector(sg, line.value(*values))
-        _check_code_width(sg, cell, wavelength, two_theta_max, kk, orders)
+        _check_code_width(sg, cell, wavelength, two_theta_max, kk, orders, caller=name)
         if orders == _ORDERS:
             # today's exact path, untouched: the positions the report arm
             # and the k-grid already read
@@ -896,7 +899,8 @@ def satellite_positions(space_group,
         exact = line.value(*(Fraction(v) for v in values))
         if all(Fraction(c).denominator == 1 for c in exact):
             check_propagation_vector(sg, exact)
-        _check_code_width(sg, cell, wavelength, two_theta_max, rational, orders)
+        _check_code_width(sg, cell, wavelength, two_theta_max, rational, orders,
+                          caller=name)
         shift = np.asarray(lams, dtype=np.float64) @ np.asarray(free, dtype=np.float64)
         reach = [abs(float(c) + s) for c, s in zip(rational, shift)]
     # H = Q − m·q, so each index range reaches ⌈max|m·q_i|⌉ past the sphere,

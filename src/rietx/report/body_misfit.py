@@ -83,6 +83,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import _atom_paths
 from .._nearmiss import refuse_retired
 from ..schemas.common import Diagnostic
 from ..schemas.pattern import require_two_theta
@@ -225,8 +226,9 @@ def _rider_ties(phase, ip: int, rider: int, parent: int) -> dict[str, dict[str, 
             f"{phase.atoms[parent].label!r}: its site symmetry allows fewer "
             "directions; list it in freed= of Refinement.released_arm and fit that arm "
             "by hand (check_rigid_bodies takes no freed=)")
-    return {f"phases.{ip}.atoms.{rider}.dof.{k}": {
-        f"phases.{ip}.atoms.{parent}.dof.{m}": float(c[k, m])
+    ridden, held = (_atom_paths.base(ip, phase.atoms, j) for j in (rider, parent))
+    return {f"{ridden}.dof.{k}": {
+        f"{held}.dof.{m}": float(c[k, m])
         for m in range(len(bp)) if c[k, m] != 0.0}
         for k in range(len(bh)) if np.any(c[k] != 0.0)}
 
@@ -279,12 +281,13 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
 
     def kept(*js):
         return not rider_j & set(js) and bool(free_j & set(js))
+    lab = [a.label for a in ph.atoms]
     restraints: list[BondRestraint | AngleRestraint] = [
-        BondRestraint(atom_i=i, atom_j=q[0], target=d, sigma=bond_sigma,
+        BondRestraint(atom_i=lab[i], atom_j=lab[q[0]], target=d, sigma=bond_sigma,
                       op_index=image[q][0], translation=image[q][1])
         for i, q, d in bonds if kept(i, q[0])]
-    restraints += [AngleRestraint(atom_i=p[0], atom_j=k, atom_k=q[0], target_deg=a,
-                                  sigma=angle_sigma, op_index_i=image[p][0],
+    restraints += [AngleRestraint(atom_i=lab[p[0]], atom_j=lab[k], atom_k=lab[q[0]],
+                                  target_deg=a, sigma=angle_sigma, op_index_i=image[p][0],
                                   translation_i=image[p][1], op_index_k=image[q][0],
                                   translation_k=image[q][1])
                    for p, k, q, a in angles if kept(p[0], k, q[0])]
@@ -298,7 +301,7 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
     return ReleasedArm(
         structure=released, phase_index=ip, body=rb.name, freed=chosen, riders=riders,
         restraints=restraints,
-        free=[f"phases.{ip}.atoms.{index[lab]}.dof.*" for lab in chosen], ties=ties)
+        free=[f"{_atom_paths.base(ip, ph.atoms, index[lab])}.dof.*" for lab in chosen], ties=ties)
 
 
 def _element(species: str) -> str:
@@ -464,7 +467,7 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
         for path, source in ties.items():
             trial.tie(path, source)
     res = trial.fit(data, mode=ref._mode, telemetry=False,
-                    two_theta_limits=ref._two_theta_limits,
+                    two_theta_limits=ref._limits,
                     plan=RefinementPlan(stages=[
                         Stage("misfit_check", list(globs), max_iter=max_iter)],
                         # the plan settings the caller's fit ran with
@@ -502,7 +505,10 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
     judges, and a ``COMPARISON_UNCONVERGED`` warning per body whose two arms
     did not both reach their optimum (WP-2220).
     """
+    from ..refine import require_refinement
+
     refuse_retired("check_rigid_bodies()", retired, _RETIRED_KEYWORDS)
+    require_refinement(ref, "rigid_body_misfit")
     require_two_theta(data, "rigid_body_misfit()", instrument=ref.instrument)
     if ref.result_ is None:
         raise ValueError(
@@ -516,6 +522,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
     from ..params.derived import cartesian_frame
     from .layer2 import (
         _chi2_ordered,
+        _chi2_read_beside,
         _comparison_unconverged,
         _hamilton_f,
         _stage_held,
@@ -545,7 +552,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             twists = ([f"{bb}.torsions.{t}.twist"
                        for t, tor in enumerate(body.torsions) if tor.vary]
                       if body.zmatrix else [f"{bb}.torsions.*.twist"])
-            _, res_a, _ = _fit(ref, base.model_copy(deep=True), data,
+            ref_a, res_a, _ = _fit(ref, base.model_copy(deep=True), data,
                                [*free, f"{bb}.origin.dof.*", f"{bb}.rotation.*",
                                 *twists, *internals], max_iter)
             if on_arm is not None:
@@ -561,7 +568,8 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             if on_arm is not None:
                 on_arm(body.name, "released", res_b)
             sa, sb = res_a.statistics, res_b.statistics
-            chi_a, chi_b = _chi2_absolute(sa), _chi2_absolute(sb)
+            # both on the released arm's windows, as compare_freed reads a pair
+            chi_a, chi_b = _chi2_read_beside(ref_a, ref_b), _chi2_absolute(sb)
             n = int(sa.n_points)
             n_eff = effective_sample_size(n, sa.esd_inflation)
             k_a = int(sa.n_free_parameters)
@@ -578,11 +586,11 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             dbic = delta_bic(chi_a, chi_b, n, charged, n_effective=n_eff)
             # the comparison is between two optima: an arm short of its own
             # biases it (WP-2220)
-            ordered = _chi2_ordered(res_a, res_b)
+            ordered = _chi2_ordered(res_a, res_b, (chi_a, chi_b))
             members = [index[lab] for lab in body.atoms]
             short = _comparison_unconverged(
                 res_a.status, res_b.status, chi_a, chi_b, ordered,
-                where=[f"phases.{ip}.atoms.{j}" for j in members],
+                where=[_atom_paths.base(ip, phase.atoms, j) for j in members],
                 names=("rigid-body", "released"))
             if short is not None:
                 diagnostics.append(short.model_copy(update={
@@ -609,13 +617,14 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
                 return labels[j] + ("" if np.allclose(cart(j, op, n), x0) else "′")
             for r in arm.restraints:
                 if isinstance(r, BondRestraint):
-                    i, j, d = r.atom_i, r.atom_j, r.target
+                    i, j, d = index[r.atom_i], index[r.atom_j], r.target
                     xj = cart(j, r.op_index, r.translation)
                     d1 = float(np.linalg.norm(cart(i) - xj))
                     devs.append((f"{labels[i]}–{name(j, r.op_index, r.translation, cart(j))}",
                                  d, d1, (d1 - d) / bond_sigma))
                 else:
-                    i, k, j, a = r.atom_i, r.atom_j, r.atom_k, r.target_deg
+                    i, k, j = (index[x] for x in (r.atom_i, r.atom_j, r.atom_k))
+                    a = r.target_deg
                     xi = cart(i, r.op_index_i, r.translation_i)
                     xj = cart(j, r.op_index_k, r.translation_k)
                     u, v = xi - cart(k), xj - cart(k)

@@ -441,11 +441,13 @@ def test_no_title_is_the_figure_without_the_keyword(fitted):
     assert _png(plot_result(result)) != _png(plot_result(result, title="x"))
 
 
-def test_the_vlm_montage_refuses_a_title_by_name(fitted, tmp_path):
-    """Its panel titles are evidence a model reads; a caller's is not added."""
+def test_a_title_stays_off_the_vlm_montages_own_lines(fitted):
+    """Its panel titles are evidence a model reads, so the caller's words go on
+    a line above them (WP-2419; refused by name until then)."""
     _, result = fitted
-    with pytest.raises(TypeError, match="title"):
-        plot_for_vlm(result, path=str(tmp_path / "vlm.png"), title="x")
+    plain, titled = plot_for_vlm(result), plot_for_vlm(result, title="scan 3")
+    assert titled.get_suptitle() == "scan 3" and plain.get_suptitle() == ""
+    assert [a.get_title() for a in titled.axes] == [a.get_title() for a in plain.axes]
 
 
 #: sha256 of :func:`plot_result`'s renders of :func:`_pinned_result`,

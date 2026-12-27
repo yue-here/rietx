@@ -744,12 +744,12 @@ def star(space_group, k) -> tuple[KVector, ...]:
     """
     sg = _resolve(space_group)
     kk = as_kvector(k)
-    seen: dict[KVector, None] = {}
+    # many operations share an arm, and reducing one costs more than finding it
+    arms = set()
     for op in sg.operations().sym_ops:
         r = _op_rotation(op)
-        arm = tuple(sum(Fraction(int(r[a][b])) * kk[a] for a in range(3)) for b in range(3))
-        seen[canonical_kvector(sg, arm)] = None
-    return tuple(sorted(seen))
+        arms.add(tuple(sum(Fraction(int(r[a][b])) * kk[a] for a in range(3)) for b in range(3)))
+    return tuple(sorted({canonical_kvector(sg, arm) for arm in arms}))
 
 
 # --------------------------------------------------------------------------
@@ -1174,9 +1174,14 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
     the line is declared, never inferred from a float, so no tolerance
     decides membership.
     """
+    return _little_group_on_line(space_group, q, lambdas, "little_group_on_line")
+
+
+def _little_group_on_line(space_group, q, lambdas, where: str) -> LittleGroup:
+    """:func:`little_group_on_line`, its refusals naming the call ``where``."""
     qv = _as_line(q)
     sg, cens, keep, _ = _line_members(space_group, qv, extended=False)
-    return _line_group(sg, cens, keep, qv, lambdas, "little_group_on_line")
+    return _line_group(sg, cens, keep, qv, lambdas, where)
 
 
 def extended_little_group_on_line(space_group, q, lambdas=None

@@ -172,12 +172,19 @@ range the issue measured.
 
 ## Handover log
 
+- **2026-12-24** — WP-2004 replaced the per-reflection extraction with fits of three width models
+  (branch `wp2004-screen-defects`). The step limits of the entry below went with it, and so did their
+  audit rows and the three tests that reached them. The new solver's constants have their own rows.
+  The planted h00 rows pass on the new arm. On the 48 runs below it names the planted axis in 47
+  and no wrong one, against 28 (the table is in WP-2004's entry of this date).
+
 - **2026-12-23 (2nd entry)** — The fixed limits inside the directional-strain reading are now
   named, measured and recorded, and this file closes. Each limit is needed: without them the
   reading finds the planted direction in 3 of 48 simulated runs, and with them in 28. The other
   20 runs name no direction, and none names a wrong one. That is mostly one structure's success:
   26 of 28 runs on LaMnO₃, 2 of 12 on fluorapatite, none of 8 on acridine. No limit is a number
-  another program uses, and the record says so. No reading moved.
+  another program uses, and the record says so. No reading moved. PR #2586 merged on 2026-12-24
+  through #2598.
 
   *Done.* The inline literals in `report/strain.py` are `_STEP_BROADEN_FWHM` (1.0),
   `_STEP_NARROW_FWHM` (0.5), `_STEP_AMPLITUDE` (0.5) and `_SHARED_STEPS_MAX` (4, which had

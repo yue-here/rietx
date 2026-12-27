@@ -49,7 +49,8 @@ It re-checks every binding rather than assuming it, and each failure raises with
 | the history was recorded against a different pattern | `ValueError`, naming both fingerprints |
 | the history log holds no node to resume from | `ValueError` |
 
-A `project.json` that fails validation raises pydantic's error before any of these.
+A `project.json` holding a field or word this build does not know raises a `ValueError` before any of these.
+Its message names the file, the place in it, such as `plan.stages.0.tie_axial`, and the name that is close.
 An older release's project may spell component paths the old way in its saved plan.
 `Project.open` rewrites those paths in the text before reading it, so the plan's globs still free what they freed.
 
@@ -105,7 +106,8 @@ my_ramp.rex/
 
 Each pattern in `series.json` and `run.json` is recorded as the project records its own pattern: the file name, the sha256 of its bytes, a fingerprint of the numbers read from it, and the reader and its options.
 A file of several scans is stored once and named by each pattern read from it.
-`series.json` carries its own `format_version`, `"1"` in this release.
+`series.json` carries its own `format_version`, `"2"` in this release.
+A `"1"` file names an atom by its place in the list. It is read onto the labels of the project it sits in.
 Each history log is named after its pattern's label. So the GUI refuses a label that is not a file name on every system, or that differs from another label only in case.
 
 The answer reads without the GUI:
@@ -212,6 +214,21 @@ A project holds one pattern today, and `Project.open` refuses a document carryin
 
 `ProjectDoc.ui` has no schema on purpose.
 A front end owns those keys and the document only stores them, so a layout change is not a schema change.
+
+### The indexing controls
+
+`IndexingControls` is what `ProjectDoc.indexing` persists: everything a run is asked with but the data.
+
+| Field | Default | Holds |
+|---|---|---|
+| `IndexingControls.search` | every default | the `SearchSpecSpec` ([The search specification](indexing.md#the-search-specification)) |
+| `IndexingControls.engines` | `None`, every engine | which engines to run; an unknown name raises `ValidationError` |
+| `IndexingControls.validate_candidates` | `True` | whether to run the Pawley validation |
+| `IndexingControls.check_top` | `None`, three | how many top candidates get the expensive checks, at least 1 |
+| `IndexingControls.formula` | `None` | the specimen's formula, for `formula_units` |
+| `IndexingControls.temperature` | `None`, 298 K | its temperature in K |
+
+`two_theta_limits` is not a field: the project document owns it.
 
 ## The pattern reference
 

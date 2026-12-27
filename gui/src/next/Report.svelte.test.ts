@@ -30,7 +30,12 @@ const REPORT = {
     { two_theta_lo: 20, two_theta_hi: 22, chi2_share: 0.4, local_rwp: 0.2,
       max_abs_delta_over_sigma: 14, n_reflections: 3 },
   ],
-  unmatched: [{ two_theta: 31.5, kind: "unmatched_obs", height_over_sigma: 9 }],
+  residual_peaks: [
+    { two_theta: 31.5, height_over_sigma: -12.2, phase: "LaB6", hkl: [2, 1, 1],
+      reflection_two_theta: 31.45, reflection_offset_fwhm: 0.52, flank: null },
+    { two_theta: 44.66, height_over_sigma: 9, phase: null, hkl: null,
+      reflection_two_theta: null, reflection_offset_fwhm: null, flank: null },
+  ],
   trends: [], texture: [], strain: [],
 };
 const APPLY = [
@@ -85,6 +90,51 @@ afterEach(() => {
 });
 
 describe("the Report tab", () => {
+  it("prints a texture axis only where the report names one", async () => {
+    const row = { detected: true, r2: 0.94, candidates: [] };
+    report.mockResolvedValueOnce({ apply: APPLY, report: { ...REPORT, texture: [
+      { ...row, phase_index: 0, best_axis: [0, 0, 1], march_coefficient: 0.7 },
+      { ...row, phase_index: 1, best_axis: null, march_coefficient: null }] } } as any);
+    open();
+    await settle();
+    expect(text(document.body)).toContain("Texture: phase 1 along 001, r = 0.700, R² 0.94");
+    expect(text(document.body)).toContain("Texture: phase 2, axis not settled, R² 0.94");
+  });
+  it("lists each residual peak with its side and its nearest reflection", async () => {
+    open();
+    await settle();
+    const rows = [...document.querySelectorAll(".rtable.peaks tbody tr")]
+      .map((tr) => [...tr.querySelectorAll("td")].map((td) => text(td)));
+    expect(rows).toEqual([["31.500°", "−12σ", "LaB6 (2 1 1)", "+0.5 FWHM"],
+      ["44.660°", "+9σ", "", ""]]);
+  });
+  it("prints a dash for the Rwp of a region with no counts", async () => {
+    report.mockResolvedValueOnce({ apply: APPLY, report: { ...REPORT, regions: [
+      REPORT.regions[0], { ...REPORT.regions[0], two_theta_lo: 40, two_theta_hi: 41, local_rwp: null }] } } as any);
+    open();
+    await settle();
+    const rwp = [...document.querySelectorAll(".rtable.regions tbody tr")]
+      .map((tr) => text(tr.querySelectorAll("td")[2]));
+    expect(rwp).toEqual(["20.0 %", "—"]);
+  });
+  it("prints a width ratio only where the report quotes one", async () => {
+    const row = { settled: true, r2: 0.871, delta_bic: 41.6, n_reflections_used: 23,
+      anisotropy: null, broadest_hkl: null, narrowest_hkl: null };
+    report.mockResolvedValueOnce({ apply: APPLY, report: { ...REPORT, strain: [
+      { ...row, phase_index: 0, anisotropy: 3.41, broadest_hkl: [0, 0, 2], narrowest_hkl: [1, 1, 0] },
+      { ...row, phase_index: 1, broadest_hkl: [0, 4, 0], delta_bic: -12.3, r2: 0.04 },
+      { ...row, phase_index: 2 },
+      { ...row, phase_index: 3, settled: false },
+      { ...row, phase_index: 4, settled: null, r2: null, delta_bic: null }] } } as any);
+    open();
+    await settle();
+    const lines = [...document.querySelectorAll("p")].map((p) => text(p))
+      .filter((line) => line.startsWith("Strain:"));
+    expect(lines).toEqual([
+      "Strain: phase 1, broadest (0 0 2) over narrowest (1 1 0) 3.41×, R² 0.87, ΔBIC 42, 23 reflections",
+      "Strain: phase 2, broadest (0 4 0), R² 0.04, ΔBIC -12, 23 reflections",
+      "Strain: phase 3, R² 0.87, ΔBIC 42, 23 reflections"]);
+  });
   it("reads nothing while hidden, and reads once it shows", async () => {
     const { props } = open({ shown: false });
     await settle();
@@ -108,10 +158,21 @@ describe("the Report tab", () => {
     expect(first?.className).toContain("summary");
     const head = text(document.querySelector(".head"));
     expect(head).toContain("9.100 %");
-    expect(head).toContain("1 unindexed");
+    expect(head).toContain("2 residual peaks");
     expect(document.body.textContent).not.toContain("v7");
     expect(document.querySelector(".chip")).toBeNull();
     expect(text(document.querySelector(".fitdiag summary"))).toContain("BOUND_HIT");
+  });
+
+  it("says a step was fitted over other channels, and reads again when they change", async () => {
+    const { props } = open({ channels: "[[60,62]]" });
+    await settle();
+    const head = () => text(document.querySelector(".head"));
+    expect(head()).toContain("9.100 % GoF 1.800 fitted over other channels");
+    props.channels = null;
+    await settle();
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(head()).not.toContain("channels");
   });
 
   it("keeps a vetoed suggestion, greyed with the veto, and prints the prediction once", async () => {
@@ -218,6 +279,17 @@ describe("what reading the project repaired (WP-1522)", () => {
     await settle();
     expect(rows()).toHaveLength(3);
     expect(text(document.querySelector(".report"))).toContain("No fit to report on");
+  });
+
+  it("says why where the model was edited after the fit still drawn (WP-2140)", async () => {
+    const { ApiError } = await import("../api");
+    report.mockImplementationOnce(async () => {
+      throw Object.defineProperty(new (ApiError as any)("none"), "empty", { value: true });
+    });
+    open({ outdated: "The model was edited after the last fit, step n0005." });
+    await settle();
+    expect(text(document.querySelector(".report"))).toContain("after the last fit, step n0005");
+    expect(text(document.querySelector(".report"))).not.toContain("No fit to report on");
   });
 
   it("draws nothing for a project that needed no repair", async () => {

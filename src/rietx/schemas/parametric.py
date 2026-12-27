@@ -247,9 +247,15 @@ class ParametricEquation(Base):
                 raise ValueError(
                     "an expression basis needs expression='…', e.g. "
                     "'zero_a + grad/(exp(theta/T) - 1)'")
-            from ..params.expression import Expression
+            from ..params.expression import Expression, reading
 
-            Expression(self.expression)
+            with reading(lambda path, name: (
+                    "an equation reads variables, coordinates and equations "
+                    f"declared before it, never a parameter; give {path} its own "
+                    "equation in the same variables")
+                    if path != f"vars.{name}" else
+                    f"write {name}, the variable's own name"):
+                Expression(self.expression)
         return self
 
     def _forbid(self, basis: str, *fields: str) -> None:
@@ -276,9 +282,11 @@ class ParametricEquation(Base):
                 "a design basis takes no where: its rows follow the subset's order, "
                 "one per pattern, and a condition's subset moves as patterns join "
                 "or leave. Give patterns=[…], or a polynomial over the coordinates")
-        from ..params.expression import Condition
+        from ..params.expression import Condition, reading
 
-        Condition(self.where)
+        with reading(lambda path, name: "a condition reads the coordinate "
+                     "table's columns only, by column name"):
+            Condition(self.where)
 
     def _check_terms(self) -> None:
         if not self.terms:
@@ -689,11 +697,17 @@ class RefinedParametricEquation(Base):
             raise ValueError(f"equation {equation.name!r} takes {len(self.covariance)} "
                              f"variables' rows, in result.parametric's order; got "
                              f"{len(coefficients)}")
-        defs: dict[str, Expression] = {}
-        for d in definitions:
-            if d.equation.basis == "expression":
-                defs[d.equation.name] = Expression(d.equation.expression).inline(defs)
-        tree = Expression(equation.expression).inline(defs)
+        defs = {d.equation.name: Expression(d.equation.expression)
+                for d in definitions if d.equation.basis == "expression"}
+        tree = Expression(equation.expression)
+        # one level a pass, so the order of ``definitions`` does not matter: a
+        # result lists its intermediates first, and one may name an equation
+        # with a target.  A chain is at most ``len(defs)`` deep, and a cycle
+        # is left as a name with no value
+        for _ in defs:
+            if defs.keys().isdisjoint(tree.names):
+                break
+            tree = tree.inline(defs)
         for c, v in coordinates.items():
             _finite(v, f"coordinate {c!r}")
         bindings = {c.term: c.value for c in coefficients}

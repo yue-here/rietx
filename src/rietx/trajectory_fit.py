@@ -93,7 +93,9 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     variable, fewer usable points than free variables, a pattern with no
     value for a coordinate the expression uses, an equation that is not finite
     at its start, does not change with a free variable there, or whose
-    derivative stops being finite on the way.  A malformed expression raises
+    derivative stops being finite on the way.  A ``path`` the series does not
+    have raises :meth:`SeriesResult.resolve_trajectory`'s ``KeyError``, which
+    names the nearest path.  A malformed expression raises
     :class:`~rietx.params.expression.ExpressionError`.
     """
     if not isinstance(series, SeriesResult):

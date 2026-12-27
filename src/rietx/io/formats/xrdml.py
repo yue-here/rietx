@@ -12,6 +12,7 @@ parser below is this package's own::
         usedWavelength/kAlpha1 kAlpha2
         incidentBeamPath/radius           the goniometer radius, in mm
         incidentBeamPath/xRayTube/anodeMaterial
+        incidentBeamPath/divergenceSlit           its xsi:type, fixed or automatic
         incidentBeamPath/xRayMirror monochromator filter   optics, named only
         scan  @scanAxis @mode @status     one per scan — a file holds several
           dataPoints
@@ -54,6 +55,13 @@ else gets σ = √max(y/s, 1)·s.  A unit of ``cps`` with no counting time canno
 form ``s`` at all, and that is ``PATTERN_INTENSITY_SCALED`` — the weights would
 be wrong by √t and the caveat says so.
 
+**A counting time per point is divided out** (``<countingTimes>``, a pre-set
+counts scan).  The schema's own documentation says a data point is "the counts
+collected during the counting time" (every version from 1.0 to 2.1), "as
+received by the detector" from 2.0 on, so points counted for different times are
+on different scales until each is divided by its own.  :func:`base.per_second`
+does it, σ included, and ``PATTERN_COUNTS_DIVIDED_BY_TIME`` says so.
+
 The unit is trusted, on the ``.uxd`` side of that argument rather than the
 ``.ras`` side: it is a schema-enumerated attribute *on the element carrying the
 data*, not a free-text header field beside it.  Verified anyway — every
@@ -70,22 +78,29 @@ from typing import Any
 import numpy as np
 
 from ...schemas.common import Diagnostic
+from ...schemas.instrument import GRAPHITE_002_D, crystal_two_theta
 from ...schemas.pattern import PatternData
 from .base import (
     PatternFormat,
     ScanInfo,
     ascending,
     check_axis,
+    divergence_slit,
+    fixed_incidence,
     head,
     pattern_data,
+    per_second,
     require_scan,
     sigma_from_scaled,
     stated_number,
+    varies,
 )
 
 #: The root element's local name — the format's own required root, and what
 #: makes the sniff evidence rather than suffix.
 _ROOT = "xrdMeasurements"
+
+_XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
 
 #: The first element in a document, ignoring the XML declaration, a DOCTYPE and
 #: processing instructions.  Comments are stripped before this runs, because a
@@ -160,6 +175,74 @@ def _optics(measurement: ET.Element, *,
         if beam is not None:
             found += [name for name in _OPTICS if _kids(beam, name)]
     return ",".join(dict.fromkeys(found)) or None
+
+
+def _temperature(scan: ET.Element, *, path: Path) -> float | None:
+    """The specimen temperature over the scan, K: ``nonAmbientPoints``' mean.
+
+    The schema logs a stable period by its first and last point, so the mean is
+    over ``measurementTimes`` where the scan has a duration.  Humidity shares
+    the element under another ``type``.
+    """
+    log = next((e for e in _kids(scan, "nonAmbientPoints")
+                if e.get("type") == "Temperature" and e.get("unit") == "K"), None)
+    if log is None:
+        return None
+    values = _numbers(_kid(log, "nonAmbientValues"), path=path, what="nonAmbientValues")
+    times = _numbers(_kid(log, "measurementTimes"), path=path, what="measurementTimes")
+    if values is None or not np.all(np.isfinite(values)) or np.any(values <= 0.0):
+        return None
+    if (times is not None and times.size == values.size and values.size > 1
+            and np.all(np.diff(times) >= 0.0) and times[-1] > times[0]):
+        held = np.diff(times)
+        mean = float(np.sum(held * (values[1:] + values[:-1])) / (2.0 * np.sum(held)))
+    else:
+        mean = float(np.mean(values))
+    return round(mean, 3)
+
+
+def _graphite_two_theta(measurement: ET.Element) -> float | None:
+    """2θ of a graphite (00l) crystal after the specimen, or ``None``.
+
+    ``monochromatorType`` states a crystal and its hkl and no angle, so the
+    angle is Bragg's law at the file's own Kα1.  Any other crystal is left
+    unsaid: graphite is the one whose spacing this package holds.
+    """
+    if _kid(measurement, "incidentBeamPath", "monochromator") is not None:
+        return None                      # two crystals have no single K
+    crystal = _kid(measurement, "diffractedBeamPath", "monochromator")
+    lam = _number(_kid(measurement, "usedWavelength", "kAlpha1"))
+    if crystal is None or not lam or (
+            (_text(_kid(crystal, "crystal")) or "").lower() != "graphite"):
+        return None
+    h, k, l = (_number(_kid(crystal, "hkl", i)) for i in "hkl")  # noqa: E741
+    if h != 0 or k != 0 or not l:
+        return None
+    return round(crystal_two_theta(2.0 * GRAPHITE_002_D / abs(l), lam), 2)
+
+
+def _divergence_slit(measurement: ET.Element, points: ET.Element, *, path: Path,
+                     diagnostics: list[Diagnostic] | None) -> dict[str, Any]:
+    """The slit ``incidentBeamPath/divergenceSlit`` states by its ``xsi:type``.
+
+    A mount may list a second, fixed slit beside the automatic one, so any
+    automatic one decides.  Schema 2.1 can also carry the factors that would
+    convert the scan (``divergenceCorrections``), which ``<counts>`` is
+    documented as *not yet* corrected for."""
+    beam = _kid(measurement, "incidentBeamPath")
+    slits = [] if beam is None else _kids(beam, "divergenceSlit")
+    kinds = [(s.get(_XSI_TYPE) or "").rpartition(":")[2] for s in slits]
+    auto = next((s for s, k in zip(slits, kinds, strict=True)
+                 if k == "automaticDivergenceSlitType"), None)
+    if auto is not None:
+        given = _kid(points, "divergenceCorrections") is not None
+        return divergence_slit(
+            "automatic", path=path, field="automaticDivergenceSlitType",
+            length_mm=_number(_kid(auto, "irradiatedLength")),
+            note=(" Its <divergenceCorrections> were not applied." if given else ""),
+            diagnostics=diagnostics)
+    fixed = bool(kinds) and all(k == "fixedDivergenceSlitType" for k in kinds)
+    return divergence_slit("fixed" if fixed else None, path=path, field="")
 
 
 def _text(element: ET.Element | None) -> str | None:
@@ -275,6 +358,11 @@ def _positions(points: ET.Element, axis: str, n: int, *,
     if start is not None and end is not None:
         return np.linspace(start, end, n)
     return _number(_kid(element, "commonPosition"))
+
+
+def _at_one(positions: np.ndarray | float | None) -> float | None:
+    """An axis's position where it is one number, else ``None``."""
+    return positions if isinstance(positions, float) else None
 
 
 def _count_time(points: ET.Element, n: int, *, path: Path) -> np.ndarray | float | None:
@@ -402,8 +490,22 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
     # None means the scale could not be established and was reported as such
     sigma = (sigma_from_scaled(y, scale)
              if scale is not None and np.any(np.asarray(scale) != 1.0) else None)
+    if (unit == _COUNTS and scale is not None and varies(count_time)
+            and np.all(count_time > 0)):
+        y, sigma = per_second(y, sigma, count_time, two_theta, path=path,
+                              field="<countingTimes>", diagnostics=diagnostics)
+        unit = _CPS
 
     meta: dict[str, Any] = dict(
+        **_divergence_slit(measurement, points, path=path, diagnostics=diagnostics),
+        # "omega and other axes remain in a fixed position" (scanAxisType)
+        **fixed_incidence((axis or "").lower() == "2theta"
+                          and measurement.get("sampleMode") != "Capillary", path=path,
+                          field=f"scanAxis {axis}",
+                          angle_deg=_at_one(_positions(points, "Omega", n, path=path)),
+                          diagnostics=diagnostics),
+        sample_mode=(measurement.get("sampleMode") or "").lower() or None,
+        temperature_k=_temperature(scan, path=path),
         scan_axis=axis,
         anode=_text(_kid(measurement, "incidentBeamPath", "xRayTube",
                          "anodeMaterial")),
@@ -418,6 +520,7 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
                                           "radius")),
         beam_optics=_optics(measurement),
         diffracted_beam_optics=_optics(measurement, paths=("diffractedBeamPath",)),
+        monochromator_two_theta_deg=_graphite_two_theta(measurement),
     )
     return two_theta, y, sigma, meta
 
@@ -460,6 +563,7 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
 
     ranges: list[tuple[str, np.ndarray]] = []
     fixed: list[dict[str, float]] = []
+    temperatures: list[float | None] = []
     for _measurement, element in pairs:
         points = _kid(element, "dataPoints")
         if points is None:
@@ -478,6 +582,7 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
         ranges.append(((element.get("scanAxis") or "2θ"),
                        stepped if stepped is not None else np.array([0.0])))
         fixed.append(here)
+        temperatures.append(_temperature(element, path=p))
 
     varying = sorted({axis for axis in set().union(*fixed) if
                       len({f.get(axis) for f in fixed}) > 1}) if fixed else []
@@ -486,7 +591,8 @@ def list_xrdml_scans(path: str | Path) -> list[ScanInfo]:
         at = "".join(f", {a} {fixed[i][a]:.4g}°" for a in varying if a in fixed[i])
         out.append(ScanInfo(index=i, label=f"{axis} {x.min():.4g}–{x.max():.4g}°{at}",
                             n_points=int(x.size),
-                            two_theta_range=(float(x.min()), float(x.max()))))
+                            two_theta_range=(float(x.min()), float(x.max())),
+                            temperature_k=temperatures[i]))
     return out
 
 

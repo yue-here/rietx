@@ -237,7 +237,7 @@ def no_biso_negative(result):
 # --------------------------------------------------------------------------
 
 LAMNO3_T = ([[1, 0, -1], [0, 2, 0], [1, 0, 1]], [0.5, 0.0, 0.5])
-MOMENT = ["phases.0.atoms.1.moment.dof0", "phases.0.atoms.1.moment.dof1"]
+MOMENT = ["phases.0.atoms.Mn.moment.dof0", "phases.0.atoms.Mn.moment.dof1"]
 
 
 def _cubic():

@@ -84,7 +84,7 @@ def test_only_the_findings_rounding_decides_leave_the_table():
 
     size, strain, w = FLAT_TRIPLE
     fluorite = [diag("FLOOR_HIT", strain), diag("COVARIANCE_DIRECTION_DISCARDED", size, strain, w),
-                diag("FLOOR_HIT", "phases.0.atoms.0.biso"), diag("HIGH_CORRELATION", size, w)]
+                diag("FLOOR_HIT", "phases.0.atoms.La.biso"), diag("HIGH_CORRELATION", size, w)]
     zincite = [diag("FLOOR_HIT", strain), diag("COVARIANCE_DIRECTION_DISCARDED", size, strain, w),
                diag("FLAT_DIRECTION", size, w)]
     corundum = [diag("FLOOR_HIT", strain)]

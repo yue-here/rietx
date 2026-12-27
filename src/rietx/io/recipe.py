@@ -108,7 +108,10 @@ from typing import Any
 
 import numpy as np
 
-from ..crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
+from .. import _atom_paths
+from .._filename import why_not
+from .._nearmiss import near_misses
+from ..crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion, normalize_element
 from ..crystallography.lattice import cell_volume
 from ..model.forward import seed_phase_scales
 from ..model.profiles.caglioti import (
@@ -120,6 +123,7 @@ from ..model.profiles.caglioti import (
 from ..params.vector import background_parameters, extra_component_parameters
 from ..schemas.common import Diagnostic, Parameter, leave_to_plan
 from ..schemas.instrument import (
+    DEBYE_SCHERRER_POLARIZATION,
     TCHZ_BOUNDS,
     BackgroundChebyshev,
     EmissionLine,
@@ -200,7 +204,7 @@ class Recipe:
                          two_theta_limits=recipe.limits)
 
     ``diagnostics`` carries every field dropped, every convention assumed and
-    every value re-seeded — it is the channel the refusals' quieter half goes
+    every held value re-seeded — it is the channel the refusals' quieter half goes
     down, and a caller that ignores it is not being told what was changed.
     """
 
@@ -301,6 +305,11 @@ def read_recipe(source: str | Path | dict,
     :class:`Recipe` carries them too, so the argument is for a caller
     accumulating across several reads.
 
+    A phase scale is never the recipe's: each program normalises its own, so
+    every scale starts matched to the data's total intensity, split evenly
+    between the phases.  One the recipe holds fixed stays at that start, and
+    ``RECIPE_SCALE_RESEEDED`` warns.
+
     Raises :class:`RecipeError` — a ``ValueError`` — naming the file and the
     field, for anything this package cannot represent.  See the module
     docstring for the list and the reason behind each.
@@ -318,6 +327,8 @@ def read_recipe(source: str | Path | dict,
 
 def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     """:func:`read_recipe`, for a document already parsed."""
+    blocks: list[_Block] = []
+    doc = _Block(doc, "", blocks)
     name = doc.get("schema_name")
     if name != RIETVELD_SCHEMA:
         raise RecipeError(
@@ -331,7 +342,7 @@ def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     version = str(doc.get("schema_version", ""))
     if version not in KNOWN_SCHEMA_VERSIONS:
         diags.append(Diagnostic(
-            level="warning", code="RECIPE_SCHEMA_UNTESTED",
+            level="info", code="RECIPE_SCHEMA_UNTESTED",
             message=(
                 f"The recipe declares schema_version {version!r}, and this "
                 f"reader was checked against "
@@ -354,11 +365,61 @@ def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     leave_to_plan(instrument)
 
     _refuse_single_peak_fitting(payload, diags)
+    for block in blocks:
+        block.report(diags)
 
     return Recipe(structure=structure, instrument=instrument, pattern=pattern,
                   plan=plan, limits=limits, diagnostics=diags,
                   schema_name=name, schema_version=version,
                   phase_names=tuple(phase_names))
+
+
+class _Block(dict):
+    """One object of a recipe, noting which of its fields the reader asked for.
+
+    Upstream's format admits any extra field, so one the reader never asks for
+    is no error: every committed recipe has several.  A field close to one the
+    reader asked for and did not find is that field misspelt, and without a
+    word its value or its refine flag would be missing from the fit (WP-2421).
+    The vocabulary is what the reader asks for, so no list of it is kept.
+    """
+
+    def __init__(self, block: dict, path: str, blocks: list["_Block"]):
+        super().__init__({key: self._wrap(value, f"{path}.{key}" if path else str(key),
+                                          blocks) for key, value in block.items()})
+        self.path = path
+        self.asked: set = set()
+        blocks.append(self)
+
+    @staticmethod
+    def _wrap(value: Any, path: str, blocks: list["_Block"]) -> Any:
+        if isinstance(value, dict):
+            return _Block(value, path, blocks)
+        if isinstance(value, list) and any(isinstance(v, dict) for v in value):
+            return [_Block._wrap(v, f"{path}[{i}]", blocks) for i, v in enumerate(value)]
+        return value
+
+    def get(self, key, default=None):
+        self.asked.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key):
+        self.asked.add(key)
+        return super().__getitem__(key)
+
+    def report(self, diags: list[Diagnostic]) -> None:
+        """One line per field that was not read and looks like one that is absent."""
+        absent = sorted(key for key in self.asked if key not in self)
+        for key in self:
+            unread = isinstance(key, str) and key not in self.asked
+            if unread and (near := near_misses(key, absent, n=1)):
+                at = f"{self.path}." if self.path else ""
+                diags.append(Diagnostic(
+                    level="info", code="RECIPE_FIELD_DROPPED",
+                    message=(f"{at}{key} was not read. The reader knows no field of "
+                             f"that name here, and {near[0]!r} is absent."),
+                    where=[f"{at}{key}"],
+                    suggestion=f"Rename it to {near[0]!r}, if that is the field meant."))
 
 
 class _RepeatedKey(ValueError):
@@ -639,12 +700,26 @@ def _read_instrument(payload: dict, pattern: PatternData,
         pol = _iparm(iparm, "Polariz.")
         source = Source(lines=[line],
                         polarization=Parameter(
-                            value=0.99 if pol is None else float(pol),
+                            value=(DEBYE_SCHERRER_POLARIZATION if pol is None
+                                   else float(pol)),
                             min=0.0, max=1.0))
-        if not _is_off(par.get("polarization")):
-            _apply(source.polarization, par["polarization"],
+        entry = par.get("polarization")
+        if not _is_off(entry):
+            _apply(source.polarization, entry,
                    "payload.instrument.parameterization.polarization",
                    diagnostics=diags)
+        if (pol is None and not source.polarization.vary
+                and _spec(entry, "<probe>")[0] is None):
+            diags.append(Diagnostic(
+                level="warning", code="RECIPE_VALUE_DEFAULTED",
+                message=(
+                    "The recipe states no Polariz., so the polarisation "
+                    f"fraction K came back at {source.polarization.value:g}, "
+                    "the APS 11-BM synchrotron's. Every Biso and weight "
+                    "fraction rests on it. A laboratory tube with no "
+                    "monochromator has K = 0.5."),
+                where=["instrument.polarization"],
+                value=source.polarization.value))
 
     profile = ProfileTCHZ()
     broadening = (par.get("broadening") or {})
@@ -730,16 +805,13 @@ def _decline_dispersion_off_table(instrument: Instrument, structure: Structure,
     """Anomalous scattering, where the bundled table does not reach.
 
     ``Source.dispersion`` is on by default since v1.0 because species and λ are
-    all it needs — but the bundled Cromer-Liberman tabulation covers the 3-70
-    keV powder band, and a PDF-beamline recipe is outside it: λ = 0.1665 Å is
-    74.5 keV.  f′ and f″ are edge effects.  For a light element every edge sits
-    more than an order of magnitude below 74 keV (a K edge reaches 7.4 keV only
-    past Fe), so f → f₀ is the correct limit there.  The closer an element's K
-    edge climbs towards the beam, the worse the approximation: La's is 38.9
-    keV, and W's is 69.5 keV, 5 keV below the beam, where f′ and f″ are not
-    small.
-    Extrapolating the table past its band would still be wrong, so the reader
-    declines and says so.
+    all it needs.  The bundled table covers 3-200 keV and holds no value inside
+    the narrow interval around an absorption edge, so a recipe outside the one
+    or inside the other declines, and the message quotes which.  f = f0 biases
+    every scale, weight fraction and Biso read from the fit, and by most on an
+    edge, where f′ is largest, while the fit can still look good.  So the code
+    warns, and its message gives the ``Dispersion.overrides`` assignment that
+    restores the correction, naming every element the table has no value for.
 
     Declined **only** on the exception the table itself raises, and only for the
     species this structure actually has — a recipe inside the band keeps
@@ -748,18 +820,28 @@ def _decline_dispersion_off_table(instrument: Instrument, structure: Structure,
     if instrument.source.dispersion is None:
         return
     lam = instrument.source.lines[0].wavelength.value
-    species = sorted({a.species for ph in structure.phases for a in ph.atoms})
-    try:
-        for sym in species:
+    off: dict[str, str] = {}
+    for sym in sorted({normalize_element(a.species)
+                       for ph in structure.phases for a in ph.atoms}):
+        try:
             dispersion(sym, lam)
-    except ValueError as exc:
-        instrument.source.dispersion = None
-        diags.append(Diagnostic(
-            level="info", code="RECIPE_DISPERSION_DECLINED",
-            message=(
-                f"Anomalous scattering was declined and f = f0 is used: "
-                f"{str(exc).removesuffix(OUT_OF_BAND_ESCAPE)}."),
-            where=["instrument.source.dispersion"]))
+        except ValueError as exc:
+            # the table's sentence, less its advice: the message gives its own
+            off[sym] = str(exc).removesuffix(OUT_OF_BAND_ESCAPE).split("; ")[0]
+    if not off:
+        return
+    instrument.source.dispersion = None
+    pairs = ", ".join(f"\"{sym}\": (f', f'')" for sym in off)
+    diags.append(Diagnostic(
+        level="warning", code="RECIPE_DISPERSION_DECLINED",
+        message=(
+            f"Anomalous scattering is off and f = f0 is used for every "
+            f"element: {'; '.join(off.values())}. That biases each phase scale, "
+            f"weight fraction and Biso. To restore it, set "
+            f"recipe.instrument.source.dispersion = "
+            f"Dispersion(overrides={{{pairs}}}) with values measured or computed "
+            f"at this wavelength. The table serves every element not named."),
+        where=["instrument.source.dispersion"]))
 
 
 def _iparm(iparm: dict, key: str):
@@ -1187,6 +1269,11 @@ def _read_phase(key: str, block: dict, lam: float,
     if not isinstance(cell_values, dict):
         raise RecipeError(f"payload.phases.{key}.structure.unit_cell: missing")
     par = block.get("parameterization") or {}
+    for axis in ("a", "b", "c", "alpha", "beta", "gamma"):
+        if cell_values.get(axis) is None:
+            raise RecipeError(
+                f"payload.phases.{key}.structure.unit_cell.{axis}: missing; a cell "
+                f"is a, b, c, alpha, beta and gamma")
 
     cell = Cell(**{
         axis: Parameter(value=float(cell_values[axis]),
@@ -1326,10 +1413,11 @@ def _split(key: str, spec: dict | None, block_key: str, magnitude_key: str,
            diags) -> None:
     """One GSAS-II (magnitude, ``LG_eta``) pair → this package's two halves.
 
-    A half that starts at its off state is left **fixed and said**, not freed:
-    the recipe's own η stands, the magnitude refines, and the fit runs one
-    parameter short of the reference with a ``warning`` naming it.  The split
-    is the reason.  The two reference engines disagree about η by more than
+    A half that starts at its off state is left **fixed**, not freed: the
+    recipe's own η stands and the magnitude refines.  Where the recipe flags η
+    too the fit runs one parameter short of the reference, and a ``warning``
+    names it; with the magnitude flagged alone the counts agree.  The split is
+    the reason.  The two reference engines disagree about η by more than
     any fit here would settle (one returns η = 0.078, the other 1.5e4, outside
     [0, 1] entirely), and on the one bundled recipe with such a half the data
     did not resolve it either.  Freed on DRX_33 (WP-1938, macOS arm64), three
@@ -1374,21 +1462,25 @@ def _split(key: str, spec: dict | None, block_key: str, magnitude_key: str,
     lor.vary = free and lor.value > 0.0
     gauss.vary = free and gauss.value > 0.0
     for attr, param in ((lor_attr, lor), (gauss_attr, gauss)):
-        if free and not param.vary:
+        if mag_vary and eta_vary and not param.vary:
             diags.append(Diagnostic(
                 level="warning", code="RECIPE_FLAG_DROPPED",
                 message=(
-                    f"{base} is flagged for refinement, but LG_eta = {share:g} "
-                    f"puts phases.*.{attr} at its off state, so it is held "
-                    f"fixed."),
+                    f"{base} flags the magnitude and LG_eta for refinement, but "
+                    f"LG_eta = {share:g} puts phases.*.{attr} at its off state, "
+                    f"so it is held fixed."),
                 where=[f"phases.*.{attr}"]))
-    if eta_vary and lor.vary and gauss.vary:
+    if lor.vary and gauss.vary:
+        flagged = [k for k, on in ((magnitude_key, mag_vary),
+                                   ("LG_eta", eta_vary)) if on]
         diags.append(Diagnostic(
             level="info", code="RECIPE_FLAG_TRANSLATED",
             message=(
-                f"{base}.LG_eta is flagged for refinement, so the recipe's "
-                f"(magnitude, eta) pair became two free coefficients: "
-                f"phases.*.{lor_attr} and phases.*.{gauss_attr}."),
+                f"{base} flags {' and '.join(flagged)} for refinement, so the "
+                f"recipe's (magnitude, eta) pair became two free coefficients: "
+                f"phases.*.{lor_attr} and phases.*.{gauss_attr}."
+                + ("" if len(flagged) == 2 else
+                   " That is one more than the reference engine frees.")),
             where=[f"phases.*.{lor_attr}", f"phases.*.{gauss_attr}"]))
 
 
@@ -1403,6 +1495,7 @@ def _seed_scales(structure: Structure, instrument: Instrument,
     recipe simply declares ``scale = 1``.  Carrying that 1 across would be a
     number that looks like a measurement and is not one — the
     ``RECIPE_BACKGROUND_RESEEDED`` case again, on the other linear parameter.
+    A flagged scale refines away from its start, so only a held one is said.
     """
     trimmed = pattern
     if limits is not None:
@@ -1415,14 +1508,19 @@ def _seed_scales(structure: Structure, instrument: Instrument,
                 two_theta=tth[keep].tolist(),
                 intensity=np.asarray(pattern.intensity)[keep].tolist(),
                 sigma=sigma)
-    ratio = seed_phase_scales(structure, instrument, trimmed)
-    diags.append(Diagnostic(
-        level="info", code="RECIPE_SCALE_RESEEDED",
-        message=(
-            f"The recipe's phase scale(s) were re-seeded to match the summed "
-            f"calculated intensity to the data (factor {ratio:.4g}, split "
-            f"evenly)."),
-        where=["phases.*.scale"], value=ratio))
+    seed_phase_scales(structure, instrument, trimmed)
+    held = [i for i, ph in enumerate(structure.phases) if not ph.scale.vary]
+    if held:
+        names = ", ".join(structure.phases[i].name for i in held)
+        start = float(structure.phases[held[0]].scale.value)
+        diags.append(Diagnostic(
+            level="warning", code="RECIPE_SCALE_RESEEDED",
+            message=(
+                f"The recipe holds the scale of {names} fixed, at a number in "
+                f"another program's units. It was replaced by {start:.4g}, which "
+                f"matches the data's total intensity split evenly between the "
+                f"phases, and no stage of the recipe's plan refines it."),
+            where=[f"phases.{i}.scale" for i in held], value=start))
 
 
 #: What GSAS-II puts in a size/strain block whose magnitude the recipe leaves
@@ -1574,7 +1672,7 @@ def _group_of(path: str) -> str:
         return "profile"
     if path.startswith("instrument.geometry.axial"):
         return "axial"
-    if path == "instrument.source.polarization":
+    if path == "instrument.polarization":
         return "polarization"
     if path.startswith("instrument.extra_components."):
         return "extra_component"
@@ -1614,7 +1712,7 @@ def _flagged_paths(structure: Structure, instrument: Instrument) -> set[str]:
         if getattr(instrument.geometry, attr).vary:
             paths.add(f"instrument.geometry.{attr}")
     if instrument.source.polarization.vary:
-        paths.add("instrument.source.polarization")
+        paths.add("instrument.polarization")
     for sub, param in background_parameters(instrument.background):
         if param.vary:
             paths.add(f"instrument.background.{sub}")
@@ -1630,13 +1728,14 @@ def _flagged_paths(structure: Structure, instrument: Instrument) -> set[str]:
         for attr in ("lor_size", "lor_strain", "gauss_size", "gauss_strain"):
             if getattr(phase, attr).vary:
                 paths.add(f"phases.{ip}.{attr}")
-        for ia, atom in enumerate(phase.atoms):
+        for site, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                              strict=True):
             if atom.occ.vary:
-                paths.add(f"phases.{ip}.atoms.{ia}.occ")
+                paths.add(f"{site}.occ")
             if atom.biso.vary:
-                paths.add(f"phases.{ip}.atoms.{ia}.biso")
+                paths.add(f"{site}.biso")
             if atom.x.vary or atom.y.vary or atom.z.vary:
-                paths.add(f"phases.{ip}.atoms.{ia}.dof.*")
+                paths.add(f"{site}.dof.*")
     return paths
 
 
@@ -1730,23 +1829,39 @@ def write_recipe_tables(refinement, out_dir: str | Path, *,
     ``<phase>_unit_cell_report.csv`` and PowderLine's consumer looks them up by
     the key the recipe used.  Left ``None``, each phase's own name is used —
     which is what :attr:`Recipe.phase_names` already holds for a recipe read
-    here.
+    here.  A key that cannot name a file on every system is refused before
+    anything is written.
 
     Returns ``{name: path}`` for every file written.  Nothing else is:
     ``dummy.gpx`` and ``dummy.lst`` are GSAS-II artefacts, and a project in
     this package is a ``.rex`` directory (:class:`rietx.Project`).
     """
+    from ..refine import Refinement
     from ..schemas.results import require_two_theta_grid
 
+    if isinstance(refinement, Refinement) and refinement._have_answer():
+        refinement._need_file_answer()
     result = getattr(refinement, "result_", None)
     if result is None:
         raise RuntimeError(
             "write_recipe_tables needs a finished refinement: call fit() first")
     # before any file is written: a bank's peak list has no 2θ to write
     require_two_theta_grid(result, "write_recipe_tables()")
+    names = phase_names or {}
+    keys: dict[str, str] = {}
+    for phase in refinement.fitted_structure.phases:
+        key = names.get(phase.name, phase.name)
+        reason = why_not(key)
+        if reason is None and key.casefold() in keys:
+            reason = (f"phase {keys[key.casefold()]!r} has the same one, or one that "
+                      "differs only in case")
+        if reason:
+            raise ValueError(f"write_recipe_tables: {key!r} cannot name phase "
+                             f"{phase.name!r}'s files: {reason}. Pass "
+                             "phase_names={phase name: file key}.")
+        keys[key.casefold()] = phase.name
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    names = phase_names or {}
 
     written: dict[str, Path] = {}
     written["refined_parameters"] = _write_refined_parameters(
@@ -1806,7 +1921,7 @@ def _describe(path: str, structure: Structure):
     if path.startswith("instrument.geometry.axial"):
         return (f"axial_divergence_{parts[-1]}", "instrument_correction", "",
                 None, "", None)
-    if path == "instrument.source.polarization":
+    if path == "instrument.polarization":
         return ("polarization_correction", "instrument_correction", "", None,
                 "", None)
     if path.startswith("instrument.extra_components."):
@@ -1834,8 +1949,8 @@ def _describe(path: str, structure: Structure):
     phase_name = phase.name if phase is not None else ""
     atom_name, atom_idx = "", None
     if len(parts) > 3 and parts[2] == "atoms":
-        atom_idx = int(parts[3])
-        if phase is not None and atom_idx < len(phase.atoms):
+        atom_idx = None if phase is None else _atom_paths.place(parts[3], phase.atoms)
+        if atom_idx is not None:
             atom_name = phase.atoms[atom_idx].label
     tail = parts[2] if len(parts) > 2 else ""
     sub = parts[-1]
@@ -1848,7 +1963,12 @@ def _describe(path: str, structure: Structure):
 
 def _write_unit_cell(result, phase: Phase, ip: int, key: str,
                      out: Path) -> Path:
-    esds = {row.path: row.stderr for row in result.parameters}
+    # an esd belongs to the refined value, so a cell the model holds at a limit
+    # instead has none (WP-2156)
+    esds = {row.path: row.stderr if math.isclose(
+                row.value, getattr(phase.cell, row.path.rsplit(".", 1)[1]).value,
+                rel_tol=1e-12) else None
+            for row in result.parameters if row.path.startswith(f"phases.{ip}.cell.")}
     path = out / f"{key}_unit_cell_report.csv"
     with path.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, lineterminator="\n")
@@ -1858,10 +1978,10 @@ def _write_unit_cell(result, phase: Phase, ip: int, key: str,
             # cell parameter is *in* the model, so no row means held — by the
             # recipe or by symmetry — and 0 is what both reference engines
             # write for exactly that.  The volume below is the different case.
-            esd = esds.get(f"phases.{ip}.cell.{axis}")
+            # A row with no esd refined and has none, so it is empty.
             w.writerow([f"cell_{axis}",
                         _num(getattr(phase.cell, axis).value),
-                        _num(0.0 if esd is None else esd)])
+                        _num(esds.get(f"phases.{ip}.cell.{axis}", 0.0))])
         # The volume's esd needs the free cell block's covariance through
         # dV/d(a,b,c,alpha,beta,gamma), which nothing here propagates yet. Left
         # empty rather than written as 0: a 0 in this column means *held*, and
