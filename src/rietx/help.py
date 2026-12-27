@@ -3077,33 +3077,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "FULLPROF_PROFILE_ADJUSTED": HelpEntry(
         title="A FullProf profile value or its box was adjusted",
         description=(
-            "Reading a FullProf file's instrument terms into an instrument you passed "
-            "changed one value in one of two ways. A W between 0 and 1e-8 was raised "
-            "to 1e-8, the smallest Gaussian variance this package holds. Or the "
-            "instrument you passed had a min or max the file's value lies outside, "
-            "and the bound was moved to take the value. The value is held either way. "
-            "The bound matters only if a later stage frees the parameter. The same note "
-            "names a width that goes negative outside the range the file fits. It is "
-            "read as stated, and a fit that reaches those angles warns."
+            "A W between 0 and 1e-8 was raised to 1e-8, the smallest Gaussian variance "
+            "this package holds. Or the file's value lies outside a min or max of the "
+            "instrument you passed, and the bound was moved to take it. The value is "
+            "held either way, so the bound matters only if a later stage frees the "
+            "parameter. The same note names a width that goes negative outside the range "
+            "the file fits. It is read as stated, and a fit that reaches those angles "
+            "warns."
         ),
     ),
     "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED": HelpEntry(
         title="The instrument computes a term differently from the FullProf file",
         description=(
-            "The instrument read from a FullProf file does not reproduce one term of "
-            "the file's calculated pattern, and the message gives the file's value. "
-            "The absorption stays as the instrument you passed states it. On a "
-            "capillary, set `mu_r` where the file's value is right; another geometry "
-            "has no `mu_r`. The "
-            "axial divergence is set from the file, but FullProf computes that "
-            "asymmetry its own way and only below its `AsyLim` angle. Peak heights at "
-            "low angle then differ, so refine the two axial terms against your data. "
-            "The empirical asymmetry `Asy1` to `Asy4` has no counterpart here, so it is left "
-            "out, and the message says how far it moves the file's own peaks. The file's "
-            "zero was refined beside it, so refine `zero_shift` with the cell. "
-            "The background is the file's only where the file gives it as points over "
-            "the whole range it fits. Otherwise yours stays, so check that it suits "
-            "the pattern."
+            "The message names the term and gives the file's value. The absorption stays "
+            "yours: on a capillary, set `mu_r` where the file's value is right. FullProf "
+            "computes the axial divergence its own way and only below its `AsyLim` "
+            "angle, so refine the two axial terms against your data. The empirical "
+            "asymmetry `Asy1` to `Asy4` has no counterpart here and is left out, so "
+            "refine `zero_shift` with the cell. The background is the file's only where "
+            "the file gives it as points over the whole range it fits. Otherwise yours "
+            "stays, so check that it suits the pattern."
         ),
     ),
     "FULLPROF_OVERALL_B_ADDED_TO_ATOMS": HelpEntry(
@@ -6512,10 +6505,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_PHASE_UNNAMED": HelpEntry(
         title="A TOPAS phase without a name was given one",
         description=(
-            "A `str` block states a space group and a cell but no `phase_name`. TOPAS "
-            "runs such a file, so the block is read as a phase. Its name is `phase N`, "
-            "where N counts the `str` blocks of the file from 1. That name is the one "
-            "to pass as `phase=`. Nothing else about the phase changes."
+            "A `str` block states a space group and a cell but no `phase_name`. Its "
+            "phase is named `phase N`, where N counts the `str` blocks of the file from "
+            "1. Pass that name as `phase=`."
         ),
     ),
     "TOPAS_PHASE_RESTATED_IN_P1": HelpEntry(
