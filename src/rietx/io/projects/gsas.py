@@ -42,10 +42,10 @@ reads as an answer (WP-1076).
 **Profile coefficients are named per function type, and the types disagree.**
 CW function 2's fourth coefficient is ``LX`` and function 3's fourth is ``GP``,
 so an index-to-name map that did not ask the type would mis-assign every width
-in the file.  :data:`CW_PROFILE_COEFFICIENTS` is that map, and a type this
-module cannot name is **refused by name** rather than read positionally — the
-Bruker ``.raw`` v3 precedent in ``io/CLAUDE.md``, that an uncorroborated layout
-is how a reader comes to return a plausible wrong model.
+in the file.  :data:`CW_PROFILE_COEFFICIENTS` is that map, and the coefficients
+of a type this module cannot name keep their positions for names (``#1``) and
+carry no unit.  A phase that used such a type is reported.  An unused default
+set is not, since GSAS copies every set of the instrument file into the ``.EXP``.
 
 **Two places where the specification contradicts itself, settled by GSAS's own
 output.**  Both are recorded here because the next reader of the manual will
@@ -124,7 +124,7 @@ IRAD_ANODES: tuple[str, ...] = ("Cr", "Fe", "Cu", "Mo", "Ag", "Ti", "Co", "Ta", 
 #: Coefficient names per constant-wavelength profile function, from the
 #: manual's own naming sentences.  **The order differs between types** — type 2
 #: has ``LX`` fourth and type 3 has ``GP`` fourth — which is why this is keyed
-#: by type and why a type absent from here is refused rather than read.
+#: by type and why the coefficients of a type absent from here stay unnamed.
 #:
 #: Types 4 and upward are deliberately absent.  The manual describes type 4 as
 #: "between 14 and 27 coefficients … ``S400``, etc.", which does not enumerate
@@ -831,17 +831,10 @@ def _profile(payload: str, coefficients: list[float], *, path: str,
         raise GsasExpError(
             f"{path}: {where} states no profile function type — the "
             f"coefficients below it cannot be named without one")
-    names = CW_PROFILE_COEFFICIENTS.get(function)
-    if names is None:
-        known = ", ".join(str(k) for k in sorted(CW_PROFILE_COEFFICIENTS))
-        raise GsasExpError(
-            f"{path}: {where} uses constant-wavelength profile function "
-            f"{function}, whose coefficient order this build does not carry "
-            f"(it names functions {known}).  The coefficients differ in order "
-            f"between functions — type 2's fourth is LX and type 3's is GP — "
-            f"so reading them positionally under another function's names "
-            f"would mis-assign every width in the file.  The numbers are on "
-            f"the record and readable; what is refused is naming them")
+    # A function with no table keeps its numbers under their positions, ``#1``
+    # upward, with no unit: naming them by another function's list would
+    # mis-assign every width.
+    names = CW_PROFILE_COEFFICIENTS.get(function, ())
 
     if len(coefficients) < n_cof:
         raise GsasExpError(
@@ -1316,6 +1309,11 @@ def read_gsas_exp(path: str | Path, *,
             profile = _profile(
                 head, _continuation(block, "PRCF", path=p.name, where=where),
                 path=p.name, where=where)
+            if profile.function not in CW_PROFILE_COEFFICIENTS:
+                reported.append(
+                    f"{where} used profile function {profile.function}, whose "
+                    f"coefficients this build does not name. They are left "
+                    f"unnamed.")
         prefo = []
         for key in sorted(k for k in block if k.startswith("PREFO")):
             row = block[key]
