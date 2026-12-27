@@ -1217,8 +1217,7 @@ ROWS: tuple[Row, ...] = (
         grounds=("No refiner would hold a site in an average structure at an occupancy its "
                  "own width rules out. Kept as listed, two atoms that take turns at one "
                  "position are both counted in full. Suggested by Mike's side on #1450. "
-                 "Not yet ruled: the maintainer keeps a reader that picks a reading "
-                 "(docs/rulings.md, 2026-12-22; WP-1933).")),
+                 "Yue approved the averaged reading on 2026-12-27 (WP-1933).")),
     Row("CIF_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("check the named cell parameter against the source before quoting it: "
@@ -4246,8 +4245,7 @@ ROWS: tuple[Row, ...] = (
                   "as the least-squares weight, w >= 0). Where only some entries are negative "
                   "or null (? or .), dropping the whole column is a choice the reader makes, "
                   "as 1.10.0 did; the report says the column was dropped and counts negative "
-                  "and missing entries separately. An empty run at an end of the scan with no "
-                  "calculated intensity is excluded instead (PATTERN_ZERO_WEIGHT_EXCLUDED). Yue ruled on 2026-10-26 to keep the whole-"
+                  "and missing entries separately. Yue ruled on 2026-10-26 to keep the whole-"
                   "column fallback: no program surveyed uses a pdCIF weight column "
                   "(docs/practice.md, A pdCIF weight column with bad entries, #1181)"),
         response="info",
@@ -4315,7 +4313,8 @@ ROWS: tuple[Row, ...] = (
                  "1.0 fits as 1.30) and keeping them at sigma = 1 biases it down (0.74), so "
                  "neither is right there and practice decides (WP-2337 § Rulings 2). "
                  "The date below approves the sites of that day. The pdCIF empty run came "
-                 "after it and waits on the maintainer (WP-2006 § Inherited)."),
+                 "after it, settled by Claude on 2026-12-27 when Yue left it to Claude "
+                 "(WP-2006 § Inherited)."),
         approved="2026-12-22",
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "

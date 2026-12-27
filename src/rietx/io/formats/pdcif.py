@@ -84,7 +84,6 @@ _PDCIF_MONITOR = ("_pd_meas_counts_monitor", "_pd_meas_intensity_monitor")
 #: (dictionary), so it may hold a rate.
 _PDCIF_MONITOR_INTENSITY = "_pd_meas_intensity_monitor"
 _PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
-_PDCIF_WEIGHT = "_pd_proc_ls_weight"
 #: The authors' calculated curve, never read as y.
 _PDCIF_CALC = ("_pd_calc_intensity_total", "_pd_calc_intensity_net")
 #: A net column whose every point stands at least this many σ above zero is
@@ -164,9 +163,8 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     dictionaries make equivalent to a ``_su`` item); otherwise
     ``_pd_proc_ls_weight`` is interpreted as the least-squares weight
     w = 1/σ² (its pdCIF definition), so σ = 1/√w.  With none of these, a
-    negative weight, a missing one (``?`` or ``.``, but see below), or no
-    positive weight at all, ``sigma`` is left unset and the Poisson fallback
-    applies downstream;
+    negative weight, a missing one (``?`` or ``.``), or no positive weight at
+    all, ``sigma`` is left unset and the Poisson fallback applies downstream;
     ``PATTERN_WEIGHT_UNUSABLE`` (info) says so when a weight column was there
     and could not be used.  ``_pd_meas_intensity_total`` is the item for a
     column that is not counts, so with no σ it is asked whether it is a rate:
@@ -187,21 +185,20 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     fewer detector positions reach each angle.  A ``_pd_proc_*`` intensity is
     the depositor's corrected one and is asked nothing.
 
-    The weight column also says which points the authors fitted, and that is
-    read whichever item σ came from.  A weight of **0** is the dictionary's mark of "a data point not used for
+    A weight of **0** is the dictionary's mark of "a data point not used for
     refinement" (``_pd_proc.ls_weight``), so it excludes that point and only
     that one: each run of zero-weight points becomes an ``excluded_regions``
-    entry, its σ is the file's su, else the Poisson value √max(y, 1), as a
-    placeholder the fit never reads, and ``PATTERN_ZERO_WEIGHT_EXCLUDED`` (info) counts them.  Every other
-    point keeps its σ.  Before, one zero dropped the whole column to the
+    entry, its σ is the Poisson value √max(y, 1) as a placeholder the fit never
+    reads, and ``PATTERN_ZERO_WEIGHT_EXCLUDED`` (info) counts them.  Every other
+    point keeps σ = 1/√w.  Before, one zero dropped the whole column to the
     Poisson fallback and said nothing.
 
     A run of ``.`` weights at an end of the scan, on points whose calculated
-    intensity is ``.`` as well, is a range the authors left out: GSAS writes a
-    point outside its fitted range so (:func:`_left_out_ends`).  Those points
-    are excluded as a zero weight's are, under the same code, whose message
-    counts them and gives their share of the scan.  Any other missing weight
-    still costs the column.
+    intensity is ``.`` as well, is a range the authors left out of their fit:
+    GSAS writes a point outside its fitted range so (:func:`_left_out_ends`).
+    Each run becomes an ``excluded_regions`` entry, whichever item gave σ, and
+    ``PATTERN_ZERO_WEIGHT_EXCLUDED`` says how many points and how to fit them.
+    σ is untouched: an empty weight still costs the column, as above.
 
     Intensity: the first of ``_pd_proc_intensity_total``,
     ``_pd_meas_intensity_total``, ``_pd_meas_counts_total`` and
@@ -259,53 +256,40 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                                   float(tt[-1]), diagnostics=diagnostics)
     sigma = None
     esd_like = False
-    wt = _first_loop(chosen, (_PDCIF_WEIGHT,))
-    wt = wt if wt is not None and len(wt) == len(y) else None
-    # a range left out has no weight, as a zero-weight point has none
-    ends, calc_tag = _left_out_ends(chosen, len(y))
-    left_out = tt[ends]
-    weights = None if wt is None else np.where(ends, 0.0, wt)
-    usable = weights is not None and np.all(weights >= 0) and np.any(weights > 0)
     su = _first_loop(chosen, tuple(y_tag + s for s in _PDCIF_SU_SUFFIXES))
     stated = _parenthesised_su(chosen, (y_tag,))
     if su is not None and len(su) == len(y):
         sigma = su
     elif stated is not None and len(stated) == len(y):
         sigma = stated
-    elif usable:
-        with np.errstate(divide="ignore"):
-            sigma = 1.0 / np.sqrt(weights)
-        finding = _esd_like_weights(p, y, weights)
-        esd_like = finding is not None
-        if esd_like and diagnostics is not None:
-            diagnostics.append(finding)
-    elif wt is not None and diagnostics is not None:
-        # a column with no positive weight would exclude every point, a
-        # negative one has no σ and a CIF null (``?`` or ``.``, which gemmi
-        # reads as NaN) states none: each reads as no weight column, and each
-        # is counted on its own
-        n_neg = int((wt < 0).sum())
-        n_null = int(np.isnan(wt).sum())
-        parts = ([f"{n_neg} negative weight(s)"] if n_neg else []) + (
-            [f"{n_null} missing weight(s)"] if n_null else [])
-        found = " and ".join(parts) if parts else "no positive weight"
-        diagnostics.append(Diagnostic(
-            level="info", code="PATTERN_WEIGHT_UNUSABLE",
-            message=(f"{p.name}: _pd_proc_ls_weight holds {found} "
-                     f"in {wt.size} points, so the column is not read. "
-                     f"The Poisson σ = √max(y, 1) is used instead."),
-            value=float(n_neg + n_null), where=[_PDCIF_WEIGHT]))
-    held = None
-    from_su = sigma is not None and (sigma is su or sigma is stated)
-    if usable and np.any(weights == 0):
-        # the σ a point of no weight holds in the pattern, which no fit reads
-        # until someone takes its region away
-        order = np.argsort(tt, kind="stable")
-        held = tt[order], np.where(from_su & np.isfinite(sigma), sigma,
-                                   np.sqrt(np.maximum(y, 1.0)))[order]
-        # σ = ∞ marks such a point through ``ascending``, which may reverse or
-        # thin the columns; it never reaches the pattern
-        sigma = np.where(weights > 0, sigma, np.inf)
+    else:
+        wt = _first_loop(chosen, ("_pd_proc_ls_weight",))
+        if wt is not None and len(wt) == len(y):
+            if np.all(wt >= 0) and np.any(wt > 0):
+                # σ = ∞ marks a zero weight through ``ascending``, which may
+                # reverse or thin the columns; it never reaches the pattern
+                with np.errstate(divide="ignore"):
+                    sigma = 1.0 / np.sqrt(wt)
+                finding = _esd_like_weights(p, y, wt)
+                esd_like = finding is not None
+                if esd_like and diagnostics is not None:
+                    diagnostics.append(finding)
+            elif diagnostics is not None:
+                # a column with no positive weight would exclude every point,
+                # a negative one has no σ and a CIF null (``?`` or ``.``,
+                # which gemmi reads as NaN) states none: each reads as no
+                # weight column, and each is counted on its own
+                n_neg = int((wt < 0).sum())
+                n_null = int(np.isnan(wt).sum())
+                parts = ([f"{n_neg} negative weight(s)"] if n_neg else []) + (
+                    [f"{n_null} missing weight(s)"] if n_null else [])
+                found = " and ".join(parts) if parts else "no positive weight"
+                diagnostics.append(Diagnostic(
+                    level="info", code="PATTERN_WEIGHT_UNUSABLE",
+                    message=(f"{p.name}: _pd_proc_ls_weight holds {found} "
+                             f"in {wt.size} points, so the column is not read. "
+                             f"The Poisson σ = √max(y, 1) is used instead."),
+                    value=float(n_neg + n_null), where=["_pd_proc_ls_weight"]))
 
     time = _count_times(chosen, len(y)) if y_tag.startswith("_pd_meas") else None
     unit = _single(chosen, "_pd_meas_units_of_intensity")
@@ -347,6 +331,8 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
             report_varying_time(y, time, path=p, field="_pd_meas_step_count_time",
                                 diagnostics=diagnostics)
 
+    ends, calc_tag = _left_out_ends(chosen, len(y))
+    left_out = tt[ends]
     # σ = +∞ is the zero-weight marker above, so the finite-row check keeps it
     tt, y, sigma = ascending(tt, y, sigma, path=p, fmt=PDCIF,
                              keep_infinite_sigma=True, diagnostics=diagnostics)
@@ -354,13 +340,26 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     excluded: list[tuple[float, float]] = []
     if sigma is not None and np.isinf(sigma).any():
         used = ~np.isinf(sigma)
-        sigma = np.where(used, sigma, np.sqrt(np.maximum(y, 1.0)) if held is None
-                         else np.interp(tt, *held))
+        sigma = np.where(used, sigma, np.sqrt(np.maximum(y, 1.0)))
         excluded = excluded_runs(tt, ~used)
         if diagnostics is not None:
-            diagnostics.append(_excluded_note(p, tt, ~used, np.isin(tt, left_out),
-                                              len(excluded), calc_tag,
-                                              "the file's σ" if from_su else "σ = 1/√w"))
+            diagnostics.append(Diagnostic(
+                level="info", code="PATTERN_ZERO_WEIGHT_EXCLUDED",
+                message=(f"{p.name}: {int((~used).sum())} of {tt.size} points "
+                         f"carry _pd_proc_ls_weight = 0, which the pdCIF "
+                         f"dictionary defines as 'a data point not used for "
+                         f"refinement'. They became {len(excluded)} excluded "
+                         f"region(s); every other point keeps σ = 1/√w."),
+                value=float((~used).sum()), where=["_pd_proc_ls_weight"]))
+    ends = np.isin(tt, left_out)
+    if ends.any():
+        used = used & ~ends
+        runs = excluded_runs(tt, ends)
+        excluded += runs
+        if diagnostics is not None:
+            diagnostics.append(_left_out_note(
+                p, tt, ends, len(runs), calc_tag,
+                _of_the_file(doc, chosen, "_pd_proc_info_excluded_regions")))
     net = y_tag == _PDCIF_NET
     if net and diagnostics is not None:
         diagnostics.extend(_net_findings(p, tt[used], y[used],
@@ -400,39 +399,35 @@ def _left_out_ends(block, n: int) -> tuple[np.ndarray, str | None]:
     """
     calc = [t for t in _PDCIF_CALC if len(block.find_loop(t)) == n]
     out = np.zeros(n, dtype=bool)
-    if not calc or len(block.find_loop(_PDCIF_WEIGHT)) != n:
+    if not calc or len(block.find_loop("_pd_proc_ls_weight")) != n:
         return out, None
-    empty = np.logical_and.reduce(
-        [np.array([v == "." for v in block.find_loop(t)]) for t in (_PDCIF_WEIGHT, *calc)])
+    empty = np.logical_and.reduce([np.array([v == "." for v in block.find_loop(t)])
+                                   for t in ("_pd_proc_ls_weight", *calc)])
     stated = np.flatnonzero(~empty)
     if stated.size and empty.any():
         out[:stated[0]] = out[stated[-1] + 1:] = True
     return out, calc[0] if out.any() else None
 
 
-def _excluded_note(p: Path, tt: np.ndarray, unused: np.ndarray, ends: np.ndarray,
-                   n_regions: int, calc_tag: str | None, kept: str) -> Diagnostic:
-    """``PATTERN_ZERO_WEIGHT_EXCLUDED``: the points of no weight, by what the
-    file wrote on them.  ``where`` names the calculated column only where an
-    empty weight was read with it."""
-    n, n_ends = int(unused.sum()), int((ends & unused).sum())
-    said = []
-    if n > n_ends:
-        said.append(f"{n - n_ends} of {tt.size} points carry {_PDCIF_WEIGHT} = 0, "
-                    f"which the pdCIF dictionary defines as 'a data point not used "
-                    f"for refinement'.")
-    if n_ends:
-        at = np.flatnonzero(ends)
-        runs = np.split(at, np.flatnonzero(np.diff(at) > 1) + 1)
-        spans = " and ".join(f"{tt[i[0]]:.6g}-{tt[i[-1]]:.6g}°" for i in runs)
-        said.append(f"{n_ends} of {tt.size} points ({100 * n_ends / tt.size:.2g} %), at "
-                    f"2θ {spans}, have neither a weight nor a calculated intensity, so "
-                    f"the file's authors left them out of their fit.")
+def _left_out_note(p: Path, tt: np.ndarray, ends: np.ndarray, n_regions: int,
+                   calc_tag: str, authors: str | None) -> Diagnostic:
+    """``PATTERN_ZERO_WEIGHT_EXCLUDED`` for :func:`_left_out_ends`, with the
+    authors' own words on it (``_pd_proc_info_excluded_regions``) if any."""
+    n = int(ends.sum())
+    at = np.flatnonzero(ends)
+    spans = " and ".join(f"{tt[i[0]]:.6g}-{tt[i[-1]]:.6g}°"
+                         for i in np.split(at, np.flatnonzero(np.diff(at) > 1) + 1))
+    quote = " ".join((authors or "").split())
     return Diagnostic(
         level="info", code="PATTERN_ZERO_WEIGHT_EXCLUDED",
-        message=(f"{p.name}: {' '.join(said)} They became {n_regions} excluded "
-                 f"region(s); every other point keeps {kept}."),
-        value=float(n), where=[_PDCIF_WEIGHT] + ([calc_tag] if n_ends else []))
+        message=(f"{p.name}: {n} of {tt.size} points ({100 * n / tt.size:.2g} %), at 2θ "
+                 f"{spans}, have neither a weight nor a calculated intensity, so the "
+                 f"file's authors left them out of their fit. They became {n_regions} "
+                 f"excluded region(s). To fit them, set the pattern's excluded_regions "
+                 f"to [], or in a project call project.set_excluded_regions([])."
+                 + (f" The file's _pd_proc_info_excluded_regions reads: {quote!r}."
+                    if quote else "")),
+        value=float(n), where=["_pd_proc_ls_weight", calc_tag])
 
 
 def weight_slope(y: np.ndarray, w: np.ndarray) -> float | None:
@@ -763,9 +758,9 @@ PDCIF = PatternFormat(
            "(_pd_proc_intensity_net, the last choice, included), else the su "
            "in parentheses on every intensity, else _pd_proc_ls_weight read "
            "as w = 1/σ² (a zero weight excludes its point, per the "
-           "dictionary, and so does an empty one at an end of the scan where the "
-           "calculated intensity is empty too; a column that grows as an esd does is "
-           "still read so, with PATTERN_WEIGHT_SCALES_AS_ESD), else the Poisson fallback"),
+           "dictionary; a column that grows as an esd does is still read so, "
+           "with PATTERN_WEIGHT_SCALES_AS_ESD), else the Poisson fallback. An end "
+           "of the scan with neither a weight nor a calculated intensity is excluded"),
     matches=lambda p: p.suffix.lower() == ".cif" or _looks_pdcif(p),
     read=read_pdcif,
     options=("block", "nonpositive_sigma"),

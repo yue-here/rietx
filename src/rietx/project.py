@@ -838,19 +838,16 @@ def _adopt_ins0_exclusions(doc: ProjectDoc, ref: DataRef, data: PatternData) -> 
 
 def _as_saved(doc: ProjectDoc, ref: DataRef, data: PatternData,
               notes: list[Diagnostic]) -> list[Diagnostic]:
-    """Keep the fit of a project made before the pdCIF reader left out the
-    points its authors did (WP-2006), and say what it lacks.
+    """The reader's notes, corrected where this project fits points the pdCIF
+    reader now leaves out (WP-2006).
 
-    Such a project recorded no region for them, and no σ where one empty weight
-    had cost the column (``has_sigma``).  Both stand, so opening it moves no
-    number.  The reader's note, which says the points were excluded, then says
-    that this project fits them and gives the call that leaves them out.  The
-    same is said of a region the user took away.
+    A project keeps its own regions, so one saved before the reader read an
+    empty weight as such a mark, or one whose user took the region away, still
+    fits those points.  The reader's note says they were excluded, so it then
+    says that this project has them, and gives the call that leaves them out.
     """
-    out = []
-    drop_sigma = (ref.reader == "pdcif" and not ref.has_sigma and data.sigma is not None
-                  and any(n.code == "PATTERN_ZERO_WEIGHT_EXCLUDED" and len(n.where) > 1
-                          for n in notes))
+    if ref.reader != "pdcif" or not data.excluded_regions:
+        return notes
     have = [tuple(r) for r in doc.excluded_regions]
     # a region counts as lacking where the next fit would still use a point in it
     fits = fitted_mask(data.model_copy(update={"excluded_regions": have}),
@@ -858,23 +855,13 @@ def _as_saved(doc: ProjectDoc, ref: DataRef, data: PatternData,
     x = data.x()
     lacks = [(lo, hi) for lo, hi in data.excluded_regions
              if (fits & (x >= lo) & (x <= hi)).any()]
-    if drop_sigma:
-        data.sigma = None
-    for note in notes:
-        if drop_sigma and note.code == "PATTERN_WEIGHT_SCALES_AS_ESD":
-            continue
-        if ref.reader == "pdcif" and note.code == "PATTERN_ZERO_WEIGHT_EXCLUDED":
-            more = ""
-            if lacks:
-                more = (f" This project was saved without {len(lacks)} of these regions, so its "
-                        f"fits use those points. "
-                        f"project.set_excluded_regions({have + lacks}) leaves them out.")
-            if drop_sigma:
-                more += (" This project keeps σ = √max(y, 1), which it was fitted with; a new "
-                         "project over this file reads the file's weights.")
-            note = note.model_copy(update={"message": note.message + more})
-        out.append(note)
-    return out
+    if not lacks:
+        return notes
+    more = (f" This project was saved without {len(lacks)} of these regions, so its "
+            f"fits use those points. "
+            f"project.set_excluded_regions({have + lacks}) leaves them out.")
+    return [note.model_copy(update={"message": note.message + more})
+            if note.code == "PATTERN_ZERO_WEIGHT_EXCLUDED" else note for note in notes]
 
 
 def _reader_options(ref: DataRef) -> dict[str, str]:

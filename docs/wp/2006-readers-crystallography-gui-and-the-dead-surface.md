@@ -76,8 +76,8 @@ promise stages every break).
   columns look like esds. The file's σ is off the Poisson one by over 1.2 times in 47 of the 97 and 4 of the 80.
   The blind check of 2026-12-27 found that the ruling covers the case, and picked (a) for `.` alone. If (a) is ruled,
   `PATTERN_ZERO_WEIGHT_EXCLUDED`'s message ("carry _pd_proc_ls_weight = 0") needs other words and the share of points.
-  The call waits on Yue. (a) was built ahead of the answer on 2026-12-27, as one commit that reverts alone
-  (§ Handover log).
+  *Answered 2026-12-27.* Yue left the call to Claude's judgement. **Settled by Claude: (f).** The range is excluded, and σ
+  stays as the ruling of 2026-10-26 has it. (a) had been built ahead of the answer (§ Handover log).
 - **2026-12-26, from hunt 13: a case for Ruling 23's origin warning.** The TiO₂ CIF of Zenodo 24091690 states
   `I 41/a m d` with origin-2 coordinates and no operators. rietx keeps origin 1 and warns, naming O16 Ti8
   against O8 Ti4. A user who reads past it gets 5.0 wt% of it in a four-phase mixture where origin 2
@@ -398,9 +398,24 @@ reading defaults.
 
 ## Handover log
 
+### 2026-12-27 (later) — the range the authors left out is excluded, and σ stays as it was (ghostshift runner, batch 30)
+
+Yue left the call to Claude's judgement on 2026-12-27. **Settled by Claude, checked blind: option (f)** of the first item under
+§ Inherited. It replaces the build of the entry below in two ways.
+
+- *σ.* An empty weight still drops the column to the Poisson σ, and `PATTERN_WEIGHT_UNUSABLE` still says so. That is the
+  ruling of 2026-10-26. A zero weight in such a column, or beside an su, excludes nothing, as before.
+- *The message* now says how to fit the points again, and quotes `_pd_proc_info_excluded_regions` where the file has it.
+
+*The blind check* picked (f) too. It called leaving the zeros unread a lean: if the zeros of the 107 files stand in
+contiguous runs inside the scan, excluding them as well is the next step. That was not counted.
+
+A run is excluded only where the weight and every calculated column are `.`, at an end of the scan, whichever item gave σ.
+The entry's fits were run on (a) and were not repeated. The one file where the two σ differ, 2243204, has both numbers there. A project saved before keeps its points, and its note says how to leave them out.
+
 ### 2026-12-27 — a range the authors left out is excluded, built ahead of the answer (ghostshift runner, branch `ahead-1227`)
 
-**Not approved.** This is option (a) of the first item under § Inherited, in one commit that reverts alone.
+*(Changed the same day: the entry above.)* This is option (a) of the first item under § Inherited.
 
 *Built.* A run of `.` weights at an end of the scan, on points whose calculated intensity is `.` too, becomes an ordinary
 excluded region (`pdcif._left_out_ends`). `PATTERN_ZERO_WEIGHT_EXCLUDED` gives the number of points, their share and the 2θ
