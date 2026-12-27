@@ -685,7 +685,7 @@ The paper prints the neutral and singly charged W, Re, Os and Ir in two or three
 configurations. A label names only the charge, so those rows are served on the
 free atom's or ion's ground configuration (Cowan's Table 4-3; for Ir$^+$, the
 NIST Atomic Spectra Database {cite}`kramida2024`). A fit using one carries the warning
-[`MAGNETIC_CONFIGURATION_ASSUMED`](../reference/diagnostics-refinement.md#magnetic_configuration_assumed),
+[`MAGNETIC_CONFIGURATION_ASSUMED`](../reference/diagnostics-structures.md#magnetic_configuration_assumed),
 and so does a `solve_magnetic` result. A fitted moment goes as
 $1/\langle j_0\rangle$, so the warning gives the change of the moment on each
 other configuration at $g = 2$. It grows with $s$ from 0 at $s = 0$, to +5 to
@@ -695,7 +695,7 @@ $\langle j_0\rangle$ crosses zero. Au$^+$ is printed only in the
 excited 5d$^9$6s, as for Pd. No 5d ion is given a free-ion $g$, since spin-orbit coupling in a
 crystal field makes it wrong (Ir$^{4+}$ is $J_\text{eff} = 1/2$): $g$ is 2
 unless stated, with the warning
-[`MAGNETIC_G_NOT_STATED`](../reference/diagnostics-refinement.md#magnetic_g_not_stated).
+[`MAGNETIC_G_NOT_STATED`](../reference/diagnostics-structures.md#magnetic_g_not_stated).
 The orbital share $2/g - 1$ it leaves out has either sign. A share of $+0.25$
 would make the moment 2-4 % smaller at $s = 0.1$ Å$^{-1}$ and 7-20 % smaller at
 0.2, a share of $-0.25$ would make it 2-4 % and 8-34 % larger, over the 44 rows.
@@ -720,4 +720,4 @@ $6 \times 10^{-5}$ (Mn$^{2+}$) to $7 \times 10^{-3}$ (Nd$^{3+}$) of its
 low-angle value. Past the 5d fits' range it is under $3 \times 10^{-5}$ for
 every 5d row at $g = 2$. A fit whose reflections pass a published row's range
 records it once per pattern, as the `info` row
-[`MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`](../reference/diagnostics-refinement.md#magnetic_form_factor_computed_tail).
+[`MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`](../reference/diagnostics-structures.md#magnetic_form_factor_computed_tail).

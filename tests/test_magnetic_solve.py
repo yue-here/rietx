@@ -1275,8 +1275,7 @@ def test_a_solve_says_once_per_site_what_a_5d_ion_leaves_open(ion, g, said):
     solution = rx.solve_magnetic(nuclear_fit(phase, data, instrument), data, sites=["RE1"], k=(0, 0, 0), g=g)
     assert len(solution.trials) > 1
     rows = [d for d in solution.diagnostics if d.code in ("MAGNETIC_CONFIGURATION_ASSUMED", "MAGNETIC_G_NOT_STATED")]
-    j = next(j for j, a in enumerate(phase.atoms) if a.label == "RE1")
-    site = f"phases.0.atoms.{j}.moment"
+    site = "phases.0.atoms.RE1.moment"
     assert [d.code for d in rows] == said
     assert rows == [row for row in (_configuration_assumed_row("RE1", ion, f"{site}.ion"),
                                     _g_not_stated_row("RE1", ion, g, f"{site}.g")) if row is not None]
