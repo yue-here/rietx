@@ -77,9 +77,9 @@ promise stages every break).
   The blind check of 2026-12-27 found that the ruling covers the case, and picked (a) for `.` alone. If (a) is ruled,
   `PATTERN_ZERO_WEIGHT_EXCLUDED`'s message ("carry _pd_proc_ls_weight = 0") needs other words and the share of points.
   Nothing is built. The call waits on Yue.
-- **2026-12-26, from hunt 13: a case for Ruling 23's origin warning.** The anatase CIF of Zenodo 24091690 states
+- **2026-12-26, from hunt 13: a case for Ruling 23's origin warning.** The TiO₂ CIF of Zenodo 24091690 states
   `I 41/a m d` with origin-2 coordinates and no operators. rietx keeps origin 1 and warns, naming O16 Ti8
-  against O8 Ti4. A user who reads past it gets 5.0 wt% anatase in a four-phase mixture where origin 2
+  against O8 Ti4. A user who reads past it gets 5.0 wt% of it in a four-phase mixture where origin 2
   gives 11.8 and GSAS-II 12.4(10). Rwp is 0.146 and 0.145, so the fit does not show it. The warning is the reader's, and
   `summary(deliverable='qpa')` does not repeat it unless the caller hands the reader's list on
   ([2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md)'s subject). Nothing is asked.
