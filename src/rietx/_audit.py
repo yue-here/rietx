@@ -3851,8 +3851,11 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_INTENSITY_NET", "code", tier=1, ambiguity=1,
         evidence=("a record of which column was read: the file states only "
                   "_pd_proc_intensity_net, and the code names it with the IUCr "
-                  "pdCIF dictionary's definition (_pd_proc.intensity_net); y is "
-                  "not changed"),
+                  "pdCIF dictionary's definition (_pd_proc.intensity_net) and carries "
+                  "the column's smallest y/sigma as its value, compared with nothing "
+                  "(Yue, 2026-12-27, in place of a warning at 5 sigma: four deposits "
+                  "labelled net read 14 to 32, but others fill the range from -2.4 to "
+                  "6.3); y is not changed"),
         response="info",
         responds=("note which column was read as the intensity and hold the background "
                   "at zero only if the column's minimum agrees with its label")),
@@ -3955,35 +3958,6 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("open the file: if its rows are reflections, give the positions to "
                   "index_pattern for the cell and quote no scale, width or cell of a fit to it")),
-    Row("PATTERN_NET_HAS_BACKGROUND", "code", tier=3, ambiguity=3,
-        evidence=("warning; fires when a column the file labels background-subtracted "
-                  "(_pd_proc_intensity_net, the IUCr pdCIF definition) never comes within "
-                  "NET_BACKGROUND_MIN_SIGMA = 5 of zero in y/sigma; the statistic is "
-                  "arithmetic, the 5 is ours: the smallest y/sigma is 14.1 (COD 2242872, "
-                  "synchrotron capillary), 15.6 (2017714, Stoe Stadi-P), 17.1 (2242532, "
-                  "PANalytical MPD Pro) and 32.2 (2310780, neutron) against |y|/sigma of order "
-                  "1 on a synthetic zero baseline. Corrected 2026-12-23 (#1449): the last "
-                  "three were recorded as 955, 1212 and 6037, because their weight columns "
-                  "hold esds and were read as 1/sigma^2. Where PATTERN_WEIGHT_SCALES_AS_ESD "
-                  "fires, y is now divided by the column itself and the message says so; on "
-                  "COD 1508527 to 1508532 that gives 0.7 to 3.9 and silence, where the sigma "
-                  "read gave 21 to 214 and a false warning. Misfires on a subtracted pattern "
-                  "windowed onto a peak cluster; reports only, y is never shifted and "
-                  "the caller decides, as Rule 1's third kind asks"),
-        grounds=("Reports only and shifts nothing; the threshold sits between a "
-                 "zero baseline (order 1) and four unrelated deposits (four laboratories, "
-                 "four instruments, four materials; 14 to 32), with a stated "
-                 "misfire; the 5 is rietx's own, so the row stays tier 3 (ruled "
-                 "2026-10-24, #1006 round 3, when the range was recorded as 14 to 6000). "
-                 "Real deposits fill the range near the bar, so it is no clean gap: "
-                 "NET_BACKGROUND_MIN_SIGMA's row lists them. A subtracted "
-                 "pattern windowed onto a peak cluster, with no empty baseline in range, "
-                 "misfires."),
-        approved="2026-10-24",
-        response="warning",
-        responds=("hold a scale, ADP or fraction back as less certain until the column's "
-                  "background is settled: tell whether a background was left in or the "
-                  "range holds no empty baseline, then refine one or hold it at zero")),
     Row("PATTERN_ROWS_DROPPED", "code", tier=3, ambiguity=3,
         evidence=("warning; three raise sites, three acts, one code. (1) "
                   "io.formats.base.finite_rows (reported by _rows_dropped): a row with a "
@@ -4210,7 +4184,7 @@ ROWS: tuple[Row, ...] = (
                   "one whose background carried most of the variance; weights unrelated to y "
                   "on a flat, noisy pattern fire by chance (simulated with Poisson counts of "
                   "50 to 5000 and weights scattered by 10 %: 6 % of patterns of 1000 points, "
-                  "42 % at 10). Where it fires, PATTERN_NET_HAS_BACKGROUND takes the column "
+                  "42 % at 10). Where it fires, PATTERN_INTENSITY_NET takes the column "
                   "as its sigma. "
                   "tests/test_readers.py::test_a_weight_column_of_esds_is_read_and_reported"),
         grounds=("Reports only: the reading, the weights and the fit are unchanged. Whether "
@@ -9480,24 +9454,6 @@ ROWS: tuple[Row, ...] = (
                  "three it is the only one where the right cell counts fewest in all eight rows.' No "
                  "gate, caveat or rank reads the count."),
         approved="2026-12-25", approved_by="checked"),
-    Row("rietx.io.formats.pdcif.NET_BACKGROUND_MIN_SIGMA", "constant", tier=3, value=5.0,
-        evidence=("the smallest y/sigma of a net column before PATTERN_NET_HAS_BACKGROUND "
-                  "fires; 14.1, 15.6, 17.1 and 32.2 on four unrelated deposits labelled "
-                  "net (three were recorded as 955, 1212 and 6037 until 2026-12-23, their "
-                  "esd columns read as weights, #1449), order 1 on a synthetic zero "
-                  "baseline; one case it misfires: a "
-                  "subtracted pattern windowed onto a peak cluster"),
-        grounds=("The decision threshold of PATTERN_NET_HAS_BACKGROUND, which only reports "
-                 "(ruled 2026-10-24, #1006 round 3). The evidence is that the warning fires "
-                 "on four unrelated deposits (four laboratories, instruments and materials) "
-                 "and is silent on a synthetic zero baseline (test_readers.py). Real deposits "
-                 "fill the range near the bar, so it is no clean gap. The seven IUCr profiles "
-                 "nearest it, read 2026-12-23: br1322 -2.4, wh5012 0.0 and 0.02, sq1033 2.2, "
-                 "iz1026 4.4 (silent), br1340 5.0 and wn6225 6.3 (fires). Which of them "
-                 "kept a background is not checked. The approval below was given on the "
-                 "misrecorded range, 14 to 6000. A subtracted pattern windowed onto a peak "
-                 "cluster, with no empty baseline in range, misfires."),
-        approved="2026-10-24"),
     Row("rietx.io.formats.pdcif.WEIGHT_ESD_MIN_SLOPE", "constant", tier=3, value=0.25,
         evidence=("the slope of ln w on ln y above which PATTERN_WEIGHT_SCALES_AS_ESD fires: "
                   "midway between 0, a weight that does not depend on the intensity, and 1/2, "
@@ -9505,7 +9461,7 @@ ROWS: tuple[Row, ...] = (
                   "deposited patterns none lies between -0.228 (one file) and 0.296 (0.296 to "
                   "0.350 are six patterns of one paper, COD 1508527 to 1508532)"),
         grounds=("The anchors are arithmetic and the midpoint is rietx's own, so tier 3. It "
-                 "gates a report, and which sigma PATTERN_NET_HAS_BACKGROUND divides by, and "
+                 "gates a report, and which sigma PATTERN_INTENSITY_NET divides by, and "
                  "changes no fitted number. Any bar from -0.22 to 0.29 sorts the "
                  "81 patterns the same way. Ruled by Yue 2026-12-23, 'Warn and read it', "
                  "having been told the check and its threshold need his approval "
@@ -17260,11 +17216,6 @@ ROWS: tuple[Row, ...] = (
                   "and leave out points with none, unless the file's author has done it. Each "
                   'is the arithmetic remedy for what its site reports; where it names two ways '
                   'out it ranks neither; takes no action itself')),
-    Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("says how to tell the two readings apart (y against y - "
-                  "_pd_proc_intensity_bkg_calc where the file states one, an empty stretch "
-                  "of baseline otherwise) and names each reading's fix; it prescribes "
-                  "neither branch, so no dissenter is left; takes no action itself")),
     Row("PATTERN_ROWS_DROPPED.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
         evidence=('three sites (base.py, xy.py twice) tell the reader '
                   'to check or correct the source file if a dropped row was a measured point. It '

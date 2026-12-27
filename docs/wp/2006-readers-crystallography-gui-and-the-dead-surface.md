@@ -398,6 +398,13 @@ reading defaults.
 
 ## Handover log
 
+### 2026-12-27 (last) — the net column's warning becomes a number on its note (ghostshift runner)
+
+Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them." Item 13.
+`PATTERN_NET_HAS_BACKGROUND` and its bar of 5σ are gone.
+The number, the column's smallest y/σ, is the value of `PATTERN_INTENSITY_NET`, and a sentence of its message.
+No intensity, σ or fitted number changes.
+
 ### 2026-12-27 (later) — the range the authors left out is excluded, and σ stays as it was (ghostshift runner, batch 30)
 
 Yue left the call to Claude's judgement on 2026-12-27. **Settled by Claude, checked blind: option (f)** of the first item under

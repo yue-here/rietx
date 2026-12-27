@@ -741,17 +741,6 @@ def _net_read(offset: float) -> list:
     return found
 
 
-def _net_background_fires() -> list:
-    """A net column riding 300 counts above zero everywhere."""
-    return _net_read(300.0)
-
-
-def _net_background_silent() -> list:
-    """The same column returning to zero between its peaks, as a subtracted
-    pattern does (``test_readers.py``'s T6)."""
-    return _net_read(0.0)
-
-
 def _weight_read(weights: list[float]) -> list:
     """A pdCIF with a total column and ``weights`` through ``rx.read_pattern``."""
     import rietx as rx
@@ -3655,8 +3644,6 @@ SILENCE: dict[str, Pair] = {
         _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
     "PATTERN_MAY_BE_PEAK_LIST": Pair(
         _may_be_peak_list_fires, _may_be_peak_list_silent, "tests/test_readers.py"),
-    "PATTERN_NET_HAS_BACKGROUND": Pair(
-        _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(
         _sigma_nonpositive_fires, _sigma_nonpositive_silent,
         "tests/test_readers_robust.py"),

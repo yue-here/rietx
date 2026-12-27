@@ -4969,14 +4969,14 @@ def test_the_acridine_deposit_reads_its_weights_and_its_net_column_disagrees():
     assert np.median(wy[tt < 18.0]) == pytest.approx(1.05, abs=0.02)
     assert np.median(wy[(tt >= 26.0) & (tt < 30.0)]) == pytest.approx(5.1, abs=0.1)
     codes = [d.code for d in found]
-    assert codes == ["PATTERN_INTENSITY_NET", "PATTERN_NET_HAS_BACKGROUND"]
-    assert found[1].level == "warning"
-    assert found[1].value == pytest.approx(14.12, abs=0.01)
+    assert codes == ["PATTERN_INTENSITY_NET"]
+    assert found[0].level == "info"
+    assert found[0].value == pytest.approx(14.12, abs=0.01)
 
 
 def test_a_net_column_with_a_true_zero_baseline_is_only_reported(tmp_path):
-    """T6, the contradiction's negative arm: a subtracted pattern returns to
-    within noise of zero between its peaks, so only the info code fires."""
+    """A subtracted pattern returns to within noise of zero between its peaks,
+    and the note's value says so."""
     import numpy as np
 
     rng = np.random.default_rng(1806)
@@ -4991,86 +4991,24 @@ def test_a_net_column_with_a_true_zero_baseline_is_only_reported(tmp_path):
     found: list = []
     rx.read_pattern(p, diagnostics=found)
     assert [d.code for d in found] == ["PATTERN_INTENSITY_NET"]
+    assert found[0].value == np.min(y / sig) < 0.0
 
 
-def _offset_net(tmp_path, name, extra=None):
-    """A net column riding 300 counts above zero everywhere, with its weights."""
-    cols = {"_pd_proc_2theta_corrected": _TT, "_pd_proc_ls_weight": _W,
-            "_pd_proc_intensity_net": [v + 300.0 for v in _Y]}
-    cols.update(extra or {})
-    found: list = []
-    rx.read_pattern(_write_pdcif(tmp_path / name, cols), diagnostics=found)
-    return [d for d in found if d.code == "PATTERN_NET_HAS_BACKGROUND"]
-
-
-def test_the_suggestion_tells_the_two_readings_apart_and_prescribes_neither(tmp_path):
-    """T6c: whether a column still carries a background is a fact about the
-    file's history.  The warning gives the minimum and its 2θ and names both
-    readings; the suggestion says how to tell them apart (y against
-    y - bkg_calc where the file states one, an empty baseline otherwise) and
-    names each reading's fix, so it never says to hold the curve outright."""
-    plain, = _offset_net(tmp_path, "plain.cif")
-    assert "so the background was not subtracted" not in plain.message
-    assert "a background was left in" in plain.message
-    assert "no empty baseline" in plain.message
-    assert "2θ = " in plain.message
-    assert plain.suggestion.startswith("tell the two readings apart")
-    assert "look for an empty stretch of baseline" in plain.suggestion
-    assert "y - _pd_proc_intensity_bkg_calc" not in plain.suggestion
-    held, = _offset_net(tmp_path, "held.cif", {
-        "_pd_proc_intensity_bkg_calc": [300.0] * len(_TT)})
-    assert held.suggestion.startswith("tell the two readings apart")
-    assert "compare y with y - _pd_proc_intensity_bkg_calc" in held.suggestion
-    assert "BackgroundFixedPlusChebyshev" in held.suggestion
-    assert "already be subtracted" in held.suggestion
-
-
-def test_a_column_already_subtracted_by_the_files_curve_is_not_told_to_hold_it(
-        tmp_path):
-    """T6e: the depositor subtracted ``_pd_proc_intensity_bkg_calc`` and the
-    pattern is windowed onto a peak cluster, so the warning fires on a column
-    that is already net.  Holding the curve would count the background twice,
-    so the suggestion must not prescribe that, and must say how to see it."""
+def test_a_net_column_above_zero_gives_its_smallest_value(tmp_path):
+    """A column riding 300 counts above zero: the note says how far and where,
+    and picks neither of the two explanations."""
     import numpy as np
 
-    rng = np.random.default_rng(1806)
-    tt = np.round(np.arange(10.95, 11.05, 0.01), 4)
-    peak = 2000.0 * np.exp(-0.5 * ((tt - 11.0) / 0.03) ** 2)
-    sig = np.sqrt(peak + 100.0)
-    y = peak + rng.normal(0.0, 1.0, tt.size) * sig      # already net
-    p = _write_pdcif(tmp_path / "sub.cif", {
-        "_pd_proc_2theta_corrected": tt.tolist(),
-        "_pd_proc_ls_weight": (1.0 / sig ** 2).tolist(),
-        "_pd_proc_intensity_net": y.tolist(),
-        "_pd_proc_intensity_bkg_calc": [100.0] * tt.size})
+    y = np.array(_Y) + 300.0
     found: list = []
-    rx.read_pattern(p, diagnostics=found)
-    warn, = [d for d in found if d.code == "PATTERN_NET_HAS_BACKGROUND"]
-    assert not warn.suggestion.startswith("hold")
-    assert "compare y with y - _pd_proc_intensity_bkg_calc" in warn.suggestion
-    assert "when y - it reaches zero" in warn.suggestion
-    assert "may already be subtracted" in warn.suggestion
-
-
-def test_a_subtracted_pattern_windowed_onto_a_peak_cluster_misfires(tmp_path):
-    """T6d, the threshold's stated failure case: with no empty baseline in range
-    a truly subtracted column never nears zero, and the warning fires.  Pinned
-    so the limit stays written down in ``help.py`` and the skill row."""
-    import numpy as np
-
-    rng = np.random.default_rng(1806)
-    tt = np.round(np.arange(10.95, 11.05, 0.01), 4)
-    peak = 2000.0 * np.exp(-0.5 * ((tt - 11.0) / 0.03) ** 2)
-    sig = np.sqrt(peak + 100.0)
-    y = peak + rng.normal(0.0, 1.0, tt.size) * sig
-    p = _write_pdcif(tmp_path / "window.cif", {
-        "_pd_proc_2theta_corrected": tt.tolist(),
-        "_pd_proc_ls_weight": (1.0 / sig ** 2).tolist(),
-        "_pd_proc_intensity_net": y.tolist()})
-    found: list = []
-    rx.read_pattern(p, diagnostics=found)
-    assert [d.code for d in found] == ["PATTERN_INTENSITY_NET",
-                                       "PATTERN_NET_HAS_BACKGROUND"]
+    pat = rx.read_pattern(_write_pdcif(tmp_path / "offset.cif", {
+        "_pd_proc_2theta_corrected": _TT, "_pd_proc_ls_weight": _W,
+        "_pd_proc_intensity_net": y.tolist()}), diagnostics=found)
+    note, = [d for d in found if d.code == "PATTERN_INTENSITY_NET"]
+    z = y / np.array(pat.sigma)
+    assert note.value == pytest.approx(z.min(), rel=1e-12)
+    assert f"at 2θ = {_TT[int(z.argmin())]:.6g}°" in note.message
+    assert note.suggestion is None and "reads near 0 between its peaks" in note.message
 
 
 def test_a_calculated_net_column_alone_is_still_refused(tmp_path):
@@ -5143,7 +5081,7 @@ def test_a_weight_column_of_esds_is_read_and_reported(tmp_path, suffix):
     assert "a median σ of 0.00562·√y" in warn.message
     assert "own median is 1·√y" in warn.message
     assert "original file again" in warn.suggestion
-    net = found["PATTERN_NET_HAS_BACKGROUND"]
+    net = found["PATTERN_INTENSITY_NET"]
     assert net.value == pytest.approx(1000 ** 0.5, rel=1e-6)
     assert "with the weight column taken as σ" in net.message
     assert found["PATTERN_WEIGHT_SCALES_AS_ESD"] in pat.diagnostics
@@ -5190,7 +5128,7 @@ def test_rescaled_intensities_and_esds_give_the_same_warning(tmp_path, scale):
     _, one = _read_text(tmp_path / "a.cif", _esd_deposit())
     _, other = _read_text(tmp_path / "b.cif", _esd_deposit(scale=scale))
     assert set(other) == set(one)
-    for code in ("PATTERN_WEIGHT_SCALES_AS_ESD", "PATTERN_NET_HAS_BACKGROUND"):
+    for code in ("PATTERN_WEIGHT_SCALES_AS_ESD", "PATTERN_INTENSITY_NET"):
         assert other[code].value == pytest.approx(one[code].value, rel=1e-5)
 
 

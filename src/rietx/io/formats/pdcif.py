@@ -83,18 +83,8 @@ _PDCIF_MONITOR = ("_pd_meas_counts_monitor", "_pd_meas_intensity_monitor")
 #: The one for "measurements where intensity values are not counts"
 #: (dictionary), so it may hold a rate.
 _PDCIF_MONITOR_INTENSITY = "_pd_meas_intensity_monitor"
-_PDCIF_BKG_CALC = "_pd_proc_intensity_bkg_calc"
 #: The authors' calculated curve, never read as y.
 _PDCIF_CALC = ("_pd_calc_intensity_total", "_pd_calc_intensity_net")
-#: A net column whose every point stands at least this many σ above zero is
-#: reported as carrying a background.  The pdCIF dictionary defines the item as
-#: the intensities "after background subtraction", and a subtracted pattern
-#: returns to within a few σ of zero between its peaks; one that never does
-#: still holds its background.  5 is below what four unrelated deposits
-#: labelled net show (minimum y/σ 14 to 32, COD 2242872, 2017714,
-#: 2242532, 2310780; see ``_audit.ROWS``) and above where a true zero
-#: baseline sits (|y|/σ of order 1).
-NET_BACKGROUND_MIN_SIGMA = 5.0
 #: A weight column whose :func:`weight_slope` exceeds this is reported as
 #: probably holding esds (issue #1449).  1/4 is midway between 0, a weight that
 #: does not depend on the intensity, and 1/2, the esd of a count; a weight
@@ -206,10 +196,8 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     **reported, never repaired**: ``PATTERN_INTENSITY_NET`` (info) and
     ``metadata["intensity_item"]`` say which item was read, because the item
     is defined as background-subtracted and whether a background still needs
-    refining is the caller's call.  Where the column never comes within
-    :data:`NET_BACKGROUND_MIN_SIGMA` σ of zero the label and the numbers
-    disagree, and ``PATTERN_NET_HAS_BACKGROUND`` (warning) says so; y is never
-    shifted.
+    refining is the caller's call.  The note carries the column's smallest
+    y/σ: a subtracted pattern comes near zero between its peaks.
 
     A weight column that grows with the intensity probably holds esds, and it
     is read as the dictionary defines it all the same:
@@ -364,7 +352,6 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     if net and diagnostics is not None:
         diagnostics.extend(_net_findings(p, tt[used], y[used],
                                          None if sigma is None else sigma[used],
-                                         len(chosen.find_loop(_PDCIF_BKG_CALC)) > 0,
                                          esd_like))
     # 'yes' is the dictionary's word for a slit that is "theta-compensated to
     # yield a constant illumination length"
@@ -485,62 +472,33 @@ def _esd_like_weights(p: Path, y: np.ndarray, w: np.ndarray) -> Diagnostic | Non
 
 def _net_findings(p: Path, tt: np.ndarray, y: np.ndarray,
                   sigma: np.ndarray | None,
-                  has_bkg_calc: bool = False,
                   esd_like: bool = False) -> list[Diagnostic]:
-    """What reading a ``_pd_proc_intensity_net`` column says, and whether its
-    numbers agree with its label.
+    """The record that a ``_pd_proc_intensity_net`` column was read, with its
+    smallest y/σ as ``value``.
 
     The σ is the one the pattern will be fitted with: the file's, else the
-    Poisson fallback √max(y, 1) that ``PatternData.sig()`` applies.  A file that
-    also states ``_pd_proc_intensity_bkg_calc`` has a background curve of its
-    own, which the suggestion names as one of the two fixes.
+    Poisson fallback √max(y, 1) that ``PatternData.sig()`` applies.
 
     ``esd_like`` says the weight column was reported as probably holding esds.
     y over the σ read would then be wrong by orders of magnitude, so the column
-    itself is the σ of this one check and the message says so.
+    itself is the σ of this one number and the message says so.
     """
-    out = [Diagnostic(
-        level="info", code="PATTERN_INTENSITY_NET",
-        message=(f"{p.name}: the intensities are the file's "
-                 f"{_PDCIF_NET} column, which the pdCIF dictionary defines as "
-                 f"the values 'after background subtraction, normalization and "
-                 f"other correction factors have been applied'. Whether a "
-                 f"background still needs refining is the caller's call."),
-        where=[_PDCIF_NET])]
     s = sigma if sigma is not None else np.sqrt(np.maximum(y, 1.0))
     if esd_like:
         s = 1.0 / s ** 2      # the weight column as the file states it
     z = y / s
     i = int(np.argmin(z))
-    if z[i] >= NET_BACKGROUND_MIN_SIGMA:
-        out.append(Diagnostic(
-            level="warning", code="PATTERN_NET_HAS_BACKGROUND",
-            message=(f"{p.name}: the {_PDCIF_NET} column is labelled "
-                     f"background-subtracted but never comes within "
-                     f"{NET_BACKGROUND_MIN_SIGMA:g}σ of zero (minimum "
-                     f"y = {y[i]:.6g} at 2θ = {tt[i]:.6g}°, {z[i]:.3g}σ"
-                     + (", with the weight column taken as σ" if esd_like else "")
-                     + "). "
-                     "Either a background was left in, or the fitted range "
-                     "holds no empty baseline. The intensities are read as "
-                     "the file states them."),
-            value=float(z[i]), where=[_PDCIF_NET],
-            suggestion=(
-                "tell the two readings apart before choosing a background: "
-                + (f"compare y with y - {_PDCIF_BKG_CALC}, which the file "
-                   "states, and look for an empty stretch of baseline. "
-                   if has_bkg_calc else
-                   "look for an empty stretch of baseline in the range. ")
-                + "If a background was left in, "
-                + (f"hold {_PDCIF_BKG_CALC} additively "
-                   "(BackgroundFixedPlusChebyshev, with a refinable Chebyshev "
-                   "on top) when y - it reaches zero, otherwise "
-                   if has_bkg_calc else "")
-                + "refine a Chebyshev background (with a HumpComponent for a "
-                "broad amorphous or capillary hump); if the range holds no "
-                "empty baseline, the column may already be subtracted and "
-                "holding the background at zero is right")))
-    return out
+    return [Diagnostic(
+        level="info", code="PATTERN_INTENSITY_NET",
+        message=(f"{p.name}: the intensities are the file's "
+                 f"{_PDCIF_NET} column, which the pdCIF dictionary defines as "
+                 f"the values 'after background subtraction, normalization and "
+                 f"other correction factors have been applied'. Whether a "
+                 f"background still needs refining is the caller's call. The "
+                 f"smallest y/σ is {z[i]:.3g} (y = {y[i]:.6g} at 2θ = {tt[i]:.6g}°"
+                 + (", with the weight column taken as σ" if esd_like else "")
+                 + "). A subtracted pattern reads near 0 between its peaks."),
+        value=float(z[i]), where=[_PDCIF_NET])]
 
 
 def _of_the_file(doc, chosen, *tags: str) -> str | None:
