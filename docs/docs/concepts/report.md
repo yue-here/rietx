@@ -80,7 +80,9 @@ The shapes on offer depend on the geometry, so a capillary fit is never offered 
 ## Layer 2: what to change
 
 Layer 2 turns the readings into `SuggestedAction` objects.
-Each has a kind, a confidence between 0 and 1, the reasoning, and the parameters it would free.
+Each has a kind, the reasoning, and the parameters it would free.
+The list follows the share of χ² behind each reading, largest first.
+Axial asymmetry and preferred orientation come after the rest, because their evidence has no such share.
 When the evidence fits more than one kind, the action lists the alternatives.
 Most kinds free parameters in a new stage.
 One kind is only ever an alternative, making the background more flexible.

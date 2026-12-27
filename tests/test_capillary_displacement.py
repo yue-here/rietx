@@ -332,7 +332,7 @@ def test_neglecting_it_bends_the_cell_and_only_a_rung_names_the_cause():
     −290 ppm out.  That is WP-1058's rule measured on a new correction: a plan
     absorbs an error it cannot free into whatever it can and converges
     suggesting nothing, while an earlier stage named it.  Here the ``zero``
-    rung names ``refine_capillary_offset_along_beam`` at 0.66 confidence and
+    rung names ``refine_capillary_offset_along_beam`` and
     the final report names nothing, so the trajectory is the evidence and the
     last state is the least informative one.
 

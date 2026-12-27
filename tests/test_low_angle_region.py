@@ -7,13 +7,6 @@ reflection, of any phase, emission line or declared peak, can reach,
 calculated intensity behind it (WP-1458): the boundary, the channel count and
 the mean weighted-squared residual over the whole-pattern reduced chi-square.
 The ``LOW_ANGLE_UNMODELLED`` code compared that ratio with 3 until WP-2005.
-It exists beside ``PatternDiagnostics.air_scatter_gain``
-(``background/diagnostics.py``) rather than instead of it: that is a nested
-cubic-vs-cubic+1/x test on the background envelope over the *whole* fitted
-range, so a tail a few tens of channels wide out of several hundred barely
-moves it (measured on Ba2FeSbSe5 1.5 K, Maier, Gaultois et al. 2021, PRB 103,
-054115: 0.019 against the 0.3 trigger — the 19 tail channels out of 779 carry
-0.3% of the whole-range RSS the nested fit compares).
 """
 
 from __future__ import annotations
@@ -41,9 +34,7 @@ def _lab6_air_scatter_pattern(*, lo: float, hi: float = 90.0, step: float = 0.02
     """LaB6, CuKa1 only, on a true background carrying a steep 1/(2theta)
     tail — the same functional form ``test_background_auto._air_scatter_bkg``
     uses, scaled up so a plain Chebyshev cannot absorb it over a range that
-    starts this close to zero (the mechanism ``air_scatter_gain`` is blind to
-    at a *narrow* tail is exactly a strong, narrow one — see the module
-    docstring). LaB6's first CuKa1 reflection sits at ~21.3 deg (a = 4.1566
+    starts this close to zero. LaB6's first CuKa1 reflection sits at ~21.3 deg (a = 4.1566
     Ang, (100)), comfortably above the brief's 12 deg floor.
     """
     structure = make_lab6()

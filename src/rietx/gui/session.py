@@ -5505,7 +5505,6 @@ class GuiSession:
         before = p.refinement.result_.statistics.chi2
         frame = self.run({"kind": "stage", "stage": stage.model_dump(mode="json")})
         return {"applied": {"kind": action.kind,
-                            "confidence": action.confidence,
                             "rationale": action.rationale,
                             "expected_delta_chi2": action.expected_delta_chi2,
                             "stage": stage.model_dump(mode="json")},

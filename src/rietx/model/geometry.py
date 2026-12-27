@@ -59,7 +59,6 @@ import gemmi
 import numpy as np
 
 from .. import _atom_paths
-from ..crystallography.lattice import direct_metric_tensor
 from ..crystallography.symmetry import as_group, resolve_group
 from ..optimize import lapack
 from ..params.derived import cartesian_frame
@@ -649,28 +648,24 @@ def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
         return []
     if cov is None:
         return [(None, None)] * len(items)
+    cov_full, cov_diag, blind, functions, cov_kept = cov
     compiled = CompiledRestraints(items=items)
     gross_rows = np.zeros((compiled.n_rows, len(table.entries)), dtype=np.float64)
     rows = restraint_partials(compiled, values, table, gross=gross_rows)
     cols = [table._paths[p] for p in _phase_paths(ip, bases)]
-    return _row_sigmas(rows[:, cols], gross_rows[:, cols], cov)
-
-
-def _row_sigmas(g: np.ndarray, gross: np.ndarray, cov) -> list[tuple]:
-    """:func:`_sigmas`' two esds per row of partials ``g`` over
-    :func:`_phase_paths`, with ``gross`` the same rows before cancellation."""
-    cov_full, cov_diag, blind, functions, cov_kept = cov
+    g = rows[:, cols]
     var_full = lapack.quadratic_forms(g, cov_full)
     var_diag = lapack.quadratic_forms(g, cov_diag)
     # the quadratic form's absolute terms, with a row's partials taken gross
     # (before two images of one atom cancel): a torsion fixed by symmetry has
     # roundoff for every net partial, and a floor scaled by those is roundoff
     # too.  Every other kind's gross row is |g|, the scale this always had.
+    gross = gross_rows[:, cols]
     scale = lapack.quadratic_forms(gross, np.abs(cov_full))
     floor = VARIANCE_CANCELLATION_FLOOR * scale
     touches_blind = (np.abs(g[:, blind]) > 0.0).any(axis=1) if blind.any() \
-        else np.zeros(len(g), dtype=bool)
-    kept = np.zeros(len(g), dtype=bool)
+        else np.zeros(len(items), dtype=bool)
+    kept = np.zeros(len(items), dtype=bool)
     if functions is not None and touches_blind.any():
         kept = touches_blind & ~functions(g)
         touches_blind = touches_blind & ~kept
@@ -709,58 +704,6 @@ def _covariance(table, theta, ip: int, bases: tuple[str, ...], stderr_internal,
             table.physical_covariance(theta, stderr_internal, None, paths),
             table.unmeasured_rows(theta, stderr_internal, rows),
             functions, cov_kept)
-
-
-def atom_shifts(sites_of, table, theta: np.ndarray, structure, start: dict, *,
-                stderr_internal=None, correlation=None, discarded=None,
-                ) -> list[tuple[str, str, float, float | None]]:
-    """``(phase name, atom label, Å, esd)`` for each atom that moved, largest first.
-
-    How far each atom stands from ``start[(phase index, atom index)]``, the
-    fractional coordinates a fit began from.  The distance is to the
-    **nearest** image of the start under the space group and the lattice, in
-    the answer's cell, so an atom that stepped onto an equivalent site has not
-    moved.  The length |Δ| = (Δᵀ·G·Δ)^½ is the metric-tensor length
-    :func:`~rietx.crystallography.lattice.direct_metric_tensor` serves; its
-    partials are G·Δ/|Δ| over the atom's three coordinates, and its esd is
-    J·Cov·Jᵀ through :func:`_row_sigmas`, ``None`` where a coordinate it reads
-    measured nothing.  The cell's own esd
-    is left out: it scales a shift by parts in 10⁴.
-    """
-    values = table.decode(theta)
-    neighbours = np.array(list(np.ndindex(3, 3, 3)), dtype=np.float64) - 1.0
-    out = []
-    for ip, (sites, phase) in enumerate(zip(sites_of, structure.phases, strict=True)):
-        if not phase.atoms:
-            continue
-        bases = _atom_paths.bases(ip, phase.atoms)
-        metric = direct_metric_tensor(
-            *(values[f"phases.{ip}.cell.{k}"] for k in _CELL_NAMES))
-        moved, rows = [], []
-        for j, atom in enumerate(phase.atoms):
-            began = start.get((ip, j))
-            if began is None:
-                continue
-            now = _xyz_np(values, bases, j)
-            if np.array_equal(now, began):
-                continue
-            rot, tran = sites.ops[j]
-            step = now - (np.einsum("mab,b->ma", rot, np.asarray(began)) + tran)
-            step = ((step - np.round(step))[:, None, :] + neighbours).reshape(-1, 3)
-            length = np.sqrt(np.einsum("ma,ab,mb->m", step, metric, step))
-            at = int(np.argmin(length))
-            if length[at] <= 0.0:
-                continue
-            row = np.zeros(3 * len(bases) + len(_CELL_NAMES))
-            row[3 * j:3 * j + 3] = metric @ step[at] / length[at]
-            moved.append((phase.name, atom.label, float(length[at])))
-            rows.append(row)
-        cov = _covariance(table, theta, ip, bases, stderr_internal, correlation,
-                          discarded) if moved else None
-        esds = ([None] * len(moved) if cov is None else
-                [full for full, _ in _row_sigmas(np.array(rows), np.array(rows), cov)])
-        out += [(*m, esd) for m, esd in zip(moved, esds, strict=True)]
-    return sorted(out, key=lambda row: -row[2])
 
 
 def _torsion_row(ip: int, labels, item: _Torsion, codes, values, sigma):

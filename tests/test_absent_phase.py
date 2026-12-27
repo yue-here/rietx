@@ -200,6 +200,14 @@ def test_a_finding_across_a_series_is_counted_once_with_its_count():
     out = _code_counts(_series_with(68, 42))
     assert [(c.code, c.path, c.count, c.n_patterns, c.level) for c in out] == [
         ("BOUND_HIT", "phases.3.cell.c", 42, 68, "warning")]
+    # and which 42, by label; a series stored before the field says nothing
+    series = _series_with(68, 42)
+    fired = [e.label for e in series.entries
+             if any(d.code == "BOUND_HIT" for d in e.diagnostics)]
+    assert out[0].labels == fired and len(fired) == 42
+    stored = out[0].model_dump(mode="json")
+    del stored["labels"]
+    assert type(out[0]).model_validate(stored).labels is None
 
 
 def test_every_count_is_a_row_with_no_threshold():

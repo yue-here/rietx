@@ -1541,3 +1541,8 @@ Also in 0.64 (#2649): ``ExtinctionCandidate.filled_residual_sigma`` is new, the 
 residual in σ over the forbidden windows a class's own fit fills with a neighbour's tail.  It
 is ``None`` where no window is filled, on a class never fitted, and in a document stored before
 the field.  An older build refuses a screen holding the key.
+
+Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the patterns a code
+fired on, in series order.  It is ``None`` in a document stored before the field.
+``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
+``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.

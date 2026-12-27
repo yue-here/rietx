@@ -394,7 +394,7 @@ describe("the Report tab (WP-2247)", () => {
     fit = FIT;
     report.mockImplementationOnce(async () => ({ report: {
       summary: "The peaks lean one way.", rwp: 0.1, gof: 1.5, attribution: [], regions: [], residual_peaks: [],
-      suggested_actions: [{ kind: "refine_zero_shift", confidence: 0.8, rationale: "lean",
+      suggested_actions: [{ kind: "refine_zero_shift", rationale: "lean",
         parameter_paths: ["instrument.zero"], alternatives: [], expected_delta_chi2: 16.19,
         two_theta_range: null }] },
       apply: [{ can_apply: true, how: "stage", api_call: 'ref.run_stage(Stage("zero"))', refusal: null }] }));

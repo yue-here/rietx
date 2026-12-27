@@ -42,7 +42,6 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always; `regions` is empty on a time-of-flight bank |
 | `FitReport.residual_peaks` | the peaks of the difference curve, above it and below, largest first | always; empty on a time-of-flight bank |
 | `FitReport.tof_regions`, `FitReport.tof_residual_peaks` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan; `tof_regions` also on a bank report built without the compiled model |
-| `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always; empty on a time-of-flight bank |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
 | `FitReport.background` | a `BackgroundEvidence` ([Report evidence](report-evidence.md#background)) | `None` when the result carries no background curve |
 | `FitReport.identifiability` | an `IdentifiabilityEvidence` ([Report evidence](report-evidence.md#esds-and-identifiability)) | `None` only for a result with no channels |
@@ -57,7 +56,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.layer1_available` | whether Layer 1 read the regions | true with the model when the global gate passed |
 | `FitReport.trends` | one `TrendAnalysis` per observable | when Layer 1 is available |
 | `FitReport.abstained_reason`, `FitReport.abstained_kind` | why Layer 1 abstained, and which kind of abstention | when the global gate refused |
-| `FitReport.suggested_actions` | the `SuggestedAction` list, highest confidence first | with the model |
+| `FitReport.suggested_actions` | the `SuggestedAction` list, by the share of χ² behind each | with the model |
 
 `FitReport.action(kind)` returns the first suggestion of that kind and raises `KeyError` when there is none.
 `FitReport.for_stage` puts the report into the shape of one stage's rung ([Reports at every stage](#reports-at-every-stage)).
@@ -144,7 +143,7 @@ A line's width is the one the fit drew, and a residual peak takes that of the li
 An excluded range of two or more channels counts towards that distance.
 A strong line's tail can still run past its region.
 The off-region numbers of `BackgroundEvidence` then hold both those tails and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
-`FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
+`FitReport.n_regions_total` counts the bank's regions.
 
 The tops are read off the compiled model, which `Refinement.report()` has and `build_report(result)` without `model=` and `values=` has not.
 The second lists the same residual peaks.
@@ -165,9 +164,6 @@ It cuts no regions, so its empty `FitReport.tof_regions` means "not computed".
 
 ### Cumulative χ² and the summary
 
-`FitReport.cumulative_chi2_breakpoints` lists the 2θ positions where the running Σw·Δ² rises by more than 5 % of its total in one channel.
-A single channel carrying that much is rare, and the list is often empty.
-It is empty on the NAC Rietveld fit.
 `rietx.report.cumulative_chi2` returns the whole running curve of a result.
 
 `FitReport.summary` is the report in prose, one sentence a line.
@@ -405,7 +401,11 @@ It is empty without the model, without a declared moment, and on an X-ray patter
 
 ## Layer 2
 
-`FitReport.suggested_actions` is a list of `SuggestedAction`, highest confidence first.
+`FitReport.suggested_actions` is a list of `SuggestedAction`.
+Those that come from a trend are first, in the order of `TrendAnalysis.misfit_share`, the share of χ² behind the trend.
+Within one trend, the shape that fits best is first.
+Axial asymmetry and preferred orientation come last, because their evidence has no such share.
+The evidence is in `FitReport.trends` (the share, each shape's R² and `separable`) and in `FitReport.texture` for preferred orientation.
 The package does not apply them on its own.
 `rietx.report.predict_then_verify` tries one on a branch when you ask ([Trying a suggestion](comparison.md#trying-a-suggestion)).
 
@@ -414,7 +414,6 @@ The package does not apply them on its own.
 | `SuggestedAction.kind` | the action, from the closed vocabulary below | the field to branch on |
 | `SuggestedAction.parameter_paths` | the dot-paths the action would free | empty for an action that is not a parameter move: adding a phase or changing the background model edits the model, not the free set |
 | `SuggestedAction.rationale` | a paragraph of prose | written to be read, naming the competing readings where there are any |
-| `SuggestedAction.confidence` | 0 to 1 | the list's order; each emitter weighs the share of χ² at stake with the strength of its evidence, and caps the value where the evidence is ambiguous |
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |
 | `SuggestedAction.two_theta_range` | where the evidence is, in degrees | the span of the low-angle regions for axial asymmetry; `None` for the other kinds, whose evidence is a trend or the whole pattern |

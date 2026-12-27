@@ -645,8 +645,9 @@ The literature leaves the check to the refiner.
 - Popa (1992) fixed the published Al₂O₃ structure in the early stages, refined the texture, and then freed all.
 
 So no program surveyed tests for a texture the atoms have absorbed. Reading the texture with a trusted
-structure held is practice. rietx prints the three largest shifts from the start, with the atom, the
-length and the esd, and no limit on them.
+structure held is practice. rietx printed the three largest shifts from the start for part of
+2026-12-27 and took them out: four of 14 sound deposits read 1 to 2 Å, from a hydrogen or a split site.
+The history tree's `diff(a, b)` gives each coordinate's change.
 
 ## A background peak that narrows onto a line
 

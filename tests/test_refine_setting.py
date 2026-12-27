@@ -543,7 +543,7 @@ def test_a_trial_refuses_to_move_a_row_the_caller_fixed(data):
         compare_rivals(ref, data, (ZERO, "instrument.geometry.sample_displacement"))
     with pytest.raises(ValueError, match=refused):
         predict_then_verify(ref, data, rx.SuggestedAction(
-            kind="refine_zero_shift", confidence=0.9, rationale="test",
+            kind="refine_zero_shift", rationale="test",
             parameter_paths=[ZERO]))
     assert (ref.instrument, ref._free_paths) == before
 
@@ -560,7 +560,7 @@ def test_a_verify_trial_names_a_glob_whose_every_match_the_caller_fixed(data):
 
     def reason(*globs):
         return predict_then_verify(ref, data, rx.SuggestedAction(
-            kind="refine_biso", confidence=0.9, rationale="test",
+            kind="refine_biso", rationale="test",
             parameter_paths=list(globs)))
 
     ref.set_vary("phases.0.atoms.La.biso", False)
@@ -622,7 +622,7 @@ def test_a_verify_trial_without_a_history_leaves_the_caller_where_it_was(data):
     before = (ref.structure.model_copy(deep=True),
               ref.instrument.model_copy(deep=True), list(ref._free_paths))
     out = predict_then_verify(ref, data, rx.SuggestedAction(
-        kind="refine_biso", confidence=0.9, rationale="test",
+        kind="refine_biso", rationale="test",
         parameter_paths=["phases.*.atoms.*.biso"]))
     assert out.observed_delta_chi2 != 0.0
     assert (ref.structure, ref.instrument, ref._free_paths) == before

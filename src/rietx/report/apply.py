@@ -197,7 +197,7 @@ def unreachable(action: SuggestedAction, held: Mapping[str, str]) -> dict[str, s
       Bragg-Brentano, where the aberrations have no meaning).  Layer 2's
       position-template map is keyed by geometry (WP-1073), so what still
       reaches here is a capillary with no goniometer radius: its two offsets
-      are locked until one is stated, and the *highest*-confidence suggestion
+      are locked until one is stated, and the *first* suggestion
       can be one no verb can carry out yet.  The reason quoted is
       ``ParameterRow.held_because``, verbatim.
 

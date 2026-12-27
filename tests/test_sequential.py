@@ -202,7 +202,7 @@ def test_the_table_header_has_no_duplicate_column(thermal_series):
     assert plain.x_label == "index"
     header, rows = plain.to_table(paths=["phases.0.cell.a"])
     assert len(set(header)) == len(header), header
-    assert header[:7] == ["index", "label", "x", "status", "rung", "rwp", "gof"]
+    assert header[:8] == ["index", "label", "x", "status", "rung", "rwp", "gof", "carried"]
     assert [r[0] for r in rows] == [e.index for e in plain.entries]
     assert [r[2] for r in rows] == plain.x
 
@@ -2434,6 +2434,14 @@ def test_a_blank_frame_no_longer_reads_as_a_point_or_hides_a_step():
         e.rwp_over_median for e in series.entries[1:])
     assert blank_entry.rungs_tried == ["warm_staged", "cold"]
     assert blank_entry.carried is False and not _rejected(blank_entry)
+    # the table and the print say so beside its "converged"
+    header, rows = series.to_table(paths=[])
+    assert header[-1] == "carried"
+    assert [r[-1] for r in rows] == [e.index != blank for e in series.entries]
+    line = {ln.split()[1]: ln for ln in series.summary(max_entries=12).splitlines()
+            if ln.startswith("    [")}
+    assert " converged carried=no Rwp=" in line["ramp_007"]
+    assert " converged carried=yes Rwp=" in line["ramp_006"]
     assert not [d.code for d in series.diagnostics if d.where == ["ramp_007"]]
     # stepped over: it seeds no successor, so pattern 8 starts from pattern 6,
     # and it joins no median, so pattern 8's is over patterns 0-6
@@ -3393,7 +3401,7 @@ def test_write_csv(thermal_series, tmp_path):
     thermal_series.write_csv(out, paths=["phases.0.cell.a"])
     lines = out.read_text(encoding="utf-8").strip().splitlines()
     assert lines[0].split(",") == ["index", "label", "T (K)", "status", "rung",
-                                   "rwp", "gof", "phases.0.cell.a",
+                                   "rwp", "gof", "carried", "phases.0.cell.a",
                                    "phases.0.cell.a_esd"]
     assert len(lines) == len(thermal_series) + 1
     assert lines[1].split(",")[1] == "300K"
@@ -3969,12 +3977,12 @@ def test_to_table_exports_a_qpa_path_as_numbers_not_blanks():
     series = _derived_series()
     header, rows = series.to_table(paths=["qpa.LaB6"])
 
-    assert header[7:] == ["qpa.LaB6", "qpa.LaB6_esd"]
+    assert header[8:] == ["qpa.LaB6", "qpa.LaB6_esd"]
     # percentages, and the pattern with no QPA is a hole rather than a zero
-    assert [row[7] for row in rows] == [90.0, None, 80.0]
+    assert [row[8] for row in rows] == [90.0, None, 80.0]
     # the esd column stays, and its two blanks mean different things: pattern 1
     # has no QPA at all, pattern 2 has one whose esd was not estimated
-    assert [row[8] for row in rows] == [1.0, None, None]
+    assert [row[9] for row in rows] == [1.0, None, None]
 
 
 def test_an_agreement_path_gets_no_esd_column_at_all():
@@ -3983,13 +3991,13 @@ def test_an_agreement_path_gets_no_esd_column_at_all():
     series = _derived_series()
     header, rows = series.to_table(paths=["r_bragg.LaB6"])
 
-    assert header[7:] == ["r_bragg.LaB6"]          # no _esd sibling
-    assert [row[7] for row in rows] == [0.05, 0.06, None]
+    assert header[8:] == ["r_bragg.LaB6"]          # no _esd sibling
+    assert [row[8] for row in rows] == [0.05, 0.06, None]
 
     # …while a kind that *has* esds keeps the column even where this series
     # estimated none, because there the blank carries information
     header_p, _ = series.to_table(paths=["phases.0.cell.a"])
-    assert header_p[7:] == ["phases.0.cell.a", "phases.0.cell.a_esd"]
+    assert header_p[8:] == ["phases.0.cell.a", "phases.0.cell.a_esd"]
 
 
 def test_the_row_a_trajectory_skipped_stays_aligned():
@@ -4002,7 +4010,7 @@ def test_the_row_a_trajectory_skipped_stays_aligned():
     assert traj.positions == [0, 2]            # …and it is *which* two
     _, rows = series.to_table(paths=["qpa.LaB6"])
     assert [row[0] for row in rows] == [0, 1, 2]
-    assert rows[1][7] is None and rows[0][7] == 90.0 and rows[2][7] == 80.0
+    assert rows[1][8] is None and rows[0][8] == 90.0 and rows[2][8] == 80.0
 
 
 def test_mixed_paths_keep_their_own_column_shapes():
@@ -4011,12 +4019,12 @@ def test_mixed_paths_keep_their_own_column_shapes():
     header, rows = series.to_table(
         paths=["phases.0.cell.a", "qpa.LaB6", "r_bragg.LaB6"])
 
-    assert header[7:] == ["phases.0.cell.a", "phases.0.cell.a_esd",
+    assert header[8:] == ["phases.0.cell.a", "phases.0.cell.a_esd",
                           "qpa.LaB6", "qpa.LaB6_esd", "r_bragg.LaB6"]
     assert all(len(row) == len(header) for row in rows)
-    assert rows[0][7] == pytest.approx(4.0)
-    assert rows[0][9] == 90.0
-    assert rows[0][11] == 0.05
+    assert rows[0][8] == pytest.approx(4.0)
+    assert rows[0][10] == 90.0
+    assert rows[0][12] == 0.05
 
 
 def test_a_path_no_pattern_carries_refuses_by_name():
@@ -4045,11 +4053,11 @@ def test_write_csv_follows_to_table_through_the_resolver(tmp_path):
     series.write_csv(out, paths=["r_bragg.LaB6", "qpa.LaB6"])
 
     lines = out.read_text(encoding="utf-8").strip().splitlines()
-    assert lines[0].split(",")[7:] == ["r_bragg.LaB6", "qpa.LaB6",
+    assert lines[0].split(",")[8:] == ["r_bragg.LaB6", "qpa.LaB6",
                                        "qpa.LaB6_esd"]
-    assert lines[1].split(",")[7:] == ["0.05", "90.0", "1.0"]
+    assert lines[1].split(",")[8:] == ["0.05", "90.0", "1.0"]
     # the skipped pattern writes empty cells, as every other absence does
-    assert lines[2].split(",")[7:] == ["0.06", "", ""]
+    assert lines[2].split(",")[8:] == ["0.06", "", ""]
 
 
 def test_pawley_chain_carried_intensities_refit_as_far_as_cleared():
