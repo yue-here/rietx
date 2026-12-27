@@ -47,7 +47,6 @@ from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult, one_pattern
 from .schemas import (
     MIN_COEF_SIGNIFICANCE,
-    TEXTURE_DELTA_BIC,
     ActionKind,
     ExchangeFinding,
     FreedComparison,
@@ -832,72 +831,6 @@ def _trend_actions(trend: TrendAnalysis,
     return actions
 
 
-def texture_actions(texture, *, harmonic_phases=frozenset()
-                    ) -> list[SuggestedAction]:
-    """Actions from the March-Dollase texture diagnostic (the WP-0307 orphan,
-    claimed by WP-0602).
-
-    Emitted from :attr:`FitReport.texture` entries with ``detected=True`` —
-    in the abstained branch too, because uncorrected texture is a common
-    *cause* of an immature fit (the same reasoning that computes the analysis
-    before the maturity gate).  ``parameter_paths`` names the phase's March
-    coefficient whether or not a ``preferred_orientation`` block is declared:
-    the strategy veto marks the declared-and-planned case, and on an
-    undeclared phase ``predict_then_verify`` runs no trial and says why —
-    the rationale carries the axis and r so the agent knows what block to
-    declare first.  A phase in ``harmonic_phases`` carries a
-    spherical-harmonics texture, which excludes a March-Dollase block
-    (WP-1960), so its rationale names the order instead.  No
-    ``expected_delta_chi2``: the estimate comes from the gated region
-    attribution, and this analysis is per-reflection, not per-region.
-    """
-    from .texture import _R_GRID
-
-    out: list[SuggestedAction] = []
-    for t in texture or []:
-        if not t.detected:
-            continue
-        rationale = (f"peak heights of phase {t.phase_index} are wrong the way "
-                     "a March-Dollase texture makes them")
-        if t.best_axis is not None:
-            axis = "with this axis"
-            rationale += (f", along {tuple(t.best_axis)} "
-                          f"(r={t.march_coefficient:.3f}, R²={t.r2:.2f}, "
-                          f"{t.n_reflections_used} reflections)")
-        else:
-            axis = "on each of these axes in turn"
-            alike = [c for c in t.candidates if c.delta_bic < TEXTURE_DELTA_BIC]
-            shown = ", ".join(
-                f"{tuple(c.axis)} " + (
-                    f"no r inside {_R_GRID[0]:g}-{_R_GRID[-1]:g}" if c.march_coefficient is None
-                    else f"r={c.march_coefficient:.3f}") + f" R²={c.r2:.2f}"
-                for c in alike[:3])
-            rationale += (f" ({t.n_reflections_used} reflections), but the pattern does "
-                          f"not say along which axis: {shown}")
-            if len(alike) > 3:
-                rationale += f" and {len(alike) - 3} more fit about as well"
-            rationale += ("; the crystals' habit or cleavage can choose between "
-                          "them, so do not report an axis as measured")
-            if t.phase_index not in harmonic_phases:
-                # the opt-in that needs no single axis, named where the
-                # evidence says one axis does not fit (WP-1944 ruling 2)
-                rationale += ("; a texture with no single fibre axis takes "
-                              "Phase.texture = SphericalHarmonicTexture(order=4) "
-                              "instead")
-        if t.phase_index in harmonic_phases:
-            rationale += ("; the phase carries a spherical-harmonics texture, "
-                          "which excludes a preferred_orientation block, so "
-                          "raise its order rather than adding one")
-        else:
-            rationale += ("; if the phase declares no preferred_orientation "
-                          f"block, add one {axis} before freeing r")
-        out.append(SuggestedAction(
-            kind="refine_preferred_orientation",
-            rationale=rationale,
-            parameter_paths=[f"phases.{t.phase_index}.preferred_orientation.r"]))
-    return out
-
-
 def _floored_width_kinds(trend: TrendAnalysis,
                          at_floor: Collection[str]) -> list[ActionKind]:
     """The sample-width kinds that a narrowing trend names and cannot be taken."""
@@ -1189,8 +1122,8 @@ def _veto_by_rows(actions: list[SuggestedAction], plan, table, *,
                   ) -> list[SuggestedAction]:
     """:func:`apply_strategy_veto`, asked of the fit's rows and not of globs.
 
-    A glob names rows the model may not have (``preferred_orientation.r`` on a
-    phase with no block) and rows the caller fixed, and no plan refines either.
+    A glob names rows the model may not have and rows the caller fixed, and no
+    plan refines either.
     So an action is "already refined" only where every row it could move was
     refined.  ``table`` is a :class:`~rietx.params.vector.ParameterTable` of the
     models the report reads, ``free_paths`` what the fit left free, a hold of

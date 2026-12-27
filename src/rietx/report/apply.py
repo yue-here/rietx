@@ -90,7 +90,6 @@ RECIPES: dict[ActionKind, Recipe] = {
     "refine_sample_strain_broadening": _stage("refine_sample_strain_broadening"),
     "refine_axial_asymmetry": _stage("refine_axial_asymmetry"),
     "refine_biso": _stage("refine_biso"),
-    "refine_preferred_orientation": _stage("refine_preferred_orientation"),
     "refine_scale": _stage("refine_scale"),
 
     # -- no verb; the note is the answer
@@ -185,11 +184,9 @@ def unreachable(action: SuggestedAction, held: Mapping[str, str]) -> dict[str, s
     stage in general and still have nothing to act on *here*, in two distinct
     ways that a panel must not merge.
 
-    * **Absent** — no parameter matches the glob at all.
-      ``refine_preferred_orientation`` is the designed case:
-      ``phases.2.preferred_orientation.r`` does not exist until the phase
-      declares the block, and Layer 2 emits the action anyway on purpose (its
-      rationale says which axis to declare).
+    * **Absent** — no parameter matches the glob at all.  An action built by
+      hand can name one: ``phases.2.preferred_orientation.r`` does not exist
+      until the phase declares the block.
     * **Held** — the paths exist and every match is held, so freeing them is a
       no-op with a history node attached.  Measured on a real report, this is not
       a corner: a Debye-Scherrer instrument locks ``sample_displacement`` and

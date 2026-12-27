@@ -83,10 +83,9 @@ export interface Row {
 /**
  * Suggestions in the order a panel should list them, paired with their arm.
  *
- * The pairing is **positional**, because that is how the server sends it: a kind
- * is not a unique key (two textured phases emit two
- * `refine_preferred_orientation` actions), so keying by kind here would attach one
- * phase's applicability to the other phase's button.
+ * The pairing is **positional**, because that is how the server sends it: nothing
+ * makes a kind unique in the list, so keying by kind here could attach one
+ * phase's applicability to another phase's button.
  *
  * Order: what you can act on, then what the engine vetoed, then what is only
  * advice — and within each group the report's own order, by the share of χ²

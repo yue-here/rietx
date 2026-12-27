@@ -267,7 +267,7 @@ def _assert_prediction_band(episode: EpisodeResult) -> None:
     ``expected_delta_chi2`` is one number per report, stamped on every
     Layer-1 action, so later rounds' predictions describe misfit the earlier
     accepted action already removed.  Skipped when the report carried no
-    prediction (texture actions; abstained reports)."""
+    prediction."""
     outcome = episode.first_accepted
     if outcome is None or outcome.predicted_delta_chi2 is None:
         return

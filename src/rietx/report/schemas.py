@@ -896,7 +896,6 @@ ActionKind = Literal[
     "refine_sample_strain_broadening",
     "refine_axial_asymmetry",
     "refine_biso",
-    "refine_preferred_orientation",
     "refine_scale",
     "increase_background_flexibility",
 ]
@@ -907,6 +906,7 @@ ActionKind = Literal[
 _REMOVED_KINDS = frozenset({"add_impurity_phase",
                             "collect_better_data",
                             "decrease_background_flexibility",
+                            "refine_preferred_orientation",
                             "reindex_or_recheck_cell"})
 
 
@@ -968,8 +968,7 @@ class SuggestedAction(Base):
     ``tests/test_report_apply.py``, WP-1012).  It is **one number per report, not
     per action**: :func:`~rietx.report.build_report` computes
     :func:`.layer2.estimate_delta_chi2` once and stamps it on every
-    Layer-1-derived action, so it cannot rank or distinguish suggestions — the
-    texture actions, whose evidence is per-reflection, carry ``None`` instead.
+    Layer-1-derived action, so it cannot rank or distinguish suggestions.
     And it is **not a bound on what applying the action achieves**: it bounds the
     misfit the linear model attributes inside the *gated* regions, while the
     refinement also moves regions that failed a gate and stretches no region entry
@@ -982,8 +981,8 @@ class SuggestedAction(Base):
 
     A report lists its actions by the share of χ² behind them
     (:attr:`TrendAnalysis.misfit_share` on ``FitReport.trends``, quoted in the
-    rationale), largest first.  Axial asymmetry and preferred orientation come
-    after them, because their evidence has no such share.
+    rationale), largest first.  Axial asymmetry comes after them, because its
+    evidence has no such share.
 
     ``execution`` is the recipe table's ``how`` (``report/apply.py``), stamped
     by :func:`~rietx.report.build_report` on every action it emits — the fact
