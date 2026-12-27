@@ -12,7 +12,7 @@ Freeing the zero shift or a bank's DIFC beside a free cell reopens the correlati
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure the profile file serves.
 
 Each reader and writer takes `diagnostics=`, the TOPAS profile (`topas.to_instrument`) included: where it raises a W between 0 and 1e-8 to the Γ_G² floor, or widens the min/max box of the instrument you pass to take a value, it says so as [`TOPAS_PROFILE_ADJUSTED`](diagnostics-projects.md#topas_profile_adjusted).
-The FullProf profile (`fullprof.to_instrument`) reports the same two changes as [`FULLPROF_PROFILE_ADJUSTED`](diagnostics-projects.md#fullprof_profile_adjusted), and the GSAS-II project (`gsas2.to_instrument`) a moved bound as [`GSAS2_GPX_PROFILE_ADJUSTED`](diagnostics-projects.md#gsas2_gpx_profile_adjusted).
+The FullProf profile (`fullprof.to_instrument`) reports the same two changes as [`FULLPROF_PROFILE_ADJUSTED`](diagnostics-projects.md#fullprof_profile_adjusted), and the GSAS-II project (`gsas2.to_instrument`) a moved bound as [`GSAS2_GPX_PROFILE_ADJUSTED`](diagnostics-gsas.md#gsas2_gpx_profile_adjusted).
 All three codes also name a width that goes negative outside the range the file fits.
 A `.prm`, an `.instprm` and a saved profile state no such range.
 They are read where the Gaussian variance goes negative at some angle, with no note.
@@ -506,7 +506,7 @@ Seven published laboratory patterns were drawn from their projects this way, the
 The summed difference is 2 to 5 % of the curve.
 Most of it is the axial asymmetry, which GSAS-II draws up to 1.59 times larger on broad peaks: with both axial terms multiplied by 1.59 it is 0.5 to 1.8 %.
 
-[`GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED`](diagnostics-projects.md#gsas2_gpx_instrument_term_not_reproduced) names what is left out:
+[`GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED`](diagnostics-gsas.md#gsas2_gpx_instrument_term_not_reproduced) names what is left out:
 
 - a capillary's `DisplaceX` and `DisplaceY`. GSAS-II's versions read them by factors 2 apart, and a project does not say which one wrote it. Refine `geometry.capillary_offset_across_beam` and `geometry.capillary_offset_along_beam` with the cell;
 - a `Transparency`, since no project with one was found to measure its unit on.
@@ -515,7 +515,7 @@ The background stays the one you pass, because the file's coefficients depend on
 
 A surface roughness with `SurfRoughA` above 1 makes the low angles stronger, where a rough surface makes them weaker.
 Two of the seven projects have it at 1000.
-It is read as the file states it, because the file's scale and B were fitted with it, and [`GSAS2_GPX_ROUGHNESS_UNPHYSICAL`](diagnostics-projects.md#gsas2_gpx_roughness_unphysical) gives the factor.
+It is read as the file states it, because the file's scale and B were fitted with it, and [`GSAS2_GPX_ROUGHNESS_UNPHYSICAL`](diagnostics-gsas.md#gsas2_gpx_roughness_unphysical) gives the factor.
 Refit without it before you quote B or a phase fraction.
 
 `to_instrument` refuses, naming the file and what to change:

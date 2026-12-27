@@ -3,7 +3,7 @@
 This page gives what each of the four writers for other programs puts in its file, how it spells a species and a space group, and what it refuses: `write_topas_inp`, `write_fullprof_pcr`, `write_gsas_exp` and `write_gsas2_phase_cif`.
 
 [How to open a GSAS, TOPAS or FullProf refinement and write one back](../guides/foreign.md) gives the procedure, and [Refinement files from other programs](foreign-files.md) gives the readers.
-[Diagnostics: other programs' projects](diagnostics-projects.md) gives every code this page names.
+[Diagnostics: other programs' projects](diagnostics-projects.md) and [Diagnostics: GSAS and GSAS-II projects](diagnostics-gsas.md) give every code this page names.
 The writers are declared provisional with the readers ({ref}`provisional-by-declaration`).
 
 ## Writing a file
@@ -69,7 +69,7 @@ A setting a reader already resolved is then not written back as an ambiguous sym
 - TOPAS spells every setting. Origin choice 1 is written with TOPAS's `S` suffix, since TOPAS stops on `:1`.
 - GSAS spells every setting, because its `SG SYM` record takes the whole symbol, so the `:2` or `:R` suffix travels.
 - FullProf's grammar has no origin or axis suffix, so a `.pcr` can state only the setting FullProf's bare-symbol convention prefers: origin choice 2, and rhombohedral axes only where the cell metric says so. A phase whose resolved setting differs, most often origin choice 1, is refused by name rather than written as the other setting.
-- A phase on rhombohedral axes is written on hexagonal axes for FullProf and for GSAS-II, with the restated cell and coordinates. FullProf reads `R -3 c` as hexagonal whatever the cell says, and GSAS-II's CIF import refuses the rhombohedral setting. [`FULLPROF_RHOMBOHEDRAL_RESTATED`](diagnostics-projects.md#fullprof_rhombohedral_restated) and [`GSAS2_CIF_RHOMBOHEDRAL_RESTATED`](diagnostics-projects.md#gsas2_cif_rhombohedral_restated) report it. The first is a warning, because the `.pcr` states every restated parameter held.
+- A phase on rhombohedral axes is written on hexagonal axes for FullProf and for GSAS-II, with the restated cell and coordinates. FullProf reads `R -3 c` as hexagonal whatever the cell says, and GSAS-II's CIF import refuses the rhombohedral setting. [`FULLPROF_RHOMBOHEDRAL_RESTATED`](diagnostics-projects.md#fullprof_rhombohedral_restated) and [`GSAS2_CIF_RHOMBOHEDRAL_RESTATED`](diagnostics-gsas.md#gsas2_cif_rhombohedral_restated) report it. The first is a warning, because the `.pcr` states every restated parameter held.
 - The GSAS-II CIF states the setting three times, as [GSAS-II phase CIF](#gsas-ii-phase-cif) describes.
 
 A phase whose group is only its own list of operations, under a bracketed label, is refused by every writer, since each format states a group as a symbol.
@@ -94,7 +94,7 @@ Each writes the atom rietx computes, in its own program's spelling.
 - FullProf takes an isotope only in a neutron file, as a LINE-12 user scattering length: `7Li` is written `Typ LI7`, with `LI7 -0.222 0.0 0` (b in 10⁻¹² cm). A bare `LI7` would run at natural abundance with no message. An isotope in an X-ray file is refused, and so is one whose name does not fit LINE 12's four characters (`157Gd`).
 - GSAS writes the manual's atom type `aasv_nnn`: the symbol in upper case, the valence sign first with its number, then `_` and the mass number. That spelling comes from the GSAS manual, and no GSAS run has checked it. The reader takes GSAS's `NI+2_58` back as `58Ni2+`.
 - A one-charge ion is written with its digit, and each spelling reads back as `Cu1+`. The digit matters to GSAS-II, whose importer reads a bare `Cu+` as carbon.
-- An ion rietx's table does not carry, such as `Fe+` or `S2-`, is computed as the neutral atom, so the file states the neutral element. [`TOPAS_SPECIES_WRITTEN_NEUTRAL`](diagnostics-projects.md#topas_species_written_neutral), [`FULLPROF_SPECIES_WRITTEN_NEUTRAL`](diagnostics-projects.md#fullprof_species_written_neutral), [`GSAS_EXP_SPECIES_WRITTEN_NEUTRAL`](diagnostics-projects.md#gsas_exp_species_written_neutral) and [`GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL`](diagnostics-projects.md#gsas2_cif_species_written_neutral) name each such label. A FullProf neutron file writes the element for every ion and names none.
+- An ion rietx's table does not carry, such as `Fe+` or `S2-`, is computed as the neutral atom, so the file states the neutral element. [`TOPAS_SPECIES_WRITTEN_NEUTRAL`](diagnostics-projects.md#topas_species_written_neutral), [`FULLPROF_SPECIES_WRITTEN_NEUTRAL`](diagnostics-projects.md#fullprof_species_written_neutral), [`GSAS_EXP_SPECIES_WRITTEN_NEUTRAL`](diagnostics-gsas.md#gsas_exp_species_written_neutral) and [`GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL`](diagnostics-gsas.md#gsas2_cif_species_written_neutral) name each such label. A FullProf neutron file writes the element for every ion and names none.
 - A moment-bearing site keeps its magnetic ion in TOPAS (`Fe4+` → `Fe+4`), since TOPAS takes the magnetic form factor from the `occ` species.
 
 ## Magnetic phases and propagation vectors
@@ -375,12 +375,12 @@ It also names a phase marked `"pawley"` or `"extracted"`, as the FullProf writer
 
 A `.EXP` is read by column rather than by token.
 A value whose shortest exact decimal fits its ten columns crosses untouched.
-One that does not is written to the precision the field holds, and [`GSAS_EXP_VALUE_NARROWED`](diagnostics-projects.md#gsas_exp_value_narrowed) names it once for the file.
+One that does not is written to the precision the field holds, and [`GSAS_EXP_VALUE_NARROWED`](diagnostics-gsas.md#gsas_exp_value_narrowed) names it once for the file.
 The displacement is always in that second class: GSAS stores `Uiso` and rietx stores `Biso`, and the 8π² between them turns a two-character `Biso` into a `Uiso` no ten-column field holds exactly.
 Ten columns keep it to about seven significant figures, five orders below the esd a refinement reports, and two figures better than the six decimals GSAS itself writes.
 
 GSAS states one refine flag for a whole cell and one for a site's three coordinates, each meaning "refine as symmetry permits".
-A structure whose six cell flags, or three coordinate flags, disagree is written free, and [`GSAS_EXP_REFINE_FLAG_MERGED`](diagnostics-projects.md#gsas_exp_refine_flag_merged) names the group.
+A structure whose six cell flags, or three coordinate flags, disagree is written free, and [`GSAS_EXP_REFINE_FLAG_MERGED`](diagnostics-gsas.md#gsas_exp_refine_flag_merged) names the group.
 The file then still says the cell refined, and you learn which held parameter it frees.
 
 Refused by name:
@@ -406,16 +406,16 @@ No single symbol satisfies both, so each tag carries the spelling its own reader
 | `_space_group_name_H-M_alt` | the resolved `xhm()` | gemmi, which prefers it when both are present |
 | `_space_group_symop_operation_xyz` | the operations themselves | both; GSAS-II checks its reading of the symbol against them |
 
-[`GSAS2_CIF_SETTING_IN_OPERATORS`](diagnostics-projects.md#gsas2_cif_setting_in_operators) names a phase whose symbol is ambiguous.
+[`GSAS2_CIF_SETTING_IN_OPERATORS`](diagnostics-gsas.md#gsas2_cif_setting_in_operators) names a phase whose symbol is ambiguous.
 No phase CIF states the refine flags, the phase scale or the sample broadening, so a GSAS-II project built from one starts with its own.
-[`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what else the structure carries and the CIF cannot state: a Stephens block, a preferred orientation, a texture, extinction, restraints, a rigid body or a peak equation.
+[`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-gsas.md#gsas2_cif_field_not_written) names what else the structure carries and the CIF cannot state: a Stephens block, a preferred orientation, a texture, extinction, restraints, a rigid body or a peak equation.
 It also names a phase whose `Phase.intensities` is `"pawley"` or `"extracted"`, since GSAS-II computes the peak intensities from the atoms in the file.
 A structure with none of these, or with each at the value that changes nothing, writes without it.
 GSAS-II takes those by hand, on the phase's Data tab: a March-Dollase r and an extinction unchanged, and a Stephens coefficient [divided by its integer](foreign-models.md#size-strain-march-dollase-and-extinction).
 
 GSAS-II keeps an isotope as a per-type choice in the phase's General data, which no CIF tag reaches, and its importer reads `7Li` as hydrogen and says so only on its console.
 So an isotope other than deuterium is refused by name: write the element, then choose the isotope in GSAS-II.
-`2H` is written `D`, the one isotope label GSAS-II takes, and [`GSAS2_CIF_DEUTERIUM_AS_D`](diagnostics-projects.md#gsas2_cif_deuterium_as_d) names every such site, since GSAS-II's D has b = 6.681 fm against the 6.671 fm (Sears) rietx uses.
+`2H` is written `D`, the one isotope label GSAS-II takes, and [`GSAS2_CIF_DEUTERIUM_AS_D`](diagnostics-gsas.md#gsas2_cif_deuterium_as_d) names every such site, since GSAS-II's D has b = 6.681 fm against the 6.671 fm (Sears) rietx uses.
 
 A label or species that is blank or holds whitespace, and a non-finite value, are refused, since a CIF loop carries a label and a species as bare values.
 

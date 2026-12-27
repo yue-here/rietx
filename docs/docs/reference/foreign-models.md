@@ -191,7 +191,7 @@ The `.prm` reader shares the record grammar and refuses the same way.
 
 A field of nothing but asterisks is Fortran's output for a value too wide for its field: the writer had the number and ran out of columns.
 In a required field, such as a cell edge or a `.prm`'s `LAM1`, the read is refused with a message that says overflow.
-In an optional one, such as an esd or the history Rwp, the field reads as `None`, and [`GSAS_FIELD_OVERFLOW`](diagnostics-projects.md#gsas_field_overflow) names the record and the columns.
+In an optional one, such as an esd or the history Rwp, the field reads as `None`, and [`GSAS_FIELD_OVERFLOW`](diagnostics-gsas.md#gsas_field_overflow) names the record and the columns.
 One case no rule for a single field can catch: a number that spills across a field boundary and leaves two readable halves, such as a left-aligned `46.60` read as `46` and `.60`.
 
 ## GSAS-II project files
@@ -209,7 +209,7 @@ It carries two things the older format has no room for: the constraints the refi
 | `Gsas2Model.constraints` | the equivalences, holds and constraint equations, with their variables resolved into names |
 | `Gsas2Model.rwp`, `Gsas2Model.gof`, `Gsas2Model.chi2` | the run's own agreement indices. `gof` is the square root of reduced χ². `chi2` is GSAS-II's `chisq`, which is Σw(I<sub>o</sub> − I<sub>c</sub>)² and not reduced |
 | `Gsas2Model.n_observations`, `Gsas2Model.n_variables`, `Gsas2Model.converged` | how many channels, how many parameters, and whether GSAS-II called the run converged. `n_variables` is `None` where the file's `Rvals` does not state it, which happens |
-| `Gsas2Model.unsupported` | one line per thing the read could not carry, kept whether or not you passed a list. Restraints are counted here by phase and kind, and [`GSAS2_GPX_RESTRAINT_NOT_CARRIED`](diagnostics-projects.md#gsas2_gpx_restraint_not_carried) warns of them |
+| `Gsas2Model.unsupported` | one line per thing the read could not carry, kept whether or not you passed a list. Restraints are counted here by phase and kind, and [`GSAS2_GPX_RESTRAINT_NOT_CARRIED`](diagnostics-gsas.md#gsas2_gpx_restraint_not_carried) warns of them |
 | `Gsas2Model.histogram`, `Gsas2Model.phase` | pick one by name or by number. Both refuse to choose when the file carries several and you named none |
 
 A phase is a `Gsas2Phase`.
@@ -228,14 +228,14 @@ A phase is a `Gsas2Phase`.
 | `Gsas2Phase.pawley` | whether the phase was fitted by Pawley extraction, in which case its refined quantities are intensities rather than sites |
 
 GSAS-II writes the symmetry operations themselves, so a symbol such as `F d d d`, which the tables hold in two settings, is read from the operators rather than assumed.
-`to_structure` builds under `Gsas2Phase.resolved_space_group`, and [`GSAS2_GPX_SETTING_FROM_OPERATORS`](diagnostics-projects.md#gsas2_gpx_setting_from_operators) says when it differs from the symbol.
+`to_structure` builds under `Gsas2Phase.resolved_space_group`, and [`GSAS2_GPX_SETTING_FROM_OPERATORS`](diagnostics-gsas.md#gsas2_gpx_setting_from_operators) says when it differs from the symbol.
 
 GSAS-II keeps an isotope in `Gsas2Phase.isotope` rather than in the atom type.
 `to_structure` builds a site whose type has a mass-number choice as that isotope, so `H` with `2` is `2H`.
 
 GSAS-II does not document `magPhases`, so `Gsas2Phase.magnetic_partner` is not evidence of magnetic scattering.
 On the public projects that carry it, it names one of the project's own histograms, and the project holds no magnetic phase.
-A phase GSAS-II types `magnetic` is what makes the file's figures include magnetic scattering, and [`GSAS2_GPX_PHASE_MAGNETIC`](diagnostics-projects.md#gsas2_gpx_phase_magnetic) reports it.
+A phase GSAS-II types `magnetic` is what makes the file's figures include magnetic scattering, and [`GSAS2_GPX_PHASE_MAGNETIC`](diagnostics-gsas.md#gsas2_gpx_phase_magnetic) reports it.
 
 Each of its sites is a `Gsas2Atom`.
 
@@ -359,14 +359,14 @@ A converged refinement can end there, and a fit that keeps it reports [`BISO_NEG
 ### Texture conversion
 
 GSAS-II refines a spherical-harmonics texture per phase and histogram.
-`to_structure` carries it onto `Phase.texture` where one conversion holds at every reflection, and reports [`GSAS2_GPX_TEXTURE_CONVERTED`](diagnostics-projects.md#gsas2_gpx_texture_converted).
+`to_structure` carries it onto `Phase.texture` where one conversion holds at every reflection, and reports [`GSAS2_GPX_TEXTURE_CONVERTED`](diagnostics-gsas.md#gsas2_gpx_texture_converted).
 GSAS-II puts a Bragg-Brentano histogram's sample angle at 90°, and rietx puts it on the plate normal.
 So each coefficient is multiplied by the Legendre polynomial P<sub>l</sub>(0), which is −1/2 at l = 2.
 The warning under {eq}`corr-sh` gives the whole conversion.
 In Laue classes 4/m, −3 and 6/m the n ≠ 0 terms take a further √2.
 Fitted under the `bragg_brentano` geometry, the carried texture gives GSAS-II's own multipliers to GSAS-II's single precision.
 
-The phase builds without the texture in four cases, and [`GSAS2_GPX_TEXTURE_NOT_CARRIED`](diagnostics-projects.md#gsas2_gpx_texture_not_carried) says why:
+The phase builds without the texture in four cases, and [`GSAS2_GPX_TEXTURE_NOT_CARRIED`](diagnostics-gsas.md#gsas2_gpx_texture_not_carried) says why:
 
 - a Debye-Scherrer histogram, where GSAS-II's sample angle follows θ, so no constant converts it;
 - histograms that disagree, including a histogram where the phase has no texture. A phase here has one texture, which a joint fit shares. Histograms that differ only in the refine flag agree, and the texture is freed;
