@@ -92,6 +92,7 @@ from ..crystallography.neutron import (
 )
 from ..crystallography.satellites import (
     merge_satellites,
+    parent_margin,
     satellite_reflections,
     satellite_rows,
 )
@@ -7455,9 +7456,15 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                     f", or the range starts too high: at 2θ = {tt_min:g}°, where the "
                     f"pattern starts at {float(tt_all[0]):g}°.")))
 
-    # a satellite's parents run one index further (``satellites._parent_grid``)
-    grids = [(phase.cell.lengths_angles(), 1 if phase.propagation_vector is None else 2)
-             for phase in structure.phases]
+    # a satellite's parents run further (``satellites._parent_grid``): one index at a
+    # propagation vector, and as far as the highest order of a modulation reaches
+    def _margin(phase) -> int:
+        if phase.modulation is not None:
+            return parent_margin(phase.modulation.vector.q(),
+                                 phase.modulation.satellite_orders)
+        return 1 if phase.propagation_vector is None else 2
+
+    grids = [(phase.cell.lengths_angles(), _margin(phase)) for phase in structure.phases]
     _refuse_grid(grids)
 
     # Anomalous scattering: f′ + i·f″ per species, frozen for the stage.  The

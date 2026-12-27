@@ -3687,7 +3687,8 @@ def _refuse_read_only(project: str | None, verb: str) -> None:
             "is refining it.")
 
 
-def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: str) -> None:
+def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: str,
+                                      step: str | None = None) -> None:
     """Refuse ``verb`` on a modulated phase whose intensities are not Pawley's (WP-2420).
 
     **From the structure**, every satellite is zero, since no structure factor
@@ -3697,7 +3698,8 @@ def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: st
     always on the side it came from, with nothing fired, where Pawley ended
     within 1 esd from each.  With q held at the planted value the cell does the
     same, up to 13 esd.  A Pawley phase (``intensities="pawley"``) beside
-    Rietveld ones is fitted as it should be.
+    Rietveld ones is fitted as it should be.  ``step`` names a recorded step,
+    whose mode is what it is.
     """
     named = modulated_outside_pawley(structure, mode)
     if not named:
@@ -3707,9 +3709,12 @@ def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: st
            "intensities taken from the structure are zero on every satellite")
     raise ValueError(
         f"{verb}: phase(s) {named} declare a modulation, whose satellites only Pawley "
-        f"intensities fit here: {why}. Use mode='pawley', or set the phase's "
-        "intensities='pawley' to fit it beside Rietveld phases. For the average "
-        "phase alone, set its modulation to None")
+        f"intensities fit here: {why}. " + (
+            "Use mode='pawley', or set the phase's "
+            "intensities='pawley' to fit it beside Rietveld phases. For the average "
+            "phase alone, set its modulation to None" if step is None else
+            f"Step {step!r} was recorded in mode={mode!r}, so it has no curve to draw. "
+            "Fit its model in mode='pawley' and ask for that step"))
 
 
 def _refuse_without_phases(structure: Structure, verb: str) -> None:
@@ -19696,7 +19701,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     :func:`replay`, so that no other reader of a step (the GUI's history curves,
     the curve after a checkout) draws it with every satellite at zero."""
     node = tree[node_id]
-    _refuse_modulation_outside_pawley(node.state.structure, node.state.mode, "replay")
+    _refuse_modulation_outside_pawley(node.state.structure, node.state.mode, "replay",
+                                      step=node_id)
     expected = tree.header.data_fingerprint
     if expected:
         actual = fingerprint(data.x(), data.intensity)

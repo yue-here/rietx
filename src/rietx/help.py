@@ -4604,7 +4604,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the satellites of k would be drawn at the positions of q. "
             "Keep the propagation vector for a k with no refinable part, or the "
             "modulation for a q that refines. A phase that really has both cannot be "
-            "fitted whole yet, because one set of its satellites is left out."
+            "fitted whole yet on this cell, because one set of its satellites is left "
+            "out. In the supercell of k the satellites of k are main reflections, so "
+            "declare that cell with the modulation alone, its q in that cell's axes."
         ),
     ),
     "MOMENT_ANGLE_STATIONARY": HelpEntry(

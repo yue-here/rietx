@@ -89,6 +89,7 @@ from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode, Parameter, legacy_transform_bounds
 from ..schemas.indexing import PeakFlag
 from ..schemas.migrate import AtomNumbering, migrate_document_text, respelled
+from ..schemas.modulation import has_modulation
 from ..schemas.plan import (
     PlanSpec,
     StageSpec,
@@ -431,7 +432,8 @@ def render(project) -> str:
 
     lines.extend(["", *_render_plan(
         doc, ref.instrument.geometry.kind,
-        method_mod.plan_mode(ref.structure, doc.mode))])
+        method_mod.plan_mode(ref.structure, doc.mode),
+        has_modulation(ref.structure))])
     rows = project.parameters()
     if not ref.structure.phases:
         # Said rather than left blank (WP-1207): a document with no phase block
@@ -513,10 +515,10 @@ def _plan_of(doc: ProjectDoc, geometry: str | None,
 
 
 def _render_plan(doc: ProjectDoc, geometry: str | None = None,
-                 mode: Mode | None = None) -> list[str]:
+                 mode: Mode | None = None, modulated: bool = False) -> list[str]:
     """The plan block."""
     spec = _plan_of(doc, geometry, mode)
-    name = spec.preset_name(mode or doc.mode, geometry)
+    name = spec.preset_name(mode or doc.mode, geometry, modulated)
     head = f"plan {name or 'custom'}"
     if doc.plan is None:
         head = head.ljust(34) + "# no plan chosen yet, so a run uses this one"
@@ -1174,7 +1176,8 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             fail(line, numbered, stage.name)
     _plan_changes(parsed, doc, delta, fail,
                   project.refinement.instrument.geometry.kind,
-                  method_mod.plan_mode(project.refinement.structure, doc.mode))
+                  method_mod.plan_mode(project.refinement.structure, doc.mode),
+                  has_modulation(project.refinement.structure))
 
     # Blocks before their rows, and a bad block *suppresses* its rows: a
     # mistyped 'phase 7' otherwise reports itself once and then twenty
@@ -1238,7 +1241,7 @@ def _regions(regions) -> list[tuple[float, float]]:
 
 
 def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
-                  fail, geometry: str | None, mode: Mode) -> None:
+                  fail, geometry: str | None, mode: Mode, modulated: bool) -> None:
     """The ``plan`` line names a preset; the ``stage`` lines are the plan itself.
 
     Both can be edited, and they can contradict each other, so the rule is
@@ -1248,7 +1251,7 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
 
     """
     current = _plan_of(doc, geometry, mode)
-    current_name = current.preset_name(mode, geometry)
+    current_name = current.preset_name(mode, geometry, modulated)
     # a document from before a preset's rename still opens
     named = STORED_PRESET_NAMES.get(parsed.plan_name, parsed.plan_name)
     name_changed = named is not None and named not in (
@@ -1629,7 +1632,8 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     else:
         # a stored preset follows the mode, as it does from the window (WP-2393)
         if method_mod.follow_plan(project.doc, was, mode, geometry_was=geometry,
-                                  geometry=geometry):
+                                  geometry=geometry,
+                                  modulated=has_modulation(structure)):
             calls.append("p.doc.plan = "
                          f"{_plan_as_python(project.doc.plan, (mode, geometry))}")
     settings = delta.settings

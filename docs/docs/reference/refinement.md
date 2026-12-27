@@ -316,6 +316,8 @@ spec.stages.pop()
 assert spec.preset_name() is None
 ```
 
+A preset's cell stage also frees the vector of a modulated phase, so on a project with one, pass `modulated=True`: a plan that leaves that vector out is then a plan of its own.
+
 The GUI's plan editor labels its menu this way, and the text document prints `plan mccusker_default` in place of five stage lines.
 
 ## Stage results

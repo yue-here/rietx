@@ -246,7 +246,7 @@ def _from_structure(node: HistoryNode, i: int, name: str) -> bool:
 
 
 def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
-                geometry: str) -> bool:
+                geometry: str, modulated: bool = False) -> bool:
     """Expand ``doc``'s stored preset again once the effective method has gone
     from ``was`` to ``now``, or the instrument's geometry from
     ``geometry_was`` to ``geometry``; ``True`` when the plan changed.
@@ -256,6 +256,7 @@ def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
     in place of the specimen displacement (WP-2369).  A preset that is not for ``now`` gives way to the default one,
     and its name is kept under :data:`PLAN_KEY` so that a switch back to
     Rietveld brings it back.  An edited plan, and no plan, stay as they are.
+    ``modulated`` is ``PlanSpec.preset_name``'s.
     """
     if doc.plan is None or (was, geometry_was) == (now, geometry):
         return False
@@ -263,10 +264,10 @@ def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
     if now == "rietveld" and was != now:
         doc.ui.pop(PLAN_KEY, None)
     # the plan is still the one that stood in for the kept preset
-    stands_in = kept in PLAN_INFO and doc.plan == PlanSpec.from_plan(
-        resolve_plan("mccusker_default", was, geometry_was))
+    stands_in = kept in PLAN_INFO and doc.plan._runs_as(PlanSpec.from_plan(
+        resolve_plan("mccusker_default", was, geometry_was)), was, modulated)
     name = ("mccusker_default" if stands_in
-            else doc.plan.preset_name(was, geometry_was))
+            else doc.plan.preset_name(was, geometry_was, modulated))
     if name is None:
         return False
     if now not in PLAN_INFO[name].modes:
@@ -284,8 +285,12 @@ def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
 
 def restored(source: Structure, current: Structure) -> Structure:
     """``source``'s phases fitted by Rietveld, then the phases of ``current``
-    that were added since: those with atoms, under a name ``source`` lacks."""
+    that were added since: those with atoms, under a name ``source`` lacks.  A
+    modulated phase stays on Pawley, the one method that fits it (WP-2420)."""
     out = marked(source, "rietveld")
+    for phase in out.phases:
+        if phase.modulation is not None:
+            phase.intensities = "pawley"
     names = {ph.name for ph in out.phases}
     out.phases.extend(ph.model_copy(deep=True) for ph in current.phases
                       if ph.name not in names and not is_scaffold_phase(ph))

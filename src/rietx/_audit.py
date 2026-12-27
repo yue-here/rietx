@@ -3357,7 +3357,7 @@ ROWS: tuple[Row, ...] = (
         response="error",
         responds=("keep propagation_vector for a commensurate k with no refinable part, "
                   "or the modulation for a q that refines; a phase that really has both "
-                  "cannot be fitted whole yet"),
+                  "is declared in the supercell of k, with the modulation alone"),
         scope=("all",)),
     Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
         responds=("read the named moment angles as conditional on the rotation left free, "
@@ -14357,19 +14357,29 @@ ROWS: tuple[Row, ...] = (
                   "1e-5 hold both rows of the LaB6 fixture inside 0.1 esd. WP-2017 group O: 1e-2 moved "
                   "no end of 14 rows on five fits more than 0.0052 plain esd (cpd-1a zincite's scale, "
                   "docs/wp/2017-batch/remeasured_20261223.md)")),
-    Row("rietx.schemas.modulation.LINE_COMPONENT_TOL", "constant", tier=1, value=1e-05,
-        evidence=("arithmetic on typed decimals, in reciprocal lattice units: a component of q "
-                  "that its line holds exactly or ties is built from the line, so the number "
-                  "decides only which stored values are read as the line's and which are "
-                  "refused. Every fraction with denominator 2, 3, 4, 6, 8 or 12 is exact in "
-                  "four decimals or misses by 3.3e-5 there and by 3.3e-6 in five, so any value "
-                  "from 3.4e-6 to 3.3e-5 reads 0.33333 as 1/3 and refuses 0.3333. A component "
-                  "tied by a factor of 2 can miss at five decimals and never at six. A value "
-                  "that passes is up to 1e-5 from the one used, which places a satellite at "
-                  "most lambda m 1e-5 a*/cos(theta) away in 2theta: 3.5e-4 deg at order 1 and "
-                  "1.0e-3 deg at order 3 for a 4 A edge at 2.4067 A and low angle. A refusal "
-                  "names both values and says to leave the component out "
-                  "(tests/test_modulation.py)")),
+    Row("rietx.schemas.modulation.LINE_COMPONENT_TOL", "constant", tier=3, value=1e-05,
+        evidence=("in reciprocal lattice units. A component of q that its line holds exactly or "
+                  "ties is built from the line, so the number decides only which stored values "
+                  "are read as the line's and which are refused. For an exact component every "
+                  "fraction with denominator 2, 3, 4, 6, 8 or 12 is exact in four decimals or "
+                  "misses by 3.3e-5 there and by 3.3e-6 in five, so any value from 3.4e-6 to "
+                  "3.3e-5 reads 0.33333 as 1/3 and refuses 0.3333. For a tied component rounded "
+                  "to five decimals, 2000 random q a line: none refused at a factor of 1, 30 % on "
+                  "(alpha,2alpha,0), 40 % on (alpha,3alpha,0) and 14 % on (alpha,beta,alpha+beta), "
+                  "because a rounded pair can miss by one unit of the fifth decimal, which is the "
+                  "value itself. At 2e-5 none of them is refused, and at six decimals none is at "
+                  "1e-5. A value that passes places a satellite at most lambda m 1e-5 "
+                  "a*/cos(theta) away in 2theta: 3.5e-4 deg at order 1 and 1.0e-3 deg at order 3 "
+                  "for a 4 A edge at 2.4067 A and low angle "
+                  "(tests/test_modulation.py::test_five_typed_decimals_are_read_as_the_lines_fraction, "
+                  "::test_a_rounded_tied_component_is_read_or_refused_by_name)"),
+        grounds=("Where rounding ends and a contradiction begins is rietx's choice, and the "
+                 "number is rietx's own. The dissenter types 0.3333 for 1/3, or two rounded tied "
+                 "values, and is refused; or wants no typed decimal read as a fraction, as "
+                 "Phase.propagation_vector does (K_FLOAT_TOL, 1e-9). Kept because a refusal names "
+                 "both values and says to leave the component out, which always works, and because "
+                 "a value that passes moves no satellite by a measurable amount. The value was "
+                 "SYMMETRY_LENGTH_RTOL's, whose evidence is cell lengths.")),
     Row("rietx.schemas.pattern.POISSON_FLOOR_COUNTS", "constant", tier=2, value=1.0,
         evidence=("TOPAS weights a file without esds by 1/Max(Yobs, 1) (Technical Reference "
                   "section 6.2, docs/wp/2002-batch/rulings.md B5); GSAS-II 5.8.4's xye reader "

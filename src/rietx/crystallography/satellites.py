@@ -334,6 +334,15 @@ def _d_min(wavelength: float, two_theta_max: float) -> float:
     return wavelength / (2.0 * np.sin(np.radians(two_theta_max / 2.0)))
 
 
+def parent_margin(q, orders) -> int:
+    """:func:`_parent_grid`'s ``margin`` for the satellites ±m·q of ``orders``.
+
+    H = Q − m·q, so each index range reaches ⌈max|m·q_i|⌉ past the sphere,
+    plus one for the d filter's slack (the default 2 is |k_i| < 1).
+    """
+    return 1 + max(1, math.ceil(max(abs(o) for o in orders) * max(abs(x) for x in q)))
+
+
 def _parent_grid(sg, cell, wavelength: float, two_theta_max: float, *,
                  apply_structure_absences: bool = False, margin: int = 2) -> np.ndarray:
     """Every parent H a satellite in range can have, as an (n, 3) int array.
@@ -1223,9 +1232,7 @@ def satellite_rows(space_group,
     shift = np.asarray(lams, dtype=np.float64) @ np.asarray(
         free, dtype=np.float64).reshape(-1, 3)
     reach = [abs(float(c) + s) for c, s in zip(rational, shift)]
-    # H = Q − m·q, so each index range reaches ⌈max|m·q_i|⌉ past the sphere,
-    # plus one for the d filter's slack (the default 2 is |k_i| < 1)
-    margin = 1 + max(1, math.ceil(max(abs(o) for o in orders) * max(reach)))
+    margin = parent_margin(reach, orders)
     if sg is not None:
         parents = _parent_grid(sg, cell, wavelength, two_theta_max, margin=margin)
         keep, on_lattice = None, (lambda h: reciprocal_lattice_mask(sg, h))

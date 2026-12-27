@@ -282,6 +282,11 @@ def test_a_carried_phases_modulation_vector_refines(vary):
     # the wrong classes misfit the first phase, so only the winner's q is judged
     q = solution.best._result.parameter(qz)
     assert abs(q.value - 0.31) < 4 * q.stderr < 0.0025
+    if vary:
+        from rietx.viz.plots import plot_result
+
+        Q.OUTPUT.mkdir(parents=True, exist_ok=True)
+        plot_result(solution.best._result, path=Q.OUTPUT / "solve_carried_modulation.png")
 
 
 def test_a_magnetic_phase_without_structure_intensities_is_refused():

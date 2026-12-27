@@ -11,6 +11,7 @@ offset not recovered, an input read one way in silence.  Everything is synthetic
 """
 from __future__ import annotations
 
+import re
 import time
 from fnmatch import fnmatchcase
 from fractions import Fraction
@@ -168,6 +169,27 @@ def test_five_typed_decimals_are_read_as_the_lines_fraction(fraction):
         vector(round(exact, 4))
     misses = [abs(exact - round(exact, n)) for n in (5, 4)]
     assert 2.9 * misses[0] < LINE_COMPONENT_TOL < misses[1] / 2.9
+
+
+@pytest.mark.parametrize("line, factor, decimals, refused", [
+    ("(1/3-α,α,0)", -1.0, 5, False),
+    ("(α,2α,0)", 2.0, 6, False),
+    ("(α,2α,0)", 2.0, 4, True),
+])
+def test_a_rounded_tied_component_is_read_or_refused_by_name(line, factor, decimals, refused):
+    """Both components of one q, each rounded.  At a factor of 2 and five decimals a pair
+    can miss by the tolerance itself, so round-off decides there: the audit row says so."""
+    const = 1 / 3 if factor < 0 else 0.0
+    free, tied = ("qy", "qx") if factor < 0 else ("qx", "qy")
+    said = []
+    for q in np.random.default_rng(1).uniform(0.05, 0.45, 300):
+        given = {free: round(q, decimals), tied: round(const + factor * q, decimals)}
+        try:
+            ModulationVector(line=line, **{n: rx.Parameter(value=v) for n, v in given.items()})
+        except ValueError as exc:
+            said.append(str(exc))
+    assert bool(said) == refused
+    assert all(f"makes {tied}" in s for s in said)
 
 
 @pytest.mark.parametrize("line, given, missing", [
@@ -353,9 +375,13 @@ def test_a_preset_plan_leaves_a_fixed_vector_fixed():
     start = GAMMA + 0.003
     ref = Refinement(rx.Structure(phases=[_phase(_mod(start, vary=False))]),
                      _instrument(), history=False)
-    ref.fit(_planted(), mode="pawley", plan="mccusker_default")
+    result = ref.fit(_planted(), mode="pawley", plan="mccusker_default")
     qz = ref.fitted_structure.phases[0].modulation.vectors[0].qz
     assert qz.value == start
+    from rietx.viz.plots import plot_result
+
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    plot_result(result, path=OUTPUT / "modulation_held_off.png")
 
 
 def _on(line, orders=(1,), **free):
@@ -806,6 +832,18 @@ def test_the_gui_starts_no_run_that_would_fail(gui, mode):
     assert session.project.doc.mode == "pawley"
 
 
+def test_a_phase_given_its_atoms_back_leaves_the_modulated_one_on_pawley():
+    """``restored`` puts every other phase on Rietveld, where no satellite is fitted."""
+    from rietx.gui.method import restored
+
+    held = _phase(_mod())
+    held.name, held.intensities = "M", "pawley"
+    plain = _phase(None)
+    plain.intensities = "pawley"
+    back = restored(rx.Structure(phases=[plain, held]), rx.Structure(phases=[plain, held]))
+    assert [ph.intensities for ph in back.phases] == ["structure", "pawley"]
+
+
 def test_the_gui_offers_a_modulated_phase_pawley_alone(gui):
     from rietx.gui.session import GuiError
 
@@ -1041,3 +1079,23 @@ def test_the_component_family_is_the_help_registrys():
     assert Q_GLOB in PARAMETER_HELP
     assert all(fnmatchcase(f"{VECTOR}.{c}", Q_GLOB) for c in COMPONENTS)
 
+
+def test_the_end_a_large_list_is_told_to_take_compiles(monkeypatch):
+    """A high order of a long q lists parents several indices past the range, and the
+    2θ end the refusal names allows for them."""
+    from rietx.crystallography import symmetry
+
+    # the limit made small, so that a list at it compiles in a second
+    monkeypatch.setattr(symmetry, "MAX_HKL_GRID_POINTS", 20000)
+    phase = _phase(_mod(0.9, orders=(3,)), cell=(9.0, 9.5, 10.0, 90.0, 90.0, 90.0))
+    inst = rx.Instrument.constant_wavelength_neutron(0.5, fwhm_deg=0.3)
+
+    def run(end):
+        tt = np.arange(1.0, end + 1e-9, 0.05)
+        return compile_model(rx.Structure(phases=[phase]), inst, rx.PatternData(
+            two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist()), mode="pawley")
+
+    with pytest.raises(ValueError, match="End the range at") as exc:
+        run(80.0)
+    end = float(re.search(r"2θ = ([\d.]+)° or lower", str(exc.value))[1])
+    assert np.any(run(end).phases[0].reflections.hklm[:, 3])

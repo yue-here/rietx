@@ -86,6 +86,7 @@ from ..report.apply import api_call, describe_action, refusal, stage_for
 from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.migrate import AtomNumbering, respelled
+from ..schemas.modulation import has_modulation
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
@@ -1821,7 +1822,7 @@ class GuiSession:
                      else PlanSpec.from_plan(self._effective_plan()))
         return {"plan": effective.model_dump(mode="json"),
                 "selected": p.doc.plan is not None,
-                "preset": effective.preset_name(*self._method_now(p)),
+                "preset": self._preset_of(p, effective),
                 # the mode a preset's name is resolved under, so an all-Pawley
                 # project's is "pawley" whatever the document says (WP-2393)
                 "mode": self._method_now(p)[0]}
@@ -2710,6 +2711,11 @@ class GuiSession:
         return (method_mod.plan_mode(p.refinement.structure, p.doc.mode),
                 p.refinement.instrument.geometry.kind)
 
+    def _preset_of(self, p: Project, plan: PlanSpec) -> str | None:
+        """The preset ``plan`` is in project ``p``."""
+        return plan.preset_name(*self._method_now(p),
+                                has_modulation(p.refinement.structure))
+
     def _plan_follows(self, p: Project, was: tuple) -> str | None:
         """Expand a stored preset again once the project's method (WP-2393)
         or geometry (WP-2369) has changed from ``was``, :meth:`_method_now`'s
@@ -2721,10 +2727,11 @@ class GuiSession:
         """
         mode, geometry = self._method_now(p)
         if not method_mod.follow_plan(p.doc, was[0], mode, geometry_was=was[1],
-                                      geometry=geometry):
+                                      geometry=geometry,
+                                      modulated=has_modulation(p.refinement.structure)):
             return None
         p.save()
-        return p.doc.plan.preset_name(mode, geometry)
+        return self._preset_of(p, p.doc.plan)
 
     def instrument_patch(self, body: dict) -> dict:
         """Replace the instrument: one ``edit_model`` node, and what it asks
@@ -5632,7 +5639,7 @@ class GuiSession:
         kept = (_calls_setting(p._settings_in_force(), p._step_settings(node),
                                self._method_now(p)) if keep else [])
         plan = (None if p.doc.plan == stored or p.doc.plan is None
-                else p.doc.plan.preset_name(*self._method_now(p)))
+                else self._preset_of(p, p.doc.plan))
         # the model is no longer the one the last run left, so neither its
         # record nor its Rwp describes what is on screen (WP-2389)
         with self._cond:

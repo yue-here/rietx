@@ -165,12 +165,25 @@ with the cell, and every fixture that declares no modulation is bit-identical.
   without its satellites. `main`'s table of what each writer does with each phase field failed on it.
   It refuses now, as the writer's other forms did.
 
+  *Found by a second reader.* A preset's cell stage frees q, so a project saved before this WP held a
+  plan that equalled no preset, whatever its phases. Its plan then did not follow a change of fit
+  mode: an ordinary phase switched from Pawley to Rietveld was fitted with no scale, at Rwp 0.97
+  where `main` gets 0.005. `PlanSpec.preset_name` now reads such a plan as the preset unless a phase
+  has a modulation (`modulated=`). Giving one phase its atoms back leaves a modulated phase on
+  Pawley, and the 2θ end that a too large reflection list is told to take allows for the reach of
+  m·q.
+
   *Also.* `refine_sequential` refuses at the call. `MODULATION_WITH_PROPAGATION_VECTOR` says that a
-  phase which really has both vectors cannot be fitted whole yet. The tolerance of a tied or an
-  exact component is a constant of its own, `LINE_COMPONENT_TOL`, at the value it had. Fractions in
-  halves, thirds, quarters, sixths, eighths and twelfths are exact in four decimals, or miss by
-  3.3e-5 there and by 3.3e-6 in five, and 1e-5 lies between the two. `docs/VALIDATION.md` has the
-  "not yet validated" entry.
+  phase which really has both vectors cannot be fitted whole yet on that cell, and names the way
+  round: in the supercell of k its satellites are main reflections. On a planted pattern
+  (k = (0,0,½), q = (0,0,0.31), one noise draw, two starts) the doubled cell gave q within 0.6 esd and
+  c within 0.4. `docs/VALIDATION.md` has the "not yet validated" entry.
+
+  *Open, for the maintainer.* The tolerance of a tied or an exact component is a constant of its
+  own, `LINE_COMPONENT_TOL`, at the value it had, 1e-5. Its row is tier 3 and waits for an approval,
+  so `test_an_audited_row_carries_its_evidence` fails until then. The value separates thirds typed
+  to five decimals from thirds typed to four. On a line that ties by a factor of 2 it is one unit of
+  the fifth decimal, so a rounded pair is refused in 30 % of cases. 2e-5 would refuse none of them.
 
 - **2026-12-26** — The class name is settled, and Le Bail with q held has been measured.
 

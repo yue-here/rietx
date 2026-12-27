@@ -55,6 +55,10 @@ Q_GLOB = "phases.*.modulation.vectors.*.q*"
 #: the line's fraction: 0.33333 is 1/3 and 0.3333 is not.  For thirds and
 #: sixths any value from 3.4e-6 to 3.3e-5 decides the same.  A component given
 #: this far off moves its satellites by at most λ·m·1e-5·a*/cos θ in 2θ.
+#: *(Chosen: WP-2420, 2026-12-27 — five typed decimals of a third are enough and
+#: four are not.  A component tied by a factor of 2 can miss by one unit of the
+#: fifth decimal, which is this value, and is then refused or read by round-off;
+#: six decimals always pass.)*
 LINE_COMPONENT_TOL = 1e-5
 
 
@@ -405,6 +409,12 @@ class Modulation(Base):
         return self.vectors[0]
 
 
+def has_modulation(structure) -> bool:
+    """Whether a phase of ``structure`` has a modulation, as
+    :meth:`~rietx.schemas.plan.PlanSpec.preset_name` takes it."""
+    return any(ph.modulation is not None for ph in structure.phases)
+
+
 def modulated_outside_pawley(structure, mode: Mode) -> list[str]:
     """The modulated phases whose intensities a fit of ``mode`` does not take by
     Pawley, the one way that fits their satellites.
@@ -483,7 +493,10 @@ def check_phase_modulation(phase, *, stored: bool = False) -> None:
                 "satellites of k would be drawn at the positions of q. Keep "
                 "propagation_vector for a commensurate k with no refinable part, or "
                 "the modulation for a q that refines. A phase that really has both "
-                "cannot be fitted whole yet: one set of its satellites is left out"))
+                "cannot be fitted whole yet on this cell: one set of its satellites is "
+                "left out. In the supercell of k the satellites of k are main "
+                "reflections, so declare that cell with the modulation alone, its q in "
+                "that cell's axes"))
     if getattr(phase, "magnetic_symmetry", None) is not None:
         raise ValueError(
             f"phase {phase.name!r} declares a modulation and a magnetic space group "
