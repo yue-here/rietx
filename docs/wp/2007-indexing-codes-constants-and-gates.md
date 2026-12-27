@@ -74,29 +74,6 @@ ranking over one population and is the regression gate, not a family.
   test per pair, in the pass whose cost [2415](2415-duplicate-removal-costs-more-than-the-search.md)
   is about, and it can move a unit's digest. No issue is open for it.
 
-- **2026-12-23, from the issue triage (#2526, a bug): the ambiguity sweep loses LaB6's cubic
-  partner when the tetragonal cell is the fitted one.** The tetragonal P cell (a/√2, a/√2, a) gives
-  the same powder lines as cubic P a. On SRM 660c's picked list `ambiguity_partners` returns the
-  cubic partner for the exact cell and none for the cell the search fits, (2.93921, 2.93921,
-  4.15475), whose c/(a√2) is 4.6e-4 short. That candidate then reads as swept with nothing found.
-  *Reproduced at `a46df2922`* (Windows, `[dev]`) with the issue's script. It read `low` in that run
-  for other reasons, so no wrong grade is shown.
-  *Which test drops it, measured here.* The absent-extras refutation (`extras_absent_in_range`),
-  never the match against the observed lines.
-  - `_extra_mask` calls a partner's line "extra" once it is more than the median σ(Q) from every
-    line of the parent, 8.0e-6 Å⁻² here. The exact cell has no extra in range. A strain of 1e-5
-    already gives 9, all counted absent, and the fitted cell gives 26 with 24 absent.
-  - The same 3σ window fails the parent's own lines: 23 of the exact cell's 24, and 36 of the
-    fitted cell's 39, have no observed line inside it. The observed lines sit a median 0.026° from
-    the certified positions, and taking that offset out changes neither count much (23 and 38).
-  - So a partner is refuted for missing lines the parent misses as well. The exact cell keeps its
-    partner only because no line of the partner counts as extra.
-
-  **It bears on this WP's rows** for `AMBIGUITY_DISCREPANCY_SLACK` and `fom.MATCH_SIGMA`, both
-  `unaudited`: any count of how often the sweep finds a partner on a real list moves with the fix.
-  *A direction, not tested:* an extra counts as absent only where the parent's nearest line passes
-  the same window. Mike's to decide (indexing), and he offered to take it.
-
 - **2026-12-17, from [1924](1924-a-monoclinic-search-inside-its-ceiling.md) (closed): two
   dichotomy caps with no benchmark row, and an acceptance nobody has judged.**
   (1) `dichotomy.MAX_HARVEST` (20 000 accepted leaves a unit) and `dichotomy.MAX_GRID_BYTES`
@@ -286,18 +263,19 @@ groups of the 2026-12-26 list, the choices made while building, and the question
    `SHIFT_ALLOWANCE_K_ESD`, `MAX_GRID_CELLS`, `MAX_ASSIGN_PER_BASE`, `CLASSIFY_RTOL`, `CLASSIFY_ATOL_DEG`,
    `MAX_PRIOR_INDEX`, `PRIOR_DRIFT_MAX`. A made-up case that reaches each of the middle five would close it.
 3. *All seven building choices stay.* `preset="full"` keeps its 30 s a unit. `budget_seconds=float("inf")` is the way to ask
-   for no limit, so the refusal of a budget of 0 names the wrong call (it quotes ruling 7 of 2026-12-26).
+   for no limit, so the refusal of a budget of 0 names the wrong call (it quotes ruling 7 of 2026-12-26). *Built 2026-12-27:*
+   it names `preset="full"` beside it, since the default preset still stops the run at 120 s.
 4. *The three changes on `hunt11-1226`: yes.* The reduced triclinic cell's docstring names the edition of *International
-   Tables* A it quotes (2016, § 3.1.1.4).
+   Tables* A it quotes (2016, § 3.1.1.4). *Not on main 2026-12-27:* that docstring is on `hunt11-1226`, which has no PR.
 5. *The extinction screen refutes at a one-sided level of 0.00135/n* for n positions tested, 3.9 σ for 30. The test for an
-   empty window stays at 3 σ.
-6. *Lines only the larger cell indexes* are counted on the result, and no verdict reads the count.
+   empty window stays at 3 σ. *Mike's to build* ("We will build it as a follow-up", PR #2649, 2026-12-26).
+6. *Lines only the larger cell indexes* are counted on the result, and no verdict reads the count. *Built 2026-12-27:*
+   `SupercellCheck.n_indexed_beyond_parent`.
 7. *Observed lines the extinction screen's cell leaves out* are a count and not a warning, under the name and tolerance of
-   `unmatched_observed`.
+   `unmatched_observed`. *Built 2026-12-27:* `ExtinctionScreen.unmatched_observed`.
 8. *The 120 s and the order of systems stay.* Glycine's behaviour at `z=(1, 8)` is expected.
 9. *Option B on the position error needs two more public lists*, since the X'Pert list's rank 5 came from the clock.
-10. *#2526:* hand the ambiguity sweep `absence_window`, as the ranking is, and nothing else. This replaces the untested
-    direction in § Inherited.
+10. *#2526:* hand the ambiguity sweep `absence_window`, as the ranking is, and nothing else. *Built 2026-12-27.*
 
 ## Non-goals
 
@@ -344,7 +322,9 @@ groups of the 2026-12-26 list, the choices made while building, and the question
       choice between three forms, which the 2026-12-25 entry gives.
 - [ ] Two C lattices on the same axes stay two rows (§ Inherited, 2026-12-25). The call is Mike's.
 - [x] Mike's yes of 2026-12-27 in the audit table, with grounds. *2026-12-27:* 83 rows dated, 65 still open; `DEDUP_VOLUME_RTOL` and `BASE_POOL_MIN` went back to him.
-- [ ] Mike's rulings 3 to 7 and 10 of 2026-12-27, not built.
+- [x] Mike's rulings 3, 6, 7 and 10 of 2026-12-27. *2026-12-27:* built, #2526 with a test that failed before.
+- [ ] Ruling 5 of 2026-12-27, the refutation level that counts the positions tested. Mike's session builds it (PR #2649).
+- [ ] Ruling 4's edition goes into the docstring when `hunt11-1226` lands: "*ITA* A (2016) § 3.1.1.4", where it says § 9.3.
 - [ ] A search whose *retry* the clock cut still reads as complete (`search_svd`'s trimmed second pass). Whether it should
       is Mike's, with #2465 and #2525.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
