@@ -82,7 +82,7 @@ def test_a_tie_adds_one_rebuild_and_a_hold_and_the_free_set_none(monkeypatch):
     counts = []
     for k in _SIZES:
         ref = _brucites(k)
-        ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+        ref.tie("phases.0.atoms.O.biso", "phases.0.atoms.Mg.biso")
         ref.hold("phases.0.scale")
         b0 = _constructor(monkeypatch, ref)
         n = _rebuilds(monkeypatch, ref.parameters)
@@ -136,7 +136,7 @@ def _assert_same_table(new: ParameterTable, old: ParameterTable) -> None:
 
 def _tied() -> Refinement:
     ref = _brucites(3)
-    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+    ref.tie("phases.0.atoms.O.biso", "phases.0.atoms.Mg.biso")
     ref.tie_equal("phases.*.cell.a")
     ref.hold("phases.1.scale")
     return ref
@@ -192,7 +192,7 @@ def test_a_literal_is_a_lookup_with_the_sweep_s_answer():
     ref = _tied()
     table = ref._prepare_table(restore=False)
     rows = [e.path for e in table.entries]
-    asked = [*rows[::-1], "phases.9.scale", "phases.0.atoms.1.biso"]
+    asked = [*rows[::-1], "phases.9.scale", "phases.0.atoms.O.biso"]
 
     def swept(globs, vary):
         return [e.path for e in table.entries
@@ -245,7 +245,7 @@ def _parent_cell_child() -> ParameterTable:
 def _formula() -> ParameterTable:
     ref = _brucites(1)
     ref.add_variable("t", 0.5)
-    ref.tie("phases.0.atoms.1.biso", expression="2*t + 0.1")
+    ref.tie("phases.0.atoms.O.biso", expression="2*t + 0.1")
     return ref._prepare_table(restore=True)
 
 
@@ -278,10 +278,10 @@ def _chained() -> ParameterTable:
     def at(paths):
         return [table.entries[table._paths[q]].value for q in paths]
 
-    first = ["phases.0.atoms.0.x", "phases.0.atoms.0.y"]
+    first = ["phases.0.atoms.Mg.x", "phases.0.atoms.Mg.y"]
     table.add_derived(Hold(["phases.0.cell.a", "phases.0.scale"], first,
                            [[True, False], [True, True]], at(first)))
-    second = ["phases.0.atoms.0.z"]
+    second = ["phases.0.atoms.Mg.z"]
     table.add_derived(Hold([first[0], "phases.0.cell.c"], second,
                            [[True, True]], at(second)))
     return table

@@ -663,12 +663,13 @@ def reading_stored_document(info) -> bool:
 
 
 #: The pydantic validation context for a structure that is the **candidate of
-#: ``Refinement.edit``**, written in the atom numbering of the structure it
-#: replaces.  ``edit`` reads each carried restraint into the candidate's own
-#: numbering (``twins.carry_restraints``), drops one on a removed atom with a
+#: ``Refinement.edit``**, whose restraints still name the atoms of the
+#: structure it replaces.  ``edit`` puts each carried restraint on a renamed
+#: atom's new label and reads a value restraint's path onto the new structure
+#: (``twins.carry_restraints``), drops one on a removed atom with a
 #: warning, and then checks every atom reference
 #: (``Structure._check_atom_references``).  Validating the candidate's
-#: restraint indices before that would refuse the removal of a restrained atom
+#: restraints before that would refuse the removal of a restrained atom
 #: that ``edit`` accepts, so under this context they are left to ``edit``
 #: (WP-2140).  Read only through :func:`validating_edit_candidate`.
 EDIT_CANDIDATE = MappingProxyType({"edit_candidate": True})
@@ -939,7 +940,7 @@ class Diagnostic(Base):
 
         A name in :data:`rietx.help.DIAGNOSTIC_VIEWS`, such as
         ``"plot_for_vlm.overview"``.  ``None`` where no view has been checked
-        for the code, which is most codes.  The pointer is a name and never an image, so the caller
+        for the code, which is every code today.  The pointer is a name and never an image, so the caller
         decides whether to draw it.
         """
         from ..help import DIAGNOSTIC_VIEW_OF

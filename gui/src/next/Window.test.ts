@@ -34,7 +34,7 @@ const agentView = vi.fn(async (_path: string, _view: any, _withhold?: boolean): 
 const patchSettings = vi.fn(async (_ui: any): Promise<any> => ({}));
 let attached = false;
 let ui: any = {};
-const TEXT = 'rxt 1\nproject "fap"\n';
+const TEXT = 'rxt 2\nproject "fap"\n';
 const putTextdoc = vi.fn(async (text: string, _rev: string, validateOnly: boolean) =>
   validateOnly ? { would_change: true } : { text, revision: "r2", applied: ["ref.set_values({...})"] });
 
@@ -488,7 +488,7 @@ describe("the recovery offer", () => {
     // A Model arm kept by the page before the swap has no panel to go back
     // to, so it is not offered (WP-2378)
     kept = { draft: { count: 1, params: { values: { "phases.0.scale": "2" } },
-                      text: { buffer: "rxt 1\n# note\n", revision: "r1" },
+                      text: { buffer: "rxt 2\n# note\n", revision: "r1" },
                       model: { count: 1, edits: { "phases.0.name": "x" }, params: {},
                                positions: {}, vary: {}, atom: null } },
              saved_utc: null, head: "n1", head_now: "n2" };

@@ -125,6 +125,7 @@ from rietx.report.layer0 import (
     LAYER0_MATCH_TOL_DEG,
     LAYER0_PEAK_SIGMA,
     TOF_REGION_GAP_CHANNELS,
+    TOF_REGION_REACH_FWHM,
 )
 from rietx.report.schemas import (
     LEBAIL_GAP_TOL,
@@ -139,7 +140,7 @@ from rietx.report.schemas import (
     THRESHOLDS_VERSION,
     VALIDITY_RADIUS_FWHM,
 )
-from rietx.schemas.fraction import FRACTION_PROFILE_DCHI2
+from rietx.schemas.fraction import FRACTION_PROFILE_DCHI2, FRACTION_PROFILE_STOP_ESD
 from rietx.schemas.indexing import (
     MAX_RELATIVE_SIGMA_Q,
     MIN_LINES_CUBIC,
@@ -161,7 +162,10 @@ REPO_ROOT = _Path(__file__).resolve().parents[1]
 #: The bibliography the manual cites from.
 BIBFILE = REPO_ROOT / "docs" / "docs" / "references.bib"
 
-MYST_EXTENSIONS = ["dollarmath", "amsmath", "substitution", "colon_fence", "deflist"]
+# `fieldlist` is what lets an API entry carry `:param name:` doc fields, which
+# the Python domain draws as a Parameters list (WP-2024).
+MYST_EXTENSIONS = ["dollarmath", "amsmath", "substitution", "colon_fence", "deflist",
+                   "fieldlist"]
 
 # Diagrams render in the browser (`raw` output needs no mermaid-cli at build
 # time).  The extension detects the active theme itself and re-renders on a
@@ -259,6 +263,7 @@ MYST_SUBSTITUTIONS = {
     "LAYER0_MATCH_TOL_DEG": LAYER0_MATCH_TOL_DEG,
     "BRINDLEY_MU_R_FENCE": BRINDLEY_MU_R_FENCE,
     "FRACTION_PROFILE_DCHI2": FRACTION_PROFILE_DCHI2,
+    "FRACTION_PROFILE_STOP_ESD": FRACTION_PROFILE_STOP_ESD,
     "PARAMETER_INTERVAL_MAX_REFITS": PARAMETER_INTERVAL_MAX_REFITS,
     "CYLINDER_MU_R_MAX": CYLINDER_MU_R_MAX,
     "EFFECTIVE_OBS_ALPHA": EFFECTIVE_OBS_ALPHA,
@@ -360,8 +365,8 @@ MYST_SUBSTITUTIONS = {
     "MIN_REGION_CHI2_RED": MIN_REGION_CHI2_RED,
     # How much better the best position trend must fit than the runner-up.
     "SEPARABILITY_MIN_SS_RATIO": f"{SEPARABILITY_MIN_SS_RATIO:g}",
-    # The height in esds a residual peak needs to join Layer 0's unmatched
-    # list, above zero and above the residual beside it.
+    # The height in esds a residual peak needs to join Layer 0's list,
+    # from zero and from the residual beside it.
     "LAYER0_PEAK_SIGMA": f"{LAYER0_PEAK_SIGMA:g}",
     # A phase under this many esds of scale is held for the stage (WP-1523).
     "PHASE_SUPPORT_SIGMA": f"{PHASE_SUPPORT_SIGMA:g}",
@@ -410,6 +415,8 @@ MYST_SUBSTITUTIONS = {
     "THRESHOLDS_VERSION": THRESHOLDS_VERSION,
     # how far apart two lines of a bank may be and share a misfit region (#1978)
     "TOF_REGION_GAP_CHANNELS": f"{TOF_REGION_GAP_CHANNELS:g}",
+    # and how many line widths past a line that region reaches at least (WP-2328)
+    "TOF_REGION_REACH_FWHM": f"{TOF_REGION_REACH_FWHM:g}",
     "VALIDITY_RADIUS_FWHM": VALIDITY_RADIUS_FWHM,
     "WINDOW_AREA_TOL": WINDOW_AREA_TOL,
 }

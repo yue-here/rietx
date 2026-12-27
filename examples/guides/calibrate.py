@@ -25,7 +25,7 @@ work = Path(tempfile.mkdtemp())
 
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 instrument.background = rx.BackgroundChebyshev.with_terms(4)
-instrument.geometry.axial_hl.value = 3 / 200  # receiving slit height / goniometer radius
+instrument.geometry.axial_hl.value = (6 / 2) / 200  # half the slit's height / goniometer radius, in mm
 calibration = rx.Refinement(lab6(), instrument)
 calibration.hold("phases.0.cell.*")
 calibrated = calibration.fit(standard("first"), plan="instrument_calibrate")
@@ -117,7 +117,7 @@ show_wavelength("own cell, Pawley", by_pawley)
 from _calibration_pair import AXIAL_HL, AXIAL_SL, SETUPS, TRUE_SIZE, TRUE_STRAIN  # noqa: E402
 
 # 2026-10-21, darwin/arm64, identical on RIETX_COMPILED=0.
-assert AXIAL_HL == 3 / 200
+assert AXIAL_HL == (6 / 2) / 200
 # The page: swapping the two axial ratios gives the same pattern to the bit, so
 # refined together the data cannot choose their order, and nothing is said.
 swapped_setup = rx.Instrument.bragg_brentano(radiation="CuKa")
@@ -152,6 +152,15 @@ tied = [one_result.parameter(f"instrument.geometry.axial_{n}") for n in ("sl", "
 assert [s.name for s in one_result.stages if s.tied] == ["lines_axial"]
 assert [rx.format_su(p.value, p.stderr) for p in tied] == ["0.020223(99)"] * 2
 assert abs(tied[0].value - (AXIAL_SL + AXIAL_HL) / 2) < 3 * tied[0].stderr
+# The page: the full slit height puts the zero shift about 12 esd off, unsaid.
+instrument.geometry.axial_hl.value = 6 / 200
+doubled = rx.Refinement(lab6(), instrument)
+doubled.hold("phases.0.cell.*")
+doubled_result = doubled.fit(first_standard, plan="instrument_calibrate")
+instrument.geometry.axial_hl.value = AXIAL_HL
+off_zero = doubled_result.parameter("instrument.zero_shift")
+assert rx.format_su(off_zero.value, off_zero.stderr) == "0.01346(53)"
+assert [d.code for d in doubled_result.diagnostics] == ["HIGH_CORRELATION"]
 widths = [calibrated.parameter(f"instrument.profile.{n}") for n in "uvwxy"]
 assert [rx.format_su(p.value, p.stderr) for p in widths] == [
     "0.00399(17)", "-0.00293(25)", "0.002957(83)", "0.01483(37)", "0.02018(88)"]
@@ -172,11 +181,11 @@ def reading(result, path):
 
 size, strain = reading(matched, "phases.0.lor_size"), reading(matched, "phases.0.lor_strain")
 assert (rx.format_su(size.value, size.esd), rx.format_su(strain.value, strain.esd)) == (
-    "300.7(23)", "0.001016(44)")
+    "300.0(23)", "0.001016(44)")
 assert abs(size.value - TRUE_SIZE) < size.esd and abs(strain.value - TRUE_STRAIN) < strain.esd
 # The page: the second calibration finds the second setup's wider W and X.
 assert [round(getattr(second.instrument.profile, n).value, 4) for n in "wx"] == [0.0059, 0.0305]
-# The page: a crossed profile moves the size by eight to ten esd (9.5 and 8.6),
+# The page: a crossed profile moves the size by eight to ten esd (9.2 and 9.0),
 # and Rwp stays within 0.001 of the matched fit.
 for result in crossed.values():
     off = reading(result, "phases.0.lor_size")
@@ -190,7 +199,7 @@ assert sorted(p for d in matched.diagnostics for p in d.where) == [
     "phases.0.gauss_size", "phases.0.gauss_strain"]
 assert [d.code for d in wide_on_first.diagnostics] == [d.code for d in matched.diagnostics]
 gauss = reading(first_on_wide, "phases.0.gauss_size")
-assert rx.format_su(gauss.value, gauss.esd) == "1440(200)"
+assert rx.format_su(gauss.value, gauss.esd) == "1440(190)"
 assert reading(first_on_wide, "phases.0.gauss_strain").value > 0
 assert first_on_wide.diagnostics == []
 # The page: both wavelengths move the same way by about 31 ppm, some 25 esd.

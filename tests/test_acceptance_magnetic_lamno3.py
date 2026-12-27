@@ -92,8 +92,8 @@ WIDTHS = [f"instrument.profile.{k}" for k in "uvwx"]
 COORD = "phases.0.atoms.*.dof.*"
 BISO = "phases.0.atoms.*.biso"
 #: modulus and polar angle of Mn2's moment; the azimuth (dof2) is held
-MOMENT = ["phases.0.atoms.1.moment.dof0", "phases.0.atoms.1.moment.dof1"]
-POLAR = "phases.0.atoms.1.moment.dof1"
+MOMENT = ["phases.0.atoms.Mn2.moment.dof0", "phases.0.atoms.Mn2.moment.dof1"]
+POLAR = "phases.0.atoms.Mn2.moment.dof1"
 
 _B = [SCALE, *BKG]
 NUCLEAR_STAGES = [

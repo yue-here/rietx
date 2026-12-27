@@ -187,8 +187,8 @@ set it (weight $\lambda_g$ = {{ PAWLEY_OVERLAP_LAMBDA }}, WP-2062). Any
 restraint toward equal $F^2$ pulls the cell toward the equal split. On a
 pseudo-symmetric cell it also reports a monoclinic $\beta$ the data cannot
 determine as determined. Where the data cannot split a group, the covariance
-discards that direction, the members' esds are absent, and the group comes
-back flagged `PAWLEY_OVERLAP_UNRESOLVED`. A weight $\lambda_g > 0$, passed to
+discards that direction and the members' esds are absent. The sum's esd is on
+the result, in `RefinementResult.overlap_groups`. A weight $\lambda_g > 0$, passed to
 the builder below, adds one soft row per member $k$ of a group $g$,
 
 ```{math}
@@ -239,8 +239,9 @@ that order. One the data do reach has a column far more precise than a prior
 that wide. Without the ridge, a synthetic series refined one such intensity to
 $10^{12}$, and TRF's step test, which is relative to $\lVert x\rVert$, ended
 warm refits early (WP-1459). The result names the ridged reflections, one
-`PAWLEY_OFF_DATA_RIDGED` diagnostic per phase, because their intensities are
-the ridge's and not the data's.
+`PAWLEY_OFF_DATA_RIDGED` diagnostic per phase. Their intensities are the ridge's
+and not the data's, so the reflection table leaves them blank and the history
+records an infinite esd.
 
 On a time-of-flight bank the block is the same, and an intensity $I_k$ is the
 area of a peak before the two factors that act channel by channel, the incident
@@ -263,8 +264,8 @@ FWHM, over $I_i W$ at the peak.
 A bank has no ridge {eq}`fm-pawley-ridge`. A line centred past the data is fitted on
 the tail that reaches them and is in the reflection list as any other.
 `PAWLEY_OFF_DATA_UNDETERMINED` names each one with its value and esd, because that esd
-does not cover an error in the peak shape. A line with no part on the data keeps its
-starting value, with no esd. Where the esd is over
+does not cover an error in the peak shape. A line with no part on the data has no
+intensity: the reflection table leaves it blank. Where the esd is over
 {{ PAWLEY_UNRESOLVED_REL }} of the value, or there is none, the next stage starts the
 intensity afresh.
 
@@ -381,8 +382,11 @@ the per-(line, reflection) evaluation windows, and the FCJ quadrature node
 counts. A window extends ±(k(η) · estimated FWHM + a floor + the FCJ smear
 extent), with k(η) sized so that the discarded pseudo-Voigt area stays at or
 below {{ WINDOW_AREA_TOL }} (`rietx.model.forward.window_fwhm_mult`). That is
-a declared stage's fraction. A plan's closing stage, a stage run by hand and
-any model evaluated outside a fit use {{ CLOSING_WINDOW_TOL }}. Each phase's
+the fraction of a declared stage and of a stage run by hand, and
+`Refinement.evaluate` uses it before a fit. A plan's closing stage,
+`compile_model` called directly and `Refinement.predict` before a fit use
+{{ CLOSING_WINDOW_TOL }}. After a fit, `evaluate` and `predict` keep the
+fraction of the fit's last stage. Each phase's
 reflections are generated 0.5° past either edge of the range
 (`rietx.model.forward.REFLECTION_MARGIN_DEG`), so a peak centred outside
 the range still adds its tail.

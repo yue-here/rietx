@@ -152,6 +152,22 @@ def significant(value: float, digits: int = SIGNIFICANT) -> str:
     return f"{value:.{max(digits - 1 - decade, 0)}f}"
 
 
+def moved(old: float, new: float, spec: str = ".4g") -> tuple[str, str]:
+    """``old`` and ``new`` as text a reader can tell apart.
+
+    ``spec`` is a precision and ``f`` or ``g``.  Digits are added past it only
+    while the two print alike, so a message saying a value moved never shows
+    ``0.5 -> 0.5``.
+    """
+    digits, kind = int(spec[1:-1]), spec[-1]
+    a, b = f"{old:{spec}}", f"{new:{spec}}"
+    # 17 significant digits tell any two doubles apart
+    while a == b and old != new and digits < 17:
+        digits += 1
+        a, b = f"{old:.{digits}{kind}}", f"{new:.{digits}{kind}}"
+    return a, b
+
+
 def parameter_text(p) -> str:
     """One ``Parameter`` on one line: ``value(esd) unit``, and ``(vary)`` when
     it is set to refine.  Bounds stay in ``Refinement.parameters()``, where every row
@@ -399,16 +415,15 @@ MICROSTRUCTURE_HEADER = ("path", "value", "unavailable")
 
 
 def microstructure_sections(block) -> tuple[str, list[tuple[str, str, str]], list[str]]:
-    """A ``PhaseMicrostructure`` as a head line, one row a term and two tail
-    lines, which :meth:`__str__` lays out with :func:`table_text`.
+    """A ``PhaseMicrostructure`` as a head line, one row a term and a tail
+    line, which :meth:`__str__` lays out with :func:`table_text`.
 
     The head carries the phase and the two constants a size was read with, the
     rows each reading with its esd (Å for a size, Δd/d bare) or the reason it
-    has none, and the tail the agreement ratios and the separability verdict
-    beside them.  Those four print even when ``None``, since ``None`` there is
-    the field's answer: not readable, or not assessed.  A term carrying a
-    one-sided bound (``lower`` on a size, ``upper`` on a strain) prints
-    ``≥``/``≤`` and the bound in place of its value and esd (WP-2232).
+    has none, and the tail the two agreement ratios.  Those print even when
+    ``None``, since ``None`` there is the field's answer: not readable.  A term
+    carrying a one-sided bound (``lower`` on a size, ``upper`` on a strain)
+    prints ``≥``/``≤`` and the bound in place of its value and esd (WP-2232).
     """
     def ratio(x):
         return "None" if x is None else f"{x:.3g}"
@@ -429,9 +444,7 @@ def microstructure_sections(block) -> tuple[str, list[tuple[str, str, str]], lis
             value += " Å"
         rows.append((t.path, value, t.unavailable or ""))
     tail = [f"size_agreement: {ratio(block.size_agreement)}   "
-            f"strain_agreement: {ratio(block.strain_agreement)}",
-            f"separable: {block.separable}   "
-            f"size_strain_collinearity: {ratio(block.size_strain_collinearity)}"]
+            f"strain_agreement: {ratio(block.strain_agreement)}"]
     return head, rows, tail
 
 
@@ -614,8 +627,10 @@ def refinement_text(ref) -> str:
     if result is None:
         head.append("  last fit: none")
     else:
+        from .schemas.results import _background_alone
+
         st = result.statistics
-        head.append(f"  last fit: {result.status}   Rwp {st.rwp:.4f}   GoF {st.gof:.2f}"
+        head.append(f"  last fit: {result.status}   Rwp {st.rwp:.4f}{_background_alone(st)}   GoF {st.gof:.2f}"
                     f"   {len(result.diagnostics)} diagnostics")
     tree = ref.history
     if tree is not None and len(tree):

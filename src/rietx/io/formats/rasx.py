@@ -57,6 +57,7 @@ from .base import (
     ascending,
     check_axis,
     decode,
+    fixed_incidence,
     head,
     pattern_data,
     require_scan,
@@ -230,6 +231,20 @@ def _conditions(zip_archive: zipfile.ZipFile, member: str, *,
     return out
 
 
+def _omega(zip_archive: zipfile.ZipFile, member: str, *, path: Path) -> float | None:
+    """Where ω stood, in degrees, or ``None`` where it moved or is not listed."""
+    root = _xml(_member(zip_archive, member, path=path), path=path,
+                what=member) if member else None
+    for axis in () if root is None else root.iter():
+        if (axis.tag.rpartition("}")[2] == "Axis" and axis.get("Name") == "Omega"
+                and axis.get("State") == "Fixed"):
+            try:
+                return float(axis.get("Position", ""))
+            except ValueError:
+                return None
+    return None
+
+
 def _count_time_s(header: dict[str, str]) -> float | None:
     """Seconds per step, or ``None`` when the header does not settle it.
 
@@ -286,6 +301,7 @@ def read_rasx(path: str | Path, *, scan: int | None = None,
         profile, conditions = groups[index]
         rows = _points(zip_archive, profile, path=p)
         header = _conditions(zip_archive, conditions, path=p)
+        omega = _omega(zip_archive, conditions, path=p)
 
     axis = _axis(header, path=p, diagnostics=diagnostics)
     rigaku_attenuator(rows[:, 0], rows[:, 2] if rows.shape[1] >= 3 else None,
@@ -307,6 +323,9 @@ def read_rasx(path: str | Path, *, scan: int | None = None,
         wavelength=header.get("WavelengthKalpha1") or None,
         wavelength_alpha2=header.get("WavelengthKalpha2") or None,
         intensity_unit=header.get("IntensityUnit") or None,
+        **fixed_incidence((axis or "").lower() == "twotheta", path=p,
+                          field=f"AxisName {axis}", angle_deg=omega,
+                          diagnostics=diagnostics),
         count_time_s=count_time)
 
 

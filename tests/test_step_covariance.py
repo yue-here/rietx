@@ -223,6 +223,8 @@ def test_pawley_intensities_keep_their_esds():
     ref = rx.Refinement(structure, ins)
     fit = ref.fit(data, mode="pawley", plan="pawley_default")
     own = np.array(ref._model.pawley.stderr)
+    # the step records no esd for a reflection centred off the data
+    own[ref._model.pawley.off_data] = np.inf
     again = _redrawn(ref, data, ref._head_id)
     np.testing.assert_allclose(ref._model.pawley.stderr, own, rtol=1e-12)
     _same(_derived(again), _derived(fit))

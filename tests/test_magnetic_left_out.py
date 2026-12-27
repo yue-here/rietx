@@ -454,17 +454,52 @@ def test_the_printed_line_says_whose_cell_and_which_emission_line():
     from rietx.strategy.left_out import ReflectionDifference, RivalDifference
     from tests.test_magnetic_solve import _solution, _trial
 
-    rows = (ReflectionDifference((0, 1, 0), 0, 17.93, 60.0, 0),
-            ReflectionDifference((2, 0, 1), 0, 48.91, 30.0, 1),
-            ReflectionDifference((0, 2, 0), 1, 18.02, 10.0, 0))
+    rows = (ReflectionDifference((0, 1, 0), 0, 17.93, 60.0, 0, "Al"),
+            ReflectionDifference((2, 0, 1), 0, 48.91, 30.0, 1, "p"),
+            ReflectionDifference((0, 2, 0), 1, 18.02, 10.0, 0, "p"))
     rival = replace(_trial(1, delta_bic=10.0, r_mag=0.5, free=1),
                     from_leader=RivalDifference(0, 100.0, 7.0, 40, 2400, rows))
-    text = str(_solution((_trial(0, delta_bic=90.0, r_mag=0.1, free=1), rival),
-                         (0,), "solved", "r"))
+    solution = replace(_solution((_trial(0, delta_bic=90.0, r_mag=0.1, free=1), rival),
+                                 (0,), "solved", "r"), phase="p")
+    text = str(solution)
     assert "class 1: 100 in the channels left out, 7 in the fitted" in text
-    assert "(0 1 0) at 17.93 deg (60)" in text
+    assert "(0 1 0) of phase Al at 17.93 deg (60)" in text
+    assert "of phase p" not in text
     assert "(2 0 1) of class 1's cell at 48.91 deg (30)" in text
     assert "(0 2 0), emission line 1, at 18.02 deg (10)" in text
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("beside", [None, "Al", "tetragonal"])
+def test_a_supercell_solve_never_names_the_solved_phase_as_another(beside):
+    """At k ≠ 0 a trial's phase is a supercell with a name of its own.  The
+    printed line compared that name with the parent's, so every line of the
+    solved phase read "of phase tetragonal (a,b,2c;0,0,0)"."""
+    from tests import test_magnetic_k_trials as K
+    from tests import test_solve_keeps_phases as P
+
+    truth = K.candidates("P 4/m m m", (0.0, 0.0, 0.0), (0, 0, "1/2"))[0]
+    child = K.magnetic_supercell(K.tetragonal(), truth, magnetic_species=["Mn1"],
+                                 ion={"Mn1": "Mn3+"}, magnitude=3.0).phase
+    # beside it, aluminium, under the solved phase's own name once
+    other = [] if beside is None else [
+        P.aluminium(0.3).model_copy(update={"name": beside})]
+    data = P.pattern([child, *other]).model_copy(
+        update={"excluded_regions": [(37.5, 40.0), (61.0, 64.0)]})
+    ref = P.fitted([K.tetragonal(), *other], data)
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+",
+                                 k=(0, 0, "1/2"))
+    lines = [r for t in solution.trials if t.from_leader is not None
+             for r in t.from_leader.reflections]
+    assert lines
+    named = {r.phase for r in lines}
+    assert solution.phase == "tetragonal"
+    assert solution.phase in named
+    assert named - {solution.phase} <= {
+        None: set(), "Al": {"Al"}, "tetragonal": {"tetragonal (phases.1)"}}[beside]
+    text = str(solution)
+    assert "largest left out: (1 0 1) at 38.8" in text
+    assert "of phase tetragonal at" not in text and "2c;0,0,0" not in text
 
 
 @pytest.mark.slow

@@ -123,7 +123,7 @@ def test_omega_times_the_intensities_is_the_forward_model(gam1, spectrum, basis)
         pattern(np.ones(len(GRID)), basis), free=["phases.0.cell.a"])
     assert model.profile_kind == ("pseudovoigt" if gam1 else "gaussian")
     values = {**values, "phases.0.cell.a": A * 1.0004, "phases.0.cell.b": A * 1.0004,
-              "phases.0.atoms.1.z": 0.54, "phases.0.scale": 0.8}
+              "phases.0.atoms.X.z": 0.54, "phases.0.scale": 0.8}
     bases = model.derivative_bases(values, profile_derivs=False)
     y = np.zeros(model.n_points)
     for _il, k, i0, i1, omega, *_ in bases.entries[0]:
@@ -446,7 +446,10 @@ def test_intensities_survive_the_history_and_carry_on(pawley_fit, data):
     assert state.kind == "pawley_refined" and len(state.stderr) == len(state.hkl)
     phase = ref._model.phases[0]
     kept = dict(zip(map(tuple, phase.reflections.hkl.tolist()), phase.hkl_intensity, strict=True))
-    np.testing.assert_array_equal(state.intensity, [kept[tuple(h)] for h in state.hkl])
+    # the solve's own, which the result extracts once more on the answer's
+    # windows (#2648): 0.8 % of a line's esd at most here
+    shift = np.array(state.intensity) - [kept[tuple(h)] for h in state.hkl]
+    assert (np.abs(shift) < 0.05 * np.array(state.stderr)).all()
     # every line is listed, those past the data included, and those are named
     assert set(kept) == {tuple(h) for h in state.hkl}
     off = [tuple(h) for h in phase.reflections.hkl[phase.off_data].tolist()]
@@ -461,7 +464,7 @@ def test_intensities_survive_the_history_and_carry_on(pawley_fit, data):
 def test_the_overlaps_and_the_edge_are_reported(pawley_fit):
     _ref, result = pawley_fit
     codes = {d.code for d in result.diagnostics}
-    assert "PAWLEY_OVERLAP_UNRESOLVED" in codes
+    assert result.overlap_groups
     assert "PAWLEY_OFF_DATA_RIDGED" not in codes       # a bank has no ridge
     assert result.phase_agreement == [] and not result.qpa
 
@@ -603,7 +606,7 @@ def edge_cell(end, shape, height, past, seed=None):
     lim = ((EDGE[0], pos[k] - past * fwhm[k]) if end == "high"
            else (pos[k] + past * fwhm[k], EDGE[-1]))
     ref = rx.Refinement(s, ins)
-    result = ref.run_stage(data, BKG, mode="pawley", two_theta_limits=lim, telemetry=False)
+    result = ref.run_stage(data, BKG, mode="pawley", tof_limits=lim, telemetry=False)
     model = ref._model
     chi2 = float(np.sum(((model.y_obs - result.y_calc) / model.sigma) ** 2))
     table = ParameterTable(ref.structure, ref.instrument)
@@ -695,8 +698,8 @@ def test_a_line_past_the_data_is_named_with_the_listed_value_and_esd(height, pas
 
 def test_a_line_with_no_part_on_the_data_is_said_to_be_no_measurement():
     """A Gaussian line far enough past the end has a window with no channel: it
-    is listed at the value it started from, and the message must not call that
-    a value read from its tail."""
+    is listed with no intensity, and the message must not call that a value
+    read from its tail."""
     ref, *_ = edge_cell("low", "gaussian", 1.0, 4.0, seed=1)
     cp = ref._model.phases[0]
     empty = cp.win[0, :, 1] <= cp.win[0, :, 0]
@@ -704,8 +707,11 @@ def test_a_line_with_no_part_on_the_data_is_said_to_be_no_measurement():
     assert empty[at] and cp.off_data[at]
     assert not np.isfinite(listed(ref, "low")[1])
     (diag,) = [d for d in ref.result_.diagnostics if d.code == "PAWLEY_OFF_DATA_UNDETERMINED"]
-    said = diag.message.split("No part of ")[1].split(" reaches the data, so a value there "
-                                                     "is no measurement.")[0]
+    said = diag.message.split("No part of ")[1].split(" reaches the data, so it has "
+                                                     "no measured intensity.")[0]
+    # no number is read back for it anywhere, and one with a tail keeps its own
+    blank = {(r.h, r.k, r.l): r.intensity is None for r in ref.reflection_table()}
+    assert blank == dict(zip(map(tuple, cp.reflections.hkl.tolist()), empty.tolist(), strict=True))
     assert "(2, 0, 0)" in said
     assert said.count("(") == int((empty & cp.off_data).sum())
     # and with no other line named, nothing is said of a tail
@@ -734,7 +740,7 @@ def test_a_runaway_past_the_data_starts_no_later_stage(starts):
             del starts[:]
             result = ref.run_stage(
                 data, rx.Stage("cell", ["phases.*.cell.a"]), mode="pawley",
-                two_theta_limits=(EDGE[0], EDGE[-1]) if wider else lim, telemetry=False)
+                tof_limits=(EDGE[0], EDGE[-1]) if wider else lim, telemetry=False)
             assert starts and all(x < 1e-2 * ran_to for x, _top in starts), (wider, restore)
             row = result.parameter("phases.0.cell.a")
             assert abs(row.value - 4.05) < 4.0 * row.stderr
@@ -750,7 +756,7 @@ def test_a_known_line_past_the_data_starts_the_next_stage(starts):
         if restore:
             ref.checkout(head)
         del starts[:]
-        ref.run_stage(data, stage, mode="pawley", two_theta_limits=lim, telemetry=False)
+        ref.run_stage(data, stage, mode="pawley", tof_limits=lim, telemetry=False)
         assert starts[0][0] == value
 
 

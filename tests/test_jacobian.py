@@ -91,15 +91,15 @@ def test_special_position_dof_column_matches_fd():
     # one DOF moving x and y together through the [1, 1, 0] row; mixed with
     # other analytic families to catch cross-column indexing mistakes
     _check_columns(make_rutile(), [
-        "phases.0.atoms.1.dof.0", "phases.0.cell.a", "phases.0.scale",
-        "phases.0.atoms.1.biso", "instrument.zero_shift",
+        "phases.0.atoms.O.dof.0", "phases.0.cell.a", "phases.0.scale",
+        "phases.0.atoms.O.biso", "instrument.zero_shift",
     ])
 
 
 def test_general_position_dof_columns_match_fd():
     _check_columns(make_p21c_toy(), [
-        "phases.0.atoms.1.dof.0", "phases.0.atoms.1.dof.1",
-        "phases.0.atoms.1.dof.2", "phases.0.scale",
+        "phases.0.atoms.C.dof.0", "phases.0.atoms.C.dof.1",
+        "phases.0.atoms.C.dof.2", "phases.0.scale",
     ])
 
 
@@ -112,9 +112,9 @@ def test_constrained_adp_dof_columns_match_fd():
     from tests.test_aniso_adp import make_aniso_rutile
 
     _check_columns(make_aniso_rutile(), [
-        "phases.0.atoms.0.adp.0", "phases.0.atoms.0.adp.1",
-        "phases.0.atoms.0.adp.2", "phases.0.atoms.1.adp.0",
-        "phases.0.atoms.1.dof.0", "phases.0.scale",
+        "phases.0.atoms.Ti.adp.0", "phases.0.atoms.Ti.adp.1",
+        "phases.0.atoms.Ti.adp.2", "phases.0.atoms.O.adp.0",
+        "phases.0.atoms.O.dof.0", "phases.0.scale",
     ])
 
 
@@ -126,8 +126,8 @@ def test_general_position_adp_columns_match_fd():
     toy = make_p21c_toy()
     toy.phases[0].atoms[1].aniso = AnisoU.from_values(
         [0.012, 0.017, 0.009, 0.0018, -0.0031, 0.0007])
-    _check_columns(toy, [f"phases.0.atoms.1.adp.{k}" for k in range(6)]
-                   + ["phases.0.atoms.1.dof.0", "phases.0.cell.beta"])
+    _check_columns(toy, [f"phases.0.atoms.C.adp.{k}" for k in range(6)]
+                   + ["phases.0.atoms.C.dof.0", "phases.0.cell.beta"])
 
 
 def test_adp_dof_absent_in_lebail_jacobian():
@@ -136,7 +136,7 @@ def test_adp_dof_absent_in_lebail_jacobian():
     structure, ins, pattern = _state(make_aniso_rutile())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    table.set_vary(["phases.0.atoms.0.adp.0"], True)
+    table.set_vary(["phases.0.atoms.Ti.adp.0"], True)
     model = compile_model(structure, ins, pattern, mode="lebail",
                           moving_paths=set(table.moving_paths))
     J = _make_jacobian(model, table)(table.x0())
@@ -147,12 +147,12 @@ def test_free_count_reflects_site_symmetry():
     rutile = make_rutile()
     _, ins, _ = _state(rutile)
     table = ParameterTable(rutile, ins)
-    assert table.set_vary(["phases.0.atoms.*.dof.*"], True) == ["phases.0.atoms.1.dof.0"]
+    assert table.set_vary(["phases.0.atoms.*.dof.*"], True) == ["phases.0.atoms.O.dof.0"]
 
     toy = make_p21c_toy()
     table = ParameterTable(toy, Instrument.debye_scherrer(wavelength=1.5406))
     assert table.set_vary(["phases.0.atoms.*.dof.*"], True) == [
-        "phases.0.atoms.1.dof.0", "phases.0.atoms.1.dof.1", "phases.0.atoms.1.dof.2"]
+        "phases.0.atoms.C.dof.0", "phases.0.atoms.C.dof.1", "phases.0.atoms.C.dof.2"]
 
 
 def test_dof_absent_in_lebail_jacobian():
@@ -161,7 +161,7 @@ def test_dof_absent_in_lebail_jacobian():
     structure, ins, pattern = _state(make_rutile())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    table.set_vary(["phases.0.atoms.1.dof.0"], True)
+    table.set_vary(["phases.0.atoms.O.dof.0"], True)
     model = compile_model(structure, ins, pattern, mode="lebail",
                           moving_paths=set(table.moving_paths))
     J = _make_jacobian(model, table)(table.x0())
@@ -203,11 +203,11 @@ def test_a_tie_makes_one_column_carry_both_dependents():
     assertion is what would fail if a branch computed only the path it was
     named for.
     """
-    tie = [("phases.0.atoms.1.biso", AffineTie.identity("phases.0.atoms.0.biso"))]
-    b0 = _column(make_rutile(), ["phases.0.atoms.0.biso"], "phases.0.atoms.0.biso")
-    b1 = _column(make_rutile(), ["phases.0.atoms.1.biso"], "phases.0.atoms.1.biso")
-    tied = _column(make_rutile(), ["phases.0.atoms.0.biso"],
-                   "phases.0.atoms.0.biso", ties=tie)
+    tie = [("phases.0.atoms.O.biso", AffineTie.identity("phases.0.atoms.Ti.biso"))]
+    b0 = _column(make_rutile(), ["phases.0.atoms.Ti.biso"], "phases.0.atoms.Ti.biso")
+    b1 = _column(make_rutile(), ["phases.0.atoms.O.biso"], "phases.0.atoms.O.biso")
+    tied = _column(make_rutile(), ["phases.0.atoms.Ti.biso"],
+                   "phases.0.atoms.Ti.biso", ties=tie)
     assert np.linalg.norm(b1) > 0.01 * np.linalg.norm(b0), "degenerate test state"
     # 2.2e-16 measured on darwin/arm64, rounding, since the site branch is
     # analytic (3.1e-8 on the peak chain's FD before WP-2314); a dropped
@@ -230,11 +230,11 @@ def test_a_tie_across_phases_keeps_the_far_phases_contribution():
         both.phases[1].scale.value = 1e-3
         return both
 
-    tie = [("phases.1.atoms.1.biso", AffineTie.identity("phases.0.atoms.0.biso"))]
-    near = _column(two_phase(), ["phases.0.atoms.0.biso"], "phases.0.atoms.0.biso")
-    far = _column(two_phase(), ["phases.1.atoms.1.biso"], "phases.1.atoms.1.biso")
-    tied = _column(two_phase(), ["phases.0.atoms.0.biso"],
-                   "phases.0.atoms.0.biso", ties=tie)
+    tie = [("phases.1.atoms.C.biso", AffineTie.identity("phases.0.atoms.Ti.biso"))]
+    near = _column(two_phase(), ["phases.0.atoms.Ti.biso"], "phases.0.atoms.Ti.biso")
+    far = _column(two_phase(), ["phases.1.atoms.C.biso"], "phases.1.atoms.C.biso")
+    tied = _column(two_phase(), ["phases.0.atoms.Ti.biso"],
+                   "phases.0.atoms.Ti.biso", ties=tie)
     assert np.linalg.norm(far) > 0.01 * np.linalg.norm(near), "degenerate test state"
     assert np.allclose(tied, near + far, rtol=0, atol=1e-5 * np.abs(near + far).max())
 
@@ -278,9 +278,9 @@ def test_a_cross_atom_dof_tie_matches_finite_differences():
     toy.phases[0].atoms.append(Atom(
         label="N", species="N", x=Parameter(value=0.61),
         y=Parameter(value=0.18), z=Parameter(value=0.77)))
-    _check_columns(toy, ["phases.0.atoms.1.dof.0", "phases.0.scale"],
-                   ties=[("phases.0.atoms.2.dof.0",
-                          AffineTie.identity("phases.0.atoms.1.dof.0"))])
+    _check_columns(toy, ["phases.0.atoms.C.dof.0", "phases.0.scale"],
+                   ties=[("phases.0.atoms.N.dof.0",
+                          AffineTie.identity("phases.0.atoms.C.dof.0"))])
 
 
 def test_column_extras_is_empty_without_a_tie_and_names_one_with():
@@ -294,16 +294,16 @@ def test_column_extras_is_empty_without_a_tie_and_names_one_with():
     structure, ins, _ = _state(make_rutile())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    table.set_vary(["phases.0.atoms.0.biso", "phases.0.cell.a"], True)
+    table.set_vary(["phases.0.atoms.Ti.biso", "phases.0.cell.a"], True)
     extras = dict(zip(table.free_paths, _column_extras(table), strict=True))
-    assert extras["phases.0.atoms.0.biso"] == []
+    assert extras["phases.0.atoms.Ti.biso"] == []
     # a derived tie is not a special case: tetragonal b←a shows up the same way
     assert extras["phases.0.cell.a"] == ["phases.0.cell.b"]
 
-    table.set_tie("phases.0.atoms.1.biso",
-                  AffineTie.identity("phases.0.atoms.0.biso"))
+    table.set_tie("phases.0.atoms.O.biso",
+                  AffineTie.identity("phases.0.atoms.Ti.biso"))
     extras = dict(zip(table.free_paths, _column_extras(table), strict=True))
-    assert extras["phases.0.atoms.0.biso"] == ["phases.0.atoms.1.biso"]
+    assert extras["phases.0.atoms.Ti.biso"] == ["phases.0.atoms.O.biso"]
 
 
 def test_p21c_general_site_has_all_six_adp_and_three_coord():
@@ -340,10 +340,10 @@ def _masked_pair(free_paths):
 @pytest.mark.parametrize("path,intensity_only", [
     ("phases.0.scale", True),
     ("phases.0.extinction", True),
-    ("phases.2.atoms.3.biso", True),
-    ("phases.0.atoms.1.dof.0", True),
-    ("phases.0.atoms.1.adp.2", True),
-    ("phases.0.atoms.1.occ", True),
+    ("phases.2.atoms.O2.biso", True),
+    ("phases.0.atoms.O.dof.0", True),
+    ("phases.0.atoms.O.adp.2", True),
+    ("phases.0.atoms.O.occ", True),
     ("phases.0.preferred_orientation.r", True),
     ("instrument.source.lines.1.weight", True),
     ("instrument.polarization", True),
@@ -381,7 +381,7 @@ def test_masked_jacobian_is_bit_identical_on_an_intensity_only_stage():
     are identically zero, so dropping the partials they multiply removes a
     multiply by zero.  Bit-identical, not close — an ``allclose`` check here
     would pass for a mask that dropped a term the column needed."""
-    free = ["phases.0.scale", "phases.0.atoms.1.biso",
+    free = ["phases.0.scale", "phases.0.atoms.C.biso",
             "instrument.background.c0", "instrument.background.c1"]
     j_masked, theta, model, table, claimed = _masked_pair(free)
     assert claimed

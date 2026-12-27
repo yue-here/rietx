@@ -1329,7 +1329,7 @@ def test_a_short_clean_list_is_searched_ranked_and_reported_unscored(
     assert set(res.search_complete) == set(res.systems_searched)
     codes = {d.code for d in res.diagnostics}
     assert "INDEX_DATA_INSUFFICIENT" not in codes, sorted(codes)
-    assert "INDEX_PANEL_REDUCED" in codes, sorted(codes)
+    assert "PEAK_LIST_TOO_SHORT" in codes, sorted(codes)
 
     # the certified cell, ranked first by the reduced panel
     assert res.candidates

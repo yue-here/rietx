@@ -217,8 +217,7 @@ stored parameter. Two properties follow.
   the trust-region step in a coordinate even where nothing approaches it, so a
   fit whose strain stays inside {eq}`prof-strain-cap` gets no bound at all and
   is bit-identical to an unbounded build.
-* A finite stored `max` is the caller's claim and outranks it, by the rule the
-  per-stage cell window follows. Declaring any ceiling switches the default off,
+* A finite stored `max` is the caller's claim and outranks it. Declaring any ceiling switches the default off,
   a deliberately enormous one included.
 
 Enforcement is per stage rather than per iteration. A stage that starts below
@@ -654,10 +653,12 @@ clamped to [8, 64]. When the asymmetric extent falls below
 A compile at windows finer than the declared stages' takes
 {{ CLOSING_NODES_PER_FWHM }} nodes per FWHM, clamped to [10, 1024], and treats
 a peak as symmetric below {{ CLOSING_SKIP_EXTENT_FWHM_RATIO }}. The closing
-stage and any model evaluated outside a fit are such compiles. That rule keeps
+stage, `compile_model` called directly and `Refinement.predict` before a fit are
+such compiles. That rule keeps
 the composite peak within a tenth of the counting noise of a 512-node
 reference on lab and synchrotron peaks. The declared stages' rule misses it by
-up to eight times on a lab Lorentzian, and those stages only steer.
+up to eight times on a lab Lorentzian. A default fit runs no closing stage
+unless it frees a magnetic width, so its answer takes the declared stages' rule.
 
 With one aperture at zero the trapezoid {eq}`prof-fcj-weight` has no height,
 and {eq}`prof-fcj-integral` is a ratio of two zeros. Its limit as $h \to 0^+$

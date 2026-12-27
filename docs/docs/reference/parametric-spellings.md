@@ -88,7 +88,7 @@ joint = rx.JointRefinement(lab6, instruments, coordinates=coordinates,
 
 assert [(e.name, e.target) for e in joint.parametric] == [
     ("cell_a", "phases.0.cell.a"),
-    ("B_0_biso", "phases.0.atoms.0.biso"),
-    ("B_1_biso", "phases.0.atoms.1.biso"),
+    ("B_La_biso", "phases.0.atoms.La.biso"),
+    ("B_B_biso", "phases.0.atoms.B.biso"),
 ]
 ```

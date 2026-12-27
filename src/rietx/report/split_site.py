@@ -74,6 +74,7 @@ import warnings
 
 import numpy as np
 
+from .. import _atom_paths
 from ..crystallography.adp import (
     cartesian_basis,
     isotropic_u6,
@@ -283,7 +284,7 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
             "Refinement.split_site_tests() reads the fitted model, and the "
             "structure has changed since the fit: call fit(data) again")
     table = refinement._working_table()
-    kw = dict(mode="rietveld", two_theta_limits=refinement._two_theta_limits,
+    kw = dict(mode="rietveld", two_theta_limits=refinement._limits,
               **refinement._answer_compile())
     model = compile_model(structure, instrument, data, orbit_split=split,
                           moving_paths=set(table.moving_paths), **kw)
@@ -320,7 +321,7 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
             for s in hits:
                 matched[s] = True
             form, alt_atom, separation, bound = found
-            prefix = f"phases.{ip}.atoms.{j}."
+            prefix = _atom_paths.base(ip, phase.atoms, j) + "."
             roles = _site_paths(table, prefix)
             alt_phase = phase.model_copy(deep=True)
             alt_phase.atoms[j] = alt_atom

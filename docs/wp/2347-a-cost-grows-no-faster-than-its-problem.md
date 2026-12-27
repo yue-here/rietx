@@ -224,16 +224,16 @@ common paths.*
 
 | # | where | cost → achievable | owner |
 |---|---|---|---|
-| B1 | `forward.py:3813 texture_intensity_grad`, called per column | bypasses the `_memo` f2 slot and rebuilds the whole harmonic matrix K per column: n_tex·(SF + N·n_tex) → SF + N·n_tex | — |
+| B1 | `forward.py:3813 texture_intensity_grad`, called per column | bypasses the `_memo` f2 slot and rebuilds the whole harmonic matrix K per column: n_tex·(SF + N·n_tex) → SF + N·n_tex | done 2026-12-26 |
 | B2 | `joint.py:652 _joint_answer_significance` | rederives the same column set per (pattern, phase): O(H²·p) per stage → memoise per phase. `:616 _joint_scale_esds` builds dense n×n corr and covariance for diagonal blocks (R) | — |
-| B3 | `model/geometry.py:551 _sigmas` | `einsum("ra,ab,rb->r")` with `optimize=False` is a naive C loop, ×3-4 per kind: O(n_atoms³) → `((g@cov)*g).sum(1)` or each row's ≤18 nonzeros. Not bit-identical (summation order) | — |
-| B4 | `geometry.py:268 _neighbours` / `:181 _shell` | n_asym² pairs × m ops × 125 shifts (27 suffice after centring) → expand the images once, then a cKDTree or cell list | — |
+| B3 | `model/geometry.py:551 _sigmas` | `einsum("ra,ab,rb->r")` with `optimize=False` is a naive C loop, ×3-4 per kind: O(n_atoms³) → `((g@cov)*g).sum(1)` or each row's ≤18 nonzeros. Not bit-identical (summation order) | done 2026-12-26 |
+| B4 | `geometry.py:268 _neighbours` / `:181 _shell` | n_asym² pairs × m ops × 125 shifts (27 suffice after centring) → expand the images once, then a cKDTree or cell list | done 2026-12-26 |
 | B5 | `gui/structure3d.py:1274 _bonds`, `:1526 _polyhedra` | dense n×n×27 translations; `owner.index` in a loop → periodic cKDTree | — |
 | B6 | `crystallography/magnetic/supercell.py:951 _partition_into_child_orbits` (also ~1038, 1069, 1133, 1725) | O(N²) Python → a dict keyed by the rounded wrapped position | a line in WP-1327's Inherited (2026-12-08) |
 | B7 | `crystallography/twins.py:952 applied_twin_merges`; `cif.py:598 _sites_listed_twice` | uncached `site_orbit` per (merge, atom); gemmi per op per same-species pair → one cached orbit per atom through `structure_from_cif`, and a vectorised image compare | — |
 | B8 | `magnetic/isotropy.py` ~2335 `_standard_child`; `representation/distortion.py` ~569, 586, 1751, 2025 | O(\|ops\|·N²), O(\|G\|·N³) worst case; a dense 3N×3N action per operation (R) → hashed permutations, and each action as (perm, 3×3 block) | — |
 | B9 | `forward_tof.py` (~486 `analytic_jacobian = False`, ~1106) | whole-model FD per column with no memo in `phase_peaks`: p·(SF + all windows) → the CW arm's `_memo` first (R) | a line in WP-2328's Inherited (2026-12-08) |
-| B10 | `history/tree.py:475 children()`, called per node by `:580 summary`, `__str__` and `gui/session.py:4353 tree_payload` | O(N²) in nodes, on every `/api/history` request → one parent→children dict per call; an ETag on the route | — |
+| B10 | `history/tree.py:475 children()`, called per node by `:580 summary`, `__str__` and `gui/session.py:4353 tree_payload` | O(N²) in nodes, on every `/api/history` request → one parent→children dict per call; an ETag on the route | done 2026-12-26 |
 | B11 | `schemas/sequential.py:1146 SeriesResult.trajectory` | `next(...)` scan per entry: O(N·p) per path, O(N·p²) through `_series_steps`, `_direction_gaps`, `moved_paths`, `to_table` and `gui/series.py` ~496 → a per-entry `{path: row}` index | — |
 | B12 | `forward.py` ~1097, the Le Bail Newton partition | dense Hessian: O(n_refl²) memory and O(n_refl³) time → banded Cholesky | already WP-2316 |
 | B13 | `optimize/least_squares.py` ~2835, the dense Pawley Jacobian | about 1 GB at 61 000 × 2 230 | already WP-2315 / WP-2317 |
@@ -374,6 +374,163 @@ single `set_vary` call (same free set).
   part).
 
 ## Handover log
+
+### 2026-12-26 (2nd session) — `fit_peaks` takes a third of the time, and the waits before a first cell are measured (ghostshift runner)
+
+`fit_peaks` was slow in a few solves only. Where a minimum has a component at zero intensity, or a
+width or position on its limit, scipy's TRF creeps towards the limit and never lands. On the FAP
+pattern 9 of 173 solves ran out of their budget of 600 to 1 000 evaluations, and those nine used about half
+of the 13 800. Their lines came back as `fit_failed`. A second solver now finishes such a solve.
+
+*Measured* (Windows 11, Ryzen 3900X, one BLAS thread, processor seconds, median of three; eleven
+public patterns; the positions named to `fit_peaks` are the ones `pick_peaks` found).
+
+| pattern | lines | `fit_peaks` before | after | `pick_peaks` before | after |
+|---|---|---|---|---|---|
+| FAP, laboratory doublet, dense | 186 | 21.4 | 3.5 | 7.1 | 2.6 |
+| zircon, laboratory | 78 | 4.2 | 1.1 | 2.4 | 1.6 |
+| NAC, 11-BM, sharp | 296 | 3.1 | 1.8 | 2.6 | 2.3 |
+| brucite, laboratory, broad | 43 | 2.8 | 0.5 | 1.8 | 1.0 |
+| CuCr2O4, 11-BM | 53 | 1.4 | 0.5 | 1.3 | 0.8 |
+| CPD-1a mixture | 37 | 1.2 | 0.4 | 0.4 | 0.3 |
+| LaB6 660a, 11-BM, 132 992 points | 133 | 0.8 | 0.6 | 1.0 | 0.8 |
+| fluorite, few lines | 18 | 0.7 | 0.2 | 0.1 | 0.1 |
+| corundum | 59 | 0.5 | 0.4 | 0.6 | 0.4 |
+| SRM 660c, laboratory | 37 | 0.4 | 0.2 | 2.1 | 0.7 |
+| zincite | 34 | 0.2 | 0.2 | 0.2 | 0.2 |
+
+Evaluations in `fit_peaks`: 13 800 to 6 823 on FAP, 6 058 to 2 582 on zircon, 7 526 to 5 279 on NAC.
+A synthetic pattern of 40 lines 0.22° apart took 2.6 s and takes 1.0. The 9 to 13 s this file quoted
+came from a pattern it does not name, so that figure was not reproduced.
+
+*What was done* (`indexing/peakfit.py`).
+
+- `_solve` gives TRF 100 evaluations, then hands its point to `optimize/lm.minimize`, which lands on
+  a limit exactly. This applies to positions a caller names (`fit_peaks`, the GUI's peak editor) and
+  to the trial behind `unnamed_neighbour`. Over 1 897 solves, each one TRF finishes late comes out
+  within 0.05 esd. Starting with the second solver was tried and refused: 37 solves ended in a worse
+  minimum.
+- The profiles of a group are drawn by the compiled kernels in one call, and the numpy loop stays as
+  the oracle. This is what makes `pick_peaks` faster.
+- Two components that land on one position now carry infinite esds. The covariance had cut the
+  direction that splits them and returned small ones. *Replaced at the merge into batch 26:* the test is
+  `statistics.discarded_directions`, the one a refinement uses, so no distance of ours decides it.
+
+*What moved.* Every `pick_peaks` line keeps its flags and moves by less than 0.002 esd. In
+`fit_peaks`, a line whose solve had finished keeps position and intensity to 0.001 esd and its esds to
+4 %, with these exceptions to "the same flags":
+
+- All 33 lines that were `fit_failed` (20 on FAP, 9 zircon, 2 NAC, 2 brucite) now have an answer. Six became usable.
+- Four strong NAC lines gained `unnamed_neighbour`. Their window fits at χ² 22 to 78, and one more
+  component brings it to 2.5 to 16. By eye each is one line. The component stands half a width below it,
+  so it is that line's own tail, and the flag's help now says that it can be.
+- One zircon component at 104.26° became usable at I/σ 1.9 and ±75°. It shares its window with a dead component,
+  and the covariance of the two is singular to rounding. *Repaired at the merge into batch 26:* it reads
+  `position_unmeasured` again. Over 21 public patterns the repair takes 8 of 2 696 usable lines out, with esds of
+  25 to 143°, or 24 to 1 160 widths. The next largest is 1.25 widths. No `pick_peaks` line changes.
+- The six others were looked at on the pattern. FAP 83.62° and zircon 62.74° are shoulders, and FAP 42.16° is a
+  line. NAC 41.640° and 41.644° split one visible line, and say `unresolved_shoulder`. Zircon 67.64 ± 0.03° sits on a
+  flank where the counts do not show it, at I/σ 1.9.
+- The esds of FAP's 39.98° line shrank, by 7 % in position and 16 % in intensity. Its neighbour has
+  zero intensity, and stopped at another meaningless position.
+
+*Added at the merge into batch 26.* `generality-review` moved both new constants from tier 1 to tier 3. The stop was then varied on 21
+public patterns. At 1e-10 no line changes between usable and not, and the largest move is 0.0019 esd. At 1e-8 five usable
+`fit_peaks` lines are lost. At 1e-14 one is gained, at I/σ 1.2.
+Tutorial 03 now prints its orthorhombic cell as 4.96, 5.74, 7.97 Å, where it was 7.97, 4.96, 5.74. The lattice, volume and
+esds are the same. So the order in which the search returns axes follows changes in the peak positions of under 0.002 esd.
+
+*Left for the indexing owner.* The same hand-over inside `pick_peaks` would save up to 2.6 s more, on FAP. It
+changes the list: four more usable lines on NAC, each a strong line's axial tail 0.0025 to 0.003°
+low. Not built.
+
+*The next two waits.* Seconds before the first cell of `index_pattern`, on corundum: 0.5 for the shift
+screen (0.65 before), 1.1 to the first ungraded cells, 4.4 to the first graded list (cubic, wrong),
+9.7 to the true hexagonal cell, ungraded, and 19 to it graded (21 before). On cubic LaB6 the
+graded true cell comes at 3.3. Three repairs took the tenth off, with every bit kept
+(`pairs.pair_shift_template`, `qspace.design_matrix`, `qspace.cell_from_af`).
+`python -m tests.unit_replay` gives the same digest before and after for all 13 engine units of
+corundum and a synthetic monoclinic list.
+`read_pattern` takes 0.3 s on the 5.7 MB file and `auto_background` took 2.1 s, now 1.6: `arpls`
+built one constant matrix at every pass (same bits).
+
+*Gates* (Windows, `[dev]`). `tests/test_acceptance_indexing.py` 45 passed. Peak, indexing, GUI peak
+and background files with their slow rows: 1 358 passed, 1 skipped. No full suite was run.
+
+*Left, with seconds.*
+
+- `search_svd` takes 3 s of the 4.4 before a cubic list, and 5.5 s of the hexagonal step, whatever the
+  other two engines found. Changing the order of the engines is an indexing decision.
+- In the hexagonal step the dichotomy's leaf refinements (`_accept`) take 5 s. No function holds more
+  than 6 % of the time, so a further gain needs a kernel and not a repair.
+- `arpls` solves a symmetric system with a general banded solver. A Cholesky one is 1.8 times faster.
+  It moves the baseline by up to 8e-4 of itself at λ = 1e10, since the system is that badly conditioned.
+- `pick_peaks` on corundum returns a line at 150.088°, outside the 5-150° pattern, and `fit_peaks`
+  then refuses that position by name.
+
+### 2026-12-26 — seven costs that grew faster than their problem, found by a sweep of sizes (ghostshift runner)
+
+A sweep of one size at a time, on synthetic patterns, found seven places that did more work than
+their problem asks. Each is repaired and has a test that counts calls (`tests/test_cost_growth.py`).
+This file stays the inventory: B1, B3, B4 and B10 are done here, and B11 no longer costs anything
+that shows (150 patterns, every trajectory, under 0.02 s).
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, one BLAS thread, processor seconds, the
+better of two runs; three runs above 8 s are single. Other work ran on the machine).
+
+| what | size | before | after |
+|---|---|---|---|
+| report of one phase | 412 / 834 / 1 653 reflections | 2.5 / 11 / 51 | 2.4 / 7.8 / 34 |
+| geometry table with esds | 100 atoms, P-1, all free | 3.1 | 2.0 |
+| the fit of that structure, three steps | 100 atoms | 6.1 | 4.1 |
+| `evaluate` | 10 phases, 7 878 reflections | 2.9 | 1.5 |
+| peak search | 178 / 100 peaks | 4.3 / 6.3 | 3.5 / 4.3 |
+| history sent to the GUI | 2 000 steps | 0.36 | 0.02 |
+| `print(ref.history)` | 2 000 steps | 0.25 | under 0.02 |
+| one Jacobian of 44 texture coefficients | 1 653 reflections, 30 atoms | 0.27 | 0.02 |
+
+*What each did, and what moved.*
+
+- *Bond search* (B4, `model/geometry._neighbours`). It placed every atom's images again for each
+  atom it searched around. They are placed once. The rows and their order are the same bits.
+- *Variances* (B3, `lapack.quadratic_forms`). numpy runs a product of three operands as one plain
+  loop. The geometry esds, the background band and the joint fit's esds now make two BLAS products.
+  Over 26 953 numbers from five space groups and a fit, only esds moved, by at most 1.9e-15 of
+  themselves. The bound is in the docstring and the test holds it.
+- *Peak fit* (`indexing/peakfit._GroupModel._shapes`). The Jacobian drew again the profiles the
+  residual at the same point had drawn. Same bits (2 884 numbers).
+- *Observed intensities* (`forward.structure_intensity_partition`). One Python call per reflection
+  and line became the planes the fit drew. It agrees to 1e-15.
+- *Strain screen* (`report/strain._as_solved`). WP-1335 has the entry.
+- *Texture columns* (B1). Each coefficient's column rebuilt the whole harmonic matrix and |F|². Both
+  go through the model's memo. Same bits.
+- *History* (B10). `children()` walks the tree, and two readers called it once a step.
+
+*Macs.* The bit-pinned goldens run only there. The regrouped sums could move the last digits of a
+geometry esd, a background band, a joint esd, an observed intensity (so R_Bragg and R_F) and a
+strain-screen number. No golden path in `tests/test_backend_shim.py` was run here.
+The peak fit, the texture columns, the bond search and the history cannot move.
+
+*Grows badly and left.*
+
+- A Pawley fit whose peaks overlap completely took 1.0 s at 412 reflections, 10 s at 834 and 460 s at
+  1 653 (three-step plan, Lorentzian width 0.1°, 4 000 points, under the profiler). At 1 653, 394 s
+  was conjugate-gradient steps through a factor of a singular block: 27 280 of them, about 81 a face, where a
+  sound block needs one or two. The solve then spends its whole budget
+  (`bccg._PCG_BUDGET_PER_VARIABLE`, two products a variable). A shorter walk is a change of stop, so
+  it is left for WP-2315's solver. *Repaired the same day: WP-2315's 10th session.*
+- The Le Bail gap in the report takes 86 s for 10 phases with 7 878 reflections, on 4 000 points. It
+  needs 507 cycles, and each factors a dense matrix. WP-1335 has the open task. The cause was read later that day:
+  about 90 plain cycles, then 414 Newton steps in which `forward._newton_partition`'s free set falls from 7 849
+  reflections to 1 243 a few at a time. The factorisations are 68 s of its 146 s (busy machine).
+  It is the face-by-face walk WP-2315 replaced for Pawley.
+- `fit_peaks` still takes 9 to 13 s for 40 peaks: scipy's TRF runs over 300 iterations at its 1e-12
+  stop. A looser stop is a tolerance change. *Repaired the same day: the entry above.*
+- A joint fit holds its Jacobian dense up to 256 MiB, by WP-2355's own switch. At 30 patterns that
+  is 104 MB, held three times at the answer.
+- Everything else grew no faster than its size: compile, residual, Jacobian and opening a project
+  (1 000 steps, 1.8 s), up to 60 000 points, 151 free parameters, 8 emission lines and a series of
+  150 patterns.
 
 ### 2026-12-13 — post-close record (bookkeeping PR #2217)
 

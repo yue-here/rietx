@@ -575,8 +575,13 @@ the 2nd session. Rule 3 cuts a line whose only evidence is a run on rietx's own 
   `schemas.structure.fitted_without_atoms`, which the GUI reads too. A phase at scale 0 with `vary=False` still
   runs, for its tick marks. *Settled by Claude under Rule 1 and a blind check.* The placeholder's |F|², intensity,
   cell mass, R_Bragg, bonds and µR are no longer reported, and no CIF or foreign file writes the atom. Left as they
-  were: the GUI's live preview while a value is edited, µ(λ) on a time-of-flight bank, and whether the 3D picture
-  should draw the atom.
+  were: µ(λ) on a time-of-flight bank, and whether the 3D picture should draw the atom. *The GUI's curves without a
+  fit, closed the same day* (branch `gui-preview-cell-only`): in Rietveld mode the preview, a step the window moves to
+  and History's comparison drew the carbon's peaks, up to 325 000 counts over data of 19 700 on `fap`. The phase now
+  adds nothing to them and keeps its ticks (`refine._draw_without_atoms`), `replay` refuses it as `evaluate` does, and the
+  Pattern graph's title line names it. Left: a Pawley or Le Bail phase before its first fit is previewed at the flat
+  starting intensities, with atoms or without. The scale slider of a phase with no atoms moves nothing. A
+  time-of-flight step redrawn from history still draws the atom, and only a history from before the refusal holds one.
 - The size is written at the primary line's wavelength, and the size report reads it at the longest line's. On Cu Kα
   the two differ by 0.25 %.
 
