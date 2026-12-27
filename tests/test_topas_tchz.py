@@ -135,7 +135,8 @@ def test_a_slot_may_name_a_declared_parameter(tmp_path):
 
 @pytest.mark.parametrize("value, vary", [
     ("=u0;", None), ("= 2*u0 - 0.004;", None), ("=u0; min 0 max 1", None),
-    ("=u0;: 0.004", None), ("=other;: 0.004`_0.0002", True)])
+    ("=u0;: 0.004", None), ("=u0;: 5.e-3", None),
+    ("=other;: 0.004`_0.0002", True), ("=other;: 4.e-3`_2.e-4", True)])
 def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
     """``=expr;`` is how a ``.inp`` ties a slot to a ``prm`` (Technical
     Reference v6 §2.4), so its ``;`` belongs to the value. The number TOPAS
@@ -154,7 +155,7 @@ def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
     assert inst.profile.u.value == pytest.approx(0.034)
 
 
-@pytest.mark.parametrize("value", ["=nowhere;", "=0.004; 0.009", "=0.004;: 5.e-3"])
+@pytest.mark.parametrize("value", ["=nowhere;", "=0.004; 0.009", "=0.004;: n"])
 def test_a_slot_equation_that_is_not_read_whole_is_refused(tmp_path, value):
     model = _with_call(tmp_path, f"TCHZ_Peak_Type(pku, {value}, !pkv, -0.002, !pkw, 0.003, "
                                  "!pkx, 0.03, !pky, 0.008, !pkz, 0.0015)")

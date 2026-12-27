@@ -415,11 +415,14 @@ E \;=\; \text{an orthonormal basis of } M V \,\cap\, \operatorname{span}(R_0 A),
 
 {source}`rietx.crystallography.wyckoff.axial_basis`
 
-with $A$ the template's inertia axes. $\dim V$ is 0, 1 or 3, never 2:
+with $A$ the inertia axes of the whole body, the listed atoms with their images
+under $G_o$. An SO₄ tetrahedron on a $\bar{4}$ site lists S and one O. Those two
+atoms lie on one line, and the tetrahedron does not. $\dim V$ is 0, 1 or 3, never 2:
 $\det(R)\,R$ is a proper rotation, and a proper rotation other than the
 identity fixes one line. So a body on a mirror or a 2-fold turns about one
 axis, a body on a centre turns freely, and a body on a site with two or more
-symmetry axes does not turn at all. A turn about a direction in $V$ commutes
+symmetry axes does not turn at all. A linear body does not turn about its own
+axis on any site. A turn about a direction in $V$ commutes
 with every operation of $G_o$, so the listed atoms and their images move as one
 rigid set and stay on their sites through every stage and every commit, where
 the chart is the identity.

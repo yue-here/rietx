@@ -837,3 +837,20 @@ def test_a_phase_with_its_own_operation_list_is_generated_from_the_list():
     # odd k is present, so the absence above is the translation's and not an
     # empty corner of the list
     assert np.any(hkl[:, 1] % 2 == 1)
+
+
+# --------------------------------------------- the hkl-grid refusal on a bank
+def test_a_refused_hkl_grid_on_a_bank_prints_no_wavelength_nobody_set():
+    """#2173: a real 30 Å cell on a bank reaching d = 0.19 Å passes the grid
+    ceiling.  The bank hands the generator a stand-in λ = 2·d_min at 180°, and
+    the refusal printed both.  It names the d_min alone now, and a genuinely
+    large cell with the narrower range that fits it: cropped, the bank
+    compiles."""
+    x = np.linspace(0.185 * DIFC, 3.0 * DIFC, 2001)
+    data = blank_pattern(x)
+    with pytest.raises(ValueError, match="refusing to enumerate reflections for cell a=30") as err:
+        compile_tof_model(silicon(a=30.0), bank(), data)
+    said = str(err.value)
+    assert "λ=" not in said and "2θ_max" not in said and "d_min=0.1" in said
+    assert "genuinely large cell" in said and "PatternData.crop" in said
+    compile_tof_model(silicon(a=30.0), bank(), data.crop(1.0 * DIFC, 3.0 * DIFC))

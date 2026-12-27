@@ -17,18 +17,25 @@ just over a strict ``1e-4``, exactly as B11's does.
 
 from __future__ import annotations
 
+import math
+
 import gemmi
 import numpy as np
 import pytest
 
 from rietx.crystallography.symmetry import (
     SITE_TOL,
+    as_group,
+    expand_orbit,
     expand_positions,
     get_spacegroup,
     setting_alternatives,
     site_orbit,
+    site_stabilizer_indices,
+    site_twin_merge,
     snap_diagnostics,
 )
+from rietx.crystallography.wyckoff import site_constraints
 from rietx.refine import _symmetry_silence_diagnostics
 from rietx.schemas.common import Parameter as P
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -181,8 +188,6 @@ def test_one_authority_serves_the_forward_model_and_the_constraints() -> None:
 
 
 def test_wyckoff_multiplicity_follows() -> None:
-    from rietx.crystallography.wyckoff import site_constraints
-
     sc = site_constraints("R -3 m:H", B11_SHAPE)
     assert sc.multiplicity == 18
     assert sc.wyckoff.startswith("18")
@@ -466,3 +471,29 @@ def test_a_reader_and_a_fit_report_the_same_fact_from_one_builder() -> None:
     assert built.message == at_fit.message
     assert built.suggestion == at_fit.suggestion
     assert built.where == at_fit.where
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf])
+@pytest.mark.parametrize("space_group", ["P 1", "P 4"])
+def test_a_position_that_is_not_finite_is_refused_by_every_reader_of_a_site(
+        space_group, bad):
+    """#2603: a NaN image matches nothing, itself included, so the walk over
+    the images never ended (since WP-2349), and ``site_stabilizer_indices``
+    answered that no operation, not even the identity, fixes the site."""
+
+    sg = as_group(space_group)
+    at = np.array([0.1, bad, 0.0])
+    cell = (5.0, 5.0, 6.0, 90.0, 90.0, 90.0)
+    for read in (lambda: site_orbit(sg, at), lambda: expand_orbit(sg, at),
+                 lambda: expand_positions(sg, at), lambda: site_stabilizer_indices(sg, at),
+                 lambda: site_twin_merge(sg, cell, at),
+                 lambda: site_constraints(space_group, at)):
+        with pytest.raises(ValueError, match=r"xyz \(0\.1, (nan|inf), 0\.0\) is not finite"):
+            read()
+
+
+@pytest.mark.parametrize("tol", [math.nan, -1e-4])
+def test_a_tolerance_that_is_none_is_refused(tol):
+    """The same endless walk, reached through a ``tol`` no operation passes."""
+    with pytest.raises(ValueError, match="tol .* must be 0 or more"):
+        site_orbit(as_group("P 4"), np.array([0.1, 0.2, 0.3]), tol=tol)

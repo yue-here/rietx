@@ -98,6 +98,7 @@ from .symmetry import (
     MAX_HKL_GRID_POINTS,
     OperatorGroup,
     ReflectionSet,
+    _grid_reach,
     _laue_rotations,
     _order_by_d,
     get_spacegroup,
@@ -316,7 +317,7 @@ def lattice_two_theta(space_group,
         raise ValueError(
             f"refusing to enumerate the reciprocal lattice for cell "
             f"a={cell[0]:g}, b={cell[1]:g}, c={cell[2]:g} Å at "
-            f"d_min={d_min:.4g} Å: {n_grid:.2e} grid points "
+            f"{_grid_reach(d_min, wavelength, two_theta_max)}: {n_grid:.2e} grid points "
             f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
     grids = np.meshgrid(*[np.arange(-b, b + 1) for b in bounds], indexing="ij")
     hkl = np.column_stack([g.ravel() for g in grids]).astype(np.int64)
@@ -363,8 +364,8 @@ def _parent_grid(sg, cell, wavelength: float, two_theta_max: float, *,
     if n_grid > MAX_HKL_GRID_POINTS:
         raise ValueError(
             f"refusing to enumerate satellites for cell a={a:g}, b={b:g}, "
-            f"c={c:g} Å at d_min={d_min:.4g} Å (λ={wavelength:g} Å, "
-            f"2θ_max={two_theta_max:g}°): index ranges ±{hmax}, ±{kmax}, "
+            f"c={c:g} Å at {_grid_reach(d_min, wavelength, two_theta_max)}: "
+            f"index ranges ±{hmax}, ±{kmax}, "
             f"±{lmax} span {n_grid:.2e} grid points "
             f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
 
