@@ -191,8 +191,6 @@ print(report.residual_peaks[:10])                         # rule 10
 print(ref.summary(deliverable="structure", report=report))  # §4b
 ```
 
-**Read the Pawley fit's GoF and `ref.report().residual_peaks` before you hold its profile.** No atom causes that misfit: check cell (§1), widths, missing phases.
-
 **Stop when the question is answered (§4b).** For a structure, check three stop conditions; go on only if what is left could change the answer:
 
 22. every diagnostic is resolved, or understood and reported;

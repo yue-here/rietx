@@ -234,6 +234,10 @@ profile without a look. One sentence in § 10 says to read GoF and `residual_pea
 calls paid for it, so `SKILL.md` is at 17 000 B, its budget. Settled by Claude, blind-checked. The check asked that cell and
 phase not be given as the only causes, so the widths are named too.
 
+*The sentence was cut on 2026-12-27.* Its only evidence is rietx's own fits, and Rule 4 wants an outside source. McCusker et al. (1999)
+come nearest (pp. 7-8 of the PDF): the peak positions must match well before structural or profile parameters are refined. They take the structure-free
+widths as starting values and hold none. Toby (2006) compares the Pawley and Rietveld fits at the end. Rule 4's shorter form stays.
+
 - **2026-12-25 (hunt 4)** — every python block of the skill's references runs in `tests/test_skill_blocks.py`, about 12 s
   (ghostshift runner, branch `hunt4-fixes-1225`). The indexing loop's Pawley call had raised since WP-2341 and now passes
   `plan="pawley_default"`. The history file's swap block no longer takes `max()` of an empty list. The list of versioned contracts has its

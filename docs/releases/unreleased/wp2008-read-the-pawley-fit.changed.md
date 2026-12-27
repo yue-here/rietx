@@ -1,1 +1,0 @@
-- The agent skill's worked fit says to read the Pawley fit's GoF and residual peaks, and to correct the cell or add the missing phase, before its profile is held (WP-2008).
