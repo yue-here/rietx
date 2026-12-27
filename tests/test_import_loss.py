@@ -566,6 +566,7 @@ def _planted_project(where, key, value):
     ("phase", "RBModels", {"Residue": [{"RBId": 1}]}, "body"),
     ("General", "Modulated", True, "correction"),
     ("General", "Super", 1, "correction"),
+    ("General", "SpnIds", {"Ferrocene": 1}, "setting"),
     ("General", "SH Texture", {"Order": 4, "SH Coeff": [False, {"C(4,1,1)": 0.2}]},
      "correction"),
     ("HAP", "Babinet", {"BabA": [0.4, False], "BabU": [0.0, False]}, "correction"),
