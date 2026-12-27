@@ -213,8 +213,8 @@ def test_a_rejected_one_stage_fit_falls_back_to_the_plan(monkeypatch, tmp_path, 
     """
     f = zincite
     start = f.ref._head_id
-    real = refine_mod._rejected
-    monkeypatch.setattr(refine_mod, "_rejected",
+    real = refine_mod._passed_over
+    monkeypatch.setattr(refine_mod, "_passed_over",
                         lambda fit: (any(s.name == "warm_refit" for s in fit.stages)
                                      or real(fit)))
     runs_root = tmp_path / "runs"
@@ -324,7 +324,7 @@ def test_a_plan_freeing_what_the_converged_fit_held_runs_staged(zincite):
         res = zincite.ref.fit(zincite.inputs.data, plan=plan, **zincite.kw)
     assert _declared(res) == [s.name for s in plan.stages]
     line = _summary_plan_line(zincite.ref)
-    assert "in stages, because this fit frees phases.0.atoms.0.dof.0" in line, line
+    assert "in stages, because this fit frees phases.0.atoms.O.dof.0" in line, line
     assert "which the last fit held" in line
 
     # that answer freed the coordinates, so fitting it again is a re-fit

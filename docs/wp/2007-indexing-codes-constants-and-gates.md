@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-24 — Mike's answers 4, 7, 9 and the per-cell record of 5 are on `main` (PR #2615); his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
+Milestone: generality · Status: 🔄 2026-12-26 — Mike's answers on the 155 open rows are built (branch `mike-answers-1059`) and date none; 144 rows wait for that date; `MOMENT_PAIR_DEGENERATE` waits for PR #1475 and the benchmark is owed; Mike's own branches hold 1, 2, 3, 6, 8 of the 2026-12-23 answers and #2525
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -39,6 +39,20 @@ than reports.
 ranking over one population and is the regression gate, not a family.
 
 ### Inherited
+
+- **2026-12-25, from PR #2645 (listed there under "Not changed"): two C lattices on the same axes
+  merge into one row.** Duplicate removal compares the metrics of two candidates with one letter,
+  and a metric does not show which face is centred. So C 5.1, 7.9, 11.3 Å and C 7.9, 11.3, 5.1 Å
+  count as one lattice. The row keeps one of the two cells, and an engine that found the other
+  is counted as agreeing with it.
+  *Reproduced on this tree* (`engines.dedup_groups`, exact simulated lines): that pair,
+  C 5.1, 7.9, 11.3 with C 5.1, 11.3, 7.9 Å, and monoclinic C 9.0, 5.7, 10.4 with C 10.4, 5.7, 9.0 Å at
+  β = 95° each come back as one group. Their lines are up to 0.008 to 0.016 Å⁻² apart in 1/d².
+  Whether one search ever returns both was not measured.
+  *A likely fix.* `reduce.same_face_centred_lattice`, which PR #2645 added, tells such a pair apart.
+  `engines._dedup_admits` asks it only where the two letters differ. Asking it for C with C costs a
+  test per pair, in the pass whose cost [2415](2415-duplicate-removal-costs-more-than-the-search.md)
+  is about, and it can move a unit's digest. No issue is open for it.
 
 - **2026-12-23, from the issue triage (#2526, a bug): the ambiguity sweep loses LaB6's cubic
   partner when the tetragonal cell is the fitted one.** The tetragonal P cell (a/√2, a/√2, a) gives
@@ -194,7 +208,7 @@ and 9; then 8; then 4.
    read as validated.
 3. `fom_panel_disagrees` caps.
 4. Coarse lines are searched and capped. Four lines are searched in cubic only, and fewer are refused.
-   *Built 2026-12-24. The bar's value, 1e-3, is not ruled.*
+   *Built 2026-12-24. The bar's value, 1e-3, stays, and its row stays open (2026-12-25, below).*
 5. The `quick` budgets hold at tier 3 once #2525 is fixed. The ranking order stays, and each cell records
    which engines never finished its system. *The record is built 2026-12-24.*
 6. `MIN_AGREEMENT` stays 2, at tier 3, provisional until #2476. *Entered 2026-12-23.*
@@ -206,6 +220,42 @@ and 9; then 8; then 4.
 9. A lowered `min_volume` does not silence `INDEX_VOLUME_TOO_SMALL`. *Built 2026-12-24.*
 
 Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker reflections (#2522).
+
+**2026-12-25, Mike, on #1059**, on three later questions.
+
+1. *The coarse-line bar stays at a median σ(Q)/Q of 1e-3, and its audit row stays open.* The cap changed none
+   of 232 grades in Mike's runs. It is taken up again when a real list holds a correct cell at `medium` by
+   `position_precision_low` alone. The five readings of answer 4 and 7 in the 2026-12-24 entry are what Mike
+   meant, and both names stay.
+2. *`PawleyValidation.unmatched_observed` counts by height alone.* The fit report's second condition, that a
+   peak stands clear on both its sides, does not reach it.
+3. *Its 0.08° scales with wavelength, never above 0.08°*, inside `_unmatched_observed` and not in
+   `LAYER0_MATCH_TOL_DEG`. It stays a printed number that no gate, caveat or rank reads. Mike asked for a
+   count on broad peaks at Mo or Ag Kα as well. *Counted 2026-12-25: it misleads there on one kind of pattern
+   (the entry of that date).* **Settled 2026-12-25, 21:59Z, by Claude on Mike's behalf:** scale it, and never
+   under half the line's predicted width. *Built 2026-12-26.*
+
+**2026-12-26, Mike, on [#1059](https://github.com/yue-here/rietx/issues/1059)**, on the 155 open rows and
+two questions about σ. The answer is yes to every proposal but eight, and it dates no row: Mike does that row by row.
+What follows is what binds. The evidence is in each row.
+
+1. *Kept against the proposal:* `VOLUME_ENVELOPE_SLACK` 1.5, `PEAK_ALIAS_RATIO_RANGE`, `TRIM_RETRY` 1,
+   `PAIR_NULL_REPLICATES` 200, `shift_template=None`, and `PAIR_REFUTE_K_FRACTION` 0.6 with its use in adopting
+   a shift law. The word "refuted" goes and each law's count is reported.
+2. *`INDEX_BRAVAIS_AMBIGUOUS` stays and prints the obliquity.* It also caps the grade, so dropping it is a
+   second decision. spglib is asked at one esd.
+3. *`_OCCUPANCY_RTOL` takes the nuclear occupancy check's rule*: warn past the printed digits, refuse from 0.5 %.
+4. *Gone:* the picker's separation and width-scale numbers, `PAIR_MAX_P`, the width quartile (now the median),
+   and both ends of the validation slack. Its 6° without an upper angle has its own name.
+5. *Waiting on something named:* `MOMENT_PAIR_DEGENERATE` reads the whole matrix after PR #1475, and checks its
+   sum first. The asymmetry and axial-tail messages go once the number on each line has its field.
+6. *0.95 (`MOMENT_PAIR_RHO_MIN`) and 0.01 (`PEAK_FDR_Q`) are not literature numbers* until someone has read the source.
+7. *A time budget of 0 is refused*, and the message names `preset="full"`.
+8. *σ on a picked position stays the counting error*, and the manual says what it leaves out. A term for the
+   line shape reopens on a second public laboratory list that gains a rank from it.
+9. *A lattice near a higher symmetry keeps today's width* (`UNCANCELLABLE_METRIC_RTOL`).
+
+*Built 2026-12-26 on `mike-answers-1059`, all but 5.*
 
 ## Non-goals
 
@@ -248,6 +298,9 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
       `INDEX_IMPURITY_LINES` and `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` withdrawn to fields,
       `PEAK_POSITION_PRECISION` narrowed. *2026-12-24:* answer 4 is built, so only a list under four lines is refused.
       Answers 1 to 3 are on Mike's branch.
+- [ ] The validation count's tolerance at short wavelength (ruling 3 of 2026-12-25). It waits for Mike's
+      choice between three forms, which the 2026-12-25 entry gives.
+- [ ] Two C lattices on the same axes stay two rows (§ Inherited, 2026-12-25). The call is Mike's.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
       final tree, its ranking recorded against the last nightly's.
 - [ ] Tests; the fast count moved by exactly the tests added.
@@ -271,6 +324,119 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-26 (3rd session) — Mike's answers on the 155 open rows built (ghostshift runner, branch `mike-answers-1059`)
+
+Indexing loses seven numbers of its own, the reader and the report three more, and one duplicate message goes.
+A search now says what its size caps left out. 144 rows stay open, each with its evidence, because Mike dated none.
+
+*Done*, one commit a theme, each reverting alone: the picker's separation and width-scale numbers; the channel count of a
+drawn window; one short-list code; the median width; the picker's numerical floor on its own row; the pair
+screen's word and p; one spglib tolerance and the printed obliquity; the validation slack; the refusal of a
+budget of 0; the misfit outside a bank's regions, printed always (WP-2004); the `.pcr` occupancy rule (WP-2006);
+the caps' counts and the ambiguity walk's end; the manual on σ; and the evidence in the rows.
+
+*Measured* (this Windows desktop, `[dev]`, development data).
+- `test_acceptance_indexing.py`: 45 passed before and after. Of its 25 searches 23 return the same list, cell for cell, with
+  the same grades. The other two are short lists, and only the name of their code changes.
+- spglib at 1 σ gives the sweep's answer in every field on 3 000 nearly symmetric cells. 3 σ alone moves the system on 629.
+- The numerical floor at a tenth and ten times its value moves no position by more than 0.002 σ on five patterns.
+- *The X'Pert list's rank 5 does not come back.* Its settings were `systems=("trigonal",)`, 30 s a unit, 90 s in all and
+  `validate=False`, on a list picked with `test_acceptance_srm1976a_texture`'s instrument between 20° and 118.6°. Run alone,
+  the known cell is first there, on this base, on this branch and on the tree of that day, from the same stored list. With 6 or 8 s a unit it is third,
+  found by the dichotomy alone, because svd is cut. The run that gave rank 5 had three searches going at once, so the
+  clock is the likely cause. That run called its search complete, and that is not explained.
+
+*Calls settled by Claude, for Mike to reverse.*
+- Names: `ReflectionPairScreen.n_clustered_by_template`, `BravaisOpinion.obliquity_deg` (the literature's word, after
+  Le Page) and `VALIDATION_SLACK_NO_RANGE_DEG`.
+- The magnetic match reuses `FULLPROF_OCCUPANCY_UNEQUAL`, since it is one rule at two sites.
+- `preset="full"` still leaves 30 s for each engine and system. The refusal says so.
+
+- Every indexing, peak, extinction and magnetic test file with its slow rows: 4 436 passed, 4 skipped, 8 xfailed. The
+  tree-wide files, sphinx and CI's lints pass. The standard fit's printout is unchanged against the stack's step 26.
+
+*Not run:* the full suite, and the graded benchmark (`tests.bethanechol_benchmark`), which is owed on the final tree.
+*Next:* Mike's date on each row; PR #1475 for the moment pairs; Yue's names for the two peak fields.
+
+### 2026-12-26 (2nd session) — the unmatched count scales with wavelength; why a picked line sits further off than its σ (ghostshift runner, branch `picked-sigma-1226`)
+
+At short wavelength the count of observed peaks on no line now tells a cell 0.5 % off from the right one. The error bar on a
+picked position turned out to be right for the noise. What it leaves out is the line shape and the 2θ zero.
+
+*Built.* `PawleyValidation.unmatched_observed` uses min(0.08°, max(0.08° × λ/1.5405, half the predicted width)). No gate,
+caveat or rank reads it. `LAYER0_MATCH_TOL_DEG` keeps its value. The reference wavelength has its own audit row, and
+`ABSENT_WINDOW_FWHM`'s row names both uses of the half and stays `unaudited`.
+
+*Findings* (development data, this Windows desktop, `[dev]`; tables in `2007-batch/README.md`):
+
+- With the right shape, σ is calibrated: the median distance is 0.4 to 0.7 σ for single lines, doublets, resolved pairs,
+  slopes and a declared axial tail.
+- An axial tail the instrument does not declare moves a line by 0.1 of its width. That is 4 to 42 σ.
+- On the laboratory patterns one smooth shift takes the median from 1.0-7.6 σ to 0.6-1.4 σ. Brucite's reference is too
+  poor to say. At 11-BM 3 to 4 σ remain, about 10⁻⁴°.
+- `UNCANCELLABLE_METRIC_RTOL` does admit 1.5° where it says 3°. Its 3° was a session's choice, never a ruling, and this file
+  already asks whether it costs too much power. So nothing changed but a test's docstring.
+
+*Waiting on Mike*, drafted and not sent: a floor under σ, or none; and which width a near-symmetry of the lattice counts at.
+
+*Not covered*: a monoclinic or triclinic pattern, and a floor's effect on the benchmark.
+
+### 2026-12-26 — the picker's and the engines' numbers halved and doubled on measured patterns (ghostshift runner, branch `audit-1226`)
+
+No audit row moved, and no code changed. The picker's `settles` lines asked for a second laboratory's patterns.
+`2007-batch/pick_sweep.py` supplies eleven, from seven instruments, and its README gives the counts in § The picker
+sweep and § The search sweep on real lists. The rows stay `unaudited` because their tiers are Mike's.
+
+*Findings*:
+
+- The asymmetry warning and the axial-tail warning fire on all eleven patterns.
+- `PEAK_ALIAS_RATIO_RANGE` moved no line on any pattern, so it is a candidate for removal.
+- σ on a picked position is too small by a factor of 1.3 to 11 in the median, so `MATCH_SIGMA` is not a Gaussian 3 σ on a
+  picked list.
+- Cr₂WO₆'s cell is found only through the inlier retry, a second family for that rule's numbers.
+
+*Not covered*: a monoclinic or triclinic search, the prior-cell numbers, and the validation fit.
+Next: Mike's word on each row. A proposal per row is drafted for them and not sent.
+
+### 2026-12-25 — Mike's three rulings recorded; the wavelength scaling is counted and not built (ghostshift runner, branch `mike-answers-1225`)
+
+The validation fit of a candidate cell counts the observed peaks that lie more than 0.08° from every line.
+At short wavelength 0.08° is a wide window, so a cell 0.5 % off reads like the right one. Mike ruled that the
+window scales with wavelength, and asked for a count where peaks are broad. That count found a pattern on
+which the scaled window counts more leftovers for the right cell than for two wrong ones. No code moved.
+
+*Measured* (this Windows desktop, `[dev]`, development data). Leftover peaks more than the tolerance from every
+line. The scaled tolerance is 0.08° × λ/1.5405, at most 0.08°. The wrong cells are 0.5 % and 1 % too large, and an
+unrelated cubic one.
+
+| pattern | line width | tolerance | right | wrong |
+|---|---|---|---|---|
+| CeO₂, broad, 0.70 Å, measured | 0.14° | 0.08° | 25 | 76, 78, 99 |
+| | | scaled | 26 | 81, 82, 102 |
+| CeO₂, broad, 0.40 Å, measured | 0.08° | 0.08° | 68 | 92, 113, 106 |
+| | | scaled | 71 | 109, 122, 114 |
+| LaB₆, 0.1665 Å, measured | 0.03° | 0.08° | 0 | 0, 8, 12 |
+| | | scaled | 0 | 29, 31, 28 |
+| NAC, Ag Kα, simulated, S/L = H/L = 0.03 | 0.1° | 0.08° | 19 | 69, 30, 29 |
+| | | scaled | 101 | 121, 81, 75 |
+| | | scaled, at least half a width | 20 | 69, 31, 38 |
+
+- Broad peaks alone do no harm. The failing pattern has an axial tail its instrument does not declare. It leaves
+  peaks 0.03° to 0.08° from a correct line. SRM 660c on a laboratory diffractometer refines to 0.037 and 0.025,
+  so the tail is an ordinary one. At S/L = H/L = 0.02 the scaled window still separates the cells (53 against 84).
+- At Mo Kα the same pattern reads 77 against 83, where 0.08° reads 14 against 36.
+- With lines of 0.2° and the same tail no window separates the cells at Ag Kα: 22 against 18 at 0.08°, 53 against 46 scaled.
+  Nor does any on the two-phase `example_DRX_33` at 0.1665 Å, where every cell fits at Rwp 0.32.
+- The reference is 1.5405 Å, since every tabulated Cu Kα₁ is at or above it and Cu then keeps 0.08° exactly.
+- A tolerance of one whole line width fails on LaB₆ (0 against 0 for the cell 0.5 % off).
+
+*Waiting on Mike:* scale it as ruled, scale it but never under half the line width, or keep 0.08° and say where the
+count holds. The lean is the second. The half is rietx's own number, and nothing between a half and a whole was tried.
+
+*Gates* on stack 14 at `20aced86b` (Windows, `[dev]`): 5662 passed, 10 skipped and 5 xfailed in the fast rows of the indexing,
+bank, report, magnetic, Pawley, tree-wide and docs files. CI's lints pass.
+*Not run:* the slow rows of `test_acceptance_indexing.py`, and the benchmark. No engine, gate or rank moved.
 
 ### 2026-12-24 — four of Mike's rulings built: coarse and four-line lists are searched
 

@@ -235,13 +235,13 @@ def _assert_dag_hygiene(episode: EpisodeResult) -> None:
     whose ``history.compare`` row shows it improved < 1 % over its parent —
     the acceptance criterion, read back out of the record.  (A trial that
     *failed* to solve is a rejection with no node, so the leaf count is the
-    count of "rolled back" rejections, not of all rejections.)
+    count of the rejections whose reason states a trial's χ², not of all.)
     """
     tree = episode.ref.history
     leaves = _dead_verify_leaves(tree)
     rolled_back = [r for r in episode.rounds
                    if r.outcome is not None and not r.outcome.accepted
-                   and "rolled back" in r.outcome.reason]
+                   and r.outcome.reason.startswith("χ² ")]
     assert len(leaves) == len(rolled_back), (
         f"{len(rolled_back)} rolled-back rejections but {len(leaves)} dead "
         f"verify leaves: {[n.id for n in leaves]}")
@@ -635,8 +635,8 @@ def test_e5_impurity_stops_the_loop(truth):
     assert episode.accepted == [], (episode.accepted, episode.stop_reason)
     assert episode.stop_reason == "no_action", episode.stop_reason
     # the peak is still in the final report — stopping did not bury it
-    assert any(u.kind == "unmatched_obs" and abs(u.two_theta - 29.35) < 0.15
-               for u in episode.final_report.unmatched)
+    assert any(p.height_over_sigma > 0 and abs(p.two_theta - 29.35) < 0.15
+               for p in episode.final_report.residual_peaks)
 
     _assert_dag_hygiene(episode)
     _plot(episode, "report_loop_e5")

@@ -370,7 +370,7 @@ def test_a_resonant_absorber_is_named_rather_than_silently_tabulated():
         ("NEUTRON_STRONG_ABSORBER", "warning")]    # Gd absorbs 49700 barn
     for d in fired:
         assert "Gd" in d.message
-        assert d.where == ["phases.0.atoms.0"]
+        assert d.where == ["phases.0.atoms.Gd"]
 
     # Yb is the species this issue adds, and it lands as info rather than
     # warning: its *element* absorbs 34.80 barn, and the resonance is in a

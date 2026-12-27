@@ -8,11 +8,16 @@ right model and the hold at 0 does not.
 """
 
 import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.io.recipe import read_recipe
+from rietx.model.forward import AXIAL_HL_START, AXIAL_SL_START, axial_start_scale
+from rietx.model.profiles.fcj import fcj_extent_deg
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.refine import _guard_diagnostics
 from rietx.report import predict_then_verify
@@ -24,6 +29,7 @@ from tests.test_lab_instrument import _noisy_rutile_pair
 
 refine_mod = sys.modules["rietx.refine"]
 
+DATA = Path(__file__).parent / "data"
 SL, HL = "instrument.geometry.axial_sl", "instrument.geometry.axial_hl"
 
 
@@ -55,13 +61,99 @@ def test_an_undeclared_slit_height_follows_s_over_l(data):
     res = _run(ref, data)
     assert res.stages[-1].tied == {HL: SL}
     # lifted as one number: only the row that refines is a column
-    assert res.stages[-1].seeded == {SL: 0.02}
+    assert res.stages[-1].seeded == {SL: 0.01}
     sl, hl = (res.parameter(p) for p in (SL, HL))
     assert hl.value == sl.value and hl.stderr == pytest.approx(sl.stderr)
     assert abs(sl.value - 0.03) < 4 * sl.stderr
     held = _run(_ref(), data, _stage(tie_axial_ratios=False))
     assert held.stages[-1].tied == {}
     assert held.parameter(SL).value / sl.value == pytest.approx(np.sqrt(2), abs=0.1)
+
+
+def _powderline(name, plan):
+    """The stage before the axial one, that one, and the fit, on a 0.1665 Å
+    scan with lines from 2° 2θ and no axial divergence declared."""
+    recipe = read_recipe(DATA / "powderline" / name / "input.json")
+    geometry = recipe.instrument.geometry
+    geometry.axial_sl.value = geometry.axial_hl.value = 0.0
+    res = rx.Refinement(recipe.structure, recipe.instrument, history=False).fit(
+        recipe.pattern, plan=plan, two_theta_limits=recipe.limits)
+    index = [s.name for s in res.stages].index("lines_axial")
+    return *res.stages[index - 1:index + 1], res
+
+
+@pytest.mark.slow  # 49 iterations on 400 nodes a line
+def test_a_start_with_a_tail_forty_widths_long_comes_back(monkeypatch):
+    """S/L = H/L = 0.02 smears this scan's first lines over 40 FWHM, and its
+    data want 0.  At 64 nodes a line the smear was a row of lumps, and the
+    stage stopped where they met the peaks: S/L 0.0201, Rwp 0.241 over the
+    0.073 it started from."""
+    monkeypatch.setattr(refine_mod, "axial_lift_start", lambda *a: 0.02)
+    before, axial, res = _powderline("example_DRX_33", "lab_bragg_brentano")
+    assert axial.seeded == {SL: 0.02} and axial.rwp <= before.rwp
+    assert res.statistics.rwp == pytest.approx(0.0723, abs=5e-4)
+    assert res.parameter(SL).value < 1e-4
+
+
+@pytest.mark.parametrize("name, plan, rwp, sl", [
+    ("example_DRX_33", "lab_bragg_brentano", 0.0723, 0.0),
+    ("example_LaB6", "instrument_calibrate", 0.0433, 0.00114)])
+def test_a_pair_starts_no_wider_than_its_peaks(name, plan, rwp, sl):
+    """The two lab starts sum to a 23 FWHM tail here.  Sized from the scan
+    (``axial_start_scale``) the pair starts under half the lab number, and the
+    stage ends no higher than it began."""
+    before, axial, res = _powderline(name, plan)
+    assert axial.tied == {HL: SL} and 0 < axial.seeded[SL] < AXIAL_HL_START / 2
+    assert axial.rwp <= before.rwp
+    assert res.statistics.rwp == pytest.approx(rwp, abs=5e-4)
+    assert res.parameter(SL).value == pytest.approx(sl, abs=1e-4)
+
+
+def _scaled(two_theta, area, fwhm=0.05):
+    """``axial_start_scale`` of lines at these positions and areas, σ = 1."""
+    pos, area = np.asarray(two_theta, float), np.asarray(area, float)
+    model = SimpleNamespace(
+        phases=[None], reflection_support=lambda ip, values: [area],
+        phase_peaks=lambda ip, values: [(pos, np.full(len(pos), fwhm), None, area)],
+        peak_gamma_eta=lambda w1, w2: (w1, None))
+    return axial_start_scale(model, {})
+
+
+@pytest.mark.parametrize("two_theta", [2.0, 5.0, 12.0, 170.0])
+def test_the_lift_is_a_tail_one_width_long(two_theta):
+    """FCJ's own extent at the scaled start, against the peak's width."""
+    scale = _scaled([two_theta], [100.0])
+    assert 0 < scale < 1
+    extent = fcj_extent_deg(two_theta, AXIAL_SL_START * scale, AXIAL_HL_START * scale)
+    assert extent == pytest.approx(0.05, rel=0.02)
+
+
+def test_the_lift_is_sized_by_the_lines_the_data_see():
+    strong = _scaled([4.0, 30.0], [100.0, 100.0])
+    assert strong == pytest.approx(_scaled([4.0], [100.0]), rel=0.01)
+    # one too weak to see, below the strong line, moves the start 2 %
+    assert _scaled([2.0, 4.0], [0.5, 100.0]) == pytest.approx(
+        _scaled([4.0], [100.0]), rel=0.02)
+    # a laboratory standard's lines start at the full number, and so does a
+    # pattern with no line in it
+    assert _scaled([21.36, 30.38], [100.0, 160.0], fwhm=0.08) == 1.0
+    assert _scaled([4.0], [0.0]) == 1.0
+
+
+@pytest.mark.slow  # two axial solves on 0.1665 Å lines
+def test_a_plan_read_off_the_flags_ends_on_the_sized_pair():
+    """``plan_from_flags``' closing stage lifts S/L off zero again, by the
+    preset stage's own rule.  Until WP-2012 it took S/L's lone 0.02 for a tied
+    pair too, and this fit ended at Rwp 0.241."""
+    recipe = read_recipe(DATA / "powderline" / "example_DRX_33" / "input.json")
+    geometry = recipe.instrument.geometry
+    geometry.axial_sl.value = geometry.axial_hl.value = 0.0
+    ref = rx.Refinement(recipe.structure, recipe.instrument, history=False)
+    ref.use_preset("lab_bragg_brentano")
+    res = ref.fit(recipe.pattern, two_theta_limits=recipe.limits, telemetry=False)
+    assert res.stages[-1].name == "final"
+    assert 0 < res.stages[-1].seeded[SL] < AXIAL_HL_START / 2
+    assert res.statistics.rwp == pytest.approx(0.0723, abs=5e-4)
 
 
 def test_a_stage_that_starts_over_still_records_its_tie(data, monkeypatch):
@@ -84,7 +176,7 @@ def test_a_stage_that_starts_over_still_records_its_tie(data, monkeypatch):
     res = ref.fit(data, telemetry=False, plan=rx.RefinementPlan(stages=[
         rx.Stage("axial", free, max_iter=20, tie_axial_ratios="auto"),
         rx.Stage("again", free, max_iter=20)], closing_window_tol=None))
-    assert [s for s in starts if s[0] == "axial"] == [("axial", 0.02, 0.02)] * 2
+    assert [s for s in starts if s[0] == "axial"] == [("axial", 0.01, 0.01)] * 2
     assert res.stages[0].tied == {HL: SL} and res.stages[1].tied == {}
     assert res.parameter(HL).value == res.parameter(SL).value
 
@@ -118,7 +210,7 @@ def _refine_hl(ref):
 
 
 def _cap_hl(ref):
-    # S/L starts at 0.02, so the tied H/L could not be written back
+    # the truth is 0.03, so the tied H/L could not be written back
     ref.instrument.geometry.axial_hl.max = 0.015
 
 
@@ -384,4 +476,4 @@ def test_the_flat_pair_is_told_to_tie_and_not_to_stage(paths, tie):
     said = next(d for d in _guard_diagnostics(guard)
                 if d.code == "FLAT_DIRECTION").suggestion
     assert ("tie_equal" in said, "unequal values" in said) == (tie, tie)
-    assert ("or free them in different stages" in said) is not tie
+    assert ("Fix one at an independently known value" in said) is not tie

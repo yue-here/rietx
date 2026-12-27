@@ -290,6 +290,16 @@ alone.
 
 ## Handover log
 
+### 2026-12-25 — A new size for the wrong slope, from WP-2317 (no change)
+
+CPD round-robin fits on the acceptance protocols (closing stage at 1e-3) can have a Gaussian width on its floor. Main's column
+stops them short of the minimum: up to 2.2 in χ² and 0.57 esd, on V and S/L, over 15 fits. Such a solve stops `exhausted_fp64`
+and reads `converged`. With the exact slope each refit settles at once, and later ones stay within 0.04 in χ². J·Δ is wrong
+by up to 42 % there. Those fits already kept their width rows (WP-2084). Without that, main's own 18 answers lie up to 3.9 in χ² and 0.75
+esd on V from the same minimum. V is not quotable in these fits. Phase fractions were not compared.
+That is larger than the 0.24 esd known when the exact column was declined. The ruling of 2026-12-22 stands, and the number
+goes to Yue with WP-2084's question. If he reopens it, version D is the candidate.
+
 ### 2026-12-22 (fourth session) — The exact width column is not built (task 7, PR #2397 closed)
 
 The package reads how a peak's Gaussian width changes with U, V and W by taking a small step and

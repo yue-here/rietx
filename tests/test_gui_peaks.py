@@ -422,6 +422,7 @@ def test_any_candidate_can_be_adopted_and_the_node_records_its_grade(
     assert why == "grade 'medium' (shift_allowance_assumed)"
 
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
+    assert adopted["warnings"] == []
     assert status == 200, adopted
     assert "picked" not in adopted
     node = project.history.nodes[adopted["node_id"]]

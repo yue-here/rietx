@@ -58,7 +58,7 @@ def pick_peaks(data: PatternData, instrument: Instrument, *,
 
     ``instrument`` is used for four things, none of them refined here: the
     primary wavelength and the emission-line set (positions and the doublet
-    constraint), the U,V,W,X,Y width law (the separation floor and the width
+    constraint), the U,V,W,X,Y width law (the width
     seeds), ``profile.shape`` (so the peak list and the refinement that follows
     share one peak shape), and the axial apertures (FCJ, applied and held).
 
@@ -131,6 +131,15 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     """Profile-fit the peaks at ``positions`` and nothing else, with no structure,
     space group or refinement.
 
+    Parameters
+    ----------
+    flag_contamination
+        ``True`` leaves a Kβ or tungsten Lα copy of a stronger line out of
+        :meth:`PeakList.usable`, flagged. ``False`` leaves no line out for that
+        reason.
+
+    Notes
+    -----
     The peer of :func:`pick_peaks` for the case where the caller already knows
     where the peaks are: a Williamson-Hall analysis over a chosen set of lines,
     a d-spacing lookup, a lab check on one reflection.  Detection still runs,
@@ -172,9 +181,6 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     (:func:`~rietx.indexing.peakfit.reseed_candidate`) — so it catches a
     component detection never seeded as well as one it did.
 
-    ``flag_contamination`` is :func:`pick_peaks`' own: ``False`` keeps every
-    named line in :meth:`PeakList.usable`, Kβ and tungsten copies included.
-
     Returns a :class:`PeakList` like :func:`pick_peaks`, so
     :meth:`PeakList.usable` is still the screened view and ``peaks`` still
     holds everything with its reasons attached.
@@ -201,7 +207,8 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     peaks: list[ObservedPeak] = []
     for gi, group in enumerate(groups):
         fit = fit_group_at(det, group, instrument, group.seed_two_theta)
-        crowded = reseed_candidate(det, group, instrument, fit) is not None
+        crowded = reseed_candidate(det, group, instrument, fit,
+                                   finish=True) is not None
         for peak in peaks_of_group(fit, gi, lam0):
             peak.origin = "manual"
             if crowded:

@@ -58,6 +58,10 @@ cut, the mode, the 2θ limits and the excluded regions, so any verb that moves
 the model or the protocol invalidates it. In Le Bail and Pawley mode the head's extracted
 intensities are restored into it, as ``refine.replay`` does, and stay fixed
 while a slider moves.
+
+A phase that states a cell and no atoms has no Rietveld intensities, so it adds
+nothing to the curve and keeps its ticks. ``GET /api/project`` names it, as
+``without_atoms``.
 """
 
 from __future__ import annotations
@@ -128,6 +132,9 @@ def _cut(refinement) -> tuple[float, float | None]:
 
 def _key(project) -> tuple:
     r = project.refinement
+    # looked up here, or the first compile at a step changes its own key: a move
+    # leaves the step's id, and the lookup may find the step has no fit
+    r._settle_split()
     return (r._head_id, _cut(r), r._answer_split is not None, project.doc.mode,
             None if project.doc.two_theta_limits is None
             else tuple(project.doc.two_theta_limits),
@@ -136,15 +143,16 @@ def _key(project) -> tuple:
 
 def _compile(project, structure, instrument, lebail, cut: tuple[float, float | None],
              orbit_split: list | None = None) -> CompiledModel:
+    from ..refine import _draw_without_atoms, _restore_lebail
+
     model = compile_model(structure, instrument, project.data,
                           mode=project.doc.mode,
                           two_theta_limits=project.doc.two_theta_limits,
                           window_area_tol=cut[0], window_slack_deg=cut[1],
                           orbit_split=orbit_split)
     if lebail is not None:
-        from ..refine import _restore_lebail
-
         _restore_lebail(lebail, model)
+    _draw_without_atoms(model, structure)
     return model
 
 
@@ -214,6 +222,11 @@ def _edited(project, base: _Base, edits: dict[str, float]) -> Iterator[None]:
         for path, value in edits.items():
             by_path[path].value = value
         table.refresh_ties()
+        try:
+            table.refuse_past_limits({e.path: old for e, old in
+                                      zip(table.entries, base.stored)})
+        except ValueError as exc:
+            raise GuiError(str(exc), where=sorted(edits)) from None
         yield
     finally:
         for e, old in zip(table.entries, base.stored):
@@ -306,7 +319,7 @@ def evaluate(project, body: Any) -> Packed:
     # Rwp below (WP-2334)
     try:
         require_counts(project.data, project.data_ref.filename,
-                       two_theta_limits=project.doc.two_theta_limits)
+                       limits=project.doc.two_theta_limits)
     except ValueError as exc:
         raise GuiError(str(exc)) from None
     base = _base(project)
@@ -319,8 +332,7 @@ def evaluate(project, body: Any) -> Packed:
                 try:
                     model = _recompile(project, base)
                 except ValueError as exc:
-                    # a multi-source tie pushed past its bounds, which
-                    # ``set_values`` refuses at its write-back in this sentence
+                    # values the model does not compile at
                     raise GuiError(str(exc), where=sorted(edits)) from None
         if evaluated == "rewindowed":
             model = forward.rewindow(base.model, values)

@@ -264,10 +264,10 @@ def test_two_chains_that_agree_modulo_the_element_read_no_gap():
     assert all(abs(g.gap_esd) < 1.0 for g in atoms if g.gap_esd is not None)
     # C1 ↔ C5 and C2 ↔ C4 under the half turn (``body_rotations``)
     assert {g.path.rsplit(".", 1)[0]: g.backward_path.rsplit(".", 1)[0]
-            for g in atoms} == {"phases.0.atoms.1": "phases.0.atoms.5",
-                                "phases.0.atoms.5": "phases.0.atoms.1",
-                                "phases.0.atoms.2": "phases.0.atoms.4",
-                                "phases.0.atoms.4": "phases.0.atoms.2"}
+            for g in atoms} == {"phases.0.atoms.C1": "phases.0.atoms.C5",
+                                "phases.0.atoms.C5": "phases.0.atoms.C1",
+                                "phases.0.atoms.C2": "phases.0.atoms.C4",
+                                "phases.0.atoms.C4": "phases.0.atoms.C2"}
     # the negative arms, by the identity
     f, b = result.entries[6].body(), result.backward.entries[6].body()
     assert math.degrees(float(np.linalg.norm(
@@ -314,7 +314,7 @@ def _elements():
     return {("phases.0", "c6br"): (body_line(body),
                    [(g, p, tuple(rotation.canonical_quaternion(
                        rotation.quaternion_from_matrix(g)))) for g, p in body_rotations(ph, body)],
-                   [f"phases.0.atoms.{j}" for j in range(7)],
+                   [f"phases.0.atoms.{a.label}" for a in ph.atoms],
                    [{}] * 7, _built(body, ph.atoms))}
 
 
@@ -342,9 +342,11 @@ def test_a_planted_difference_survives_the_element(relabel):
 
 
 # ------------------------------------------------------- the record's rules
-def test_the_chain_sets_sign_reference_and_torsion_continuity_in_series_order():
+@pytest.mark.parametrize("why", ["diverged", "explains nothing"])
+def test_the_chain_sets_sign_reference_and_torsion_continuity_in_series_order(why):
     """``_orient_along`` on planted rows: the reference is the first
-    accepted pattern in series order (a diverged pattern 0 is not one), the
+    accepted pattern in series order (a pattern 0 that diverged, or whose
+    phases explain nothing of it, is not one), the
     sign follows the previous accepted pattern, and a torsion stored as 179°
     then −179° reads 179°, 181°."""
     qa = np.asarray(Q_TRUE)
@@ -352,7 +354,10 @@ def test_the_chain_sets_sign_reference_and_torsion_continuity_in_series_order():
     entries = [_entry(0, qa, torsions=[("t", 170.0)]),
                _entry(1, qa, torsions=[("t", 179.0)]),
                _entry(2, qb, torsions=[("t", -179.0)])]
-    entries[0].status = "diverged"
+    if why == "diverged":
+        entries[0].status = "diverged"
+    else:
+        entries[0].carried = False
     _orient_along(entries, {("phases.0", "c6br"): None}, {})
     rows = [e.body() for e in entries]
     assert [r.reference for r in rows] == [1, 1, 1]
@@ -419,7 +424,7 @@ def test_a_body_a_hook_rebuilt_keeps_the_symmetry_it_was_fitted_with(change):
     assert row.gap < 1e-6
     pairs = {(1, 5), (5, 1), (2, 4), (4, 2)}
     assert {(a, b[0]) for a, b in relabelled[0].items()} == {
-        (f"phases.0.atoms.{j}", f"phases.0.atoms.{k}") for j, k in pairs}
+        (f"phases.0.atoms.C{j}", f"phases.0.atoms.C{k}") for j, k in pairs}
 
 
 def test_the_record_round_trips_through_json():
@@ -557,7 +562,7 @@ def test_a_refined_occupancy_is_compared_under_the_element():
     s.phases[0].atoms[1].occ.value = 0.1
     r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
     qb = _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0])
-    both = ["phases.0.atoms.1.occ", "phases.0.atoms.5.occ"]
+    both = ["phases.0.atoms.C1.occ", "phases.0.atoms.C5.occ"]
     for paths, want in ((both, 0.0), (both[:1], 180.0)):
         (row,), _ = _orientation_gaps(entry(Q_TRUE, paths), entry(qb, paths),
                                       _body_elements(s))
