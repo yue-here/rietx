@@ -2146,9 +2146,8 @@ def _magnetic_content(text: str) -> bool:
     The gate on the magnetic arm of :func:`structure_from_cif`, and a
     deliberately *textual* test: it decides whether this file is one the
     magnetic vocabulary applies to at all, so a nuclear CIF takes exactly the
-    path it always did — including a displacively modulated one, whose average
-    structure this reader has always returned and which is WP-1319's to fence,
-    not this rung's.
+    path it always did — including a modulated one, whose average structure
+    this reader returns and :func:`_modulation` names as such.
     """
     text = magcif._without_text_fields(text)   # prose is not a tag (review of #1284)
     if re.search(rf"(?m){magcif._INDENT}_atom_site_moment[._]", text):
@@ -2198,6 +2197,52 @@ def _bare_moment_sites_refusal(path, unstated: dict[str, str],
               if need_g else "")
     return (f"{path}: the moment site(s) {sites} carry a moment, and a "
             f"site's type symbol is the ion it scatters with. {reasons}{fix}{g_note}")
+
+
+def _modulation(block) -> tuple[str, int] | None:
+    """What the block states of a modulated structure, or ``None`` (#1450).
+
+    ``(statement, subsystems its sites belong to)``, in the names of the IUCr
+    modulated-structures dictionary (``cif_ms.dic``), flat or dotted.  It is
+    read from **stated values**, never from the tags: Jana writes a modulation
+    loop the structure does not use with a row of ``?`` (COD 7243652).
+    """
+    columns: dict[str, list[str]] = {}
+    for item in block:
+        if item.pair is not None:
+            tag, value = item.pair
+            columns[tag.lower().replace(".", "_")] = [value]
+        elif item.loop is not None:
+            for tag in item.loop.tags:
+                columns[tag.lower().replace(".", "_")] = list(block.find_values(tag))
+
+    def said(tag: str) -> list[str]:
+        return [" ".join(gemmi.cif.as_string(v).split())
+                for v in columns.get(tag, []) if not _states_nothing(v)]
+
+    vectors = [row for row in zip(*(columns.get(f"_cell_wave_vector_{c}", [])
+                                    for c in "xyz"), strict=False)
+               if not any(_states_nothing(v) for v in row)]
+    dimension = [n for v in said("_cell_modulation_dimension")
+                 if (n := gemmi.cif.as_number(v)) >= 1]       # NaN compares False
+    symbol = next((s for tag in ("_space_group_ssg_name", "_superspace_group_name",
+                                 "_space_group_ssg_name_it", "_superspace_group_name_it")
+                   for s in said(tag)), None)
+    operators = (said("_space_group_symop_ssg_operation_algebraic")
+                 or said("_superspace_group_symop_operation_algebraic"))
+    if not (vectors or dimension or symbol or operators):
+        return None
+    parts = []
+    if symbol:
+        parts.append(f"superspace group {symbol}")
+    if vectors:
+        parts.append(f"wave vector{'s' if len(vectors) > 1 else ''} "
+                     + ", ".join(f"({', '.join(row)})" for row in vectors))
+    if not parts:
+        parts.append(f"_cell_modulation_dimension {int(dimension[0])}" if dimension
+                     else "superspace-group operators")
+    codes = set(said("_atom_site_subsystem_code"))
+    return " and ".join(parts), len(codes)
 
 
 def _name_left_out(block, path, atoms, diagnostics: list[Diagnostic]) -> None:
@@ -2291,6 +2336,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     record what changed: each species the rewritten forms came to appends one
     ``CIF_SPECIES_NORMALISED`` diagnostic naming the forms, with
     ``where`` carrying every affected atom path.
+
+    A **modulated structure** is read as its average, and ``diagnostics`` says so
+    with ``IMPORT_CORRECTION_NOT_CARRIED`` (warning).  One naming a superspace
+    group and no ordinary space group is refused.
 
     A **bracketed** H-M label beside an operation loop is a phase carrying its
     own operation list (what :func:`write_structure_block` writes for one), and
@@ -2511,6 +2560,17 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 f"built from them would carry the wrong absences and the wrong "
                 f"site multiplicities.")
         if hm is None:
+            if (modulated := _modulation(source)) is not None:
+                stated, subsystems = modulated
+                raise ValueError(
+                    f"{path} describes a modulated structure, with {stated}, "
+                    f"and names no ordinary space group. rietx refines no "
+                    f"modulation of a nuclear structure. "
+                    + ("To read the average structure alone, add its space group "
+                       "to a copy of the file as _space_group_name_H-M_alt"
+                       if subsystems < 2 else
+                       f"Its sites belong to {subsystems} subsystems with a cell "
+                       f"each, which one phase cannot hold"))
             raise ValueError(f"CIF {path} has no resolvable space group")
         if block is not None and magnetic_symmetry is not None:
             # The nuclear group of a magCIF is derived from the file's own
@@ -2816,6 +2876,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 where=[f"{_atom_paths.base(0, atoms, k)}.biso" for k in kept]))
 
         _name_left_out(source, path, atoms, diagnostics)
+        # a magnetic file is magcif.refuse_modulation's to judge
+        if block is None and (modulated := _modulation(source)) is not None:
+            from ..io.projects.import_loss import modulation_left_out
+
+            modulation_left_out(diagnostics, str(path), *modulated)
 
     phase = Phase(
         # gemmi names a bare `data_` block " ", which is no name

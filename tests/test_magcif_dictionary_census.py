@@ -487,6 +487,49 @@ def test_a_superspace_group_beside_a_modulation_is_refused_as_modulated(
         _moment(bad)
 
 
+#: The modulated-structures dictionary's (``cif_ms.dic``) statements that a
+#: structure is modulated, each with a value that says so (issue #1450).
+_CALLED_MODULATED = {
+    "_space_group_ssg_name": r"'P63cm(00\g)000'",
+    "_space_group_ssg_name_IT": r"'P63cm(00\g)000'",
+    "_SPACE_GROUP_SSG_WJJ_CODE": "P.1",
+    "_space_group_symop_ssg_operation_algebraic": "x1,x2,x3,x4",
+    "_cell_modulation_dimension": "1",
+    "_cell.modulation_dimension": "2",
+}
+
+
+@pytest.mark.parametrize("looped", [False, True], ids=["item", "loop"])
+@pytest.mark.parametrize("tag", _CALLED_MODULATED)
+def test_a_magnetic_file_called_modulated_is_refused_by_the_tag(tmp_path, tag, looped):
+    """Issue #1450: such a file read as commensurate with nothing said.  The
+    same item with no value, or a modulation dimension of 0, reads as the file
+    without it, with the same diagnostics."""
+    without = _read_with_codes(_cr2wo6(tmp_path, "", "without"))
+
+    def stating(value: str, name: str):
+        return _cr2wo6(tmp_path, f"loop_\n{tag}\n{value}\n" if looped
+                       else f"{tag} {value}", name)
+
+    path = stating(_CALLED_MODULATED[tag], "stated")
+    with pytest.raises(magcif.MagCifError) as err:
+        _read_cr2wo6(path)
+    assert (f"{path} calls its structure modulated ({tag}) and states no "
+            f"modulation item") in str(err.value)
+    silent = ["?", ".", "'?'"]
+    if "dimension" in tag:
+        silent += ["0", "'0'"]
+    for k, value in enumerate(silent):
+        assert _read_with_codes(stating(value, f"silent{k}")) == without, value
+
+
+def test_a_modulation_dimension_of_no_number_is_refused(tmp_path):
+    """Only 0 says the structure is not modulated."""
+    for value in ("one", "-1", "1(1)"):
+        with pytest.raises(magcif.MagCifError, match="calls its structure modulated"):
+            _read_cr2wo6(_cr2wo6(tmp_path, f"_cell_modulation_dimension {value}", "odd"))
+
+
 _TRANSFORM_LINE = "_space_group_magn.transform_BNS_Pp_abc  'b,-a,c;0,0,0'"
 _SPELLINGS = {
     "_space_group_magn.transform_BNS_Pp":

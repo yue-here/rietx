@@ -747,12 +747,16 @@ N1 N 0 0 0 {n}
 """
 
 
-def _cif_notes(tmp_path, pairs="", n="."):
+def _cif_structure(tmp_path, pairs="", notes=None, n="."):
     from rietx.crystallography.cif import structure_from_cif
     path = tmp_path / "one.cif"
     path.write_text(_CIF.format(pairs=pairs, n=n), encoding="utf-8", newline="\n")
+    return structure_from_cif(path, diagnostics=notes)
+
+
+def _cif_notes(tmp_path, pairs="", n="."):
     notes = []
-    structure_from_cif(path, diagnostics=notes)
+    _cif_structure(tmp_path, pairs, notes, n)
     return [n for n in notes if n.code in (CODE_INTENSITY, CODE_SETTING)]
 
 
@@ -764,6 +768,93 @@ def test_hydrogens_a_cif_only_counts_are_a_warning(tmp_path):
     assert "N1 (4)" in note.message and note.where == ["phases.0.atoms.N1"]
     for off in ("0", ".", "?"):
         assert not _cif_notes(tmp_path, n=off)
+
+
+#: The tags Jana writes for a (3+1)D structure (issue #1450, synthetic numbers).
+_WAVE = """loop_
+_cell_wave_vector_seq_id
+_cell_wave_vector_x
+_cell_wave_vector_y
+_cell_wave_vector_z
+"""
+
+
+def test_a_modulated_cif_is_read_as_its_average_and_says_so(tmp_path):
+    """#1450: the wave vector and every amplitude were dropped with no word."""
+    plain = _cif_structure(tmp_path)
+    notes = []
+    built = _cif_structure(tmp_path, "_cell_modulation_dimension 1\n"
+                           "_space_group_ssg_name 'P1(\\a\\b\\g)0'\n"
+                           + _WAVE + "1 0.25 0 0.31(2)", notes)
+    assert built == plain
+    [note] = notes
+    assert (note.code, note.level, note.where) == (CODE_INTENSITY, "warning", ["phases.0"])
+    assert r"superspace group P1(\a\b\g)0 and wave vector (0.25, 0, 0.31(2))" in note.message
+    assert "average alone" in note.message
+
+
+@pytest.mark.parametrize(("stated", "said"), [
+    ("_cell_modulation_dimension 2", "_cell_modulation_dimension 2"),
+    (_WAVE + "1 0.2 0.2 0\n2 0.2 -0.2 0", "wave vectors (0.2, 0.2, 0), (0.2, -0.2, 0)"),
+    (_WAVE.replace("vector_", "vector.") + "1 0.2 0 0", "wave vector (0.2, 0, 0)"),
+    ("_superspace_group.name 'P1(a,b,g)0'", "superspace group P1(a,b,g)0"),
+    ("loop_\n_space_group_symop_ssg_id\n_space_group_symop_ssg_operation_algebraic\n"
+     "1 x1,x2,x3,x4", "superspace-group operators"),
+])
+def test_each_statement_of_a_modulation_is_enough(tmp_path, stated, said):
+    notes = []
+    _cif_structure(tmp_path, stated, notes)
+    [note] = notes
+    assert f"with {said}. " in note.message
+
+
+@pytest.mark.parametrize("stated", [
+    _WAVE + "? ? ? ?",
+    "_cell_modulation_dimension 0",
+    "_cell_modulation_dimension ?\n_space_group_ssg_name .",
+    "loop_\n_atom_site_occ_Fourier_atom_site_label\n_atom_site_occ_Fourier_param_cos\n? ?",
+])
+def test_a_modulation_tag_with_no_value_states_none(tmp_path, stated):
+    """Jana writes an unused modulation loop with a row of ``?``."""
+    notes = []
+    _cif_structure(tmp_path, stated, notes)
+    assert not notes
+
+
+def test_a_composite_is_not_called_an_average(tmp_path):
+    """Each subsystem has its own cell, and the sites are built in one."""
+    path = tmp_path / "two.cif"
+    path.write_text(_CIF.format(pairs="_cell_modulation_dimension 1", n=".").replace(
+        "_atom_site_attached_hydrogens\n", "_atom_site_subsystem_code\n").replace(
+        "N1 N 0 0 0 .", "N1 N 0 0 0 1\nO1 O 0.5 0.5 0.5 2"), encoding="utf-8", newline="\n")
+    from rietx.crystallography.cif import structure_from_cif
+    notes = []
+    structure_from_cif(path, diagnostics=notes)
+    [note] = notes
+    assert "2 subsystems with a cell each" in note.message
+    assert "average" not in note.message
+    # named by its superspace group alone, it is told of no average either
+    text = path.read_text(encoding="utf-8")
+    path.write_text("\n".join(line for line in text.splitlines() if "H-M" not in line)
+                    + "\n", encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match="2 subsystems with a cell each") as refused:
+        structure_from_cif(path)
+    assert "average" not in str(refused.value)
+
+
+def test_a_superspace_group_alone_is_refused_by_its_own_name(tmp_path):
+    """The error was "no resolvable space group"; what it advises then reads."""
+    from rietx.crystallography.cif import structure_from_cif
+    text = _CIF.format(pairs="_space_group_ssg_name 'P1(a,b,g)0'", n=".")
+    path = tmp_path / "ssg.cif"
+    named = [line for line in text.splitlines() if "H-M" in line]
+    assert len(named) == 1
+    path.write_text(text.replace(named[0], ""), encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match=r"superspace group P1\(a,b,g\)0.*_space_group_name_H-M_alt"):
+        structure_from_cif(path)
+    path.write_text(text.replace(named[0], "_space_group_name_H-M_alt 'P 1'"),
+                    encoding="utf-8", newline="\n")
+    assert structure_from_cif(path).phases[0].space_group == "P 1"
 
 
 @pytest.mark.parametrize(("pair", "path"), [
