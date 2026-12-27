@@ -1,7 +1,7 @@
 (ch-method)=
 # Reading a paper against its own numbers
 
-Three equations in this manual were transcribed from a source that is wrong in
+Two equations in this manual were transcribed from a source that is wrong in
 print. Each was caught the same way. Validate an implementation against the
 defining quantity, an integral or an identity or a limit, never against a
 transcription of the result. Where a paper disagrees with itself, implement the
@@ -27,23 +27,7 @@ closed-form integrals rather than fits, so the tests check them against an
 adaptive quadrature of the defining path-length integral, sharing no
 constant with the implementation.
 
-## Two Coelho papers vs. their own tables
-
-### Coelho (2005), equation (1)
-
-The paper {cite}`coelho2005` prints the early-iteration damping factor as
-$\mathrm{Max}[(k+1)/N_k,\, 1]$ while the surrounding text describes a reduction.
-A reduction would be Min. Measured on real refinements, neither reading helps
-once parameter removal shrinks $N_k$, and the printed Max form then actively
-degrades the step. `bccg.solve` uses a factor of 1 and keeps the two printed
-readings selectable, because the choice was measured rather than argued. The LM
-driver no longer takes this step. Its bounded step is a projected conjugate
-gradient (`bccg.projected_cg`), which stops at a bound instead of clamping a
-variable mid-loop.
-
-{source}`rietx.optimize.bccg`
-
-### Coelho (2018), equation (9)
+## Coelho (2018), equation (9)
 
 The paper {cite}`coelho2018` defines the predicted cost change as
 $\Delta S_t = \Delta p^\top b$. Taken literally with the paper's own

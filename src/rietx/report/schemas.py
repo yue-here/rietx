@@ -143,34 +143,6 @@ STRAIN_WIDTH_SIGMA = 3.0
 #: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.)*
 LEBAIL_GAP_TOL = 1e-3
 
-#: Background evidence (WP-1055) — the comment thresholds of
-#: :class:`BackgroundEvidence`.  They decide where a time-of-flight bank's
-#: *summary* starts talking (since WP-2004 a scan's says nothing of them, and
-#: no action reads them); the section publishes every
-#: number either way, because a threshold here is context and not a
-#: publish/withhold switch.  The two failure modes are measurably orthogonal
-#: (LaB₆ fixtures, `tests/test_background_auto.py`, 2026-08-12): a 1°-knot
-#: unpenalized spline absorbs R² 0.46 at off-region d 2.03, a hump fitted with
-#: a 2-term Chebyshev leaves off-region χ²_red 12.6 at d 0.19 and absorbs
-#: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00.
-#:
-#: The flexible direction has no threshold since WP-2005: the absorption is a
-#: number on the section.
-#:
-#: The stiff/wavy direction needs **both** of the other two, and the pairing
-#: is the point.  ``OFF_REGION_CHI2_RED_HIGH`` says there is misfit between
-#: the peaks at all — the same number and the same question as
-#: :data:`MIN_REGION_CHI2_RED` one region-type over — but it is a σ-scaled
-#: quantity, so a file with pessimistic esds would sit under it and one with
-#: optimistic esds over it for no physical reason.  ``OFF_REGION_DW_LOW``
-#: is scale-free (a ratio of sums of the same residuals), so it cannot be
-#: moved by mis-scaled esds, and requiring it too is what stops the magnitude
-#: gate from reading a weighting error as a background error.  Measured
-#: d: 0.18-0.44 across three under-flexible backgrounds against 1.99-2.04 on
-#: every converged control.
-OFF_REGION_CHI2_RED_HIGH = 1.5
-OFF_REGION_DW_LOW = 1.0
-
 #: a fit worse than this is "immature": Layer 1 abstains from parameter-level
 #: statements entirely
 MATURITY_MAX_RWP = 0.35
@@ -189,7 +161,9 @@ MATURITY_MIN_EXPLAINED_FRACTION = 0.4
 class Region(Base):
     two_theta_lo: float
     two_theta_hi: float
-    local_rwp: float
+    #: Rwp over the region's channels; ``None`` where every count there is
+    #: zero, since Rwp divides by the counts
+    local_rwp: float | None
     chi2_share: float          # fraction of total Σw·Δ² inside this region
     max_abs_delta_over_sigma: float
     n_reflections: int
@@ -236,7 +210,7 @@ class FlankEvidence(Base):
     lines_as_strong: int | None
     lines_with_lobe: int | None
     #: The drawn peak's flight time and width, in µs, on a time-of-flight
-    #: row (:class:`TOFUnmatchedPeak`, #1978).  There ``peak_two_theta`` and
+    #: row (:class:`TOFResidualPeak`, #1978).  There ``peak_two_theta`` and
     #: ``peak_fwhm_deg`` are ``None`` and these two take their place, ``None``
     #: on the same terms.  ``None`` on every angular row.
     peak_tof: float | None = None
@@ -288,29 +262,21 @@ class TOFRegion(Base):
 
     tof_lo: float
     tof_hi: float
-    local_rwp: float
+    local_rwp: float | None
     chi2_share: float
     max_abs_delta_over_sigma: float
     n_reflections: int
 
 
-class TOFUnmatchedPeak(Base):
-    """One Layer-0 peak-accounting row of a time-of-flight bank (#1978).
+class TOFResidualPeak(Base):
+    """One peak of a time-of-flight bank's difference curve (#1978).
 
-    Its position is a flight time in µs, and the list is
-    ``FitReport.tof_unmatched``.  ``kind`` is ``"unmatched_obs"``, a peak above
-    the calculated curve that no reflection matches, or ``"unmatched_calc"``,
-    the observed curve below the calculated one at a reflection.
-    ``height_over_sigma`` is positive in both.  A residual peak is matched when a reflection of the model lies within
-    ``match_tol_us`` of it, whether or not it has calculated intensity.
-    The distance is taken from the top of that reflection's drawn
-    profile, and ``match_tol_us`` is :data:`VALIDITY_RADIUS_FWHM` times its
-    FWHM, the radius the satellite arm already matches within on a scan, or
-    half a channel where that is wider.  A fixed window in µs would be too
-    wide at short flight times and too narrow at long ones, since a bank's
-    widths grow with the flight time.  ``match_tol_us`` is the radius of
-    the reflection that came nearest to matching, counted in its own radii;
-    ``None`` where the model has no reflection at all.
+    :class:`ResidualPeak` with its positions as flight times in µs; the list
+    is ``FitReport.tof_residual_peaks``.  ``reflection_tof`` is the top of the
+    nearest reflection's drawn profile, which the two exponentials put late or
+    early of its flight time, and the offset is counted from there.  A report
+    built without the compiled model names the reflection nearest in flight
+    time, and both are ``None``.
 
     ``flank`` is :class:`FlankEvidence` with the drawn peak in
     ``peak_tof``/``peak_fwhm_us``; ``None`` on the same terms as on
@@ -319,8 +285,10 @@ class TOFUnmatchedPeak(Base):
 
     tof: float
     height_over_sigma: float
-    kind: str
-    match_tol_us: float | None
+    phase: str | None = None
+    hkl: list[int] | None = None
+    reflection_tof: float | None = None
+    reflection_offset_fwhm: float | None = None
     flank: FlankEvidence | None = None
 
 
@@ -1008,9 +976,11 @@ class SuggestedAction(Base):
     misfit the linear model attributes inside the *gated* regions, while the
     refinement also moves regions that failed a gate and stretches no region entry
     covers (measured: 16.16 predicted against 16.30 observed for ``refine_cell``).
-    ``predict_then_verify`` in :mod:`.layer2` measures the real one and rolls back
-    if it disagrees.  ``vetoed_by`` is set when the staged plan already refines the
-    parameter, or when the refinement already frees it.
+    ``predict_then_verify`` in :mod:`.layer2` measures the real one on a trial
+    fit.  ``vetoed_by`` is set when the fit already refined every parameter the
+    action could move, or held it because the data do not determine it.  A
+    parameter the caller fixed (``vary=False``) leaves the action active, and
+    ``rationale`` names it.
 
     ``execution`` is the recipe table's ``how`` (``report/apply.py``), stamped
     by :func:`~rietx.report.build_report` on every action it emits — the fact
@@ -1086,17 +1056,18 @@ class FreedComparison(Base):
     of two optima, so it means something only where both fits reached
     theirs.  ``status_restricted`` and ``status_full`` are the two results'
     own ``status``, and ``chi2_ordered`` says the fuller fit's cost
-    (the last stage's ``StageResult.cost_final``, what the solver minimised: the data χ²
-    plus any restraint and penalty rows) sits at or below
+    (what the solver minimised, twice the last stage's ``StageResult.cost_final``:
+    the data χ² plus any restraint and penalty rows) sits at or below
     the restricted one, or above it by at most
     :data:`~rietx.report.layer2.NESTED_COST_MARGIN` (2, an absolute margin in
-    cost units: the lower edge of Kass & Raftery 1995's "positive evidence"
+    χ²: the lower edge of Kass & Raftery 1995's "positive evidence"
     band, so an excess it hides cannot change a ΔBIC verdict).  A nested model
     at its optimum cannot fit worse than the model it contains, so a
     ``False`` there proves the fuller fit short of its minimum, whatever its
     status says.  Either reading short adds ``COMPARISON_UNCONVERGED`` to
-    ``diagnostics``.  Nothing is refused: a fit stopped on its budget can sit
-    on its optimum, and its ΔBIC is then the right one.
+    ``diagnostics`` and refuses nothing: a fit stopped on its budget can sit
+    on its optimum, and its ΔBIC is then the right one.  Two fits that ended on
+    different peak cuts are refused, since each sits at the optimum of its own.
 
     **Which freed columns carried information** (issue #1686).
     ``n_identified`` counts the freed parameters with an esd that do not sit
@@ -1118,8 +1089,11 @@ class FreedComparison(Base):
     n_added: int
     n_charged: int
     n_points: int
-    #: the unreduced Σw·Δ² :func:`~rietx.report.delta_bic` takes, which is
-    #: each fit's ``Statistics.chi2`` times its own N − P
+    #: the unreduced Σw·Δ² :func:`~rietx.report.delta_bic` takes, both read on
+    #: the peak windows the fuller fit ended on.  ``chi2_full`` is that fit's
+    #: ``Statistics.chi2`` times its own N − P; ``chi2_restricted`` can differ
+    #: from the restricted fit's by a few units, what its own windows cut.  Two
+    #: fits that cannot share windows (``compare_freed``) keep their own
     chi2_restricted: float
     chi2_full: float
     esd_inflation: float | None = None
@@ -1515,13 +1489,15 @@ class SplitLocalisation(Base):
 
 
 class VerificationOutcome(Base):
-    """Result of actually trying an action (predict-then-verify with rollback).
+    """What a trial of an action measured (:func:`~rietx.report.predict_then_verify`).
 
-    ``accepted`` is the fractional χ² rule and nothing else.  ``comparison``
+    ``accepted`` is the fractional χ² rule and nothing else.  The refinement
+    you passed keeps its own fit either way, and where ``accepted`` is ``True``
+    ``reason`` ends in the ``run_stage`` call that makes the change.  ``comparison``
     rides beside it (WP-1417): the trial's ΔBIC at N_eff and each newly freed
     parameter's t-ratio, written by :func:`~rietx.report.predict_then_verify`
-    alone.  ``None`` when there was no trial fit, or when every parameter the
-    action freed was already free or held in the caller's fit.
+    alone.  ``None`` when there was no trial fit (``reason`` says why), or when
+    every parameter the action freed was already free or held in the caller's fit.
 
     **``accepted`` is ``None`` where the trial was not judged** (WP-2220,
     issue #1685).  A trial that stopped on its budget (``status``
@@ -1654,10 +1630,8 @@ class StageReport(Base):
     n_actions_vetoed: int = 0
     #: how many of the report's residual peaks lie above the calculated curve,
     #: and how many below.  Counts, not positions, which
-    #: :attr:`FitReport.residual_peaks` lists.  On a time-of-flight bank they
-    #: count :attr:`FitReport.tof_unmatched`, whose rows leave out what a
-    #: reflection explains.  ``None`` on a report stored before thresholds
-    #: 1.37, which counted other rows
+    #: :attr:`FitReport.residual_peaks` lists.  ``None`` on a report stored
+    #: before thresholds 1.37, which counted other rows
     n_positive_residual_peaks: int | None = None
     n_negative_residual_peaks: int | None = None
     #: ``lebail_gap.ratio`` — structural-vs-profile triage (None outside
@@ -1882,15 +1856,15 @@ class FitReport(Base):
     #: 0.08° of a tick and the troughs away from one
     residual_peaks: list[ResidualPeak] = Field(default_factory=list)
     #: Layer 0 on a time-of-flight bank (#1978): the regions and the
-    #: unmatched-peak census in µs, since ``regions`` and ``residual_peaks``
-    #: name their positions in degrees and stay empty on a bank.  Filled when the
-    #: report is built with the compiled model (``Refinement.report()`` passes
-    #: it), because the matching radius is read off the widths the fit drew;
-    #: empty on every angular report, and on a bank report built from the
-    #: result alone, which then says so in ``abstained_reason``.
+    #: residual peaks in µs, since ``regions`` and ``residual_peaks`` name
+    #: their positions in degrees and stay empty on a bank.  Both are empty
+    #: on every angular report.  The regions are cut around the lines the
+    #: compiled model drew (``Refinement.report()`` passes it), so a bank
+    #: report built from the result alone has none and says so in
+    #: ``abstained_reason``.  It lists the residual peaks (#2584).
     #: ``n_regions_total`` counts the regions of whichever list is filled.
     tof_regions: list[TOFRegion] = Field(default_factory=list)
-    tof_unmatched: list[TOFUnmatchedPeak] = Field(default_factory=list)
+    tof_residual_peaks: list[TOFResidualPeak] = Field(default_factory=list)
     #: the satellite arm (WP-1326): per phase, whether the unexplained
     #: intensity indexes as satellites of an enumerated candidate set of
     #: propagation vectors.  Empty when no compiled model was supplied — the
@@ -1947,9 +1921,7 @@ class FitReport(Base):
     #: per-phase coherent domain size and microstrain with esds (WP-1131),
     #: carried through from the result.  Model-free like ``geometry`` — a
     #: width is a width whether or not the fit is mature enough to linearise —
-    #: so it speaks on the abstention branch too; the *separability* caveat on
-    #: each block is the part that needs Layer 1, and stays ``None`` (no claim
-    #: made) when Layer 1 abstained
+    #: so it speaks on the abstention branch too
     microstructure: list[PhaseMicrostructure] = Field(default_factory=list)
     layer1_available: bool = False
     #: set when the global maturity gate refused Layer 1 (the report abstains)
@@ -1998,13 +1970,12 @@ class FitReport(Base):
         contract over — so the rung and the report it came from cannot
         disagree about what the fit said at that state.  The two peak counts
         are ``None`` on a report stored before thresholds 1.37, whose rows
-        another rule chose.  On a bank they count ``tof_unmatched`` by its
-        ``kind``.
+        another rule chose.
         """
         active = [a for a in self.suggested_actions if a.active]
         bg = self.background
-        above = [p.height_over_sigma > 0 for p in self.residual_peaks]
-        above += [u.kind == "unmatched_obs" for u in self.tof_unmatched]
+        heights = [p.height_over_sigma
+                   for p in [*self.residual_peaks, *self.tof_residual_peaks]]
         every = tuple(map(int, self.thresholds_version.split("."))) >= (1, 37)
         return StageReport(
             stage=stage,
@@ -2017,9 +1988,9 @@ class FitReport(Base):
             n_actions_omitted=max(0, len(active) - max_actions),
             n_actions_vetoed=len(self.suggested_actions) - len(active),
             n_positive_residual_peaks=(
-                sum(above) if every else None),
+                sum(h > 0 for h in heights) if every else None),
             n_negative_residual_peaks=(
-                len(above) - sum(above) if every else None),
+                sum(h < 0 for h in heights) if every else None),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,
             lebail_gap_settled=None if self.lebail_gap is None

@@ -24,7 +24,7 @@ Event kinds (closed set, versioned with the schema):
   directly), ``n_stages``, and since WP-1113 ``free_paths`` — the stage's full
   ordered free list, which is the alignment key for ``eval.values`` below.
   ``stage_end`` carries ``termination`` (also WP-1113): *which* criterion
-  ended the solve (``ftol``/``xtol``/``gtol``… — ``LSQOutcome.termination``'s
+  ended the solve (``ftol``/``xtol``… — ``LSQOutcome.termination``'s
   vocabulary), where ``status`` says only whether it converged.  Since WP-1301
   both carry ``held`` — the paths the stage held because the data could not see
   their phase — and ``stage_end`` also ``released``, the ones it let go again.
@@ -493,6 +493,11 @@ def progress_writer(sink) -> Any:
     stream's own ``close``.
     """
     owns_fh = not hasattr(sink, "write")
+    # ``open`` reads a bool as file descriptor 0 or 1, so ``progress=True``
+    # wrote to the process's stdout and then closed it for every later print
+    if owns_fh and not isinstance(sink, (str, os.PathLike)):
+        raise TypeError(f"progress= takes a text stream such as sys.stdout, or a "
+                        f"path to append to, not {sink!r}")
     # ``newline="\n"``: JSONL again (WP-1439).  A caller who passed their
     # own stream owns its newline translation, as they own its encoding.
     fh = (open(sink, "a", encoding="utf-8", newline="\n")

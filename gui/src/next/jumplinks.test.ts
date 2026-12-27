@@ -54,7 +54,7 @@ const bands = () => [...document.querySelectorAll(".scroller .band .title")].map
 
 describe("the links row names every band (round 3, item 50)", () => {
   it("links the User variables band before any variable exists", async () => {
-    ROWS = [row("phases.0.scale", 1.2), row("phases.0.atoms.0.biso", 0.31), row("instrument.zero", 0)];
+    ROWS = [row("phases.0.scale", 1.2), row("phases.0.atoms.Ca1.biso", 0.31), row("instrument.zero", 0)];
     await panel();
     expect(bands()).toContain("User variables");
     expect(links()).toEqual([...bands()]);
@@ -71,7 +71,7 @@ describe("the links row names every band (round 3, item 50)", () => {
   });
 
   it("drops the link with the band while a filter is typed", async () => {
-    ROWS = [row("phases.0.scale", 1.2), row("phases.0.atoms.0.biso", 0.31)];
+    ROWS = [row("phases.0.scale", 1.2), row("phases.0.atoms.Ca1.biso", 0.31)];
     await panel();
     const filter = document.getElementById("param-filter") as HTMLInputElement;
     filter.value = "biso";

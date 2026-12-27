@@ -19,6 +19,7 @@ import re
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
+from . import _atom_paths
 from ._nearmiss import did_you_mean, quoted
 
 if TYPE_CHECKING:
@@ -49,7 +50,12 @@ def no_row(path: str, result: RefinementResult) -> str:
     table = f"{ref}.parameters() lists every parameter with its value and why it is fixed."
     if (why := _recorded(path, result)) is not None:
         return f"{path!r} has no row in this result: {why} {table}"
-    known = [*rows, *(p for sr in result.stages
+    if _atom_paths.is_numbered(path):
+        tail = path.rpartition("atoms.")[2].partition(".")[2]
+        like = [r for r in rows if (at := _atom_paths.split(_bare(r))) and at.rest == tail]
+        return (f"{path!r} names an atom by its place in the list, and a path names it "
+                f"by its label{f', as {_some(like)}' if like else ''}. {table}")
+    known = [*rows, *(p for sr in result.stages or []
                       for p in (*sr.held, *sr.fixed, *sr.blocked_by_hold))]
     # `cell_volumes` has one entry per phase of the model, in every mode
     if (wrong := no_such_name(path, known, len(result.cell_volumes or ()))) is not None:
@@ -92,7 +98,11 @@ def _other_scope(path: str, rows: list[str], n_patterns: int) -> str | None:
 
 
 def _recorded(path: str, result: RefinementResult) -> str | None:
-    """What the last stage to name ``path`` did with it, or ``None``."""
+    """What the last stage to name ``path`` did with it, or ``None``.
+
+    A result drawn again at a step of the history has no stage records
+    (``stages`` is ``None``, WP-1990), so there only the mode can say."""
+    records = result.stages or []
     bare = _bare(path)
 
     def named(recorded: str) -> bool:
@@ -114,9 +124,9 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
         # recorded under another name is quoted as recorded
         return "it" if recorded == path else repr(recorded)
 
-    for sr in reversed(result.stages):
+    for sr in reversed(records):
         if (held := source(sr)) is not None:
-            stages = [s.name for s in result.stages if source(s) is not None]
+            stages = [s.name for s in records if source(s) is not None]
             follows = "" if named(held) else ", which sets it"
             return (f"the fit did not measure it. Stage{'' if len(stages) == 1 else 's'} "
                     f"{quoted(stages, conjunction='and')} held {it(held)}{follows}."
@@ -148,6 +158,13 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
         from .refine import mode_fixed_path
         if mode_fixed_path(bare, result.mode):
             return f"a fit with mode={result.mode!r} keeps it fixed."
+    elif (phase := _PHASE.match(bare)) is not None and result.qpa is not None:
+        # a phase fitted by Pawley beside Rietveld ones (WP-2062)
+        from .refine import mode_fixed_path
+        ip, rows = int(phase.group(1)), result.qpa.phases
+        if (ip < len(rows) and rows[ip].name in result.qpa.structure_free_phases
+                and mode_fixed_path(bare, "pawley")):
+            return "its phase's intensities setting keeps it fixed."
     return None
 
 

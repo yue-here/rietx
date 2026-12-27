@@ -438,7 +438,9 @@ def _refined_in(expr: str | None, reads: dict) -> list[str]:
     """The names ``expr`` reads that the file declares refined (``@``)."""
     if not expr:
         return []
-    return [n for n in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", expr))
+    # `2k` is a product, and its `k` a name only once the product is written out
+    names = _topas._EQUATION_NAME.findall(explicit_products(expr))
+    return [n for n in dict.fromkeys(names)
             if (r := reads.get(n)) is not None and r.vary]
 
 
@@ -574,7 +576,7 @@ def _keyword_values(text: str, keyword: str) -> list[str]:
         if (eq := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s*)?=([^;]*);", tail)):
             out.append(eq.group(1))
         elif (val := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s+)?"
-                              r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)", tail)):
+                              rf"({_topas._NUM})", tail)):
             out.append(val.group(1))
         else:
             out.append(None)
@@ -602,7 +604,7 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
         stated = re.match(
             r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X|extra_X)[A-Za-z_]\w*\s*)?"
             r"(?:=(?P<eq>[^;]*);"
-            r"|(?<=\s)(?P<num>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))",
+            rf"|(?<=\s)(?P<num>{_topas._NUM}))",
             text[m.end():])
         out.append(math.nan if stated is None else float(stated["num"])
                    if stated["num"] else value(stated["eq"]))
@@ -1259,7 +1261,8 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
     cannot carry: a coefficient the file refines through a macro's arguments
     or an expression (``TOF_PV``'s width, say) has no one declaration whose
     flag it is, so it arrives held, and ``TOPAS_TOF_FLAG_HELD`` names each at
-    ``warning`` with what it costs (:attr:`TopasTOFBank.held`).
+    ``warning`` with what it costs (:attr:`TopasTOFBank.held`).  The list gets
+    :func:`~.topas.to_structure`'s own reports as well.
     """
     from ...schemas.common import Diagnostic
     from ...schemas.instrument import BackgroundChebyshev, Instrument, ProfileTOF
@@ -1353,7 +1356,7 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
             coefficients=list(bank.background))})
     factor = BARN_PER_FM2 / math.sin(math.radians(two_theta_bank_deg / 2.0))
     flat = replace(model, time_of_flight={})
-    structure = _topas.to_structure(flat, dataset=dataset)
+    structure = _topas.to_structure(flat, dataset=dataset, diagnostics=diagnostics)
     phases = []
     for ph in structure.phases:
         s = ph.scale

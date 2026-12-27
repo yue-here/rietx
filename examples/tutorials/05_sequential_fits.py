@@ -294,7 +294,7 @@ series_jump
 
 # %% [markdown]
 # The trajectory block names the largest step in [`series_jump.steps`](https://rietx.org/docs/stable/reference/series.html#steps-between-patterns).
-# That list holds every parameter's step between neighbouring patterns, in esds of the later fit, largest first.
+# That list holds every parameter's step between neighbouring patterns, in combined esds of the two fits, largest first.
 # The cubic cell ties b and c to a, so the three step together.
 
 # %%
@@ -323,6 +323,29 @@ series_jump.trajectory("phases.0.cell.a")
 # Over 100 noise draws of a series like this one, the series, restarts included, reached the cell 98 times at 2 %, 83 times at 2.25 % and 39 times at 2.5 %.
 # When a warm start fails, the series fits the pattern again with the whole plan from the same start.
 # That attempt is `warm_staged`, and this list shows it wherever it ran.
+#
+# The 800 K pattern was not fitted again, and it should have been.
+# Its warm fit started 2 % too long and stopped at its evaluation limit, `max_iter`, with Rwp 0.91 against 0.04 for its neighbours.
+# The series compares no Rwp unless you ask, because a high one can also mean few counts.
+# So its cell above is no measurement.
+#
+# [`reseed_factor=2`](https://rietx.org/docs/stable/reference/series.html#restart-ladder) asks: a pattern whose Rwp is over twice the median of the accepted ones is fitted again.
+
+# %%
+series_again = rx.refine_sequential(
+    jumped,
+    structure,
+    instrument,
+    plan="mccusker_default",
+    x=loaded_x,
+    x_label="T (K)",
+    labels=scans,
+    reseed_factor=2,
+)
+[(entry.rung, round(entry.statistics.rwp, 3)) for entry in series_again]
+
+# %% [markdown]
+# The whole plan fits it as well as its neighbours.
 #
 # ## A pattern the chain cannot fit
 #

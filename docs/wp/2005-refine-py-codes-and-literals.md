@@ -52,6 +52,12 @@ its tier.
 
 ### Inherited
 
+- **2026-12-26, from a trial on public series (branch `real-series-fixes`): `PEAK_WIDTH_LAW_MISMATCH`
+  on noise picks.** An operando coin cell (Zenodo 21443806, 162 patterns over 3.5°) fires the code on
+  145 of 162 patterns that are fitted well. `d2f6ca3f4f` left out picks with no width
+  and `f4e1621700` made the finding say how many lines it measured. What is left is a pick on noise that has a
+  width. WP-2004's clash table has the same code on 30 simulated patterns whose widths are right.
+
 - **2026-12-24, from a trial with fresh agents: two suggestions point away from the cause.** Three
   agents with only the manual and the skill were asked to limit a copper cell edge at 3.6215 Å.
   Both cases were run again on `main` at `652a88196` (synthetic Cu, first line at 43.2°, FWHM
@@ -73,6 +79,29 @@ its tier.
     (`docs/rulings.md` § Triggers), and the residual cosine the code already carries is enough.
   - *Dropped:* the agents' skill said a starting cell within about 1 % is enough. This WP had
     replaced that row on `main` in `972216c6d`.
+  - *Built 2026-12-24, `BOUND_HIT`, settled by Claude under `docs/rulings.md` § Delegations and not
+    ruled by Yue.* The message names the limit and which way the fit would take the value. The
+    suggestion says when to keep the limit, when to widen it, and for a declared peak when to remove
+    it. It no longer offers "fix the parameter", which changes no value. The residual cosine stays in
+    `Diagnostic.value` and leaves the sentence, because a negative number beside "higher" read as a
+    contradiction. *The alternative:* also print a first-order estimate of how far past the limit the
+    fit would go. It was within 1.2 % of a refit on synthetic LaB6 at three limits, and 55 % too far
+    (0.0054 Å against 0.0035 Å) on synthetic Cu with its first line partly missed. The message could
+    not say which case it was in, and a refit without the limit measures the distance. A blind check
+    picked the same content and corrected the wording: "the fit", since restraints count too, and no
+    direction for a tied value.
+  - *Built 2026-12-24, `PHASE_UNCONSTRAINED`, settled by Claude on the same grounds and not ruled by
+    Yue.* The suggestion now opens with a check, before it says to take the phase out: compare
+    `result.ticks` with the peaks, since a wrong starting cell or zero shift reads the same as an
+    absent phase. The order matters, because taking the phase out first would discard one that is
+    there. Only the ordinary branch carries it. The help entry said the phase was absent or out of
+    range, which ruled this case out, and it is corrected. No threshold was added. *The
+    alternative:* say it in the help entry, the manual and the skill alone. A blind check picked the
+    clause and its place as a clear call.
+  - *Judged on stack 14, 2026-12-24* (`generality-review`): both suggestions' audit rows were weak in their
+    words and are rewritten. *Open:* the judge reads the printed "If they agree, take the phase out" as
+    ambiguous. It does not say whose lines are compared, and an absent phase has no peaks at its own
+    lines, so a reader who compares that phase alone sees them disagree.
 
   PR #2268 rewrites `PHASE_UNCONSTRAINED`'s message and leaves both suggestions as they are.
 
@@ -88,7 +117,7 @@ its tier.
   review asked for one diagnostic over the whole class. (2) `LINEAR_RESTRAINT_STALE` prints both
   occupancies to four figures, so a move under 1 in 10⁴ reads as "0.5 -> 0.5". A refined cell volume
   moves the same coefficient and is never reported. Its docstring says so without saying why that is
-  small enough to ignore.
+  small enough to ignore. *Both pieces done 2026-12-24; the cell-volume sentence is open.*
 - **2026-12-20, from WP-2004 (PR #2436): the report's background-absorption threshold takes the guard's ruling.** `report.schemas.BACKGROUND_ABSORPTION_NOTABLE` is set equal to `staged.BACKGROUND_ABSORPTION_GUARD` with no factor, so it inherits the guard's tier and stays unaudited until this WP's ruling on the guard (`2005-batch/rulings.md`, the `BACKGROUND_ABSORPTION` row). It decides the report's background sentence and its `decrease_background_flexibility` suggestion, so the three-family measurement covers that use too. When the guard's row is tiered, give the report's row the same tier and evidence in the same change.
 - **2026-12-20, from WP-2004 (PR #2406): the two bands under `DATA_SUPPORT_LOW` and the step band under `PATTERN_UNDERSAMPLED` are tier 2, read in McCusker et al. (1999).** `OBS_PER_PARAMETER_MIN` (3) and `_PREFERRED` (5) quote § 9 (p. 12 of the PDF), `EFFECTIVE_OBS_ALPHA` (2) quotes Altomare et al. (1995) § 2(b), and `STEPS_PER_FWHM_MIN` quotes § 2 (p. 2). So this WP's class C proposal for `DATA_SUPPORT_LOW` now has its constants tiered. The generality judge raised one case against the warning, not the numbers: `DataSupport` counts reflections only, with no restraint rows, so a heavily restrained molecular fit that is well determined below 3 per parameter still gets the warning. That is the code row's question.
 - **2026-11-19, from WP-2017 groups E and F (PR #1577, Q11): `AIR_SCATTER_UNDECLARED` fired where
@@ -245,6 +274,58 @@ its tier.
 - `docs/milestones/generality.md`; WP-1985; WP-1076 (a declared name is a claim).
 
 ## Handover log
+
+- **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
+  chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
+  - `RESTRAINTS_NOT_APPLIED` is now `RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD`.
+  - `RESTRAINT_ON_REFINED_PATH_NOT_APPLIED` is now `RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD`.
+- **2026-12-26, R_Bragg is ruled** — Yue: "yes", to "Should R_Bragg skip a reflection whose peak was hardly fitted?". He was told that
+  the half FWHM is our own number, that NAC goes from 5.7 to 3.6 %, that R_F follows it and that no fit changes.
+
+- **2026-12-25 (hunt 4)** — R_Bragg and R_F leave out a reflection of which only a tail was fitted (ghostshift runner, branch
+  `hunt4-fixes-1225`). A perfect simulated NaCl read R_B 0.10 whole and 0.45 with its (420) peak excluded, since the tail's
+  noise was divided by the tail's small share. `statistics.primary_line_measured` keeps a reflection where a fitted channel lies
+  within half a FWHM of its primary line, the Fourier maps' rule, moved from `solve/fourier.py`. Joint fits, the CIF, the series table and
+  the GUI read the same field.
+  *Measured, before → after (reflections):* 11-BM NAC 0.0569 (129) → 0.0359 (121), 11-BM LaB6 0.0417 (148) → 0.0343 (146), fluorapatite
+  0.0512 (329) → 0.0492 (325), round-robin corundum 0.0443 (64) → 0.0440 (63); SRM 660c, zincite, fluorite, brucite and NAC's
+  CaF2 do not move. No test pinned a value that moved.
+  *The cut-off, R_B at half, one and three FWHM:* NAC 0.036 at each, fluorapatite 0.049 at each, corundum 0.044, 0.043, 0.042, SRM 660c
+  0.034, 0.029, 0.029. One and three halve SRM 660c's list, which is measured in segments. That shows the half matters little. It does
+  not validate it.
+  *Provisionally settled by Claude* under Rule 5 *Convention* and the 2026-11-22 delegation. The blind check settled it too. The
+  generality review found the action sound and **sends it to Yue**, since a default moves a quoted number and the half FWHM carries no
+  approval of his. (Approved 2026-12-26, the entry above.) Alternatives: the centre inside a fitted channel (no number of ours), or a count of the reflections left out. GSAS-II keeps a reflection with one fitted point, RIETAN-FP drops one whose profile passes the end, and FullProf's
+  is opt-in (`docs/practice.md`). The entry below declined the same half for a Le Bail table's row: a blank there takes a
+  number from its reader, and here it takes a noise term from a sum.
+
+- **2026-12-25** — A Le Bail line the data cover in part (ghostshift runner, branch `partly-covered-1225`, on stack 14). Settled by
+  Claude: the number stays, and the export page and `ReflectionRow` say how poor it can be. The record, with the sweep, is in
+  `2005-batch/rulings.md`.
+  *Why 5943 for 1067:* the partition already divides by the share of the line on fitted points, and it settles. Without noise it
+  returns the whole pattern's intensity to 1 %, down to 0.03 % of a line (`tests/test_pawley.py` holds it on an isolated one). The
+  counting noise is divided by the same share.
+  *Turned down here:* leaving the cell empty where no line has a fitted point within half a FWHM of its centre. The blind check
+  preferred it. It is a limit of rietx's own on what a reader is shown, so it waits for the maintainer.
+
+- **2026-12-24** — A dropped restraint is named, and a message that a value moved prints two numbers that differ (ghostshift
+  runner, branch `messages-1224`). Both settled by Claude with a blind check.
+  *The dropped rows:* one finding a fit for the class, a phase's rows and `Structure.restraints` alike, in single, joint and
+  mixed fits. It is `RESTRAINTS_NOT_APPLIED` (`info`) while no dropped row names a parameter the fit moved, and
+  `RESTRAINT_ON_REFINED_PATH_NOT_APPLIED` (a warning) where one does. Two codes, since the audit table holds a code to one level
+  (`test_a_response_is_the_level_every_raise_site_passes`), as the FullProf limits pair does. The first pick was `info` always; the check's reason decided it, that level is the response the reader owes (ruled 2026-10-23) and a row on a
+  refined cell edge changes the answer. Warning on every bond row under a free cell was turned down: the coordinates are fixed
+  and mean nothing there. No existing code carries it; the name follows the `*_NOT_APPLIED` family.
+  *A premise corrected:* the entry above says a dropped ratio row changes the answer. In a whole Le Bail or Pawley fit the scales
+  and occupancies it names are fixed, so it does not. A row on a cell edge or a width does.
+  *Open, no owner:* whether a value, sum or formula row should act in these modes. `ExpressionRestraint`'s own docstring example
+  holds a cell edge. It would move converged fits, so it needs its own WP and may be the maintainer's (a default for every user).
+  *The `generality-review` judge* agreed with both rows and found that a joint fit read its last stage only, so a cell an earlier
+  stage refined and a later one fixed gave the `info` code. Fixed, with a test. It also notes that the ruled grounds of
+  `RefinementResult.instrument_at_defaults` name three facts and the field now lists a fourth, the radius (WP-2369); the evidence
+  says so, and the grounds and their date are unchanged.
+  *Digits:* `_display.moved` prints both values at today's digits, and adds more only while they read alike. A torsion now counts
+  as turned past 1e-12, the occupancy test's bound, so rounding alone cannot print fifteen digits.
 
 - **2026-12-24** — `MODEL_FAR_FROM_DATA` removed and its number put on the result, on branch
   `wp2005-no-far-from-data-error` from `main` (ghostshift runner, unattended).

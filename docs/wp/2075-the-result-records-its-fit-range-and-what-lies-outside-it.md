@@ -1,6 +1,6 @@
 # WP-2075 — The result records its fit range, and what lies outside it
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — tasks 1-4, 6 and 7 landed in PR #1480; task 5 (only if ruled) and the window keyword task are left
+Milestone: unscheduled · Status: 🔄 2026-12-26 — nothing is left to build unless ruled: DW and the esd factor per fitted run, whose numbers are on #1481 (item 5)
 Track: What fires, and what stays silent
 Depends on: — (2005 soft: `LOW_ANGLE_UNMODELLED`'s retext points at this field)
 Priority: P3 2026-10-31 — a fact the result says less about than it could: the caller chose the cut, but after it nothing in the result says a cut happened or what it removed (42 % of the counts on the issue's planted case, 22.5 % on SRM 1976a)
@@ -102,6 +102,50 @@ regions "along with a justification of why the data points were not used"
 (`tests/data/cif_dictionaries/cif_pd.dic`). rietx's writer gives the regions and no reason. How
 TOPAS, GSAS-II and FullProf treat a reason was not checked.
 
+### Plan for the window keywords (2026-12-25)
+
+*The ruling (2026-12-12, #2174):* "`two_theta_limits` on a 2θ scan, `tof_limits` on a
+time-of-flight bank (µs), `d_limits` on any pattern. `two_theta_limits` on a bank is refused
+before any work, and the refusal names the other two. Scan projects keep their stored field; a
+bank's stored state moves its µs window to the new field."
+
+*One authority.* `schemas.pattern.fit_window` takes the pattern, the instrument and the three
+keywords, refuses or converts, and returns the window on the pattern's own axis. That is the axis
+`PatternData.excluded_regions` and `crop` already use on a bank. Everything below a call carries
+`limits` on that axis, and asks for no unit.
+
+| Where the range is carried | What it holds now |
+|---|---|
+| `Refinement.fit`, `run_stage`, `suggest`, `refine` | all three keywords |
+| `JointRefinement.fit`, `refit`, `refine_joint` | all three; a pair is every pattern's, a list has one entry per pattern |
+| `Refinement.evaluate`, `SequentialRefinement.fit`, `refine_sequential` | `two_theta_limits` and `d_limits`; each refuses every bank |
+| `Project.fit`, `Project.run_stage` | what `fit` takes; a window in the call replaces the project's for that run |
+| `plot_result`, `RefinementResult.plot` | `two_theta_limits` and `tof_limits`; a result holds no calibration to convert Å with |
+| `RefinementState` (history) | `two_theta_limits` or `tof_limits`; an old bank state is read with its µs moved |
+| `ProjectDoc`, `Project.create`, the `.rxt` document, the GUI's routes and panels | unchanged, degrees: a project refuses a bank |
+| `FitRange.limits_requested` | degrees 2θ, and for `d_limits` the degrees they became |
+| `reflection_table`, `auto_background`, peak picking, indexing, extinction, `plot_pattern` | unchanged: 2θ only, each refuses a bank, and most hold no wavelength |
+
+*What a caller sees.* Two windows for one pattern: refused, both named. Inverted or empty: refused
+in `check_interval`'s words. Outside the pattern: refused at the call, with the pattern's range in
+the keyword's unit. The other axis's keyword: refused, with the two that fit and the pattern's
+range. A window that reaches the pattern and keeps fewer than 10 channels: the compiler's refusal,
+as before.
+
+*Settled by Claude, checked blind (2026-12-25).* The checker was given the options without a pick.
+
+- `d_limits` on a scan is Bragg's law at the primary wavelength, with no zero shift: it is how the
+  package already writes the d of a measured channel (`_pd_proc_d_spacing`), and with the zero in
+  it a repeated fit would cut other channels once the zero had refined. GSAS-II's conversion
+  (`G2lattice.Pos2dsp`) takes the zero off, so a competent refiner can disagree. The difference is
+  each edge moved by the zero shift. On a bank it is the calibration, TZERO included, so there a
+  repeated fit does convert again at the refined values.
+- What is stored after `d_limits` is the window it became. The Å typed are not stored.
+- A figure's window changes too (Rule 5, *Convention*): it read µs under `two_theta_limits`.
+- A lower limit under λ/2 leaves the scan's high-angle end open. d ≤ 0 is refused.
+- One pair in degrees, or in µs, over patterns on both axes stays refused.
+- A series turns `d_limits` into degrees once, with the instrument it was built with.
+
 ### Inherited
 
 - **2026-12-11, from the issue triage: #2174, an axis-neutral name for `two_theta_limits`.**
@@ -171,6 +215,10 @@ TOPAS, GSAS-II and FullProf treat a reason was not checked.
 - [x] The pdCIF writer reads the range from the result when no pattern is handed.
       (2026-11-09: `io/cif/powder.py`, the measured count and range and the unfitted
       stretches from `fit_range`; no `_inc`, the grid not being at hand.)
+- [x] The reflections past a range end (#1481 item 2). `OutsideSpan.reflections` stops at the model's
+      generation margin (`REFLECTION_MARGIN_DEG`): 2 listed on 11-BM LaB6 660a above 60°, where 40 lie.
+      (2026-12-26: the list stays, its three descriptions say what its length is not, and they name
+      `reflection_table(two_theta_limits=)`, which lists them all.)
 - [ ] Optional, only if ruled: DW and the Bérar–Lelann factor per contiguous fitted run, as
       `_pooled_durbin_watson` already does; goldens re-pinned under the root rule.
 - [x] Tests: the issue's C7 cut at 22° and C8 limit at the (420) centre; a fit with no limits
@@ -181,7 +229,7 @@ TOPAS, GSAS-II and FullProf treat a reason was not checked.
 - [x] Skill: the reference row for `fit_range` if an agent reads it to judge a cut; else none.
       (2026-11-09: none. `summary()` prints the range line, and the package's own output is
       the cheapest place that holds it, WP-1338.)
-- [ ] The fit window's unit-named keywords, as ruled 2026-12-12 (#2174): `two_theta_limits` on a
+- [x] The fit window's unit-named keywords, as ruled 2026-12-12 (#2174): `two_theta_limits` on a
       2θ scan, `tof_limits` on a time-of-flight bank (µs), `d_limits` on any pattern.
       `two_theta_limits` on a bank is refused before any work, naming the other two. Scan
       projects keep their stored field; a bank's stored state moves its µs window to the new
@@ -206,6 +254,62 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
 
+- **2026-12-26 (the reflections past a range end)** — The result still lists only the reflections a cut
+  touches, and now says so. A ghostshift runner, branch `leftovers-1226`.
+  - *What a reader took.* Nothing prints the list, so only a reader of the object sees it. The manual warned
+    about an empty list and not about a short one, and the help entry named no reach at all, so 2 read as the
+    number of lines above 60°. `reflections_searched` beside it did say 60.0 to 60.5°.
+  - *Settled by Claude, on a blind check's pick.* The docstring, the manual and the help entry say the length is
+    no count, and name the call that lists the whole stretch with intensities:
+    `ref.reflection_table(two_theta_limits=(lo, hi))`, held by a test. The other choice was to list the
+    stretch in every result. It needs a second compile over the file on every cut fit (54 to 141 ms, on fits of
+    1.8 to 10.6 s, other runners on the machine), which can refuse where a table ends before the file does. On lab
+    fluorapatite fitted 20-60° of 15-130° it lists 542 where 4 are listed, 86 kB on a result of 248 kB, and nearly
+    every row says that all of the line is outside.
+  - #1481 item 2 can be answered with that call. The comment is not posted.
+  - *Gates:* in WP-2115's entry of the same day.
+  *Next:* task 5 only if ruled.
+
+- **2026-12-26** — looked at for closing and kept open, docs only, by a ghostshift runner on `closing-1226`. The entry
+  below names #1481 item 2 as next, and no box held it, so it is a task now. `signal_cutoffs` (item 1) needs a design
+  call and stays on the issue.
+  *Next:* that task. Task 5 only if ruled.
+
+- **2026-12-25** (joint and replayed results, #1481 item 3) — Each pattern of a joint fit now says
+  which part of its file it fitted, and so does a replayed step. A ghostshift runner, on branch
+  `joint-range-1225`.
+  - `PatternResult.fit_range` is the single fit's record under the single fit's name, on the class
+    that holds a joint result's other per-pattern facts. The joint top level stays `None`, as
+    `sigma_rule` and `absorption` do. `for_pattern` carries it, and a CIF written from a joint
+    result with no pattern states the measured range.
+  - A joint fit of one pattern gives the single fit's record to 1e-6, reflections and spans
+    included (`tests/test_joint_fit_range.py`).
+  - `rx.replay` gives the record of the fit that made the step, by the check the GUI's redrawn step
+    already used: the step's R_exp must come out of the channels drawn. It is `None` on an edit
+    node, and on a step older than `RefinementState.excluded_regions` whose channels differ now.
+  - A bank has none in a joint fit, as alone: the record's fields are in degrees 2θ. A record in µs
+    needs new field names, and time of flight is Mike's.
+  - *Gates* (Windows, Python 3.12, `[dev]`, other runners on the machine): joint, result, replay, history,
+    exporter, GUI server and tree-wide files, all rows: 5036 passed, 4 skipped, and one page over its size cap.
+    With the page cut, the manual, docs and new test files: 222 passed, 1 skipped, strict build included. On the base,
+    9 of the 10 new tests fail. `tests.reader_output` prints the same as the base. No full suite ran.
+  *Next:* #1481 items 1 and 2, and task 5 only if ruled.
+- **2026-12-25** — The fit range now has one keyword per unit, as ruled on 2026-12-12 (#2174).
+  A time-of-flight bank takes `tof_limits` in µs, any pattern takes `d_limits` in Å, and
+  `two_theta_limits` on a bank is refused before any work with the other two named. A ghostshift
+  runner, on branch `fit-limits-1225`. The plan above has the entry points and the calls settled.
+  - An old history of a bank opens with its µs moved to `RefinementState.tof_limits`, and replays
+    the same channels to the bit (`tests/test_fit_window.py`). `project.json` is unchanged, since a
+    project holds no bank. The key is under schema 0.64, which no release carries yet.
+  - A fit by `d_limits` equals the fit by the degrees they become, bit for bit.
+  - The generality reviewer read the audit rows: the seven defaults hold. Its text fixes, and a
+    refusal of `d_limits` wholly under λ/2, are in.
+  - A range outside the pattern is now refused at the call on a scan too, with the pattern's range.
+  - Open for Mike: whether a joint fit of a scan and a bank should take one pair of each keyword.
+    It is refused today, and a list with `None` does the job.
+  - Open for the maintainer, minor: the Å typed are not stored, only the range they became. A
+    stored request needs a new field name.
+  *Next:* task 5 only if ruled.
 - **2026-12-23** — On a time-of-flight bank, the documentation of the fit window now says it is in
   µs, and an empty window is refused with its unit and range named. Mike's PR #2175 merged on
   2026-12-23 through #2561. No behaviour moved. The keyword task stays open: `two_theta_limits`

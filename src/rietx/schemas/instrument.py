@@ -871,6 +871,10 @@ class Dispersion(Base):
     weight fractions directly (measured: RMS error 2.26 → 0.69 wt % on the
     IUCr round robin).
 
+    ``table`` has one value: the Cromer-Liberman tabulation from 3 to 70 keV,
+    and from there to 200 keV a continuation rietx computed from EPDL2025
+    photoelectric cross sections and joined to it without a step (WP-1925).
+
     Set ``source.dispersion = None`` to decline it and reproduce the ≤ v0.6
     behaviour exactly — that is also the escape hatch when the table cannot
     answer, since a wavelength inside an absorption-edge interval raises
@@ -895,17 +899,25 @@ class Dispersion(Base):
     table: Literal["cromer_liberman"] = "cromer_liberman"
     overrides: dict[str, tuple[float, float]] = Field(default_factory=dict)
 
-    @model_validator(mode="after")
-    def _known_elements(self) -> "Dispersion":
+    @field_validator("overrides")
+    @classmethod
+    def _known_elements(cls, pairs: dict) -> dict:
+        """The pairs keyed as an atom's element is looked up: ``"zn"`` is Zn."""
         from ..crystallography.dispersion import normalize_element
 
-        for key in self.overrides:
-            if normalize_element(key) != key.strip().capitalize():
+        out: dict[str, tuple[float, float]] = {}
+        for key, pair in pairs.items():
+            sym = normalize_element(key)
+            if sym != key.strip().capitalize():
                 raise ValueError(
                     f"dispersion override key {key!r} must be a bare element "
                     "symbol: f' and f'' are core-level effects and are "
                     "tabulated per element, not per ion")
-        return self
+            if sym in out:
+                raise ValueError(f"dispersion overrides give {sym} twice; "
+                                 "one pair serves every line")
+            out[sym] = pair
+        return out
 
 
 class Source(_InheritsDeclaredDefaults):
@@ -1181,7 +1193,7 @@ class Geometry(_InheritsDeclaredDefaults):
     FCJ S/L and H/L ratios — sample and receiving-slit axial half-lengths
     over the goniometer radius.  Both zero → symmetric profile (FCJ off).
     Swapping S/L and H/L gives the same profile, so no pattern can say which
-    is which.  Refine one, with H/L held at the slit's value or tied to S/L.
+    is which.  Refine one, with H/L held at the slit's ratio or tied to S/L.
 
     ``surface_roughness`` is an **opt-in** block (default ``None``) carrying the
     third Bragg-Brentano sample aberration: unlike displacement and
@@ -1315,6 +1327,12 @@ class Geometry(_InheritsDeclaredDefaults):
     #: thick (reflection) — the pre-WP-0508 assumption.  Never a ``Parameter``;
     #: see the class docstring.
     mu_t: float | None = None
+    #: ``"automatic"`` where the divergence slit opened with angle to keep the
+    #: irradiated length constant, so every Bragg intensity is a fixed slit's
+    #: times sin θ (:mod:`rietx.model.divergence_slit`).  ``"fixed"`` multiplies
+    #: nothing.  A fact about the measurement, stated and never refined.  Leave
+    #: it ``"fixed"`` for data a program has since converted to a fixed slit.
+    divergence_slit: Literal["fixed", "automatic"] = "fixed"
     #: flat-specimen thickness, mm (estimator input only).  For a reflection
     #: mount this is the depth of the powder layer, not the holder.
     thickness_mm: float | None = None
@@ -1352,6 +1370,11 @@ class Geometry(_InheritsDeclaredDefaults):
             raise ValueError(
                 f"surface_roughness is a flat-specimen (bragg_brentano) "
                 f"correction; this geometry is {self.kind!r}")
+        if self.divergence_slit != "fixed" and self.kind != "bragg_brentano":
+            raise ValueError(
+                f"divergence_slit = {self.divergence_slit!r} is the irradiated "
+                f"length of a flat specimen in reflection (bragg_brentano); this "
+                f"geometry is {self.kind!r}")
         return self
 
     @model_validator(mode="after")
@@ -2196,7 +2219,7 @@ class HumpComponent(_InheritsDeclaredDefaults):
       bound one would want — the fitted range — is not a fact this schema can
       see, since it depends on the pattern and on the excluded regions.  That
       makes it the solver's per-stage window rather than a property of the
-      stored parameter, which is the ``cell_window`` rule
+      stored parameter, which is the ``strain_cap`` rule
       (:mod:`rietx.params.vector`), and a window is worth building only where
       the failure it prevents is fatal.  Here it is merely uninformative: a
       position that walks off the measured range stops moving Rwp, and comes
@@ -2571,6 +2594,27 @@ BRAGG_BRENTANO_RADIUS_MM = 217.5
 #: diffracted-beam monochromator clips it (Hölzer et al. 1997, Phys. Rev. A 56,
 #: 4554); ``lab_bragg_brentano`` refines it and ``mccusker_default`` holds it.
 KA2_RATIO = 0.5
+
+
+#: d(002) of pyrolytic graphite, Å: the usual crystal after the specimen.
+GRAPHITE_002_D = 3.354
+
+
+def crystal_two_theta(d: float, wavelength: float) -> float:
+    """2θ in degrees at which planes ``d`` Å apart reflect ``wavelength`` (Bragg)."""
+    return 2.0 * math.degrees(math.asin(min(1.0, wavelength / (2.0 * d))))
+
+
+def mosaic_crystal_polarization(two_theta_m: float) -> float:
+    """K behind a mosaic crystal set at ``two_theta_m`` degrees: 1/(1 + cos²2θ_m).
+
+    An unpolarised beam reflected by an ideally mosaic crystal keeps the
+    component perpendicular to its diffraction plane and loses cos²2θ_m of the
+    other, whether the crystal stands before the specimen or after it, with the
+    two diffraction planes parallel (*International Tables* C, §6.2; Azároff
+    1955, Acta Cryst. 8, 701).  A perfect crystal loses |cos 2θ_m| instead.
+    """
+    return 1.0 / (1.0 + math.cos(math.radians(two_theta_m)) ** 2)
 
 
 class Instrument(_InheritsDeclaredDefaults):
@@ -3015,8 +3059,7 @@ class Instrument(_InheritsDeclaredDefaults):
         k = 0.5
         kbeta = None
         if monochromator_two_theta is not None:
-            c2 = math.cos(math.radians(monochromator_two_theta)) ** 2
-            k = 1.0 / (1.0 + c2)
+            k = mosaic_crystal_polarization(monochromator_two_theta)
             kbeta = "monochromator"
         return cls(
             source=Source(
@@ -3107,6 +3150,29 @@ _KA_DOUBLETS: dict[str, tuple[float, float]] = {
     "MoKa": (0.70931715, 0.713607),    # ref 5d
     "AgKa": (0.55942178, 0.5638131),   # ref 5d
 }
+
+#: How close a wavelength must be to a table value to be read as that tube's,
+#: relative.  It spans the values in print: Bearden's scale is 26 ppm from this
+#: table, and four decimals (1.5406, 0.7093, 1.5418 for the Cu mean) are within
+#: 70 ppm of it.  A synchrotron's calibrated 1.5401 Å is 320 ppm away.
+TUBE_LINE_RTOL = 1e-4
+
+
+def tube_line(wavelength: float) -> str | None:
+    """The laboratory Kα line ``wavelength`` is, such as ``"Cu Kα1"``, else ``None``.
+
+    The candidates per anode are Kα1 and (2λ₁ + λ₂)/3, the doublet's mean that
+    lab files quote (1.5418 Å for Cu), each to :data:`TUBE_LINE_RTOL`.  The
+    import wizard asks a wider question of a file's header
+    (``gui.imports.WAVELENGTH_RTOL``), since what it finds there is a proposal
+    a person sees.
+    """
+    for name, (a1, a2) in _KA_DOUBLETS.items():
+        for line, label in ((a1, "Kα1"), ((2.0 * a1 + a2) / 3.0, "Kα")):
+            if abs(wavelength - line) <= TUBE_LINE_RTOL * line:
+                return f"{name[:-2]} {label}"
+    return None
+
 
 #: The doublets, plus a Kα1-only entry per anode (``"CuKa1"``, ``"MoKa1"``, …)
 #: for beams monochromated on the incident side — a Ge(111) or Johansson

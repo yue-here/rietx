@@ -24,7 +24,7 @@
   import { instrumentScript, type Say } from "./console";
   import { ApiError, api, type InstrumentEdit } from "../api";
   import Help from "../Help.svelte";
-  import { py } from "../lib/py";
+  import { py, warned } from "../lib/py";
   import { GEOMETRIES, applyFields, axialWarning, editableValue, fieldParam, fieldText,
            endedBy, registerEcho, splitEdits, type InstrumentField } from "../lib/model";
   import type { ParamRow } from "../lib/table";
@@ -194,7 +194,7 @@
         const fresh = (await api.instrument()).instrument;
         const next = clearForGeometry(applyFields(fresh, d.fields, went));
         ended = landedEdit(await api.patchInstrument(next, "instrument edited"),
-                           "ref.edit(instrument=…)", instrumentScript(next));
+                           "ref.edit(instrument=...)", instrumentScript(next));
         moved = true;
         // what landed is no longer an edit: kept, it would compare unequal to
         // the reloaded rendering and send the same model again
@@ -208,8 +208,9 @@
       const gone = Object.keys(d.values).filter((path) => ended?.(path));
       if (gone.length) say("comment", `# typed values dropped: ${gone.sort().join(", ")}`);
       if (values.length) {
-        await api.patchParams({ values: Object.fromEntries(values) });
+        const landed = await api.patchParams({ values: Object.fromEntries(values) });
         say("call", `ref.set_values(${py(Object.fromEntries(values))})`);
+        for (const line of warned(landed)) say("output", line);
         moved = true;
       }
       onlanded();
@@ -242,7 +243,7 @@
     try {
       const preview = await api.uploadFile("instrument", file);
       landedEdit(await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`),
-                 `ref.edit(instrument=load_instrument_profile("${file.name}"))`, null);
+                 `ref.edit(instrument=rx.load_instrument_profile(${py(file.name)}))`, null);
       edits = unsent(edits, went);
       refusal = "";
       onlanded();

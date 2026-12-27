@@ -45,8 +45,8 @@ def test_a_fully_fixed_site_with_vary_true_is_refused_at_the_first_listing():
 def test_fix_special_positions_clears_exactly_those_coordinates_and_the_model_builds():
     ref = _ref()
     cleared = ref.fix_special_positions()
-    assert cleared == ["phases.0.atoms.1.x", "phases.0.atoms.1.y",
-                       "phases.0.atoms.1.z"]
+    assert cleared == ["phases.0.atoms.Mn.x", "phases.0.atoms.Mn.y",
+                       "phases.0.atoms.Mn.z"]
     rows = ref.parameters()            # no longer refused
     assert rows
     atoms = ref.structure.phases[0].atoms
@@ -96,7 +96,7 @@ def test_the_refusal_names_every_fixed_site_at_once():
     with pytest.raises(ValueError) as caught:
         _nacl_ref(True, True).parameters()
     assert str(caught.value).startswith(
-        "phases.0.atoms.0 and phases.0.atoms.1 sit on fully fixed special "
+        "phases.0.atoms.Na and phases.0.atoms.Cl sit on fully fixed special "
         "positions; their site symmetry allows no positional freedom")
     assert "Refinement.fix_special_positions()" in str(caught.value)
 
@@ -105,7 +105,7 @@ def test_one_fixed_site_keeps_its_sentence_byte_for_byte():
     with pytest.raises(ValueError) as caught:
         _nacl_ref(False, True).parameters()
     assert str(caught.value) == (
-        "phases.0.atoms.1 sits on a fully fixed special position; its site "
+        "phases.0.atoms.Cl sits on a fully fixed special position; its site "
         "symmetry allows no positional freedom — set vary=False "
         "(Refinement.fix_special_positions() does it for every such site)")
 

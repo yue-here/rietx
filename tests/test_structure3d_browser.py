@@ -8,8 +8,8 @@ pixel. It opened the first page's Model tab until the swap, and the Structure
 graph since (WP-2378).
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI. Headless chromium draws with SwiftShader, a CPU rasteriser.
+the package or a cached chromium is missing, as its siblings do.
+Headless chromium draws with SwiftShader, a CPU rasteriser.
 """
 
 from __future__ import annotations

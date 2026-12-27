@@ -279,7 +279,7 @@ def test_diagnostics_fires_for_an_untabulated_ion():
     d = diags[0]
     assert d.code == "SPECIES_FALLBACK_NEUTRAL"
     assert d.level == "warning"
-    assert d.where == ["phases.0.atoms.0.species"]
+    assert d.where == ["phases.0.atoms.a0.species"]
     assert d.value == pytest.approx(0.0996, abs=1e-3)
     assert "As3+" in d.message and "As" in d.message
     # a weight fraction reads the site's scattering, a cell does not
@@ -377,14 +377,14 @@ def test_diagnostics_groups_repeats_of_the_same_species_into_one_row():
     diags = _species_fallback_diagnostics(structure, _xray_instrument())
     assert len(diags) == 1
     assert sorted(diags[0].where) == [
-        "phases.0.atoms.0.species", "phases.0.atoms.1.species"]
+        "phases.0.atoms.a0.species", "phases.0.atoms.a1.species"]
 
 
 def test_diagnostics_treats_different_ions_of_one_element_separately():
     structure = _structure("Cr3+", "Cr6+")
     diags = _species_fallback_diagnostics(structure, _xray_instrument())
     assert len(diags) == 1, "Cr3+ is tabulated and must not appear at all"
-    assert diags[0].where == ["phases.0.atoms.1.species"]
+    assert diags[0].where == ["phases.0.atoms.a1.species"]
     assert "Cr6+" in diags[0].message
 
 
@@ -418,7 +418,7 @@ def test_raising_the_threshold_is_a_one_line_change(monkeypatch):
                         "SPECIES_FALLBACK_MIN_DELTA_FRAC", 0.10)
     diags = _species_fallback_diagnostics(structure, _xray_instrument())
     assert len(diags) == 1
-    assert "phases.0.atoms.1.species" in diags[0].where   # C4+, not Te2-
+    assert "phases.0.atoms.a1.species" in diags[0].where   # C4+, not Te2-
 
 
 # ----------------------------------------------- an isotope is its element ---
@@ -518,7 +518,7 @@ def test_a_digitless_ion_no_table_carries_still_falls_back(label):
 def test_the_diagnostic_stops_firing_on_a_digitless_tabulated_ion():
     structure = _structure("Na+", "Cl-", "Fe+")
     diags = _species_fallback_diagnostics(structure, _xray_instrument())
-    assert [d.where for d in diags] == [["phases.0.atoms.2.species"]]
+    assert [d.where for d in diags] == [["phases.0.atoms.a2.species"]]
     assert "Fe+" in diags[0].message
 
 

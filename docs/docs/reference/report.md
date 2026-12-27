@@ -24,7 +24,7 @@ Two keywords set Layer 0, through either call:
 | Keyword | Default | Sets |
 |---|---|---|
 | `top_n` | 15 | how many misfit regions the report keeps, worst first |
-| `min_peak_sigma` | {{ LAYER0_PEAK_SIGMA }} | how many esds a residual peak must stand above or below the calculated curve to be listed and, on a scan, beyond the residual on both its sides |
+| `min_peak_sigma` | {{ LAYER0_PEAK_SIGMA }} | how many esds a residual peak must stand above or below the calculated curve to be listed, and beyond the residual on both its sides |
 
 Every report stamps `FitReport.thresholds_version`, the version of the gate thresholds it was built under ({{ THRESHOLDS_VERSION }} at this release).
 Store it with any report you store.
@@ -41,14 +41,14 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.rwp`, `FitReport.gof` | the result's Rwp and goodness of fit | always |
 | `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always; `regions` is empty on a time-of-flight bank |
 | `FitReport.residual_peaks` | the peaks of the difference curve, above it and below, largest first | always; empty on a time-of-flight bank |
-| `FitReport.tof_regions`, `FitReport.tof_unmatched` | the regions, and the peaks no reflection matches, on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan, and on a bank report built without the compiled model |
+| `FitReport.tof_regions`, `FitReport.tof_residual_peaks` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan; `tof_regions` also on a bank report built without the compiled model |
 | `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always; empty on a time-of-flight bank |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
 | `FitReport.background` | a `BackgroundEvidence` ([Report evidence](report-evidence.md#background)) | `None` when the result carries no background curve |
 | `FitReport.identifiability` | an `IdentifiabilityEvidence` ([Report evidence](report-evidence.md#esds-and-identifiability)) | `None` only for a result with no channels |
 | `FitReport.restraints` | the result's `RestraintReport` ([Restraint report](result.md#restraint-report)) | `None` when the fit declared no restraints |
 | `FitReport.geometry` | the result's `GeometryTable` ([Bonding geometry](derived.md#bonding-geometry)) | `None` wherever `RefinementResult.geometry` is |
-| `FitReport.microstructure` | a copy of `RefinementResult.microstructure` ([Size and strain](derived.md#size-and-strain)) | as on the result; Layer 1 writes the width trend's separability onto the copy |
+| `FitReport.microstructure` | `RefinementResult.microstructure` ([Size and strain](derived.md#size-and-strain)) | as on the result |
 | `FitReport.lebail_gap` | a `LeBailGap` ([Report evidence](report-evidence.md#the-le-bail-gap)) | with the model, in Rietveld mode |
 | `FitReport.texture`, `FitReport.strain` | one `TextureAnalysis` and one `StrainAnalysis` per phase | with the model, in Rietveld mode, whether or not Layer 1 abstains |
 | `FitReport.satellites` | one `SatelliteEvidence` per phase | with the model |
@@ -83,7 +83,7 @@ On the NAC Rietveld fit 15 of 53 regions are kept, and they carry 74 % of χ².
 | Field | Is | Reads as |
 |---|---|---|
 | `Region.two_theta_lo`, `Region.two_theta_hi` | the region's edges, in degrees | cut around peak clusters, so a region is a group of overlapping peaks and not a fixed window |
-| `Region.local_rwp` | Rwp over the region's channels alone | comparable with the headline Rwp, and usually much worse |
+| `Region.local_rwp` | Rwp over the region's channels alone; `None` where every count is zero | comparable with the headline Rwp, and usually much worse |
 | `Region.chi2_share` | the region's share of the total Σw·Δ² | whether the region matters; a high local Rwp on 0.1 % of χ² is not where the fit is failing |
 | `Region.max_abs_delta_over_sigma` | the largest \|Δ\|/σ inside it | the worst single channel, in units of its esd |
 | `Region.n_reflections` | calculated ticks inside the edges, every emission line counted | zero means the misfit sits on no peak this model has, which is how an impurity shows |
@@ -135,31 +135,33 @@ A shape or asymmetry misfit, an unmodelled Kα2 line, a symmetry lower than the 
 ### On a time-of-flight bank
 
 On a bank `FitReport.regions` and `FitReport.residual_peaks` stay empty, because their positions are named in degrees.
-Layer 0 runs in the bank's own abscissa instead, into `FitReport.tof_regions` (`TOFRegion`) and `FitReport.tof_unmatched` (`TOFUnmatchedPeak`).
-It finds residual peaks, walks the flanks and writes the summary by the method it uses on a scan, but it asks a residual peak for its height alone, and not to stand clear of the residual beside it.
-Its list then leaves out the peaks a reflection explains, where a scan lists them all.
-A residual peak counts as matched when a reflection of the model lies near it, whether or not that reflection has calculated intensity.
-Near means within {{ VALIDITY_RADIUS_FWHM }} times the reflection's drawn FWHM, measured from the top of its drawn profile, or half a channel where that is wider.
-It is the radius the satellite search matches within: a bank's widths grow with the flight time, so no fixed window in µs fits it.
+Layer 0 runs in the bank's own abscissa instead, into `FitReport.tof_regions` (`TOFRegion`) and `FitReport.tof_residual_peaks` (`TOFResidualPeak`).
+It finds residual peaks, walks the flanks and writes the summary by the method it uses on a scan.
+One thing differs: a residual peak's distance is counted from the top of the nearest reflection's drawn profile, since the two exponentials move that top away from the reflection's flight time.
 Lines and residual peaks no more than {{ TOF_REGION_GAP_CHANNELS }} channels apart share one region, and a region reaches half that past its outer ones.
+It also reaches at least {{ TOF_REGION_REACH_FWHM }} line widths (FWHM) each side of every line and residual peak in it, and two that meet share a region.
+A line's width is the one the fit drew, and a residual peak takes that of the line nearest it.
 An excluded range of two or more channels counts towards that distance.
-A region can be narrower than one line on a fine grid, and the line's flanks then lie outside it.
-The off-region numbers of `BackgroundEvidence` then hold both those flanks and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
+A strong line's tail can still run past its region.
+The off-region numbers of `BackgroundEvidence` then hold both those tails and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
 `FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
 
-The radius is read off the compiled model, so `Refinement.report()` fills both lists, and `build_report(result)` without `model=` and `values=` leaves them empty.
-An empty list then means "not computed", not "nothing unmatched", and `FitReport.abstained_reason` tells the two apart.
-It is set on every bank report: it names `Refinement.report()` as the call to make when the lists were not filled, and says only that Layer 1 and Layer 2 did not run when they were.
+The tops are read off the compiled model, which `Refinement.report()` has and `build_report(result)` without `model=` and `values=` has not.
+The second lists the same residual peaks.
+Each then names the reflection nearest in flight time, and its position and distance are `None`.
+Where lines crowd or phases overlap, that can be another reflection, or another phase, than `Refinement.report()` names.
+It cuts no regions, so its empty `FitReport.tof_regions` means "not computed".
+`FitReport.abstained_reason` is set on every bank report, and names `Refinement.report()` as the call to make where the regions were not cut.
 
 | Field | Is |
 |---|---|
 | `TOFRegion.tof_lo`, `TOFRegion.tof_hi` | the region's ends, in µs |
 | `TOFRegion.local_rwp`, `TOFRegion.chi2_share`, `TOFRegion.max_abs_delta_over_sigma`, `TOFRegion.n_reflections` | as on `Region` |
-| `TOFUnmatchedPeak.tof` | its flight time, in µs |
-| `TOFUnmatchedPeak.height_over_sigma` | its height in esds, positive for a trough too |
-| `TOFUnmatchedPeak.kind` | `unmatched_obs`, a peak above the calculated curve that no reflection matches, or `unmatched_calc`, the observed curve below the calculated one at a reflection |
-| `TOFUnmatchedPeak.match_tol_us` | the radius it was judged by, in µs; `None` where the model has no reflection |
-| `TOFUnmatchedPeak.flank` | a `FlankEvidence` whose drawn peak is in `FlankEvidence.peak_tof` and `FlankEvidence.peak_fwhm_us`, in µs |
+| `TOFResidualPeak.tof` | its flight time, in µs |
+| `TOFResidualPeak.height_over_sigma`, `TOFResidualPeak.phase`, `TOFResidualPeak.hkl` | as on `ResidualPeak` |
+| `TOFResidualPeak.reflection_tof` | the top of the nearest reflection's drawn profile, in µs; `None` without the compiled model |
+| `TOFResidualPeak.reflection_offset_fwhm` | as on `ResidualPeak`, counted from `TOFResidualPeak.reflection_tof` |
+| `TOFResidualPeak.flank` | a `FlankEvidence` whose drawn peak is in `FlankEvidence.peak_tof` and `FlankEvidence.peak_fwhm_us`, in µs |
 
 ### Cumulative χ² and the summary
 
@@ -170,11 +172,14 @@ It is empty on the NAC Rietveld fit.
 
 `FitReport.summary` is the report in prose, one sentence a line.
 Layer 0 opens it, and Layer 1 adds its lines.
+The distance on the residual-peak line is `ResidualPeak.reflection_offset_fwhm` of the largest one: a misfitted reflection leaves a peak within a width or two, and a phase the model lacks usually leaves one many widths away.
+A tube line the source does not declare, such as Kβ or tungsten Lα, leaves one there too: `rietx.diagnose` tests for both when it is given the wavelength.
+So does a reflection the model's space group forbids.
 On the NAC Rietveld fit it reads:
 
 ```text
 53 misfit regions. The top 15 carry 74% of χ² and the other 38 carry 15%.
-114 residual peak(s): 67 above the calculated curve and 47 below, the largest -75σ at 13.11°.
+114 residual peak(s): 67 above the calculated curve and 47 below, the largest -75σ at 13.11°, 0.3 FWHM from the nearest reflection.
 Layer 1 read 9 of 14 regions.
 0 suggestion(s) are active.
 ```
@@ -370,7 +375,7 @@ It fits three descriptions of the phase's strain width to the pattern, each with
 | `StrainAnalysis.instrument_y_included` | whether the widths read include `instrument.profile.y` | true when the phase's own widths reached zero along a quotable direction and Y is positive, so the phase alone gave no ratio. `instrument_y_refined` says what the ratio then means. `None` when fewer than two quotable directions were read |
 | `StrainAnalysis.instrument_y_refined` | whether a stage of this refinement refined that Y | true: Y holds the specimen's strain, as when a plan frees Y and not `lor_strain`, together with any instrumental tan θ width. False: Y is the value the fit was given; one held from a standard is instrument width alone, so a ratio read with it is a lower bound on the specimen's. `None` when the report was built without the fit's record |
 | `StrainAnalysis.r2` | the share of the width variation the block explains, against an isotropic-strain baseline: the fall in χ² it buys, over the fall a width of its own for every reflection buys | answers "how much of the width variation is directional", not "how much of it is strain"; a specimen uniformly too broad scores near zero, and belongs to `instrument.profile.y` and the phase's `lor_strain` |
-| `StrainAnalysis.settled` | whether the three width fits reached their minima | false: a fit ran out of steps or met a number that is not finite, and the numbers are where it stopped; `None` where nothing was read |
+| `StrainAnalysis.settled` | whether the three width fits met their stop, which aims at the second decimal of `r2` | false: a fit ran out of steps or met a number that is not finite, and the numbers are where it stopped; `None` where nothing was read |
 | `StrainAnalysis.n_reflections_used` | reflections the model draws with some intensity | unless they lie at more d-spacings than `n_patterns`, nothing is read, and `r2` and `gram_condition` are `None` |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |
 | `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | a large value leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
@@ -413,7 +418,7 @@ The package does not apply them on its own.
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |
 | `SuggestedAction.two_theta_range` | where the evidence is, in degrees | the span of the low-angle regions for axial asymmetry; `None` for the other kinds, whose evidence is a trend or the whole pattern |
-| `SuggestedAction.vetoed_by` | why the suggestion is inactive, or `None` | "already refined by the staged plan" when a stage of `plan=` frees one of its paths, "already free in this refinement" when the fit already frees one |
+| `SuggestedAction.vetoed_by` | why the suggestion is inactive, or `None` | "already refined by the staged plan" or "already free in this refinement" when the fit refined every parameter the suggestion could move. A parameter you fixed leaves the suggestion active, and `rationale` names it |
 | `SuggestedAction.execution` | how the kind is carried out: `"stage"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
 | `SuggestedAction.active` | true when `vetoed_by` is `None` | the predicate a trajectory filters on |
 

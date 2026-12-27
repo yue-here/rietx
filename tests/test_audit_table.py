@@ -130,6 +130,31 @@ def test_a_valued_row_holds_the_live_value(kind, walked):
                        + "\n".join(moved))
 
 
+def test_a_table_of_numbers_is_found_or_declared(monkeypatch):
+    """:data:`_audit.TABLES` excuses a container of numbers from a row.  Each
+    name in it is one the walk finds, once, and has no row."""
+    names = [f"rietx.{name}" for group in _audit.TABLES.values() for name in group]
+    assert len(names) == len(set(names)), sorted(
+        n for n in set(names) if names.count(n) > 1)
+    assert not set(names) & ROWS.keys(), sorted(set(names) & ROWS.keys())
+    monkeypatch.setattr(_audit, "TABLES", {})
+    stale = sorted(set(names) - _audit.constants().keys())
+    assert not stale, f"TABLES names the walk does not find: {stale}"
+    monkeypatch.undo()
+    assert len(_audit.TABLES[_audit.UNPLACED]) <= 7, (
+        "a choice gets a row; this group holds what 2026-12-24 found and only shrinks")
+
+
+def test_a_cache_an_earlier_test_filled_is_no_table_of_numbers(monkeypatch):
+    """The walk reads live values, so a cache filled before it would fail the
+    table test in a long run and pass alone."""
+    from rietx.crystallography import stephens
+
+    before = _audit.constants().keys()
+    monkeypatch.setitem(stephens._BASIS_CACHE, ((1, 0), (0, 1)), (1.0, 2.0))
+    assert _audit.constants().keys() == before
+
+
 def test_every_record_field_is_an_action_row_or_declared_other():
     """A new field on a record schema (StageResult, SeriesEntry, RefinementResult,
     Statistics) fails until placed."""
@@ -189,8 +214,16 @@ def test_an_audited_row_carries_its_evidence():
                 f"{row.name}: an audited {row.kind} row states its kind under "
                 "DESIGN.md § Rules, 1")
         if row.tier == 3 or (row.tier == 2 and row.kind == "action"):
-            assert row.grounds and row.approved, (
-                f"{row.name}: tier {row.tier} {row.kind} needs grounds and approved")
+            assert row.grounds, f"{row.name}: tier {row.tier} {row.kind} needs grounds"
+            assert bool(row.approved) != (row.name in _audit.AWAITING_APPROVAL), (
+                f"{row.name}: tier {row.tier} {row.kind} needs a dated approval, or a "
+                "place in AWAITING_APPROVAL, and never both")
+
+
+def test_the_rows_awaiting_an_approval_only_shrink():
+    assert all(ROWS[name].tier == 3 for name in _audit.AWAITING_APPROVAL)
+    assert len(_audit.AWAITING_APPROVAL) <= 2, (
+        "a new tier-3 row enters with its approval; this holds what 2026-12-25 found")
 
 
 def test_every_unaudited_row_is_on_the_baseline():

@@ -35,10 +35,8 @@ RUNS_ONLY = {
     "_guard_diagnostics": "on the node: the stage's guard",
     "_cell_runaway_diagnostic": "on the node: the values the solve left",
     "_non_finite_diagnostic": "on the node: why the solve stopped",
-    "_charge_not_stated_diagnostics": "fit alone states it; whether one stage and "
-                                      "a step do is the magnetic path's (#1075)",
-    "_held_moment_diagnostics": "fit alone states it; whether a step does is the "
-                                "magnetic path's (#1075)",
+    "_held_moment_diagnostics": "on a fit's last node: no stage of the plan frees "
+                                "a moment, which the plan alone says (#1075)",
 }
 
 #: What only a run can say, and a step stores (``_stage_run_diagnostics``,
@@ -96,6 +94,20 @@ def test_a_phase_the_data_cannot_see_is_named_after_a_move(absent, covariance):
     assert ref._answer["held"] == fit.stages[-1].held
 
 
+def test_a_fraction_conditional_on_a_bound_says_so_after_a_move():
+    """A step has no guard, so the paths at a bound come off its recorded
+    ``BOUND_HIT`` rows (WP-2073)."""
+    structure, ins = perturbed_models()
+    cell = structure.phases[0].cell.a
+    cell.min, cell.max = cell.value - 1e-4, cell.value + 1e-4
+    data = synthesize()
+    ref = rx.Refinement(structure, ins)
+    fit = ref.fit(data, plan=_plan(STAGES[:3]))
+    assert fit.qpa.phases[0].conditional_on == ["phases.0.cell.a"]
+    assert _redrawn(ref, data, ref._head_id).qpa.phases[0].conditional_on == [
+        "phases.0.cell.a"]
+
+
 def test_what_the_step_answers_and_what_it_does_not(absent):
     ref, data, fit = absent
     again = _redrawn(ref, data, ref._head_id)
@@ -150,7 +162,7 @@ def test_replay_says_when_the_channels_changed(absent):
 def test_replay_answers_as_before(absent):
     ref, data, fit = absent
     result = replay(ref.history, ref._head_id, data)
-    assert result.stages == [] and result.fit_range is None
+    assert result.stages == [] and result.fit_range == fit.fit_range
     assert all(r.at_bound is None and r.stderr is None for r in result.parameters)
     # its rows are the declared free set, the held cell included
     assert "phases.1.cell.a" in {r.path for r in result.parameters}
@@ -164,6 +176,10 @@ def test_intensities_the_restraint_set_are_named_after_a_move():
     assert "PAWLEY_OFF_DATA_RIDGED" in codes
     redrawn = _redrawn(ref, data, ref._head_id)
     assert _codes(redrawn)["PAWLEY_OFF_DATA_RIDGED"] == codes["PAWLEY_OFF_DATA_RIDGED"]
+    # the infinite esds the step records read back as they were written
+    assert redrawn.overlap_groups == fit.overlap_groups
+    again = replay(ref.history, ref._head_id, data)
+    assert again.statistics.rwp == pytest.approx(fit.statistics.rwp, rel=1e-9)
 
 
 def test_overlapping_groups_are_listed_after_a_move():
@@ -243,7 +259,7 @@ def _rows(diagnostics) -> list[tuple]:
 #: row, and spend their budget: four findings no step's state could give back.
 FAULTS = [("scales", ["phases.*.scale", "instrument.background.*"]),
           ("cells", ["phases.0.cell.a", "phases.0.cell.b_", "instrument.zero_shift"]),
-          ("widths", ["instrument.profile.w", "phases.0.atoms.0.x"])]
+          ("widths", ["instrument.profile.w", "phases.0.atoms.La.x"])]
 
 
 @pytest.fixture(scope="module")
@@ -252,7 +268,7 @@ def faulty():
     ref = rx.Refinement(*perturbed_models())
     ref.hold("instrument.zero_shift")
     ref.add_variable("idle", 0.5)
-    ref.tie("phases.0.atoms.1.biso", "vars.idle")
+    ref.tie("phases.0.atoms.B.biso", "vars.idle")
     plan = rx.PlanSpec(stages=[
         rx.StageSpec(name=n, turn_on=t, max_iter=1 if n == "cells" else 100)
         for n, t in FAULTS])
@@ -262,8 +278,10 @@ def faulty():
 def test_the_step_a_fit_ends_on_says_what_the_fit_said_of_its_run(faulty):
     ref, data, fit = faulty
     codes = {c for c, *_ in _rows(fit.diagnostics)}
+    # not the cells stage's budget stop, which the later stages solved past
+    # and its own step keeps (WP-2004)
     assert codes == {"HOLD_BLOCKED_PLAN", "STAGE_PATH_UNKNOWN", "STAGE_PATH_NOT_FREE",
-                     "STAGE_MAX_ITER", "VARIABLE_NOT_FREED"}
+                     "VARIABLE_NOT_FREED"}
     again = _redrawn(ref, data, fit.node_id)
     assert sorted(_rows(again.diagnostics)) == sorted(_rows(fit.diagnostics))
     assert _codes(again) == _codes(fit)
@@ -344,3 +362,166 @@ def test_a_step_an_older_release_wrote_is_drawn_as_before(faulty):
     finally:
         first.diagnostics = kept
     assert [c for c, *_ in _rows(again.diagnostics)] == ["STAGE_MAX_ITER"]
+
+
+# ---------------------------------------------------- two findings on a moment
+
+CHARGE, UNMOVED = "MAGNETIC_SITE_CHARGE_NOT_STATED", "PLAN_FREES_NO_MOMENT"
+
+
+def _moment_codes(diagnostics) -> list[tuple]:
+    return sorted((d.code, d.level, tuple(d.where), d.message)
+                  for d in diagnostics if d.code in (CHARGE, UNMOVED))
+
+
+def _rutile_with_a_moment():
+    """FeF₂ with the moment's ion stated, the site's species bare and the moment
+    left to the plan."""
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
+
+    phase = _rutile("Fe", "Fe2+", FEF2_CELL)
+    phase.atoms[0].moment = rx.Moment.from_values((0.0, 0.0, 3.0), "Fe2+")
+    return rx.Structure(phases=[phase])
+
+
+def _on(instrument):
+    """The rutile's own pattern on ``instrument`` and a refinement started off it."""
+    x = np.arange(20.0, 80.0, 0.05)
+    y = np.asarray(rx.Refinement(_rutile_with_a_moment(), instrument).predict(x)) + 50.0
+    structure = _rutile_with_a_moment()
+    structure.phases[0].scale.value *= 1.1
+    return (rx.PatternData(two_theta=x.tolist(), intensity=y.tolist()),
+            rx.Refinement(structure, instrument))
+
+
+@pytest.fixture(scope="module")
+def both():
+    """An X-ray fit whose plan frees no moment, so it gives both findings."""
+    data, ref = _on(rx.Instrument.bragg_brentano(radiation="CuKa"))
+    return ref, data, ref.fit(data, plan=_plan(STAGES[:2]))
+
+
+def test_a_step_keeps_both_findings_on_a_moment(both):
+    """The bare species follows from the model and is read again.  What the plan
+    left out is on no model, so the fit's last step stores it (#1075)."""
+    ref, data, fit = both
+    assert [c for c, *_ in _moment_codes(fit.diagnostics)] == [CHARGE, UNMOVED]
+    assert [c for c, *_ in _moment_codes(ref.history[fit.node_id].diagnostics)] == [UNMOVED]
+    again = _redrawn(ref, data, fit.node_id)
+    assert _moment_codes(again.diagnostics) == _moment_codes(fit.diagnostics)
+    # through the caller's own verbs: a checkout, then the report and the summary
+    ref.checkout(fit.node_id)
+    ref.report()
+    assert _moment_codes(ref.result_.diagnostics) == _moment_codes(fit.diagnostics)
+    assert f"warning[{UNMOVED}]" in ref.summary(deliverable="magnetic")
+
+
+def test_an_earlier_step_does_not_speak_for_the_plan(both):
+    ref, data, fit = both
+    first = next(n.id for n in ref.history.nodes.values() if n.action.name == "scales")
+    again = _redrawn(ref, data, first)
+    assert [c for c, *_ in _moment_codes(again.diagnostics)] == [CHARGE]
+
+
+def test_an_older_step_gains_what_its_model_says(both):
+    ref, data, fit = both
+    node = ref.history[fit.node_id]
+    kept = node.diagnostics
+    node.diagnostics = [d for d in kept if d.code != UNMOVED]
+    try:
+        again = _redrawn(ref, data, fit.node_id)
+    finally:
+        node.diagnostics = kept
+    assert [c for c, *_ in _moment_codes(again.diagnostics)] == [CHARGE]
+
+
+def test_one_stage_says_the_model_and_no_plan():
+    """``run_stage`` runs no plan, and its step says what its result says."""
+    data, ref = _on(rx.Instrument.bragg_brentano(radiation="CuKa"))
+    one = ref.run_stage(data, rx.StageSpec(name="scales", turn_on=STAGES[0][1]))
+    assert [c for c, *_ in _moment_codes(one.diagnostics)] == [CHARGE]
+    again = _redrawn(ref, data, one.node_id)
+    assert _moment_codes(again.diagnostics) == _moment_codes(one.diagnostics)
+
+
+def test_a_stage_that_frees_the_moment_leaves_the_fits_step_as_it_was():
+    data, ref = _on(rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.4))
+    fit = ref.fit(data, plan=_plan(STAGES[:1]))
+    assert [c for c, *_ in _moment_codes(fit.diagnostics)] == [UNMOVED]
+    freed = ref.run_stage(data, rx.StageSpec(
+        name="moment", turn_on=["phases.*.atoms.*.moment.dof0"]))
+    assert any(".moment." in p.path for p in freed.parameters)
+    for node_id, said in ((freed.node_id, []), (fit.node_id, [UNMOVED])):
+        again = _redrawn(ref, data, node_id)
+        assert [c for c, *_ in _moment_codes(again.diagnostics)] == said
+
+
+def test_a_joint_fit_names_the_bare_species_on_its_x_ray_pattern_once():
+    """A joint fit keeps no history, so it has no step to give either back."""
+    instruments = [rx.Instrument.bragg_brentano(radiation="CuKa"),
+                   rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.4)]
+    data = [_on(ins)[0] for ins in instruments]
+    result = rx.refine_joint(data, _rutile_with_a_moment(), instruments,
+                             plan=_plan(STAGES[:1]))
+    assert not _moment_codes(result.diagnostics)
+    assert [[c for c, *_ in _moment_codes(p.diagnostics)] for p in result.patterns] == [
+        [CHARGE], []]
+
+
+# ------------------------------------------- what an evaluation says of a plan
+
+
+def _said(result) -> set[str]:
+    return {d.code for d in result.diagnostics}
+
+
+def test_evaluate_does_not_call_a_fitted_variable_unfitted():
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins)
+    ref.add_variable("b", 0.5, min=0.0, max=3.0)
+    ref.tie("phases.0.atoms.La.biso", "vars.b")
+    data = synthesize()
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        rx.Stage("biso", ["vars.*"])])
+    fit = ref.fit(data, plan=plan)
+    assert "vars.b" in {r.path for r in fit.parameters}
+    assert "VARIABLE_NOT_FREED" not in _said(fit) | _said(ref.evaluate(data))
+
+
+def test_evaluate_reads_no_plan_for_a_moment():
+    data, ref = _on(rx.Instrument.constant_wavelength_neutron(1.54, fwhm_deg=0.2))
+    stage = rx.Stage("moment", ["phases.*.scale", "phases.*.moment.*"])
+    fit = ref.fit(data, plan=rx.RefinementPlan(stages=[stage]))
+    assert [r.path for r in fit.parameters if ".moment." in r.path]
+    assert UNMOVED not in _said(fit) | _said(ref.evaluate(data))
+
+
+def test_evaluate_calls_a_harmonic_held_only_where_no_fit_refined_it():
+    structure, _ = perturbed_models()
+    ins = rx.Instrument.constant_wavelength_neutron(1.54, fwhm_deg=0.2, harmonics=[2])
+    weight = "instrument.source.lines.1.weight"
+    x = np.arange(20.0, 90.0, 0.05)
+    y = np.asarray(rx.Refinement(structure, ins).predict(x)) + 50.0
+    data = rx.PatternData(two_theta=x.tolist(), intensity=y.tolist())
+    ref = rx.Refinement(structure, ins)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])]))
+    assert "HARMONIC_HELD" in _said(ref.evaluate(data))
+    fit = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale"]), rx.Stage("harmonic", [weight])]))
+    assert "HARMONIC_HELD" not in _said(fit) | _said(ref.evaluate(data))
+    assert "HARMONIC_HELD" not in _said(replay(ref.history, ref._head_id, data))
+
+
+def test_replay_does_not_call_a_held_parameter_refined(absent):
+    """A node keeps the plan's free set, and the stage held the absent phase's
+    columns in it (WP-1301)."""
+    ref, data, fit = absent
+    assert "were held for stage" in _phase_message(fit)
+    said = _phase_message(replay(ref.history, ref._head_id, data))
+    assert "Its plan freed" in said and "refined without signal" not in said
+
+
+def _phase_message(result) -> str:
+    (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    return told.message

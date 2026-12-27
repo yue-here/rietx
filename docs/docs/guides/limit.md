@@ -49,7 +49,7 @@ With the limit at 4.1560 Å, below the true value, the fit stops on it:
 <!-- output of examples/guides/limit.py -->
 ```text
 4.156 True
-['phases.0.cell.a'] phases.0.cell.a refined to its bound (ρ=-0.352).
+['phases.0.cell.a'] phases.0.cell.a stopped on an upper limit of 4.156, and the fit would take it higher.
 ```
 
 `RefinedParameter.at_bound` is `True` when the data still push the value past the limit, and the fit then reports [`BOUND_HIT`](../reference/diagnostics-refinement.md#bound_hit).
@@ -102,17 +102,26 @@ These four patterns run from 300 K to 600 K, and the true a passes 4.1615 Å in 
 (guide-limit-equation)=
 ## Limit a parameter that an equation sets
 
-In a joint fit, an equation can set the parameter in every pattern ([Parametric refinement](../reference/parametric.md)).
-Whether the parameter's own limit holds depends on the equation's `basis`:
+A tie or a formula can set the parameter in one fit ([How to tie parameters together](tie.md)).
+In a joint fit, an equation can set it in every pattern ([Parametric refinement](../reference/parametric.md)).
+Whether the parameter's own limit holds depends on two things:
 
-- With a linear basis (`"polynomial"`, `"constant"` or `"design"`), the default solver holds the parameter inside its limits in every pattern. The equation must also start inside them. If you give each pattern its own starting cell, the line fitted through those cells can begin past the limit, and then nothing holds it.
-- With `basis="expression"` nothing holds it.
+- The equation must be linear in the numbers it refines, as `a_600 + slope*(T - 600)` is. Every tie to a sum of parameters is linear, and so is every `basis` except some `"expression"` formulas. The default solver then holds the limit in every pattern, and `solver="trf"` does not.
+- The equation must start inside the limit. If you give each pattern of a joint fit its own starting cell, the line fitted through those cells can begin past the limit, and then nothing holds it.
 
-A fit that ends past the limit warns with [`PARAMETRIC_OUT_OF_RANGE`](../reference/diagnostics-series.md#parametric_out_of_range).
+A fit that ends past the limit still finishes, and warns with [`PARAMETRIC_OUT_OF_RANGE`](../reference/diagnostics-series.md#parametric_out_of_range).
+Its result gives the equation's value.
+The fitted structure, and a CIF written from it, hold the limit instead, with no esd.
 
-For an expression, make the limited value one of its variables, and set the limit on that variable.
-Here a line in temperature is written around a at 600 K, the hottest pattern.
-The slope has a `min` of 0, so no other pattern can have a larger a:
+Some values are placed by the model itself.
+A rigid body places its atoms, a parent cell places its child's cell, and distortion modes place the coordinates they move.
+Set the limit on the body's origin, on `parent_cell.cell` or on the amplitudes, and the fit holds it.
+A limit set on the placed value may be passed.
+The fit then finishes with the same warning, and the fitted structure keeps the fitted value and loses the limit.
+
+For a formula that is not linear, make the limited value one of its variables, and set the limit on that variable.
+Here a constant expansion coefficient `alpha` gives an exponential in temperature, written around a at 600 K, the hottest pattern.
+`alpha` has a `min` of 0, so no other pattern can have a larger a:
 
 ```{literalinclude} ../../../examples/guides/limit.py
 :language: python

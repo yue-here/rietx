@@ -7,6 +7,7 @@
  * sentence stays in the fold below, and the term opens the explanation.
  */
 import { resolve, type HelpCorpus } from "./help";
+import { atomAt, splitAtom } from "./atompath";
 
 export interface ReadNote {
   level: string;
@@ -26,8 +27,8 @@ const SYMBOL: Record<string, string> = { alpha: "α", beta: "β", gamma: "γ" };
 /** The thing a dot-path names: `b`, `β`, an atom by its label, or an
  *  instrument parameter by its help entry's title. */
 function thing(path: string, structure: any, corpus: HelpCorpus | null): string {
-  const atom = /^phases\.(\d+)\.atoms\.(\d+)/.exec(path);
-  if (atom) return structure?.phases?.[+atom[1]]?.atoms?.[+atom[2]]?.label ?? "";
+  const atom = splitAtom(path);
+  if (atom) return atomAt(structure, path)?.label ?? "";
   if (path.startsWith("instrument.")) return resolve(corpus, `parameters:${path}`)?.title ?? "";
   const cell = /\.cell\.(\w+)$/.exec(path);
   return cell ? SYMBOL[cell[1]] ?? cell[1] : "";

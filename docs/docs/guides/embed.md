@@ -62,14 +62,19 @@ PyInstaller follows imports into the optional `jax` and `torch` backends whereve
 ## Set the kernel threads
 
 The compiled kernels split their work across `min(8, cpu_count)` threads.
-An application that already runs fits in parallel, one per process or one per thread of its own, sets `RIETX_COMPILED_THREADS=1` so the two layers do not compete for the same cores.
-Set it before the first fit: the pool is built once per process.
+An application that runs several fits at once gives each its own process and leaves this setting alone.
+Four different fits side by side on a 24-thread Windows desktop took 14 to 15 s with the default and 22 to 30 s with one kernel thread each.
+Fits that share one process queue for Python's interpreter lock, so they gain little from running together.
+`RIETX_COMPILED_THREADS` changes the kernel count where a host must cap it.
+Set it before the first fit, because the pool is built once per process.
 
 numpy and scipy have threads of their own for linear algebra.
 With OpenBLAS, which their Windows and Linux wheels carry, that is one per logical core.
 On a processor with many logical cores this can slow a large Pawley fit, because the threads wait on one another.
 A fit of 886 intensities took 43 s on a 24-thread processor, and 10 s with one BLAS thread.
-Set `OPENBLAS_NUM_THREADS=1` in the environment before Python starts to avoid it.
+Set numpy's threads to one per process to avoid it, for one large fit and for several fits at once.
+`OPENBLAS_NUM_THREADS=1` does that, and `MKL_NUM_THREADS=1` for a numpy built on MKL.
+Set it in the environment before Python starts.
 rietx does not change the setting itself, since it holds for the whole process, your own code included.
 
 ## See also

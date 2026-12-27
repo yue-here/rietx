@@ -680,6 +680,27 @@ def test_a_featureless_pattern_measures_nothing_and_says_so():
 # the two diagnostic codes
 # --------------------------------------------------------------------------
 
+@pytest.mark.parametrize("steps,ratio", [(4.97, 4.97), (4.9996, 2.98), (4.2, 1.5)])
+def test_a_number_below_its_bar_is_printed_below_it(monkeypatch, steps, ratio):
+    """4.97 steps printed as "5.0 steps ... below the 5"."""
+    import importlib
+    import re
+    from types import SimpleNamespace
+
+    refine = importlib.import_module("rietx.refine")   # rietx.refine is the function
+    monkeypatch.setattr(refine, "sampling_steps_per_fwhm", lambda *a: (steps, 12))
+    monkeypatch.setattr(refine, "_is_tof", lambda model: True)
+    support = SimpleNamespace(
+        effective_observations_per_parameter=ratio, n_effective_observations=40.0,
+        n_unique_reflections=60, n_structural_parameters=9)
+    model = SimpleNamespace(grid=None, y_obs=None, sigma=None)
+    got = {d.code: d.message for d in refine._data_support_diagnostics(support, model)}
+    printed = float(re.search(r"spans (\S+) steps", got.pop("PATTERN_UNDERSAMPLED"))[1])
+    assert printed < 5.0
+    (message,) = got.values()
+    assert float(message.split()[0]) < (3.0 if ratio < 3.0 else 5.0)
+
+
 def test_undersampling_is_flagged_and_good_sampling_is_not():
     """``PATTERN_UNDERSAMPLED`` fires below five steps and stays silent above
     it, including well above ten — the band's upper end costs beam time, not
@@ -791,8 +812,8 @@ def test_the_glob_reaches_every_kind_of_atom_parameter():
     profile, background and scale do not — the split the docstring claims."""
     import fnmatch
 
-    inside = ["phases.0.atoms.1.dof.0", "phases.0.atoms.1.occ",
-              "phases.2.atoms.11.biso", "phases.0.atoms.0.adp.3"]
+    inside = ["phases.0.atoms.O1.dof.0", "phases.0.atoms.O1.occ",
+              "phases.2.atoms.O11.biso", "phases.0.atoms.Ti.adp.3"]
     outside = ["phases.0.cell.a", "phases.0.scale", "phases.0.extinction",
                "phases.0.preferred_orientation.r", "phases.0.lor_size",
                "phases.0.microstrain.dof.0", "instrument.profile.w",
@@ -1313,21 +1334,21 @@ def test_the_count_reads_what_a_column_reaches(state, expected):
         d = Diagnostic(level="warning", code="FLOOR_HIT", message="m", where=[path])
         return {p for p in PURPOSES if level_under(d, p) == "warning"}
 
-    coordinate = warned("phases.0.atoms.0.x")
+    coordinate = warned("phases.0.atoms.La.x")
     paths = [p for p in structural_free_paths(table) if ".atoms." not in p]
     assert paths
     assert {p: sorted(coordinate - warned(p)) for p in paths} == {p: [] for p in paths}
 
 
 def test_a_variable_on_a_coordinate_dof_is_the_parameter_counted():
-    """``vars.D`` tied to ``atoms.1.dof.0`` is the free column, and the DOF it
+    """``vars.D`` tied to ``atoms.B.dof.0`` is the free column, and the DOF it
     drives is not free, so the name test counted neither (#1250's sibling).
 
     The negative arm sits in the same table: ``vars.S`` drives the phase scale,
     which §9 leaves out, so it is not counted however it is spelled.
     """
     _, table, _ = _cross_backend_state("_state_families_variable")
-    assert "phases.0.atoms.1.dof.0" not in table.free_paths
+    assert "phases.0.atoms.B.dof.0" not in table.free_paths
     assert structural_free_paths(table) == ["vars.B", "vars.D"]
 
 

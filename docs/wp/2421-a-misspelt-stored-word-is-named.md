@@ -114,6 +114,15 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 
 ## Handover log
 
+- **2026-12-25 (third)** — PR #2645 merged today as main `660fb960c` and closed #2635. It is the pull
+  request the entry below leaves to Mike, and it changes what this WP says about the letters.
+  - *A caller may ask for A or B again.* `SearchSpec`, `SearchSpecSpec` and project files accept
+    monoclinic A and I, and orthorhombic A and B. A and B are answered in C, on C's axes. The
+    default search is unchanged.
+  - *I is reported with β obtuse*, on the shortest a and c that keep the centring. Asked for with
+    C or A, it is answered in C, so one lattice makes one row.
+  - *Left.* Two C lattices on the same axes can still merge into one row. That is recorded in
+    [2007](2007-indexing-codes-constants-and-gates.md) § Inherited.
 - **2026-12-25 (second)** — closed. PR #2616 merged today as main `95d352c94`, so Mike's ruling is
   built: `SearchSpec` refuses a misspelt word, and a caller may ask for monoclinic I.
   - *Whose the rest is.* Mike takes three things in a pull request of his own, on the branch

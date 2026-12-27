@@ -372,15 +372,13 @@ def test_every_option_of_every_command_is_offered(command, monkeypatch, capsys):
             cli.main([command])
         except Built:
             pass
-    if command == "html":     # two file names and no option
-        assert built == []
-        return
     (parser,) = built
     options = [o for a in parser._actions for o in a.option_strings if o.startswith("--")]
     for right, wrong in cases(options):
         # argparse reads a unique prefix as the option, before this is reached
         with pytest.raises(SystemExit):
-            parser.parse_args([wrong, *(["f"] if command in ("index", "events") else []),
+            parser.parse_args([wrong, *({"index": ["f"], "events": ["f"],
+                                  "html": ["f", "g"]}.get(command, [])),
                                *(["--wavelength", "1.5"] if command == "index" else [])])
         assert f"did you mean {right!r}" in capsys.readouterr().err
 
@@ -514,3 +512,64 @@ def test_every_recipe_field_that_is_read_is_missed_when_misspelt():
             silent.append(".".join(map(str, path)))
     assert tried > 40
     assert silent == [], silent
+
+
+@pytest.mark.parametrize("argv, said", [
+    (["html", "missing.json", "o.html"], "cannot read missing.json"),
+    (["html", "text.txt", "o.html"], "not a RefinementResult saved as JSON"),
+    (["html", "empty.json", "o.html"], "not a RefinementResult saved as JSON"),
+    (["watch", "missing"], "missing is not a directory"),
+    (["watch", "text.txt"], "text.txt is not a directory"),
+    (["compare", "--data", "missing"], "missing is not a directory"),
+    (["skill", "--install", "text.txt"], "cannot install into text.txt"),
+])
+def test_a_command_given_a_wrong_path_says_so_and_exits_2(
+        argv, said, tmp_path, monkeypatch, capsys):
+    """``events``, ``runs`` and ``gui`` refused in a line; these printed a
+    traceback, and ``compare`` started its server."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "text.txt").write_text("x y z\n", encoding="utf-8")
+    (tmp_path / "empty.json").write_text("", encoding="utf-8")
+    try:
+        code = cli.main(argv)
+    except SystemExit as exc:
+        code = exc.code
+    assert code == 2
+    assert said in capsys.readouterr().err
+
+
+def test_a_page_that_cannot_be_written_says_so(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("rietx.schemas.results.RefinementResult.model_validate_json",
+                        lambda text: type("R", (), {"patterns": []})())
+    monkeypatch.setattr("rietx.viz.html.write_html",
+                        lambda result, out: open(out, "wb"))
+    (tmp_path / "r.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["html", "r.json", "nodir/x.html"])
+    assert stop.value.code == 2 and "cannot write nodir/x.html" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["gui", "watch", "compare"])
+def test_a_port_that_cannot_be_served_is_said_in_one_line(command, tmp_path, monkeypatch,
+                                                          capsys):
+    """A traceback and exit 1 until then.  The GUI takes another port when its
+    own is busy, so only the range is asked of it."""
+    from rietx import _http
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RIETX_STATE_DIR", str(tmp_path / "state"))
+    with pytest.raises(SystemExit) as stop:
+        cli.main([command, "--port", "99999"])
+    assert stop.value.code == 2 and "99999 is not a port" in capsys.readouterr().err
+    if command == "gui":
+        return
+
+    def taken(self):
+        raise OSError(98, "Address already in use")
+
+    monkeypatch.setattr(_http.http.server.ThreadingHTTPServer, "server_bind", taken)
+    assert cli.main([command, "--port", "8000"]) == 2
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1
+    assert f"rietx {command}: cannot listen on port 8000: Address already in use" in err
