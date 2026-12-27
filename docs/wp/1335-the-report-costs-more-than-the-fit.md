@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — WP-2004 replaced the strain extraction (PR #2601): at 1 175 reflections 189 s became 40 s, and 3.5 GB became 0.25 GB; one report there still takes 42 s after a 2 s fit; five items are left in Tasks
+Milestone: unscheduled · Status: 🔄 2026-12-27 — the strain screen finishes on a pattern whose peaks nearly all overlap: COD 4002100 (5 129 reflections) reports in 251 s, where it had not finished in 14 minutes; its fit takes 135 s, so the report still costs more; four items are left in Tasks
 Track: A long run is not one fit
 Depends on: —
 Priority: P3 2026-12-24 — was P2: the report of several minutes and the 4 GB design are gone, and what is left is cost alone, near a minute at 2 100 reflections
@@ -266,9 +266,10 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
       (`lapack.gram`, 2026-12-24).
 - [ ] `eigh` and `solve` still slow down on every logical core (2026-12-24 entry, *Left*). The cure
       is a BLAS thread limit, which holds for the whole process, so it is the maintainer's call.
-- [ ] Say that a report's cost grows with the reflection count where the cost is given: the `fit`
-      docstring, `reference/report.md` and the skill's `series.md` (#2104). PR #2591's branch has the
-      sentences, with its own numbers.
+- [x] Say that a report's cost grows with the reflection count where the cost is given: the `fit`
+      docstring, `reference/report.md` and the skill's `series.md` (#2104). **Done 2026-12-27.**
+- [x] The strain screen finishes on a pattern whose peaks nearly all overlap (COD 4002100). **Done
+      2026-12-27** (that entry): each step is solved on a working set.
 
 ## Acceptance
 
@@ -288,6 +289,76 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-27 — the strain screen finishes on a pattern whose peaks nearly all overlap (ghostshift runner)
+
+COD 4002100 has 5 129 reflections and 49 499 points to 150°. Its fit takes 135 s alone, on four BLAS
+threads, and took 337 s on a loaded machine. Its report had not finished after 14 minutes. It now takes 251 s alone and
+took 394 s loaded. So on this pattern the report still costs more than the fit.
+
+*The cause.* Each step of the strain screen's three width fits summed the products of every height and
+width with every other, a matrix of 10 258 square, and solved over them all. Its memory grows as the
+square of the reflection count. The work of a step grows between the square and the cube. On this
+pattern most heights sit on zero, because the peaks are too close for the data to tell them apart.
+
+*The cure.* A step is solved on a working set, the columns that are not held on their bounds
+(`optimize/working_set.py`; Lawson & Hanson 1974, Portugal, Júdice & Vicente 1994). It is returned
+only when the optimality conditions hold over every column, so it is the whole problem's step. A
+pattern whose peaks are mostly apart keeps the old solve and its numbers. The choice is
+`_Drawn.whole`. Two siblings got cheaper by exact means:
+
+- The texture screen multiplies by blocks of its overlap matrix. Between two grid values of r it
+  reads a polynomial through eight points, where it had formed some twenty products an axis. One
+  pass at 8 285 reflections went from 40 s to 6.
+- The Le Bail gap's line search tries step lengths in batches, and its products are split over the
+  kernel pool. Its ratio is the same to the last bit.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, eight BLAS threads, one run each, seconds).
+"Resident" is the peak memory held. Every pattern is a public COD deposit.
+
+| COD | reflections | fit | report, before | report, now | strain screen | Le Bail gap | resident, GB |
+|---|---|---|---|---|---|---|---|
+| 4002100 | 5 129 | 135 | not finished in 14 min | 251 | 182 | 99 to 58 | 7.3 now |
+| 4003695 | 2 513 | 432 | 74 | 75 | 58 to 63 | 1.8 | not read |
+| 2022527 | 8 285 | over 1 200 | 574 | 456 | 365 to 345 | 116 to 87 | 16.1 to 9.1 |
+| 2243204 | 8 593 | over 300 | 730 | 695 | 515 to 560 | 126 to 107 | 17.5 to 9.9 |
+
+The last two reports read a state its fit was stopped at, after 300 s. Their "now" figures predate the
+change in the next paragraph, so they are too long by about 160 to 200 s.
+
+*The first step.* It now holds every bounded column and grows the set. On COD 2022527 it had let go of
+8 285 heights at once, and the box solver walked them back one face at a time in 190 s. It takes
+4 s now, to the same predicted gain. The isotropic fit there went from 168 s to 7.
+
+*Not measured:* the whole report on 2022527 and 2243204 after that change, the old tree's resident
+memory on 4002100, and a fit of 2022527 or 2243204 to its end.
+
+*Every section of the report was timed.* Those that can pass a fit's own time are the strain screen
+and the Le Bail gap. The texture screen, the regions and the misfit twin take under 15 s each at
+8 285 reflections. `summary(report=)` takes 0.1 s. The misfit twin and the regions hold most of the
+memory: 7.1 of the 7.3 GB on COD 4002100, before the strain screen starts. That is the open task on
+the twin's windows, and a cure there moves numbers.
+
+*The answers.* Twenty trial patterns, eleven COD deposits and nine from series, were reported by
+both trees at the same BLAS threads. Every number agrees to 2.1e-7 relative, apart from values below
+1e-12 in size. One phase (portlandite) has texture axes tied exactly, and they swap places in the
+candidate list. On COD 4002100 the three width fits end on the χ² the old solver reached in the
+fits it finished.
+
+*Settled by Claude* under DESIGN-RULES Rule 5 *Arithmetic accuracy*:
+
+- The working set starts past a quarter of the peak pairs sharing a point, or past 6 000 unknowns.
+  Using it everywhere was tried. It took 98 s in the strain screen against 63 on COD 4003695, whose peaks are mostly apart.
+- The fit over the Stephens coefficients runs to its own tolerance. Stopping it at a share of the
+  answer's fall would save about 8 of its 26 steps on COD 4002100 and move r² by up to 5e-4
+  relative. It would not bring the report under the fit, so it was left.
+
+*Left.* The Le Bail gap is 59 to 87 s here: 202 Newton iterations, each halving its step some
+twelve times on COD 4002100. A better direction would save most of that, and it would move the
+rounding of every Le Bail fit. The task on the Hessian's product stays open beside it.
+
+`tests/test_cost_growth.py` counts the matrices and products, never seconds. Three of its counts
+fail on the code before this entry.
 
 ### 2026-12-26 — the strain screen solves its matrix sparse where it is mostly zeros (ghostshift runner)
 

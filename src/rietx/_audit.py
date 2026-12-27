@@ -12522,6 +12522,44 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.PINV_RCOND", "constant", tier=1, value=1e-15,
         evidence=("numerical floor: 1e-15 = 4.5 eps_fp64, numpy.linalg.pinv's own default (checked:"
                   " numpy 2.5.4 docstring)")),
+    Row("rietx.optimize.working_set._BLOCK_POINTS", "constant", tier="invariant", value=512,
+        evidence=("numerical setting: the fewest grid points summed at a time into the products "
+                  "between the set's columns, as report.strain._BLOCK_POINTS. It regroups one sum, "
+                  "so it moves memory and time and no answer beyond rounding; "
+                  "tests/test_cost_growth.py::"
+                  "test_the_step_on_a_working_set_is_the_whole_problems holds the step built on "
+                  "it to 1e-8 of the whole matrix's (WP-1335)")),
+    Row("rietx.optimize.working_set._GROWTH", "constant", tier="invariant", value=0.5,
+        evidence=("numerical setting: the most columns one enlargement frees, as a share of those "
+                  "free. It decides cost: the step is returned only when the optimality conditions "
+                  "hold over every column. tests/test_cost_growth.py::"
+                  "test_how_the_set_grows_moves_no_step starts with every column held and gets the "
+                  "whole problem's step to 1e-8 at 0.1, 0.5 and 10. "
+                  "On nine steps captured on COD 4002100, 0.25 and 0.5 took 0.5-7.8 s and no cap "
+                  "0.5-69 s, each to the same bounds (Windows, 2026-12-27, WP-1335)")),
+    Row("rietx.optimize.working_set._GROWTH_FLOOR", "constant", tier="invariant", value=200,
+        evidence=("numerical setting: the least count of free columns _GROWTH's share is taken of, "
+                  "so a set that starts empty can grow. It decides cost, as _GROWTH does: "
+                  "tests/test_cost_growth.py::test_how_the_set_grows_moves_no_step gets one step "
+                  "to 1e-8 at 20, 200 and 2000 (WP-1335)")),
+    Row("rietx.optimize.working_set._KEEP_ALL_AFTER", "constant", tier="invariant", value=100,
+        evidence=("numerical guard: enlargements after which no column leaves the working set, so a "
+                  "walk that rounding keeps turning ends. The step is certified either way: "
+                  "tests/test_cost_growth.py::test_how_the_set_grows_moves_no_step gets it to 1e-8 "
+                  "with the guard acting from the first enlargement. The most seen is 16 "
+                  "(COD 4002100, WP-1335)")),
+    Row("rietx.optimize.working_set._SPARSE_FILL", "constant", tier="invariant", value=0.25,
+        evidence=("the share of nonzero entries up to which a width fit's normal matrix, past "
+                  "lm.BVLS_MAX_COLUMNS, is solved sparse, and past which a width fit is solved "
+                  "on a working set (report.strain._Drawn.whole). Every route holds one model to "
+                  "one tolerance: tests/test_cost_growth.py::"
+                  "test_the_strain_screen_reads_the_same_numbers_either_way_it_solves runs the "
+                  "whole screen at 0 and at 1, with and without a binding cone, and every number "
+                  "agrees to 1e-6; test_a_width_fits_step_is_solved_sparse_and_is_the_same_step "
+                  "holds one box-only step to 1e-8. CPU seconds of the whole matrix solved "
+                  "dense/sparse, before the working set replaced the dense route, 834 reflections, "
+                  "single runs on a busy machine: 12.5/6.5 at 0.13-0.24, 17.8/18.0 at 0.35-0.54, "
+                  "41/65 at 0.76-0.98 (WP-1335)")),
     Row("rietx.params.bodies.TORSION_STILL_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: guards the division by the axis length and a zero Jacobian "
                   "column, and writes as exact zeros a body column's partials at an atom it "
@@ -13703,16 +13741,14 @@ ROWS: tuple[Row, ...] = (
                   "beyond rounding; tests/test_report_cost.py::"
                   "test_the_width_fits_normal_matrix_is_the_same_in_blocks holds two block "
                   "sizes to 1e-12 (WP-2004)")),
-    Row("rietx.report.strain._SPARSE_FILL", "constant", tier="invariant", value=0.25,
-        evidence=("the share of nonzero entries up to which a width fit's normal matrix, past "
-                  "lm.BVLS_MAX_COLUMNS, is solved sparse. Both spellings hold one model to one "
-                  "tolerance: tests/test_cost_growth.py::"
-                  "test_the_strain_screen_reads_the_same_numbers_either_way_it_solves runs the "
-                  "whole screen at 0 and at 1, with and without a binding cone, and every number "
-                  "agrees to 1e-6; test_a_width_fits_step_is_solved_sparse_and_is_the_same_step "
-                  "holds one box-only step to 1e-8. CPU seconds dense/sparse, 834 reflections, "
-                  "single runs on a busy machine: 12.5/6.5 at 0.13-0.24, 17.8/18.0 at 0.35-0.54, "
-                  "41/65 at 0.76-0.98 (WP-1335)")),
+    Row("rietx.report.strain._WHOLE_UNKNOWNS", "constant", tier="invariant", value=6000,
+        evidence=("numerical setting: the most unknowns a width fit's normal matrix is formed over "
+                  "whole, 290 MB. Past it the steps are solved on a working set, certified over "
+                  "every unknown: tests/test_cost_growth.py::"
+                  "test_the_step_on_a_working_set_is_the_whole_problems holds one step of the two to "
+                  "1e-8, on 628 reflections. At "
+                  "3 905 reflections both routes took 36 s, one at 3.2 GB and one at 1.4 "
+                  "(Windows, 2026-12-27, WP-1335)")),
     Row("rietx.report.strain._GAIN_TOL", "constant", tier=3, value=0.02,
         evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
@@ -13907,6 +13943,13 @@ ROWS: tuple[Row, ...] = (
                   "is second order: r2 is the same to 1e-5 and the next axis's lag to 1e-3 at 1e-7, "
                   "1e-8, 1e-10 and 1e-12 on the nine phases of the eight standards of rietx compare "
                   "(Windows, 2026-12-24, WP-2004)")),
+    Row("rietx.report.texture._NODES", "constant", tier=1, value=8,
+        evidence=("numerical setting with a bounded error: the Chebyshev points the pattern's "
+                  "heights are interpolated through between two neighbours of a grid r. The March term's nearest singularity is pi/3 off the "
+                  "real axis in ln r and the interval 0.046 wide, so the error falls by 90 a point "
+                  "(Trefethen 2013, ch. 8), 1e-15 at eight; tests/test_cost_growth.py::"
+                  "test_the_polynomial_between_two_grid_points_is_the_gain_itself holds it to 1e-11 "
+                  "(WP-1335)")),
     Row("rietx.report.texture._R_GRID_LIMIT", "constant", tier=3, value=4.0,
         evidence=("The March r searched is 0.25 to 4 on each axis. WP-2006, 2026-12-24, planted "
                   "textures on four measured standards (corundum, SRM 660c, fluorite, zincite; "
@@ -13927,6 +13970,12 @@ ROWS: tuple[Row, ...] = (
                   "itself and the evidence within 1e-3 in BIC, on four planted patterns "
                   "(tests/test_texture_arm_planted.py::"
                   "test_the_r_grid_only_brackets_the_minimum)")),
+    Row("rietx.report.texture._TILE_ROWS", "constant", tier="invariant", value=256,
+        evidence=("numerical setting: rows of one block of a product with the peak-overlap matrix. It "
+                  "regroups one product and widens the band its solve reads by zeros, so it moves "
+                  "time and no answer beyond rounding; "
+                  "tests/test_cost_growth.py::"
+                  "test_the_overlap_matrix_multiplies_and_solves_as_the_whole_one (WP-1335)")),
     Row("rietx.report.texture._ORDER_RANK_TOL", "constant", tier=1, value=1e-08,
         evidence=("numerical floor: the rank cut of the order screen's weighted solve "
                   "(WP-1974), on columns scaled to their unpartitioned norm, so for a column "

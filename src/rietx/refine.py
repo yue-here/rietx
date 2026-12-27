@@ -9379,7 +9379,7 @@ class Refinement:
         so it is a tax on a fit called in a loop.  On 11-BM NAC (22 003
         channels, seven rungs) a fit with rungs took 4.7-5.7× the fit without
         them (WP-1335, 2026-11-02), and the multiple grows as fits get
-        faster.  Sample it: the first fit of a batch, the last, one you will
+        faster and with the number of reflections and their overlap.  Sample it: the first fit of a batch, the last, one you will
         plot.  The time the rungs took is ``fit_end``'s
         ``stage_report_seconds``, since no stage span holds it.  It changes
         **no** number the fit produces: the
