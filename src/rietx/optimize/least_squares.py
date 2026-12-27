@@ -3803,8 +3803,9 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
         phase ``ip``, empty unless every atom that scatters is among them."""
         frame = np.asarray(cartesian_frame([values[f"phases.{ip}.cell.{k}"]
                                             for k in _CELL_NAMES]), dtype=np.float64)
-        steps = {j: frame @ col[[table._paths[f"phases.{ip}.atoms.{j}.{x}"] for x in "xyz"]]
-                 for j in atoms}
+        steps = {j: frame @ col[[table._paths[f"{_atom_paths.split(occ).base}.{x}"]
+                                 for x in "xyz"]]
+                 for j, occ in atoms.items()}
         shift = steps[seen[ip][0]]
         tol = slack * float(np.abs(shift).max())
         along = {j for j, step in steps.items() if np.abs(step - shift).max() <= tol}

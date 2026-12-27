@@ -99,9 +99,10 @@ def _strings(path):
 
 
 #: What opens a line in those texts and is not a keyword: macro definitions,
-#: names a definition or a declaration gives, a species, a group, and prose.
+#: names a definition or a declaration gives, a species, a group, an exponent
+#: cut from its number, and prose.
 _NOT_KEYWORDS = {"macro", "if", "keep", "keep2", "keepme", "drop", "drop2", "k",
-                 "apa", "tite", "tof_axis", "Ni", "Cc",
+                 "apa", "tite", "tof_axis", "Ni", "Cc", "e1",
                  "Next", "and", "Edit", "XY", "Cal"}
 
 
