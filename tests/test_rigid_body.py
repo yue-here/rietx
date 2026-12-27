@@ -31,6 +31,7 @@ from rietx.schemas.common import Parameter
 from rietx.schemas.structure import Atom, Cell, Phase, RigidBody, Structure
 from rietx.strategy.staged import RefinementPlan, Stage
 
+#: read by many tests here and in other files, so a test writes into a copy
 INS = Instrument.debye_scherrer(wavelength=1.5406)
 INS.profile.w.value = 8e-3
 CELL = (7.21, 8.13, 9.47, 84.3, 97.6, 104.2)          # WP-1803's triclinic cell
@@ -399,8 +400,9 @@ def test_the_recharted_outcome_matches_a_fresh_solve_at_zero_increment():
     recharted = rechart_outcome(outcome, table.x0(), chart)
     naive = replace(outcome, theta=table.x0())
     s = start.model_copy(deep=True)
-    table.apply_to_models(s, INS)
-    fresh_table = ParameterTable(s, INS)
+    ins = INS.model_copy(deep=True)
+    table.apply_to_models(s, ins)
+    fresh_table = ParameterTable(s, ins)
     fresh_table.set_vary(BODY_GLOBS, True)
     assert fresh_table.free_paths == table.free_paths
     # the same model: the origin DOFs differ only by where each table anchors
@@ -722,8 +724,9 @@ def test_a_linear_body_gets_two_rotation_dofs_and_recovers_its_axis():
     chart = table.commit(outcome.theta)
     recharted = rechart_outcome(outcome, table.x0(), chart)
     s = start.model_copy(deep=True)
-    table.apply_to_models(s, INS)
-    fresh_table = ParameterTable(s, INS)
+    ins = INS.model_copy(deep=True)
+    table.apply_to_models(s, ins)
+    fresh_table = ParameterTable(s, ins)
     fresh_table.set_vary(BODY_GLOBS, True)
     fresh = run_least_squares(model, fresh_table, max_iter=200)
     np.testing.assert_allclose(recharted.correlation, fresh.correlation, atol=2e-5)
@@ -1067,8 +1070,8 @@ def _recharted_and_fresh(build, globs, tie=None, *, refuse=True):
     start = build(_turned(Q_TRUE, 10.0), origin=(0.33, 0.41, 0.26))
     model = compile_model(start, INS, pattern, mode="rietveld")
 
-    def table_for(structure):
-        table = ParameterTable(structure, INS)
+    def table_for(structure, ins=INS):
+        table = ParameterTable(structure, ins)
         table.set_vary(globs, True)
         if tie is not None:
             tie(table)
@@ -1080,8 +1083,9 @@ def _recharted_and_fresh(build, globs, tie=None, *, refuse=True):
     outcome = run_least_squares(model, table, max_iter=200)
     recharted = rechart_outcome(outcome, table.x0(), table.commit(outcome.theta))
     s = start.model_copy(deep=True)
-    table.apply_to_models(s, INS)
-    fresh_table = table_for(s)
+    ins = INS.model_copy(deep=True)
+    table.apply_to_models(s, ins)
+    fresh_table = table_for(s, ins)
     assert fresh_table.free_paths == table.free_paths
     fresh = run_least_squares(model, fresh_table, max_iter=200)
     rot = [c for c, p in enumerate(table.free_paths) if p.startswith(ROT)]
