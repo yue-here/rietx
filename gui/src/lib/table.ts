@@ -170,7 +170,7 @@ export function varyEdit(edits: ReadonlyMap<string, boolean>, row: ParamRow,
  * A vary edit has been one path per box since WP-1214, and an atom's position
  * broke that (WP-1215): the site's DOFs are freed **together** — "per-axis
  * intent does not map onto rows such as [1,1,0]", `ParameterTable` says — so one
- * box is about N rows and `phases.0.atoms.1.dof.*` is what `set_vary` should be
+ * box is about N rows and `phases.0.atoms.O1.dof.*` is what `set_vary` should be
  * told, in one node, with the glob the structural plans already use.
  */
 export function varyTargets(rows: readonly ParamRow[],
@@ -229,8 +229,8 @@ export function varyStillPending(rows: readonly ParamRow[], key: string,
  * the leaf is a bare index.
  *
  * That second clause is what puts an atom's coordinate DOFs, its `biso` and its
- * ADP components under one heading — `phases.0.atoms.3.dof.1` and
- * `phases.0.atoms.3.biso` both group as `phases.0.atoms.3` — rather than
+ * ADP components under one heading — `phases.0.atoms.O3.dof.1` and
+ * `phases.0.atoms.O3.biso` both group as `phases.0.atoms.O3` — rather than
  * scattering one atom across three headings named `dof`, `adp` and the atom.
  */
 export function groupOf(path: string): string {
@@ -458,7 +458,7 @@ export function formatValue(value: number, esd: number | null | undefined): stri
  * The part of a dot-path a group heading has not already shown.
  *
  * The last segment alone is enough for `…cell.a` and useless for
- * `phases.0.atoms.0.adp.0`, which renders as **`0`** — measured in a browser on
+ * `phases.0.atoms.O1.adp.0`, which renders as **`0`** — measured in a browser on
  * NAC, where the parameter table listed five rows called `0`, `1`, `2`, `3` and
  * `occ` under one heading (WP-1029). A purely numeric leaf is an index into
  * something, so it keeps the thing it indexes.

@@ -34,7 +34,7 @@ That is 3.3 × 10⁻¹¹ from the special position (1/3, 2/3, z), inside the fil
 | Argument | Default | Meaning |
 |---|---|---|
 | `phase_name` | `None` | the `Phase.name`; without it, the CIF block's name, else `phase_1` |
-| `aniso` | `False` | keep an `_atom_site_aniso_U_ij` loop as `Atom.aniso` |
+| `aniso` | `False` | keep an `_atom_site_aniso_U_ij` or `B_ij` loop as `Atom.aniso` |
 | `moment_ions` | `None` | per moment label, the ion whose form factor the moment scatters with |
 | `moment_g` | `None` | per moment label, the Landé g |
 | `nuclear_group` | `"auto"` | which group a magnetic CIF's atom positions refine under: `"auto"`, `"file"` or `"parent"` |
@@ -48,6 +48,10 @@ Choosing a block is not yet supported, so split a multi-phase CIF into one file 
 
 It reads the cell, the space group, and each site's label, species, coordinates, occupancy and displacement parameter.
 The space group comes back as the extended Hermann-Mauguin symbol gemmi resolves, which names its setting (`F d -3 m:1`).
+The file's symmetry operators decide the setting where it lists them.
+Some files state a group at an origin or in a setting that no symbol names, as several published quartz files do.
+Such a phase keeps the file's operators in `Phase.symmetry_operations`, under a bracketed label such as `P 31 2 1 [unnamed in this cell]`, and its cell contents are right.
+A writer whose format holds only a symbol refuses it, so restate it first with `rietx.crystallography.setting.standard_setting`.
 A CIF can state that symbol twice, as `_space_group_name_H-M_alt` and as the older `_symmetry_space_group_name_H-M`.
 Two spellings of one setting agree, and `F d -3 m` beside `F d -3 m:2` reads in origin 2.
 Two symbols contradict each other where no setting fits both, such as `P n m a` beside `P b n m`.
@@ -61,6 +65,7 @@ A missing occupancy is 1.
 A stated B or occupancy of 0 is read as 0, and a null `.` or `?` is not a statement.
 
 `aniso=True` keeps the anisotropic tensor, and without it the tensor gives the isotropic value.
+A tensor printed as B^ij is read as U^ij = B^ij/8π².
 It is off by default because several CIFs carry an anisotropic loop, and reading a file must not change which parameters a plan frees.
 The disorder assembly and group columns are read into `Atom.disorder_assembly` and `Atom.disorder_group`.
 A bracketed space-group label beside an operation loop is read back as `Phase.symmetry_operations` ([Symmetry operations](data.md#symmetry-operations)).
@@ -70,15 +75,17 @@ A bracketed space-group label beside an operation loop is read back as `Phase.sy
 A reader repairs a stranger's file only where it can say that it did, and each repair below comes back on the `diagnostics=` list.
 
 A species label that is not a recognised scatterer is rewritten, such as `O1` in the type-symbol field or a charge written before its digit (`O-2`), and reported as [`CIF_SPECIES_NORMALISED`](diagnostics-structures.md#cif_species_normalised).
+A file with no `_atom_site_type_symbol` has its species read off the atom labels, under the same report: `Fe3+17` is Fe3+ and `C1A` is C. The charge is read only where digits and then a sign follow the element.
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
-A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label holds only ASCII letters, digits and `_`, and at least one of them is not a digit.
+A label is also how a parameter path names the atom, as in `phases.0.atoms.O1.biso`, so a label holds only ASCII letters, digits and `_`, and at least one of them is not a digit.
 A label that breaks this rule is renamed at read, in every loop that names it.
 Each other character becomes `_`, so `O(1)` becomes `O_1_` and `C1'` becomes `C1_`, and a space or a non-ASCII letter becomes `_` the same way.
 A label of digits only takes its element in front: `3` on an iron site becomes `Fe3`.
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
+A mixed site listed once per species under one label, with its tensor repeated unchanged for each, leaves nothing open and is read.
 
 A lattice parameter that the file leaves out, or writes as `?` or `.`, is filled in where the space group gives it, and reported as [`CIF_CELL_FILLED_FROM_SYMMETRY`](diagnostics-structures.md#cif_cell_filled_from_symmetry).
 A rutile file with a = 4.594 Å and c = 2.959 Å under `P 42/m n m` and no b is read with b = 4.594 Å.
@@ -129,7 +136,8 @@ Where the file states the multiplicity (`_atom_site_symmetry_multiplicity`, or t
 The forward model would otherwise put twice the atoms in the cell, and the same code names the move.
 A stated multiplicity the site cannot reach, or one larger than the coordinates give, moves nothing and reports [`CIF_SITE_MULTIPLICITY_DISAGREES`](diagnostics-structures.md#cif_site_multiplicity_disagrees).
 Many files, those SHELXL-97 wrote among them, put the order of the site symmetry in that column, 1 for a general position.
-Where every stated number is that order and a general position states 1, the column agrees with the coordinates and nothing is reported.
+The column is read as orders where every stated number fits as one, and either a general position states 1 or the file names SHELXL as the program that wrote it.
+Each number then gives its multiplicity, that of the general position divided by the order.
 
 The multiplicity decides how many atoms a site puts in the cell, so it sets the ZMV and every weight fraction.
 Compare it against the file's own `_atom_site_symmetry_multiplicity`.
@@ -140,6 +148,7 @@ The gate is the same at every boundary, readers included: the occupancy at the p
 A CIF read says a merge with [`CIF_SITE_TWINS_MERGED`](diagnostics-structures.md#cif_site_twins_merged); the project readers' `to_structure` say `SITE_TWINS_MERGED` on their own `diagnostics=`; `RefinementTree.load` and `Refinement` construction, `edit`, `set_values` and `checkout` say it on `RefinementTree.load`'s `diagnostics=` or on the next `fit` or `run_stage` result.
 Where the product is 1 or below, the stated numbers read both as one atom off its position and as a split pair of part-atoms, so the site is left as stored and `SITE_TWINS_KEPT` gives both readings and the occupancy each implies.
 A hold, user tie or free path on a coordinate degree of freedom (`dof.k`), or on an anisotropic ADP pattern (`adp.k`), follows its direction when a site's symmetry changes (onto or off a special position), on every route that moves the site (a fit's write-back, `set_values`, `edit`, a branch, a stored history); where the position couples coordinates, as (x, 2x, z) in P 6₃/mmc does x and y, a hold on x holds the coupled direction, the one direction that moves x. One on a direction the position fixes, and a tie on a coupled one, is dropped, and `SITE_TWINS_MERGED` or `SITE_DOFS_RENUMBERED` names it. A stored history's recorded actions (a stage's `turn_on`, a `set_value`'s values) follow the same renumbering on load, and a series' `constrain=` hook runs against the DOF numbering of the series' own structure. A coordinate or U^ij the hook writes on such a site is used in place of the carried value, and one the position does not allow is dropped and named in the same message.
+`Refinement.edit` also warns, once per call, when a change to the model gives a tie or a restraint a new path, as deleting an earlier phase or renaming an atom does. The warning lists each with its old and new path.
 A merged site's coordinates that the position fixes lose `vary`, and an anisotropic tensor is projected onto the tensors the position allows, so the merged model still builds its table.
 `Phase` itself stays strict: a phase built in code with a twin site is held as stated until it enters one of those.
 The merge keeps the occupancy, so the site's atoms per cell change with its multiplicity, and each message gives both counts (multiplicity × occupancy).

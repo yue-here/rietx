@@ -44,7 +44,7 @@ from rietx.sequential import (
     _series_steps,
 )
 
-BASE = "phases.0.atoms.0"
+BASE = "phases.0.atoms.Mn"
 AZIMUTH_2D = f"{BASE}.moment.dof1"
 INS = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.3)
 

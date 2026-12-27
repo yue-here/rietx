@@ -300,7 +300,7 @@ def test_a_plan_that_leaves_a_tick_out_says_so_where_the_answer_goes(browser, se
     """The refusal takes the last run's line, whose numbers would read as this
     one's, and Refine ticked is the way out it names (WP-2341)."""
     url, client = served
-    path = "phases.0.atoms.0.occ"
+    path = "phases.0.atoms.La.occ"
     assert client.patch("/api/params", {"vary": {path: True}})[0] == 200
     page = _open(browser, url)
     try:

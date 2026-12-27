@@ -733,6 +733,46 @@ def names_in(node) -> list[str]:
     return list(out)
 
 
+def affine_in(tree, names) -> bool:
+    """Whether ``tree`` is affine in ``names``, read off its shape (WP-2153).
+
+    Then its value is f₀ + Σₖ gₖ·(cₖ − cₖ₀) exactly, with gₖ the gradient.  The
+    test is structural and sufficient: a sum or difference of affine parts, an
+    affine part times or over a part free of ``names``, ``orbit_mean`` of an
+    affine part (a mean is linear), or ``if`` with a condition free of them and
+    affine branches.  Anything else that reads one is not affine, so ``c - c``
+    inside a ``sin`` reads as not affine although it is.
+    """
+    names = frozenset(names)
+
+    def free(node) -> bool:
+        return not names.intersection(names_in(node))
+
+    def affine(node) -> bool:
+        if free(node) or isinstance(node, Name):
+            return True
+        if isinstance(node, Neg):
+            return affine(node.arg)
+        if isinstance(node, BinOp):
+            if node.op in "+-":
+                return affine(node.left) and affine(node.right)
+            if node.op == "*":
+                return ((free(node.left) and affine(node.right))
+                        or (free(node.right) and affine(node.left)))
+            if node.op == "/":
+                return free(node.right) and affine(node.left)
+            return False
+        if isinstance(node, Call):
+            if node.func == "orbit_mean":
+                return affine(node.args[0])
+            if node.func == "if":
+                cond, a, b = node.args
+                return free(cond) and affine(a) and affine(b)
+        return False
+
+    return affine(tree)
+
+
 def _refuse_reflection_functions(text: str, tree) -> None:
     """Refuse ``orbit_mean`` and ``harmonic`` outside a peak equation (WP-2107).
 
@@ -799,7 +839,8 @@ _SAFE = {"log": 1.0, "log1p": 0.0, "sqrt": 1.0, "asin": 0.0, "acos": 0.0,
 #: Gauss-Legendre nodes and weights on [0, 1] for the Debye function, and the
 #: switch to the exponential tail; 32 nodes keep D₁ within 4e-15 of an
 #: mpmath quadrature below |x| = 10 (WP-1964's measurement)
-_GL_U, _GL_W = np.polynomial.legendre.leggauss(32)
+_DEBYE_NODES = 32
+_GL_U, _GL_W = np.polynomial.legendre.leggauss(_DEBYE_NODES)
 _GL_U, _GL_W = (_GL_U + 1.0) / 2.0, _GL_W / 2.0
 _DEBYE_TAIL = 10.0
 _DEBYE_TAIL_TERMS = 5

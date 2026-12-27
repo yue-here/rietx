@@ -221,6 +221,28 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
+### 2026-12-26 (hunt 10, L4) — rule 4 says the cell then holds the displacement (ghostshift runner, branch `feedback-ranking-1226`)
+
+On a simulated corundum mounted 0.15 mm off, the § 10 recipe gave a 230 ppm low (161 esd) at GoF 1.01 with nothing said. Rule 4 now
+says that the cell holds a flat-plate displacement, in the same number of words. The manual does not carry this recipe;
+`guides/cell.md` already refines the displacement and says why. Which offset the presets refine is WP-2369 item 8's and is unchanged.
+
+### 2026-12-26 (hunt 8) — the worked fit reads the Pawley fit before it holds its profile (ghostshift runner, branch `hunt89-fixes`)
+
+From a cell 0.3 to 1 % off, the Pawley GoF was 6.8 to 31, against 1.0 to 2.5 from the right one, and the recipe held that
+profile without a look. One sentence in § 10 says to read GoF and `residual_peaks` first. Rule 4's repeat of the same
+calls paid for it, so `SKILL.md` is at 17 000 B, its budget. Settled by Claude, blind-checked. The check asked that cell and
+phase not be given as the only causes, so the widths are named too.
+
+*The sentence was cut on 2026-12-27.* Its only evidence is rietx's own fits, and Rule 4 wants an outside source. McCusker et al. (1999)
+come nearest (pp. 7-8 of the PDF): the peak positions must match well before structural or profile parameters are refined. They take the structure-free
+widths as starting values and hold none. Toby (2006) compares the Pawley and Rietveld fits at the end. Rule 4's shorter form stays.
+
+- **2026-12-25 (hunt 4)** — every python block of the skill's references runs in `tests/test_skill_blocks.py`, about 12 s
+  (ghostshift runner, branch `hunt4-fixes-1225`). The indexing loop's Pawley call had raised since WP-2341 and now passes
+  `plan="pawley_default"`. The history file's swap block no longer takes `max()` of an empty list. The list of versioned contracts has its
+  seventh.
+
 - **2026-12-23 (2nd entry)** — The skill's magnetic page is now two. What an agent needs to move a
   magnetic structure between programs has a page of its own, `references/magnetic-interchange.md`,
   and `references/magnetic.md` keeps the refinement. The text moved as it stood. PR #2063 (Michael

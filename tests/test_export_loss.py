@@ -146,7 +146,7 @@ def test_axial_divergence_is_written_as_s_l_d_l_and_named(tmp_path):
     (lambda st, i: setattr(st.phases[0], "extinction", rx.Parameter(value=50.0, min=0.0)),
      "phases.0.extinction", "warning"),
     (lambda st, i: setattr(st.phases[0].atoms[0].occ, "value", 0.5),
-     "phases.0.atoms.0.occ", "info"),
+     "phases.0.atoms.A0.occ", "info"),
     (lambda st, i: setattr(i.geometry, "mu_t", 0.4), "instrument.geometry", "warning"),
     (lambda st, i: setattr(i, "zero_shift", rx.Parameter(value=0.01)),
      "instrument.zero_shift", "warning"),
@@ -279,7 +279,7 @@ def test_an_anisotropic_site_is_written_as_its_equivalent_biso():
         from_structure(st, instrument=_xray(1.54))
     d = []
     text = from_structure(st, instrument=_xray(1.54), diagnostics=d, strict=False)
-    assert [x.where for x in _changed(d)] == [["phases.0.atoms.0.aniso"]]
+    assert [x.where for x in _changed(d)] == [["phases.0.atoms.A0.aniso"]]
     atom = next(line for line in text.splitlines() if line.startswith("A0 "))
     b = 8 * math.pi**2 * u_equivalent(u6, st.phases[0].cell.lengths_angles())
     assert float(atom.split()[5]) == pytest.approx(b, rel=1e-9)
@@ -323,7 +323,7 @@ def test_a_rhombohedral_phase_keeps_its_texture_axis_and_its_aniso_site(tmp_path
         write_fullprof_pcr(rx.Structure(phases=[phase]), out)
     d = []
     write_fullprof_pcr(rx.Structure(phases=[phase]), out, diagnostics=d, strict=False)
-    assert ["phases.0.atoms.0.aniso"] in [x.where for x in _changed(d)]
+    assert ["phases.0.atoms.M1.aniso"] in [x.where for x in _changed(d)]
 
 
 # --- the export dialog's compact form (WP-2378) -------------------------------
@@ -342,7 +342,7 @@ def test_a_lost_setting_is_recorded_for_the_dialog_only_while_collecting():
                         message="m", setting="Exact Voigt peak shape",
                         instead="as TCH pseudo-Voigt")
         # exact for the other program, declined only by rietx's reader: no line
-        setting_changed(False, notes, "refused", where="phases.0.atoms.0.occ",
+        setting_changed(False, notes, "refused", where="phases.0.atoms.Fe1.occ",
                         message="m", level="info")
     assert losses == [Loss(("instrument.profile.shape",), "Exact Voigt peak shape",
                            "as TCH pseudo-Voigt")]
@@ -590,6 +590,9 @@ def _written(program, structure, diagnostics=None, strict=False):
         return gsas2.from_structure(structure, diagnostics=diagnostics)
     if program == "topas":
         return topas.from_structure(structure, diagnostics=diagnostics)
+    if program == "topas with instrument":
+        return _written_instrument(program, _xray(1.54), diagnostics, strict,
+                                   structure=structure)
     return gsas.from_structure(structure, diagnostics=diagnostics)
 
 
@@ -711,7 +714,7 @@ _EDITS = {
     "propagation_vector": lambda ph: {"propagation_vector": ("0", "0", "1/2")},
     "magnetic_symmetry": lambda ph: dict(_magnetic()),
     "restraints": lambda ph: {"restraints": [rx.BondRestraint(
-        atom_i=0, atom_j=0, target=4.0, sigma=0.01)]},
+        atom_i=ph.atoms[0].label, atom_j=ph.atoms[0].label, target=4.0, sigma=0.01)]},
     "rigid_bodies": None,  # built below: a body places its own atoms
     "floating_origin": lambda ph: {"floating_origin": "hold"},
     "distortion_modes": lambda ph: {"distortion_modes": _stub(modes=[])},
@@ -723,29 +726,56 @@ _EDITS = {
 
 _NOT_THE_PATTERN = "QPA reads it from the caller; it is no part of the pattern"
 
-#: What a writer does with each field: "written", "named" (a diagnostic under
-#: the field's path), "refused", or a sentence saying why it is silent.
+#: What a writer does with each field: "written"; "strict" (refused by default,
+#: named and left out under ``strict=False``); "not read back" (refused by
+#: default because rietx's own reader refuses the file, and written under
+#: ``strict=False``); "named" (a diagnostic under the
+#: field's path at either); "refused" at either; or a sentence saying why it is
+#: silent.
+_NO_WIDTH_IN_A_CIF = "a phase CIF states no width, for any model (its docstring)"
 _FATES = {
     "fullprof": {
         **dict.fromkeys(("name", "space_group", "cell", "atoms", "scale",
                          "preferred_orientation", "lor_size", "lor_strain",
                          "gauss_size", "gauss_strain"), "written"),
-        **dict.fromkeys(("intensities", "extracted_intensities", "extinction",
-                         "texture", "microstrain", "restraints", "rigid_bodies",
-                         "peak_equations"), "named"),
+        **dict.fromkeys(("extinction", "texture", "microstrain",
+                         "peak_equations"), "strict"),
     },
     "gsas": {
         **dict.fromkeys(("name", "space_group", "cell", "atoms"), "written"),
-        **dict.fromkeys(("intensities", "extracted_intensities", "extinction",
-                         "texture", "microstrain", "preferred_orientation",
-                         "lor_size", "lor_strain", "gauss_size", "gauss_strain",
-                         "restraints", "rigid_bodies", "peak_equations"),
-                        "named"),
+        **dict.fromkeys(("extinction", "texture", "microstrain",
+                         "preferred_orientation", "lor_size", "lor_strain",
+                         "gauss_size", "gauss_strain", "peak_equations"), "named"),
         "scale": "no .EXP written here holds one, for any model",
+    },
+    "gsas2": {
+        **dict.fromkeys(("name", "space_group", "cell", "atoms"), "written"),
+        **dict.fromkeys(("extinction", "texture", "microstrain",
+                         "preferred_orientation", "peak_equations"), "named"),
+        **dict.fromkeys(("lor_size", "lor_strain", "gauss_size", "gauss_strain"),
+                        _NO_WIDTH_IN_A_CIF),
+        "scale": "a phase CIF states none, for any model (its docstring)",
+    },
+    "topas": {
+        **dict.fromkeys(("name", "space_group", "cell", "atoms", "scale",
+                         "preferred_orientation", "lor_size", "lor_strain",
+                         "gauss_size", "gauss_strain", "microstrain"), "written"),
+        # extinction needs the radiation and a texture the geometry
+        **dict.fromkeys(("extinction", "texture", "peak_equations"), "named"),
+    },
+    "topas with instrument": {
+        **dict.fromkeys(("name", "space_group", "cell", "atoms", "scale",
+                         "preferred_orientation", "lor_size", "lor_strain",
+                         "gauss_size", "gauss_strain", "extinction", "texture"),
+                        "written"),
+        **dict.fromkeys(("microstrain", "peak_equations"), "strict"),
     },
 }
 for _fates in _FATES.values():
     _fates.update({
+        # what a refinement may do, and intensities taken from elsewhere
+        **dict.fromkeys(("intensities", "extracted_intensities", "restraints",
+                         "rigid_bodies"), "named"),
         **dict.fromkeys(("symmetry_operations", "magnetic_lor_size",
                          "magnetic_lor_strain", "magnetic_symmetry",
                          "propagation_vector", "distortion_modes", "parent_cell"),
@@ -786,23 +816,276 @@ def test_every_field_of_a_phase_is_sorted_for_each_writer():
 def test_a_writer_does_with_each_phase_field_what_the_table_says(program, field):
     """Measured on the file and the diagnostics, so no row can go stale."""
     before, after = _edited(field)
-    fate = _FATES[program][field]
-    d0, d1 = [], []
-    base = _written(program, before, d0)
+    _check_fate(_FATES[program][field], before, after, "phases.0.",
+                lambda st, d, strict: _written(program, st, d, strict=strict))
+
+
+def _check_fate(fate, before, after, prefix, write):
+    d0 = []
+    base = write(before, d0, False)
     if fate == "refused":
-        with pytest.raises(ValueError, match="cannot be written"):
-            _written(program, after, d1)
+        for strict in (True, False):
+            with pytest.raises(ValueError, match="cannot be written|refuses"):
+                write(after, [], strict)
         return
-    text = _written(program, after, d1)
+    if fate in ("strict", "not read back"):
+        with pytest.raises(ValueError):
+            write(after, [], True)
     old = [(n.code, n.message) for n in d0]
-    new = [n for n in d1 if (n.code, n.message) not in old]
-    named = any(path.startswith("phases.0.") and n.level == "warning"
-                for n in new for path in n.where)
-    measured = "named" if named else "written" if text != base else "silent"
-    if fate in ("written", "named"):
-        assert measured == fate, [n.message for n in new]
-    else:
-        assert measured == "silent" and len(fate) > 20, new
+    for strict in ((False,) if fate in ("strict", "not read back")
+                   else (True, False)):
+        d1 = []
+        text = write(after, d1, strict)
+        new = [n for n in d1 if (n.code, n.message) not in old]
+        # a phase CIF's one note is about "phases", whichever phase it was
+        named = any((path == "phases" or path.startswith(prefix.rstrip(".")))
+                    and n.level == "warning"
+                    for n in new for path in n.where)
+        measured = "named" if named else "written" if text != base else "silent"
+        want = {"strict": "named", "not read back": "written"}.get(fate, fate)
+        if want in ("written", "named"):
+            assert measured == want, [n.message for n in new]
+        else:
+            assert measured == "silent" and len(fate) > 20, new
+
+
+# --- every field of an atom, the same way (WP-1911) --------------------------
+
+_ATOM_EDITS = {
+    "label": "Mn9", "species": "Fe", "x": 0.1, "y": 0.1, "z": 0.1, "occ": 0.5,
+    "biso": 0.9, "aniso": rx.AnisoU.from_values([0.01, 0.01, 0.01, 0.0, 0.0, 0.0]),
+    "disorder_assembly": "A", "disorder_group": "1",
+}
+_NO_DISORDER = "a label for who shares a site with whom; no intensity reads it"
+_ATOM_FATES = {
+    "fullprof": {"aniso": "strict", "occ": "not read back",
+                 "disorder_assembly": _NO_DISORDER, "disorder_group": _NO_DISORDER},
+    "gsas": {"aniso": "refused",
+             "disorder_assembly": _NO_DISORDER, "disorder_group": _NO_DISORDER},
+    "gsas2": {"disorder_assembly": "written", "disorder_group": "written"},
+    "topas": {"disorder_assembly": _NO_DISORDER, "disorder_group": _NO_DISORDER},
+    "topas with instrument": {"disorder_assembly": _NO_DISORDER,
+                              "disorder_group": _NO_DISORDER},
+}
+
+
+def test_every_field_of_an_atom_is_sorted():
+    """A moment is the magnetic phase's, which the phase table holds."""
+    assert set(_ATOM_EDITS) == set(rx.Atom.model_fields) - {"moment"}
+
+
+@pytest.mark.parametrize("program", sorted(_ATOM_FATES))
+@pytest.mark.parametrize("field", sorted(_ATOM_EDITS))
+def test_a_writer_does_with_each_atom_field_what_the_table_says(program, field):
+    def structure(edited):
+        # no symmetry, so a coordinate is the caller's to set
+        st = _cubic("Mn")
+        st.phases[0].space_group = "P 1"
+        if edited:
+            _set(field, _ATOM_EDITS[field])(st.phases[0].atoms[0])
+        return st
+
+    _check_fate(_ATOM_FATES[program].get(field, "written"), structure(False),
+                structure(True), "phases.0.",
+                lambda st, d, strict: _written(program, st, d, strict=strict))
+
+
+# --- every field of an instrument, the same way (WP-1911) --------------------
+
+def _set(path, value):
+    def edit(inst):
+        *owners, name = path.split(".")
+        for part in owners:
+            inst = inst[int(part)] if part.isdigit() else getattr(inst, part)
+        old = getattr(inst, name)
+        if isinstance(old, rx.Parameter):
+            old.value = value
+        else:
+            setattr(inst, name, value)
+    return edit
+
+
+def _capillary(edit=lambda inst: None):
+    def on_a_capillary(inst):
+        inst.geometry.kind = "debye_scherrer"
+        edit(inst)
+    return on_a_capillary
+
+
+def _second_line(inst):
+    from rietx.schemas.instrument import EmissionLine
+    inst.source.lines.append(EmissionLine(wavelength=_p(1.544), weight=_p(0.5)))
+
+
+def _box(inst):
+    inst.profile.box_a, inst.profile.box_b = _p(0.05), _p(0.05)
+
+
+def _roughness():
+    from rietx.schemas.instrument import RoughnessPitschke
+    return RoughnessPitschke(c=_p(0.1), tau=_p(0.1))
+
+
+def _hump():
+    return rx.HumpComponent(position=_p(30.0), height=_p(5.0), fwhm=_p(4.0))
+
+
+#: One edit per field of an ``Instrument``, away from ``_xray(1.54)``: the edit,
+#: and the one the comparison starts from where that is not the plain instrument.
+_INSTRUMENT_EDITS = {
+    "source.lines": (_second_line, None),
+    "source.polarization": (_set("source.polarization", 0.8), None),
+    "source.dispersion": (_set("source.dispersion",
+                               rx.Dispersion(overrides={"Mn": (-1.0, 2.0)})), None),
+    "geometry.kind": (_capillary(), None),
+    "geometry.goniometer_radius_mm": (_set("geometry.goniometer_radius_mm", 300.0),
+                                      None),
+    "geometry.surface_roughness": (
+        lambda i: setattr(i.geometry, "surface_roughness", _roughness()), None),
+    "geometry.sample_displacement": (_set("geometry.sample_displacement", 0.02), None),
+    "geometry.sample_transparency": (_set("geometry.sample_transparency", 0.002), None),
+    "geometry.capillary_offset_along_beam": (
+        _capillary(_set("geometry.capillary_offset_along_beam", 0.1)), _capillary()),
+    "geometry.capillary_offset_across_beam": (
+        _capillary(_set("geometry.capillary_offset_across_beam", 0.1)), _capillary()),
+    "geometry.axial_sl": (_set("geometry.axial_sl", 0.02), None),
+    "geometry.axial_hl": (_set("geometry.axial_hl", 0.02), None),
+    "geometry.mu_r": (_capillary(_set("geometry.mu_r", 0.5)), _capillary()),
+    "geometry.capillary_radius_mm": (
+        _capillary(_set("geometry.capillary_radius_mm", 0.3)), _capillary()),
+    "geometry.divergence_slit": (_set("geometry.divergence_slit", "automatic"), None),
+    "geometry.mu_t": (_set("geometry.mu_t", 0.4), None),
+    "geometry.thickness_mm": (_set("geometry.thickness_mm", 0.1), None),
+    "geometry.packing_fraction": (_set("geometry.packing_fraction", 0.5), None),
+    "zero_shift": (_set("zero_shift", 0.02), None),
+    "profile.shape": (_set("profile.shape", "voigt"), None),
+    **{f"profile.{k}": (_set(f"profile.{k}", v), None) for k, v in
+       (("u", 0.01), ("v", -0.001), ("w", 0.02), ("x", 0.01), ("y", 0.01))},
+    "profile.box_a": (_box, None),
+    "profile.box_b": (_box, None),
+    "background": (lambda i: setattr(
+        i.background.coefficients[0], "value", 7.0), None),
+    "extra_components": (_set("extra_components", [_hump()]), None),
+    "peak_equations": (lambda i: setattr(i, "peak_equations", _peak_equations(
+        "shift", "y*tan(theta)", y=0.1)), None),
+    "tables": (_set("tables", {"G": _table()}), None),
+}
+#: A record about a record, not a setting.
+_NO_SETTING = {"source.kind", "source.kbeta", "geometry", "profile", "source",
+               "schema_version", "source.harmonics"}
+_HEADER = "a file of str blocks alone; its header says this is not in it"
+_NO_ITEM = "the format has no item for it, for any instrument (its docstring)"
+_SAME_PATTERN = "rietx computes the same pattern with it and without it here"
+_ABSORBING = "it says how thick a declared specimen is, and that specimen is refused"
+_WIDTHS = tuple(f"profile.{k}" for k in "uvwxy")
+_LEFT_OUT = ("geometry.surface_roughness", "geometry.capillary_offset_along_beam",
+             "geometry.capillary_offset_across_beam", "geometry.mu_r",
+             "geometry.capillary_radius_mm", "geometry.divergence_slit",
+             "geometry.mu_t", "geometry.thickness_mm", "extra_components", "peak_equations")
+_SHAPE = ("profile.shape", "profile.box_a", "profile.box_b")
+_SHIFTS = ("geometry.sample_displacement", "geometry.sample_transparency")
+_AXIAL = ("geometry.axial_sl", "geometry.axial_hl")
+#: As ``_FATES``. A ``.prm`` and an ``.instprm`` leave a term out at either
+#: ``strict``, so theirs are "named".
+_INSTRUMENT_FATES = {
+    "topas with instrument": {
+        **dict.fromkeys((
+            "source.lines", "source.polarization", "source.dispersion", *_SHIFTS,
+            "geometry.goniometer_radius_mm", *_AXIAL, "zero_shift", *_WIDTHS,
+            "background"), "written"),
+        **dict.fromkeys((*_LEFT_OUT, *_SHAPE), "strict"),
+        "geometry.kind": _SAME_PATTERN,
+        "geometry.packing_fraction": _ABSORBING,
+    },
+    "topas without pattern": {
+        **dict.fromkeys(("source.polarization", "source.dispersion", *_WIDTHS),
+                        "written"),
+        **dict.fromkeys((*_LEFT_OUT, *_SHIFTS, *_AXIAL, "zero_shift"), "named"),
+        **dict.fromkeys(_SHAPE, "strict"),
+        **dict.fromkeys(("source.lines", "background"), _HEADER),
+        "geometry.goniometer_radius_mm": "only a displacement or the axial "
+                                         "divergence uses it, and both are named",
+        "geometry.kind": _SAME_PATTERN,
+        "geometry.packing_fraction": _ABSORBING,
+    },
+    "fullprof": {
+        **dict.fromkeys(("source.lines", "source.polarization", *_SHIFTS, *_WIDTHS),
+                        "written"),
+        **dict.fromkeys((*_LEFT_OUT, *_SHAPE, *_AXIAL, "zero_shift"), "strict"),
+        "source.dispersion": "not read back",
+        "geometry.goniometer_radius_mm": "SyCos and SySin state the shift itself",
+        "geometry.kind": _SAME_PATTERN,
+        "geometry.packing_fraction": _ABSORBING,
+        "background": "named for every fitted background, whatever its values",
+    },
+    "gsas prm": {
+        **dict.fromkeys(("source.lines", "source.polarization", *_AXIAL, *_WIDTHS),
+                        "written"),
+        **dict.fromkeys((*_LEFT_OUT, *_SHAPE, *_SHIFTS, "source.dispersion",
+                         "geometry.packing_fraction"), "named"),
+        "zero_shift": "strict",
+        **dict.fromkeys(("geometry.goniometer_radius_mm", "geometry.kind",
+                         "background"), _NO_ITEM),
+    },
+    "gsas2 instprm": {
+        **dict.fromkeys(("source.lines", "source.polarization", "zero_shift",
+                         "geometry.goniometer_radius_mm", "geometry.kind", *_WIDTHS),
+                        "written"),
+        **dict.fromkeys((*_LEFT_OUT, *_SHAPE, *_SHIFTS, "source.dispersion",
+                         "geometry.packing_fraction", *_AXIAL), "named"),
+        "background": _NO_ITEM,
+    },
+}
+for _fates in _INSTRUMENT_FATES.values():
+    _fates["tables"] = "only a peak equation reads one, and a writer names that"
+
+
+def _written_instrument(program, inst, diagnostics, strict, structure=None):
+    """The file (and the data beside it) ``program``'s writer makes."""
+    import tempfile
+    from pathlib import Path
+
+    from rietx.io.instrument_profile import write_gsas_prm
+
+    st = _cubic("Mn") if structure is None else structure
+    kw = {"diagnostics": diagnostics, "strict": strict}
+    write = {
+        "topas with instrument": lambda f: write_topas_inp(
+            st, f, instrument=inst, pattern=_pattern(), **kw),
+        "topas without pattern": lambda f: write_topas_inp(st, f, instrument=inst, **kw),
+        "fullprof": lambda f: write_fullprof_pcr(st, f, instrument=inst, **kw),
+        "gsas prm": lambda f: write_gsas_prm(inst, f, **kw),
+        "gsas2 instprm": lambda f: rx.write_gsas2_instprm(inst, f, **kw),
+    }[program]
+    with tempfile.TemporaryDirectory() as tmp:
+        write(Path(tmp) / "a.txt")
+        return {f.name: f.read_bytes() for f in Path(tmp).iterdir()}
+
+
+def test_every_field_of_an_instrument_is_sorted_for_each_writer():
+    """A new field of the instrument, its source, geometry or profile fails here
+    until somebody decides what each writer does with it."""
+    inst = _xray(1.54)
+    fields = set(type(inst).model_fields)
+    for part in ("source", "geometry", "profile"):
+        fields |= {f"{part}.{n}" for n in type(getattr(inst, part)).model_fields}
+    # a neutron source's harmonics are a field of its own class
+    assert _NO_SETTING - {"source.harmonics"} <= fields
+    assert set(_INSTRUMENT_EDITS) == fields - _NO_SETTING
+    for program, fates in _INSTRUMENT_FATES.items():
+        assert set(fates) == set(_INSTRUMENT_EDITS), program
+
+
+@pytest.mark.parametrize("program", sorted(_INSTRUMENT_FATES))
+@pytest.mark.parametrize("field", sorted(_INSTRUMENT_EDITS))
+def test_a_writer_does_with_each_instrument_field_what_the_table_says(program, field):
+    edit, start = _INSTRUMENT_EDITS[field]
+    before, after = _xray(1.54), _xray(1.54)
+    if start is not None:
+        start(before)
+    edit(after)
+    _check_fate(_INSTRUMENT_FATES[program][field], before, after, "instrument",
+                lambda i, d, strict: _written_instrument(program, i, d, strict))
 
 
 @pytest.mark.parametrize("program, path", [("gsas", "lor_size"), ("gsas", "scale")])
@@ -900,7 +1183,7 @@ def _constrained(kind):
     st = _cubic("Mn", "O")
     if kind == "restraint":
         st.phases[0].restraints = [rx.BondRestraint(
-            atom_i=0, atom_j=1, target=2.0, sigma=0.01)]
+            atom_i="A0", atom_j="A1", target=2.0, sigma=0.01)]
     elif kind == "across phases":
         st.phases.append(_cubic("Fe").phases[0].model_copy(update={"name": "two"}))
         st.restraints = [rx.LinearRestraint(
@@ -1008,7 +1291,7 @@ def test_fullprof_names_an_occupancy_flag_on_a_restated_phase():
     from_structure(st, instrument=_xray(1.54), diagnostics=d)
     assert "FULLPROF_RHOMBOHEDRAL_RESTATED" in [n.code for n in d]
     (note,) = [n for n in _not_written(d) if "refine flag" in n.message]
-    assert note.where == ["phases.0.atoms.0.occ"]
+    assert note.where == ["phases.0.atoms.Al.occ"]
 
 
 def _flag_note(diagnostics):
@@ -1046,18 +1329,17 @@ def test_fullprof_names_an_emission_lines_flag_only_where_line_8_has_it():
 
 
 def test_topas_names_a_term_tied_to_a_flag_it_cannot_write(tmp_path):
-    """Both phases' March r refine as one in rietx, and TOPAS holds both."""
-    po = rx.PreferredOrientation(axis=(0, 0, 1))
-    st = _cubic("Mn", preferred_orientation=po)
+    """Both phases' extinctions refine as one in rietx, and a file without
+    ``instrument=`` states neither."""
+    st = _cubic("Mn", extinction=_p(5.0, min=0.0))
     st.phases.append(st.phases[0].model_copy(deep=True, update={"name": "two"}))
     ref = rx.Refinement(st, _xray(1.54))
-    ref.set_vary("phases.*.preferred_orientation.r", True)
-    ref.tie_equal("phases.*.preferred_orientation.r")
+    ref.set_vary("phases.*.extinction", True)
+    ref.tie_equal("phases.*.extinction")
     d = []
-    write_topas_inp(ref.structure, tmp_path / "a.inp", free=ref,
-                    instrument=ref.instrument, pattern=_pattern(), diagnostics=d)
-    assert _flag_note(d) == [["phases.0.preferred_orientation.r",
-                              "phases.1.preferred_orientation.r"]]
+    write_topas_inp(ref.structure, tmp_path / "a.inp", free=ref, diagnostics=d)
+    (note,) = [n for n in d if n.where]
+    assert note.where == ["phases.0.extinction", "phases.1.extinction"]
 
 
 def test_topas_names_the_held_background_terms_it_refines(tmp_path):
@@ -1118,8 +1400,8 @@ def test_a_topas_input_written_from_the_stored_flags_frees_what_they_free(
 
 
 def test_a_topas_input_names_a_flag_it_cannot_write(tmp_path):
-    """TOPAS could refine a March r and a wavelength; this writer states
-    neither as a parameter."""
+    """TOPAS could refine a wavelength; this writer states it as a number. A
+    free March r at 1 is written, since the fit moves it."""
     st, inst = _cubic("Mn", preferred_orientation=rx.PreferredOrientation(
         axis=(0, 0, 1))), _xray(1.54)
     st.phases[0].preferred_orientation.r.vary = True
@@ -1129,8 +1411,9 @@ def test_a_topas_input_names_a_flag_it_cannot_write(tmp_path):
                     diagnostics=d)
     (note,) = [n for n in d if "refine flag" in n.message]
     assert note.code == "TOPAS_FIELD_NOT_WRITTEN"
-    assert sorted(note.where) == ["instrument.source.lines.0.wavelength",
-                                  "phases.0.preferred_orientation.r"]
+    assert note.where == ["instrument.source.lines.0.wavelength"]
+    assert "prm p0_preferred_orientation_r 1.0 min 1e-06\n" in (
+        tmp_path / "a.inp").read_text(encoding="utf-8")
 
 
 def test_a_bare_p1_list_names_the_flags_it_holds(tmp_path):
@@ -1149,7 +1432,7 @@ def test_a_bare_p1_list_names_the_flags_it_holds(tmp_path):
     (held,) = note()
     assert held.code == "TOPAS_FIELD_NOT_WRITTEN"
     assert "@" not in (tmp_path / "a.inp").read_text(encoding="utf-8")
-    assert {"phases.0.cell.a", "phases.0.atoms.0.moment.dof0"} <= set(held.where)
+    assert {"phases.0.cell.a", "phases.0.atoms.Fe1.moment.dof0"} <= set(held.where)
     assert note(scale="rietx") == []
 
 
@@ -1174,6 +1457,8 @@ def _edit(change):
      "instrument.geometry.sample_transparency"),
     (lambda: _edit(lambda i: setattr(i.geometry.axial_sl, "value", 0.02)),
      "instrument.geometry.axial_sl"),
+    (lambda: _edit(lambda i: setattr(i.geometry, "divergence_slit", "automatic")),
+     "instrument.geometry.divergence_slit"),
     (lambda: _edit(lambda i: setattr(i.geometry, "mu_t", 0.4)),
      "instrument.geometry.mu_t"),
     (lambda: _edit(lambda i: setattr(i.geometry, "thickness_mm", 0.1)),
@@ -1216,3 +1501,57 @@ def test_topas_without_a_pattern_names_nothing_at_the_off_states(tmp_path):
     for kw in ({}, {"instrument": _xray(1.54), "pattern": _pattern()}):
         write_topas_inp(_cubic("Mn"), tmp_path / "b.inp", **kw)
         assert header not in (tmp_path / "b.inp").read_text(encoding="utf-8")
+
+
+# --- f′ and f″ a caller chose (WP-1911) --------------------------------------
+
+def _dispersion_rows(text):
+    import re
+    found = re.search(r"load f0_f1_f11_atom f1 f11 \{\n(.*?)\n  \}", text, re.S)
+    return {} if found is None else {
+        sp: (float(a), float(b)) for sp, a, b in map(str.split, found[1].splitlines())}
+
+
+@pytest.mark.parametrize("pattern", [True, False])
+def test_a_topas_input_states_the_dispersion_a_caller_chose(tmp_path, pattern):
+    """The keyword and its example are the Technical Reference's (version 5,
+    § 9.6, p. 92). The pairs are the ones rietx's own fit uses."""
+    from rietx.crystallography.dispersion import resolve
+
+    def rows(dispersion):
+        inst = _xray(1.54)
+        inst.source.dispersion = dispersion
+        write_topas_inp(_cubic("Mn", "O"), tmp_path / "a.inp", instrument=inst,
+                        pattern=_pattern() if pattern else None)
+        return _dispersion_rows((tmp_path / "a.inp").read_text(encoding="utf-8"))
+
+    chosen = rx.Dispersion(overrides={"Mn": (-1.25, 2.5)})
+    used = resolve(["Mn"], 1.54, chosen.overrides)
+    assert rows(chosen) == {"Mn": (used["Mn"].real, used["Mn"].imag)}
+    assert rows(None) == {"Mn": (0.0, 0.0), "O": (0.0, 0.0)}
+    # a table's values against a table's: TOPAS looks its own up, as before
+    assert rows(rx.Dispersion()) == {}
+    assert rows(rx.Dispersion(overrides={"Zn": (-3.1, 0.5)})) == {}
+
+
+def test_a_neutron_file_states_no_dispersion(tmp_path):
+    inst = rx.Instrument.constant_wavelength_neutron(1.54)
+    write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
+                    pattern=_pattern())
+    assert "f0_f1_f11_atom" not in (tmp_path / "a.inp").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("dispersion, words", [
+    (None, "anomalous dispersion is off"),
+    (rx.Dispersion(overrides={"Mn": (-1.0, 2.0)}), "f″ given for Mn")])
+def test_a_gsas_instrument_file_names_the_dispersion_it_cannot_state(
+        tmp_path, dispersion, words):
+    from rietx.io.instrument_profile import write_gsas_prm
+
+    inst = _xray(1.54)
+    inst.source.dispersion = dispersion
+    for write in (write_gsas_prm, rx.write_gsas2_instprm):
+        with collecting() as losses:
+            write(inst, tmp_path / "a", diagnostics=(d := []))
+        assert any(words in n.message for n in d)
+        assert "Anomalous dispersion" in [loss.setting for loss in losses]

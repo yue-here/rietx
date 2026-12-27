@@ -136,7 +136,7 @@ def test_what_a_5d_site_leaves_open_is_said_beside_a_kept_tie():
     assert solution.verdict == "solved", solution.reason
     assert [c for c in solution.caveats if "names instrument.profile.x, vars.w" in c]
     assert [(d.code, d.where) for d in solution.diagnostics if d.code in FIVE_D] == [
-        (FIVE_D[0], ["phases.1.atoms.1.moment.ion"]), (FIVE_D[1], ["phases.1.atoms.1.moment.g"])]
+        (FIVE_D[0], ["phases.1.atoms.RE1.moment.ion"]), (FIVE_D[1], ["phases.1.atoms.RE1.moment.g"])]
 
 
 def test_what_a_5d_site_leaves_open_is_said_where_every_class_is_refused():
@@ -247,7 +247,7 @@ def test_another_phases_moment_is_carried_and_not_charged():
     assert trial.moments[0].magnitude == pytest.approx(3.0, abs=0.1)
     assert trial.n_moment_parameters == 3      # the class alone has three
     refined = {p.path: p for p in trial._result.parameters}
-    moment = refined["phases.1.atoms.0.moment.dof0"]
+    moment = refined["phases.1.atoms.Mn1.moment.dof0"]
     assert moment.vary and abs(moment.value) == pytest.approx(2.0, abs=0.15)
 
 
@@ -294,7 +294,7 @@ def _tied(data, tie) -> rx.Refinement:
     return ref
 
 
-B_AL = "phases.1.atoms.0.biso"
+B_AL = "phases.1.atoms.Al1.biso"
 
 
 @pytest.mark.xdist_group("solve-keeps-phases")
@@ -357,7 +357,7 @@ def test_a_carried_magnetic_phase_the_fit_has_moved_is_not_judged_again():
     ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), ordered]), S.neutron())
     ref.fit(data, plan=rx.RefinementPlan(closing_window_tol=None, stages=[rx.Stage("one", [
         "phases.*.scale", "instrument.background.c*", "phases.*.cell.*",
-        "phases.1.atoms.0.biso"])]))
+        "phases.1.atoms.Mn1_1.biso"])]))
     solution = rx.solve_magnetic(ref, data, **KW)
     assert solution.verdict == "solved", solution.reason
     assert solution.best.bns_number == S.A_TYPE_BNS

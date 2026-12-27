@@ -344,7 +344,7 @@ def test_a_fit_with_an_explicit_multi_configuration_5d_moment_warns_once_per_sit
     hits = [d for d in result.diagnostics if d.code == "MAGNETIC_CONFIGURATION_ASSUMED"]
     assert len(hits) == 1
     (hit,) = hits
-    assert hit.level == "warning" and hit.where == ["phases.0.atoms.0.moment.ion"]
+    assert hit.level == "warning" and hit.where == ["phases.0.atoms.Ir.moment.ion"]
     assert "site 'Ir'" in hit.message and "6s0 5d8" in hit.message and "oxidation state meant" in hit.suggestion
     assert hit.explanation is not None
     # the site's own change of moment, with its sign, and no range over the other labels
@@ -362,7 +362,7 @@ def test_a_fit_with_an_explicit_multi_configuration_5d_moment_warns_once_per_sit
     assert _configuration_assumed_diagnostics(stated, [neutron], "lebail") == []
     own = rx.Structure(phases=[phase.model_copy(update={"intensities": "pawley"}), phase])
     assert [d.where for d in _configuration_assumed_diagnostics(own, [neutron], "rietveld")] == [
-        ["phases.1.atoms.0.moment.ion"]]
+        ["phases.1.atoms.Ir.moment.ion"]]
 
 
 def test_a_fit_at_an_unstated_5d_g_warns_and_says_a_different_thing_from_the_configuration():
@@ -382,7 +382,7 @@ def test_a_fit_at_an_unstated_5d_g_warns_and_says_a_different_thing_from_the_con
     assert len(configuration) == len(unstated) == 1
     (configuration,), (unstated,) = configuration, unstated
     assert configuration.level == unstated.level == "warning"
-    assert configuration.where == ["phases.0.atoms.0.moment.ion"] and unstated.where == ["phases.0.atoms.0.moment.g"]
+    assert configuration.where == ["phases.0.atoms.Ir.moment.ion"] and unstated.where == ["phases.0.atoms.Ir.moment.g"]
     assert "ground configuration" in configuration.message and "Landé" not in configuration.message
     assert "site 'Ir' ('Ir1+') states no Landé g" in unstated.message and "configuration" not in unstated.message
     assert "`Moment.g`" in unstated.suggestion and "2.0 if you mean spin only" in unstated.suggestion
@@ -398,7 +398,7 @@ def test_a_fit_at_an_unstated_5d_g_warns_and_says_a_different_thing_from_the_con
     assert _g_not_stated_diagnostics(stated, [neutron], "lebail") == []
     two = rx.Structure(phases=[moment("Ir4+", None).model_copy(update={"intensities": "pawley"}),
                                moment("Ir4+", None), moment("Ir4+", 2.0), moment("Fe2+", None)])
-    assert [d.where for d in _g_not_stated_diagnostics(two, [neutron], "rietveld")] == [["phases.1.atoms.0.moment.g"]]
+    assert [d.where for d in _g_not_stated_diagnostics(two, [neutron], "rietveld")] == [["phases.1.atoms.Ir.moment.g"]]
 
 
 @pytest.mark.parametrize("route", ["fit", "run_stage", "redrawn", "joint", "series"])

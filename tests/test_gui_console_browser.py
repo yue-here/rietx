@@ -8,7 +8,7 @@ script" promises. A script that echoed a call it did not run, or missed one
 it did, lands on other values.
 
 Driven with real clicks and keys (the GUI's checks use real clicks). Skips
-without playwright, as every browser file does, so CI never runs it.
+without playwright, as every browser file does.
 """
 from __future__ import annotations
 

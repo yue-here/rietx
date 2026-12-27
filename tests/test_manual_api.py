@@ -105,6 +105,13 @@ PATH_TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_*]+)*")
 # The table checked against is one small model, so an index is read as 0: the
 # check is that the path names a real family, not that atom 4 exists there.
 INDEX = re.compile(r"(?<=\.)\d+(?=\.|$)")
+#: An atom's label is its own model's, so it is folded as an index is.
+LABEL = re.compile(r"(?<=\.atoms\.)\w+(?=\.|$)")
+
+
+def _family(path: str) -> str:
+    return LABEL.sub("A", INDEX.sub("0", path))
+
 
 # The label the compatibility chapter defines and a provisional subsystem's own
 # chapter refers to (WP-1078).  A cross-reference rather than a second copy of
@@ -687,7 +694,7 @@ def test_parameter_dot_paths_resolve():
     """Every dot-path or glob Part 1 spells matches a real ParameterTable, and
     carries no brackets: stage plans match with fnmatch, where `[..]` is a
     character class rather than an index (root CLAUDE.md § Conventions)."""
-    paths = {INDEX.sub("0", path) for path in _parameter_paths()}
+    paths = {_family(path) for path in _parameter_paths()}
     for page, text in _pages():
         # tokens *inside* a span, not whole spans: a path is usually quoted in
         # a call — `result.parameter("phases.0.cell.a")` — and checking only
@@ -699,7 +706,7 @@ def test_parameter_dot_paths_resolve():
                 f"{_where(page)}: parameter path `{token}` uses brackets; fnmatch reads them "
                 "as a character class"
             )
-            assert any(fnmatch(path, INDEX.sub("0", token)) for path in paths), (
+            assert any(fnmatch(path, _family(token)) for path in paths), (
                 f"{_where(page)}: parameter path `{token}` matches nothing on a real table"
             )
 

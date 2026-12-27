@@ -160,6 +160,22 @@ def test_the_summary_prints_the_range_beside_the_excluded_line(uncut, cut):
 
 
 
+def test_past_a_range_end_the_whole_list_is_reflection_tables(cut):
+    """The span's list stops at its ``reflections_searched`` past a range end
+    (#1481 item 2), and ``reflection_table`` over the span, the call its
+    docstring and the manual name, lists it all with no second fit."""
+    _data, ref, result = cut
+    above = result.fit_range.outside[-1]
+    assert above.kind == "above" and above.reflections_searched[1] < above.hi - 1.0
+    rows = {(r.h, r.k, r.l): r.two_theta
+            for r in ref.reflection_table(two_theta_limits=(above.lo, above.hi))}
+    for r in above.reflections:
+        if above.lo <= r.two_theta <= above.hi:
+            assert rows.pop(tuple(r.hkl)) == pytest.approx(r.two_theta, abs=1e-9)
+    assert rows and min(rows.values()) > above.reflections_searched[1]
+    assert "reflection_table(two_theta_limits=" in type(above).__doc__
+
+
 def test_a_span_with_no_reflection_list_says_none_not_empty(cut):
     """``OutsideSpan.reflections`` is ``None`` where no reflection list was
     read (no compiled model, or chunk 1 alone), and a list, empty or not,

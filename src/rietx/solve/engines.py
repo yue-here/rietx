@@ -127,6 +127,9 @@ class SolveSpec:
             raise ValueError(f"cluster_tol {self.cluster_tol} must be a positive RMSD in Å")
         if not self.checkpoint_every_s >= 0.0:
             raise ValueError(f"checkpoint_every_s {self.checkpoint_every_s} must be 0 or more")
+        if self.total_budget_seconds is not None and not self.total_budget_seconds > 0.0:
+            raise ValueError(f"total_budget_seconds {self.total_budget_seconds} must be above "
+                             "0, or None for no ceiling")
 
     def to_spec_spec(self):
         from .solution import SolveSpecSpec

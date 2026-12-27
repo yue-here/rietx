@@ -32,7 +32,7 @@ model = rx.Structure.model_validate(model.model_dump())   # re-runs the whole st
 
 # guide: fit start
 # the modulus and the polar angle; the azimuth stays at 0, which keeps the moment in the a-c plane
-moment = [f"phases.0.atoms.{site}.moment.dof0", f"phases.0.atoms.{site}.moment.dof1"]
+moment = ["phases.0.atoms.Mn2.moment.dof0", "phases.0.atoms.Mn2.moment.dof1"]
 # the modulus's interval is the number to quote, so the plan ends with the closing stage
 plan = rx.RefinementPlan(stages=[
     rx.Stage("moment", [SCALE, *BACKGROUND, *moment], max_iter=200),

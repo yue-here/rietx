@@ -421,11 +421,11 @@ line if the checkpoint ended it. Close with
    `nightly.yml` has no `pull_request` trigger, so acceptance never runs on a
    PR and CI green tells you little (#108's red got through that way; a
    selection like this one caught #1108's). Name the slow files you chose, and
-   why, in the review. A change every fit passes through takes the acceptance
-   files `tests/CLAUDE.md` § Running names. The **whole** `-m slow` suite is not
-   yours to run: GitHub runs it on `main` within hours of a merge
-   (`slow-due.yml`), and a release waits for it (ruled 2026-12-22, WP-2413).
-   Quote counts with venv and
+   why, in the review. A change every fit passes through, or one to the
+   FitReport or a diagnostic, takes the files `tests/CLAUDE.md` § Running
+   names. The **whole** `-m slow` suite is not yours to run: GitHub runs it on
+   `main` within hours of a merge (`slow-due.yml`), and a release waits for it
+   (ruled 2026-12-22, WP-2413). Quote counts with venv and
    platform, wall clock as a range, and whether anything else was running.
    **A backgrounded run is yours until you kill it**: before the run ends,
    `pgrep -f "$SCRATCH"` and kill every waiter this session started (seven

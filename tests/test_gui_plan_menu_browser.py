@@ -12,7 +12,7 @@ reads the order and which rows are greyed, reaches a greyed row with the
 keyboard, and clicks it to see the refusal.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations

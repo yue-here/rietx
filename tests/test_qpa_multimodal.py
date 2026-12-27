@@ -24,6 +24,7 @@ second half of the module tests (``Refinement.profile_fraction``).  The
 numbers the manual's QPA chapter quotes are this module's.
 """
 
+import dataclasses
 from pathlib import Path
 
 import numpy as np
@@ -35,11 +36,18 @@ from rietx.model.forward import compile_model
 from rietx.model.profiles.caglioti import gaussian_fwhm, lorentzian_fwhm
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
-from rietx.schemas.fraction import FractionProfile
+from rietx.schemas.fraction import FRACTION_PROFILE_N_FWHM, FractionProfile
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
-from rietx.strategy.fraction_profile import WIDTH_TERMS, width_value
+from rietx.strategy.fraction_profile import (
+    WIDTH_TERMS,
+    _dip_can_reach,
+    _solve_end,
+    default_fwhm_grid,
+    width_fwhm,
+    width_value,
+)
 from rietx.strategy.staged import RefinementPlan, Stage
 
 pytestmark = pytest.mark.xdist_group("qpa-multimodal")
@@ -227,19 +235,214 @@ def test_the_control_profile_confirms_the_esd_and_states_it(control):
 
     The second half is the calibration claim: Δχ² scaled by χ²_red·f² is the
     esd's own scale, so a profile along a healthy minimum lands inside the
-    interval the esd already quotes (0.47 of its half-width here).  The
+    interval the esd already quotes (0.72 of its half-width here).  The
     profile still states it, in the same info record the trace case gets:
     no threshold decides whether the record exists (WP-2002, B12).
     """
     ref, _, data = control
     profile = ref.profile_fraction(data, "CaF2")
     assert _basins(profile) == 1
+    # both ends solved, so the range is the profile's and not the grid's
+    ends = [p for p in profile.points if p.admissible]
+    for end in (ends[0], ends[-1]):
+        assert end.delta_chi2 >= 0.99 * profile.delta_chi2_cut, end
     assert profile.excess < 1.0
     [finding] = profile.diagnostics
     assert finding.code == "QPA_FRACTION_RANGE"
     assert finding.level == "info"
     assert finding.value == profile.excess
     assert f"{100 * profile.range_low:.3g} %" in finding.message
+
+
+def _range_at(monkeypatch, ref, data, **grid) -> tuple[float, float]:
+    from rietx.strategy import fraction_profile
+
+    with monkeypatch.context() as m:
+        for name, value in grid.items():
+            m.setattr(fraction_profile, name, value)
+        profile = ref.profile_fraction(data, "CaF2")
+    assert profile.fit_admissible
+    return profile.range_low, profile.range_high
+
+
+#: (CaF₂ scale, hump): 3.7, 12 and 58 wt % with one basin, and the trace with two
+GRID_CASES = [(CONTROL_SCALE, None), (4e-5, None), (4e-4, None), (TRACE_SCALE, HUMP)]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("scale", "hump"), GRID_CASES)
+def test_the_grid_only_finds_the_basins(scale, hump, monkeypatch):
+    """``FRACTION_PROFILE_N_FWHM`` and ``_FWHM_MIN``: each end of the range is
+    solved, so neither moves one by a tenth of an esd (WP-2017 group O), nor
+    does the χ² tolerance an end is solved to and a dip is followed at.  Run
+    as given, the same default grid misses the ends by 0.3 to 1.4 esd."""
+    ref, result, data = _fitted(scale, hump)
+    bar = 0.1 * result.qpa.phases[1].weight_fraction_stderr
+    shipped = _range_at(monkeypatch, ref, data)
+    for grid in ({"FRACTION_PROFILE_N_FWHM": 7}, {"FRACTION_PROFILE_N_FWHM": 33},
+                 {"FRACTION_PROFILE_FWHM_MIN": 0.003},
+                 {"FRACTION_PROFILE_FWHM_MIN": 0.03},
+                 {"PARAMETER_INTERVAL_CHI2_TOL": 0.003},
+                 {"PARAMETER_INTERVAL_CHI2_TOL": 0.03}):
+        assert _range_at(monkeypatch, ref, data, **grid) == pytest.approx(
+            shipped, abs=bar), grid
+    if hump is None:
+        span = data.two_theta[-1] - data.two_theta[0]
+        plain = ref.profile_fraction(data, "CaF2", fwhm=default_fwhm_grid(span))
+        assert plain.range_high < shipped[1] - bar
+
+
+@pytest.mark.slow
+def test_the_reach_of_the_grid_decides_which_basins_are_seen(multimodal, monkeypatch):
+    """``FRACTION_PROFILE_FWHM_MAX_SPAN`` is a choice: at 0.3 of the span the
+    fixture's hump basin is past the grid, and the range reads as one basin's."""
+    ref, _, data = multimodal
+    assert _range_at(monkeypatch, ref, data)[1] > 0.5
+    assert _range_at(monkeypatch, ref, data, FRACTION_PROFILE_FWHM_MAX_SPAN=0.3)[1] < 0.03
+
+
+def test_an_end_where_chi2_jumps_is_pinned_and_the_search_stops():
+    """χ² that jumps over the cut has no width on it.  The search closes on the
+    jump and stops."""
+    for height in (2.0, 1e3):
+        seen = []
+
+        def chi2(x, height=height):
+            seen.append(x)
+            return 0.1 if x < 0.7 else height
+        _solve_end(chi2, (0.3, 0.1), (1.5, height), 0.0, 1.0)
+        assert max(x for x in seen if x < 0.7) == pytest.approx(0.7, rel=2e-3)
+        assert len(seen) < 30, (height, len(seen))
+
+
+def test_an_end_that_cannot_widen_the_range_costs_no_refit(multimodal_profile):
+    """The range ends at the lowest and the highest admissible fraction alone,
+    so the ends either side of the barrier stay where the grid left them."""
+    profile, _ = multimodal_profile
+    cut = profile.delta_chi2_cut
+    points = profile.points
+    ends = [p for a, p, b in zip(points, points[1:], points[2:])
+            if p.admissible and not (a.admissible and b.admissible)]
+    inner = [p for p in ends
+             if profile.range_low < p.weight_fraction < profile.range_high]
+    assert inner and all(p.delta_chi2 < 0.99 * cut for p in inner)
+    assert len(points) < 17                    # what solving all of them took
+
+
+def test_the_end_search_stops_where_its_caller_has_enough():
+    seen = []
+
+    def chi2(x):
+        seen.append(x)
+        return x * x
+    _solve_end(chi2, (0.0, 0.0), (4.0, 16.0), 0.0, 1.0, lambda x_in, x_out: True)
+    assert not seen
+    _solve_end(chi2, (0.0, 0.0), (4.0, 16.0), 0.0, 1.0,
+               lambda x_in, x_out: x_in > 0.9)
+    assert seen[-1] > 0.9 and all(x <= 0.9 for x in seen[:-1])
+
+
+def test_a_jump_beside_zero_width_is_pinned_on_the_grids_own_scale():
+    """No width above 0 is close to 0 in proportion, so the search would halve
+    towards it until the floats ran out."""
+    seen = []
+
+    def chi2(x):
+        seen.append(x)
+        return 1e3
+    _solve_end(chi2, (0.0, 0.1), (0.01, 1e3), 0.0, 1.0)
+    assert len(seen) < 30, len(seen)
+
+
+def test_a_dip_is_followed_only_where_it_could_reach_the_cut():
+    """A curve as steep as its measured flanks bounds how deep a dip can go."""
+    a, b, c = (1.0, 110.0), (2.0, 100.0), (3.0, 110.0)
+    # 10 a unit each side: at best ½(110 + 100) − ½·10 = 100 between two of them
+    assert _dip_can_reach(a, b, c, 100.0)
+    assert not _dip_can_reach(a, b, c, 99.0)
+    # one steep flank lets the other side go deeper
+    assert _dip_can_reach((1.0, 200.0), b, c, 56.0)
+    assert not _dip_can_reach((1.0, 200.0), b, c, 54.0)
+
+
+def test_a_refit_keeps_what_the_fit_held():
+    """The profile is over the fit's own model (WP-2017 Q30).
+
+    With every phase's strain free, the fit holds the instrument's Y, its twin.
+    Pinning CaF₂'s strain used to free Y again, and on cpd-1a Y went negative
+    and undid the pin."""
+    data = _synthesize(4e-5, None)
+    ref = rx.Refinement(*_models(4e-5, FITTED_BACKGROUND_TERMS))
+    result = ref.fit(data, telemetry=False, plan=RefinementPlan(
+        stages=[*PLAN.stages[:2], Stage("width", [*FREE, "instrument.profile.y"])],
+        closing_window_tol=CLOSING_WINDOW_TOL))
+    assert result.stages[-1].held == ["instrument.profile.y"]
+    before = set(ref.history.nodes)
+    ref.profile_fraction(data, "CaF2", axes=[AXIS], fwhm=[0.0, 0.2, 1.0])
+    refits = [ref.history[n] for n in ref.history.nodes if n not in before]
+    held = {n.state.instrument.profile.y.value for n in refits}
+    assert refits and held == {ref.instrument.profile.y.value}
+
+
+def test_a_refit_that_did_not_finish_starts_no_other(control, monkeypatch):
+    """A refit stopped far above the cut can have walked anywhere, so the next
+    width starts from the last one that finished or came under the cut
+    (WP-2017).  A window of three evaluations stops some here."""
+    from rietx.optimize import lm
+
+    monkeypatch.setattr(lm, "_SLOW_DESCENT_WINDOW", 3)
+    ref, _, data = control
+    profile = ref.profile_fraction(data, "CaF2", fwhm=[0.0, 0.05, 2.0, 8.0, 30.0])
+    unfinished = {p.node_id for p in profile.points
+                  if p.status == "chi2_out_of_reach" and not p.admissible}
+    assert unfinished, [p.status for p in profile.points]
+    for p in profile.points:
+        node = ref.history[p.node_id]
+        while node.parents:
+            assert node.parents[0] not in unfinished, p.fwhm
+            node = ref.history[node.parents[0]]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("scale", "hump"), GRID_CASES)
+def test_where_a_refit_stops_moves_no_end(scale, hump, monkeypatch):
+    """``FRACTION_PROFILE_STOP_ESD`` bounds what a refit leaves in a fraction
+    (WP-2017): both ends hold against a stop a hundred times finer.  No refit
+    here is given up, so these fits say nothing about that rule."""
+
+    ref, result, data = _fitted(scale, hump)
+    esd = result.qpa.phases[1].weight_fraction_stderr
+    shipped = _range_at(monkeypatch, ref, data)
+    assert _range_at(monkeypatch, ref, data,
+                     FRACTION_PROFILE_STOP_ESD=1e-4) == pytest.approx(
+        shipped, abs=0.02 * esd)
+
+
+def test_every_refit_of_a_search_runs_as_the_fit_it_is_read_against(
+        control, monkeypatch):
+    """The refits between the grid's points start from earlier refits, and still
+    run under the settings of the step the caller returned to, a peak window's
+    slack among them (#2607), never those of the fit that came after it."""
+    _, _, data = control
+    ref = rx.Refinement(*_models(CONTROL_SCALE, FITTED_BACKGROUND_TERMS))
+    stages = [*PLAN.stages[:-1],
+              dataclasses.replace(PLAN.stages[-1], window_slack_deg=0.3)]
+    fit = ref.fit(data, telemetry=False, plan=RefinementPlan(stages=stages))
+    ref.fit(data, telemetry=False,
+            plan=RefinementPlan(stages=[Stage("later", ["phases.0.scale"])]))
+    ref.checkout(fit.node_id)
+    ref.report()
+    ran, run_stage = [], rx.Refinement.run_stage
+
+    def spy(self, data, stage, **kw):
+        ran.append((stage.window_slack_deg, kw["shift_over_esd_tol"]))
+        return run_stage(self, data, stage, **kw)
+
+    monkeypatch.setattr(rx.Refinement, "run_stage", spy)
+    profile = ref.profile_fraction(data, "CaF2")
+    assert len(ran) == len(profile.points) > FRACTION_PROFILE_N_FWHM + 1
+    assert set(ran) == {(0.3, None)}
+    assert profile.fit_admissible and profile.excess < 1.0
 
 
 def test_the_profile_moves_nothing(multimodal, multimodal_profile):
@@ -295,6 +498,15 @@ def test_the_profile_refuses_what_it_cannot_answer(control):
     narrow.fit(data, plan=RefinementPlan(stages=[PLAN.stages[0]]), telemetry=False)
     with pytest.raises(ValueError, match="no width term of 'CaF2' is free"):
         narrow.profile_fraction(data, "CaF2")
+    structure, instrument = _models(CONTROL_SCALE, FITTED_BACKGROUND_TERMS)
+    pawley = structure.phases[1].model_copy(update={"name": "host",
+                                                    "intensities": "pawley"})
+    beside = rx.Refinement(Structure(phases=[structure.phases[0], pawley]), instrument)
+    beside.fit(data, plan=RefinementPlan(stages=[Stage(
+        "bkg", ["phases.0.scale", "instrument.background.*"])]), telemetry=False)
+    # the reason is the phase's own, never "no reflection" for every cause
+    with pytest.raises(ValueError, match="host.*fitted by Pawley"):
+        beside.profile_fraction(data, "host")
     lebail = rx.Refinement(*_models(CONTROL_SCALE, FITTED_BACKGROUND_TERMS))
     lebail.fit(data, mode="lebail", telemetry=False, plan=RefinementPlan(
         stages=[Stage("bkg", ["instrument.background.*"])]))
@@ -311,6 +523,45 @@ def test_the_profile_refuses_what_it_cannot_answer(control):
         tied.profile_fraction(data, "CaF2", axes=["phases.1.lor_size"])
 
 
+@pytest.mark.parametrize("how", ["hold", "vary", "plan"])
+def test_the_profile_refuses_a_scale_the_fit_did_not_refine(control, how):
+    """At a fixed scale each refit returns the fraction that value gives.
+
+    Measured on anatase in rutile, 5 wt% true and held at 2 wt% (WP-2073): the
+    range was 2.067-2.068 % with an excess of 0.013, which reads as a confirmed
+    esd.  The refusal comes before any refit, with ``axes=`` given too.
+    """
+    _, _, data = control
+    ref = rx.Refinement(*_models(CONTROL_SCALE / 2, FITTED_BACKGROUND_TERMS))
+    stages = [Stage("bkg", ["phases.0.scale", "instrument.background.*", AXIS])]
+    if how == "hold":
+        stages[0].turn_on.append("phases.1.scale")
+        ref.hold("phases.1.scale")
+    elif how == "vary":
+        stages[0].turn_on.append("phases.1.scale")
+        ref.set_vary(["phases.1.scale"], False)
+    ref.fit(data, plan=RefinementPlan(stages=stages), telemetry=False)
+    head = ref.history.head
+    for axes in (None, [AXIS]):
+        with pytest.raises(ValueError, match=r"did not refine phases\.1\.scale"):
+            ref.profile_fraction(data, "CaF2", axes=axes)
+    assert ref.history.head == head
+    # the other phase's scale was refined, so it still has its ridge
+    profile = ref.profile_fraction(data, "LaB6", axes=["phases.0.lor_strain"],
+                                   fwhm=[0.02])
+    assert profile.points[0].weight_fraction is not None
+
+
+def test_the_profile_takes_a_scale_tied_to_a_refined_one(control):
+    """The fit moved it, so the refusal above does not reach it."""
+    _, _, data = control
+    ref = rx.Refinement(*_models(CONTROL_SCALE, FITTED_BACKGROUND_TERMS))
+    ref.tie("phases.1.scale", "phases.0.scale", scale=CONTROL_SCALE / 1e-3)
+    ref.fit(data, plan=RefinementPlan(stages=[PLAN.stages[0]]), telemetry=False)
+    profile = ref.profile_fraction(data, "CaF2", axes=[AXIS], fwhm=[0.02])
+    assert profile.points[0].weight_fraction is not None
+
+
 @pytest.mark.parametrize("term", WIDTH_TERMS)
 def test_a_grid_width_is_the_phases_own_fwhm_at_the_mid_angle(term):
     """``width_value`` inverts the width laws the forward model evaluates."""
@@ -324,6 +575,7 @@ def test_a_grid_width_is_the_phases_own_fwhm_at_the_mid_angle(term):
                             gauss_size=value if term == "gauss_size" else 0.0,
                             gauss_strain=value if term == "gauss_strain" else 0.0)
     assert float(got) == pytest.approx(fwhm, rel=1e-12)
+    assert width_fwhm(term, value, theta) == pytest.approx(fwhm, rel=1e-12)
 
 
 def test_the_profile_round_trips_through_json(multimodal_profile):

@@ -24,15 +24,16 @@ V = ∩ ker(det(R)·R − I) (``wyckoff.axial_basis``; the law is Gallego et al.
 2012, *J. Appl. Cryst.* 45, 1236, eq. 3), and a turn commutes with every
 g ∈ G_o exactly when its axis lies in W: for an improper W_c,
 W_c·[ω]×·W_cᵀ = [det(W_c)·W_c·ω]×.  So E is an orthonormal basis of
-W ∩ span(R₀·A), A the template's inertia axes.  dim W is 0, 1 or 3, never 2
-(a nontrivial proper rotation fixes one line), so the cases are: dim W = 3,
-today's E; dim W = 1, W = span{n}, E = n for a body that is not linear, and
-for a linear one n when the axis is perpendicular to it and nothing when it
-is parallel, each to within the tilt that atoms typed within the site
-tolerance can give it (:meth:`RigidBodyBlock._axis_tilt_bound`, in radians,
-from :func:`site_reach` in Å), or, with no reach given (atoms not typed on a
-site, so nothing was snapped), the nearer of the two untested; dim W = 0, no
-rotation DOF at all.
+W ∩ span(R₀·A), A the inertia axes of the **whole** body: the listed atoms
+with their images under G_o (:func:`whole_body_points`), never the listed atoms
+alone.  SO₄ on -4 lists S and one O, two points on a line, and still turns
+about the axis (#2602).  dim W is 0, 1 or 3, never 2 (a nontrivial proper
+rotation fixes one line), so the cases are: dim W = 3, the general origin's E;
+dim W = 1, W = span{n}, E = n for a body that is not linear, and for a linear
+one n when the body is perpendicular to it and nothing when it is parallel;
+dim W = 0, no rotation DOF at all.  G_o maps the whole body onto itself, so
+the axis of a linear one is along n or perpendicular to it, and nothing lies
+between the two cases.
 ``site_axes`` carries W in the Cartesian frame; it is cell-independent in
 every setting but rhombohedral axes, which the table refuses for a site body.
 
@@ -78,7 +79,6 @@ import numpy as np
 from ..backend import get_backend
 from ..crystallography import rotation
 from ..crystallography.fragments import Fragment
-from ..crystallography.symmetry import _SITE_TOL_SLACK, SITE_TOL
 from .derived import DerivedBlock, cartesian_frame, d_cartesian_frame_d_cell, fractional_frame
 
 CELL_NAMES = ("a", "b", "c", "alpha", "beta", "gamma")
@@ -87,25 +87,24 @@ _DEG = np.pi / 180.0
 #: nor, in the block's partials, does an atom that one of the body's own
 #: inputs moves by less than this per radian or per Å (``_zero_still_atoms``)
 TORSION_STILL_TOL = 1e-6
-#: How far ``site_orbit``'s snap can move a typed site, per fractional
-#: coordinate: the snapped position is the mean of images each within
-#: ``SITE_TOL`` × (1 + its slack) of the site, so the mean is too.  The
-#: linear-body axis test's tilt bound is built on it (:func:`site_reach`).
-_SNAP_REACH = SITE_TOL * (1.0 + _SITE_TOL_SLACK)
+def whole_body_points(frame, offsets, site_rots, atom_rots) -> np.ndarray:
+    """The whole body a site body stands for, as Cartesian offsets from its origin (Å).
 
-
-def site_reach(frame) -> float:
-    """The farthest (Å) a typed atom on a site can sit from its symmetry element.
-
-    The snapped position lies on the element, and the snap moves the atom by
-    at most :data:`_SNAP_REACH` in each fractional coordinate.  |M·δ| is
-    convex in δ, so over that box it peaks at a corner: the reach is
-    :data:`_SNAP_REACH` × the longest of the cell's four body diagonals
-    |M·(±1, ±1, ±1)|, with ``frame`` the Cartesian frame M.
+    A body on a special position lists one atom per image under its origin's
+    site group G_o and the space group places the rest (WP-1807), so the body is
+    {R_g·d_i : g ∈ G_o}, with d_i listed atom i's fractional offset from the
+    origin.  ``offsets`` holds the d_i, ``site_rots`` the rotations of G_o and
+    ``atom_rots[i]`` those of the atom's own site group, which G_o contains.
+    Each d_i is first averaged over that group, the snap onto the elements the
+    atom sits on, so an atom typed within the site tolerance of one gives one
+    point and not a cluster of near images.  Returns (n·|G_o|, 3), an atom on
+    an element repeated.
     """
-    m = np.asarray(frame, dtype=np.float64)
-    corners = np.array([[1, 1, 1], [1, 1, -1], [1, -1, 1], [-1, 1, 1]], dtype=np.float64)
-    return _SNAP_REACH * float(np.linalg.norm(corners @ m.T, axis=1).max())
+    rots = np.asarray(site_rots, dtype=np.float64)
+    points = [rots @ (np.mean(np.asarray(own, dtype=np.float64), axis=0) @ d)
+              for d, own in zip(np.asarray(offsets, dtype=np.float64), atom_rots,
+                                strict=True)]
+    return np.concatenate(points) @ np.asarray(frame, dtype=np.float64).T
 
 
 def wrap_degrees(angle: float) -> float:
@@ -165,15 +164,15 @@ def compose_rotation(omega: np.ndarray, r0: np.ndarray) -> np.ndarray:
                       dtype=np.float64) @ r0
 
 
-def rotation_axes(template: np.ndarray) -> np.ndarray:
-    """The template-frame rotation axes that move the body, (3, k) columns.
+def rotation_axes(points: np.ndarray) -> np.ndarray:
+    """The rotation axes that move a body of these points, (3, k) columns.
 
     The rows of ``Fragment.body_frame().rotation_axes`` (WP-1802): the
     identity for any body that is not linear (k = 3), the plane perpendicular
-    to the axis for a linear one (k = 2).  A template whose points coincide has
+    to the axis for a linear one (k = 2).  A body whose points coincide has
     no rotation at all and is refused, naming why.
     """
-    pts = np.asarray(template, dtype=np.float64)
+    pts = np.asarray(points, dtype=np.float64)
     axes = Fragment(species=("X",) * len(pts), xyz=pts).body_frame().rotation_axes
     if axes.shape[0] < 2:
         raise ValueError(
@@ -295,30 +294,25 @@ class RigidBodyBlock(DerivedBlock):
 
     def __init__(self, *, phase_base: str, body_base: str, atom_bases: list[str],
                  template: np.ndarray, q0, torsions=(), angles=(), names=(),
-                 site_axes=None, site_reach: float | None = None, labels=(),
-                 zmatrix=None):
+                 site_axes=None, site_points=None, zmatrix=None):
         self.template = np.asarray(template, dtype=np.float64)
         #: the Z-matrix (WP-1814): ``None``, or a :class:`ZMatrixMap`
         self.zmatrix = zmatrix
-        #: the template-frame axes the rotation DOFs turn about, (3, k)
-        self.body_axes = rotation_axes(self.template)
+        q0 = np.asarray(q0, dtype=np.float64)
+        #: the template-frame axes the rotation DOFs turn about, (3, k), read
+        #: off the whole body: ``site_points``, the listed atoms with their
+        #: images under the origin's site group (:func:`whole_body_points`,
+        #: Cartesian Å from the origin at the pose ``q0``), or the template
+        #: where there are none, at a general origin
+        self.body_axes = rotation_axes(
+            self.template if site_points is None else np.asarray(
+                site_points, dtype=np.float64) @ np.asarray(
+                    rotation.matrix_from_quaternion(q0), dtype=np.float64))
         #: W, the Cartesian axial directions the origin's site allows, (3, d)
         #: orthonormal with d ∈ {0, 1, 3}; ``None`` for a general origin
         self.site_axes = (None if site_axes is None or np.shape(site_axes)[1] == 3
                           else np.asarray(site_axes, dtype=np.float64).reshape(3, -1))
-        #: the member atoms' labels, in template order, for the refusals
-        self.labels = ([str(a) for a in labels]
-                       or [str(i) for i in range(len(self.template))])
-        #: the most (rad) a linear body's axis tilts off its site's plane or
-        #: line with every atom within ``site_reach`` Å of it (:func:`site_reach`);
-        #: ``None`` when no reach is given: the atoms were not typed on a site,
-        #: so no snap bounds the tilt and the axis test does not apply (a body
-        #: typed exactly still tilts by rounding, 5.5e-17 rad on Linux and up
-        #: to 5.9e-16 rad on macOS arm64, which a bound of 0 would refuse;
-        #: #1551's review)
-        self.axis_tol = (None if site_reach is None
-                         else self._axis_tilt_bound(float(site_reach)))
-        self._set_anchor(np.asarray(q0, dtype=np.float64))
+        self._set_anchor(q0)
         #: (axis_a, axis_b, moves) index triples into the template (WP-1808)
         self.torsions = [(int(a), int(b), np.asarray(m, dtype=np.intp))
                          for a, b, m in torsions]
@@ -383,27 +377,10 @@ class RigidBodyBlock(DerivedBlock):
 
     @property
     def n_rot(self) -> int:
-        """The number of rotation DOFs, E's columns: the template's inertia rank
-        (2 or 3) at a general origin, 0 or 1 on a site that fixes a direction."""
+        """The number of rotation DOFs, E's columns: the whole body's inertia rank
+        (2 or 3) at a general origin or on a centre, 0 or 1 on a site that fixes
+        a direction."""
         return int(self.axes.shape[1])
-
-    def _axis_tilt_bound(self, reach: float) -> float:
-        """The most (rad) a linear body's axis tilts off its site's plane or line.
-
-        Exact, from the template alone.  Let u be the template's axis, the
-        principal axis of its points about their centroid, s_i each point's
-        offset along u, and h_i its offset from the site's plane (normal n)
-        or from its line (along n).  Σ s_i = 0, and the points' offsets across
-        u are orthogonal to s because u is an eigenvector of their scatter, so
-        n·u = Σ s_i h_i / Σ s_i² (and u − (n·u)n likewise).  With |h_i| at most
-        ``reach``, the sine of the tilt is at most reach × Σ|s_i| / Σ s_i².
-        A point at the centroid adds nothing, so no radius threshold enters.
-        """
-        if self.body_axes.shape[1] == 3:
-            return 0.0
-        u = np.cross(self.body_axes[:, 0], self.body_axes[:, 1])
-        s = (self.template - self.template.mean(axis=0)) @ u
-        return reach * float(np.abs(s).sum() / (s @ s))
 
     def _increment_basis(self, r0: np.ndarray) -> np.ndarray:
         """E at anchor ``r0``: the module docstring's cases, (3, k)."""
@@ -414,34 +391,12 @@ class RigidBodyBlock(DerivedBlock):
         n = self.site_axes[:, 0]
         if self.body_axes.shape[1] == 3:
             return n.reshape(3, 1)
+        # the whole body is its own image under the site group, so its axis is
+        # along n or perpendicular to it: the sines of its two tilts are 0 and 1
+        # to rounding, and the smaller names the case
         u = r0 @ np.cross(self.body_axes[:, 0], self.body_axes[:, 1])
-        # the sines of the axis's tilt off the plane perpendicular to n and off
-        # n itself; the nearer case holds within the tilt its atoms' snap can
-        # leave (:meth:`_axis_tilt_bound`), in radians like the tilt
-        c = abs(float(n @ u))
-        off = float(np.linalg.norm(u - (n @ u) * n))
-        perpendicular = c <= off
-        if self.axis_tol is None:
-            # no typed site: the nearer case, untested (the table, which types
-            # the atoms, always passes a reach)
-            return n.reshape(3, 1) if perpendicular else np.zeros((3, 0))
-        if perpendicular and c <= self.axis_tol:
-            return n.reshape(3, 1)
-        if not perpendicular and off <= self.axis_tol:
-            return np.zeros((3, 0))
-        # each atom's offset from the origin, which sits on the site's element
-        pts = self.template @ r0.T
-        along = np.outer(pts @ n, n)
-        far = self.labels[int(np.argmax(np.linalg.norm(
-            along if perpendicular else pts - along, axis=1)))]
-        raise ValueError(
-            "RIGID_BODY_NOT_INVARIANT: a linear body on this site must lie "
-            "along its one allowed turn axis or perpendicular to it; its axis is "
-            "tilted "
-            f"{float(np.degrees(np.arcsin(min(c if perpendicular else off, 1.0)))):.3g}° "
-            f"from {'perpendicular' if perpendicular else 'the turn axis'}, more than "
-            f"the {float(np.degrees(self.axis_tol)):.3g}° that atoms within the site "
-            f"tolerance allow, and its atom {far!r} lies furthest off")
+        along = np.linalg.norm(u - (n @ u) * n) < abs(float(n @ u))
+        return np.zeros((3, 0)) if along else n.reshape(3, 1)
 
     def rotation_paths(self, body_base: str) -> tuple[str, ...]:
         return tuple(f"{body_base}.rotation.{k}" for k in range(self.n_rot))

@@ -37,7 +37,7 @@ from tests import test_site_multiplicity_kept as mirror
 
 pytestmark = pytest.mark.xdist_group("leave-one-out-shift")
 
-BX, CELL = "phases.0.atoms.1.dof.0", "phases.0.cell.a"
+BX, CELL = "phases.0.atoms.B.dof.0", "phases.0.cell.a"
 BODY = "phases.0.rigid_bodies.0"
 
 
@@ -175,7 +175,7 @@ def test_a_site_that_landed_on_a_mirror_keeps_its_directions_in_the_refits(occ):
     o1.x.value = 0.485
     # the toy holds every row; None leaves the choice to the stage's names
     o1.x.vary = o1.y.vary = o1.z.vary = None
-    site = f"phases.0.atoms.{mirror.O1}"
+    site = f"phases.0.atoms.{o1.label}"
     plan = _plan("phases.*.scale", f"{site}.dof.0", f"{site}.dof.1")
     answer, esd, rows = _joint(start, mirror._instrument(), patterns, plan)
     off = abs(answer.phases[0].atoms[mirror.O1].y.value - 0.25)

@@ -129,6 +129,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import _atom_paths
 from .._nearmiss import check_choice
 from ..crystallography.magnetic import isotropy as _isotropy
 from ..crystallography.magnetic import moments as _moments
@@ -921,7 +922,7 @@ class MagneticSolution:
             return False
         ip = trial._phase_index
         atoms = trial._structure.phases[ip].atoms
-        paths = {f"phases.{ip}.atoms.{j}.moment.dof0"
+        paths = {f"{_atom_paths.base(ip, atoms, j)}.moment.dof0"
                  for j, a in enumerate(atoms) if a.label == label}
         return any(paths & set(d.where) and d.message.startswith(
             _class_name(trial.class_index, self.k) + ": ") for d in ties)
@@ -1299,6 +1300,11 @@ def _k_from_the_report(evidence, top_k: int):
     **first** and short-circuits the candidate ranking entirely: that excess is
     the k = 0 signature and scoring it against a candidate k would rank a
     hypothesis against evidence that is not about it.
+
+    An excess on nuclear lines beside an unexplained peak changes no route and
+    adds no k: a nuclear misfit leaves the same excess, so k = 0 stays the
+    caller's call.  Both reasons that can carry it say so
+    (:func:`_untested_k0`, #2457).
     """
     if evidence is None:
         return [], "no satellite arm", (
@@ -1313,11 +1319,11 @@ def _k_from_the_report(evidence, top_k: int):
             f"candidate-k ranking is not consulted")
     scored = [c for c in evidence.candidates if c.matched > 0]
     if scored:
-        return ([tuple(Fraction(v) for v in c.k) for c in scored[:top_k]],
-                "satellite ranking",
+        ks = [tuple(Fraction(v) for v in c.k) for c in scored[:top_k]]
+        return (ks, "satellite ranking",
                 f"{evidence.n_unexplained} unexplained peak(s); the top "
                 f"candidate {scored[0].vector} accounts for {scored[0].matched} "
-                f"of them ({evidence.generator})")
+                f"of them ({evidence.generator})" + _untested_k0(evidence, ks))
     if evidence.n_unexplained == 0 and evidence.excess_on_nuclear_lines == 0:
         return [], "nothing to solve", (
             f"{evidence.n_residual_peaks} positive residual peak(s) and none of "
@@ -1336,7 +1342,21 @@ def _k_from_the_report(evidence, top_k: int):
         f"{evidence.generator} indexes any of them. The candidate set is "
         f"enumerated, so an incommensurate k, or any commensurate k the "
         f"generator does not list, is outside it by construction — pass k= or "
-        f"another generator=")
+        f"another generator=" + _untested_k0(evidence, []))
+
+
+def _untested_k0(evidence, ks: list) -> str:
+    """What a k reason adds when residual peaks also sit on nuclear lines.
+
+    Empty when none does, or when a caller's generator put k = 0 among ``ks``,
+    the k's this step hands on.
+    """
+    n = evidence.excess_on_nuclear_lines
+    if not n or any(not any(k) for k in ks):
+        return ""
+    return (f". A further {n} residual peak(s) sit on nuclear lines: that is a "
+            f"nuclear misfit or a k = 0 structure, and k = 0 was not tested. "
+            f"k=(0, 0, 0) tests it")
 
 
 def _seed(group, position, cell, magnitude):
@@ -1977,7 +1997,7 @@ def _parent_site_ties(statement, ip: int = 0) -> tuple[tuple[str, str, float, fl
 
     return parent_site_ties(
         [parent_atom for parent_atom, _coset in statement.site_map],
-        phase_index=ip)
+        statement.phase.atoms, phase_index=ip)
 
 
 def _held_at_the_end(result) -> frozenset[str]:
@@ -2373,9 +2393,9 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
         return tuple(moment_magnitude([x + sign * y for x, y in zip(m[a], m[b])],
                                       cell) for sign in (1, -1))
 
-    paths = {atom.label: f"phases.{cls.phase}.atoms.{j}.moment.dof0"
-             for j, atom in enumerate(
-                 stops[listed[0][0].starts[0]][0].phases[cls.phase].atoms)}
+    first = stops[listed[0][0].starts[0]][0].phases[cls.phase].atoms
+    paths = {atom.label: f"{base}.moment.dof0" for atom, base in
+             zip(first, _atom_paths.bases(cls.phase, first), strict=True)}
     owner_at = {path: owner_of(label) for label, path in paths.items()}
     quadrature = any({owner_at.get(path) for path in d.where} == set(differ)
                      for d in cls.degenerate)
@@ -2448,7 +2468,7 @@ def _dead_globs(plan, result) -> tuple[str, ...]:
     dead = []
     for stage in plan.stages:
         for glob in stage.turn_on:
-            if not any(fnmatch.fnmatch(path, glob) for path in freed):
+            if not any(fnmatch.fnmatchcase(path, glob) for path in freed):
                 dead.append(glob)
     return tuple(dict.fromkeys(dead))
 
@@ -3281,6 +3301,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     limits = (float(axis.min()), float(axis.max()))
     _refuse_other_pattern(refinement, data, limits)
     _refuse_uncarried_phases(refinement, structure, phase)
+    if plan is not None:
+        # here once: each class's own fit would refuse it, and read as a class refused
+        _atom_paths.refuse_numbered(
+            [g for s in plan.stages for g in (*s.turn_on, *(s.turn_off or ()))],
+            structure.phases)
     # An unnamed (bracketed-label) parent used to be refused here
     # by name, on the grounds that
     # the small representations of a k-vector come from tables keyed on the
@@ -3329,7 +3354,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         parent, sites, species, ion, g)
     ion_g_diagnostics: list[Diagnostic] = []
     for _j, label, key in magnetic:
-        moment = f"phases.{phase}.atoms.{_j}.moment"
+        moment = f"{_atom_paths.base(phase, parent.atoms, _j)}.moment"
         ion_g_diagnostics += [row for row in (
             _configuration_assumed_row(label, key, f"{moment}.ion"),
             _g_not_stated_row(label, key, g_map[label], f"{moment}.g")) if row is not None]
@@ -3337,7 +3362,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             g_value = g_assumed[label]
             ion_g_diagnostics.append(Diagnostic(
                 level="info", code="LANDE_G_ASSUMED",
-                where=[f"phases.{phase}.atoms.{_j}.moment.g"],
+                where=[f"{_atom_paths.base(phase, parent.atoms, _j)}.moment.g"],
                 value=g_value,
                 message=(f"solve_magnetic(): site {label!r} states no Landé "
                          f"g and its ion was not stated by the caller. Its "
@@ -3820,11 +3845,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                           for stage in result.stages for path in stage.freed
                           if path.startswith(own + "parent_cell.cell.")]
                 dead = [g for g in dead
-                        if g in written and not fnmatch.filter(moved, g)]
+                        if g in written and not any(
+                            fnmatch.fnmatchcase(p, g) for p in moved)]
                 # a glob whose every row is held, tied or fixed did match
                 rows = [r.path for r in ref.parameters()] if dead else []
                 blocked = [g for g in dead
-                           if any(fnmatch.fnmatch(path, g) for path in rows)]
+                           if any(fnmatch.fnmatchcase(path, g) for path in rows)]
                 dead = [g for g in dead if g not in blocked]
                 if blocked:
                     caveats.append(
@@ -4042,8 +4068,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         k_runs, satellite_score, k_tie_width, parent.name)
     caveats.extend(k_caveats)
     if unstrained:
-        tied_cell = [t for t, spec in declared.ties.items() if fnmatch.filter(
-            (t, *spec.sources), f"phases.{phase}.cell.*")]
+        tied_cell = [t for t, spec in declared.ties.items() if any(
+            fnmatch.fnmatchcase(p, f"phases.{phase}.cell.*") for p in (t, *spec.sources))]
         caveats.append(
             f"nuclear_group='magnetic' lets a class refine the cell its own "
             f"symmetry allows, and {', '.join(unstrained)} did not: the nuclear "
@@ -4274,8 +4300,8 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
         table.reach_block().tocsr()[index, :].toarray() != 0.0, axis=0))
     model = compile_model(structure, instrument, data, mode="rietveld",
                           two_theta_limits=limits)
-    where = [(int(p.split(".")[1]), int(p.split(".")[3]),
-              int(p.rsplit("dof", 1)[1])) for _i, p in rows]
+    where = [(*_atom_paths.locate(p, structure.phases), int(p.rsplit("dof", 1)[1]))
+             for _i, p in rows]
     rng = np.random.default_rng(seed)
     best, smallest = 0, None
     for _ in range(draws):
@@ -4284,8 +4310,8 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
             path = table.free_paths[c]
             if not dof.match(path):
                 continue
-            ip, j, kk = (int(path.split(".")[1]), int(path.split(".")[3]),
-                         int(path.rsplit("dof", 1)[1]))
+            ip, j = _atom_paths.locate(path, structure.phases)
+            kk = int(path.rsplit("dof", 1)[1])
             n = model.phases[ip].magnetic.n_dofs(j)
             if kk == 0:       # the modulus, signed on a one-row site
                 value = rng.uniform(1.0, 3.0) * (rng.choice((-1.0, 1.0))

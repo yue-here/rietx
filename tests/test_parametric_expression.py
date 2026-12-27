@@ -135,7 +135,7 @@ def test_a_malformed_expression_equation_is_refused_at_construction(kw, fragment
      r"is tied: = 1·phases.0.cell.a"),
     (lambda: _table(parametric=[_expression(target="phases.0.cell.q")]),
      r"is not a parameter of pattern 0's model\. To list them.*\.parameters\(\)"),
-    (lambda: _table(parametric=[_expression(target="phases.0.atoms.0.x")]), "locked"),
+    (lambda: _table(parametric=[_expression(target="phases.0.atoms.La.x")]), "locked"),
     (lambda: _table(parametric=[_expression(patterns=[0, 5])]), "out of range"),
     (lambda: _table(coordinates=_coords(2)), "2 rows for 3 patterns"),
     (lambda: _table(parametric=[_expression(), ParametricEquation(
@@ -172,20 +172,20 @@ def test_each_pattern_reads_its_own_coordinate_and_the_followers_go_with_it():
 
 
 def test_one_variable_named_by_two_equations_is_one_column():
-    biso = ParametricEquation(name="b", target="phases.0.atoms.0.biso", basis="expression",
+    biso = ParametricEquation(name="b", target="phases.0.atoms.La.biso", basis="expression",
                               expression="b1*debye(theta/T)")
     mt = _table(parametric=[_expression(), biso],
                 variables=_variables(theta=rx.Parameter(value=400.0, vary=True),
                                      b1=rx.Parameter(value=0.5, vary=True)))
     mt.set_vary(["*"], False)
-    freed = mt.set_vary(["phases.*.cell.*", "phases.0.atoms.0.biso"], True)
+    freed = mt.set_vary(["phases.*.cell.*", "phases.0.atoms.La.biso"], True)
     assert sorted(freed) == ["vars.b1", "vars.grad", "vars.theta", "vars.zero_a"]
     assert mt.shared_paths.count("vars.theta") == 1
     assert len(mt.free_paths) == 4
     # each table's θ column reaches both targets: the cell edge and the Biso
     for t in mt.tables:
         reach = t.column_reach()["vars.theta"]
-        assert {"phases.0.cell.a", "phases.0.atoms.0.biso"} <= set(reach)
+        assert {"phases.0.cell.a", "phases.0.atoms.La.biso"} <= set(reach)
 
 
 def test_a_glob_on_the_target_frees_the_variables_bar_a_fixed_one():
@@ -463,7 +463,7 @@ def test_an_equation_on_a_target_no_stage_reaches_is_named():
     patterns, structure, instruments, coords = _line_ramp()
     cell = ParametricEquation(name="a", target="phases.0.cell.a", basis="polynomial",
                               terms=[[], ["T"]])
-    biso = ParametricEquation(name="b", target="phases.0.atoms.0.biso",
+    biso = ParametricEquation(name="b", target="phases.0.atoms.La.biso",
                               basis="polynomial", terms=[[], ["T"]])
     result = refine_joint(
         patterns, structure, instruments, plan="mccusker_default",
@@ -474,10 +474,10 @@ def test_an_equation_on_a_target_no_stage_reaches_is_named():
     assert (d.level, d.where, d.value) == ("warning", ["vars.b_0", "vars.b_1"], 2.0)
     start = structure.phases[0].atoms[0].biso.value
     assert d.message == (
-        "Parametric equation 'b' sets phases.0.atoms.0.biso, and no stage freed its "
+        "Parametric equation 'b' sets phases.0.atoms.La.biso, and no stage freed its "
         f"coefficients vars.b_0 and vars.b_1. They kept the starting values ({start:.6g}, "
         "0), so the equation is the one declared and the data did not measure it.")
-    assert d.suggestion == ("A stage whose turn_on names phases.0.atoms.0.biso frees "
+    assert d.suggestion == ("A stage whose turn_on names phases.0.atoms.La.biso frees "
                             "the coefficients with it.")
     rows = {p.path for p in result.parameters}
     assert {"vars.a_0", "vars.a_1"} <= rows and not rows & {"vars.b_0", "vars.b_1"}
@@ -763,7 +763,7 @@ def test_an_intermediate_feeds_the_cell_at_each_patterns_coordinate():
 def test_one_intermediate_feeds_two_equations():
     """One calibration feeds a cell edge and a Biso, so one c1 column reaches
     both targets in every pattern."""
-    biso = ParametricEquation(name="b", target="phases.0.atoms.0.biso", basis="expression",
+    biso = ParametricEquation(name="b", target="phases.0.atoms.La.biso", basis="expression",
                               expression="b0 + b1*T_true")
     mt = _fed_table(parametric=[_calibration(), _fed(), biso],
                     variables=_fed_variables(b0=rx.Parameter(value=0.3, vary=True),
@@ -771,17 +771,17 @@ def test_one_intermediate_feeds_two_equations():
     assert [r.name for r in mt.expressions] == ["a", "b"]
     # the Biso's glob frees the calibration with it, bar b1, declared vary=False
     mt.set_vary(["*"], False)
-    assert sorted(mt.set_vary(["phases.0.atoms.0.biso"], True)) == [
+    assert sorted(mt.set_vary(["phases.0.atoms.La.biso"], True)) == [
         "vars.b0", "vars.c0", "vars.c1"]
     for h, t in enumerate(mt.tables):
         temp = 300.0 + 150.0 * h
         t_true = temp + C0 + C1 * temp
         values = t.decode(t.x0())
         assert values["phases.0.cell.a"] == pytest.approx(4.15 + 2e-5 * t_true, rel=1e-12)
-        assert values["phases.0.atoms.0.biso"] == pytest.approx(0.3 + 2e-4 * t_true,
+        assert values["phases.0.atoms.La.biso"] == pytest.approx(0.3 + 2e-4 * t_true,
                                                                 rel=1e-12)
         reach = set(t.column_reach()["vars.c1"])
-        assert {"phases.0.cell.a", "phases.0.atoms.0.biso"} <= reach
+        assert {"phases.0.cell.a", "phases.0.atoms.La.biso"} <= reach
 
 
 def test_the_refinement_lists_an_intermediate_in_its_place():

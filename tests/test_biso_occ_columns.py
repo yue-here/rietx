@@ -80,8 +80,8 @@ def _structure(extinction: float = 0.0) -> Structure:
 
 #: every Biso and occupancy this fixture can free: Fe and O are anisotropic,
 #: so their Biso is force-fixed and never a column
-ISO_BISO = ("phases.0.atoms.1.biso", "phases.0.atoms.3.biso")
-OCC = tuple(f"phases.0.atoms.{j}.occ" for j in range(4))
+ISO_BISO = ("phases.0.atoms.C.biso", "phases.0.atoms.N.biso")
+OCC = tuple(f"phases.0.atoms.{label}.occ" for label in ("Fe", "C", "O", "N"))
 
 
 def site_scalar_state(*, dispersion: bool = True, ties: bool = True,
@@ -107,17 +107,17 @@ def site_scalar_state(*, dispersion: bool = True, ties: bool = True,
     table.set_vary(["*"], False)
     if ties:
         table.add_parameter(f"{VAR_PREFIX}Q", 1.0, vary=True, lo=0.0, hi=2.0)
-        table.set_tie("phases.0.atoms.3.biso",
-                      AffineTie.identity("phases.0.atoms.1.biso"))
-        table.set_tie("phases.0.atoms.3.occ",
-                      AffineTie(terms=(("phases.0.atoms.1.occ", -1.0),), const=1.0))
-        table.set_tie("phases.0.atoms.0.occ", AffineTie.identity(f"{VAR_PREFIX}Q"))
-        table.set_tie("phases.0.atoms.2.occ",
+        table.set_tie("phases.0.atoms.N.biso",
+                      AffineTie.identity("phases.0.atoms.C.biso"))
+        table.set_tie("phases.0.atoms.N.occ",
+                      AffineTie(terms=(("phases.0.atoms.C.occ", -1.0),), const=1.0))
+        table.set_tie("phases.0.atoms.Fe.occ", AffineTie.identity(f"{VAR_PREFIX}Q"))
+        table.set_tie("phases.0.atoms.O.occ",
                       AffineTie(terms=((f"{VAR_PREFIX}Q", 0.5),), const=0.5))
         table.refresh_ties()
     for glob in (*free, *extra_free):
-        if ties and glob in ("phases.0.atoms.3.biso", "phases.0.atoms.3.occ",
-                             "phases.0.atoms.0.occ", "phases.0.atoms.2.occ"):
+        if ties and glob in ("phases.0.atoms.N.biso", "phases.0.atoms.N.occ",
+                             "phases.0.atoms.Fe.occ", "phases.0.atoms.O.occ"):
             continue
         assert table.set_vary([glob], True), glob
     table.apply_to_models(structure, ins)
@@ -227,7 +227,7 @@ def test_an_occupancy_column_is_exact_at_a_full_step(dispersion, monkeypatch):
     (coefficient −1, constant 1) and the named variable at coefficients 1 and
     0.5."""
     model, table = site_scalar_state(dispersion=dispersion, free=OCC)
-    assert set(table.free_paths) == {"phases.0.atoms.1.occ", f"{VAR_PREFIX}Q"}
+    assert set(table.free_paths) == {"phases.0.atoms.C.occ", f"{VAR_PREFIX}Q"}
     seen = _claimed(monkeypatch)
     theta = _theta(table)
     J = _make_jacobian(model, table)(theta)
@@ -258,7 +258,7 @@ def test_a_biso_column_meets_the_converged_difference(extinction, monkeypatch):
     J = _make_jacobian(model, table)(theta)
     assert sorted(seen) == list(range(len(table.free_paths)))
     residual = _make_residual(model, table)
-    c = table.free_paths.index("phases.0.atoms.1.biso")
+    c = table.free_paths.index("phases.0.atoms.C.biso")
 
     def central(h):
         up, down = theta.copy(), theta.copy()
@@ -285,9 +285,9 @@ def test_a_reach_past_biso_and_occupancy_takes_the_peak_chain(monkeypatch):
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
     table.set_tie("phases.0.cell.c",
-                  AffineTie(terms=(("phases.0.atoms.1.biso", 0.01),), const=7.794))
+                  AffineTie(terms=(("phases.0.atoms.C.biso", 0.01),), const=7.794))
     table.refresh_ties()
-    assert table.set_vary(["phases.0.atoms.1.biso"], True)
+    assert table.set_vary(["phases.0.atoms.C.biso"], True)
     table.apply_to_models(structure, ins)
     model = compile_model(structure, ins, pattern, mode="rietveld",
                           moving_paths=set(table.moving_paths))
@@ -308,7 +308,7 @@ def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
     columns)}``."""
     calls = count_site_expansions(monkeypatch)
     counts = {}
-    for name, free, ties in (("one", ("phases.0.atoms.1.biso",), False),
+    for name, free, ties in (("one", ("phases.0.atoms.C.biso",), False),
                              ("all", (*ISO_BISO, *OCC), False),
                              ("tied", (*ISO_BISO, *OCC), True)):
         model, table = site_scalar_state(free=free, ties=ties)
