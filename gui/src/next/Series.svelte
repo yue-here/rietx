@@ -115,7 +115,7 @@
     /** move the strip to another step */
     onstep?: (step: number) => void;
     /** start a run behind its call (the shell's, so the Console holds it) */
-    onrun?: (body: Record<string, unknown>, text: string) => Promise<void>;
+    onrun?: (body: Record<string, unknown>, text: string, script?: string | null) => Promise<void>;
     onstop?: () => void;
     /** what the Pattern graph draws for the series, or null with no pattern */
     onview?: (view: SeriesView | null) => void;
@@ -577,14 +577,22 @@
 
   /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
-    const x = setup?.has_x ? `x=[…], x_label=${JSON.stringify(axis)}, ` : "";
+    const x = setup?.has_x ? `x=[...], x_label=${JSON.stringify(axis)}, ` : "";
     // the globs the run declares: never one it drops (`held_unmatched`)
     const held = (heldAsked ?? settings?.held ?? [])
       .filter((g) => !setup?.held_unmatched?.includes(g));
     const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
     return `rx.refine_sequential(patterns, structure, instrument, ${x}`
       + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
-      + `direction=${JSON.stringify(settings?.direction ?? "forward")})`;
+      + `direction=${JSON.stringify(settings?.direction ?? "forward")}, labels=[...], ${protocolArgs()}`
+      + `${settings?.refit === "stages" ? ", staged=True" : ""})`;
+  }
+
+  /** What a series takes from the project: its mode, its plan and its 2θ range. */
+  function protocolArgs(): string {
+    const { mode = "rietveld", plan_arg = "p.doc.plan", limits = null } = setup?.protocol ?? {};
+    return `mode=${JSON.stringify(mode)}, plan=${plan_arg}`
+      + (limits ? `, two_theta_limits=(${limits.join(", ")})` : "");
   }
 
   async function start() {
@@ -599,7 +607,8 @@
     onstep(2);
     try {
       if (ffDone && ffPattern) say("comment", `# starts from the first fit of ${ffPattern.label}`);
-      await onrun({ kind: "series" }, callText());
+      // no script: the patterns are files staged in this window
+      await onrun({ kind: "series" }, callText(), null);
       ran = true;
     } catch (error) {
       ({ progress, entries, answer, cancelled, ranOver, ranFromFirst } = was);
@@ -613,11 +622,10 @@
     if (!(await landed()) || !ffPattern) return;
     failure = "";
     choose("staged", ffAt);
-    const mode = JSON.stringify(setup?.protocol.mode ?? "rietveld");
     try {
       await onrun({ kind: "series_first" },
         "rx.Refinement(p.refinement.structure, p.refinement.instrument)"
-        + `.fit(patterns[${ffAt}], mode=${mode}, plan=p.doc.plan)`);
+        + `.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
     } catch (error) {
       failure = (error as Error).message;
     }

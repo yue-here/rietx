@@ -1679,7 +1679,7 @@ def _apply_peaks(project, delta: Delta, editor) -> list[str]:
     for i, target in sorted(delta.peak_moves.items()):
         j = locate(where[i])
         doc = editor.move(doc, j, target)
-        calls.append(f"session.move_peak({j}, {target:g})")
+        calls.append(f"session.move_peak({j}, {target:.12g})")
         where[i] = target
     for i, flag_list in sorted(delta.peak_flags.items()):
         j = locate(where[i])

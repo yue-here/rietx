@@ -16,6 +16,7 @@
   import { AGED, MODES, HELD_WORDS, WHO, changeText, changes, doingText, feed, liveText, outOfView, rangeText,
            rowsText, turnTitle, type Agent, type AgentMode, type Doing, type Live, type Turn } from "./agent";
   import Ask from "./Ask.svelte";
+  import { py } from "../lib/py";
   import type { LineKind } from "./console";
   import { nodeName, overlay, rwpText, type HistoryPayload, type Overlay } from "./history";
   import Menu, { type MenuAt } from "./Menu.svelte";
@@ -123,6 +124,7 @@
     if (turn) opened = new Set([...opened, turn.id]);
     say("comment", `# An agent's proposal became the current step: ${a.taken!.why}`);
     say("call", `ref.checkout(${JSON.stringify(at)})`);
+    for (const line of a.taken!.kept ?? []) say("call", line);
     onmoved();
   }
 
@@ -270,13 +272,19 @@
     refusal = "";
     const { tip } = turn, from = agent?.taken?.from, overlaid = compared === other(turn);
     try {
-      take(await api.agentAnswer(tip, what, reason), null, what !== "decline");
+      const answered = await api.agentAnswer(tip, what, reason);
+      take(answered, null, what !== "decline");
       // what it was held against is on screen now, or is no longer offered
       if (overlaid) oncompare(null);
-      if (what === "decline") {
-        say("call", `p.history.annotate(${JSON.stringify(tip)}, notes={"proposal_answer": "declined"})`);
-      } else {
+      const noted = () => {
+        for (const step of answered.declined ?? [])
+          say("call", `p.history.annotate(${JSON.stringify(step.node)}, notes=${py(step.notes)})`);
+      };
+      if (what === "decline") noted();
+      else {
         say("call", `ref.checkout(${JSON.stringify(what === "accept" ? tip : from)})`);
+        for (const line of answered.kept ?? []) say("call", line);
+        noted();
         onmoved();
       }
       return "";
