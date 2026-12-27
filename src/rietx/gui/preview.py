@@ -61,7 +61,8 @@ while a slider moves.
 
 A phase that states a cell and no atoms has no Rietveld intensities, so it adds
 nothing to the curve and keeps its ticks. ``GET /api/project`` names it, as
-``without_atoms``.
+``without_atoms``. A modulated phase that is not fitted by Pawley is refused, since
+its satellites would be missing from the curve (WP-2420).
 """
 
 from __future__ import annotations
@@ -88,6 +89,7 @@ from ..optimize.statistics import compute_statistics, count_free_parameters
 from ..params.vector import ParameterTable
 from ..schemas.pattern import require_counts
 from ..viz.packed import Packed
+from .method import modulation_conflict
 from .session import GuiError
 
 
@@ -321,6 +323,9 @@ def evaluate(project, body: Any) -> Packed:
                        two_theta_limits=project.doc.two_theta_limits)
     except ValueError as exc:
         raise GuiError(str(exc)) from None
+    refused = modulation_conflict(project.refinement.structure, project.doc.mode)
+    if refused:
+        raise GuiError(refused, code="MODEL_REFUSED")
     base = _base(project)
     with base.lock:
         with _edited(project, base, edits):

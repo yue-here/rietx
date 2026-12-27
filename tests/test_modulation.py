@@ -11,6 +11,7 @@ offset not recovered, an input read one way in silence.  Everything is synthetic
 """
 from __future__ import annotations
 
+import time
 from fnmatch import fnmatchcase
 from fractions import Fraction
 from pathlib import Path
@@ -26,6 +27,7 @@ from rietx.params.vector import ParameterTable
 from rietx.refine import Refinement
 from rietx.schemas.modulation import (
     COMPONENTS,
+    LINE_COMPONENT_TOL,
     Modulation,
     ModulationVector,
     component_rules,
@@ -148,16 +150,24 @@ def test_a_component_that_contradicts_the_line_is_refused_naming_both(line, give
     assert all(n in text for n in names), text
 
 
-def test_a_component_within_the_cells_tolerance_is_read_as_the_lines():
-    """0.333333 typed for 1/3 is no contradiction, and the fit uses the fraction."""
-    vec = ModulationVector(line="(1/3,0,γ)", qx=rx.Parameter(value=0.333333),
-                           qz=rx.Parameter(value=0.31))
-    assert vec.q()[0] == 1 / 3
+@pytest.mark.parametrize("fraction", ["1/3", "2/3", "1/6", "5/6", "1/12"])
+def test_five_typed_decimals_are_read_as_the_lines_fraction(fraction):
+    """0.33333 typed for 1/3 is no contradiction, and the fit uses the fraction.
+    0.3333 is one: LINE_COMPONENT_TOL sits between the two misses, 3 times from each."""
+    exact = float(Fraction(fraction))
+
+    def vector(typed):
+        return ModulationVector(line=f"({fraction},0,γ)", qx=rx.Parameter(value=typed),
+                                qz=rx.Parameter(value=0.31))
+
+    vec = vector(round(exact, 5))
+    assert vec.q()[0] == exact
     phase = _phase(Modulation(vectors=[vec], satellite_orders=(1,)))
-    assert _values(rx.Structure(phases=[phase]), _instrument())[f"{VECTOR}.qx"] == 1 / 3
-    with pytest.raises(ValidationError, match="at exactly 1/3"):
-        ModulationVector(line="(1/3,0,γ)", qx=rx.Parameter(value=0.3333),
-                         qz=rx.Parameter(value=0.31))
+    assert _values(rx.Structure(phases=[phase]), _instrument())[f"{VECTOR}.qx"] == exact
+    with pytest.raises(ValidationError, match=f"at exactly {fraction}"):
+        vector(round(exact, 4))
+    misses = [abs(exact - round(exact, n)) for n in (5, 4)]
+    assert 2.9 * misses[0] < LINE_COMPONENT_TOL < misses[1] / 2.9
 
 
 @pytest.mark.parametrize("line, given, missing", [
@@ -206,8 +216,10 @@ def test_nothing_about_what_is_modulated_can_be_stored():
 
 
 def test_a_modulation_beside_a_propagation_vector_is_refused_by_name():
-    with pytest.raises(ValidationError, match="MODULATION_WITH_PROPAGATION_VECTOR"):
+    with pytest.raises(ValidationError, match="MODULATION_WITH_PROPAGATION_VECTOR") as exc:
         _phase(_mod(), k=(0, 0, "1/2"))
+    # keeping one or the other is no fix for a phase that has both
+    assert "really has both cannot be fitted whole yet" in str(exc.value)
 
 
 # ------------------------------------------------------- the rows at a real q
@@ -712,6 +724,123 @@ def test_a_step_is_not_replayed_without_its_satellites():
     node.state.mode = "rietveld"
     with pytest.raises(ValueError, match="^replay: .*mode='pawley'"):
         replay(ref.history, node.id, data)
+
+
+@pytest.mark.parametrize("mode", ["rietveld", "lebail"])
+def test_a_series_is_refused_at_the_call(mode, monkeypatch):
+    """Not at the first pattern, whose refusal names that fit and not the series."""
+    monkeypatch.setattr(Refinement, "fit", lambda *a, **k: pytest.fail("a fit began"))
+    with pytest.raises(ValueError, match="^refine_sequential: .*mode='pawley'"):
+        rx.refine_sequential([_pattern(), _pattern()],
+                             rx.Structure(phases=[_phase(_mod())]), _instrument(), mode=mode)
+
+
+def test_a_series_whose_hook_marks_the_phase_pawley_runs():
+    """The hook can put the model right, so with one each pattern's fit asks."""
+    def prepare(index, data, structure, instrument):
+        structure.phases[0].intensities = "pawley"
+
+    series = rx.refine_sequential([_planted(), _planted(seed=8)],
+                                  rx.Structure(phases=[_phase(_mod(GAMMA + 0.001))]),
+                                  _instrument(), plan="mccusker_default", prepare=prepare)
+    assert [e.status for e in series.entries] == ["converged"] * 2
+
+
+# ------------------------------------------------- the GUI refuses before a run
+
+@pytest.fixture
+def gui(tmp_path):
+    """A session over a Pawley fit of the planted pattern, its mode then set in
+    the document, as a project made in python can hold it."""
+    from rietx.gui import GuiSession
+    from tests.test_project import _write_xye
+
+    sessions = []
+
+    def open_(mode):
+        project = rx.Project.create(
+            tmp_path / "m.rex", pattern=_write_xye(tmp_path / "m.xye", _planted()),
+            structure=rx.Structure(phases=[_phase(_mod())]), instrument=_instrument(),
+            mode="pawley")
+        project.fit(plan="mccusker_default")
+        project.doc.mode = mode
+        project.save()
+        sessions.append(GuiSession(project, state_dir=tmp_path / "state"))
+        return sessions[-1]
+
+    yield open_
+    for session in sessions:
+        session.close()
+
+
+def _gui_refusal(call, code=None):
+    from rietx.gui.session import GuiError
+
+    with pytest.raises(GuiError, match="phase 'M' has a modulation.*awley") as caught:
+        call()
+    if code is not None:
+        assert caught.value.code == code
+
+
+@pytest.mark.parametrize("mode", ["rietveld", "lebail"])
+def test_the_gui_starts_no_run_that_would_fail(gui, mode):
+    """Each kind answered "running", and the refusal reached only the event stream."""
+    session = gui(mode)
+    for body in ({"kind": "fit"}, {"kind": "fit", "ticked": True}, {"kind": "series"},
+                 {"kind": "series_first"},
+                 {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}):
+        _gui_refusal(lambda b=body: session.run(b), "METHOD_UNAVAILABLE")
+    assert session.run_state()["state"] == "idle"
+    assert session.run_state()["run"]["kind"] is None
+    # the way out it names is open, and the way back in is refused by the settings
+    session.project_patch({"mode": "pawley"})
+    _gui_refusal(lambda: session.project_patch({"mode": mode}))
+    text = session.textdoc()["text"]
+    from rietx.gui.session import GuiError
+
+    with pytest.raises(GuiError) as caught:
+        session.textdoc_put({"text": text.replace("\nmode pawley\n", f"\nmode {mode}\n")})
+    assert "has a modulation" in caught.value.details[0]["message"]
+    assert session.project.doc.mode == "pawley"
+
+
+def test_the_gui_offers_a_modulated_phase_pawley_alone(gui):
+    from rietx.gui.session import GuiError
+
+    session = gui("rietveld")
+    choices = session.structure()["methods"][0]["choices"]
+    assert choices["pawley"]["available"] and not choices["rietveld"]["available"]
+    session.structure_method({"phase": 0, "method": "pawley"})
+    with pytest.raises(GuiError, match="only a Pawley fit"):
+        session.structure_method({"phase": 0, "method": "rietveld"})
+    # marked, it is fitted in a project whose mode stays "rietveld"
+    assert session.project.doc.mode == "rietveld"
+    session.run({"kind": "stage", "stage": {"name": "cycle", "turn_on": []}})
+    deadline = time.monotonic() + 120
+    while session.run_state()["state"] != "idle":
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    assert session.run_state()["run"]["status"] == "converged"
+
+
+@pytest.mark.parametrize("mode", ["rietveld", "lebail"])
+def test_the_gui_draws_no_step_without_its_satellites(gui, mode):
+    """The preview, a step's own curve and the curve after a checkout drew a
+    structure-mode step at Rwp 0.91 with every satellite at zero."""
+    session = gui(mode)
+    head = session.project.refinement._head_id
+    _gui_refusal(lambda: session.preview({"values": {}}), "MODEL_REFUSED")
+    assert session.history_curves(head).header["rwp"] < 0.05    # fitted by Pawley
+    session.project.history[head].state.mode = mode
+    from rietx.gui.session import GuiError
+
+    with pytest.raises(GuiError, match="mode='pawley'") as caught:
+        session.history_curves(head)
+    assert caught.value.code == "MODEL_REFUSED"
+    session.history_checkout({"node_id": head, "settings": "keep"})
+    assert session.project.refinement.result_ is None
+    # Rietveld is no way out for it, so the person's own mode is left alone
+    assert session.project.doc.mode == mode
 
 
 def test_an_explicit_mode_decides_the_reflection_table():

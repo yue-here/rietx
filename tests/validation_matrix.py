@@ -3988,6 +3988,16 @@ GAPS: tuple[tuple[str, str], ...] = (
      "known without a refinement, such as an empty-container scan at the "
      "specimen scan's own monitor count with the specimen's transmission "
      "measured, so that its scale is computed rather than fitted."),
+    ("The refined modulation vector is not yet validated.",
+     "A Pawley fit refines the components of an incommensurate q with the "
+     "cell (WP-2420).  It is verified on synthetic patterns, where a planted q "
+     "comes back from starts either side, and against central differences and "
+     "the positions of a rational k (tests/test_modulation.py, "
+     "tests/test_cross_backend.py).  A published q is another program's fit "
+     "under another protocol, so it validates nothing.  What would close it: "
+     "a pattern whose own specimen's q was measured by another probe, such as "
+     "single-crystal or electron diffraction from the same batch at the same "
+     "temperature."),
 )
 
 

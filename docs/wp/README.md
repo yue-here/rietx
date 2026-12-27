@@ -952,7 +952,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) | The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind | 🔄 2026-12-24 | P3 | — ([1993](1993-nw3-satellites-at-a-real-q.md) soft) |
 | [2381](2381-nw2b-the-waves-a-superspace-group-allows.md) | The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind | 🔄 2026-12-24 | P3 | [1992](1992-nw2-magnetic-superspace-groups.md) |
 | [2400](2400-space-group-competition-in-the-solve.md) | Space-group competition in the solve (S9) | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) ([2346](2346-symmetry-descent-in-the-solve.md) soft) |
-| [2420](2420-a-real-modulation-vector-refined-by-profile.md) | A real modulation vector refined with the cell, by profile alone | 🔄 2026-12-22 | P3 | [1993](1993-nw3-satellites-at-a-real-q.md) |
+| [2420](2420-a-real-modulation-vector-refined-by-profile.md) | A real modulation vector refined with the cell, by profile alone | 🔄 2026-12-22 | P3 | [1993](1993-nw3-satellites-at-a-real-q.md) ([2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) soft) |
 
 ### <a id="unscheduled-a-large-cell"></a>A large cell
 

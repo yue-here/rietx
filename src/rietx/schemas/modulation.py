@@ -39,7 +39,7 @@ from functools import lru_cache
 import numpy as np
 from pydantic import Field, field_validator, model_validator
 
-from .common import Base, Parameter
+from .common import Base, Mode, Parameter, phase_modes
 
 #: The three components, in the order of a*, b*, c*.
 COMPONENTS = ("qx", "qy", "qz")
@@ -48,6 +48,14 @@ COMPONENTS = ("qx", "qy", "qz")
 #: form's own dot-path, which the table, the forward model, the preset cell
 #: stages and the help registry all read from here.
 Q_GLOB = "phases.*.modulation.vectors.*.q*"
+
+#: Furthest a stored component of q may be, in reciprocal lattice units, from
+#: the value its line gives it, before the vector is refused.  The component is
+#: built from the line and never read, so this decides which typed decimals are
+#: the line's fraction: 0.33333 is 1/3 and 0.3333 is not.  For thirds and
+#: sixths any value from 3.4e-6 to 3.3e-5 decides the same.  A component given
+#: this far off moves its satellites by at most λ·m·1e-5·a*/cos θ in 2θ.
+LINE_COMPONENT_TOL = 1e-5
 
 
 @dataclass(frozen=True)
@@ -263,20 +271,17 @@ class ModulationVector(Base):
 
         The parameter table builds an exact component from the line and a tied
         one from its source, as it builds ``b`` from ``a`` on a cubic cell, so
-        a stored value further off than a cell's may be
-        (:data:`~rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL`, here in
-        reciprocal lattice units) would be dropped in silence.  Asked where the
-        vector is built and again by the table and the compile, because a value
-        can be edited in between.  ``where`` names the vector in the message.
+        a stored value further off than :data:`LINE_COMPONENT_TOL` would be
+        dropped in silence.  Asked where the vector is built and again by the
+        table and the compile, because a value can be edited in between.
+        ``where`` names the vector in the message.
         """
-        from ..crystallography.symmetry import SYMMETRY_LENGTH_RTOL
-
         free = self._free_values()
         for name, rule in component_rules(self.line).items():
             if rule is None:
                 continue
             stored, target = float(getattr(self, name).value), rule.value(free)
-            if abs(stored - target) <= SYMMETRY_LENGTH_RTOL:
+            if abs(stored - target) <= LINE_COMPONENT_TOL:
                 continue
             head = f"{where or type(self).__name__}: the line {self.line} "
             if rule.terms:
@@ -400,6 +405,18 @@ class Modulation(Base):
         return self.vectors[0]
 
 
+def modulated_outside_pawley(structure, mode: Mode) -> list[str]:
+    """The modulated phases whose intensities a fit of ``mode`` does not take by
+    Pawley, the one way that fits their satellites.
+
+    One list for every fit that refuses them and for the GUI's own refusal, as
+    :func:`~rietx.schemas.structure.fitted_without_atoms` is.
+    """
+    return [ph.name for ph, how in zip(
+                structure.phases, phase_modes(structure, mode), strict=True)
+            if ph.modulation is not None and how != "pawley"]
+
+
 def refuse_lattice_vector(phase, q=None) -> None:
     """Refuse a q whose every declared satellite is on the reciprocal lattice.
 
@@ -465,7 +482,8 @@ def check_phase_modulation(phase, *, stored: bool = False) -> None:
                 f"modulation on {mod.vector.line}. One order label serves both, so the "
                 "satellites of k would be drawn at the positions of q. Keep "
                 "propagation_vector for a commensurate k with no refinable part, or "
-                "the modulation for a q that refines"))
+                "the modulation for a q that refines. A phase that really has both "
+                "cannot be fitted whole yet: one set of its satellites is left out"))
     if getattr(phase, "magnetic_symmetry", None) is not None:
         raise ValueError(
             f"phase {phase.name!r} declares a modulation and a magnetic space group "

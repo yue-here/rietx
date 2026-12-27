@@ -2833,7 +2833,8 @@ ROWS: tuple[Row, ...] = (
                   "(tests/test_modulation.py)"),
         response="error",
         responds=("keep propagation_vector for a commensurate k with no refinable part, "
-                  "or the modulation for a q that refines"),
+                  "or the modulation for a q that refines; a phase that really has both "
+                  "cannot be fitted whole yet"),
         scope=("all",)),
     Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
         responds=("read the named moment angles as conditional on the rotation left free, "
@@ -7316,16 +7317,7 @@ ROWS: tuple[Row, ...] = (
                   "test_an_indexing_candidate_still_builds). Measured 2026-11-19: 25351 tie "
                   "checks over the fast suite, round-off at most 1e-14 relative and real "
                   "disagreements 1e-4 and up; indexing acceptance candidates at most 1.9e-16, "
-                  "so any value from 1e-12 to 1e-4 refuses the same cells (WP-2150). "
-                  "Second use (#2528), absolute and in reciprocal lattice units: a stored "
-                  "component of a modulation vector that its line ties or holds exactly. "
-                  "There the value does decide: a fraction typed to five decimals is read as "
-                  "the line's and one typed to four is refused, so 0.33333 passes for 1/3 and "
-                  "0.3333 does not. A component tied by a factor of 2 can miss at five decimals. "
-                  "What a passed value moves is at most lambda m 1e-5 a*/cos(theta) in 2theta, "
-                  "3.5e-4 deg at order 1 and 1.0e-3 deg at order 3 for a 4 A edge at 2.4067 A "
-                  "and low angle. A refusal names both values and says to leave the component "
-                  "out")),
+                  "so any value from 1e-12 to 1e-4 refuses the same inputs (WP-2150)")),
     Row("rietx.crystallography.symmetry.TWIN_COORD_TOL", "constant", tier=1, value=0.0005,
         evidence=("arithmetic on the gate's role: under the one gate the reach decides only "
                   "whether atoms that would overfill one place are the same place, so the "
@@ -12333,6 +12325,19 @@ ROWS: tuple[Row, ...] = (
                  "§ Rulings received, third round (2026-10-19), "
                  "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
+    Row("rietx.schemas.modulation.LINE_COMPONENT_TOL", "constant", tier=1, value=1e-05,
+        evidence=("arithmetic on typed decimals, in reciprocal lattice units: a component of q "
+                  "that its line holds exactly or ties is built from the line, so the number "
+                  "decides only which stored values are read as the line's and which are "
+                  "refused. Every fraction with denominator 2, 3, 4, 6, 8 or 12 is exact in "
+                  "four decimals or misses by 3.3e-5 there and by 3.3e-6 in five, so any value "
+                  "from 3.4e-6 to 3.3e-5 reads 0.33333 as 1/3 and refuses 0.3333. A component "
+                  "tied by a factor of 2 can miss at five decimals and never at six. A value "
+                  "that passes is up to 1e-5 from the one used, which places a satellite at "
+                  "most lambda m 1e-5 a*/cos(theta) away in 2theta: 3.5e-4 deg at order 1 and "
+                  "1.0e-3 deg at order 3 for a 4 A edge at 2.4067 A and low angle. A refusal "
+                  "names both values and says to leave the component out "
+                  "(tests/test_modulation.py)")),
     Row("rietx.schemas.pattern.POISSON_FLOOR_COUNTS", "constant", tier=2, value=1.0,
         evidence=("TOPAS weights a file without esds by 1/Max(Yobs, 1) (Technical Reference "
                   "section 6.2, docs/wp/2002-batch/rulings.md B5); GSAS-II 5.8.4's xye reader "

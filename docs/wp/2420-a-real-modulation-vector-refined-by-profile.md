@@ -49,8 +49,8 @@ the seam and the allowed waves. #1452 asked for this rung.
   The line says which are free, tied (`qy` = `qx` on `(α,α,0)`) or exact (`qx` = ½ on
   `(1/2,0,γ)`), and the parameter table treats them as it treats the edges of a cell. An exact
   component is read from the line's fraction, never from the stored float. A tied or an exact
-  one may be left out, and one that disagrees with the line is refused, by more than the
-  tolerance of a tied cell length (`SYMMETRY_LENGTH_RTOL`), here in reciprocal lattice units.
+  one may be left out, and one that disagrees with the line by more than `LINE_COMPONENT_TOL`
+  (1e-5 reciprocal lattice units) is refused.
 - `Modulation.satellite_orders` declares the orders |m| that get Pawley rows. It is a choice
   of reflections and not a term of a wave. It comes from this step's row of the 2026-12-17
   table ("the vectors, the declared harmonics, λ refined"), and has no default because the
@@ -95,7 +95,8 @@ A q that puts every declared satellite on a main reflection is refused on the sa
 **Reference.** None exists that verifies or validates a refined q on real data: a published q is
 another program's answer under another protocol. The arithmetic is verified by a planted q
 recovered from both sides, by the positions of a rational k found by a second path, and by every
-fixture without a modulation staying bit-identical. The topic ships not yet validated.
+fixture without a modulation staying bit-identical. The topic ships not yet validated, and
+`docs/VALIDATION.md` lists it among the gaps.
 
 **Two limits a user has to know**, stated in the manual and in `rietx.help` on the parameter:
 
@@ -149,6 +150,23 @@ with the cell, and every fixture that declares no modulation is bit-identical.
 - Werhahn et al. (2026), *Nat. Commun.* **17**, 11331 (Ca₂CoN₂, the q at 5 K).
 
 ## Handover log
+
+- **2026-12-27** — The GUI now refuses a fit of a modulated phase before the run starts, and
+  draws no curve that lacks its satellites (PR #2528).
+
+  *Found in review.* In mode `rietveld` or `lebail`, `GuiSession.run` answered "running" and the
+  worker then failed. `method.conflict` now names a modulated phase that the mode does not fit by
+  Pawley, so every run kind, the settings, the Text tab and a new project refuse it, and the phase's
+  own switch offers Pawley alone. The preview, a step's history curve and the curve after a checkout
+  drew a structure-mode step with every satellite at zero, at Rwp 0.91 on the planted pattern where
+  the Pawley curve has 0.029. The first two now refuse, and a checkout draws the pattern alone.
+
+  *Also.* `refine_sequential` refuses at the call. `MODULATION_WITH_PROPAGATION_VECTOR` says that a
+  phase which really has both vectors cannot be fitted whole yet. The tolerance of a tied or an
+  exact component is a constant of its own, `LINE_COMPONENT_TOL`, at the value it had. Fractions in
+  halves, thirds, quarters, sixths, eighths and twelfths are exact in four decimals, or miss by
+  3.3e-5 there and by 3.3e-6 in five, and 1e-5 lies between the two. `docs/VALIDATION.md` has the
+  "not yet validated" entry.
 
 - **2026-12-26** — The class name is settled, and Le Bail with q held has been measured.
 

@@ -27,6 +27,7 @@ from ..history.tree import RefinementTree
 from ..refine import Refinement, mode_fixed_column
 from ..schemas.common import Mode, phase_modes
 from ..schemas.history import HistoryNode
+from ..schemas.modulation import modulated_outside_pawley
 from ..schemas.plan import PlanSpec
 from ..schemas.project import ProjectDoc
 from ..schemas.structure import (
@@ -42,6 +43,10 @@ METHODS: tuple[str, ...] = ("rietveld", "pawley")
 
 #: Why a phase with a cell and no atoms cannot be fitted by Rietveld.
 NO_ATOMS = "This phase has a cell and no atoms. Add them from a CIF."
+
+#: Why a modulated phase cannot be fitted by Rietveld (WP-2420).
+MODULATED = ("This phase has a modulation, and only a Pawley fit gives its satellites "
+             "an intensity.")
 
 #: The ``ui`` key holding the Rietveld preset a switch to Pawley put aside.
 PLAN_KEY = "rietveld_plan"
@@ -97,15 +102,16 @@ def changed(before: Structure, mode_before: str, after: Structure,
 def conflict(structure: Structure, mode: str) -> str | None:
     """Why this model cannot be fitted under ``mode``, or ``None``.
 
-    ``phase_modes`` and ``refine._refuse_without_atoms`` refuse the same pairs
-    at the fit, in the python API's words.
+    ``phase_modes``, ``refine._refuse_without_atoms`` and
+    ``refine._refuse_modulation_outside_pawley`` refuse the same pairs at the
+    fit, in the python API's words.
     """
     if mode == "rietveld":
         bare = fitted_without_atoms(structure, "rietveld")
         if bare:
             return (f"{_named(bare)} a cell and no atoms, and cannot be refined in "
                     "rietveld mode; add the atoms from a CIF, or fit by Pawley")
-        return None
+        return modulation_conflict(structure, mode)
     held = [ph.name for ph in structure.phases if ph.intensities == "extracted"]
     if held and mode in ("lebail", "pawley"):
         return (f"{_named(held)} extracted intensities, which a fit in {mode} mode "
@@ -115,7 +121,19 @@ def conflict(structure: Structure, mode: str) -> str | None:
         return (f"Le Bail and Pawley do not mix in one fit, and {', '.join(map(repr, marked))} "
                 "is set to Pawley; keep the mode 'rietveld', which fits it by "
                 "Pawley, or switch it to Rietveld first")
-    return None
+    return modulation_conflict(structure, mode)
+
+
+def modulation_conflict(structure: Structure, mode: str) -> str | None:
+    """:func:`conflict`'s answer about modulated phases alone (WP-2420), which the
+    preview reads too: it draws a phase with no atoms, and not a modulated one
+    without its satellites."""
+    modulated = modulated_outside_pawley(structure, mode)
+    if not modulated:
+        return None
+    return (f"{_named(modulated)} a modulation, whose satellites only a Pawley fit gives "
+            f"an intensity, and cannot be refined in {mode} mode; "
+            + ("fit by Pawley" if mode == "rietveld" else "set the mode 'pawley'"))
 
 
 def _named(names: list[str]) -> str:
@@ -168,7 +186,9 @@ def choices(structure: Structure, mode: str, tree: RefinementTree,
         else:
             now = "pawley" if "pawley" in (mode, phase.intensities) else "rietveld"
         to_rietveld = why
-        if why is None and needs_atoms(phase):
+        if why is None and phase.modulation is not None:
+            to_rietveld = MODULATED
+        elif why is None and needs_atoms(phase):
             if back is None:
                 to_rietveld = NO_ATOMS
             else:

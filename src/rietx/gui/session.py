@@ -2892,11 +2892,14 @@ class GuiSession:
                 raise GuiError(str(exc), code=exc.code, where=["kind"]) from None
             # a checkout, or a project from before WP-2393, reaches a cell with
             # no atoms under Rietveld with no settings edit to refuse; such a
-            # fit converges on one carbon atom and says nothing of it
+            # fit converges on one carbon atom and says nothing of it.  A project
+            # made in python can hold a modulated phase no Pawley fits (WP-2420)
             refused = method_mod.conflict(p.refinement.structure, p.doc.mode)
             if refused:
+                bare = p.doc.mode == "rietveld" and fitted_without_atoms(
+                    p.refinement.structure, "rietveld")
                 raise GuiError(refused, where=["kind"], code=(
-                    "NO_ATOMS" if p.doc.mode == "rietveld" else "METHOD_UNAVAILABLE"))
+                    "NO_ATOMS" if bare else "METHOD_UNAVAILABLE"))
             # a project saved by 1.14.0 can hold a bare moment ion; it opens,
             # and every fit of it refuses
             try:
@@ -5477,8 +5480,9 @@ class GuiSession:
             put_back = p._put_back(node, had)
             if p._settings_in_force() != had:
                 p.save()
-        if (p.doc.mode != "rietveld"
-                and method_mod.conflict(p.refinement.structure, p.doc.mode)):
+        # ``methods``, not ``conflict``: Rietveld reads a mark, and is no way out
+        # for a modulated phase, whose run says what is
+        if method_mod.methods(p.refinement.structure, p.doc.mode) is None:
             p.doc.mode = "rietveld"
             p.save()
         self._plan_follows(p, was)

@@ -4535,7 +4535,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "vector whose free components refine. One order label serves both, so on one phase "
             "the satellites of k would be drawn at the positions of q. "
             "Keep the propagation vector for a k with no refinable part, or the "
-            "modulation for a q that refines."
+            "modulation for a q that refines. A phase that really has both cannot be "
+            "fitted whole yet, because one set of its satellites is left out."
         ),
     ),
     "MOMENT_ANGLE_STATIONARY": HelpEntry(

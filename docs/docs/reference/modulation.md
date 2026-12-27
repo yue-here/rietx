@@ -40,7 +40,7 @@ All three components are parameters, `phases.0.modulation.vectors.0.qx` for the 
 
 The rule is the one for a lattice parameter: a tied component follows its source as b follows a in a tetragonal cell, and an exact one is locked.
 Give the free components and leave the others out, because the line gives them.
-A value that contradicts the line is refused, and the message names both.
+A value more than 0.00001 from the line's is refused, and the message names both: 0.33333 is read as 1/3, and 0.3333 is not.
 On `(1-γ,0,0)` you set and refine `qx` itself, not γ.
 
 A free component follows its `vary` flag as a lattice parameter does.
@@ -50,6 +50,7 @@ Theory: {ref}`sec-refined-modulation`.
 
 A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-refinement.md#modulation_with_propagation_vector).
 Keep the propagation vector for a commensurate k.
+A phase that really has both cannot be fitted whole yet, because one set of its satellites is left out.
 
 ## Where a modulation is refused
 

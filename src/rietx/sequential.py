@@ -232,6 +232,7 @@ from .refine import (
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
+    _refuse_modulation_outside_pawley,
     _refuse_without_atoms,
     _refuse_without_phases,
     _utcnow,
@@ -1910,8 +1911,9 @@ class SequentialRefinement:
         check_mode(mode)
         self.structure._refuse_unstated_moment_ions()
         if prepare is None and constrain is None and declare is None:
-            # a hook may supply the atoms and a declaration fix the scale, and
-            # then each pattern's fit asks
+            # a hook may supply the atoms or mark a phase Pawley and a
+            # declaration fix the scale, and then each pattern's fit asks
+            _refuse_modulation_outside_pawley(self.structure, mode, "refine_sequential")
             _refuse_without_atoms(self.structure, mode, "refine_sequential()")
         check_staged(staged)
         check_choice("direction", direction, DIRECTIONS)

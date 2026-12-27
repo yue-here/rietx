@@ -218,7 +218,12 @@ from .schemas.instrument import (
     Instrument,
 )
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
-from .schemas.modulation import component_parameters, refuse_lattice_vector, tie_owner
+from .schemas.modulation import (
+    component_parameters,
+    modulated_outside_pawley,
+    refuse_lattice_vector,
+    tie_owner,
+)
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
@@ -3592,9 +3597,7 @@ def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: st
     same, up to 13 esd.  A Pawley phase (``intensities="pawley"``) beside
     Rietveld ones is fitted as it should be.
     """
-    modes = phase_modes(structure, mode)
-    named = [ph.name for ph, m in zip(structure.phases, modes, strict=True)
-             if ph.modulation is not None and m != "pawley"]
+    named = modulated_outside_pawley(structure, mode)
     if not named:
         return
     why = ("Le Bail leaves q near the value it starts from"
@@ -18357,7 +18360,6 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     (``HISTORY_OTHER_CHANNELS``).
     """
     node = tree[node_id]
-    _refuse_modulation_outside_pawley(node.state.structure, node.state.mode, "replay")
     _refuse_without_atoms(node.state.structure, node.state.mode, "replay()")
     result, model, *_ = _replay_parts(tree, node_id, _on_step_regions(node, data))
     result.diagnostics += _other_channels_diagnostics(node, model, result)
@@ -18407,8 +18409,13 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     the covariance again too (WP-1990), so every esd built from it is there,
     screens the same Jacobian for ``identifiability``, and returns the covariance
     with it; ``None`` where it was not asked for or not measured.  The held paths
-    follow, then how the fit read each site (:func:`_fitted_sites`)."""
+    follow, then how the fit read each site (:func:`_fitted_sites`).
+
+    A modulated phase not fitted by Pawley is refused here and not in
+    :func:`replay`, so that no other reader of a step (the GUI's history curves,
+    the curve after a checkout) draws it with every satellite at zero."""
     node = tree[node_id]
+    _refuse_modulation_outside_pawley(node.state.structure, node.state.mode, "replay")
     expected = tree.header.data_fingerprint
     if expected:
         actual = fingerprint(data.x(), data.intensity)
