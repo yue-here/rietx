@@ -2523,6 +2523,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "symmetry leaves free is never filled in, and such a file is refused."
         ),
     ),
+    "CIF_OCCUPANCY_AVERAGED": HelpEntry(
+        title="Modulated site read at its average occupancy",
+        description=(
+            "In a modulated structure a site may exist over a part of the "
+            "modulation period only, such as half of it. Its average occupancy "
+            "cannot be above that fraction. The file lists a larger one, which is "
+            "the occupancy inside that part. The structure built here is the "
+            "average, so the site was read at the listed occupancy times the "
+            "fraction. The message gives both numbers. The density and the weight "
+            "fraction depend on this, so compare the composition with the file's "
+            "formula."
+        ),
+    ),
     "CIF_CELL_TIE_CORRECTED": HelpEntry(
         title="Tied cell parameter set to its source",
         description=(

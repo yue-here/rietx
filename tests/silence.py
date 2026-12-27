@@ -240,6 +240,20 @@ def _cell_filled_silent() -> list:
     return _read_cif(cif("P 42/m n m", RUTILE))
 
 
+def _occupancy_averaged_fires() -> list:
+    """A full site that exists over half the period: read at 0.5 and said."""
+    from tests.test_cif_modulated_occupancy import CRENEL, cif
+
+    return _read_cif(cif(["N1 N 0 0 0 1"], CRENEL + "N1 0.25 0.5"))
+
+
+def _occupancy_averaged_silent() -> list:
+    """The same site listed at its average."""
+    from tests.test_cif_modulated_occupancy import CRENEL, cif
+
+    return _read_cif(cif(["N1 N 0 0 0 0.5"], CRENEL + "N1 0.25 0.5"))
+
+
 def _cell_tie_fires() -> list:
     """A cubic b printed 5.64101 beside a = 5.641: one value within the file's
     digits, read as a and said (``cif.py``'s ``_correct_cell_ties``)."""
@@ -3398,6 +3412,9 @@ SILENCE: dict[str, Pair] = {
         _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
+    "CIF_OCCUPANCY_AVERAGED": Pair(
+        _occupancy_averaged_fires, _occupancy_averaged_silent,
+        "tests/test_cif_modulated_occupancy.py"),
     "CIF_PARENT_CONTRADICTED": Pair(
         _parent_contradicted_fires, _parent_contradicted_silent, "tests/test_cif_parent.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
