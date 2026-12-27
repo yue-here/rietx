@@ -496,7 +496,7 @@ def check_phase_modulation(phase, *, stored: bool = False) -> None:
                 "cannot be fitted whole yet on this cell: one set of its satellites is "
                 "left out. In the supercell of k the satellites of k are main "
                 "reflections, so declare that cell with the modulation alone, its q in "
-                "that cell's axes"))
+                "that cell's axes: on a doubled c, twice the qz of this cell"))
     if getattr(phase, "magnetic_symmetry", None) is not None:
         raise ValueError(
             f"phase {phase.name!r} declares a modulation and a magnetic space group "

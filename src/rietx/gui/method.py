@@ -45,14 +45,15 @@ METHODS: tuple[str, ...] = ("rietveld", "pawley")
 NO_ATOMS = "This phase has a cell and no atoms. Add them from a CIF."
 
 #: Why a modulated phase cannot be fitted by Rietveld (WP-2420).
-MODULATED = ("This phase has a modulation, and only a Pawley fit gives its satellites "
-             "an intensity.")
+MODULATED = ("This phase has a modulation, and only a Pawley fit refines it: the atoms "
+             "give its satellites no intensity.")
 
 #: Why a bare cell cannot be given back a modulated phase's atoms: they come back
 #: with the modulation, on Pawley (WP-2420).
 MODULATED_BEFORE = ("The atoms of this phase are in step {step}, where it has a modulation, "
-                    "and only a Pawley fit gives its satellites an intensity. Go to that "
-                    "step to have both back.")
+                    "and a phase with a modulation is fitted by Pawley alone. Go to that step "
+                    "in the history to have the atoms back, and remove the modulation there "
+                    "for a Rietveld fit.")
 
 #: The ``ui`` key holding the Rietveld preset a switch to Pawley put aside.
 PLAN_KEY = "rietveld_plan"
@@ -137,8 +138,9 @@ def modulation_conflict(structure: Structure, mode: str) -> str | None:
     modulated = modulated_outside_pawley(structure, mode)
     if not modulated:
         return None
-    return (f"{_named(modulated)} a modulation, whose satellites only a Pawley fit gives "
-            f"an intensity, and cannot be refined in {mode} mode; "
+    why = ("whose q Le Bail leaves near the value it starts from" if mode == "lebail"
+           else "whose satellites get no intensity from the atoms")
+    return (f"{_named(modulated)} a modulation, {why}, and cannot be refined in {mode} mode; "
             + ("fit by Pawley" if mode == "rietveld" else "set the mode 'pawley'"))
 
 

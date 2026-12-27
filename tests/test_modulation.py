@@ -951,7 +951,7 @@ def test_the_gui_offers_a_modulated_phase_pawley_alone(gui):
     choices = session.structure()["methods"][0]["choices"]
     assert choices["pawley"]["available"] and not choices["rietveld"]["available"]
     session.structure_method({"phase": 0, "method": "pawley"})
-    with pytest.raises(GuiError, match="only a Pawley fit"):
+    with pytest.raises(GuiError, match="only a Pawley fit refines it"):
         session.structure_method({"phase": 0, "method": "rietveld"})
     # marked, it is fitted in a project whose mode stays "rietveld"
     assert session.project.doc.mode == "rietveld"

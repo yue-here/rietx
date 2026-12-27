@@ -51,7 +51,7 @@ Theory: {ref}`sec-refined-modulation`.
 A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-refinement.md#modulation_with_propagation_vector).
 Keep the propagation vector for a commensurate k.
 A phase that really has both cannot be fitted whole yet on this cell, because one set of its satellites is left out.
-In the supercell of k the satellites of k are main reflections, so declare that cell with the modulation alone, its q in that cell's axes.
+In the supercell of k the satellites of k are main reflections, so declare that cell with the modulation alone, its q in that cell's axes: on a doubled c, twice the `qz` of this cell.
 
 ## Where a modulation is refused
 
