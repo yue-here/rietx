@@ -341,6 +341,18 @@ def _widths_at_floor(structure, values) -> frozenset[str]:
     return frozenset(out)
 
 
+def _undeclared_and_moved(model, structure, values, start_values) -> set[int]:
+    """The phases ``FitReport.texture_at_start`` reads: no texture declared, and
+    some atom away from where the fit began.  A declared texture was refined
+    with the atoms, so the atoms had nothing of it to take up."""
+    if start_values is None or structure is None or model.mode != "rietveld":
+        return set()
+    return {ip for ip, phase in enumerate(structure.phases)
+            if phase.preferred_orientation is None and phase.texture is None
+            and any(values[k] != v for k, v in start_values.items()
+                    if k.startswith(f"phases.{ip}."))}
+
+
 def _twin(model, structure, instrument, window_area_tol):
     """``model`` compiled again at ``window_area_tol`` on its own grid: the
     same channels, σ, moment frames and orbit split (WP-2052), and its Le Bail
@@ -371,7 +383,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                  min_peak_sigma: float = LAYER0_PEAK_SIGMA,
                  covariance: tuple | None = None,
                  instrument_y_refined: bool | None = None,
-                 position_nulls=None) -> FitReport:
+                 position_nulls=None,
+                 start_values: dict[str, float] | None = None) -> FitReport:
     """Build the report as deep as the inputs allow.
 
     Parameters
@@ -429,6 +442,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         (``report.magnetic.PositionNull``), which ``Refinement.report()``
         passes and nothing serializes.  A co-sited row's ``supported`` is read
         on it; without it the row says the position was not tested.
+    start_values
+        ``values`` with each atom's coordinates where the fit began, which
+        ``Refinement.report()`` passes.  ``FitReport.texture_at_start`` is read
+        at them; without them it is ``None``.
 
     Notes
     -----
@@ -449,7 +466,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                   instrument=instrument, held=held, top_n=top_n,
                   min_peak_sigma=min_peak_sigma, covariance=covariance,
                   instrument_y_refined=instrument_y_refined,
-                  position_nulls=position_nulls)
+                  position_nulls=position_nulls, start_values=start_values)
 
 
 def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
@@ -458,7 +475,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
            top_n: int = 15, min_peak_sigma: float = LAYER0_PEAK_SIGMA,
            covariance: tuple | None = None,
            instrument_y_refined: bool | None = None,
-           position_nulls=None) -> FitReport:
+           position_nulls=None,
+           start_values: dict[str, float] | None = None) -> FitReport:
     """:func:`build_report`'s own work.
 
     ``rung`` builds the report a stage trajectory projects
@@ -600,6 +618,11 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         shared = shapes is model and not rung
         drawn = drawn_phases(shapes, values, heights_only=not shared)
         report.texture = analyse_texture(shapes, values, drawn=drawn)
+        moved = _undeclared_and_moved(model, structure, values, start_values)
+        if moved:
+            report.texture_at_start = [
+                row for row in analyse_texture(shapes, start_values)
+                if row.phase_index in moved]
         if not rung:
             report.strain = analyse_strain(
                 model, values, instrument_y_refined=instrument_y_refined,
@@ -653,7 +676,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
                 else "unreadable")
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = texture_actions(report.texture, harmonic_phases=harmonic)
+        actions = texture_actions(report.texture, harmonic_phases=harmonic,
+                                  at_start=report.texture_at_start)
         if plan is not None or free_paths is not None:
             actions = veto(actions)
         report.suggested_actions = _stamped(actions)
@@ -680,7 +704,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     # texture and background actions join after the Δχ² stamp: their evidence
     # is per-reflection or whole-pattern, not the gated region attribution the
     # estimate covers
-    actions += texture_actions(report.texture, harmonic_phases=harmonic)
+    actions += texture_actions(report.texture, harmonic_phases=harmonic,
+                               at_start=report.texture_at_start)
     if plan is not None or free_paths is not None:
         actions = veto(actions)
     report.suggested_actions = _stamped(actions)

@@ -11730,6 +11730,7 @@ class Refinement:
                               held=list(answer["held"]),
                               free_paths=refined,
                               instrument_y_refined=answer["instrument_y_refined"],
+                              start_values=self._values_at_the_start(),
                               **kw)
         report.atom_shifts = self._atom_shifts()
         return report
@@ -12013,6 +12014,19 @@ class Refinement:
                 f"unknown deliverable {deliverable!r}; one of "
                 f"{', '.join(repr(d) for d in DELIVERABLES)}")
         return lines
+
+    def _values_at_the_start(self) -> dict[str, float] | None:
+        """The answer's values with each atom where the fits began, or ``None``
+        where no fit of this object left a record of it."""
+        start = self._answer.get("atoms_from")
+        if not start:
+            return None
+        values = dict(self._answer["values"])
+        bases = [_atom_paths.bases(ip, phase.atoms)
+                 for ip, phase in enumerate(self._answer["structure"].phases)]
+        for (ip, j), xyz in start.items():
+            values.update(zip((f"{bases[ip][j]}.{c}" for c in "xyz"), xyz, strict=True))
+        return values
 
     def _atom_shifts(self) -> list[AtomShift] | None:
         """:attr:`FitReport.atom_shifts`, or ``None`` where no fit of this

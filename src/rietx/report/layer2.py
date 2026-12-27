@@ -840,7 +840,7 @@ def _trend_actions(trend: TrendAnalysis,
     return actions
 
 
-def texture_actions(texture, *, harmonic_phases=frozenset()
+def texture_actions(texture, *, harmonic_phases=frozenset(), at_start=None
                     ) -> list[SuggestedAction]:
     """Actions from the March-Dollase texture diagnostic (the WP-0307 orphan,
     claimed by WP-0602).
@@ -855,19 +855,26 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
     the rationale carries the axis and r so the agent knows what block to
     declare first.  A phase in ``harmonic_phases`` carries a
     spherical-harmonics texture, which excludes a March-Dollase block
-    (WP-1960), so its rationale names the order instead.  No
+    (WP-1960), so its rationale names the order instead.  ``at_start``
+    (:attr:`FitReport.texture_at_start`) speaks for a phase ``texture`` no
+    longer detects, and the rationale says which atoms it was read with.  No
     ``expected_delta_chi2``: the estimate comes from the gated region
     attribution, and this analysis is per-reflection, not per-region.
     """
     from .texture import _R_GRID
 
     out: list[SuggestedAction] = []
-    for t in texture or []:
+    found = {t.phase_index for t in texture or [] if t.detected}
+    hidden = [t for t in at_start or [] if t.phase_index not in found]
+    for t in [*(texture or []), *hidden]:
         if not t.detected:
             continue
         confidence = min(0.85, float(t.r2))
         rationale = (f"peak heights of phase {t.phase_index} are wrong the way "
                      "a March-Dollase texture makes them")
+        if t.phase_index not in found:
+            rationale = ("read with the atoms back where the fit began, since the "
+                         "refined atoms may hide it, the " + rationale)
         if t.best_axis is not None:
             axis = "with this axis"
             rationale += (f", along {tuple(t.best_axis)} "
@@ -901,6 +908,8 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
         else:
             rationale += ("; if the phase declares no preferred_orientation "
                           f"block, add one {axis} before freeing r")
+            if t.phase_index not in found:
+                rationale += ", and free r before the atoms"
         out.append(SuggestedAction(
             kind="refine_preferred_orientation",
             confidence=round(confidence, 3), rationale=rationale,
