@@ -212,8 +212,8 @@ shared `EventStream` instead (present on **637 of 637** payloads in one run).
 `SeriesEntry` carries no `stages`; `SequentialRefinement.results_` holds each
 fit's `StageResult.rwp`.
 
-`stage_reports=True` on a single `fit()` costs several times the fit, outside the
-stage spans (§ 9c.11).  Sample it.
+`stage_reports=True` on a single `fit()` costs several times the fit, more on a
+large cell, outside the stage spans (§ 9c.11).  Sample it.
 
 ## When to stop
 
