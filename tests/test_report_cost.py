@@ -7,13 +7,22 @@ one no longer exists in the package.  The exchangeability scan's one solve
 regroups LAPACK's arithmetic, so its claim is agreement to rounding."""
 
 import sys
+import time
 
 import numpy as np
 import pytest
 
 import rietx.refine  # noqa: F401  (the module, which ``rietx.refine`` shadows)
 import rietx.report as report_mod
-from rietx import Instrument, PatternData, Refinement, RefinementPlan, Stage, Structure
+from rietx import (
+    Instrument,
+    PatternData,
+    Refinement,
+    RefinementPlan,
+    Stage,
+    Structure,
+    runs,
+)
 from rietx.crystallography import satellites as crystal_satellites
 from rietx.crystallography import stephens
 from rietx.crystallography.symmetry import (
@@ -179,7 +188,7 @@ def test_the_zone_boundary_candidates_are_one_tuple_per_group():
 
 
 def _fit(stage_reports: bool, events: list[dict], *, history: bool = False,
-         cancel=None, made: list | None = None):
+         cancel=None, made: list | None = None, telemetry=None):
     model, values = _brucite_model(15.0, 80.0)
     structure = Structure(phases=[brucite()])
     structure.phases[0].scale.value = 2e-2
@@ -194,7 +203,7 @@ def _fit(stage_reports: bool, events: list[dict], *, history: bool = False,
         Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         Stage("cell", ["phases.*.cell.*"]),
     ]), stage_reports=stage_reports, events=lambda e: events.append(e),
-        cancel=cancel)
+        cancel=cancel, telemetry=telemetry)
     return ref
 
 
@@ -307,6 +316,31 @@ def test_a_stop_during_the_last_rung_returns_the_answer(monkeypatch, where):
     # the model the report was reading is as the fit left it
     monkeypatch.undo()
     assert ref.report() == whole.report()
+
+
+def test_a_watchers_stop_during_the_last_rung_reads_done(monkeypatch, tmp_path):
+    """The fit gave its answer, so its record names nobody who stopped it: the
+    GUI's agent panel calls a run with ``cancelled_by`` stopped."""
+    before = runs.set_enabled(True)
+    begun: list[int] = []
+    arm = report_mod.lebail_gap
+
+    def asked(*args, **kwargs):
+        begun.append(1)
+        if len(begun) == 2:
+            (run,) = runs.discover(tmp_path)
+            runs.request_cancel(run.path, who="a test")
+            time.sleep(1.5 * runs.FLUSH_INTERVAL_SECONDS)  # the next probe is due
+        return arm(*args, **kwargs)
+
+    monkeypatch.setattr(report_mod, "lebail_gap", asked)
+    try:
+        ref = _fit(True, [], telemetry=tmp_path)
+    finally:
+        runs.set_enabled(before)
+    assert [r.stage for r in ref.stage_reports_] == ["scale_bkg"]  # it was read
+    (run,) = runs.discover(tmp_path)
+    assert (run.status.state, run.status.cancelled_by) == ("done", None)
 
 
 # --- the identifiability screens (WP-2356) --------------------------------
