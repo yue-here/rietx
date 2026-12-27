@@ -2199,26 +2199,83 @@ def _bare_moment_sites_refusal(path, unstated: dict[str, str],
             f"site's type symbol is the ion it scatters with. {reasons}{fix}{g_note}")
 
 
-def _modulation(block) -> tuple[str, int] | None:
-    """What the block states of a modulated structure, or ``None`` (#1450).
+def _tag_columns(block, *prefixes: str) -> dict[str, list[str]]:
+    """The raw values of every item of ``block`` under one of ``prefixes``, by
+    its lower-case flat name, so an item reads the same flat or dotted."""
+    def name(tag: str) -> str:
+        return tag.lower().replace(".", "_")
 
-    ``(statement, subsystems its sites belong to)``, in the names of the IUCr
-    modulated-structures dictionary (``cif_ms.dic``), flat or dotted.  It is
-    read from **stated values**, never from the tags: Jana writes a modulation
-    loop the structure does not use with a row of ``?`` (COD 7243652).
-    """
     columns: dict[str, list[str]] = {}
     for item in block:
         if item.pair is not None:
             tag, value = item.pair
-            columns[tag.lower().replace(".", "_")] = [value]
+            if name(tag).startswith(prefixes):
+                columns[name(tag)] = [value]
         elif item.loop is not None:
             for tag in item.loop.tags:
-                columns[tag.lower().replace(".", "_")] = list(block.find_values(tag))
+                if name(tag).startswith(prefixes):
+                    columns[name(tag)] = list(block.find_values(tag))
+    return columns
+
+
+def _said(values: list[str]) -> list[str]:
+    """The stated ones of a column's raw values, unquoted, on one line each."""
+    return [" ".join(gemmi.cif.as_string(v).split())
+            for v in values if not _states_nothing(v)]
+
+
+def _refuse_composite(path: str, block) -> None:
+    """Raise where the block states a composite crystal, naming its subsystems.
+
+    A composite's subsystems each have a cell of their own (IUCr
+    modulated-structures dictionary ``cif_ms.dic``, ``_cell_subsystem.matrix_W``),
+    and a phase has one.  Built in the first subsystem's cell the others have
+    the wrong number of atoms: the 16 Ge of COD 7713484 are 6.568 by the file's
+    own formula (issue #1450).  A file stating one subsystem is no composite.
+    """
+    columns = _tag_columns(block, "_cell_subsystem", "_atom_site_subsystem_code",
+                           "_atom_site_type_symbol", "_atom_site_label")
+    number = next((int(n) for v in _said(columns.get("_cell_subsystems_number", []))
+                   if (n := gemmi.cif.as_number(v)) > 1), 0)     # NaN compares False
+    listed = max((len(_said(values)) for tag, values in columns.items()
+                  if tag.startswith("_cell_subsystem_")), default=0)
+    # the atoms of each subsystem the sites name
+    atoms: dict[str, dict[str, None]] = {}
+    kinds = columns.get("_atom_site_type_symbol") or columns.get("_atom_site_label", [])
+    for code, kind in zip(columns.get("_atom_site_subsystem_code", []), kinds,
+                          strict=False):
+        if not _states_nothing(code):
+            atoms.setdefault(gemmi.cif.as_string(code), {})[gemmi.cif.as_string(kind)] = None
+    stated = [what for what, count in (
+        (f"_cell_subsystems_number {number}", number),
+        ("the _cell_subsystem loop", listed),
+        ("_atom_site_subsystem_code", len(atoms))) if count > 1]
+    if not stated:
+        return
+    names = ([f"{code} ({', '.join(held)})" for code, held in atoms.items()]
+             if len(atoms) > 1 else _said(columns.get("_cell_subsystem_code", [])))
+    raise ValueError(
+        f"{path} describes a composite crystal of {max(number, listed, len(atoms))} "
+        f"subsystems{': ' + ', '.join(names) if len(names) > 1 else ''} (from "
+        f"{', '.join(stated)}). Each subsystem has a cell of its own and a rietx "
+        f"phase has one, so building them together would put the wrong number of "
+        f"atoms in it. To read one subsystem, write it to a CIF of its own, in its "
+        f"own cell and space group, without the other sites and the subsystem "
+        f"items. That gives the subsystem's main reflections only.")
+
+
+def _modulation(block) -> str | None:
+    """What the block states of a modulated structure, or ``None`` (#1450).
+
+    In the names of the IUCr modulated-structures dictionary (``cif_ms.dic``),
+    flat or dotted.  It is read from **stated values**, never from the tags:
+    Jana writes a modulation loop the structure does not use with a row of
+    ``?`` (COD 7243652).
+    """
+    columns = _tag_columns(block, "_cell_", "_space_group_", "_superspace_group_")
 
     def said(tag: str) -> list[str]:
-        return [" ".join(gemmi.cif.as_string(v).split())
-                for v in columns.get(tag, []) if not _states_nothing(v)]
+        return _said(columns.get(tag, []))
 
     vectors = [row for row in zip(*(columns.get(f"_cell_wave_vector_{c}", [])
                                     for c in "xyz"), strict=False)
@@ -2241,8 +2298,7 @@ def _modulation(block) -> tuple[str, int] | None:
     if not parts:
         parts.append(f"_cell_modulation_dimension {int(dimension[0])}" if dimension
                      else "superspace-group operators")
-    codes = set(said("_atom_site_subsystem_code"))
-    return " and ".join(parts), len(codes)
+    return " and ".join(parts)
 
 
 def _name_left_out(block, path, atoms, diagnostics: list[Diagnostic]) -> None:
@@ -2339,7 +2395,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     A **modulated structure** is read as its average, and ``diagnostics`` says so
     with ``IMPORT_CORRECTION_NOT_CARRIED`` (warning).  One naming a superspace
-    group and no ordinary space group is refused.
+    group and no ordinary space group is refused, and so is a **composite**, whose
+    subsystems each have a cell of their own.
 
     A **bracketed** H-M label beside an operation loop is a phase carrying its
     own operation list (what :func:`write_structure_block` writes for one), and
@@ -2505,6 +2562,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         magcif.refuse_other_transform_spellings(block, path)
         magnetic_symmetry = magcif.read_magnetic_symmetry(
             block, text, path, diagnostics=diagnostics)
+    _refuse_composite(path, source)
 
     listed = None
     if split_group_label(small.spacegroup_hm or "") is not None and small.symops:
@@ -2560,17 +2618,13 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 f"built from them would carry the wrong absences and the wrong "
                 f"site multiplicities.")
         if hm is None:
-            if (modulated := _modulation(source)) is not None:
-                stated, subsystems = modulated
+            if (stated := _modulation(source)) is not None:
                 raise ValueError(
                     f"{path} describes a modulated structure, with {stated}, "
                     f"and names no ordinary space group. rietx refines no "
-                    f"modulation of a nuclear structure. "
-                    + ("To read the average structure alone, add its space group "
-                       "to a copy of the file as _space_group_name_H-M_alt"
-                       if subsystems < 2 else
-                       f"Its sites belong to {subsystems} subsystems with a cell "
-                       f"each, which one phase cannot hold"))
+                    f"modulation of a nuclear structure. To read the average "
+                    f"structure alone, add its space group to a copy of the "
+                    f"file as _space_group_name_H-M_alt")
             raise ValueError(f"CIF {path} has no resolvable space group")
         if block is not None and magnetic_symmetry is not None:
             # The nuclear group of a magCIF is derived from the file's own
@@ -2877,10 +2931,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
         _name_left_out(source, path, atoms, diagnostics)
         # a magnetic file is magcif.refuse_modulation's to judge
-        if block is None and (modulated := _modulation(source)) is not None:
+        if block is None and (stated := _modulation(source)) is not None:
             from ..io.projects.import_loss import modulation_left_out
 
-            modulation_left_out(diagnostics, str(path), *modulated)
+            modulation_left_out(diagnostics, str(path), stated)
 
     phase = Phase(
         # gemmi names a bare `data_` block " ", which is no name

@@ -164,8 +164,12 @@ A pair that differs in any property is refused.
 A CIF of a modulated structure, such as Jana writes, is read as its average structure.
 It has no satellite reflections, and the intensities of its main reflections lack the modulation.
 [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) gives the superspace group and the wave vectors the file states.
-In a composite crystal each subsystem has a cell of its own. All its sites are built in the one cell the file gives first, and the message says so.
 A file that names only a superspace group is refused. To read its average, add the average structure's space group to a copy as `_space_group_name_H-M_alt`.
+A composite crystal is refused, because each of its subsystems has a cell of its own and a phase has one.
+Built in one cell it would hold the wrong number of atoms: COD 7713484 would have 16 Ge where its formula gives 6.57.
+A file is a composite where `_cell_subsystems_number` is above 1, or where the `_cell_subsystem` loop or `_atom_site_subsystem_code` names more than one subsystem.
+Each subsystem can be read from a CIF of its own, in its own cell and space group. That gives its main reflections only.
+
 A magnetic file that calls its structure modulated is refused, see {ref}`below <magcif-refusals>`.
 
 ## Space-group settings
