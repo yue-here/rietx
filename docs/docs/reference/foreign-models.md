@@ -168,7 +168,7 @@ The background is a `GsasBackground`.
 
 The names come from the profile function the file declares.
 GSAS's constant-wavelength function 2 has `LX` fourth, and function 3 has `GP` fourth.
-The coefficients of a function this build cannot name are `#1`, `#2` and so on, with `degrees` `None`.
+The coefficients of a function this build cannot name are `#1` and up, with `degrees` `None`.
 A width assigned to the wrong coefficient would give a plausible wrong answer and no error.
 `GSAS_EXP_HISTOGRAM_NOT_READ` says so where a phase used such a function.
 

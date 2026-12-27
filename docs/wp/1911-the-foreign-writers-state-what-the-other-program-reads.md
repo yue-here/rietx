@@ -673,6 +673,31 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-27** (ghostshift runner, branch `hunt14-1227`, commits prefixed WP-1118) — forty-one public projects
+  were opened as a stranger would open them, and four kinds of file that were refused now read.
+  **What it means:** someone who brings a finished GSAS, GSAS-II or FullProf refinement gets it open more often.
+  Where every term is carried, rietx draws the curve that program drew.
+  - *The projects.* 5 GSAS `.EXP`, 16 GSAS-II `.gpx`, 11 FullProf `.pcr` and 9 TOPAS `.inp`, all openly
+    licensed. None is committed. Phase scales and a background were solved, and every other value stood
+    at the file's.
+  - *Refused, and now read.* A `.EXP` with an unused default profile set of an unknown function (5 of 5). A
+    `.pcr` phase with two elements on one site (4 of 40 public nuclear phases). A `.gpx` saved by the packaged
+    GSAS-II (7 of 7). An `.instprm` with a negative `SH/L` (1), which GSAS-II draws as 0.002.
+  - *The curve.* Seven GSAS-II laboratory projects differ from the stored curve by 0.4 to 1.8 % (unweighted R)
+    once `SH/L` is multiplied by 1.59 and the named surface roughness is declared. At the file's `SH/L` the
+    five with no roughness differ by 2.1 to 4.3 %. GSAS-II's axial sum has one point on broad peaks, and the note now says so.
+    The four-phase X-ray `.pcr` gives Rwp 17.28 %, where FullProf states 18.8 %.
+  - *The fit.* Three of those `.gpx` were refitted from the file's answer. Every cell, strain and displacement
+    stays within 2 of rietx's esd, and Rwp is 0.06 to 0.15 points below GSAS-II's.
+  - *Left, for Yue.* **The polarisation a file states is not named.** A TOPAS file with `LP_Factor(90)` states
+    K = 1, and a laboratory instrument here has K = 0.5. At K = 0.5 the fit gives B = -0.63(12) Å², and at
+    K = 1 it gives 1.13(11), where TOPAS has 1.12(5). No message says so, since `import_loss` leaves out what nearly every
+    file states. The manual's TOPAS table has the conversion. Lean: name K where it differs from 0.5, for
+    every format, in `IMPORT_FIELD_NOT_CARRIED`.
+  - *Left, for Yue.* `fullprof.to_instrument` refuses Asy1 to Asy4 away from zero (13 of about 40 public files). A `.gpx`
+    has no route to an `Instrument`. A TOPAS `str` with no `phase_name` is refused, with the right remedy. A
+    constant Lorentzian width `Z` is refused, and three public `.gpx` state one at 0.036 centidegrees.
+
 - **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
   chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
   - `IMPORT_SETTING_NOT_CARRIED` is now `IMPORT_FIELD_NOT_CARRIED`.
