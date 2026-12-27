@@ -28,7 +28,7 @@ instrument.profile.x, phases.0.lor_size       gain   320370  dBIC   +783  resolv
 instrument.profile.y, phases.0.lor_strain     gain   187880  dBIC   +329  resolved False
 instrument.profile.w                          gain   156360  dBIC   +263  resolved True
 phases.0.gauss_size, instrument.profile.v     gain   128990  dBIC   +200  resolved False
-instrument.geometry.axial_sl                  gain    97210  dBIC   +147  resolved True
+instrument.geometry.axial_sl, instrument.geometry.axial_hl gain    88950  dBIC   +126  resolved False
 ```
 
 Each group's `gain` is the fall in χ² that freeing the group would give, predicted from the derivatives at the current values.
@@ -40,6 +40,7 @@ Read each group in this order:
 2. `resolved`.
    A group of two holds parameters whose effects on the pattern the data cannot tell apart.
    Here each instrument width pairs with the sample width of the same shape, Lorentzian with Lorentzian and Gaussian with Gaussian.
+   The two axial-divergence ratios pair with each other.
    `best_or_none()` returns `None` when the top group is such a tie, or when its `delta_bic` (the next item) is not positive.
 3. `delta_bic`, the change in the Bayesian information criterion.
    It weighs the gain against one more parameter at this pattern's effective number of observations, and a positive value favours freeing.
@@ -69,7 +70,8 @@ instrument.source.lines.1.weight    gain  475  dBIC +31.5
 The gain says how far a parameter can move χ², and nothing about whether it should move.
 Toby makes the same point about ranking by derivatives, with an example where the largest derivative is an instrument width and the broadening belongs to the sample {cite}`toby2024`.
 `axial_sl` and `axial_hl` are the two axial-divergence ratios, held at 0 by this instrument.
-A ratio on 0 is scored from where a stage freeing it would start, 0.02 for S/L and 0.01 for H/L, so its `seeded` is true and `seed_value` says from where.
+A ratio on 0 is scored from where a stage freeing it would start, here 0.02 for S/L and 0.01 for H/L, so its `seeded` is true and `seed_value` says from where.
+The start is lower where the asymmetric tail would be longer than the peaks are wide, as in the first ranking above.
 The two describe one asymmetry, so free one and ask again before freeing the other.
 `instrument.source.lines.1.weight` is the intensity of the Cu Kα2 line relative to Kα1, held at 0.5.
 
@@ -91,6 +93,7 @@ nothing clears the noise floor — the fit is converged for every separable held
 
 Nothing clears the noise floor: the one Biso left falls under it, so the summary says so and `groups` is empty.
 `best_or_none()` returns `None` for the same reason: it names a parameter only when the top group clears the floor, is resolved and has a positive `delta_bic`.
+It never names `instrument.polarization`, because the beam optics fix that fraction: set it from them and fix it, and the next ranking leaves it out.
 Where a group does clear the floor, it reads `delta_bic` on the top group only, and a lower group that ΔBIC admits is yours to weigh from `groups`.
 
 The candidate held back by a bound is extinction.
@@ -133,7 +136,7 @@ Then free the Kα2 weight on a branch of the re-solved fit, and compare:
 <!-- output of examples/guides/next.py -->
 ```text
 instrument.source.lines.1.weight: 0.5 -> 0.464(6), t = -6.0
-dBIC +30.9 at N_eff 1295 (raw N: +161)
+dBIC +30.5 at N_eff 1295 (raw N: +159)
 ```
 
 `t_ratio` is how far the parameter moved from where it was held, in its own esds.

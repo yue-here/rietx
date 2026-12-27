@@ -52,6 +52,36 @@ def _crawl(f: float, gap: float):
     return residual, jacobian
 
 
+@pytest.mark.parametrize("ceiling, reached", [(990.0, False), (1200.0, True)])
+def test_a_profile_refit_stops_once_the_cut_is_out_of_reach(ceiling, reached, monkeypatch):
+    """``ProfileStop.ceiling`` (WP-2017): the crawl for nothing would need more
+    than its budget to come under 990, and is stopped after one window.  Under
+    a ceiling it already meets, it is stopped by its other tests alone."""
+    # the slow-descent rule reads the same window and would end this crawl too
+    monkeypatch.setattr(lm, "SLOW_DESCENT_ESD", None)
+    residual, jacobian = _crawl(3e4, 10.0)
+    out = lm.minimize(residual, jacobian, np.zeros(2), lo=np.full(2, -np.inf),
+                      hi=np.full(2, np.inf), max_nfev=400,
+                      profile_stop=lm.ProfileStop(tol=0.0, ceiling=ceiling))
+    if reached:
+        assert out.termination != "chi2_out_of_reach"
+        assert out.nfev > lm._SLOW_DESCENT_WINDOW
+    else:
+        assert out.termination == "chi2_out_of_reach"
+        assert out.status == 0                  # max_iter: χ² is an upper bound
+        assert out.nfev <= lm._SLOW_DESCENT_WINDOW + 2
+
+
+def test_a_falling_profile_refit_is_not_out_of_reach():
+    """A rescue whose rate reaches the ceiling inside its budget goes on."""
+    residual, jacobian = _crawl(1e3, 1e4)
+    r0 = residual(np.zeros(2))
+    stop = lm.ProfileStop(tol=0.0, ceiling=0.9 * float(r0 @ r0))
+    out = lm.minimize(residual, jacobian, np.zeros(2), lo=np.full(2, -np.inf),
+                      hi=np.full(2, np.inf), max_nfev=400, profile_stop=stop)
+    assert 2.0 * out.cost < stop.ceiling
+
+
 def _solve(f, gap, esd, monkeypatch, max_nfev=400):
     monkeypatch.setattr(lm, "SLOW_DESCENT_ESD", esd)
     residual, jacobian = _crawl(f, gap)
@@ -131,13 +161,13 @@ def test_a_stage_the_rule_stopped_is_named_once_and_not_as_out_of_budget():
 
     both = [_stage("biso", "slow_descent"), _stage("profile", "max_nfev"),
             _stage("cell", "slow_descent")]
-    [budget] = _max_iter_diagnostics(both)
-    assert budget.message == "Stage 'profile' stopped on its iteration budget."
+    assert _max_iter_diagnostics(both) == []    # the last stage converged
     [slow] = _slow_descent_diagnostics(both)
     assert slow.message.startswith("Stages 'biso', 'cell' stopped while their χ²")
     assert "so the stages count as converged." in slow.message
 
     # a record stored before the field reads as it did
     [old] = _max_iter_diagnostics([_stage("profile", None)])
-    assert old.message == "Stage 'profile' stopped on its iteration budget."
+    assert old.message == ("Stage 'profile' stopped on its iteration budget, so "
+                           "its values have not converged.")
     assert _slow_descent_diagnostics([_stage("profile", None)]) == []

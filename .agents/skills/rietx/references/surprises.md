@@ -110,10 +110,11 @@ under about 10 % can go unseen. Read `ContaminationFlag.leak_ratio`, fitted over
 all the supporting lines.
 
 **8.28 A glob that matches nothing is silent, because a plan names components a
-model may lack.** A misspelt literal path fires `STAGE_PATH_UNKNOWN`, and
-`set_vary` raises. A typo inside a glob (`phases.*.cel.*`) cannot be told from a
-healthy miss, so read `StageResult.freed` for each stage you wrote. In a joint
-fit the miss can hit one pattern only (`STAGE_FREED_NOTHING`).
+model may lack.** A misspelt literal path fires `STAGE_PATH_UNKNOWN`, as a glob
+picking an atom or phase the model lacks does, and `set_vary` raises. A typo inside a glob
+(`phases.*.cel.*`) cannot be told from a healthy miss, so read
+`StageResult.freed` for each stage you wrote. In a joint fit the miss can hit
+one pattern only (`STAGE_FREED_NOTHING`).
 
 **8.29 More background terms make a measured blank's scale worse while Rwp
 improves.** `BackgroundFixedPlusChebyshev.from_pattern(blank)` carries the
@@ -131,7 +132,7 @@ for phase 0 goes here as c*·D, with
 `result.patterns[h].diagnostics`. `result.diagnostics` holds the shared structure, solve and plan.
 `DATA_SUPPORT_LOW` never fires on a joint fit. `ref.report(h)` is pattern h's
 report, `for_pattern(h).diagnostics` its findings. If the last stage broadened
-peaks, its curves cut their tails and Layer 0 lists the cuts as unmatched.
+peaks, its curves cut their tails and Layer 0 lists the cuts as residual peaks.
 With a neutron pattern, read [neutron](neutron.md) too.
 (Measured: WP-1312, WP-1344, WP-1341.)
 

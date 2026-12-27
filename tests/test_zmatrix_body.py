@@ -127,11 +127,11 @@ def test_the_tree_builder_reproduces_the_atoms_and_roots_at_its_origin():
                                     "rigid_bodies": [body.model_dump()]})
         table = ParameterTable(Structure(phases=[new]), INS)   # drift-checked
         values = table.decode(table.x0())
-        index = {a.label: j for j, a in enumerate(new.atoms)}
-        frac = np.array([[values[f"phases.0.atoms.{index[lab]}.{c}"] for c in "xyz"]
+        by_label = {a.label: a for a in new.atoms}
+        frac = np.array([[values[f"phases.0.atoms.{lab}.{c}"] for c in "xyz"]
                          for lab in body.atoms])
         want = np.array([[a.x.value, a.y.value, a.z.value]
-                         for a in (new.atoms[index[lab]] for lab in body.atoms)])
+                         for a in (by_label[lab] for lab in body.atoms)])
         assert np.abs(frac - want).max() < 1e-12
         if origin is not None:
             # the origin atom sits at line 0, so no internal reaches it
@@ -589,7 +589,7 @@ def test_a_variable_that_also_moves_something_is_not_inert():
     for n, dummies_lines in enumerate(
             (lines, [*lines, ("H", 0, 1.0, 8, 109.5, 1, 60.0)])):
         ref = _tied_to_a_variable(dummies_lines, (8,))
-        ref.tie("phases.0.atoms.0.biso", expression="2 * L")
+        ref.tie("phases.0.atoms.C0.biso", expression="2 * L")
         _save_fit_png(_fit_the_variable(ref), f"zmatrix_inert_read_{n}")
 
 
@@ -908,10 +908,9 @@ def test_the_propagated_esd_matches_monte_carlo():
     draws = np.random.default_rng(5).multivariate_normal(theta, cov, size=4000)
     from rietx.params.derived import cartesian_frame
     m = np.asarray(cartesian_frame(s.phases[0].cell.lengths_angles()))
-    index = {a.label: j for j, a in enumerate(s.phases[0].atoms)}
 
     def xyz(v, lab):
-        return m @ np.array([v[f"phases.0.atoms.{index[lab]}.{c}"] for c in "xyz"])
+        return m @ np.array([v[f"phases.0.atoms.{lab}.{c}"] for c in "xyz"])
 
     def dihedral(a, b, c, d):
         b0, b1, b2 = b - a, c - b, d - c

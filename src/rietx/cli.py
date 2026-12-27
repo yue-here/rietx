@@ -64,6 +64,14 @@ class CommandParser(argparse.ArgumentParser):
         return known
 
 
+def port_number(typed: str) -> int:
+    """A ``--port`` the socket layer can take; 0 asks for any free one."""
+    port = int(typed)
+    if not 0 <= port <= 65535:
+        raise argparse.ArgumentTypeError(f"{port} is not a port: 0 to 65535")
+    return port
+
+
 def main(argv: list[str] | None = None) -> int:
     _utf8_output()
     argv = sys.argv[1:] if argv is None else argv
@@ -79,7 +87,8 @@ def main(argv: list[str] | None = None) -> int:
               "  runs [dir] [--label NAME] [--json]\n"
               "                                    summarise the runs under a directory,\n"
               "                                    job by job\n"
-              "  html <result.json> <out.html>     render a saved RefinementResult to HTML\n"
+              "  html <result.json> <out.html> [--pattern N]\n"
+              "                                    render a saved RefinementResult to HTML\n"
               "  index <pattern> --wavelength A [...]\n"
               "                                    determine the unit cell of an unknown\n"
               "                                    phase (rietx index --help)\n"
@@ -98,7 +107,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rietx: unknown command {command!r}{'; ' if hint else ''}{hint} "
               "(try --help)", file=sys.stderr)
         return 2
-    return COMMANDS[command](rest)
+    from ._http import PortUnavailable
+
+    try:
+        return COMMANDS[command](rest)
+    except PortUnavailable as exc:
+        print(f"rietx {command}: {exc}", file=sys.stderr)
+        return 2
 
 
 def _gui(argv: list[str]) -> int:
@@ -121,16 +136,46 @@ def _compare(argv: list[str]) -> int:
 
 
 def _html(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("usage: rietx html <result.json> <out.html>", file=sys.stderr)
-        return 2
+    p = CommandParser(
+        prog="rietx html",
+        description="Write a saved RefinementResult as a standalone HTML page.")
+    p.add_argument("result", help="a RefinementResult saved as JSON")
+    p.add_argument("out", help="the HTML file to write")
+    p.add_argument("--pattern", type=int, default=None, metavar="N",
+                   help="which pattern of a joint fit to draw, counting from 0; "
+                        "a joint result of several is refused without it, and "
+                        "the refusal lists them")
+    args = p.parse_args(argv)
+    from pydantic import ValidationError
+
     from .schemas.results import RefinementResult
     from .viz.html import write_html
 
-    with open(argv[0], encoding="utf-8") as fh:
-        result = RefinementResult.model_validate_json(fh.read())
-    write_html(result, argv[1])
-    print(f"wrote {argv[1]}")
+    try:
+        with open(args.result, encoding="utf-8") as fh:
+            result = RefinementResult.model_validate_json(fh.read())
+    except OSError as exc:
+        p.error(f"cannot read {args.result}: {exc.strerror or exc}")
+    except ValueError as exc:       # a pydantic report, or bytes that are not text
+        why = (exc.errors()[0]["msg"] if isinstance(exc, ValidationError) else str(exc))
+        p.error(f"{args.result} is not a RefinementResult saved as JSON: {why}")
+    # a single fit is its own pattern 0
+    n = max(1, len(result.patterns))
+    if args.pattern is None and n > 1:
+        listed = "".join(f"\n  --pattern {h}  {q.label}  Rwp={q.statistics.rwp:.4f}"
+                         for h, q in enumerate(result.patterns))
+        p.error(f"{args.result} holds a joint fit of {n} patterns, and a page "
+                f"draws one: pass --pattern <n>{listed}")
+    if args.pattern is not None and not 0 <= args.pattern < n:
+        p.error(f"--pattern {args.pattern}: {args.result} holds {n} pattern(s), "
+                f"counted from 0")
+    if result.patterns:
+        result = result.for_pattern(args.pattern or 0)
+    try:
+        write_html(result, args.out)
+    except OSError as exc:
+        p.error(f"cannot write {args.out}: {exc.strerror or exc}")
+    print(f"wrote {args.out}")
     return 0
 
 
@@ -270,6 +315,10 @@ def _skill(argv: list[str]) -> int:
                                            agents=agents, copy=args.copy)
         except KeyError as exc:
             print(f"rietx skill: {exc.args[0]}", file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print(f"rietx skill: cannot install into {args.install}: {exc}",
+                  file=sys.stderr)
             return 2
         print(f"skill installed at {written['canonical']}")
         for name in agents:
@@ -421,10 +470,53 @@ def _index(argv: list[str]) -> int:
                 "and --no-validate skips them; pass one of the two")
     temperature = TABLE_TEMPERATURE if args.temperature is None else args.temperature
 
-    from .indexing import SearchSpec, index_pattern
+    from pathlib import Path
+
+    from pydantic import ValidationError
+
+    from .indexing import index_pattern
     from .io.formats.base import ScanNotChosen
     from .io.readers import read_pattern
+    from .schemas.indexing import SearchSpecSpec
     from .schemas.instrument import Geometry, Instrument
+    from .schemas.pattern import require_two_theta
+
+    def refuse(flag: str, value: object, exc: ValidationError) -> None:
+        why = str(exc.errors()[0]["msg"]).removeprefix("Value error, ")
+        p.error(f"{flag} {value}: {why}")
+
+    # the file every other option is for is opened after the search, which can
+    # take minutes, so where it goes is checked before
+    if args.json is not None:
+        out = Path(args.json)
+        if out.is_dir() or not out.parent.is_dir():
+            p.error(f"cannot write {args.json}: " + (
+                "it is a folder" if out.is_dir() else
+                f"there is no folder {out.parent}"))
+    # the limits are SearchSpecSpec's, which a project file is held to as well
+    typed = {"systems": ("--systems", systems and list(systems)),
+             "min_d_axis": ("--min-d", args.min_d),
+             "max_d_axis": ("--max-d", args.max_d),
+             "budget_seconds": ("--budget", args.budget),
+             "total_budget_seconds": ("--total-budget", args.total_budget),
+             "shift_allowance_deg": ("--shift-allowance", args.shift_allowance)}
+    try:
+        spec = SearchSpecSpec(**{name: value for name, (_, value) in typed.items()
+                                 if value is not None}).to_spec()
+    except ValidationError as exc:
+        refuse(*typed[str(exc.errors()[0]["loc"][0])], exc)
+    try:
+        instrument = Instrument.debye_scherrer(wavelength=args.wavelength)
+    except ValidationError as exc:
+        refuse("--wavelength", args.wavelength, exc)
+    if args.radius is not None and not args.radius > 0.0:
+        p.error(f"--radius {args.radius}: a goniometer radius is above 0 mm")
+    if args.geometry == "bragg_brentano" and args.radius is None:
+        p.error("--geometry bragg_brentano needs --radius, the goniometer "
+                "radius in mm")
+    if args.geometry != "debye_scherrer":
+        instrument = instrument.model_copy(update={"geometry": Geometry(
+            kind=args.geometry, goniometer_radius_mm=args.radius)})
 
     # what the reader repaired or assumed goes to stderr before anything else:
     # a reversed scan or a dropped duplicate changes the numbers below it, and
@@ -434,32 +526,22 @@ def _index(argv: list[str]) -> int:
     try:
         data = read_pattern(args.pattern, diagnostics=read_notes,
                             **({} if args.scan is None else {"scan": args.scan}))
+        require_two_theta(data, "rietx index", instrument=instrument)
     except ScanNotChosen as exc:
         # the reader's listing in the command line's own spelling
         p.error(str(exc).replace("scan=<n>", "--scan <n>")
                 .replace(", or call list_scans(path) for them as data", "")
                 .replace("  scan=", "  --scan "))
+    except OSError as exc:
+        p.error(f"cannot read {args.pattern}: {exc.strerror or exc}")
+    except ValueError as exc:       # a reader's refusal, which names the file
+        p.error(str(exc))
     for note in read_notes:
         print(note, file=sys.stderr)
-    instrument = Instrument.debye_scherrer(wavelength=args.wavelength)
-    if args.geometry != "debye_scherrer":
-        # built rather than assigned: Geometry's validator refuses a
-        # bragg_brentano with no radius, and that refusal is the point
-        instrument = instrument.model_copy(update={"geometry": Geometry(
-            kind=args.geometry, goniometer_radius_mm=args.radius)})
-    spec_kw: dict = {}
-    if systems:
-        spec_kw["systems"] = systems
-    for name, value in (("min_d_axis", args.min_d), ("max_d_axis", args.max_d),
-                        ("budget_seconds", args.budget),
-                        ("total_budget_seconds", args.total_budget),
-                        ("shift_allowance_deg", args.shift_allowance)):
-        if value is not None:
-            spec_kw[name] = value
-    spec = SearchSpec(**spec_kw)
 
     if args.ceiling:
-        _print_ceiling(spec, engines, validate=not args.no_validate)
+        _print_ceiling(spec, engines, preset=args.preset,
+                       validate=not args.no_validate)
         return 0
 
     result = index_pattern(data=data, instrument=instrument,
@@ -469,37 +551,60 @@ def _index(argv: list[str]) -> int:
                            size_background=args.size_background,
                            formula=args.formula, temperature=temperature)
     print(result)
-    if args.json:
-        from pathlib import Path
-
-        Path(args.json).write_text(result.model_dump_json(indent=2),
-                                   encoding="utf-8")
+    if args.json is not None:
+        try:
+            out.write_text(result.model_dump_json(indent=2), encoding="utf-8")
+        except OSError as exc:
+            p.error(f"cannot write {args.json}: {exc.strerror or exc}")
         print(f"\nwrote {args.json}")
     return 0 if result.candidates else 1
 
 
-def _print_ceiling(spec, engine_names, *, validate: bool) -> None:
-    """The pre-run cost answer, printed with its own epistemics: the search and
-    probe lines are arithmetic the per-system budgets enforce, the validation
-    line is a measured range, and the typical line is why the worst case is not
-    an ETA (``engines.estimate_ceiling``)."""
-    from .indexing.engines import estimate_ceiling
+def _print_ceiling(spec, engine_names, *, preset: str | None, validate: bool) -> None:
+    """The pre-run cost answer.  A run under a ceiling, the preset's or the
+    caller's ``--total-budget``, stops at it, so that ceiling is the worst case
+    unless the per-system limits end the search first.  Those limits' sum is
+    arithmetic, and the validation line and the typical line are measured
+    (``engines.estimate_ceiling``)."""
+    from .indexing.engines import (
+        DEFAULT_SEARCH_PRESET,
+        MEASURED_TYPICAL_SECONDS,
+        SEARCH_PRESET_INFO,
+        SEARCH_PRESETS,
+        estimate_ceiling,
+    )
 
+    preset = preset or DEFAULT_SEARCH_PRESET
     est = estimate_ceiling(spec, engines=engine_names, validate=validate)
     lo, hi = est.validation_seconds_each
-    t_lo, t_hi = est.typical_seconds
-    print(f"worst case: {est.worst_case_seconds:.0f} s   "
-          f"(search {est.search_seconds:.0f} + probe {est.probe_seconds:.0f}, "
-          "arithmetic on the per-system budgets; "
-          f"+ validation {est.validation_calls} fits x {lo:g}-{hi:g} s, "
-          "a measured range — the fit's cost is data-dependent)")
-    print(f"measured typical: {t_lo:g}-{t_hi:g} s per real dataset "
-          "(searches finish their systems early far more often than not)")
-    print(f"a --total-budget binds within ~{est.granularity_seconds:g} s "
-          "(the longest uninterruptible stretch)")
+    ceiling = spec.total_budget_seconds
+    if ceiling is not None:
+        ceiling = ceiling or None       # 0 asks for no stop
+        whose, typical = "--total-budget", MEASURED_TYPICAL_SECONDS
+    else:
+        ceiling = SEARCH_PRESETS[preset]
+        whose = f"the {preset!r} preset"
+        typical = SEARCH_PRESET_INFO[preset].typical_seconds
+    limits = (f"search {est.search_seconds:.0f} + probe {est.probe_seconds:.0f}, "
+              "arithmetic on the per-system budgets; "
+              f"+ validation {est.validation_calls} fits x {lo:g}-{hi:g} s, "
+              "a measured range — the fit's cost is data-dependent")
+    stop = None if ceiling is None else ceiling + est.granularity_seconds
+    if stop is not None and (est.unmodelled or stop < est.worst_case_seconds):
+        print(f"worst case: {stop:.0f} s   ({whose} stops the run at {ceiling:g} s, "
+              f"and ~{est.granularity_seconds:g} s is its longest uninterruptible stretch)")
+        print(f"with no such stop: {est.worst_case_seconds:.0f} s   ({limits})")
+    else:
+        print(f"worst case: {est.worst_case_seconds:.0f} s   ({limits})")
+        if ceiling is None:
+            print(f"a --total-budget binds within ~{est.granularity_seconds:g} s "
+                  "(the longest uninterruptible stretch)")
+    print(f"measured typical: {typical[0]:g}-{typical[1]:g} s per real dataset"
+          + (" with no stop" if whose == "--total-budget" else "")
+          + " (searches finish their systems early far more often than not)")
     if est.unmodelled:
         print(f"NOT modelled: engine(s) {', '.join(est.unmodelled)} — "
-              "the worst case above omits their cost")
+              "the per-system arithmetic omits their cost")
 
 
 #: The commands by name: what :func:`main` runs, and what it offers for a

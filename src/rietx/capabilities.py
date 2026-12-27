@@ -355,8 +355,8 @@ class Capabilities(Base):
     #: ``SYSTEM_ORDER`` verbatim — the order *is* information (cheapest first)
     crystal_systems: list[str] = Field(default_factory=list)
     #: Bravais centrings a search tries by default in each system,
-    #: ``engines.CENTRINGS`` verbatim.  A caller may ask for monoclinic I too
-    #: (``engines.ASKABLE_CENTRINGS``)
+    #: ``engines.CENTRINGS`` verbatim.  A caller may ask for monoclinic A and I
+    #: and orthorhombic A and B too (``engines.ASKABLE_CENTRINGS``)
     centrings: dict[str, list[str]] = Field(default_factory=dict)
     shift_templates: list[str] = Field(default_factory=list)
     modes: list[Mode] = Field(default_factory=list)
@@ -710,6 +710,7 @@ def _features() -> dict[str, bool]:
         "surface_roughness": "surface_roughness" in Geometry.model_fields,
         "capillary_absorption": "mu_r" in Geometry.model_fields,
         "flat_plate_absorption": "mu_t" in Geometry.model_fields,
+        "automatic_divergence_slit": "divergence_slit" in Geometry.model_fields,
         "anomalous_dispersion": "dispersion" in Source.model_fields,
         # the additive component seam (WP-1102).  Schema-shaped rather than
         # surface-shaped because the seam is a *field*, not an export: a client

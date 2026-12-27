@@ -47,6 +47,18 @@ def nac(tmp_path_factory):
     return _fitted(tmp_path_factory, "nac")
 
 
+def test_the_first_compile_of_an_opened_project_is_kept(tmp_path_factory):
+    """Opening a project moves to its last step and leaves that step's site
+    counts to be looked up.  The first compile did the lookup and so changed
+    the state it was cached under, and the next ask compiled again."""
+    project = build_example("fap", tmp_path_factory.mktemp("preview-opened"))
+    assert isinstance(project.refinement._answer_split, str)    # still to look up
+    base = preview._base(project)
+    assert preview._base(project) is base
+    project.refinement.checkout(project.history.head)           # moves nothing
+    assert preview._base(project) is base
+
+
 def _fit_cut(project) -> float:
     """The window fraction the last fit's last stage ran at, read off its
     result rather than through the preview's own reading of the tree."""
@@ -282,11 +294,11 @@ def test_the_values_header_names_a_formula_tie_s_row(tmp_path_factory):
     tie, and it moves with the variable it reads."""
     project = build_example("nac", tmp_path_factory.mktemp("preview-formula"))
     r = project.refinement
-    biso = preview._base(project).values["phases.0.atoms.0.biso"]
+    biso = preview._base(project).values["phases.0.atoms.Ca1.biso"]
     r.add_variable("half_b", biso / 2)
-    r.tie("phases.0.atoms.0.biso", expression="2*half_b")
+    r.tie("phases.0.atoms.Ca1.biso", expression="2*half_b")
     answer = preview.evaluate(project, {"values": {"vars.half_b": biso / 2 + 0.1}})
-    assert answer.header["values"]["phases.0.atoms.0.biso"] == pytest.approx(biso + 0.2)
+    assert answer.header["values"]["phases.0.atoms.Ca1.biso"] == pytest.approx(biso + 0.2)
 
 
 # ---------------------------------------------------------------- nothing written

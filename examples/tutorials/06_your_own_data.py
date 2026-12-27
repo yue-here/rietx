@@ -65,9 +65,9 @@ diag = rx.diagnose(
 diag
 
 # %% [markdown]
-# Read `signal_cutoffs` and `dead_channels` first.
-# They say where to set `TWO_THETA_LIMITS` and which channels to exclude.
-# `dead_channels` needs a σ column, and reads `not checked (no measured σ)` when the file gives none.
+# Every row is measured over the whole scan, so set `TWO_THETA_LIMITS` from the plot above.
+# `dead_channels` names channels to exclude.
+# It needs a σ column, and reads `not checked (no measured σ)` when the file gives none.
 # A `steps_per_fwhm` below five limits what the peak shape can tell you, and the fit reports it again.
 # A line in `contamination` needs its range excluded.
 # [How to check a pattern before fitting](https://rietx.org/docs/stable/guides/check.html#read-the-pattern-diagnostics) explains every row.
@@ -98,7 +98,7 @@ data.plot(model=ref, two_theta_limits=(25, 35))
 # %% [markdown]
 # Every observed peak in the window should have a tick under it.
 # From an anode the ticks include each reflection's Kα2 line, so most peaks have a pair.
-# An offset that is the same at every angle points to the zero shift.
+# An offset that is nearly the same at every angle points to the zero shift, or on a flat plate to the specimen's height.
 # An offset that grows with angle points to the cell or the wavelength.
 # Least squares moves a tick only while it still overlaps its peak, so correct a larger offset in the CIF or the instrument first.
 # A peak with no tick points to a phase you have not given a CIF for.
@@ -128,7 +128,7 @@ pawley.plot()
 #
 # ## Rietveld
 #
-# `mccusker_structural` frees the scale and background first, then the zero shift, the cell and the peak widths, then the atoms.
+# `mccusker_structural` frees the scale and background first, then the zero shift (on a flat plate in reflection, the specimen displacement), the cell and the peak widths, then the atoms.
 # [Plan presets](https://rietx.org/docs/stable/reference/plans.html) draws its stages and those of every other plan.
 
 # %%

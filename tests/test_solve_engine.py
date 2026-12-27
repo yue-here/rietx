@@ -783,3 +783,33 @@ def test_nac_is_recovered_from_its_pawley_intensities(nac, on):
         raw_hits += raw <= RECOVERY_ANG
     assert hits >= 2
     assert raw_hits >= 2
+
+
+@pytest.mark.parametrize("a, c, beta, missed", [(12.0, 7.0, 140.0, False),
+                                               (25.0, 5.0, 130.0, True)])
+def test_the_nearest_image_is_found_in_an_oblique_cell(a, c, beta, missed):
+    """Two copies of a solution are compared by the distance to the nearest
+    image.  In a long oblique cell the 27 cells around the minimum image miss
+    it for some pairs (11 % of them at 25 × 5 × 5 Å and β 130°, by up to 1.3 Å),
+    and such a pair read further apart than it is."""
+    from types import SimpleNamespace
+
+    from rietx.solve.chemistry import _lattice
+
+    b = 5.0
+    cb = a * c * np.cos(np.radians(beta))
+    g = np.array([[a * a, 0.0, cb], [0.0, b * b, 0.0], [cb, 0.0, c * c]])
+    eq = SimpleNamespace(g=g, rot=np.eye(3)[None], tran=np.zeros((1, 3)))
+    rng = np.random.default_rng(0)
+    xa, xb = rng.random((40, 3)), rng.random((40, 3))
+    d2, disp = cl._pair_d2(eq, xa, xb)
+    cells = _lattice([8, 1, 8])
+    raw = xb[None] - xa[:, None]
+    every = raw[:, :, None] + cells + np.round(-raw)[:, :, None]
+    exact = np.einsum("abni,ij,abnj->abn", every, g, every).min(axis=2)
+    np.testing.assert_allclose(d2, exact, rtol=1e-9)
+    np.testing.assert_allclose(np.einsum("abi,ij,abj->ab", disp, g, disp), d2, rtol=1e-9)
+    one = raw - np.floor(raw + 0.5)
+    one = one[:, :, None] + cl._CELLS27
+    one = np.einsum("abni,ij,abnj->abn", one, g, one).min(axis=2)
+    assert np.any(one > exact * (1 + 1e-9)) == missed

@@ -168,11 +168,74 @@ def test_skip_returns_seven_results_and_one_recorded_failure(
     failure = result.failures[0]
     assert failure.index == FAIL_INDEX
     assert "SVD did not converge" in failure.exception
+    assert failure.x is None  # the series was given no coordinate
     # the failed index is simply absent, not present with a placeholder
     assert FAIL_INDEX not in [e.index for e in result.entries]
     assert seen == [0, 1, 2, 3, 5, 6, 7]
     assert len(series.results_) == N_PATTERNS - 1
     assert len(series.failures_) == 1
+
+
+def test_the_table_has_a_row_for_a_failed_pattern(eight_patterns, fail_on_pattern,
+                                                  tmp_path):
+    """``to_table`` promises one row per pattern and left the failed one out, so a
+    temperature that would not fit read as one never measured."""
+    result = _series().fit(eight_patterns, x=[300.0 + 10 * i for i in range(N_PATTERNS)],
+                           x_label="T (K)", plan="mccusker_default")
+    assert result.failures[0].x == 300.0 + 10 * FAIL_INDEX
+    header, rows = result.to_table(paths=["phases.0.cell.a"])
+    assert [row[0] for row in rows] == list(range(N_PATTERNS))
+    failed = dict(zip(header, rows[FAIL_INDEX], strict=True))
+    assert failed.pop("T (K)") == 300.0 + 10 * FAIL_INDEX
+    assert (failed.pop("index"), failed.pop("label"), failed.pop("status")) == (
+        FAIL_INDEX, result.failures[0].label, "failed")
+    assert set(failed.values()) == {None}
+    result.write_csv(tmp_path / "series.csv")
+    assert len((tmp_path / "series.csv").read_text(encoding="utf-8").splitlines()) == 1 + N_PATTERNS
+
+    # no coordinate: the index, as every other row; and an older document, whose
+    # failure lost the coordinate its entries kept, leaves the cell blank
+    bare = result.model_copy(deep=True)
+    bare.failures[0].x = None
+    assert bare.to_table(paths=[])[1][FAIL_INDEX][2] is None
+    for e in bare.entries:
+        e.x = None
+    assert [row[2] for row in bare.to_table(paths=[])[1]] == [float(i) for i in range(N_PATTERNS)]
+
+
+def test_a_stop_counts_a_failed_pattern_as_reached(eight_patterns, fail_on_pattern):
+    """A failed pattern was reached, and the stop names only the ones after it.
+    The message counted the fits, so the failed one was "never started"."""
+    from rietx.optimize.cancel import CancelToken
+
+    token = CancelToken()
+    result = _series().fit(
+        eight_patterns, cancel=token, plan="mccusker_default",
+        on_result=lambda k, r: token.cancel() if k == FAIL_INDEX + 1 else None)
+    assert [e.index for e in result.entries] == [0, 1, 2, 3, 5]
+    [stop] = [d for d in result.diagnostics if d.code == "SEQUENTIAL_CANCELLED"]
+    assert stop.message == ("The forward chain was cancelled after 6 of 8 patterns. "
+                            "Patterns 6 (p006) to 7 (p007) have no fit.")
+
+
+@pytest.mark.parametrize(("unreached", "names", "pass_name", "said"), [
+    ([0, 1], ["a", "b", "c"], "backward",
+     "The backward chain was cancelled after 1 of 3 patterns. "
+     "Patterns 0 (a) to 1 (b) have no fit."),
+    ([2], ["a", "b", "c"], "forward",
+     "The forward chain was cancelled after 2 of 3 patterns. Pattern 2 (c) has no fit."),
+    ([], ["a", "b", "c"], "forward",
+     "The forward chain was cancelled after 3 of 3 patterns. "
+     "Every pattern had been reached."),
+])
+def test_a_stop_names_the_ends_of_what_it_left(unreached, names, pass_name, said):
+    from rietx.sequential import _cancelled_diagnostic
+
+    d = _cancelled_diagnostic(unreached, names, pass_name=pass_name)
+    assert d.message == said
+    # the default view prints ``where`` whole, and a stopped ramp can leave hundreds
+    assert d.where == []
+    assert ("Re-run" in d.suggestion) == bool(unreached)
 
 
 def test_skip_fits_the_next_pattern_cold(eight_patterns, fail_on_pattern):

@@ -94,12 +94,11 @@ from .representation.irreps import (
 )
 from .symmetry import (
     D_RANGE_SLACK,
-    HKL_GRID_FIX,
-    MAX_HKL_GRID_POINTS,
     OperatorGroup,
     ReflectionSet,
     _laue_rotations,
     _order_by_d,
+    _refuse_large_grid,
     get_spacegroup,
 )
 
@@ -311,13 +310,8 @@ def lattice_two_theta(space_group,
     sg = _resolve(space_group)
     d_min = wavelength / (2.0 * np.sin(np.radians(two_theta_max / 2.0)))
     bounds = [int(np.floor(cell[i] / d_min)) + 1 for i in range(3)]
-    n_grid = np.prod([2 * b + 1 for b in bounds])
-    if n_grid > MAX_HKL_GRID_POINTS:
-        raise ValueError(
-            f"refusing to enumerate the reciprocal lattice for cell "
-            f"a={cell[0]:g}, b={cell[1]:g}, c={cell[2]:g} Å at "
-            f"d_min={d_min:.4g} Å: {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
+    _refuse_large_grid(cell, d_min, f"λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°",
+                       what="the reciprocal lattice")
     grids = np.meshgrid(*[np.arange(-b, b + 1) for b in bounds], indexing="ij")
     hkl = np.column_stack([g.ravel() for g in grids]).astype(np.int64)
     hkl = hkl[~np.all(hkl == 0, axis=1)]
@@ -359,14 +353,8 @@ def _parent_grid(sg, cell, wavelength: float, two_theta_max: float, *,
     hmax = int(np.floor(a / d_min)) + margin
     kmax = int(np.floor(b / d_min)) + margin
     lmax = int(np.floor(c / d_min)) + margin
-    n_grid = (2 * hmax + 1) * (2 * kmax + 1) * (2 * lmax + 1)
-    if n_grid > MAX_HKL_GRID_POINTS:
-        raise ValueError(
-            f"refusing to enumerate satellites for cell a={a:g}, b={b:g}, "
-            f"c={c:g} Å at d_min={d_min:.4g} Å (λ={wavelength:g} Å, "
-            f"2θ_max={two_theta_max:g}°): index ranges ±{hmax}, ±{kmax}, "
-            f"±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
+    _refuse_large_grid(cell, d_min, f"λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°",
+                       what="satellites", margin=margin)
 
     rng = [np.arange(-n, n + 1) for n in (hmax, kmax, lmax)]
     H, K, L = np.meshgrid(*rng, indexing="ij")

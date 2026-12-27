@@ -254,13 +254,18 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
 - [x] The strain extraction's growth with the reflection count (WP-2347, #2104).
       **Done 2026-12-24 by WP-2004** (PR #2601), which replaced the extraction. PR #2591, this WP's
       own cure for the old one, is superseded and not merged. The 2026-12-24 entry compares them.
-- [ ] The strain screen is still most of a large cell's report: 36 of 42 s at 1 175 reflections, 26 s
+- [x] The strain screen is still most of a large cell's report: 36 of 42 s at 1 175 reflections, 26 s
       of it the fit with a width per reflection. Look for a cheaper step in that fit. Ordered by
       2θ, its normal matrix is zero between peaks that share no point, so measure its bandwidth first.
+      **Done 2026-12-26** (that entry): solved sparse where at most a quarter of it is nonzero.
 - [ ] The misfit twin's windows (Inherited, WP-2347).
 - [ ] A cheaper product for the Le Bail gap's Hessian, chosen on density (Inherited, WP-2004).
 - [ ] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
       report is built (Inherited, WP-2004).
+- [x] A large normal matrix no longer costs 60 times more on many BLAS threads than on one
+      (`lapack.gram`, 2026-12-24).
+- [ ] `eigh` and `solve` still slow down on every logical core (2026-12-24 entry, *Left*). The cure
+      is a BLAS thread limit, which holds for the whole process, so it is the maintainer's call.
 - [ ] Say that a report's cost grows with the reflection count where the cost is given: the `fit`
       docstring, `reference/report.md` and the skill's `series.md` (#2104). PR #2591's branch has the
       sentences, with its own numbers.
@@ -283,6 +288,81 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-26 — the strain screen solves its matrix sparse where it is mostly zeros (ghostshift runner)
+
+The screen takes about half the time it did on a pattern whose peaks do not all overlap. Its largest
+fit has a height and a width per reflection, and two peaks that share no point have a zero between
+them. `report/strain._as_solved` hands that matrix to the step solve as sparse, which the solve already
+takes for a Pawley fit (WP-2315), and each step starts from the bounds the last one ended on.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, processor seconds of the screen alone, one
+run each; other work ran on the machine). The Lorentzian width is `instrument.profile.x` on a
+4 000-point Cu Kα pattern.
+
+| reflections | width | share nonzero | dense | sparse |
+|---|---|---|---|---|
+| 834 | 0.03 | not read | 13.0 | 8.4 |
+| 834 | 0.1 | 0.13-0.24 | 12.5 | 6.5 |
+| 834 | 0.4 | 0.35-0.54 | 17.8 | 18.0 |
+| 834 | 1.5 | 0.76-0.98 | 41 | 65 |
+| 1 653 | 0.03 | not read | 60 | 23 |
+| 1 653 | 0.1 | not read | 47 | 27 |
+
+So the switch is at a quarter nonzero (`_SPARSE_FILL`), and a pattern of very broad peaks keeps the
+dense solve. Both solves stop at the same tolerance. The screen's r², ΔBIC and condition number
+agree to 1e-9 on these patterns.
+
+*Left.* What remains at 1 653 reflections is spread over real iterations: 667 sparse factorisations,
+the solve over the strain cone and the summing of the matrix. No part of it repeats another.
+The other half of a large report is the Le Bail gap and the misfit twin, whose tasks stay open.
+WP-2347's entry of the same day has the sweep that measured this.
+
+### 2026-12-24 (second) — a large product stalled on every BLAS thread (ghostshift runner)
+
+A report on a large structure took up to five times longer on a PC with many cores than it needed
+to, and most of that is gone. The cause was one matrix product. numpy forms `A @ A.T` with BLAS
+`syrk`. Once the matrix has 8 rows a thread, OpenBLAS runs `syrk` on every logical core and the
+threads wait on one another, so any other work on the machine stalls them all. `lapack.gram` forms
+the same matrix in blocks of 96 rows, off the diagonal with `gemm`, and that did not stall.
+
+*Measured* (Windows 11, Ryzen 3900X, 12 cores and 24 threads, `[dev]`, Python 3.12, OpenBLAS 0.3.34;
+seconds of wall time, one to three runs a cell; other work ran on the machine, which moved a repeat
+by up to 25 %). In the last column's session one thread took 35 s for the acridine fit and 32 s for its
+report.
+
+| | 1 thread | 4 threads | 24 (the default), before | 24, after |
+|---|---|---|---|---|
+| nac, SRM 660c, cpd-1a: fit | 1.0, 1.2, 3.9 | 1.0, 1.3, 3.7 | 1.1, 1.2, 3.7 | as before |
+| cpd-1a report | 3.1 | 3.3 | 3.7 | 4.0 |
+| acridine form IX (COD 2242872): fit | 26 | 27 | 26 | 31 |
+| the same, report | 25 | 24 | 39 | 33 |
+| the same report, four processes at once | 44 | 43 | 233 | 51 |
+| Nb₁₈W₁₆O₉₃, 886 reflections: report | 13 | 8.6 | 64 | 16 |
+| Nb₁₈W₁₆O₉₃, 886 Pawley intensities: fit | 10 | 9.8 | 91 | 43 |
+| the same fit, four at once | 13 | 15 | not run | 127 |
+
+- *By size*, at 24 threads against one: `syrk` of 300 × 2 048, 5 ms to 300-630 ms; `solve` of 100
+  unknowns, 0.06 ms to 32-64 ms; `eigh` of 60, 0.3 ms to 1.6 ms; `cholesky` of 300, 0.4 ms to 1 ms.
+  From 1 to 12 threads the worst was `solve`, 30 times.
+- *Numbers.* Up to 96 columns the product is numpy's own call. nac, SRM 660c, cpd-1a and acridine
+  are the same bits. The structural fit of the large cell moved by at most 1e-7 esd, and its esds
+  by 3e-8 of themselves. A thread count already moves more: 3e-6 esd, 4e-5 of an esd.
+- *The kernels' own pool* (`model/compiled.py`) makes no BLAS call and is untouched.
+
+*Left.* What remains at 24 threads is inside LAPACK's `eigh` and `solve`, where no call site can
+choose. It is 40 of the large Pawley fit's 43 s. A limit on BLAS threads during a fit would cure it,
+and on OpenBLAS that limit holds for the whole process. The embedding guide names the variable.
+`docs/practice.md` § BLAS threads in one process has what other packages do. The magnetic and
+distortion-mode modules form a few products of the same shape. They are small and were left.
+
+*Generality* (the `generality-review` judge, on the merge into stack 13). `lapack._GRAM_TILE`: weak as written at tier 1,
+holds with its replacement row, which is applied. The setting moves time and no answer, so its tier is `invariant`, as the
+table's other block sizes are. The row now says that at 12 logical cores or fewer a block still runs threaded.
+- The test now also runs with blocks of 7 rows and of 10 000. The comment on the constant gives the cost at 4 and 12 threads.
+- The embedding guide said "16 or more logical cores". Only a 24-thread PC was timed, so it now gives that timing.
+- Not changed: the judge reads `report.strain._BLOCK_POINTS`, at tier 1, as the same kind of setting and so misfiled. It also
+  notes that Macs run the blocks too, with Apple's library, and that nobody has timed that.
 
 ### 2026-12-24 — the strain extraction was replaced on main, and this WP stays open for the rest
 

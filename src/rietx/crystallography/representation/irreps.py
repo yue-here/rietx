@@ -744,12 +744,12 @@ def star(space_group, k) -> tuple[KVector, ...]:
     """
     sg = _resolve(space_group)
     kk = as_kvector(k)
-    seen: dict[KVector, None] = {}
+    # many operations share an arm, and reducing one costs more than finding it
+    arms = set()
     for op in sg.operations().sym_ops:
         r = _op_rotation(op)
-        arm = tuple(sum(Fraction(int(r[a][b])) * kk[a] for a in range(3)) for b in range(3))
-        seen[canonical_kvector(sg, arm)] = None
-    return tuple(sorted(seen))
+        arms.add(tuple(sum(Fraction(int(r[a][b])) * kk[a] for a in range(3)) for b in range(3)))
+    return tuple(sorted({canonical_kvector(sg, arm) for arm in arms}))
 
 
 # --------------------------------------------------------------------------

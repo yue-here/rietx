@@ -58,12 +58,14 @@ import dataclasses
 import numpy as np
 
 from ..optimize.cancel import RefinementCancelled
+from ..optimize.lm import ProfileStop
 from ..schemas.interval import (
     PARAMETER_INTERVAL_BRACKET_GROWTH,
     PARAMETER_INTERVAL_CHI2_TOL,
     PARAMETER_INTERVAL_LEVEL,
     PARAMETER_INTERVAL_MAX_REFITS,
     PARAMETER_INTERVAL_SETTLE_RUNS,
+    PARAMETER_INTERVAL_STOP_TOL,
     PARAMETER_INTERVAL_XTOL,
     ParameterInterval,
     ParameterIntervalPoint,
@@ -80,6 +82,8 @@ _U = "rxPosU"
 class _Group:
     phase: int
     atoms: tuple[int, ...]
+    #: each atom's path base (``phases.i.atoms.j``), parallel to ``atoms``
+    sites: tuple[str, ...]
     n: int
     dof0: tuple[str, ...]
 
@@ -91,13 +95,14 @@ def _groups(model) -> list[_Group]:
         for group in getattr(msites, "cosited", ()) if msites is not None else ():
             n = msites.n_dofs(group[0])
             if n:
-                out.append(_Group(ip, tuple(group), n, tuple(
-                    f"phases.{ip}.atoms.{j}.moment.dof0" for j in group)))
+                sites = tuple(cp.atom_bases[j] for j in group)
+                out.append(_Group(ip, tuple(group), sites, n,
+                                  tuple(f"{site}.moment.dof0" for site in sites)))
     return out
 
 
 def _site(g: _Group, k: int) -> str:
-    return f"phases.{g.phase}.atoms.{g.atoms[k]}"
+    return g.sites[k]
 
 
 def _scale(result) -> float:
@@ -142,6 +147,8 @@ def _not_pinnable(g: _Group, free: set[str], moving: set[str], values) -> str | 
 def _settle(trial, data, label: str, cancel, settled: float):
     """Refit ``trial`` until its data χ² stops falling; (χ², result, runs, error)."""
     best, last, runs, error = None, None, 0, None
+    trial._profile_stop = ProfileStop(
+        tol=settled * PARAMETER_INTERVAL_STOP_TOL / PARAMETER_INTERVAL_CHI2_TOL)
     while runs < PARAMETER_INTERVAL_SETTLE_RUNS:
         runs += 1
         try:

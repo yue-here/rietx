@@ -1218,11 +1218,7 @@ def test_a_single_line_source_writes_no_doublet(tmp_path):
 
 
 def _not_written(inst, path) -> list:
-    """The writer's notices for ``inst`` with every refine flag off."""
-    from rietx.io.instrument_profile import _iter_parameters
-
-    for param in _iter_parameters(inst):
-        param.vary = False
+    """The writer's notices for ``inst``."""
     found: list = []
     rx.write_gsas_prm(inst, path, diagnostics=found)
     return [d for d in found if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
@@ -1230,22 +1226,18 @@ def _not_written(inst, path) -> list:
 
 def test_the_written_file_says_what_it_could_not_state(tmp_path):
     """The notice names what this instrument loses and no more (WP-2006 Ruling
-    9): no ``.prm`` states a geometry or a radius, so those are the docstring's,
-    and an ordinary preset writes in silence."""
-    inst = rx.Instrument.bragg_brentano()
-    inst.profile.u.vary = True
-    diagnostics: list = []
-    rx.write_gsas_prm(inst, tmp_path / "said.prm", diagnostics=diagnostics)
-    (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
-    assert row.level == "warning"
-    assert "every refine flag" in row.message and "geometry" not in row.message
-
+    9): no ``.prm`` states a geometry, a radius or a refine flag, so those are the
+    docstring's, and an ordinary preset writes in silence."""
     path = tmp_path / "x.prm"
+    freed = rx.Instrument.bragg_brentano()
+    freed.profile.u.vary = True
+    assert _not_written(freed, path) == []
     assert _not_written(rx.Instrument.debye_scherrer(wavelength=0.4), path) == []
     assert _not_written(rx.Instrument.bragg_brentano(), path) == []
     lab = rx.Instrument.bragg_brentano()
     lab.geometry.sample_displacement.value = 0.05
     (row,) = _not_written(lab, path)
+    assert row.level == "warning"
     assert "specimen displacement" in row.message
     assert "GSAS-II" not in row.message
 

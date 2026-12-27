@@ -8,11 +8,14 @@ It belongs with [Sequential refinement](series.md), which gives the calls and th
 A rejected warm fit escalates one attempt at a time: the collapsed warm refit, then the full staged plan from the warm state, then the full staged plan from the starting models.
 Under `staged=True` the first attempt already is the staged warm fit, so the ladder has two attempts, `"warm_staged"` and `"cold"`, and `"warm"` never appears.
 Each attempt runs only when the trigger still fires on the best attempt so far, and the entry keeps the best.
-Best is an accepted attempt over a rejected one, then one that finished over one the bound cut, then the lower least-squares cost.
+Best is an accepted attempt over a rejected one, then one that fits better than the background alone over one that does not, then one that finished over one the bound cut, then the lower least-squares cost.
 `SeriesEntry.rungs_tried` names the attempts, and `SeriesEntry.n_iterations` sums those that returned a fit.
 The middle attempt matters most, because throwing a warm start away roughly triples the work.
 
-What triggers the ladder is a warm attempt that raised or was rejected: it diverged, or carries an `error` diagnostic such as `MODEL_FAR_FROM_DATA`.
+What triggers the ladder is a warm attempt that raised, was rejected, or fits no better than the background alone.
+Rejected means it diverged or carries an `error` diagnostic.
+The third is Hamilton's {cite}`hamilton1965` test of the attempt against the background refitted with no phase, at the 0.05 level and at the effective number of observations the esds use (`Statistics.esd_inflation`).
+`Statistics.rwp` and `Statistics.rwp_without_phases` on the entry are its two numbers.
 A `max_iter` attempt is not rejected.
 Each trigger is a property of this pattern's own fit, readable once it finishes, that a different start could fix.
 An Rwp comparison is not a default trigger.
@@ -22,7 +25,7 @@ On a series where an unmodelled phase appears part-way, it refitted every later 
 A guard finding such as `HIGH_CORRELATION` is neither, since it fires on converged patterns and no attempt changes the model or data behind it.
 
 A GoF step is not a trigger.
-A collapsed warm fit can converge with no `error` code and still stop in a wrong minimum.
+A collapsed warm fit can converge, beat the background and still stop in a wrong minimum.
 On a two-phase synthetic chain, run with the closing stage on (`closing_window_tol`) and a 1e-9 stop, it kept the minor phase's c axis 0.34 Å off, at a GoF of 2.05 where the pattern it started from reached 1.02, while the staged plan from the same start found the truth.
 The ladder does not retry such a pattern, because two refiners would act differently on the same ratio, and GoF is Rwp over its expected value, which is no evidence for an automatic action.
 `SeriesEntry.warm_gof_over_seed` records the ratio on every warm pattern: the first warm attempt's GoF over the GoF of the pattern its warm start came from.
@@ -53,14 +56,20 @@ Your own `prepare` and `constrain` are never guarded: a raise there ends the ser
 
 A fit still rejected after the last attempt is quarantined, and [`SEQUENTIAL_UNRECOVERED`](diagnostics-series.md#sequential_unrecovered) names it and its `error` code.
 Its successor warm-starts from the last accepted pattern, and the accepted median never sees the failure.
+`SeriesEntry.carried` is `False` on it.
 Otherwise one failure would seed its neighbour with a bad start and drag the median that `rwp_over_median` and your `reseed_factor` read.
 
-A pattern that converged at a high Rwp with no `error` code is not quarantined, and nothing calls it an outlier.
+A pattern whose every attempt fits no better than the background alone is stepped over in the same way, and `SeriesEntry.carried` is `False` on it too.
+It is not called a failure, and no code names it.
+A blank frame and a beam dump end there under a right model, and so does a frame whose peaks have moved too far for any of the three starts.
+Carried on, such a frame hands its neighbour a cell nothing measured: with three blank frames in a synthetic LaB₆ ramp, the next real frame ended at an Rwp of 0.76 to 0.96, against 0.04 when they are stepped over.
+
+A pattern that converged at a high Rwp, beat the background and carries no `error` code is not quarantined, and nothing calls it an outlier.
 `SeriesEntry.rwp_over_median` records how far its Rwp sits above the median of the patterns accepted before it, and it seeds its successor and joins the median like any accepted pattern.
 Rwp cannot say why it rose.
 Near a converged fit Rwp is GoF times R<sub>exp</sub>, and three measured causes divide between the two factors:
 
-- A blank frame has a GoF like its neighbours' (1.00 against 1.06) and an R<sub>exp</sub> four times theirs (0.159 against 0.040), because it is background and noise, fitted perfectly.
+- A blank frame over a strong background has a GoF like its neighbours' (1.00 against 1.06) and an R<sub>exp</sub> four times theirs (0.159 against 0.040), because it is background and noise, fitted perfectly.
 - A correct model over counts that fell 4× also keeps its GoF and doubles its R<sub>exp</sub>. It is a sound measurement.
 - An unmodelled phase raises the GoF: 16.7 against 1.04.
 
