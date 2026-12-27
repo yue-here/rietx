@@ -6,7 +6,7 @@ It belongs with [Sequential refinement](series.md), which gives the calls and th
 ## The orientation on each pattern
 
 A commit folds a rigid body's turn into its orientation, so its `rotation` rows, like a torsion's `twist`, read 0 on every pattern, with an esd.
-Read the orientation from `SeriesEntry.bodies`.
+Read the orientation from `SeriesEntry.bodies`, which holds one `BodyOrientation` per rigid body.
 `SeriesEntry.body` takes a dot-path, a name no other body has, or nothing if there is one body.
 
 | Member | Holds |
