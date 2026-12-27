@@ -69,8 +69,8 @@ LAM_X, LAM_N = 1.5406, 2.0780
 
 #: corundum's two free coordinates and two ADPs as the synthetic truth; the
 #: coordinates are the room-temperature structure's, the Biso round numbers
-TRUTH = {"phases.0.atoms.0.z": 0.35216, "phases.0.atoms.1.x": 0.30642,
-         "phases.0.atoms.0.biso": 0.35, "phases.0.atoms.1.biso": 0.45}
+TRUTH = {"phases.0.atoms.Al.z": 0.35216, "phases.0.atoms.O.x": 0.30642,
+         "phases.0.atoms.Al.biso": 0.35, "phases.0.atoms.O.biso": 0.45}
 
 
 def corundum(z_al: float = 0.35216, x_o: float = 0.30642,
@@ -679,9 +679,9 @@ def two_weightings():
     fit starts with every coordinate and ADP off the truth.
     """
     truth = rx.Structure(phases=[corundum(
-        z_al=TRUTH["phases.0.atoms.0.z"], x_o=TRUTH["phases.0.atoms.1.x"],
-        b_al=TRUTH["phases.0.atoms.0.biso"],
-        b_o=TRUTH["phases.0.atoms.1.biso"])])
+        z_al=TRUTH["phases.0.atoms.Al.z"], x_o=TRUTH["phases.0.atoms.O.x"],
+        b_al=TRUTH["phases.0.atoms.Al.biso"],
+        b_o=TRUTH["phases.0.atoms.O.biso"])])
     xd, s_x = _synthetic(truth, _xray(), 15.0, 120.0, 0.02, 2e4,
                          seed=1, zero=0.01)
     nd, s_n = _synthetic(truth, _neutron(), 10.0, 150.0, 0.05, 5e3,
@@ -742,13 +742,13 @@ def test_the_neutron_histogram_buys_the_oxygen_and_not_the_aluminium(
     """
     joint, (x_alone, n_alone), _ = two_weightings
     ratios = {}
-    for path in ("phases.0.atoms.0.z", "phases.0.atoms.1.x"):
+    for path in ("phases.0.atoms.Al.z", "phases.0.atoms.O.x"):
         esd_j = _value_esd(joint, path)[1]
         esd_x = _value_esd(x_alone, path)[1]
         esd_n = _value_esd(n_alone, path)[1]
         ratios[path] = (esd_j / esd_x, esd_n / esd_x)
-    (joint_al, n_al), (joint_o, n_o) = (ratios["phases.0.atoms.0.z"],
-                                        ratios["phases.0.atoms.1.x"])
+    (joint_al, n_al), (joint_o, n_o) = (ratios["phases.0.atoms.Al.z"],
+                                        ratios["phases.0.atoms.O.x"])
     assert n_al / n_o > 2.5, ratios
     assert joint_o < 0.8 and joint_al > 0.8, ratios
     assert joint_al / joint_o > 1.25, ratios

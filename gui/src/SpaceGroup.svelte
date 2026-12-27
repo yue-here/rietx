@@ -7,7 +7,8 @@
    * `lib/spacegroup.ts:typesetSpaceGroup`'s, so the typesetting is tested
    * without a DOM; the face is app.css's `.sg`, one sheet for every place. The
    * setting (`:H`) is set small in the serif face after the symbol (the
-   * maintainer, 2026-12-03, WP-2250 question 2). A caller sets only where the
+   * maintainer, 2026-12-03, WP-2250 question 2). The bracket of a label for a
+   * group with no standard name is upright, spaces kept (WP-2221). A caller sets only where the
    * symbol stands and its size, never its drawing.
    */
   import { typesetSpaceGroup } from "./lib/spacegroup";

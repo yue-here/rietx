@@ -146,6 +146,46 @@ def test_texture_under_an_unstated_geometry_is_refused_by_name():
                 np.arange(10.0, 60.0, 0.05))
 
 
+@pytest.mark.parametrize("call", ["fit", "run_stage", "refine_sequential",
+                                  "refine_joint"])
+def test_a_fit_refuses_it_before_any_work(call, tmp_path):
+    """WP-2369: the compile inside the first stage said this, after the stage
+    had begun and, in a series, once per pattern."""
+    space_group, cell, truth = _RECOVERY[sorted(_RECOVERY)[0]]
+    ins = Instrument(source=Source(lines=[EmissionLine(wavelength=1.540598)]))
+    structure = Structure(phases=[_recovery_phase(space_group, cell, truth, vary=False)])
+    tt = np.arange(10.0, 60.0, 0.05)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.full(len(tt), 100.0).tolist())
+    plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+    ref = rx.Refinement(structure, ins)
+    events: list = []
+    run = {
+        "fit": lambda mode: ref.fit(data, plan=plan, mode=mode, events=events.append),
+        "run_stage": lambda mode: ref.run_stage(data, plan.stages[0], mode=mode),
+        "refine_sequential": lambda mode: rx.refine_sequential(
+            [data, data], structure, ins, plan=plan, mode=mode),
+        "refine_joint": lambda mode: rx.refine_joint(
+            [data, data], structure, [ins, ins.model_copy(deep=True)], plan=plan, mode=mode),
+    }[call]
+    with pytest.raises(ValueError, match=(
+            rf"^{call}\(\): phases\.0\.texture needs the specimen geometry")):
+        run("rietveld")
+    assert events == []
+
+
+def test_a_le_bail_fit_leaves_an_unstated_texture_alone():
+    """It draws no texture, so its block needs no geometry."""
+    space_group, cell, truth = _RECOVERY[sorted(_RECOVERY)[0]]
+    ins = Instrument(source=Source(lines=[EmissionLine(wavelength=1.540598)]))
+    tt = np.arange(10.0, 60.0, 0.05)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.full(len(tt), 100.0).tolist())
+    result = rx.Refinement(Structure(phases=[_recovery_phase(
+        space_group, cell, truth, vary=False)]), ins).fit(
+            data, mode="lebail", plan=rx.RefinementPlan(stages=[
+                rx.Stage("background", ["instrument.background.*"])]))
+    assert result.mode == "lebail"
+
+
 def _textured_state():
     from tests.test_cross_backend import _state_texture
 

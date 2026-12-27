@@ -73,6 +73,7 @@ from __future__ import annotations
 import numpy as np
 from pydantic import BaseModel
 
+from ... import _atom_paths
 from ..._about import REPO_URL
 from ...schemas.common import Diagnostic, Parameter
 
@@ -635,7 +636,7 @@ def _overlap(phase, snapped, p1, prefix: str) -> Diagnostic | None:
             f"with occupancies summing above 1; the closest group is {names}, "
             f"within {dist:.4f} Å, at summed occupancy {total:.3g}. Every one of "
             f"them is counted in every structure factor."),
-        where=[f"{prefix}.atoms.{s}" for s in sites],
+        where=[_atom_paths.under(prefix, phase.atoms, s) for s in sites],
         suggestion=(
             "Check these sites against the source: either one orbit is listed "
             "twice (remove the copy) or the sites share a position (state their "

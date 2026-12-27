@@ -6,13 +6,16 @@ The rest of the result is on [The refinement result](result.md).
 A result holds only the channels it fitted, so on its own it cannot say that a cut happened or what the cut removed.
 `RefinementResult.fit_range` is a `FitRange` record that says both.
 `Refinement.fit` and `Refinement.run_stage` write it, because they are the calls that hold the whole pattern.
-It is `None` on a joint fit, a replay, a time-of-flight bank's fit (its cuts are in microseconds, and the record is in degrees 2θ), and a result saved before schema 0.63.
+A joint fit writes one per pattern, on `PatternResult.fit_range`, and leaves the top-level field `None`.
+[`replay`](history.md#replay) gives the record of the fit that made the step.
+A time-of-flight bank's fit has `None`, alone or in a joint fit, because its cuts are in microseconds and the record is in degrees 2θ.
+So does a result saved before schema 0.63.
 Each fact restates the limits and exclusions the fit was handed, and nothing in the package reads one to decide anything.
 
 | Field | Is | Reads as |
 |---|---|---|
 | `FitRange.file_range`, `FitRange.n_file` | the file's first and last 2θ and its point count | what was measured |
-| `FitRange.limits_requested` | the `two_theta_limits` handed to the fit, or `None` | what was asked for |
+| `FitRange.limits_requested` | the range handed to the fit in degrees 2θ, or `None`; a `d_limits` in the degrees it became | what was asked for |
 | `FitRange.limits_applied` | those limits clipped to the file | an upper limit past the scan's end lands on its last channel |
 | `FitRange.excluded_declared` | the pattern's excluded regions | what was asked for |
 | `FitRange.excluded_applied` | the regions that removed a channel the limits kept, clipped to the limits | a region outside the limits is declared and not applied |
@@ -45,7 +48,10 @@ Each ratio below divides by the median observed intensity over the fitted channe
 The excess is a location, not a detection.
 The envelope sits under the background, and the largest of many channels reads several σ on a featureless span.
 Compare it between spans, never against a fixed bar.
-Past a range end the model generates reflections only a little beyond the fitted range, so an empty list there says nothing about reflections further out.
+Past a range end the model generates reflections only about half a degree beyond the fitted range.
+There `OutsideSpan.reflections` says which reflections the cut touches, and its length is no count of the reflections the cut left out.
+An 11-BM LaB<sub>6</sub> pattern that runs to 67° and is fitted to 60° lists 2, where 40 lie.
+On a Rietveld fit, [`Refinement.reflection_table`](exports.md#the-reflection-list) with `two_theta_limits=(lo, hi)` lists every reflection of any range.
 
 A `ReflectionOutside` names `ReflectionOutside.phase`, `ReflectionOutside.hkl` and `ReflectionOutside.line`, the emission line.
 It gives the reflection's `ReflectionOutside.two_theta` and `ReflectionOutside.fwhm` at the answer.

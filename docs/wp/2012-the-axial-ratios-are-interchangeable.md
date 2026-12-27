@@ -1,9 +1,8 @@
 # WP-2012 — The two axial-divergence ratios are interchangeable, and a fit reports one branch
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — both lab presets tie S/L = H/L where no slit height is declared, and hold a declared one (#1910); the stage option is `tie_axial_ratios`, named by the maintainer. A recipe's tie is WP-2117 (issue #1426)
+Milestone: unscheduled · Status: ✅ 2026-12-26 — both lab presets tie S/L = H/L where no slit height is declared, and hold a declared one (#1910, PR #2571); a recipe's tie is WP-2117
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-12-23 — built and named; until the merge both presets bias S/L about √2 high where no slit height is declared
 
 ## Goal
 
@@ -48,76 +47,6 @@ refines S_L and D_L separately. TOPAS's full axial model takes the slit and Soll
 not these ratios. Finger, Cox and Jephcoat (1994, *J. Appl. Cryst.* **27**, 892) define both.
 Read the paper for whether the symmetry is the model's or this implementation's before
 choosing a fix.
-
-### Inherited
-
-- **2026-12-15, from the issue triage (issue #2229).** A pair freed from *equal declared*
-  values cannot leave the S/L = H/L line, since the swap symmetry makes the two columns
-  identical there. The stage ends `converged` on the line with `FLAT_DIRECTION` ("the data
-  does not separate them") and `HIGH_CORRELATION` at ρ = ±1, even where the data's pair is
-  off the line. WP-1955's lift (#1372) avoids the trap only for rows on their floor, so an
-  even split of a GSAS-II `SH/L` (this WP's recipe task) or a hand-written start still meets
-  it. *Checked against the tree at `619a3033d`.* `GuardFinding.flat_direction`
-  (`strategy/staged.py`) still carries that text, and the lift writes only floored rows.
-  *Reproduced* (darwin/arm64, worktree venv `[dev]`, seed 0 of
-  `test_lab_instrument._noisy_rutile_pair`, truth (0.05, 0.01), one stage freeing the pair,
-  `max_iter=60`): started at (0.03, 0.03) it ends at 0.03322 = 0.03322, Rwp 0.1125, with
-  both codes and `seeded == {}`; started at (0.035, 0.025) it ends at (0.04997, 0.00995),
-  Rwp 0.0438, with neither. The issue's other evidence, not re-run here: on true equal
-  ratios the end state is the same, so only the sign of χ²(±d) − χ²(0) at fixed S/L + H/L
-  tells a saddle from the data's answer (d = 1e-2 separated the arms on all four seeds);
-  and near the line the linearised esds understate d, whose column vanishes at d = 0 as at
-  WP-1955's zero aperture. On SRM 1976a and fluorapatite both ratios freed from unequal
-  starts ended on the line (#1910), so a diagnostic must stay quiet there. The issue offers
-  three designs (report only, kind 3; step off and record, kind 1; split equal declared
-  starts) and leaves d and the wording open. The tie this WP builds for the presets, and
-  WP-2117's for a recipe, remove d on the routes they cover; a model freeing both ratios
-  keeps the trap, so the `FLAT_DIRECTION` text for this pair is this WP's to fix either
-  way.
-
-- **2026-12-09, from WP-2358.** Two facts for the tie's build. (1) `lab_calibrate`'s
-  docstring (`strategy/staged.py`, "close to GSAS-II's single SH/L") misstates GSAS-II:
-  `pypowder.for:146` passes SH/L/2 as both S/L and H/L, so GSAS-II's one parameter is the
-  tie. (2) WP-2358's `instrument_calibrate` takes the tie where no slit height is declared
-  (an analyser beamline declares none) and waits on this WP's plan channel. Measured on
-  11-BM, the tie against H/L at 0 moves a refined λ by +11.7 ppm on SRM 640c and +2.9 ppm
-  on SRM 660a (WP-2358's 2026-12-09 entry).
-
-- **2026-11-30, from the issue triage (issue #1910).** Both lab presets hold H/L at its
-  stored value, and a pattern that declares no slit height leaves it at the constructor's 0.
-  The 2026-11-01 ruling's own text left that case open: "Its fit-quality cost on a real
-  instrument is not measured." #1910 measures it and asks for S/L = H/L tied when no height
-  is declared, with the hold kept for a declared one. *Checked against the tree at
-  `541f9d87e`.* The premise holds: `staged.py`'s two `lines_axial` stages free `axial_sl`
-  alone, `Geometry.axial_hl` defaults to 0, and `report/layer2.py`'s
-  `refine_axial_asymmetry` names S/L alone. At h = 0 the FCJ weight is the uniform limit over
-  [0, s] (`fcj.py` docstring, WP-1953), while the tie gives the triangle s = h over [0, 2s].
-  Matching their second moments, s²/3 = 2t²/3, puts the held S/L at √2 times the tied t.
-  *Reproduced* (darwin/arm64, worktree venv `[dev]`, compiled tier): SRM 660c `_meas` under
-  `lab_bragg_brentano`, `examples/srm660c_lab.py`'s model, Chebyshev from `auto_background`,
-  S/L started at 0.02:
-
-  | arm | χ²_red | S/L | zero (°) | displacement (mm) | a (Å) | x (°) |
-  |---|---|---|---|---|---|---|
-  | H/L held at 0 | 4.534 | 0.04419(62) | −0.0277(70) | −0.135(13) | 4.15663(7) | 0.0304(24) |
-  | S/L = H/L tied | 3.723 | 0.03166(38) | −0.0193(57) | −0.115(11) | 4.15669(6) | 0.0242(19) |
-
-  The held S/L is 1.40 times the tied one. The zero moves 1.2 esd, the displacement 1.4,
-  the cell 14 ppm (0.9 esd) and x 2.6 esd between the arms. Only the hold adds
-  `LOW_ANGLE_UNMODELLED`. The issue's other two kits (SRM 1976a, fluorapatite) were not
-  re-run here. Practice, read from GSAS-II 5.8.4's source: `GSASIIpwd.py:749` computes the
-  FCJ function "for S/L = H/L" from one `SH/L` = S/L + H/L. The change amends the 2026-11-01
-  ruling's undeclared case and changes both presets' default, so the call is the
-  maintainer's; it went to them in the triage batch. The tie needs a channel a plan can
-  carry. `RefinementPlan` has no tie field today, and WP-2117 (#1426) needs the same channel
-  for a recipe; its Non-goals exclude the presets, so the preset half lives here.
-
-  **Decided 2026-11-30 (maintainer):** both lab presets tie S/L = H/L when no slit height
-  is declared, and hold H/L only when one is. "Not declared" is H/L at 0: a receiving slit
-  of zero height passes no signal, so 0 is only ever the default. This amends the
-  2026-11-01 ruling's undeclared case and leaves its declared arm as it was. The reporter's
-  offered pre-registered run (tie, hold at 0 and both free on the three public kits, with
-  synthetic controls where S/L and H/L are known and unequal) is the verification.
 
 ## Tasks
 
@@ -232,6 +161,103 @@ choosing a fix.
 ```
 
 ## Handover log
+
+### 2026-12-26 (sized start) — the start is read off the scan, and a long tail is drawn smooth (ghostshift runner, branch `axial-start-1226`)
+
+**Asked.** The maintainer, 2026-12-26, on a build that put the zeros back and solved again: "I don't think restarting it is
+the right answer. I think it's just because your nudge is way too large. It should be proportional to the peak width or the
+radiation type or something." The restart (branch `seeded-stage-1226`) is not used.
+
+**Found.** The 0.1665 Å DRX_33 cathode stopped at Rwp 0.241 for two reasons. S/L = H/L = 0.02 smears its lines at 2° over
+40 FWHM. The declared stages drew that tail with 64 copies of the peak, about 1.5 a FWHM. The copies stood apart and χ²
+along S/L had false minima, at 0.0177, 0.0201 and 0.0212. Compiled again at each point the dips stay. With enough copies
+there is one minimum. From a forced 0.02 or 0.03 every fit then returns.
+
+**Built.**
+
+- `fcj_node_count`: the tail the ratios draw takes what the declared rule asks, to `CLOSING_MAX_NODES` (1024). The sizing
+  floor, room for a stage to refine the ratios into, keeps `MAX_NODES` (64). 1024 there gave the same answers and took
+  4.2 times as long on 11-BM NAC. The indexing peak fit follows the same count.
+- `seed_floored` refreshes ties. The compile had read a tied H/L at 0 and sized half the tail.
+- `forward.axial_start_scale`: one factor on 0.02 and 0.01, so that their tail is at most `AXIAL_START_TAIL_FWHM` (1) FWHM,
+  averaged over reflections by what the data see of each. Never above 1. `refine`, `joint` (the smallest over the patterns
+  for a shared ratio) and `suggest` read it. A stage with a seed of its own, such as the one a flags-derived plan ends on,
+  takes the same start; that one had used 0.02 for a tied pair and ended DRX_33 at 0.241.
+
+**Measured** (Windows x86-64, `[dev]`, other sessions running; both ratios put to 0; all development data).
+
+| Pattern (`lab_bragg_brentano`, Rietveld) | λ / Å | Start | Iterations, was 0.01 | Rwp, both |
+|---|---|---|---|---|
+| DRX_33 cathode (PowderLine) | 0.1665 | 0.0022 | 70, 89 | 0.0723 |
+| LaB6 (PowderLine) | 0.1665 | 0.0024 | 49, 86 | 0.0538 |
+| NAC, 11-BM | 0.414 | 0.0016 | 53, 58 | 0.0900 |
+| Si 640c, 11-BM | 0.412 | 0.0019 | 97, 102 | 0.0827 |
+| LaB6 + c-BN, 11-BM | 0.414 | 0.0020 | 81, 91 | 0.1342 |
+| LaB6 capillary, 11-BM | 0.413 | 0.0018 | 64, 70 | 0.1031 |
+| ZnO, 11-BM | 0.413 | 0.0032 | 115, 124 | 0.1060 |
+| acridine | 0.700 | 0.0044 | 78, 77 | 0.0966 |
+
+Sixteen start at 0.01 as before and draw no tail past 10 FWHM, so the same fit runs: LaMnO3, PbSO4 (X-ray and
+neutron), ZnO (neutron), SRM 660c, FAP, SRM 1976a, corundum, fluorite, zincite, brucite, and the round robin's 1a, 1b, 1e, 1h and
+2. Shares of 0.1 and 10 give the eight the same rows within 0.02 esd, and Pawley agrees. In Le Bail the PowderLine LaB6
+calibration's axial stage had ended at 700 times the χ² it began at; it no longer rises, and Y moves 2.2 esd at the same Rwp.
+
+Stages that end above where they began, over the 41 fits run: 2 from the old start, 0 from the new. A take-back would
+never fire, so it was not built.
+
+Simulated scans (six wavelengths and radiations, true S/L = H/L 0 to 0.04, 46 scans, run with 1024 copies on the floor
+too): shares of 0.01 to 10 all right, 30 wrong once. Run again as shipped on DRX_33's kind of scan, true ratios 0 to
+0.02: shares of 0.01 to 100 all right, one stage at 100 ending above its start. The 0.41 Å and LaB6 scans were not run again as shipped.
+
+The start reads the model's widths at the moment it is asked. The fluorapatite guide asks `suggest` before any width is refined,
+so S/L is scored there from 0.0175, and it comes back in one unresolved group with H/L where it had stood alone. The guide
+page quotes the new output.
+
+**The other starts.** Stephens strain from 30, 300, 1000, 3000 and 10 000 ppm: one answer on nine patterns, within 0.09 esd.
+Surface roughness
+from 0.03 and 0.3: one answer on seven plates, within 0.2 esd. From 3 Suortti's b moved to another minimum on six. Neither is sized
+to the scan. Nothing was built.
+
+**Settled by Claude**, checked blind by `decision-check`: the cap (under the domain test and practice), one factor for both
+ratios (under the quoted ruling), one FWHM (the middle of the flat range), no take-back (the ruling), the flags plan (Rule 5,
+*Convention*).
+
+**Gates** (this PC, `[dev]`, `-n 1` beside other sessions). Joint, series, plan, Pawley, Le Bail and calibration files: 1072
+passed. Acceptance of the calibrating presets with the staged-start file: 101 passed, 4 xfailed. Tree-wide, axial, node and
+backend files: 3145 passed, 320 skipped, 18 xfailed, 1 failed (the row below). Peak, Jacobian and window files: 848 passed,
+12 skipped, 10 xfailed. Examples and planted series: 324 passed, 3 xfailed, and the
+guide page above, re-pinned and green. Indexing acceptance: 45 passed. The bit-identity goldens skip on Windows, so their ten states were captured here on the base and on
+this branch: all 52 arrays agree to the bit. `reader_output`: unchanged. The full suite was not run.
+
+*Settled by Claude* on 2026-12-27, checked blind, under Yue's delegation of that day: "can you use your best judgment based
+on what you understand about the ethos and design intent of rietx". It covers the start sized at one peak width
+(`AXIAL_START_TAIL_FWHM`) and up to 1024 copies for a long tail. The second amends his 2026-10-21 ruling that 64 "stays for
+the declared stages", made while a closing stage redrew the answer (off by default since WP-2222).
+
+**A short tail pays nothing for the 1024** (2026-12-27, Windows PC, two runs each of main and batch 28, seconds per fit). The
+sizing floor of 0.02 is still held to 64 copies, so both build the same number. NAC on 11-BM: 2.2 and 2.3 in the example's
+fit, 4.0 and 1.9 with the ratios freed. Si 640c on 11-BM: 13.6 and 9.3.
+
+### 2026-12-26 (tied start) — a tied pair starts at 0.01 (ghostshift runner, branch `upgrade-rehearsal-1226`)
+
+A tied S/L = H/L pair that a stage frees from zero now starts at 0.01. It started at 0.02. On eight real patterns
+`lab_bragg_brentano` gave one answer from 0.01, 0.005, 0.002 and 0.001 on every one. From 0.02 it gave that answer on
+seven: LaB6 and Nd2Ru2O7 at 0.413 Å, NAC, SRM 660c, a 0.1665 Å LaB6, fluorite and PbSO4, with S/L within 2e-6. On the
+eighth, the 0.1665 Å DRX_33 cathode, 0.02 stopped at Rwp 0.241 against 0.072. All are development data. Settled by
+Claude on that measurement; the alternative was to keep 0.02. The audit row is `rietx.model.forward.AXIAL_HL_START`.
+
+### 2026-12-26 (hunt 9) — H/L and S/L are half-heights over the radius (ghostshift runner, branch `hunt89-fixes`)
+
+The help, the calibration guide and its example gave the full slit height over the radius. The code uses the
+half-height, as Finger, Cox & Jephcoat (1994) and GSAS-II's own routine do, so the texts and the example moved and no
+equation did. GSAS-II's S/L + H/L, FullProf's S_L and D_L and TOPAS's `axial_conv` conversions were each checked and none
+is off by two. A user who declared the full height from the old text had twice the asymmetry. Settled by Claude on
+the cited source and the programs' own examples.
+
+- **2026-12-26** — closed, by a ghostshift runner on `closing-1226`. PR #2571 merged 2026-12-24 (`999c7f35e1`), and
+  every task is ticked. Of the inherited notes, `lab_calibrate`'s docstring and the `FLAT_DIRECTION` text for this
+  pair were corrected in #2571, and WP-2358 has the tie it waited for. Issue #2229 stays open for its other designs:
+  a pair freed from equal values stops on the S/L = H/L line, and the text now says to refit from unequal ones.
 
 - **2026-12-23 (ghostshift runner, the #1910 ruling built, PR #2571)** — A lab calibration whose
   receiving-slit height nobody declared now refines axial divergence as one number, as GSAS-II

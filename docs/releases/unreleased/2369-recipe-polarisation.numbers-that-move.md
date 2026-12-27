@@ -1,0 +1,1 @@
+- A PowderLine recipe that flags the polarisation for refinement now has it refined. The plan named it `instrument.source.polarization`, which no parameter is called, so the fit held it at its start value (WP-2369).

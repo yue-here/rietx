@@ -617,8 +617,8 @@ def _cpd_2() -> Setup:
     instrument = qarr_instrument()
     seed_scales(structure, instrument, data)
     biso = ("phases.0.atoms.*.biso", "phases.1.atoms.*.biso",
-            "phases.2.atoms.*.biso", "phases.3.atoms.0.biso",
-            "phases.3.atoms.1.biso")
+            "phases.2.atoms.*.biso", "phases.3.atoms.Mg.biso",
+            "phases.3.atoms.O.biso")
     return Setup(
         "qarr cpd-2, 4 phases, QPA acceptance protocol (9 stages, texture)",
         data, structure, instrument,

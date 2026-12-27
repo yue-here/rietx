@@ -702,6 +702,16 @@ def test_data_above_1_angstrom_add_no_check(spy, no_fit, monkeypatch):
     assert spy == [None]
 
 
+@pytest.mark.parametrize("window", [
+    {"two_theta_limits": (10.0, 50.0)}, {"d_limits": (1.2, 5.0)}])
+def test_a_fit_window_bounds_the_check_whichever_unit_states_it(spy, no_fit, window):
+    """Data to 140° fitted above 1 Å alone add no check, and a window given in
+    Å counts as one given in 2θ does."""
+    with pytest.raises(_Stop):
+        _bct_refinement().fit(_pattern(140.0), plan=_SCALE_ONLY, **window)
+    assert spy == [None]
+
+
 def test_the_reach_is_checked_once_per_d_range_and_never_on_refined_state(spy, no_fit):
     """Once per object and d range: a second fit with the same data
     checks nothing, deeper data check again, and a branch, built from refined
@@ -972,10 +982,10 @@ def test_a_rejected_warm_refit_keeps_the_capped_warning(low_cap, monkeypatch):
     again; the discarded fit had taken the warning with it, and the result
     returned had none (review of #2103, item 5)."""
     refine_mod = sys.modules["rietx.refine"]
-    # the answers ``_rejected`` is asked for, in order: the first fit notes its
+    # the answers ``_passed_over`` is asked for, in order: the first fit notes its
     # key (accepted), then the second fit's one-stage refit (rejected)
     answers = iter([False, True])
-    monkeypatch.setattr(refine_mod, "_rejected", lambda result: next(answers, False))
+    monkeypatch.setattr(refine_mod, "_passed_over", lambda result: next(answers, False))
     ref = _bct_refinement()
     first = ref.fit(_pattern(140.0), plan=_SCALE_ONLY, telemetry=False)
     assert len(_capped(first.diagnostics)) == 1
@@ -1050,6 +1060,8 @@ def test_every_le_bail_pass_carries_the_capped_warning(low_cap, monkeypatch):
     def improving(self, *args, **kwargs):
         result = real(self, *args, **kwargs)
         result.statistics.rwp = 0.5 / (1 + len(passes))
+        # a pass above the background alone is the last one
+        result.statistics.rwp_without_phases = 1.0
         passes.append(result)
         return result
 
@@ -1187,7 +1199,7 @@ def test_an_orbit_listed_twice_overlaps():
     assert _codes(found) == ["MAGNETIC_SITES_OVERLAP"]
     (d,) = found
     assert d.level == "warning" and d.value == pytest.approx(0.0, abs=1e-9)
-    assert d.where == ["phases.0.atoms.0", "phases.0.atoms.1"]
+    assert d.where == ["phases.0.atoms.M0", "phases.0.atoms.M1"]
 
 
 def split_fluorine(z: float, occ: tuple[float, float]) -> rx.Phase:
@@ -1216,7 +1228,7 @@ def test_a_split_site_of_one_atom_is_silent():
 def test_the_same_split_at_full_occupancy_is_two_atoms_on_one_point():
     (d,) = validate_magnetic_phase(split_fluorine(0.05, (1.0, 1.0)))
     assert d.code == "MAGNETIC_SITES_OVERLAP" and 0.16 < d.value < 0.17
-    assert d.where == ["phases.0.atoms.1", "phases.0.atoms.2"]
+    assert d.where == ["phases.0.atoms.F1", "phases.0.atoms.F2"]
 
 
 def test_three_halves_within_a_tenth_of_an_angstrom_overlap():
@@ -1231,7 +1243,7 @@ def test_the_overlap_names_where_in_the_structure(tmp_path):
     phase = primitive_in_body_centred()
     twice = phase.model_copy(update={"atoms": [_mn("M0"), _mn("M1")]})
     (d,) = validate_magnetic_phase(twice, prefix="phases.2")
-    assert d.where == ["phases.2.atoms.0", "phases.2.atoms.1"]
+    assert d.where == ["phases.2.atoms.M0", "phases.2.atoms.M1"]
 
 
 # ------------------------------------------------------------- the likely misuse

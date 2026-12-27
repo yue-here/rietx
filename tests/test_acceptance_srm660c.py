@@ -178,7 +178,7 @@ def test_srm660c_zero_apertures_report_names_axial_asymmetry():
 
     The model then draws no asymmetry, and until WP-2054 the report could not
     name it: four Layer-1 columns, no asymmetry action, and the low-angle
-    flank residual read as unmatched peaks.  Measured on this protocol: the
+    flank residual read as peaks with no tick near.  Measured on this protocol: the
     three gated regions below 40° each read a positive asymmetry coefficient
     (about +0.02 at the nominal aperture, 7-9 esd), and the action is active.
     """

@@ -124,6 +124,20 @@ def test_linear_angle_is_exactly_180_degrees():
     assert max(abs(a - 180.0) for a in straight) < 1e-9
 
 
+def test_two_species_on_one_site_make_no_angle_between_them():
+    """Ti and Nb sharing rutile's metal site were listed as the arms of a 0.0°
+    angle at O.  Each still has its own bonds, and its angles to the others."""
+    plain, *_ = _table_for(make_rutile().phases[0])
+    shared = make_rutile().phases[0]
+    metal = shared.atoms[0]
+    shared.atoms.append(metal.model_copy(deep=True, update={"label": "Nb1", "species": "Nb"}))
+    g, *_ = _table_for(shared)
+    assert min(a.angle for a in g.angles) == pytest.approx(
+        min(a.angle for a in plain.angles))
+    assert {(a.atom_1, a.atom_3) for a in g.angles if a.atom_2 == shared.atoms[1].label} \
+        >= {(metal.label, "Nb1")}
+
+
 def test_metal_metal_pairs_are_contacts_not_bonds():
     """A covalent-radius criterion is not evidence of an Al···Al bond.
 
@@ -185,8 +199,8 @@ def test_symmetry_code_regenerates_the_image_it_names():
                  for k in ("a", "b", "c", "alpha", "beta", "gamma"))
     metric = _metric_g(cell)
     triplets = symmetry_operations(phase.space_group)
-    xyz = [np.array([values[f"phases.0.atoms.{j}.{c}"] for c in "xyz"])
-           for j in range(len(phase.atoms))]
+    xyz = [np.array([values[f"phases.0.atoms.{a.label}.{c}"] for c in "xyz"])
+           for a in phase.atoms]
 
     checked = 0
     for row in g.distances:
@@ -227,7 +241,7 @@ def _rutile_with_covariance(rho: float = 0.6, *, restraints=(),
     table = ParameterTable(structure, LAB)
     table.set_vary(["*"], False)
     table.set_vary(["phases.0.cell.a", "phases.0.cell.c",
-                    "phases.0.atoms.1.dof.0"], True)
+                    "phases.0.atoms.O.dof.0"], True)
     free = list(table.free_paths)
     assert len(free) == 3
     theta = table.x0()
@@ -296,7 +310,7 @@ def test_a_stage_restraint_scale_never_reaches_the_geometry_esds():
 
     _, plain = table_of()
     model, scaled = table_of(
-        restraints=[BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01)],
+        restraints=[BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.01)],
         restraint_weight_scale=100.0)
     # the model really is carrying both, or the pin is vacuous
     assert model.restraints is not None and model.restraint_weight_scale == 100.0
@@ -323,8 +337,8 @@ def _distance_at(values: dict[str, float], row) -> float:
                  for k in ("a", "b", "c", "alpha", "beta", "gamma"))
     metric = _metric_g(cell)
     base = f"phases.{row.phase_index}.atoms"
-    x1 = np.array([values[f"{base}.{row.atom_index_1}.{c}"] for c in "xyz"])
-    x2 = np.array([values[f"{base}.{row.atom_index_2}.{c}"] for c in "xyz"])
+    x1 = np.array([values[f"{base}.{row.atom_1}.{c}"] for c in "xyz"])
+    x2 = np.array([values[f"{base}.{row.atom_2}.{c}"] for c in "xyz"])
     code = row.symmetry_2
     if code == ".":
         image = x2

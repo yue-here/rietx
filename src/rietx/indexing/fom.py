@@ -38,10 +38,13 @@ from ..schemas.indexing import (
 )
 
 #: How many σ_eff an observed and a predicted line may differ by and still count
-#: as the same line.  Three, because σ(2θ) is *calibrated* — WP-1018's pull
-#: ensemble measured mean +0.03/std 0.97 on a single line and −0.08/0.98 on a lab
-#: doublet — so 3σ really is a 99.7 % window rather than a knob.  It is the one
-#: number the whole panel shares, and every FoM reports which one it used.
+#: as the same line.  Three covers **counting noise**: where the line shape is
+#: right a picked σ(2θ) is calibrated (WP-1018's pull ensemble, mean +0.03/std
+#: 0.97 on a single line and −0.08/0.98 on a lab doublet).  A 2θ shift and a wrong
+#: line shape are not in σ, and on measured patterns the median line sits 0.9 to
+#: 7.6 σ from its place (2026-12-26); the shift allowance inside σ_eff covers those,
+#: never this number (Mike on #1059, 2026-12-26).  It is the one number the whole
+#: panel shares, and every FoM reports which one it used.
 MATCH_SIGMA = 3.0
 #: Lines the classical figures of merit are scored on.  De Wolff's M₂₀ is
 #: defined on the first twenty and Smith's volume envelope is quoted at N = 20.
