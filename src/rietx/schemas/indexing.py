@@ -1161,6 +1161,13 @@ class SupercellCheck(Base):
     #: this many falling below α at the same ``p0``.  ``None`` in a record
     #: written before thresholds version 1.7, which did not count them
     n_seen_unexplained: int | None = None
+    #: observed lines this lattice indexes and the parent does not, in the
+    #: matching window.  The parent indexes none this lattice misses, so it is
+    #: the difference of the two counts.  No verdict reads it (Mike, #1059,
+    #: 2026-12-27): a small cell that fits poorly leaves lines out too, so it
+    #: also favours a larger cell where neither is right.  ``None`` in a record
+    #: written before it was counted
+    n_indexed_beyond_parent: int | None = None
     #: the chance rate the power check read, counted in windows floored at the
     #: assumed shift bound: refuted needs ``p0_power ** n_extra`` below α.
     #: ``None`` where no floor was declared (the check then reads ``p0``), and

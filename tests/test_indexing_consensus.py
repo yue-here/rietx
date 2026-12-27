@@ -983,6 +983,29 @@ def test_a_phantom_supercell_is_refuted_graded_down_and_told_where_to_look(
     assert f"{check.absent_two_theta[0]:.3f}°" in diag.where[-1]
 
 
+def test_the_check_counts_the_lines_only_the_larger_cell_indexes():
+    """Two lines a glide could remove, seen in the pattern, that only the P cell
+    indexes.  The verdict asks about the lines no glide can remove, so it stays
+    refuted beside the count (Mike on #1059, 2026-12-27)."""
+    from rietx.indexing.fom import predicted_lines
+
+    cell = (5.18, 8.49, 6.14, 90.0, 90.0, 90.0)
+    _hkl, q = predicted_lines(cell, "orthorhombic", "C", LAM, two_theta_max=70.0)
+    a, b, c = cell[:3]
+    q = np.unique(np.round([*q, 1 / a**2 + 1 / c**2, 1 / b**2 + 1 / c**2], 9))
+    peaks = PeakList.from_positions(
+        np.degrees(2.0 * np.arcsin(LAM * np.sqrt(q) / 2.0)), LAM, two_theta_esd=0.005)
+    primitive, centred = (
+        _candidate(a, cell=cell, system="orthorhombic", centring=letter,
+                   lattice_group=f"{letter} m m m", volume=a * b * c)
+        for letter in "PC")
+    supercell_checks([primitive, centred], peaks, q_match=peaks.q_esd(), k_sigma=3.0)
+    (check,) = primitive.supercell_checks
+    assert check.n_indexed_beyond_parent == 2
+    assert check.n_seen == 0 and check.verdict == "refuted"
+    assert centred.supercell_checks == []
+
+
 def test_consensus_asks_every_engine_candidate_and_orders_by_the_answer(
         cubic_peaks):
     """Wired where the order is made, so a streamed list agrees with the final.

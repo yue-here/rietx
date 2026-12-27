@@ -279,6 +279,8 @@ def supercell_checks(candidates: Sequence[CellCandidate], peaks: PeakList, *,
                 p0_power=ev.p0_power,
                 p_value=ev.p_value, verdict=ev.verdict(),
                 n_seen_unexplained=ev.n_seen_unexplained,
+                n_indexed_beyond_parent=int(np.count_nonzero(
+                    screens[j].indexed & ~screens[i].indexed)),
                 absent_two_theta=[float(t) for t in tt]))
 
 

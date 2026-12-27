@@ -448,6 +448,7 @@ That reaches a sublattice pair, and it reaches pairs that are not: a cubic I cel
 | `SupercellCheck.relation` | `"sublattice"`, or `"containment"` when the smaller cell only indexes a subset of this one's lines |
 | `SupercellCheck.n_extra`, `SupercellCheck.n_seen` | the extra lines in range no extinction could remove, and how many sit on an observed line |
 | `SupercellCheck.n_seen_unexplained` | of those seen, the ones on an observed line the parent cannot index; `None` in a record from before thresholds version 1.7 |
+| `SupercellCheck.n_indexed_beyond_parent` | the observed lines this cell indexes and the parent does not. The verdict does not read it, because a small cell that fits poorly leaves lines out too; `None` in an older record |
 | `SupercellCheck.p0` | the chance that a position with no line reads as seen |
 | `SupercellCheck.p0_power` | the power check's chance rate, at the assumed shift bound |
 | `SupercellCheck.p_value` | the binomial chance of seeing at least `n_seen` of `n_extra`, had the extra lines not existed |
