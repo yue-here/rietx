@@ -92,6 +92,18 @@ def _keep_no_edits(page) -> None:
         status=200, content_type="application/json", body='{"draft": null}'))
 
 
+def _keep_choosers(page) -> None:
+    """Have the browser report file choosers from the page's start.
+
+    Playwright turns the report on when the first listener arrives, and does not
+    wait for the browser to do it. ``expect_file_chooser`` alone adds its listener
+    just before the click, so on a slow machine the click opens the browser's own
+    dialog first and the test waits 30 s for nothing (the nightlies of 2026-12;
+    at 20× CPU throttling 7 clicks of 7, and none of 12 with this listener).
+    """
+    page.on("filechooser", lambda chooser: None)
+
+
 def _frames(page, n: int = 3) -> None:
     """Wait ``n`` animation frames, which is when a paint has happened, never a timer."""
     page.evaluate("n => new Promise(r => { const f = k => k ? requestAnimationFrame(() => f(k - 1)) : r(); f(n); })", n)
@@ -170,6 +182,7 @@ def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 
     # the page mounts Parameters and its recovery offer (WP-2216), so a copy another
     # test left would hold every click behind the offer's backdrop
     _keep_no_edits(page)
+    _keep_choosers(page)
     _count_requests(page)
     page.goto(url)
     page.wait_for_selector("[role=tab]")

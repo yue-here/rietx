@@ -36,6 +36,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
+from tests.test_gui_layout_browser import _keep_choosers
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -256,6 +257,7 @@ def _open(browser, url: str, *, width: int = 1440, keep_recovery: bool = False,
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.dismiss())
+    _keep_choosers(page)
     if not keep_recovery:
         # a recovery copy another probe left would hold every click behind its offer
         page.route("**/api/recovery", lambda route: route.fulfill(
