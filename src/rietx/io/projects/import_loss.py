@@ -84,18 +84,35 @@ def hydrogens_left_out(diagnostics: list[Diagnostic], named: str,
         where=where))
 
 
-def modulation_left_out(diagnostics: list[Diagnostic], named: str, stated: str) -> None:
+def modulation_left_out(diagnostics: list[Diagnostic], named: str, stated: str,
+                        *, unsettled: dict[str, tuple[float, float]],
+                        no_site: Iterable[str]) -> None:
     """Say that a modulated structure was built as its average (#1450).
 
-    ``stated`` is what the file says of the modulation.  A composite crystal
-    is no average structure, and the reader refuses it.
+    ``stated`` is what the file says of the modulation.  ``unsettled`` holds the
+    listed occupancy of each site below the fraction of the modulation period
+    it exists over, and that fraction: the dictionary leaves open whether the
+    one counts the other.  ``no_site`` names what the file gives such a fraction
+    and lists no site for, such as a rigid group.  A composite crystal is no
+    average structure, and the reader refuses it.
     """
+    also = ""
+    if unsettled:
+        also += (" " + listed(f"{label} ({occ:.4g}, over {width:.4g})"
+                              for label, (occ, width) in unsettled.items())
+                 + ": the listed occupancy is below the fraction of the modulation "
+                   "period the site exists over, and it may or may not count that "
+                   "fraction. It was read as listed, as if it does. Compare the "
+                   "composition with the file's formula.")
+    if no_site := list(no_site):
+        also += (f" The file also gives such a fraction for {listed(no_site)}, which "
+                 f"names no site here, so it was not used.")
     diagnostics.append(Diagnostic(
         level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
         message=(f"{named}: the file describes a modulated structure, with "
                  f"{stated}. The structure built here is the average alone. It has "
                  f"no satellite reflections, and its main reflections' intensities "
-                 f"lack the modulation."),
+                 f"lack the modulation.{also}"),
         suggestion=("rietx refines no modulation of a nuclear structure. Refine it in "
                     "a program with a superspace model, and quote no Biso, occupancy "
                     "or position fitted here as the modulated structure's."),

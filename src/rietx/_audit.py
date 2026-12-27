@@ -1188,6 +1188,36 @@ ROWS: tuple[Row, ...] = (
                   "TOPAS, FullProf and VESTA not checked."),
         grounds=("The maintainer's ruling of 2026-12-22, \"Fill it in\" (docs/rulings.md). "
                  "No refiner would write another number under the same group.")),
+    Row("CIF_OCCUPANCY_AVERAGED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("compare the composition or the density with the file's before quoting "
+                  "a weight fraction: the site named was read at its listed occupancy "
+                  "times the fraction of the modulation period it exists over"),
+        evidence=("arithmetic: a site present over a fraction w of the modulation period, "
+                  "at an occupancy of at most 1 there, averages at most w, so a listed "
+                  "occupancy above w cannot be the average; it is the one inside, and the "
+                  "average is their product where it is constant inside. Fires where the "
+                  "listed one is above a crenel's or a sawtooth's width "
+                  "(cif._EXISTENCE_TAGS) by more than their errors, the larger of "
+                  "OCCUPANCY_TOLERANCE and three su of the difference (cif._width_is_apart), "
+                  "since an average refined as one number with w can print above it; there "
+                  "and below w nothing moves. The IUCr dictionary cif_ms.dic 3.2.5 defines a "
+                  "crenel as 0 outside its width. It defines a sawtooth on its interval and does "
+                  "not say the atom is absent outside: that is read off its example "
+                  "delta1-CoZn7.8, with Zn/Co = 7.80 with both widths counted and 2.5 without. "
+                  "A caller that passes no diagnostics list hears nothing, as with the "
+                  "reader's other repairs. "
+                  "Of 448 COD files it fires on one, 4002590, whose density goes from 7.24 to "
+                  "4.239 g/cm3 where the file states 4.2379 (WP-1933; "
+                  "tests/test_cif_modulated_occupancy.py). Practice: GSAS-II at dba7ffb13a keeps the "
+                  "listed occupancy and the crenel, since it models the modulation, and does "
+                  "not read the sawtooth (imports/G2phase_CIF.py:486-610); Jana, TOPAS and "
+                  "FullProf not checked."),
+        grounds=("No refiner would hold a site in an average structure at an occupancy its "
+                 "own width rules out. Kept as listed, two atoms that take turns at one "
+                 "position are both counted in full. Suggested by Mike's side on #1450. "
+                 "Not yet ruled: the maintainer keeps a reader that picks a reading "
+                 "(docs/rulings.md, 2026-12-22; WP-1933).")),
     Row("CIF_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("check the named cell parameter against the source before quoting it: "
@@ -1860,7 +1890,10 @@ ROWS: tuple[Row, ...] = (
                   "structure (#1450), built as its average: it fires exactly when the block "
                   "gives a wave vector, a superspace group or its operators, or "
                   "_cell_modulation_dimension of 1 or more, as 6 of 431 COD powder deposits "
-                  "do and are read. The value is the file's own, and no number "
+                  "do and are read, or a site's crenel or sawtooth width below 1. It also "
+                  "names a site listed below that width (cif._width_is_apart), since the "
+                  "dictionary leaves open whether its occupancy counts the width; 1 of the 6 "
+                  "has such sites, and its formula fits them as listed. The value is the file's own, and no number "
                   "of ours is compared. A CIF's orientation and extinction are "
                   "IMPORT_FIELD_NOT_CARRIED's: a CIF is read for its structure, often "
                   "for another specimen, where a project file is the refinement itself"),
@@ -7436,7 +7469,10 @@ ROWS: tuple[Row, ...] = (
                  "orbit listed twice. Then it decides whether the two state one occupancy, so a "
                  "copy is dropped with a report where they differ by up to 0.01 and refused past "
                  "it. report/split_site.py takes "
-                 "half of it, one rounding, for each of a site's k images.")),
+                 "half of it, one rounding, for each of a site's k images. The CIF reader "
+                 "takes a modulated site's occupancy within it of the width the site exists "
+                 "over as that width printed twice, so as the average, and averages no "
+                 "further (cif._width_is_apart, CIF_OCCUPANCY_AVERAGED).")),
     Row("rietx.crystallography.dispersion.LINE_SHARE_TOL", "constant", tier=1, value=0.005,
         evidence=("numerical setting: an emission line whose f' and f'' stay within 0.5 % of "
                   "Z of line 0's reuses line 0's |F|^2 in place of its own "
@@ -16598,6 +16634,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the value follows from the space group and a stated "
                   "number, so a source that gives another value contradicts one of the "
                   "two; names the comparison to make and does not say which is wrong")),
+    Row("CIF_OCCUPANCY_AVERAGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: the composition and the density follow from the occupancies, "
+                  "so the file's own formula or density tells the two readings apart; "
+                  "names that comparison and the one term the product leaves out")),
     Row("CIF_CELL_TIE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: names the one way a real difference can be kept, a space "
                   "group (or, for an operation-list phase, the operations) of the lower "

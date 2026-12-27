@@ -1103,6 +1103,22 @@ the absence of a data name does not always mean that the default value is intend
 | gemmi 0.7.5 | Keeps its default cell and says nothing (`smcif.hpp:36-45`). Run and read |
 | TOPAS, FullProf, VESTA | Not checked |
 
+## A CIF site that exists over part of the modulation period
+
+Surveyed 2026-12-27 for WP-1933 (#1450). The question: a site has a crenel or sawtooth width of
+0.5 and a listed occupancy of 1. What occupancy does its average structure get?
+
+The modulated-structures dictionary (`cif_ms.dic` 3.2.5) does not say whether
+`_atom_site_occupancy` counts the width. Its examples show both: `ATOM_SITE_OCC_CRENEL` lists each
+occupancy equal to its width, and δ₁-CoZn₇.₈ lists every site at 1, where Zn/Co is 7.80 with the
+widths counted and 2.5 without.
+
+| Program | What it does with the site |
+|---|---|
+| rietx | Reads the listed occupancy times the width where the listed one is above the width, and says so (`CIF_OCCUPANCY_AVERAGED`). One at or below the width is read as listed |
+| GSAS-II, main at dba7ffb13a | Models the modulation, so it needs no average: the crenel is read as one and the occupancy as listed. The sawtooth branch is commented out (`imports/G2phase_CIF.py:486-610`). Checked by reading |
+| Jana2020, TOPAS, FullProf, VESTA | Not checked |
+
 ## An ion missing from the X-ray table
 
 Surveyed 2026-12-24 for WP-2005, on `SPECIES_FALLBACK_NEUTRAL`. The question: a structure names an ion

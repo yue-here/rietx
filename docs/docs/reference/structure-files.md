@@ -165,6 +165,15 @@ A CIF of a modulated structure, such as Jana writes, is read as its average stru
 It has no satellite reflections, and the intensities of its main reflections lack the modulation.
 [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) gives the superspace group and the wave vectors the file states.
 A file that names only a superspace group is refused. To read its average, add the average structure's space group to a copy as `_space_group_name_H-M_alt`.
+
+In a modulated structure a site may exist over part of the modulation period only, the width `w` of its crenel or sawtooth function.
+Its average occupancy is then at most `w`, so a listed occupancy above `w` is the one inside that part.
+Such a site is read at the listed occupancy times `w`, and [`CIF_OCCUPANCY_AVERAGED`](diagnostics-structures.md#cif_occupancy_averaged) gives both numbers.
+COD 4002590 lists Na and Mn at one position, each at occupancy 1 with `w` = 0.5. Each is read at 0.5, which gives 4.24 g/cm³, the density the file states.
+An occupancy that equals `w` within `rietx.crystallography.cif.OCCUPANCY_TOLERANCE`, or within three standard uncertainties of their difference, is taken as the average and is read as listed.
+One below `w` could be either. It is read as listed too, and the modulation warning names it.
+A wave on the occupancy itself is not counted.
+
 A composite crystal is refused, because each of its subsystems has a cell of its own and a phase has one.
 Built in one cell it would hold the wrong number of atoms: COD 7713484 would have 16 Ge where its formula gives 6.57.
 A file is a composite where `_cell_subsystems_number` is above 1, or where the `_cell_subsystem` loop or `_atom_site_subsystem_code` names more than one subsystem.
