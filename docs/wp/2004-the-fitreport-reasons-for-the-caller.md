@@ -100,7 +100,9 @@ open under the same track; neither tiers a gate.
   *Lean:* (a). A rough start raised no false alarm: five of the seven other deposits, their coordinates displaced at
   random by 0.1 and by 0.3 Å (standard deviation, scaled by a; four seeds each), gave none in 40 fits. It costs
   power instead. 7714351 is detected in one of its eight displaced starts, so the action helps a user whose structure is
-  nearly right. The three missed throughout are a separate question, about the threshold.
+  nearly right. *(Dated 2026-12-27: that count was of larger displacements than stated. The trial scaled each by a,
+  so 0.1 Å along the 21 Å c axis was 0.35 Å. In true Å it is detected in 8 of 8 starts up to 0.1 Å and in 4 of 9 from 0.2
+  to 0.5 Å. Built: the entry of that date.)* The three missed throughout are a separate question, about the threshold.
 
 - **From WP-2348 (2026-12-23): `strain._GAUSS_NEWTON_ITERATIONS` fails the tier-1 route
   `2004-batch/rows.json` gives it.** *(Dated 2026-12-24: answered. The constant and the step
@@ -381,6 +383,40 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-27 — the atoms' shift is printed, and the texture is read where they began (ghostshift runner, branch `texture-at-start-1227`, on `hunt13-1226`)
+
+Answers the hunt 13 item under § Inherited. Two parts, and the second, fc079e2b09, reverts alone.
+
+**1. The structure summary prints the three largest atom shifts** from the coordinates the fits began from, in Å with
+esds (`geometry.atom_shifts`). No field, no limit. **Settled by Claude as a printed number under the 2026-11-22
+delegation, checked blind.** The blind check would also put the number in a result field. That name is a question for the maintainer.
+No existing code speaks of a shift, a bond length or a contact: on COD 7714351 the oxygen ends 1.72 Å from another oxygen
+and what prints is about negative Biso, polarisation, axial divergence and widths.
+
+**2. `FitReport.texture_at_start`, waiting on the maintainer** (a new field name, and a limit firing a suggestion in one more
+place). The same check and limits, with the atoms' coordinates put back and all else at the answer, on a phase that
+declares no texture. Fits with no texture in the model:
+
+| Fits | n | detected at the answer | added at the start |
+|---|---|---|---|
+| 7 textured deposits, starts up to 0.1 Å off | 56 | 8 | 15 |
+| the same, 0.2 to 0.5 Å off | 63 | 9 | 4 |
+| 14 deposits with no texture, 0 to 0.5 Å off | 238 | 0 | 0 |
+| simulated, March r 0.5 to 1.4, eight structures | 768 | 230 | 230 |
+| simulated, r = 1, with model errors and rough starts | 192 | 0 | 0 |
+| the package's standards, brucite's undeclared texture among them | 8 | 0 | 0 (fluorite has no atom to move) |
+
+The simulated rows also put the starting Biso back, which the shipped check does not. On the deposits the two detect
+equally often (25 fits each), and the Biso names an axis more often (9 against 3).
+
+Following it: on the four detected deposits Rwp falls to 0.100-0.148 (from 0.131-0.291), and the worst heavy atom goes from
+0.13-1.47 Å off the published place to 0.04-0.33 Å. Of the 230 simulated cases 207 had an atom more than 0.1 Å off. With r freed
+after the atoms, the preset's order, 98 stay off from the first start and 119 from the end. With r freed first, 33 do.
+That is evidence for `ahead-texture-order`. Goodness of fit rose in one refit of the 690.
+
+**Not generalised.** A joint fit's report and a series entry read no start. A reopened project has no record of one, so both
+parts are absent there. 2022377, 4341500 and 7712660 are missed either way: the limit's question, still open.
 
 ### 2026-12-26 (hunt 10, L1) — `suggest()` ranks the polarisation fraction and does not pick it (ghostshift runner, branch `feedback-ranking-1226`, its last commit)
 
