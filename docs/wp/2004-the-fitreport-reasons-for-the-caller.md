@@ -358,7 +358,8 @@ Right / wrong / no pick, the plant being the truth:
 | Biso wrong, 12 simulated and 73 public | 46 / 27 / 12 | 72 / 7 / 6 | 46 / 5 / 34 |
 | its imitators, 38 simulated | 3 / 18 / 17 | 0 / 22 / 16 | 0 / 4 / 34 |
 
-The 3 right picks lost are fits whose planted error was K. The blind `decision-check` chose the built form over taking K out,
+Rerun on 2026-12-27 with the entry below taken out: the last two columns came back the same on the imitators, and the built one
+has the same 46 right and 5 wrong where Biso is wrong. The 3 right picks lost are fits whose planted error was K. The blind `decision-check` chose the built form over taking K out,
 as a lean, because taking it out names Biso where the cause is absorption or K. `generality-review`: it holds. The wavelength and
 the emission-line weights are instrument facts too and were not generalised to.
 
