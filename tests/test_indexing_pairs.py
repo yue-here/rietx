@@ -30,7 +30,7 @@ from rietx.indexing.pairs import (
     pair_shift_template,
     shift_template,
 )
-from rietx.schemas.indexing import PAIR_MAX_P, PAIR_MIN_Z, PeakList
+from rietx.schemas.indexing import PAIR_MIN_Z, PeakList
 
 # Dong, Wu & Chen (1999) Table 2 — La-doped Bi-2201, 00l only.
 # (2θ, 2θ', m, 2θ_z as *printed*).  The paper quotes an average of −0.0334°.
@@ -222,7 +222,7 @@ def test_a_structureless_list_is_refused_and_a_real_one_is_not():
     good = estimate_shift_from_pairs(tt, 0.005, seed=7)
     assert good.detected, good.reason
     assert good.amplitude_deg == pytest.approx(c_true, abs=0.004)
-    assert good.z >= PAIR_MIN_Z and good.p_value <= PAIR_MAX_P
+    assert good.z >= PAIR_MIN_Z and good.p_value <= 0.01
     assert good.n_clustered >= 3
     # the window spans the amplitude that was *measured* — which is all it can
     # do, and on this noiseless synthetic the two differ by 1e-5°
@@ -373,8 +373,8 @@ def test_shift_from_pairs_is_an_escape_hatch_that_restores_the_prior_contract():
 
 
 def test_the_screen_declines_to_name_a_cause_it_cannot_separate():
-    """The method may report an amplitude and refute a template; it may not
-    choose between the two collinear ones.
+    """The method reports an amplitude and each template's pair count; it does
+    not choose between the two collinear ones.
 
     Measured across the corpus, ``constant`` and ``cos_theta`` concentrate within
     one pair of each other everywhere, which is
@@ -398,5 +398,21 @@ def test_the_screen_declines_to_name_a_cause_it_cannot_separate():
     assert screen.best in ("constant", "cos_theta")
     assert not screen.separable, (
         "the two collinear templates cannot be told apart from pairs alone")
+
+    # each template's own count travels, and the message prints it as a share
+    from rietx.indexing.engines import shift_from_pairs_diagnostic
+    from rietx.schemas.indexing import SHIFT_TEMPLATES, ReflectionPairScreen
+
+    counts = screen.pairs.n_clustered_by_template
+    assert set(counts) == set(SHIFT_TEMPLATES)
+    assert max(counts.values()) == counts[screen.best] == screen.pairs.n_clustered
+    message = shift_from_pairs_diagnostic(screen).message
+    assert f"{screen.best} {counts[screen.best]} (1.00 of the most)" in message
+    assert "refuted" not in message
+
+    # a record written when the screen still named refuted templates loads
+    old = screen.pairs.model_dump(mode="json") | {"refuted_templates": ["sin_2theta"]}
+    old.pop("n_clustered_by_template")
+    assert ReflectionPairScreen.model_validate(old).n_clustered_by_template == {}
     assert screen.pairs.z >= PAIR_MIN_Z
     assert screen.max_collinearity > 0.9

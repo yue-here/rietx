@@ -18,7 +18,7 @@ parameter's do, so each parameter name is swapped for a stand-in before the
 parse and back after it.  A name is one of these, tried in order:
 
 1. a user variable, by its bare name (``B0``);
-2. a parameter's full dot-path (``phases.0.atoms.3.biso``);
+2. a parameter's full dot-path (``phases.0.atoms.O4.biso``);
 3. a path inside the only phase (``cell.a``, ``scale``);
 4. a path inside the instrument (``zero``, ``profile.w``);
 5. an atom's label and a field (``O5.biso``), the label unique across phases.
@@ -39,6 +39,8 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from .. import _atom_paths
+from .._atom_paths import SEGMENT
 from ..params.expression import (
     BinOp,
     Call,
@@ -57,7 +59,7 @@ from ..params.vector import VAR_PREFIX
 #: middle of a dotted name from starting a match.
 _NAME = re.compile(r"(?<![\w.])([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)")
 #: an atom's own value, whose last segment names its field
-_ATOM_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.(occ|biso)$")
+_ATOM_PATH = re.compile(rf"^phases\.\d+\.atoms\.{SEGMENT}\.(occ|biso)$")
 #: the stand-in a parameter's name becomes for the parse
 _STAND_IN = "__rx_p{}"
 
@@ -145,8 +147,8 @@ def _resolver(ref):
                 folded = [k for k in labels if k.lower() == label.lower()]
                 sites = labels[folded[0]] if len(folded) == 1 else None
             if sites:
-                hits = [f"phases.{i}.atoms.{j}.{rest}" for i, j in sites
-                        if f"phases.{i}.atoms.{j}.{rest}" in known]
+                hits = [path for i, j in sites if
+                        (path := f"{_atom_paths.base(i, phases[i].atoms, j)}.{rest}") in known]
                 if len(hits) > 1:
                     raise FormulaRefused(
                         f"{name} names an atom in more than one phase. "

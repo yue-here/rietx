@@ -1,6 +1,6 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a bank mixture's weight fractions are pinned (PR #2107); the post-fit verbs are PR #2135; the hump's stored unit waits on Yue; Layer 0 is Mike's PR #2253; the TOFSource refusals remain; the grid refusal's wording (#2173) is PR #2627
+Milestone: unscheduled · Status: 🔄 2026-12-25 — a starting model, its background and its fractions can be read on a bank with no fit, and the report's misfit regions hold a line's flanks (Mike's ruling); open: the hump's stored unit (Yue's), the GUI's Report tab on a bank, the `TOFSource` refusals, and what the reviews of #2237 and #2545 left
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
 Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a TOPAS width law read as a constant (#2587)
@@ -296,10 +296,12 @@ pull `alpha1` down.
       runs each post-fit verb on a fitted bank.
       *(2026-12-09, this WP's second PR: `ReflectionRow.tof`, a bank's own
       CSV columns, and `plot_result(x_axis=None)` reading `result.axis`.)*
-- [ ] `Refinement.evaluate(data)` and `reflection_table(data)` on a bank's
-      pattern, with no fit. Both refuse it by name today (`require_two_theta`).
-      A fit's own empty stage already evaluates a bank, so the door is what
-      is left. *(Found 2026-12-22, PR #2135.)*
+- [x] `Refinement.evaluate(data)` and `reflection_table(data)` on a bank's
+      pattern, with no fit. Both refused it by name (`require_two_theta`).
+      A fit's own empty stage already evaluates a bank, so the door was what
+      was left. *(Found 2026-12-22, PR #2135; built 2026-12-25.)*
+- [x] `Refinement.background(data)` and `qpa(data)` on a bank's pattern, through the same door.
+      `profile_fraction` and `split_site_tests` stay refused. *(2026-12-25.)*
 - [x] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
       *(PR #2079, Mike's: an `ESD` record states no basis.)*
@@ -316,26 +318,27 @@ pull `alpha1` down.
       strongest line is left out of the model is reported unmatched at its
       flight time. Mike's to build, with the rest of the track.
       *(PR #2253, merged 2026-12-23.)*
-- [ ] A floor under a bank's region width: 2 drawn FWHM each side of a line, in its own PR with
+- [x] A floor under a bank's region width: 2 drawn FWHM each side of a line, in its own PR with
       its own audit row, comparing gaps of 10, 20 and 40 channels. Ruled by Mike on PR #2253,
-      2026-12-23. On a fine grid a region can be narrower than the line in it today.
+      2026-12-23. On a fine grid a region could be narrower than the line in it. *(Built
+      2026-12-25, compared on synthetic banks. Mike's 14 fitted banks were not run again.)*
 - [ ] The GUI's Report tab reads a bank's regions and peaks. `gui/src/next/Report.svelte` reads
-      `regions` and `unmatched`, which stay empty on a bank. The tab would show the summary's
-      count with no rows under it. Read `tof_regions` and `tof_unmatched` in µs. A row's click
+      `regions` and `residual_peaks`, which stay empty on a bank. The tab would show the summary's
+      count with no rows under it. Read `tof_regions` and `tof_residual_peaks` in µs. A row's click
       frames the window on the graph, so it needs the graph's axis in µs too. How it looks is
       Yue's (`docs/rulings.md` § Triggers, visual questions).
-- [ ] What PR #2253's review left. `_drawn_lines` evaluates every reflection's whole profile,
+- [x] What PR #2253's review left. `_drawn_lines` evaluates every reflection's whole profile,
       those outside the range included: 3.6 s for 9275 reflections, against 1.2 s for one
-      evaluation of the pattern, on every `report()`. And two places print a census that never
-      ran as zero: `summary(report=build_report(result))` and `plot_for_vlm(result)` with no
-      report.
+      evaluation of the pattern, on every `report()` (#2583). *(The other half, #2584, landed
+      2026-12-24: a report built from the result alone lists its peaks. WP-2004's log.)*
 - [ ] What PR #2237's review left, both on the TOPAS reader and both silent. A `for xdds` loop
       hides the range of a dataset it cannot reach, so a law is not checked there. An end written
       `start_X = Xm;: 1000` reads as no end, where TOPAS printed 1000. *Open with Mike:* what to
       do with a law holding an `Exp` or `Ln` where the file's end cannot be evaluated.
-- [x] The hkl-grid refusal on a bank (#2173, folded 2026-12-11). It prints λ and 2θ_max only
-      where the caller set them: `_grid_reach` drops the pair at 2θ_max = 180°, the stand-in a
-      bank and a structure search pass. It says a genuinely large cell meets the limit too,
+- [x] The hkl-grid refusal on a bank (#2173, folded 2026-12-11). It was built
+      twice (the entries of 2026-12-25 and 2026-12-24), and the first is kept:
+      `symmetry._refuse_large_grid` holds the one message, and a bank is refused in its own
+      flight times. It says a large cell fitted to a high resolution meets the limit too,
       and names the narrower range that clears it. The two refusals in
       `crystallography/satellites.py` carry the same text. The limit stays at 3 × 10⁷, as
       settled at triage, and its audit row names the bank case.
@@ -364,14 +367,154 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-26, second entry** — The refusal of a reflection list too large to hold now gives the start that
+  would fit, or says that none does. Mike asked for it on #2173 (2026-12-26 22:57Z) with two conditions: the
+  number uses the same margin before the range, so a pattern cropped there passes, and where no start inside
+  the range would fit the message says so and prints no time. Branch `tof-earliest-1226`, a ghostshift runner.
+  *The number.* `Start the range at 2775 µs or later, with the same end`, for a 40 Å cell on a bank whose
+  range starts at 2000 µs. `symmetry._refuse_large_range` searches whole µs with the refusal's own test, so
+  nothing is enumerated and the refusal takes 2 ms. With several phases it is the start they all fit, and the
+  cell named is the one that needs the latest. The latest start tried keeps the 10 channels a fit needs.
+  *One index to spare.* The printed start leaves room for one more index on each axis, 0.7 % of this cell. At
+  the exact limit a cell that grew by a few parts in 10⁴ would be refused at the next stage, after the first
+  had run. So the number is a little later than the earliest that passes, and the message says "or later" and
+  never "earliest". A range too short to leave the room is given the exact start. Settled by Claude under
+  Mike's first condition. The alternative is the exact start.
+  *No start fits.* `No later start that keeps 10 channels of the fitted range makes the list short enough, so
+  the cell is the likely fault: it is collapsed or mis-scaled. Otherwise the bank's DIFC, DIFA or TZERO is
+  wrong.` A range that ends before the pattern does adds a third cause, `or the range ends too early: at 2100
+  µs, where the pattern runs to 19995 µs`, since a sound 40 Å cell is refused there. The cause "a large cell
+  is being fitted to a high resolution" is left out there, since its cure is the narrower range.
+  *The angle scan* has the same two messages in 2θ: `End the range at 2θ = 71.71° or lower` for a 200 Å cell
+  with Cu Kα, to 0.01°. The end allows for the zero, the geometry's shift and the wider index range of a
+  propagation vector. A phase with its own shift equation can be refused twice, since its list is generated
+  again past the shift, and the second message gives the lower end. `generate_reflections` called with no
+  pattern, the structure search included, keeps its own words.
+  *What the limit does not say.* It bounds memory. At 2775 µs the 40 Å cell lists 324 000 reflections and one
+  compile took 99 s on this machine, so a range that passes can still be a slow fit.
+  *Generality review:* the audit row stands at its tier, and the spare index needs none. The third cause,
+  "with the same end" (the margin before the range grows with its end) and the shift equation are its
+  findings.
+  *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): the grid, satellite, series-policy and flight-time
+  test files with the tree-wide checks, fast rows, 523 passed and 1 skipped, then nine of those files again on
+  the final text, 351 passed and 1 skipped. ruff passes, and the standard fit prints what it did before.
+
+- **2026-12-26** — The refusal of a reflection list too large to hold now gives a time-of-flight user the
+  number to change: the flight time their range starts at, beside d_min. Mike asked for it on #2173
+  (answer of 2026-12-26), since `PatternData.crop` and `excluded_regions` take µs there. A structure
+  search has no bank and keeps d_min alone. Branch `tof-refusal-1226`, a ghostshift runner.
+  *The words.* `d_min=0.184 Å (t=2000 µs on this bank, less 160 µs for a peak that starts before the
+  range)`. The compile lists reflections a little before the range, here to 1840 µs, and d_min is there.
+  The time printed is the range's start, because that is what `crop` takes: a longer pattern cropped at
+  1840 µs is refused at a smaller d_min, and one cropped at 2000 µs at the same one. Tested with DIFA,
+  DIFB and the zero set. A joint fit already said which pattern, and the time is that bank's.
+  *The same fault elsewhere.* One: the warning that a capillary's µR is past the range of its published
+  correction told a bank's user to shorten the range, with no time. It now names the time, tested the
+  same way. It made that offer to a specimen past the limit at both ends, where no shorter range helps,
+  and no longer does, nor where the shorter range would keep under the 10 channels a fit needs.
+  *Left as they are.* The refusals of a negative width or rate (`compile_tof_model`), of a negative sig2
+  (`io/instrument_tof.py`) and of a TOPAS law that departs from rietx's (`io/projects/topas_tof.py`) print
+  a d, but the fix is a coefficient or an equation, both written in d. `d_limits` on a bank whose flight
+  time does not rise with d has no time to give. The refusals of a window outside the pattern, and of a
+  calibration that gives no increasing d, already give both units. "Widen the fitted range" for a phase with
+  no line in it prints no position. The structure search and the Fourier map take no bank. In reverse,
+  no scan's message prints a d and asks for degrees without giving them.
+  *Asked of Mike:* whether the message should also give the earliest start that would fit. Yes: the entry above.
+  *Generality review:* the warning's suggestion row holds at tier 1. The 10-channel condition and the
+  row's wording are its findings.
+  *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): the files that name the flight-time model, slow rows
+  included, and the tree-wide checks: 1575 passed, 9 skipped. CI's lints pass, and the standard fit's printout
+  equals the base's.
+
+- **2026-12-25, second entry** — Two more calls serve a time-of-flight bank, and a bank's report now
+  gives each line a region wide enough to hold it (branch `tof-small-1225`, a ghostshift runner).
+  *The calls.* `Refinement.background(data)` and `qpa(data)` ask what `evaluate` asks and take the
+  three range keywords. At a fit's answer they equal the fit's own numbers to the bit, for both
+  intensity bases and on a limited range. A bank states no wavelength, so the correction for
+  absorption between grains stays `None` with its reason, as in the fit.
+  *One number moved, on a scan too.* `qpa(data)` now reads the last fit's range when none is given.
+  It read the whole pattern, so a phase with no line in the fitted range got a fraction from its
+  untouched scale, where the fit gave `None`. *Settled by Claude* under Rule 5, *Convention*
+  (`evaluate`, `reflection_table` and `suggest` do this). The alternative was to keep the whole
+  pattern as the default. Checked by a second reader when the branches met (stack 18), who
+  agreed and named no trigger. The check was partly blind: a search had shown the reader one line of
+  the code. Its reasons: `evaluate(data).qpa` already leaves the phase out, and the fit's own
+  `scale_cov` block has no row for it, so the whole pattern refuses that block. Two tests hold both. `background(data)` keeps it, since it evaluates the grid it is given, as
+  `predict` does; the manual says to pass the range.
+  *The regions.* `TOF_REGION_REACH_FWHM = 2.0`, Mike's ruling on PR #2253. A residual peak has no
+  drawn width, so it takes that of the line nearest it, as its distance to that line is counted
+  (*settled by Claude*; the alternative was the channel count alone, which cuts a foreign line's
+  flanks off). Two regions whose reaches meet are one. The angle scan's code was not touched.
+  *The comparison,* on synthetic banks with 2 to 26 channels per FWHM, each with the right model and
+  with a phase left out (audit row, `docs/contracts/report-thresholds.md`). With the reach, gaps of
+  10, 20 and 40 channels cut the same regions from about 20 channels per FWHM up. At 2 channels per
+  FWHM they cut 26, 16 and 8, and nothing measured prefers 20 to 10. 20 stays, as ruled.
+  With a phase left out at 8 channels per FWHM, the reduced χ² outside the regions falls from 11.6 to 1.3.
+  A crowded pattern pays: with a 12 Å primitive cubic cell, 67 regions become 28 and the largest
+  holds 26 % of χ² where it held 14 %.
+  *For Mike:* (1) the 14 banks behind the first row are not on this machine, so the comparison Mike
+  asked for on them is still owed. (2) Is the nearest line's width right for a residual peak?
+  *Generality review:* both rows were reworded on its findings, and the reach of 1 and 3 FWHM and
+  the crowded cell were measured at its request.
+  Gates (Windows x86-64, py3.12 `[dev]`, no full suite): the time-of-flight, report, quantification and
+  background files, slow rows included, and the tree-wide checks: 5261 passed, 11 skipped, 1 expected
+  failure. The whole report of the LaB₆ angle scan is byte-identical to the base's. CI's lints pass and
+  the manual builds.
+
+- **2026-12-25** — A starting model on a time-of-flight bank can now be looked at without fitting
+  it. `Refinement.evaluate(data)` and `reflection_table(data)` refused a bank's pattern, and now
+  give what they give on a scan (branch `tof-evaluate-1225`, a ghostshift runner).
+  *How.* Both ask for a matched pair and a stated `intensity_basis`, as `fit` does, and run the
+  empty stage a fit already ran on a bank. Both take `tof_limits`.
+  *Checked.* At a fit's answer the curve, σ, the ticks, the rows and every statistic that does
+  not count the free parameters are equal, to the bit. That holds with and without a history, for both bases, a limited range,
+  an excluded region, a Lorentzian profile, a declared window slack, and absorption with extinction.
+  *One number moved.* With `history=False` and a last stage declaring `window_slack_deg`,
+  `predict(data)` dropped the slack and missed `y_calc` by up to 0.0064 counts. It no longer does.
+  *Still refused on a bank:* `background(data)`, `qpa(data)` (served by the next entry), and `reflection_table` over a range
+  with no pattern. The joint fit has no `evaluate` for a scan or a bank.
+  Gates (Windows x86-64, py3.12 `[dev]`, no full suite): the time-of-flight files, the files that read an
+  evaluation, a table, a report or a suggestion, slow rows included, and the tree-wide checks: 4352 passed,
+  11 skipped. CI's lints pass and the manual builds.
+
+- **2026-12-25** — A time-of-flight fit refused for too many reflections now says so in flight
+  times. The message printed a wavelength and a 2θ the user never set, and advised changing them.
+  Every such refusal also says now that a large cell fitted to a high resolution can be the cause,
+  and names `PatternData.crop` and `excluded_regions` as the way on. That is #2173, words only: the
+  limit and what is refused are the same.
+  - `symmetry._refuse_large_grid` holds the one message for the reflection list, the reciprocal
+    lattice and the satellites. `compile_tof_model` asks it first, in the bank's words.
+    `solve/workflow.py` also passes a stand-in λ, after a fit at the same cell and range has
+    already listed its reflections, so it cannot be the first to refuse. It is left alone.
+  - The audit row's evidence said that no data reach the limit. It now names #2173's 30 Å cell.
+  - Tests in `tests/test_robustness_external.py`: a refused bank with no λ, 2θ or "wavelength" in
+    the message, which compiles once cropped, and the new cause and fix on the three other lists.
+  - *Next:* the unticked tasks above. Branch `small-fixes-b-1225`, no PR of its own.
+- **2026-12-25** — `report()` on a time-of-flight bank no longer spends most of its time finding where
+  each drawn line is highest (#2583, #2253's follow-up 1). The numbers do not change. It read each
+  line's profile at 201 points. It now reads every tenth, then the ones beside the highest: 40.
+  - *Exact.* The profile has one maximum, so the coarse grid brackets it. The positions, tops and
+    widths are the same floats on the issue's case (9194 lines, 1190 with their centre outside
+    the data), the two synthetic TOPAS banks, 22 reports of `test_tof_refine.py`, and
+    48 000 random shapes (α and β 1e-4 to 32 µs⁻¹, σ 0.1 to 1000 µs, γ 1e-3 to 1000 µs).
+    The issue's report is the same JSON. The new test holds the synthetic banks to it.
+  - *Measured* on the issue's case (Windows 11, `[dev]` venv, Python 3.12, loaded machine): one
+    evaluation 0.66 s, the tops 2.21 s before and 0.30 s after. A whole `report()` took 1.47 s before
+    and 0.26 s after, in a second run.
+  - *A line outside the data keeps its top.* Skipping such lines was the issue's other suggestion, and
+    is not done. A residual peak at an end of the data can be nearest to a line whose centre is
+    past it, and the report names that line and its top. They are one line in eight there.
+  - *Siblings.* None: the other readers of a drawn profile in `report/`, `strategy/` and
+    `optimize/statistics.py` run on the frozen windows, which are empty for a line off the data.
 - **2026-12-24** — ghostshift runner, PR #2627 (WP-1816's branch, own commit). The refusal of a
   reflection list too large to hold no longer prints a wavelength and an angle that a
   time-of-flight user never set, and it says how to get past it.
   *Done.* The #2173 task, ticked. `symmetry._grid_reach` leaves the pair out at 2θ_max = 180°, where
   d_min is λ/2 and the pair repeats it. `HKL_GRID_FIX` carries the causes and the narrower
   range to all three refusals. A bank of a 30 Å cell reaching 0.19 Å is refused without
-  "λ=", and compiles once cropped (`tests/test_forward_tof.py`). *Open with Mike:* the wording
-  on a bank. *Next.* The two P2 wrong numbers, #2594 and #2587.
+  "λ=", and compiles once cropped. *Superseded 2026-12-26, where the branches met:*
+  `_refuse_large_grid` of the 2026-12-25 entry does the same and gives the flight times, so
+  `_grid_reach` and its test went. *Open with Mike:* the wording on a bank. *Next.* The two P2 wrong numbers, #2594 and #2587.
 - **2026-12-23** — A time-of-flight bank's report now says where the fit is wrong. It lists the
   peaks no reflection explains and the regions that hold the misfit, in µs. Before, it declined
   to. That closes the Layer 0 task. Four more follow-ups of the bank fit merged from outside the

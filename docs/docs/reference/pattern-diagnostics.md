@@ -6,16 +6,15 @@ This page gives every field `diagnose` measures on a pattern before a fit, and t
 It needs no model, so it is a question to ask of a file before refining it, and the answer does not change afterwards.
 [How to check a pattern before fitting](../guides/check.md) is the procedure, and it shows the call on the fluorapatite tutorial pattern.
 
-`diagnose` takes three keyword arguments.
+`diagnose` takes two keyword arguments.
 `wavelength=` lets the contamination screen place a Kβ or tungsten Lα line.
 `source=` is the declared beam, which can switch that screen off ([Contamination](#contamination)).
-`baseline_lambda=` fixes the baseline stiffness instead of choosing it.
 Every number is measured over the channels the pattern keeps after its `excluded_regions`.
 A time-of-flight pattern is refused, because every field is an angle or derived through one.
 
 ## Fields
 
-`PatternDiagnostics` has eighteen fields.
+`PatternDiagnostics` has seventeen fields.
 `print(d)` puts the range in its first line and the other fields under three headings.
 The first holds the rows checked on every pattern, the second the rows that matter on some instruments, and the third rietx's own measurements.
 Each number prints to three significant figures.
@@ -35,7 +34,6 @@ An empty finding prints as `none`, and a check that could not run prints as `not
 | `PatternDiagnostics.contamination_searches` | the ghost searches that could have raised a flag, `"kbeta"` and `"tungsten_la"`, each run with at least five strong lines whose ghost falls in range | an empty list means none could, so an empty `contamination` was not checked; `None` on an object written before the field existed |
 | `PatternDiagnostics.air_scatter_gain` | how much of the envelope's cubic-fit residual variance a 1/(2θ) column explains | a nested-model test for the low-angle air-scatter rise; above 0.3, `auto_background` turns the 1/(2θ) background term on |
 | `PatternDiagnostics.amorphous_hump_score` | the RMS of the envelope residual after both the cubic and the 1/(2θ) term, over the median level | what is left is broad non-polynomial structure, such as amorphous content or capillary glass; above about 0.05 it calls for a more flexible background |
-| `PatternDiagnostics.baseline_lambda` | the arPLS stiffness the whiteness rule picked for this pattern | |
 | `PatternDiagnostics.signal_to_background` | the near-maximum net signal (99.9th percentile) over the median background level | |
 | `PatternDiagnostics.noise_sigma_median` | the median channel noise | the scale a peak height is significant against |
 | `PatternDiagnostics.peak_fraction` | the share of channels more than 3σ above the background envelope | a statement in units of σ: a file whose σ is smaller than √y raises it with the pattern unchanged, so it does not measure how much of the pattern is peak |
@@ -47,7 +45,7 @@ An empty finding prints as `none`, and a check that could not run prints as `not
 `diagnose` measures every field over the whole range of the pattern it is given, and it trims nothing.
 A stretch behind a beamstop, or past the detector's edge, moves the answers.
 Measured on a private constant-wavelength neutron scan, the full range against the window its owner refined in TOPAS inflates `amorphous_hump_score` nearly twofold.
-It understates `air_scatter_gain` by more than an order of magnitude, and it moves `baseline_lambda` by two decades.
+It understates `air_scatter_gain` by more than an order of magnitude.
 
 Plot the pattern, choose the range from the plot, and call `diagnose` on the trimmed pattern, `data.crop(lo, hi)`.
 [How to check a pattern before fitting](../guides/check.md) says what to look for.

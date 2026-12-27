@@ -120,7 +120,9 @@
   }
 
   .dlg {
-    min-width: 440px;
+    box-sizing: border-box;
+    min-width: min(478px, 100vw - 16px);
+    max-width: calc(100vw - 16px);
     padding: 18px;
     background: var(--panel);
     border: 1px solid var(--line);
@@ -143,6 +145,20 @@
   .label {
     flex: 0 0 92px;
     color: var(--muted);
+  }
+
+  /* narrower than a label beside its choice, each label stands over it */
+  @media (max-width: 440px) {
+    .row {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      margin-bottom: 10px;
+    }
+
+    .label {
+      flex: none;
+    }
   }
 
   .check {

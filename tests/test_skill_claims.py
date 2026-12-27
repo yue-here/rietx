@@ -128,8 +128,8 @@ def _complementary_occupancy():
     from tests.test_refine_synthetic import perturbed_models
 
     ref = rx.Refinement(*perturbed_models())
-    ref.set_values({"phases.0.atoms.0.occ": 0.7})
-    ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1, offset=1)
+    ref.set_values({"phases.0.atoms.La.occ": 0.7})
+    ref.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1, offset=1)
     assert ref.structure.phases[0].atoms[1].occ.value == pytest.approx(0.3)
 
 
@@ -177,8 +177,8 @@ CLAIMS: dict[str, Callable[[], None]] = {
 NOT_CLAIMS: dict[str, str] = {
     "The starting width is within ×2": "a tolerance the agent applies; no package constant",
     "McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36": "a citation",
+    "Le Bail 2005, *Powder Diffr.* 20": "a citation",
     "no occupancy above 1": "physics, not a package setting",
-    "NIST SRM 660c": "a reference material's name, the trap's source (WP-2352)",
 }
 
 

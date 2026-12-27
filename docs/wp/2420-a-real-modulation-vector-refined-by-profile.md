@@ -161,6 +161,10 @@ with the cell, and every fixture that declares no modulation is bit-identical.
   drew a structure-mode step with every satellite at zero, at Rwp 0.91 on the planted pattern where
   the Pawley curve has 0.029. The first two now refuse, and a checkout draws the pattern alone.
 
+  *Found by the merge.* `write_topas_inp` with an instrument and a pattern wrote a modulated phase
+  without its satellites. `main`'s table of what each writer does with each phase field failed on it.
+  It refuses now, as the writer's other forms did.
+
   *Also.* `refine_sequential` refuses at the call. `MODULATION_WITH_PROPAGATION_VECTOR` says that a
   phase which really has both vectors cannot be fitted whole yet. The tolerance of a tied or an
   exact component is a constant of its own, `LINE_COMPONENT_TOL`, at the value it had. Fractions in

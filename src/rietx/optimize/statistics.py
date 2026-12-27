@@ -147,10 +147,15 @@ def column_norms(jac: np.ndarray) -> np.ndarray:
     return np.linalg.norm(jac * s, axis=0) / s
 
 
-def _column_in_range(col: np.ndarray) -> np.ndarray:
-    """One column after :func:`column_rescale`, for a scale-free statistic."""
+def _scaled_column(col: np.ndarray) -> tuple[np.ndarray, float]:
+    """One column after :func:`column_rescale`, and the factor it took."""
     s = column_rescale(col[:, None])
-    return col if s is None else col * s[0]
+    return (col, 1.0) if s is None else (col * s[0], float(s[0]))
+
+
+def _column_in_range(col: np.ndarray) -> np.ndarray:
+    """:func:`_scaled_column` for a statistic that needs no factor."""
+    return _scaled_column(col)[0]
 
 
 def _equilibrated_normal(jac: np.ndarray
@@ -1092,7 +1097,8 @@ def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
 
 def block_projection_r2(jac: np.ndarray, block: list[int],
                         targets: list[tuple[int, str]],
-                        nuisance: list[int] | None = None) -> dict[str, float]:
+                        nuisance: list[int] | None = None, *,
+                        basis: np.ndarray | None = None) -> dict[str, float]:
     """R²ᵢ of each target column on the span of ``block``, keyed by path.
 
     The shared core of :func:`background_absorption` and
@@ -1112,7 +1118,9 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
 
     ``block``, ``nuisance`` and the indices in ``targets`` index columns of
     ``jac``.  A zero-norm target column is skipped rather than reported as 0 or
-    1: it carries no information either way.
+    1: it carries no information either way.  ``basis`` is the block's
+    :func:`_span_basis` where the caller already has it, and is no use beside
+    ``nuisance``, which changes the block's columns.
 
     **A non-finite column withholds rather than reports.**  One NaN entry
     anywhere in the block poisons the whole QR and every target comes back
@@ -1128,12 +1136,15 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
     """
     if not block or not targets:
         return {}
+    if nuisance and basis is not None:
+        raise ValueError("basis= is the block's own span, before nuisance= "
+                         "is projected out of it; pass one of them")
     jac = np.asarray(jac)
     if not np.all(np.isfinite(jac[:, block + list(nuisance or ())])):
         return {}
     if nuisance:
         jac = _off_span(_span_basis(jac, nuisance), jac)
-    q = _span_basis(jac, block)
+    q = _span_basis(jac, block) if basis is None else basis
     out: dict[str, float] = {}
     for k, path in targets:
         # R² is scale-free, and a column of 1e-170 squares to zero (WP-1463)
@@ -1215,9 +1226,37 @@ def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
     return out
 
 
+def _group_columns(jac: np.ndarray, cols: list[int], q: np.ndarray | None,
+                   noise2: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(b, kept, unit)``: a group's columns with span(F) projected out.
+
+    ``b`` holds the unit-norm projected columns, ``kept`` the position in
+    ``cols`` of each, and ``unit`` how far one unit of ``b``'s coordinate moves
+    the parameter.  A member span(F) absorbs to within projection rounding, or
+    with no gradient, has no column in ``b``.  Unit norm, because least squares
+    cuts its rank relative to the largest column: two members 1e13 apart in
+    their units were read as one, and the pair's gain came out below a
+    member's own (WP-2115).  The joint gain and the bounded one
+    (``strategy.suggest``) both read their columns here.
+    """
+    jg = jac[:, list(cols)]
+    # a tiny member squares to zero and would be dropped below as dead (WP-1463)
+    s = column_rescale(jg)
+    if s is not None:
+        jg = jg * s
+    raw = np.einsum("ij,ij->j", jg, jg)
+    if q is not None:
+        jg = _off_span(q, jg)
+    proj = np.einsum("ij,ij->j", jg, jg)
+    kept = np.flatnonzero(proj > noise2 * raw)
+    norms = np.sqrt(proj[kept])
+    unit = (np.ones(len(kept)) if s is None else np.asarray(s)[kept]) / norms
+    return jg[:, kept] / norms, kept, unit
+
+
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
-                        targets: list[tuple[int | list[int], str]],
-                        ) -> dict[str, float]:
+                        targets: list[tuple[int | list[int], str]], *,
+                        basis: np.ndarray | None = None) -> dict[str, float]:
     """Predicted Δχ² from freeing each target at the current point, keyed.
 
     The Rao score test (Rao, 1948, Proc. Camb. Phil. Soc. 44, 50) applied to
@@ -1248,7 +1287,10 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     ``jac`` and ``resid`` are the solver's weighted rows — penalty and
     restraint rows included, for the same reason :func:`background_absorption`
     demands the full layout.  ``block`` indexes the currently-free columns;
-    empty means nothing is projected out.  A zero-norm single column is
+    empty means nothing is projected out.  ``basis`` is the block's
+    :func:`_span_basis` where the caller already has it: the QR is the dear
+    part of a call, and ``strategy.suggest`` makes one call per tie (WP-2115).
+    A zero-norm single column is
     skipped rather than scored (no leverage at this state, same convention as
     :func:`block_projection_r2`).  A column absorbed by span(F) *to within
     projection rounding* (‖j̃‖ ≤ √m·ε·‖j‖) scores exactly 0.0: past that
@@ -1259,7 +1301,7 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     """
     jac = np.asarray(jac)
     r = np.asarray(resid, dtype=np.float64)
-    q = _span_basis(jac, block) if block else None
+    q = basis if basis is not None else _span_basis(jac, block) if block else None
     if q is not None:
         r = _off_span(q, r)
     noise2 = len(jac) * np.finfo(np.float64).eps ** 2
@@ -1273,18 +1315,8 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
             num, denom = pair
             out[key] = num * num / denom if denom > 0.0 else 0.0
         else:
-            jg = jac[:, list(cols)]
-            # scale-free too: a tiny member squares to zero and would be
-            # dropped below as dead (WP-1463)
-            s = column_rescale(jg)
-            if s is not None:
-                jg = jg * s
-            raw = np.einsum("ij,ij->j", jg, jg)
-            if q is not None:
-                jg = _off_span(q, jg)
-            proj = np.einsum("ij,ij->j", jg, jg)
-            jg = jg[:, proj > noise2 * raw]  # drop absorbed/dead members
-            if jg.shape[1] == 0:
+            jg, kept, _ = _group_columns(jac, list(cols), q, noise2)
+            if not len(kept):
                 out[key] = 0.0
                 continue
             beta, *_ = lapack.lstsq(jg, r, rcond=None)
@@ -1552,15 +1584,17 @@ def structure_r_factors(i_obs: np.ndarray, i_calc: np.ndarray,
     weighted fit barely constrains counts as much as one that dominates it, and
     a minor phase's windows sit under the major phase's peaks, so the counts the
     major phase failed to describe are handed out too.  Measured on 11-BM NAC
-    with its 1.34 wt % CaF₂ (WP-1069, re-measured on the 1.7.0 tree): 0.048
-    against 0.377, the whole of the impurity's misfit in four reflections at
+    with its 1.34 wt % CaF₂ (WP-1069, re-measured 2026-12-25): 0.036
+    against 0.388, the whole of the impurity's misfit in four reflections at
     I(obs)/I(calc) of 2.2 to 2.3, every
     one of them under a strong NAC peak.  The weighted variant that answers this
     (Cox & Papoular, 1996, *Mater. Sci. Forum* **228-231**, 233) is not computed
     here.
 
     Reflections whose intensity could not be partitioned arrive as NaN and are
-    dropped; ``n`` reports how many were summed.  Both values are ``None`` when
+    dropped, and so are those :func:`primary_line_measured` leaves out: a
+    reflection the fitted channels hold only a tail of.  ``n`` reports how many
+    were summed.  Both values are ``None`` when
     no reflection survives or the denominator is zero — a fit with no
     scattering power to compare, not a perfect one.
     """
@@ -1615,6 +1649,28 @@ def measured_mask(tt: np.ndarray, position: np.ndarray, fwhm: np.ndarray
     right = tt[np.clip(j, 0, len(tt) - 1)]
     nearest = np.minimum(np.abs(probe - left), np.abs(probe - right))
     return valid & (nearest <= 0.5 * width)
+
+
+def primary_line_measured(model: "CompiledModel", values: dict[str, float],
+                          ip: int) -> np.ndarray:
+    """Which reflections of phase ``ip`` the fitted channels hold the top of, (N,) bool.
+
+    :func:`measured_mask` asked of the **primary** emission line alone, which is
+    the rule for an *intensity* read back off the pattern: a Fourier map's
+    coefficients, and the sums of R_Bragg and R_F.  Past the end of the range or
+    inside an excluded region only a tail is left, and its share is the counts
+    under the tail over the tail's calculated ones, noise over almost nothing.
+    :func:`count_unique_reflections` asks it of any line, since a reflection seen
+    by one line is an observation; here the counts have to weigh the reflection,
+    and a harmonic at 1 % of the primary puts reflections to half its d_min on
+    the data with nothing but noise to weigh them by.  A monochromator box widens
+    the line's top by its own width.
+    """
+    peaks = model.phase_peaks(ip, values)
+    pos, gamma, eta, _ = peaks[0]
+    boxes = model.box_widths(values, peaks)
+    return measured_mask(model.tt, pos, np.asarray(model.peak_fwhm(gamma, eta))
+                         + (0.0 if boxes is None else np.asarray(boxes[0])))
 
 
 def count_unique_reflections(model: "CompiledModel",
@@ -2022,13 +2078,13 @@ def structural_free_paths(table: "ParameterTable") -> list[str]:
     """
     written = table.derived_paths()
     moves_atom = {e.path for e in table.entries
-                  if fnmatch.fnmatch(e.path, STRUCTURAL_PARAMETER_GLOB)
+                  if fnmatch.fnmatchcase(e.path, STRUCTURAL_PARAMETER_GLOB)
                   and e.path not in written}
     for block in reversed(table.derived):
         pattern = np.asarray(block.reach_pattern(), dtype=bool)
         frame = set(block.frame_inputs)
         out_moves = np.array(
-            [q in moves_atom or fnmatch.fnmatch(q, STRUCTURAL_PARAMETER_GLOB)
+            [q in moves_atom or fnmatch.fnmatchcase(q, STRUCTURAL_PARAMETER_GLOB)
              for q in block.outputs], dtype=bool)
         for k, q in enumerate(block.inputs):
             if q not in frame and bool((pattern[:, k] & out_moves).any()):

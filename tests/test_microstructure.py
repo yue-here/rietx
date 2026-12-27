@@ -17,6 +17,7 @@ Two claims, and the second is the one the sharing map turns on.
 from __future__ import annotations
 
 import inspect
+import json
 import math
 from pathlib import Path
 
@@ -672,48 +673,24 @@ def test_a_width_tied_to_a_floored_source_is_floored_with_it():
     assert floored_paths(_T(), ()) == set()
 
 
-def test_the_report_carries_the_block_and_attaches_the_caveat(size_and_strain_fit):
-    """One statistic, two readers: the width trend's verdict lands on the block.
-
-    ``separable`` is ``None`` on the result — nothing there assessed it — and
-    a bool on the report whenever Layer 1 fitted a width trend.  The
-    collinearity travels with it so a reader sees how close it came rather
-    than only which side of the line it fell.
-    """
+def test_the_report_carries_the_result_s_block(size_and_strain_fit):
+    """A reader working from the report reads the size the result holds."""
     ref, result = size_and_strain_fit
-    assert result.microstructure[0].separable is None
-
-    report = ref.report()
-    assert len(report.microstructure) == 1
-    block = report.microstructure[0]
-    assert block.term("lor_size").value == pytest.approx(
-        result.microstructure[0].term("lor_size").value)
-
-    width = next((t for t in report.trends if t.observable == "width"), None)
-    if width is None or not width.templates:
-        assert block.separable is None
-        assert block.size_strain_collinearity is None
-    else:
-        assert block.separable is width.separable
-        assert block.size_strain_collinearity == pytest.approx(
-            width.max_template_collinearity)
+    assert ref.report().microstructure == result.microstructure
+    # a model-free report abstains from Layer 1 and still carries the block
+    assert build_report(result).microstructure == result.microstructure
 
 
-def test_a_width_trend_with_no_regions_makes_no_separability_claim():
-    """A trend fitted on fewer than three regions has no templates, and its
-    ``separable`` is the schema's default True.  Copied onto the block, it
-    called a GoF 1.00 synthetic fit "separable" with nothing measured
-    (WP-1545)."""
-    from rietx.report import _attach_separability
-    from rietx.report.schemas import FitReport, TrendAnalysis
-    from rietx.schemas.results import PhaseMicrostructure
-
-    report = FitReport(rwp=0.05, gof=1.0,
-                       trends=[TrendAnalysis(observable="width", n_regions_used=0)],
-                       microstructure=[PhaseMicrostructure(phase_index=0, scherrer_k=0.9)])
-    _attach_separability(report)
-    assert report.microstructure[0].separable is None
-    assert report.microstructure[0].size_strain_collinearity is None
+def test_a_document_stored_with_the_leftover_verdict_opens(size_and_strain_fit):
+    """1.14 wrote ``separable`` and ``size_strain_collinearity`` on every block.
+    The width trend holds that verdict, and the block no longer repeats it."""
+    ref, result = size_and_strain_fit
+    old = {"separable": True, "size_strain_collinearity": 0.93}
+    for doc in (result, ref.report()):
+        stored = doc.model_dump(mode="json")
+        stored["microstructure"] = [b | old for b in stored["microstructure"]]
+        again = type(doc).model_validate_json(json.dumps(stored))
+        assert again.microstructure == doc.microstructure
 
 
 def test_the_block_survives_a_json_round_trip(size_and_strain_fit):
@@ -724,36 +701,6 @@ def test_the_block_survives_a_json_round_trip(size_and_strain_fit):
             == pytest.approx(result.microstructure[0].term("lor_size").value))
     assert (again.microstructure[0].term("gauss_size").unavailable
             == "at_zero")
-
-
-def test_building_a_report_does_not_write_a_verdict_into_the_result(
-        size_and_strain_fit):
-    """The report's blocks are copies, so the *result* keeps its own answer.
-
-    `_attach_separability` writes `separable` into the blocks it is handed, and
-    pydantic does not copy a nested model on assignment — so a shallow
-    `list(result.microstructure)` left `build_report` mutating the result. Two
-    ways that shows: `RefinementResult` serializes a separability verdict
-    nothing in the result computed (the WP-1076 shape its own docstring argues
-    against), and a *second*, abstaining report inherits the first one's
-    verdict instead of the `None` it promises.
-
-    Ordering matters to this test and is the reason it exists: the module's
-    other tests happen to read the result before building a report, so the bug
-    was invisible to them and would have stayed green.
-    """
-    ref, result = size_and_strain_fit
-    report = ref.report()
-    assert report.microstructure[0] is not result.microstructure[0]
-    # the report may carry a verdict; the result must not have acquired one
-    assert result.microstructure[0].separable is None
-    assert result.microstructure[0].size_strain_collinearity is None
-    # a model-free report abstains, and gets None rather than the first one's
-    bare = build_report(result)
-    assert bare.microstructure[0].separable is None
-    assert bare.microstructure[0].size_strain_collinearity is None
-    # …and it is still a copy, so the round trip cannot leak either way
-    assert bare.microstructure[0] is not result.microstructure[0]
 
 
 def test_a_declared_size_window_travels_with_the_value_across_wavelengths():

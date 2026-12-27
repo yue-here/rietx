@@ -950,20 +950,20 @@ def test_the_moment_reaches_theta_as_dofs_and_the_components_are_locked():
     """
     table = _table(_ymno3_phase(vary=True))
     paths = {e.path: e for e in table.entries}
-    dof = paths["phases.0.atoms.0.moment.dof0"]
+    dof = paths["phases.0.atoms.Mn.moment.dof0"]
     assert dof.vary and dof.tie is None and not dof.locked
     assert dof.value == pytest.approx(moment_magnitude(YMNO3_MOMENT, YMNO3_CELL))
-    assert "phases.0.atoms.0.moment.dof1" not in paths   # a 1-D subspace
+    assert "phases.0.atoms.Mn.moment.dof1" not in paths   # a 1-D subspace
     for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
-        e = paths[f"phases.0.atoms.0.moment.{name}"]
+        e = paths[f"phases.0.atoms.Mn.moment.{name}"]
         assert e.locked and not e.vary and e.tie is None
-    assert "phases.0.atoms.0.moment.dof0" in table.free_paths
+    assert "phases.0.atoms.Mn.moment.dof0" in table.free_paths
 
 
 def test_a_fixed_moment_block_contributes_no_free_column():
     table = _table(_ymno3_phase(vary=False))
     assert not any(".moment." in p for p in table.free_paths)
-    assert "phases.0.atoms.0.moment.dof0" in {e.path for e in table.entries}
+    assert "phases.0.atoms.Mn.moment.dof0" in {e.path for e in table.entries}
 
 
 def test_the_components_follow_the_dofs_through_a_commit_and_a_write_back():
@@ -983,14 +983,14 @@ def test_the_components_follow_the_dofs_through_a_commit_and_a_write_back():
 
     table = ParameterTable(structure, instrument)
     theta = table.x0()
-    k = table.free_paths.index("phases.0.atoms.0.moment.dof0")
+    k = table.free_paths.index("phases.0.atoms.Mn.moment.dof0")
     theta[k] *= 2.0
     table.commit(theta)
 
     values = {e.path: e.value for e in table.entries}
-    assert values["phases.0.atoms.0.moment.crystalaxis_x"] == pytest.approx(2 * 1.68)
-    assert values["phases.0.atoms.0.moment.crystalaxis_y"] == pytest.approx(2 * 3.36)
-    assert values["phases.0.atoms.0.moment.crystalaxis_z"] == pytest.approx(0.0, abs=1e-12)
+    assert values["phases.0.atoms.Mn.moment.crystalaxis_x"] == pytest.approx(2 * 1.68)
+    assert values["phases.0.atoms.Mn.moment.crystalaxis_y"] == pytest.approx(2 * 3.36)
+    assert values["phases.0.atoms.Mn.moment.crystalaxis_z"] == pytest.approx(0.0, abs=1e-12)
 
     table.apply_to_models(structure, instrument)
     got = structure.phases[0].atoms[0].moment.values()
@@ -1555,7 +1555,7 @@ def test_the_moment_column_of_the_jacobian_matches_a_whole_model_finite_differen
     model, table, _v, structure, instrument = _compiled(phase, y=y + 30.0)
     table.set_vary(["phases.0.scale", "phases.0.atoms.*.moment.dof*"], True)
     theta = table.x0()
-    col = table.free_paths.index("phases.0.atoms.0.moment.dof0")
+    col = table.free_paths.index("phases.0.atoms.Mn.moment.dof0")
 
     jac = _make_jacobian(model, table)(theta)
     analytic = np.asarray(jac[: len(model.tt), col], dtype=np.float64)
@@ -1598,7 +1598,7 @@ def test_a_seeded_moment_refines_back_to_the_moment_that_made_the_pattern():
         rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"]),
     ]))
     rows = {p.path: p for p in result.parameters}
-    modulus = rows["phases.0.atoms.0.moment.dof0"]
+    modulus = rows["phases.0.atoms.Mn.moment.dof0"]
     assert abs(modulus.value) == pytest.approx(3.0, abs=0.05), modulus.value
     assert modulus.stderr is not None and modulus.stderr < 0.1
     fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
@@ -1647,10 +1647,10 @@ def test_the_direction_a_powder_cannot_see_measures_nothing():
                - np.asarray(model.evaluate(table.decode(dn)))) / (2 * h)
         columns[path] = float(np.linalg.norm(col))
 
-    modulus = columns["phases.0.atoms.0.moment.dof0"]
+    modulus = columns["phases.0.atoms.M.moment.dof0"]
     assert modulus > 1e3
     for k in (1, 2):
-        angle = columns[f"phases.0.atoms.0.moment.dof{k}"]
+        angle = columns[f"phases.0.atoms.M.moment.dof{k}"]
         assert angle / modulus < 1e-9, (k, angle, modulus)
     assert rx is not None
 
@@ -1698,15 +1698,15 @@ def test_a_flat_moment_direction_is_held_and_named():
     ref, result = _fit(_cubic_phase((3.0, 0.0, 0.0)),
                        _cubic_phase((2.0, 0.5, 0.5)))
     rows = {p.path: p for p in result.parameters}
-    modulus = rows["phases.0.atoms.0.moment.dof0"]
+    modulus = rows["phases.0.atoms.M.moment.dof0"]
     assert abs(modulus.value) == pytest.approx(3.0, abs=0.1), modulus.value
     assert modulus.stderr is not None
     for k in (1, 2):
-        assert f"phases.0.atoms.0.moment.dof{k}" not in rows
+        assert f"phases.0.atoms.M.moment.dof{k}" not in rows
 
     held = set(result.stages[-1].held)
-    assert held == {"phases.0.atoms.0.moment.dof1",
-                    "phases.0.atoms.0.moment.dof2"}, held
+    assert held == {"phases.0.atoms.M.moment.dof1",
+                    "phases.0.atoms.M.moment.dof2"}, held
 
     report = ref.report()
     assert len(report.magnetic) == 1
@@ -1751,7 +1751,7 @@ def test_a_moment_the_phase_hold_took_stays_held_with_its_phase():
             rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
             rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"]),
         ]))
-    moment = {f"phases.1.atoms.0.moment.dof{k}" for k in range(3)}
+    moment = {f"phases.1.atoms.M.moment.dof{k}" for k in range(3)}
     assert moment <= set(result.stages[-1].held), result.stages[-1].held
     assert not moment & {p.path for p in result.parameters}
     assert ref.structure.phases[1].atoms[0].moment.values() == pytest.approx(
@@ -1776,12 +1776,12 @@ def test_a_determinable_direction_is_not_held():
 
     ref, result = _fit(uniaxial((1.5, 0.0, 2.6)), uniaxial((1.0, 0.0, 2.0)))
     held = set(result.stages[-1].held)
-    assert "phases.0.atoms.0.moment.dof1" not in held        # the polar angle
+    assert "phases.0.atoms.M.moment.dof1" not in held        # the polar angle
     rows = {p.path: p for p in result.parameters}
-    polar = rows["phases.0.atoms.0.moment.dof1"]
+    polar = rows["phases.0.atoms.M.moment.dof1"]
     assert polar.stderr is not None
     # the azimuth, which the uniaxial powder cannot see, is held
-    assert "phases.0.atoms.0.moment.dof2" in held
+    assert "phases.0.atoms.M.moment.dof2" in held
     report = ref.report()
     assert report.magnetic[0].unmeasured_directions == ["azimuth"]
 
@@ -1830,7 +1830,7 @@ def test_a_flat_rotation_across_two_angles_is_held_and_named():
     """
     truth = (1.5, 2.0, 3.0)
     ref, result = _fit(_rhombohedral(truth), _rhombohedral((3.0, 0.2, 0.2)))
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     assert result.stages[-1].held == [f"{base}.dof2"], result.stages[-1].held
     rows = {p.path: p for p in result.parameters}
     assert f"{base}.dof2" not in rows
@@ -1846,7 +1846,7 @@ def test_a_flat_rotation_across_two_angles_is_held_and_named():
         float(moment_magnitude(np.asarray(truth),
                                (4.0, 4.0, 4.0, 70.0, 70.0, 70.0))), rel=1e-3)
     stage = result.stages[-1]
-    site = "phases.0.atoms.0"
+    site = "phases.0.atoms.M"
     assert list(stage.moment_flat_axes) == [site]
     axis = np.asarray(stage.moment_flat_axes[site])
     assert axis / axis[0] == pytest.approx([1.0, 1.0, 1.0], abs=1e-6)
@@ -1872,10 +1872,10 @@ def test_a_held_azimuth_is_not_charged_by_compare_freed():
     nuclear, _ = _fit(truth, unasked, stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"])])
     full, result = _fit(truth, start)
-    assert result.stages[-1].held == ["phases.0.atoms.0.moment.dof2"]
+    assert result.stages[-1].held == ["phases.0.atoms.M.moment.dof2"]
     cmp = compare_freed(nuclear, full)
     assert (cmp.n_added, cmp.n_charged) == (2, 2)
-    assert "phases.0.atoms.0.moment.dof2" not in [p.path for p in cmp.freed]
+    assert "phases.0.atoms.M.moment.dof2" not in [p.path for p in cmp.freed]
 
 
 
@@ -1917,10 +1917,10 @@ def test_a_flat_combination_found_at_the_answer_is_turned_too(eps, released,
     # both checks run in the stage that starts at the vanishing modulus; the
     # closing stage starts at the answer, where nothing is left to release
     stage = next(s for s in result.stages if s.name == "moment")
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     assert stage.held == [f"{base}.dof2"], stage.held
     assert (f"{base}.dof1" in stage.released) is released, stage.released
-    assert stage.moment_turned == ["phases.0.atoms.0"]
+    assert stage.moment_turned == ["phases.0.atoms.M"]
     fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
     assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth),
                                                   abs=0.01)
@@ -1964,7 +1964,7 @@ def test_the_flat_rotation_probe_holds_nothing_a_powder_can_see():
     SVD without the finite rotation.
     """
     truth, start = (1.5, 2.0, 3.0), (1.0, 1.0, 2.5)
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     ref, result = _fit(_rhombohedral(truth, "P 4/m m m"),
                        _rhombohedral(start, "P 4/m m m"))
     assert result.stages[-1].held == [f"{base}.dof2"]
@@ -1995,7 +1995,7 @@ def test_an_azimuth_the_caller_holds_is_never_turned():
     """
     import rietx as rx
 
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     start = _rhombohedral((3.0, 0.2, 0.2))
     # the moment left to the plan (WP-2341), so the stage that names two of its
     # angles frees those two; set to refine, every one would be free in every stage
@@ -2050,7 +2050,7 @@ def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
     """
     import rietx as rx
 
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     start = _rhombohedral((3.0, 0.2, 0.2))
     # left to the plan (WP-2341), as in the azimuth test above
     for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
@@ -2076,7 +2076,7 @@ def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
     fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
     assert _angle_to_111(fitted) == pytest.approx(27.84, abs=0.01)
     (check,) = _passing_round(result).flat_rotation
-    assert check.fired and check.site == "phases.0.atoms.0"
+    assert check.fired and check.site == "phases.0.atoms.M"
     assert check.overlap == pytest.approx(1.0, abs=1e-12)
     assert check.sin_psi == pytest.approx(np.sin(np.radians(27.84)), abs=1e-3)
     assert check.angles == {f"{base}.dof1": f"{base}.dof1", f"{base}.dof2": None}
@@ -2134,10 +2134,10 @@ def test_the_flat_rotation_guard_needs_the_hold_to_have_acted(monkeypatch):
                        _rhombohedral((3.0, 0.2, 0.2)))
     assert result.stages[-1].held == []
     fired = [c for c in _passing_round(result).flat_rotation if c.fired]
-    assert [c.site for c in fired] == ["phases.0.atoms.0"]
+    assert [c.site for c in fired] == ["phases.0.atoms.M"]
     assert fired[0].angles == {
-        "phases.0.atoms.0.moment.dof1": "phases.0.atoms.0.moment.dof1",
-        "phases.0.atoms.0.moment.dof2": "phases.0.atoms.0.moment.dof2"}
+        "phases.0.atoms.M.moment.dof1": "phases.0.atoms.M.moment.dof1",
+        "phases.0.atoms.M.moment.dof2": "phases.0.atoms.M.moment.dof2"}
     codes = {d.code for d in result.diagnostics}
     assert "MOMENT_ANGLE_FLAT_ROTATION" in codes
     assert "MOMENT_ANGLE_STATIONARY" not in codes
@@ -2146,7 +2146,7 @@ def test_the_flat_rotation_guard_needs_the_hold_to_have_acted(monkeypatch):
     # variable's reach, so ``vars.phi`` counts as its free column
     import rietx as rx
 
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     model, _t, values, *_ = _compiled(_rhombohedral((1.5, 2.0, 3.0)))
     y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
     ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
@@ -2182,7 +2182,7 @@ def test_a_variable_driving_an_angle_does_not_hide_the_flat_rotation(dof, name):
     import rietx as rx
     from rietx.optimize.least_squares import DEFAULT_SOLVER
 
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     truth = (1.5, 2.0, 3.0)
     model, _t, values, *_ = _compiled(_rhombohedral(truth))
     y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
@@ -2204,7 +2204,7 @@ def test_a_variable_driving_an_angle_does_not_hide_the_flat_rotation(dof, name):
         assert stage.held_reach == {"vars.phi": [f"{base}.dof2"]}
     else:
         assert stage.held == [f"{base}.dof2"]
-    assert stage.moment_turned == ["phases.0.atoms.0"]
+    assert stage.moment_turned == ["phases.0.atoms.M"]
     fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
     assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.01)
     assert not [d for d in result.diagnostics if d.code.startswith("MOMENT_ANGLE")]
@@ -2248,14 +2248,14 @@ def test_a_chain_of_variables_on_the_azimuth_is_turned_before_it_is_held():
     Both now read :func:`rietx.refine._angle_source`, so the turn is written
     through ``vars.psi`` and the fit lands on the truth's 10.2°.
     """
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     truth = (1.5, 2.0, 3.0)
     ref, result = _rh_tied(
         truth, [(f"{base}.dof2", "vars.phi", {}), ("vars.phi", "vars.psi", {})],
         [f"{base}.dof0", f"{base}.dof1", "vars.psi"])
     stage = result.stages[-1]
     assert stage.held == ["vars.psi"]
-    assert stage.moment_turned == ["phases.0.atoms.0"]
+    assert stage.moment_turned == ["phases.0.atoms.M"]
     fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
     assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.01)
     assert not [d for d in result.diagnostics if d.code.startswith("MOMENT_ANGLE")]
@@ -2269,11 +2269,11 @@ def test_an_azimuth_whose_turn_cannot_be_written_is_not_held():
     27.84° from [111] with the truth 10.2° off it.  Left free, the rotation
     is reported as the flat direction it is, and the angle lands on the truth.
     """
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     truth = (1.5, 2.0, 3.0)
     ref, result = _rh_tied(
         truth, [(f"{base}.dof1", "vars.t", {}),
-                ("phases.0.atoms.0.biso", "vars.t", lambda stated: {
+                ("phases.0.atoms.M.biso", "vars.t", lambda stated: {
                     "scale": 1e-3, "offset": 0.3 - 1e-3 * stated[f"{base}.dof1"]})],
         [f"{base}.dof0", f"{base}.dof2", "vars.t"])
     stage = result.stages[-1]
@@ -2289,7 +2289,7 @@ def test_an_azimuth_beside_a_polar_angle_a_formula_sets_is_not_held():
     its own source.  A value written into it is overwritten from the formula's
     variable, so the turn did not happen and the azimuth was held anyway.
     """
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     truth = (1.5, 2.0, 3.0)
     ref, result = _rh_tied(
         truth, [(f"{base}.dof1", "vars.t", {"expression": "t"})],
@@ -2309,10 +2309,10 @@ def test_the_flat_rotation_names_the_package_s_own_hold():
 
     from rietx.report.magnetic import _caller_action
 
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M1.moment"
     stage = SimpleNamespace(
         held=["vars.psi"], held_reach={"vars.psi": [f"{base}.dof2", "vars.phi"]},
-        moment_flat_axes={"phases.0.atoms.0": [1.0, 1.0, 1.0]},
+        moment_flat_axes={"phases.0.atoms.M1": [1.0, 1.0, 1.0]},
         blocked_by_hold=[], fixed=[])
     assert _caller_action(stage, f"{base}.dof2", None) == (
         f"{base}.dof2 is held by the flat-moment hold through vars.psi "
@@ -2335,11 +2335,11 @@ def test_a_round_over_two_sites_blames_only_the_site_that_fired():
     )
     from rietx.schemas.results import FlatRotationCheck, MomentAngleTest
 
-    a, b = "phases.0.atoms.0.moment.dof1", "phases.0.atoms.1.moment.dof1"
-    checks = [FlatRotationCheck(site="phases.0.atoms.0", axis=[1.0, 1.0, 1.0],
+    a, b = "phases.0.atoms.M1.moment.dof1", "phases.0.atoms.M2.moment.dof1"
+    checks = [FlatRotationCheck(site="phases.0.atoms.M1", axis=[1.0, 1.0, 1.0],
                                 sin_psi=0.467, overlap=1.0, fired=True,
                                 angles={a: a, a.replace("dof1", "dof2"): None}),
-              FlatRotationCheck(site="phases.0.atoms.1", axis=[1.0, 1.0, 1.0],
+              FlatRotationCheck(site="phases.0.atoms.M2", axis=[1.0, 1.0, 1.0],
                                 sin_psi=1.0, overlap=0.4, fired=False,
                                 angles={b: b, b.replace("dof1", "dof2"): b.replace(
                                     "dof1", "dof2")})]
@@ -2374,7 +2374,7 @@ def test_one_column_driving_both_angles_spans_one_direction(columns, fires):
     from rietx.refine import _flat_rotation_checks
     from rietx.schemas.results import MomentAngleTest
 
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     phase = _rhombohedral((2.0, -2.0, 0.0))
     model, *_ = _compiled(phase)
     ref = rx.Refinement(rx.Structure(phases=[phase]),
@@ -2416,7 +2416,7 @@ def test_the_null_test_reports_the_moment_unsupported_rather_than_small():
     ref, result = _fit(nuclear_only, start)
 
     rows = {p.path: p for p in result.parameters}
-    modulus = rows["phases.0.atoms.0.moment.dof0"]
+    modulus = rows["phases.0.atoms.Mn.moment.dof0"]
     assert abs(modulus.value) < 1e-2, modulus.value
 
     report = ref.report()
@@ -2528,7 +2528,7 @@ def test_a_coordinate_stage_does_not_free_the_moment():
 
     The built-in staged plan frees coordinates with
     ``phases.*.atoms.*.dof.*``, and ``fnmatch``'s ``*`` crosses dots — so a
-    path spelled ``phases.0.atoms.0.moment.dof.0`` **matches that glob** and
+    path spelled ``phases.0.atoms.Mn.moment.dof.0`` **matches that glob** and
     every coordinate stage in the package would silently free every moment in
     the model.  Measured here rather than argued, in both directions: the
     coordinate glob claims the coordinate DOFs and nothing else, and the
@@ -2543,12 +2543,12 @@ def test_a_coordinate_stage_does_not_free_the_moment():
     paths = [e.path for e in table.entries]
     coords = [p for p in paths if fnmatchcase(p, "phases.*.atoms.*.dof.*")]
     moments = [p for p in paths if fnmatchcase(p, "phases.*.atoms.*.moment.dof*")]
-    assert moments == ["phases.0.atoms.0.moment.dof0"]
+    assert moments == ["phases.0.atoms.Mn.moment.dof0"]
     assert not set(coords) & set(moments)
     assert all(".moment." not in p for p in coords)
     # the collision the spelling avoids, stated as the fact it is
-    assert fnmatchcase("phases.0.atoms.0.moment.dof.0", "phases.*.atoms.*.dof.*")
-    assert not fnmatchcase("phases.0.atoms.0.moment.dof0", "phases.*.atoms.*.dof.*")
+    assert fnmatchcase("phases.0.atoms.Mn.moment.dof.0", "phases.*.atoms.*.dof.*")
+    assert not fnmatchcase("phases.0.atoms.Mn.moment.dof0", "phases.*.atoms.*.dof.*")
 
 
 def test_the_capability_flag_is_derived_from_the_fields():
@@ -2678,7 +2678,7 @@ def test_the_flat_direction_probe_reads_curvature_and_not_only_a_gradient():
             return float(np.linalg.norm(
                 np.asarray(model.evaluate(v), dtype=np.float64) - y0))
 
-        base = "phases.0.atoms.0.moment"
+        base = "phases.0.atoms.Cr.moment"
         mu = abs(values[f"{base}.dof0"])
         return resp(f"{base}.dof1", step) / resp(f"{base}.dof0", step * mu)
 
@@ -2705,7 +2705,7 @@ def test_a_determined_in_plane_angle_at_its_own_optimum_is_not_held():
     """
     ref, result = _fit(_trirutile((3.0, 0.0, 0.0)), _trirutile((2.5, 0.0, 0.0)))
     held = set(result.stages[-1].held)
-    angle = "phases.0.atoms.0.moment.dof1"
+    angle = "phases.0.atoms.Cr.moment.dof1"
     assert angle not in held, held
     report = ref.report()
     assert report.magnetic[0].unmeasured_directions == []
@@ -2713,7 +2713,7 @@ def test_a_determined_in_plane_angle_at_its_own_optimum_is_not_held():
     assert rows[angle].vary and rows[angle].stderr is None
     (passed,) = [t for t in result.stages[-1].moment_angle_tests if t.zeroed]
     assert passed.paths == [angle]
-    assert rows["phases.0.atoms.0.moment.dof0"].stderr is not None
+    assert rows["phases.0.atoms.Cr.moment.dof0"].stderr is not None
 
 
 def test_the_structure_factor_against_an_independent_expression():

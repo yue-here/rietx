@@ -278,11 +278,10 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   goes active.
 - **A phase the data cannot see is a flat direction, held for the stage rather than bounded**
   (WP-1301). At a floored scale nothing of it moves Rwp while its cell leaves the physical range;
-  a bound only narrows that walk and is suppressed by a caller's own
-  (`params.vector.cell_window`). `_run_stage` holds every free structural path of such a phase —
+  a bound only narrows that walk and is suppressed by a caller's own. `_run_stage` holds every free structural path of such a phase —
   never its `scale`, bar a phase with no line in range (WP-1958: held, no QPA fraction) — and
   `StageResult.held` records it. Support is re-measured at the answer: a phase that appeared is
-  *released*; one that **collapsed** while solving is restored to where the stage found it and
+  *released*; one that **collapsed** while solving is restored to where the fit began and
   held (one extra solve, never a third). **A value that is not a measurement is the caller's**:
   held paths and their ties leave `RefinementResult.parameters` (its rows are `moving_paths`,
   WP-1999), and a trajectory starts at the onset. Unseen means a scale under 3σ of its
@@ -312,7 +311,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   readings separately with exact single-parameter esds and *compares* them (`size_agreement`),
   never combining them into a number whose esd it could not honestly give. Conversions stay in
   `caglioti.py`; the answer is a **coherent domain size**, never `particle_radius_um`, quoted as
-  an order of magnitude with its K and beside its separability verdict.
+  an order of magnitude with its K.
 - **Weights**: the file's esd column when present (readers), Poisson √max(y,1) only as fallback; a
   σ ≤ 0 is no weight and leaves the fit, never a floor (WP-1952). Subtract no background: hold a
   measured blank (`BackgroundFixedPlusChebyshev`), co-refine an estimate (`BackgroundPSpline`); a held one biases Biso (#1657).
@@ -693,7 +692,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `phases.i.atoms.j.adp.k` patterns from `wyckoff.adp_basis`, freed by the
   `phases.*.atoms.*.adp.*` glob every displacement stage carries alongside `…biso`. Unlike
   coordinate DOFs they are **absolute** (U = Σₖ θₖ·Bₖ), enforcing the site symmetry exactly; a
-  tensor outside the allowed subspace raises rather than being symmetrised. Three representations,
+  caller's tensor outside the allowed subspace raises rather than being symmetrised. Three representations,
   all named in `crystallography/adp.py`: the stored CIF **U^ij**; the fractional-space **U\*** =
   U^ij·a\*ᵢa\*ⱼ that the structure factor uses (U\* is what transforms as R·U·Rᵀ, making `Rᵀh` on
   the parent *identically* the image's tensor); **U_cart**, where eigenvalues and U_eq are

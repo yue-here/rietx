@@ -31,6 +31,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+import rietx as rx
 from rietx import IndexingResult, index_pattern
 from rietx.crystallography.symmetry import generate_reflections
 from rietx.indexing.consensus import (
@@ -1080,9 +1081,9 @@ def test_le_bail_validation_separates_the_failure_modes(lab6_pattern, factor,
 
 
 def test_the_validation_counts_unmatched_peaks_by_its_own_rule(monkeypatch):
-    """The count is a peak's height alone and no tick within 0.08°, on every
-    tick a declared extra peak's included.  The report's list asks a peak to
-    stand clear of the residual beside it too, and matches nothing (WP-2004)."""
+    """The count is a peak's height alone and no tick within 0.08° (at Cu Kα), on
+    every tick a declared extra peak's included.  The report's list asks a peak
+    to stand clear of the residual beside it too, and matches nothing (WP-2004)."""
     from types import SimpleNamespace
 
     from rietx.indexing.workflow import _unmatched_observed
@@ -1098,11 +1099,45 @@ def test_the_validation_counts_unmatched_peaks_by_its_own_rule(monkeypatch):
         two_theta=tt.tolist(), y_obs=(100.0 + resid).tolist(),
         y_calc=[100.0] * tt.size, ticks={"a": [24.0], "(extra)": [29.0]},
         sig=lambda: np.ones(tt.size))
-    np.testing.assert_allclose(_unmatched_observed(result), [22.00, 22.08])
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    np.testing.assert_allclose(_unmatched_observed(result, ins), [22.00, 22.08])
     # and the window is Layer 0's name, not a second number
     from rietx.report import layer0
     monkeypatch.setattr(layer0, "LAYER0_MATCH_TOL_DEG", 0.03)
-    np.testing.assert_allclose(_unmatched_observed(result), [22.00, 22.08, 24.05])
+    ins.profile.w.value = 1e-4
+    np.testing.assert_allclose(_unmatched_observed(result, ins), [22.00, 22.08, 24.05])
+
+
+@pytest.mark.parametrize("wavelength, fwhm, tolerance", [
+    (1.5405929, 0.01, 0.08),    # copper keeps the whole of it at every width
+    (1.5405929, 0.40, 0.08),
+    (2.4, 0.01, 0.08),          # and nothing longer goes past it
+    (0.41, 0.005, 0.0213),      # 0.08·0.41/1.5405: a sharp synchrotron line
+    (0.5594, 0.10, 0.05),       # half a width, where that is the larger
+    (0.5594, 0.40, 0.08),       # half a width is 0.2°, over the upper limit
+])
+def test_the_unmatched_count_scales_with_wavelength(wavelength, fwhm, tolerance):
+    """min(0.08°, max(0.08°·λ/1.5405 Å, FWHM/2)), FWHM the nearest line's
+    fitted width (settled on #1059, 2026-12-25)."""
+    from types import SimpleNamespace
+
+    from rietx.indexing.workflow import _unmatched_observed
+
+    ins = rx.Instrument.debye_scherrer(wavelength=wavelength)
+    for name in "uvxy":
+        getattr(ins.profile, name).value = 0.0
+    ins.profile.w.value = fwhm ** 2
+    tt = np.arange(20.0, 30.0, 0.0005)
+
+    def counted(offset):
+        resid = np.zeros(tt.size)
+        resid[int(np.argmin(np.abs(tt - 25.0 - offset)))] = 9.0
+        return len(_unmatched_observed(SimpleNamespace(
+            two_theta=tt.tolist(), y_obs=(100.0 + resid).tolist(),
+            y_calc=[100.0] * tt.size, ticks={"a": [21.0, 25.0]},
+            sig=lambda: np.ones(tt.size)), ins))
+
+    assert (counted(tolerance - 0.001), counted(tolerance + 0.001)) == (0, 1)
 
 
 def test_the_validation_fits_a_supercell_as_well_as_its_parent(lab6_pattern):
@@ -1417,7 +1452,7 @@ def test_a_short_clean_list_is_searched_ranked_and_capped():
     assert result.systems_searched == ["cubic"]
     codes = {d.code for d in result.diagnostics}
     assert "INDEX_DATA_INSUFFICIENT" not in codes
-    assert "INDEX_PANEL_REDUCED" in codes
+    assert "PEAK_LIST_TOO_SHORT" in codes
     # the narrowing is said by the run-level message, and its suggestion asks
     # for no search the list cannot support (WP-2149): monoclinic is named
     # with the lines it needs, never as a system to search
@@ -1787,3 +1822,16 @@ def test_the_fallback_panel_is_scored_at_the_resolution_like_the_search_panel(
     engines._panel_for(cand, peaks, 3.0)
     assert len(calls) == 2 and all(w is not None for w in calls)
     assert np.array_equal(calls[0], calls[1])
+
+
+@pytest.mark.parametrize("two_theta_max, slack", [(24.0, 0.2436), (140.0, 3.148),
+                                                  (160.0, 6.499)])
+def test_the_capture_window_follows_the_range_unclipped(two_theta_max, slack):
+    """2·tan θ × 1 % at the top angle, with no floor and no cap (#1059): a
+    synchrotron range gets under the old 0.3° and a far one over the old 6°."""
+    from rietx.indexing.workflow import validation_plan, validation_window_slack_deg
+
+    assert validation_window_slack_deg(two_theta_max) == pytest.approx(slack, abs=1e-3)
+    plan = validation_plan(_candidate(TRUE_A), _instrument(), two_theta_max)
+    assert {s.window_slack_deg for s in plan.stages} == {
+        validation_window_slack_deg(two_theta_max)}

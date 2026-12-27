@@ -135,11 +135,10 @@ const BOUND = /^(p|ref|rx)\./;
  * The runnable form of a call the server echoed (the Text tab's applied
  * verbs): `undefined`, the text itself, when it names a bound receiver and
  * elides nothing; `null` otherwise. `session.move_peak(…)` names the GUI's
- * own session, and `rx.PlanSpec(…3 stage(s))` stands for a plan it does not
- * spell out.
+ * own session, and `...` stands for a plan it does not spell out.
  */
 export function serverScript(text: string): undefined | null {
-  return BOUND.test(text) && !text.includes("…") ? undefined : null;
+  return BOUND.test(text) && !/…|\.\.\./.test(text) ? undefined : null;
 }
 
 /**
@@ -260,9 +259,11 @@ export function pieces(text: string): Piece[] {
 }
 
 /** What Copy takes: the calls alone, one per line, without prompts,
- *  timestamps or output (the prototype's Copy). */
+ *  timestamps or output (the prototype's Copy). A call that shows `...` for a
+ *  model or a plan is copied in its runnable form, which holds it (WP-2140). */
 export function copyText(lines: readonly Line[]): string {
-  const calls = lines.filter((l) => l.kind === "call").map((l) => l.text);
+  const calls = lines.filter((l) => l.kind === "call")
+    .map((l) => (l.script && l.text.includes("...") ? l.script : l.text));
   return calls.length ? calls.join("\n") + "\n" : "";
 }
 

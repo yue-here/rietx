@@ -641,6 +641,8 @@ def test_the_gui_words_and_moves_the_tied_component():
 @pytest.mark.parametrize("write", [
     pytest.param(lambda s, p: rx.write_topas_inp(s, p), id="topas"),
     pytest.param(lambda s, p: rx.write_topas_inp(s, p, p1_expand=True), id="topas-p1"),
+    pytest.param(lambda s, p: rx.write_topas_inp(
+        s, p, instrument=_instrument(), pattern=_pattern()), id="topas-pattern"),
     pytest.param(lambda s, p: rx.write_fullprof_pcr(s, p, instrument=_instrument()),
                  id="fullprof"),
     pytest.param(lambda s, p: rx.write_gsas_exp(s, p), id="gsas"),

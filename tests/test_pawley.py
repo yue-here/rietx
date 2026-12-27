@@ -11,6 +11,7 @@ Two structures on purpose:
 
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 
 import numpy as np
@@ -861,7 +862,41 @@ def fap_series(n: int, span: int = 10) -> list[PatternData]:
     return out
 
 
-def test_pawley_intensity_centred_off_the_data_stays_bounded():
+def test_a_partition_divides_by_the_share_of_a_line_on_the_data():
+    """An excluded region leaves a third, a tenth or 1e-3 of the fluorapatite
+    (0 0 2) at 25.9°, whose neighbours are far.  On a pattern with no noise a
+    Le Bail partition returns the whole pattern's intensity each time, so what
+    makes such a number poor in a measured pattern is the noise, divided by
+    the same share (docs/wp/2005-batch/rulings.md)."""
+    from rietx import Structure
+
+    s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(True)
+    s.phases[0].scale.value = 2e-3
+    blank = PatternData(two_theta=FAP_TT.tolist(), intensity=[0.0] * len(FAP_TT))
+    m, t = compile_model(s, ins, blank), ParameterTable(s, ins)
+    values = t.decode(t.x0())
+    drawn = m.evaluate(values).tolist()
+    hkls = [tuple(h) for h in m.phases[0].reflections.hkl.tolist()]
+    peaks = m.phase_peaks(0, values)[0]
+    centre, fwhm = (float(peaks[j][hkls.index((0, 0, 2))]) for j in (0, 1))
+    intensity, share = {}, {}
+    for edge in (None, 0.0, 0.5, 2.0):          # FWHM the centre is inside
+        data = PatternData(two_theta=FAP_TT.tolist(), intensity=drawn)
+        if edge is not None:
+            data.excluded_regions = [(centre - edge * fwhm, centre + 1.5)]
+        lb = compile_model(s, ins, data, mode="lebail")
+        cp = lb.phases[0]
+        k = [tuple(h) for h in cp.reflections.hkl.tolist()].index((0, 0, 2))
+        lb.lebail_update(values, 25000, tol=1e-7)
+        lines = lb._partition_terms(values, [0])[0]
+        share[edge] = sum(float(ln.w_line * ln.mass[ln.first == k].sum()) for ln in lines)
+        intensity[edge] = float(cp.hkl_intensity[k])
+    assert share[0.0] < 0.6 * share[None] and share[2.0] < 2e-3 * share[None], share
+    for edge in (0.0, 0.5, 2.0):
+        assert intensity[edge] == pytest.approx(intensity[None], rel=0.01), intensity
+
+
+def test_pawley_intensity_centred_off_the_data_stays_bounded(tmp_path):
     """WP-1459 (issue #440): a reflection whose every line is centred past the
     last channel meets the data only through a tail, and as a free linear
     column it refined to 1.45e8 against a median of 81.  The list keeps it
@@ -890,8 +925,7 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
     ridge = R[-len(off_cols):]
     assert (np.count_nonzero(ridge, axis=1) == 1).all()
     assert sorted(np.flatnonzero(ridge.any(axis=0))) == off_cols
-    # ...and the result names them, once for the phase (the review of #453):
-    # a caller exporting intensities must see which ones are the ridge's
+    # ...and the result names them, once for the phase (the review of #453)
     ridged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OFF_DATA_RIDGED"]
     assert len(ridged) == 1 and ridged[0].level == "info"
     name = ref.structure.phases[0].name
@@ -900,6 +934,112 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
                 for c in off_cols]
     assert ridged[0].where == expected
     assert any("(6, 0, 2)" in w for w in ridged[0].where)
+    assert "leaves them blank" in ridged[0].message
+
+    # the table leaves exactly those blank, on every line, and so does its CSV
+    blank = {hkl[k] for k in np.flatnonzero(off)}
+    rows = ref.reflection_table()
+    assert {(r.h, r.k, r.l) for r in rows if r.intensity is None} == blank
+    for r in rows:
+        assert (r.intensity is None) == ((r.h, r.k, r.l) in blank)
+        assert (r.relative_intensity is None) == (r.intensity is None)
+    ref.write_reflection_table(tmp_path / "r.csv")
+    with (tmp_path / "r.csv").open(newline="", encoding="utf-8") as fh:
+        written = list(csv.DictReader(fh))
+    assert {(int(w["h"]), int(w["k"]), int(w["l"])) for w in written
+            if w["intensity"] == w["relative_intensity"] == ""} == blank
+
+    # the history keeps the number a restore starts from, under an infinite
+    # esd, and a stored step reads it back
+    node = ref.history[ref._head_id]
+    state, = type(node).model_validate_json(node.model_dump_json()).state.reflections
+    assert np.isfinite(state.intensity).all()
+    # the solve's own, which the result extracts once more on the answer's
+    # windows (#2648): 1.6e-3 relative at most here, on an off-data line.  Four
+    # lines past the data end at nothing: 0.0 on one platform, and 5e-13 against
+    # 2e-13 on another.  So 1e-9 of the largest line, 3e-6 here, counts as equal.
+    # The smallest line with an intensity of its own is 0.36.
+    np.testing.assert_allclose(state.intensity, cp.hkl_intensity, rtol=5e-3,
+                               atol=1e-9 * float(cp.hkl_intensity.max()))
+    merged = {tuple(h) for g in state.merged_groups for h in g.hkl}
+    assert {tuple(h) for h, sd in zip(state.hkl, state.stderr, strict=True)
+            if np.isinf(sd)} == blank | merged
+    for g in state.merged_groups:
+        assert np.isinf(g.stderr) == (tuple(g.hkl[0]) in blank)
+    assert any(tuple(g.hkl[0]) in blank for g in state.merged_groups)
+
+
+def test_a_le_bail_intensity_centred_off_the_data_is_blank():
+    """Le Bail holds a reflection no line of which is centred on the data at
+    its flat start or at its share of a tail: the fluorapatite (6 0 2) at
+    75.44° read 214 against a phase median of 67, on data ending at 74.99°.
+    The table leaves it blank, as a Pawley fit's does."""
+    from rietx import Structure
+
+    data = fap_series(1)[0]
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    ref.fit(data, mode="lebail", plan="profile_only")
+    first = {}
+    for r in ref.reflection_table():        # line 0 is the lower 2θ of the two
+        first.setdefault((r.h, r.k, r.l), r)
+    lo, hi = data.two_theta[0], data.two_theta[-1]
+    off = {h for h, r in first.items() if not lo <= r.two_theta <= hi}
+    assert (6, 0, 2) in off
+    assert {(r.h, r.k, r.l) for r in ref.reflection_table()
+            if r.intensity is None} == off
+    state, = ref.history[ref._head_id].state.reflections
+    assert state.stderr is None and np.isfinite(state.intensity).all()
+
+
+@pytest.mark.parametrize("mode", ["pawley", "lebail"])
+def test_an_intensity_inside_an_excluded_region_is_blank(mode, tmp_path):
+    """No fitted point lies under either line of the fluorapatite (4 0 1) and
+    (4 -2 2), at 46.6° and 46.9°, once 46 to 48° is excluded.  Both modes held
+    them at the flat start, 215, where the whole pattern gives 14 and 1262.
+    Excluding 39 to 41° takes the points of (4 -1 0) at 40.0° and leaves the
+    flank of (4 -2 1) at 40.6°, which keeps its number."""
+    from rietx import Structure
+
+    data = fap_series(1)[0].model_copy(deep=True)
+    data.excluded_regions = [(39.0, 41.0), (46.0, 48.0)]
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    ref.fit(data, mode=mode, plan="profile_only")
+    first = {}
+    for r in ref.reflection_table():        # line 0 is the lower 2θ of the two
+        first.setdefault((r.h, r.k, r.l), r)
+    lo, hi = data.two_theta[0], data.two_theta[-1]
+    past = {h for h, r in first.items() if not lo <= r.two_theta <= hi}
+    hidden = {(4, -1, 0), (4, -3, 0), (4, 0, 1), (4, -2, 2)}
+    assert past and all(39.0 < first[h].two_theta < 41.0
+                        or 46.0 < first[h].two_theta < 48.0 for h in hidden)
+    rows = ref.reflection_table()
+    assert {(r.h, r.k, r.l) for r in rows if r.intensity is None} == past | hidden
+    assert all((r.relative_intensity is None) == (r.intensity is None) for r in rows)
+    assert 40.5 < first[4, -2, 1].two_theta < 41.0
+    assert first[4, -2, 1].intensity is not None
+    ref.write_reflection_table(tmp_path / "r.csv")
+    with (tmp_path / "r.csv").open(newline="", encoding="utf-8") as fh:
+        assert {(int(w["h"]), int(w["k"]), int(w["l"])) for w in csv.DictReader(fh)
+                if w["intensity"] == w["relative_intensity"] == ""} == past | hidden
+
+    # the step keeps the number a restore starts from
+    state, = ref.history[ref._head_id].state.reflections
+    assert np.isfinite(state.intensity).all()
+    if mode == "lebail":
+        assert state.stderr is None
+        return
+    merged = {tuple(h) for g in state.merged_groups for h in g.hkl}
+    unmeasured = {tuple(h) for h, sd in zip(state.hkl, state.stderr, strict=True)
+                  if np.isinf(sd)}
+    assert past | hidden <= unmeasured <= past | hidden | merged | {(3, -1, 2), (3, -2, 2)}
+    for g in state.merged_groups:
+        if tuple(g.hkl[0]) in past | hidden:
+            assert np.isinf(g.stderr)
+    # an esd a caller's penalty would give them is not the data's either
+    pb = ref._model.pawley
+    pb.stderr = np.ones(pb.n)
+    own = dict(zip(map(tuple, state.hkl), pb.member_stderr(0), strict=True))
+    assert {h for h, sd in own.items() if np.isinf(sd)} == past | hidden | merged
 
 
 @pytest.mark.parametrize("floor", ["binds", "off"])

@@ -88,8 +88,8 @@ def test_a_step_writes_the_files_its_fit_wrote(build, mode, stages, tmp_path):
 def test_a_tie_and_a_fixed_parameter_come_back_in_the_files(tmp_path):
     structure, instrument, data = _inputs(build_fap_inputs)
     ref = rx.Refinement(structure, instrument)
-    ref.tie_equal(["phases.0.atoms.5.biso", "phases.0.atoms.6.biso"])
-    ref.set_vary("phases.0.atoms.0.biso", False)
+    ref.tie_equal(["phases.0.atoms.O6.biso", "phases.0.atoms.O7.biso"])
+    ref.set_vary("phases.0.atoms.CA1.biso", False)
     ref.fit(data, plan="mccusker_default")
     distances = ref.geometry().distances
     wrote = _files(ref, tmp_path)
@@ -101,9 +101,9 @@ def test_a_tie_and_a_fixed_parameter_come_back_in_the_files(tmp_path):
 
 
 def test_a_pawley_stage_solved_twice_states_the_rwp_of_the_curve_it_writes(tmp_path):
-    """Its second solve starts between two steps, so no step gives its windows
-    and the curve is a compile at the answer's.  It sits within half a σ, and
-    the file's Rwp is that curve's own."""
+    """Its second solve starts between two steps, so no step gives its windows.
+    The fit's result is measured on a compile at the answer, which the step
+    does give, so the two curves are one (#2648; half a σ apart before)."""
     structure, instrument, data = _inputs(build_fap_inputs)
     ref = rx.Refinement(structure, instrument)
     fit = ref.fit(data, mode="pawley", plan="pawley_default")
@@ -112,11 +112,11 @@ def test_a_pawley_stage_solved_twice_states_the_rwp_of_the_curve_it_writes(tmp_p
     ref.write_cif(tmp_path / "x.cif")
     got = ref.result_
     y, was, sigma = map(np.array, (got.y_calc, fit.y_calc, fit.sig()))
-    assert 0.0 < np.max(np.abs(y - was) / sigma) < 0.5
+    assert np.max(np.abs(y - was) / sigma) < 1e-6
     own = np.sqrt(np.sum(((np.array(got.y_obs) - y) / sigma) ** 2)
                   / np.sum((np.array(got.y_obs) / sigma) ** 2))
     assert got.statistics.rwp == pytest.approx(own, rel=1e-12)
-    assert got.statistics.rwp == pytest.approx(fit.statistics.rwp, rel=1e-3)
+    assert got.statistics.rwp == pytest.approx(fit.statistics.rwp, rel=1e-9)
 
 
 def test_a_measured_backgrounds_step_keeps_its_solves_sigma(tmp_path):

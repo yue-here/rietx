@@ -377,9 +377,9 @@ _RESULT_TYPE_LEADS = {
     "ResidualPeak": (
         "One row of `FitReport.residual_peaks`: a peak of the difference curve, and "
         "the reflection nearest it."),
-    "TOFUnmatchedPeak": (
-        "One row of `FitReport.tof_unmatched`, on a time-of-flight bank and in µs: a "
-        "residual peak no reflection matches, or a calculated line drawn too strong."),
+    "TOFResidualPeak": (
+        "One row of `FitReport.tof_residual_peaks`: a `ResidualPeak` of a "
+        "time-of-flight bank, in µs."),
     "FlankEvidence": (
         "A positive row's `flank`: where the residual peak sits against the "
         "peaks the model draws."),
@@ -394,7 +394,7 @@ _RESULT_TYPE_LEADS = {
 #: `diagnostics-series.md`'s naming.
 RESULT_FIELD_PAGES = {
     "result-fields.md": (
-        "RefinementResult", "StageResult", "ResidualPeak", "TOFUnmatchedPeak",
+        "RefinementResult", "StageResult", "ResidualPeak", "TOFResidualPeak",
         "FlankEvidence", "StrainAnalysis"),
     "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
 }
@@ -632,8 +632,9 @@ def diagnostic_index(root: _Path = SOURCE_ROOT) -> dict[str, dict[str, set]]:
 #: The first area prefix a code's first file matches decides; "" takes the rest.
 DIAGNOSTIC_GROUPS = (
     ("diagnostics-projects", "Other programs' projects", ("rietx/io/projects/",)),
-    # the history log's reader too: a file read, not a fit (WP-2031)
-    ("diagnostics-files", "Reading files", ("rietx/io/", "rietx/history/")),
+    ("diagnostics-files", "Reading files", ("rietx/io/",)),
+    # out of the files page, which reached the cap (WP-2006)
+    ("diagnostics-history", "Refinement history", ("rietx/history/",)),
     ("diagnostics-indexing", "Peaks and indexing", ("rietx/indexing/",)),
     # not `rietx/schemas/`: the codes raised there are a result's capped
     # correlation counts and a stored file's migrated ranges, not structure

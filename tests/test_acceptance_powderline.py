@@ -15,15 +15,15 @@ between each phase's ``Mustrain;mx`` and ``Mustrain;i``, then returns a
 **negative** crystallite size for the monoclinic phase, while TOPAS returns
 5×10⁸ µm — no size broadening at all.  ``tests/data/README.md`` § v1.3 has the
 full table.  What this suite measures is where this package lands in that
-argument, and the answer is close to TOPAS: **10-96 ppm on all five free cell
-parameters**, at Rwp 7.322 % against TOPAS's 7.326 %, while sitting the same
-365-2 570 ppm from GSAS-II that TOPAS does.
+argument, and the answer is close to TOPAS: **16-73 ppm on all five free cell
+parameters**, at Rwp 7.291 % against TOPAS's 7.326 %, while sitting the same
+362-2 595 ppm from GSAS-II that TOPAS does.
 
 LaB6 is the other kind of fixture — an instrument-profile calibration with the
 SRM cell **held**, so there is no cell to compare and the check is the profile
 itself: this fit's drawn peak widths against the widths GSAS-II's own
 ``y_calc`` shows, reflection by reflection.  Three model differences are stated
-rather than fitted around, and together they are why the Rwp is 8.80 % against
+rather than fitted around, and together they are why the Rwp is 8.44 % against
 GSAS-II's 6.53 % (and beside TOPAS's 8.52 %):
 
 1. GSAS-II's ``Z``, a constant Lorentzian term, has no counterpart here.
@@ -51,6 +51,7 @@ import pytest
 
 import rietx as rx
 from rietx.io.recipe import read_recipe, write_recipe_tables
+from rietx.schemas.instrument import Dispersion
 from rietx.strategy.staged import INTERMEDIATE_FTOL
 
 DATA = Path(__file__).parent / "data" / "powderline"
@@ -83,17 +84,15 @@ def _topas_rwp(path: Path) -> float:
 def _fit(name: str):
     recipe = read_recipe(DATA / name / "input.json")
 
-    # **Anomalous scattering is declined, and `read_recipe` declined it** —
-    # asserted here rather than inherited, because a suite whose numbers move
+    # **Anomalous scattering is on, and `read_recipe` left it on**.  It is
+    # declared here rather than inherited, because a suite whose numbers move
     # when a default moves is not pinning a protocol.  λ = 0.1665 Å is 74.5 keV,
-    # outside the bundled Cromer-Liberman table's 3-70 keV band, and every edge
-    # of every species in these recipes is more than an order of magnitude
-    # below it — so f = f₀ is the correct limit rather than a concession, and
-    # extrapolating the table is what would be wrong.  The reader says so with
-    # `RECIPE_DISPERSION_DECLINED`; setting it again makes the declaration
-    # local to the numbers below.
-    assert recipe.instrument.source.dispersion is None
-    recipe.instrument.source.dispersion = None
+    # 5 keV above the W K edge of the DRX_33 phases, where W has f′ = −1.98 and
+    # f″ = 2.92.  GSAS-II applies the same correction and prints it in both
+    # `dummy.lst` files.  Until WP-1925 the table stopped at 70 keV and the
+    # reader declined, which put 6 % on the W phase's scale.
+    assert recipe.instrument.source.dispersion == Dispersion()
+    recipe.instrument.source.dispersion = Dispersion()
 
     # **`intermediate_ftol` stays at the shipped value**, so these figures are
     # what a caller's own `read_recipe` → `fit` produces rather than a

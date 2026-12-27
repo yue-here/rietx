@@ -228,6 +228,11 @@ def _edited(project, base: _Base, edits: dict[str, float]) -> Iterator[None]:
             project.refinement._refuse_lattice_q(table)
         except ValueError as exc:
             raise GuiError(str(exc), where=sorted(edits)) from None
+        try:
+            table.refuse_past_limits({e.path: old for e, old in
+                                      zip(table.entries, base.stored)})
+        except ValueError as exc:
+            raise GuiError(str(exc), where=sorted(edits)) from None
         yield
     finally:
         for e, old in zip(table.entries, base.stored):
@@ -320,7 +325,7 @@ def evaluate(project, body: Any) -> Packed:
     # Rwp below (WP-2334)
     try:
         require_counts(project.data, project.data_ref.filename,
-                       two_theta_limits=project.doc.two_theta_limits)
+                       limits=project.doc.two_theta_limits)
     except ValueError as exc:
         raise GuiError(str(exc)) from None
     refused = modulation_conflict(project.refinement.structure, project.doc.mode)
@@ -336,8 +341,7 @@ def evaluate(project, body: Any) -> Packed:
                 try:
                     model = _recompile(project, base)
                 except ValueError as exc:
-                    # a multi-source tie pushed past its bounds, which
-                    # ``set_values`` refuses at its write-back in this sentence
+                    # values the model does not compile at
                     raise GuiError(str(exc), where=sorted(edits)) from None
         if evaluated == "rewindowed":
             model = forward.rewindow(base.model, values)

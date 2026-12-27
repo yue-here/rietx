@@ -77,7 +77,7 @@ def test_free_writes_every_parameter_the_fit_freed():
     ref = _ref()
     text = from_structure(ref.fitted_structure, free=ref)
     free = {r.path for r in ref.parameters() if r.vary}
-    assert "phases.0.atoms.0.dof.0" in free
+    assert "phases.0.atoms.A1.dof.0" in free
     a1 = _site(text, "A1")
     # a coordinate refined through its site-symmetry DOF is named after itself
     assert re.search(r"\bx A1_x 0\.17\b", a1) and re.search(r"\by A1_y 0\.02\b", a1)
@@ -99,7 +99,7 @@ def test_a_free_set_of_paths_is_enough_without_ties():
 def test_tie_equal_is_one_name_written_twice():
     """§ 2.3: 'parameters with names that are the same must have the same value'."""
     ref = _ref()
-    ref.tie_equal(["phases.0.atoms.1.biso", "phases.0.atoms.2.biso"])
+    ref.tie_equal(["phases.0.atoms.B1.biso", "phases.0.atoms.B2.biso"])
     text = from_structure(ref.fitted_structure, free=ref)
     assert "beq B1_biso 0.7" in _site(text, "B1")
     assert "beq B1_biso 0.7" in _site(text, "B2")
@@ -115,10 +115,10 @@ def test_a_structure_that_breaks_a_tie_is_refused_where_its_values_are_in_hand(
     from rietx.io.projects.topas_ties import TopasConstraints
 
     ref = _ref()
-    ref.tie_equal(["phases.0.atoms.1.biso", "phases.0.atoms.2.biso"])
+    ref.tie_equal(["phases.0.atoms.B1.biso", "phases.0.atoms.B2.biso"])
     broken = ref.fitted_structure.model_copy(deep=True)
     broken.phases[0].atoms[2].biso.value = 0.9
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.1\.biso is tied "
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.B1\.biso is tied "
                                          r"as an equality.*0\.7 and 0\.9"):
         rx.write_topas_inp(broken, tmp_path / "broken.inp", free=ref)
     assert not (tmp_path / "broken.inp").exists()
@@ -130,7 +130,7 @@ def test_a_structure_that_breaks_a_tie_is_refused_where_its_values_are_in_hand(
 
 def test_an_affine_tie_is_an_equation_over_its_source():
     ref = _ref()
-    ref.tie("phases.0.atoms.2.biso", "phases.0.atoms.1.biso", scale=2.0, offset=-0.7)
+    ref.tie("phases.0.atoms.B2.biso", "phases.0.atoms.B1.biso", scale=2.0, offset=-0.7)
     text = from_structure(ref.fitted_structure, free=ref)
     assert "beq = 2.0*B1_biso - 0.7;" in _site(text, "B2")
     assert "beq B1_biso 0.7" in _site(text, "B1")   # the source, carried where it is
@@ -194,7 +194,7 @@ def test_a_signed_zero_is_written_as_zero():
 
 def test_the_name_of_a_path():
     refined = RefinedSet(None, rx.Structure(phases=[nacl()]))
-    assert refined.name("phases.0.atoms.1.biso") == "Cl_biso"
+    assert refined.name("phases.0.atoms.Cl.biso") == "Cl_biso"
     assert refined.name("phases.0.scale") == "p0_scale"
     assert refined.name("instrument.profile.u") == "prof_u"
     assert refined.name("instrument.geometry.axial_hl") == "geom_axial_hl"
@@ -243,8 +243,8 @@ def test_a_result_keeps_its_tied_copies_free():
 
     class _Result:
         parameters = [
-            RefinedParameter(path="phases.0.atoms.1.biso", value=0.7),
-            RefinedParameter(path="phases.0.atoms.2.biso", value=0.7, vary=False)]
+            RefinedParameter(path="phases.0.atoms.B1.biso", value=0.7),
+            RefinedParameter(path="phases.0.atoms.B2.biso", value=0.7, vary=False)]
 
     text = from_structure(_stored_flags_phase(), free=_Result())
     assert "beq B1_biso 0.7" in _site(text, "B1")
@@ -283,7 +283,7 @@ def test_a_result_writes_a_symmetry_tied_row_from_its_source():
 def test_p1_expand_beside_the_refined_set_ties_the_copies():
     """Refused in 1.7.0; now every copy is written over the site it copies."""
     text = from_structure(rx.Structure(phases=[_pnma()]), p1_expand=True,
-                          free=["phases.0.atoms.0.biso"])
+                          free=["phases.0.atoms.A1.biso"])
     assert 'space_group "P 1"' in text
     # the general site's eight copies share its one name; the held sites stay held
     assert text.count(" beq A1_biso 0.7") == 8
@@ -314,8 +314,8 @@ def test_the_refined_file_is_read_back_by_this_packages_own_reader(tmp_path):
     grammar reads back as a refined value, an equation as a held one carrying the
     equation's value, and bounds on the cell travel."""
     ref = _ref()
-    ref.tie_equal(["phases.0.atoms.1.biso", "phases.0.atoms.2.biso"])
-    ref.tie("phases.0.atoms.0.biso", "phases.0.atoms.1.biso", scale=2.0, offset=-0.7)
+    ref.tie_equal(["phases.0.atoms.B1.biso", "phases.0.atoms.B2.biso"])
+    ref.tie("phases.0.atoms.A1.biso", "phases.0.atoms.B1.biso", scale=2.0, offset=-0.7)
     want = ref.fitted_structure.phases[0]
     got = _read_back(ref.fitted_structure, tmp_path, free=ref, scale="rietx")
     for w, g in zip(want.atoms, got.atoms):
@@ -403,7 +403,8 @@ def _tetragonal(*free):
         obj = phase
         *head, last = path.split(".")
         for part in head:
-            obj = obj[int(part)] if part.isdigit() else getattr(obj, part)
+            obj = (next(a for a in obj if a.label == part) if isinstance(obj, list)
+                   else getattr(obj, part))
         getattr(obj, last).vary = True
     return rx.Structure(phases=[phase])
 
@@ -437,14 +438,14 @@ def test_stored_flags_hold_a_symmetry_fixed_angle(kwargs):
 def test_stored_flags_refuse_a_fixed_site_asked_to_vary(kwargs):
     """#1853 row 3: `x @ 0.0` on the 2a site; the table refuses it, so does the file."""
     with pytest.raises(ValueError, match="fully fixed special position"):
-        from_structure(_tetragonal("atoms.0.x"), **kwargs)
+        from_structure(_tetragonal("atoms.Sr1.x"), **kwargs)
 
 
 def test_stored_flags_tie_a_special_position_and_keep_a_held_coordinate():
     """O1's y follows its x through one site DOF, so both are written as
     equations over that DOF; O2's y and z, on a general position, stay held
     beside its free x, because holding them breaks no symmetry."""
-    text = from_structure(_tetragonal("atoms.1.x", "atoms.2.x"))
+    text = from_structure(_tetragonal("atoms.O1.x", "atoms.O2.x"))
     assert "x = O1_dof_0 + 0.17; y = O1_dof_0 + 0.67;" in _site(text, "O1")
     assert "x O2_x 0.11 y ! 0.23 z ! 0.31" in _site(text, "O2")
 

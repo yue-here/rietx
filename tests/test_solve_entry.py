@@ -307,7 +307,7 @@ def test_a_candidate_carries_none_of_the_input_phases_atom_declarations(acr, acr
     for i, j in ((0, 1), (18, 19)):
         ph = type(acr.phase).model_validate({
             **acr.phase.model_dump(), "atoms": [a.model_dump() for a in atoms],
-            "restraints": [BondRestraint(atom_i=i, atom_j=j, target=1.4,
+            "restraints": [BondRestraint(atom_i=f"X{i}", atom_j=f"X{j}", target=1.4,
                                          sigma=0.01).model_dump()]})
         out = wf._assemble(phase=ph, spec=res.spec.to_spec(), n_reflections=res.n_reflections,
                            floor=res.chi2_floor, groups=res.space_groups_searched, races=[],
@@ -1193,3 +1193,9 @@ def test_nac_is_solved_from_its_composition_through_the_race(nac):
     assert race.winner == nac.deposited[0]
     lead = res.candidates[0]
     assert nac.rmsd(lead) < 0.10
+
+
+@pytest.mark.parametrize("seconds", [-5.0, 0.0, float("nan")])
+def test_a_run_ceiling_that_would_mean_no_limit_is_refused(seconds):
+    with pytest.raises(ValueError, match="total_budget_seconds .* must be above 0"):
+        _spec(seeds=(0,), control_seeds=(), sweeps=7, total_budget_seconds=seconds)

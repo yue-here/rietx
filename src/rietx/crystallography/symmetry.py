@@ -23,40 +23,26 @@ import functools
 import itertools
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..schemas.common import Diagnostic
 from .lattice import d_spacings, two_theta_deg
 
 #: ceiling on the (2h+1)(2k+1)(2l+1) enumeration grid ``generate_reflections``
-#: may allocate — ~30M points is ≈ 1 GB of transient int64, far above any
-#: physical powder problem (a 100 Å cell at d_min = 1 Å needs 8.1e6) and far
-#: below the PiB-scale grids a collapsed cell implies
+#: may allocate — ~30M points is ≈ 1 GB of transient int64.  A 100 Å
+#: cell at d_min = 1 Å needs 8.4e6, and a collapsed cell a PiB-scale grid.  Some
+#: real problems pass it: a 30 Å cell at d_min = 0.19 Å needs 3.2e7 (#2173)
 MAX_HKL_GRID_POINTS = 30_000_000
 
-#: Why a caller meets that ceiling and the ways past it, closing each refusal
-#: that quotes it.
-HKL_GRID_FIX = ("A cell this large relative to d_min usually means a collapsed or "
-                "mis-scaled cell, or a wavelength or range implying an unphysical "
-                "resolution. A genuinely large cell fitted to a high resolution "
-                "meets it too. Use a larger d_min (fit a narrower range, with "
-                "PatternData.crop or excluded_regions) or a smaller cell.")
-
-
-def _grid_reach(d_min: float, wavelength: float, two_theta_max: float) -> str:
-    """The resolution a refused hkl grid was asked for, in the caller's terms.
-
-    At 2θ_max = 180° d_min is λ/2, so the pair says it twice and is left out.
-    A caller with a d range and no wavelength passes that λ as a stand-in (a
-    time-of-flight bank, a structure search), and printed it two numbers
-    nobody set (#2173).
-    """
-    if two_theta_max >= 180.0:
-        return f"d_min={d_min:.4g} Å"
-    return f"d_min={d_min:.4g} Å (λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°)"
+#: How a caller gets past that ceiling, closing each refusal that quotes it.
+HKL_GRID_FIX = ("Use a larger d_min (a smaller 2θ_max or a longer wavelength) "
+                "or a smaller cell. PatternData.crop or excluded_regions cuts "
+                "the high-angle end of a pattern.")
 
 #: relative slack on the enumerated d range: :func:`generate_reflections`
 #: keeps d ≥ d_min·(1 − D_RANGE_SLACK) and, with a low cutoff,
@@ -287,22 +273,25 @@ def restate_in_hexagonal_axes(phase, fmt: str):
     return phase.model_copy(update=update), True
 
 
-def rhombohedral_restated_diagnostic(where: list[str], code: str,
-                                     program: str) -> Diagnostic:
-    """The report a writer makes for each phase :func:`restate_in_hexagonal_axes` moved."""
+def rhombohedral_restated_diagnostic(*, where: list[str], level: str, code: str,
+                                     program: str, lost: str, line: str,
+                                     suggestion: str = "") -> Diagnostic:
+    """The report a writer makes for each phase :func:`restate_in_hexagonal_axes` moved.
+
+    ``lost`` is what this writer's file does with the restated parameters: a
+    ``.pcr`` states them held, and a phase CIF states no refine flag for any phase.
+    ``line`` is the export dialog's words for the same (WP-2378).
+    """
     from ..io.projects.export_loss import record
 
     for path in where:
-        # the export dialog's line (WP-2378): every value crosses, held
-        record(path, "Rhombohedral axes", "as hexagonal, all held")
+        record(path, "Rhombohedral axes", line)
     return Diagnostic(
-        level="warning", code=code, where=list(where),
+        level=level, code=code, where=list(where),
         message=(f"{len(where)} phase(s) were on rhombohedral axes and are "
                  f"written for {program} in hexagonal axes "
-                 f"(a, a, c, 90, 90, 120). Every lattice parameter and "
-                 f"coordinate is held, and the scale is divided by 9."),
-        suggestion=f"Free the hexagonal parameters you mean to refine in "
-                   f"{program}.")
+                 f"(a, a, c, 90, 90, 120). {lost}"),
+        suggestion=suggestion)
 
 
 def refuse_magnetic_phase(phase, fmt: str, why: str | None = None) -> None:
@@ -1678,6 +1667,7 @@ def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
     (``cif.CIF_PRINTED_ROUNDING``), so such a file reaches here exact.
     """
     moved: list[tuple[str, float, int, str]] = []
+    labels = [label for label, _ in sites]
     for j, (label, xyz) in enumerate(sites):
         try:
             orbit = site_orbit(sg, np.asarray(xyz, dtype=np.float64), tol=tol)
@@ -1688,7 +1678,7 @@ def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
             raise ValueError(f"site {label!r} in {source}: {exc}") from exc
         if orbit.shift:
             moved.append((label, orbit.shift, orbit.multiplicity,
-                          f"{prefix}.atoms.{j}"))
+                          _atom_paths.under(prefix, labels, j)))
     if not moved:
         return []
     named = ", ".join(f"{lbl} ({shift:.1e} → multiplicity {m})"
@@ -2048,6 +2038,78 @@ def _order_by_d(d: np.ndarray) -> np.ndarray:
     return out
 
 
+def _hkl_grid(cell: tuple[float, ...], d_min: float,
+              margin: int = 1) -> tuple[list[int], int]:
+    """The index ranges of an enumeration, each ``margin`` past ⌊a_i / d_min⌋,
+    and how many hkl they span."""
+    h, k, l = (int(np.floor(x / d_min)) + margin for x in cell[:3])  # noqa: E741
+    return [h, k, l], (2 * h + 1) * (2 * k + 1) * (2 * l + 1)
+
+
+#: the causes a refusal names where a narrower range is a way past it
+_GRID_CAUSES = ("Either the cell is collapsed or mis-scaled, or {wrong} implies an "
+                "unphysical resolution, or a large cell is being fitted to a high "
+                "resolution. {fix}")
+
+
+def _refuse_large_grid(cell: tuple[float, ...], d_min: float, where: str,
+                       closing: str = _GRID_CAUSES.format(
+                           wrong="the wavelength or 2θ range", fix=HKL_GRID_FIX),
+                       *, what: str = "reflections", margin: int = 1) -> None:
+    """Refuse a cell and d_min whose hkl grid passes :data:`MAX_HKL_GRID_POINTS`.
+
+    ``where`` is the range as the caller gave it, and ``closing`` the causes
+    and the way past.
+    """
+    (h, k, l), n_grid = _hkl_grid(cell, d_min, margin)  # noqa: E741
+    if n_grid > MAX_HKL_GRID_POINTS:
+        a, b, c = cell[:3]
+        raise ValueError(
+            f"refusing to enumerate {what} for cell a={a:g}, b={b:g}, "
+            f"c={c:g} Å at d_min={d_min:.4g} Å ({where}): index ranges ±{h}, "
+            f"±{k}, ±{l} span {n_grid:.2e} grid points "
+            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {closing}")
+
+
+def _refuse_large_range(phases: list[tuple[tuple[float, ...], int]], d_min: float,
+                        d_min_at: Callable[[int], float], first: int, last: int,
+                        where: str, *, wrong: str, fix: Callable[[int], str],
+                        none_fits: str) -> None:
+    """:func:`_refuse_large_grid` for a fit, whose caller can narrow the range.
+
+    ``phases`` is each phase's cell and index margin, and ``d_min`` the list's
+    at the range as given.  The high-resolution end that would fit is searched
+    over whole steps of the caller's printed unit, from ``first``, the range as
+    given, to ``last``, the narrowest range that keeps enough channels;
+    ``d_min_at`` is the list's d_min with the end there.  So the number ``fix``
+    prints passes this same test, for every phase, and nothing is enumerated to
+    find it.  It leaves one more index per axis where it can, since the cell
+    refines and the next stage's list would otherwise be refused.  Where no end
+    fits, ``none_fits`` closes the message and no number is given (issue #2173).
+    """
+    def fits(end: int, spare: int) -> bool:
+        d = d_min_at(end)
+        return all(_hkl_grid(cell, d, margin + spare)[1] <= MAX_HKL_GRID_POINTS
+                   for cell, margin in phases)
+
+    refused = [p for p in phases if _hkl_grid(p[0], d_min, p[1])[1] > MAX_HKL_GRID_POINTS]
+    if not refused:
+        return
+    closing = none_fits
+    for spare in (1, 0):
+        if fits(last, spare):
+            bad, good = first, last
+            while abs(good - bad) > 1:
+                mid = (good + bad) // 2
+                bad, good = (bad, mid) if fits(mid, spare) else (mid, good)
+            closing = _GRID_CAUSES.format(wrong=wrong, fix=fix(good))
+            break
+    # the phase that needs the narrowest range, so that its cell is the one named
+    d_last = d_min_at(last)
+    cell, margin = max(refused, key=lambda p: _hkl_grid(p[0], d_last, p[1])[1])
+    _refuse_large_grid(cell, d_min, where, closing, margin=margin)
+
+
 def generate_reflections(sg_symbol: str,
                          cell: tuple[float, float, float, float, float, float],
                          wavelength: float,
@@ -2088,14 +2150,7 @@ def generate_reflections(sg_symbol: str,
     # would be petabytes — measured 63747 × 63747 × 81527 = 2.35 PiB on a
     # real external CIF (WP-1028 §(b)), which killed the process instead of
     # naming the cause
-    n_grid = (2 * hmax + 1) * (2 * kmax + 1) * (2 * lmax + 1)
-    if n_grid > MAX_HKL_GRID_POINTS:
-        raise ValueError(
-            f"refusing to enumerate reflections for cell a={a:g}, b={b:g}, "
-            f"c={c:g} Å at {_grid_reach(d_min, wavelength, two_theta_max)}: "
-            f"index ranges ±{hmax}, ±{kmax}, "
-            f"±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
+    _refuse_large_grid(cell, d_min, f"λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°")
 
     rng_h = np.arange(-hmax, hmax + 1)
     rng_k = np.arange(-kmax, kmax + 1)

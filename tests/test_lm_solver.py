@@ -186,6 +186,21 @@ def test_rosenbrock(start):
     assert np.allclose(out.x, ref, atol=1e-5)
 
 
+@pytest.mark.parametrize("tol", [1e-2, 1e-4, 1e-6])
+def test_a_profile_stop_leaves_about_its_tolerance(tol):
+    """``ProfileStop.tol`` is what S may still fall (WP-2017), estimated from the
+    undamped step, and a looser one never costs more evaluations."""
+    residual, jacobian, _ = _exponential_problem()
+    x0 = np.array([1.0, -0.2, 0.0])
+    bounds = dict(lo=np.full(3, -np.inf), hi=np.full(3, np.inf))
+    run_out = lm.minimize(residual, jacobian, x0, **bounds)
+    out = lm.minimize(residual, jacobian, x0, **bounds,
+                      profile_stop=lm.ProfileStop(tol=tol))
+    assert out.termination == "chi2_fall" and out.status == 1 and out.nfev > 1
+    assert 0.0 <= 2.0 * (out.cost - run_out.cost) + 1e-12 <= 2.0 * tol
+    assert out.nfev <= run_out.nfev
+
+
 def test_matches_scipy_trf_on_a_nonlinear_fit():
     """Same minimum as the reference driver, from the same start."""
     residual, jacobian, truth = _exponential_problem()
@@ -924,7 +939,7 @@ def test_the_undamped_solve_starts_from_the_last_ones_bounds(monkeypatch):
 
 
 @pytest.mark.parametrize("as_sparse", [False, True])
-@pytest.mark.parametrize("seed, lam, pair", [(1, 1e-3, None), (2, 0.1, None), (1, 0.0, 1e-4)])
+@pytest.mark.parametrize("seed, lam, pair", [(1, 1e-3, None), (2, 0.1, None), (4, 0.0, 1e-4)])
 def test_a_failed_guess_is_followed_by_its_flipped_signs(monkeypatch, seed, lam, pair,
                                                          as_sparse):
     """WP-2315, 6th session: where a pass fails by more than a rounding, the
