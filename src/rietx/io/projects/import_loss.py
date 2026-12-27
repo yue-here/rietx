@@ -153,7 +153,7 @@ def hydrogens_left_out(diagnostics: list[Diagnostic], named: str,
 
 
 def modulation_left_out(diagnostics: list[Diagnostic], named: str, stated: str,
-                        subsystems: int, *, unsettled: dict[str, tuple[float, float]],
+                        *, unsettled: dict[str, tuple[float, float]],
                         no_site: Iterable[str]) -> None:
     """Say that a modulated structure was built as its average (#1450).
 
@@ -161,11 +161,8 @@ def modulation_left_out(diagnostics: list[Diagnostic], named: str, stated: str,
     listed occupancy of each site below the fraction of the modulation period
     it exists over, and that fraction: the dictionary leaves open whether the
     one counts the other.  ``no_site`` names what the file gives such a fraction
-    and lists no site for, such as a rigid group.
-    ``subsystems`` is how many the sites belong to.  A composite crystal's
-    subsystems each have a cell of their own (IUCr modulated-structures
-    dictionary, ``_cell_subsystem.matrix_W``), so sites built in one cell are
-    not its average either.
+    and lists no site for, such as a rigid group.  A composite crystal is no
+    average structure, and the reader refuses it.
     """
     also = ""
     if unsettled:
@@ -178,16 +175,12 @@ def modulation_left_out(diagnostics: list[Diagnostic], named: str, stated: str,
     if no_site := list(no_site):
         also += (f" The file also gives such a fraction for {listed(no_site)}, which "
                  f"names no site here, so it was not used.")
-    built = ("The structure built here is the average alone. It has no satellite "
-             "reflections, and its main reflections' intensities lack the modulation."
-             if subsystems < 2 else
-             f"The sites belong to {subsystems} subsystems with a cell each, and the "
-             f"structure built here puts them all in one cell, without the modulation. "
-             f"Its intensities are not the crystal's.")
     diagnostics.append(Diagnostic(
         level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
         message=(f"{named}: the file describes a modulated structure, with "
-                 f"{stated}. {built}{also}"),
+                 f"{stated}. The structure built here is the average alone. It has "
+                 f"no satellite reflections, and its main reflections' intensities "
+                 f"lack the modulation.{also}"),
         suggestion=("rietx refines no modulation of a nuclear structure. Refine it in "
                     "a program with a superspace model, and quote no Biso, occupancy "
                     "or position fitted here as the modulated structure's."),
