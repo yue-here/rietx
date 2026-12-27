@@ -673,6 +673,45 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-27, second entry** (ghostshift runner, branch `hunt14-fixes-1227`) — what another program's file says of
+  its instrument now reaches the user, for four of the gaps the entry below left.
+  **What it means:** someone who refits a finished refinement in rietx starts from its beam, its widths and its zero,
+  or is told which number to type in.
+  - *Polarisation.* A file's K is named where an `Instrument` preset sets another one at that wavelength, to the
+    third decimal. `topas.to_instrument` now sets K from `LP_Factor`, as the FullProf call did. The conventions
+    were checked on numbers: FullProf K = 1/(1 + Cthm) under `Ilo` 0, GSAS-II `Polariz.` = K at `Azimuth` 0, TOPAS
+    K = 1/(1 + cos²c), GSAS `POLA` = K at `IPOLA` 0. They reproduce FullProf's `CORR` to 3e-5 and GSAS-II's `Icorr` to 4e-4. A GSAS `IPOLA` away from 0, a GSAS-II azimuth and a Jana
+    polarisation are named in the file's own words with no K. The rule that left K out was Claude's (`4bdfd02fb3`, `54b200e642`).
+  - *`Asy1` to `Asy4`.* `fullprof.to_instrument` reads the file without them, and a warning says how far they move
+    the top of a peak at each end of the range. The formula follows FullProf's own PbSO₄ curve to 0.03 %. The manual's
+    printed F_b does not, and F_b = (4z² − 3)·F_a does. 20 public patterns that were refused now read.
+  - *`phase=`.* The advice says every phase takes the chosen width, and names `lor_size` and `lor_strain` for a
+    broader phase's own.
+  - *TOPAS.* A `str` with a space group, a cell and no `phase_name` is read as `phase N`, with
+    `TOPAS_PHASE_UNNAMED`. No shift held a claim on it. Of 315 `.inp` files on disk, one changed.
+  - *GSAS-II's isotropic size and microstrain* go on `lor_size` and `lor_strain`. They were dropped without a
+    message. The widths equal 137 stored reflection lists to 0.08 %. A size in a time-of-flight histogram, and one size
+    at two wavelengths, are named with the reason.
+  - *Settled by Claude, with the blind check's pick.* (1) K is named where it differs, with a rounding tolerance
+    alone: the check's pick, over a threshold of 0.03. (2) The `Asy` file is read, the term left out: the check's
+    pick. It also asked the warning to name `axial_sl` and `axial_hl`. That part was measured on PbSO₄ against
+    FullProf's cell and not followed. The cell is about 300 ppm off with the zero held, 14 to 71 ppm with the zero
+    refined, and about 700 ppm with the axial terms refined too (on FullProf's calculated curve 300, 24 to 51 and 580 ppm). So the warning names the zero, and says to refine
+    the axial terms on a standard. The check would have flipped to an opt-in argument at one esd: a is
+    2.2 of rietx's esd off with the zero refined, b is 0.5 and c 1.5. (3) The unnamed `str` under a made name: the check's pick.
+  - *The audit review* (the read-only `generality-review` agent) found nothing at the wrong tier. It asked for
+    corrected wording in five rows and for the time-of-flight and two-wavelength cases above, and got them. It also
+    says the three-decimal comparison of K is a number of ours that decides a warning, so Yue should see it. It
+    follows the digits a file writes. A looser one hides a real difference, and a tighter one fires on rounding.
+  - *Left.* **Neutron files of Mn₂AlB₂ at 1.6 to 200 K** keep a peak offset of 0.07 to 0.08° at the file's values,
+    with or without the asymmetry, where the 298 K file has none. It needs a FullProf run.
+  - *Left.* **GSAS-II's capillary displacement changed between versions.** The positions stored in 11 projects follow
+    half the shift `DisplaceX` and `DisplaceY` state, and one saved by version 5802 follows the whole of it. A `.gpx`
+    does not say which rule wrote it, so the two stay named and unconverted. No project on disk has a
+    `Transparency`, or a size or strain with a Lorentzian share other than 1.
+  - *Left.* `test_audit_table.py::test_an_audited_row_carries_its_evidence` fails on `AXIAL_START_TAIL_FWHM`, a tier 3
+    row with no dated approval. It fails the same way on the base commit.
+
 - **2026-12-27** (ghostshift runner, branch `hunt14-1227`, commits prefixed WP-1118) — forty-one public projects
   were opened as a stranger would open them, and four kinds of file that were refused now read.
   **What it means:** someone who brings a finished GSAS, GSAS-II or FullProf refinement gets it open more often.

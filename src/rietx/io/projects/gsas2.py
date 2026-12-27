@@ -2194,15 +2194,15 @@ def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
              and not hist.startswith("HKLF")]
     corrections: list[Item] = []
     settings: list[Item] = []
+    DIFFERENT = "its histograms state different ones"
 
     def agreed(stated: list[tuple[str, Any]], off: Any, why_not, into: list[Item],
-               path: str, words) -> Any:
+               path: str, words, differ=lambda values: DIFFERENT) -> Any:
         """The one value every histogram states, or ``None`` with each named."""
         if all(v == off for _, v in stated):
             return None
         values = [v for _, v in stated]
-        why = ("its histograms state different ones"
-               if any(v != values[0] for v in values[1:])
+        why = (differ(values) if any(v != values[0] for v in values[1:])
                else next((w for hist, v in stated if (w := why_not(hist, v))), None))
         if why is None:
             return values[0]
@@ -2264,17 +2264,31 @@ def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
                 None if v[2] == 1.0 else
                 f"its Lorentzian share is {v[2]:g}, and that split was not checked")
 
-    size, spread = (agreed(
-        [(hist, isotropic(getattr(hap, row), functools.partial(degrees, hist)))
-         for hist, hap in pairs if hist in waves],     # constant wavelength
-        (0.0, 0.0, 1.0), width_why, settings, f"phases.0.{path}",
-        lambda v, words=words, unit=unit, path=path:
-            f"an isotropic {words} of {v[0]:g} {unit}, which is {path} {v[1]:.4g}°")
-        for row, words, unit, path, degrees in (
+    def differing(values) -> str:
+        return ("one size is another width at each wavelength, and its histograms "
+                "have several" if len({v[::2] for v in values}) == 1 else DIFFERENT)
+
+    widths = {}
+    for row, words, unit, path, degrees in (
             ("size", "size", "µm", "lor_size",
              lambda hist, s: math.degrees(waves[hist] * 1e-4 / s)),
             ("mustrain", "microstrain", "×10⁻⁶", "lor_strain",
-             lambda hist, e: math.degrees(1e-6 * e))))
+             lambda hist, e: math.degrees(1e-6 * e))):
+        said = f"an isotropic {words} of {{0:g}} {unit}".format
+        widths[path] = agreed(
+            [(hist, isotropic(getattr(hap, row), functools.partial(degrees, hist)))
+             for hist, hap in pairs if hist in waves], (0.0, 0.0, 1.0), width_why,
+            settings, f"phases.0.{path}",
+            lambda v, said=said, path=path:
+                f"{said(v[0])}, which is {path} {v[1]:.4g}°", differing)
+        for hist, hap in pairs:
+            # no width in degrees without a constant wavelength
+            if hist not in waves and (v := isotropic(
+                    getattr(hap, row), lambda _: 0.0))[0]:
+                settings.append((
+                    f"{said(v[0])} (not carried: {not_cw(hist, 'width in degrees')})",
+                    f"phases.0.{path}", f"histogram {hist!r}"))
+    size, spread = widths["lor_size"], widths["lor_strain"]
     return _Terms(march=march, extinction=extinction,
                   strain=None if strain is None else _stephens(sg, *strain)[0],
                   size_deg=None if size is None else size[1],

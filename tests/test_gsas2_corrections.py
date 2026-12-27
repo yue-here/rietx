@@ -50,6 +50,7 @@ def _strain(coefficients, mix: float = 1.0) -> list:
 
 
 def _build(tmp_path, symbol, cell, pairs: list[dict], *, kinds=("PXC",) * 9,
+           waves=(1.5406,) * 9,
            geometry="Bragg-Brentano", sample=None, **general):
     """The structure of a one-phase project, and what the reader said of it."""
     tree = _minimal_project(SGData={"SpGrp": symbol}, Cell=[False, *cell, 100.0], **general)
@@ -60,7 +61,7 @@ def _build(tmp_path, symbol, cell, pairs: list[dict], *, kinds=("PXC",) * 9,
         tree.append([
             [name, [{"hId": i, "ranId": i}, None]],
             ["Instrument Parameters", [{"Type": [kinds[i], kinds[i], 0],
-                                        "Lam": [1.5406, 1.5406, 0]}, {}]],
+                                        "Lam": [waves[i], waves[i], 0]}, {}]],
             ["Sample Parameters", {"Type": geometry, **(sample or {})}]])
     notes: list = []
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "c.gpx", tree)),
@@ -247,11 +248,22 @@ def test_a_size_or_strain_no_one_number_states_is_named(tmp_path, pairs, path, w
     assert f"phases.0.{path}" in [w for d in notes for w in d.where]
 
 
-def test_a_time_of_flight_histogram_states_no_width_in_degrees(tmp_path):
+def test_a_time_of_flight_size_and_strain_are_named(tmp_path):
     pair = {"Size": _iso(0.25), "Mustrain": _iso(800.0)}
-    phase, notes = _build(tmp_path, *CUBIC, [pair], kinds=("PNT",))
-    assert phase.lor_size.value == phase.lor_strain.value == 0.0
-    assert "isotropic" not in _said(notes)
+    phase, notes = _build(tmp_path, *CUBIC, [pair, pair], kinds=("PXC", "PNT"))
+    assert phase.lor_strain.value == pytest.approx(math.degrees(8e-4), rel=1e-12)
+    assert "histogram 'PWDR 1.xye'" in _said(notes) and "'PWDR 0.xye'" not in _said(notes)
+    for words in ("size of 0.25 µm", "microstrain of 800 ×10⁻⁶"):
+        assert f"{words} (not carried: rietx has no width in degrees for a " \
+               "histogram of type PNT)" in _said(notes)
+
+
+def test_one_size_at_two_wavelengths_is_named_as_that(tmp_path):
+    pair = {"Size": _iso(0.25), "Mustrain": _iso(800.0)}
+    phase, notes = _build(tmp_path, *CUBIC, [pair, pair], waves=(1.5406, 0.7))
+    assert phase.lor_size.value == 0.0 and phase.lor_strain.value > 0.0
+    assert "one size is another width at each wavelength" in _said(notes)
+    assert "state different" not in _said(notes)
 
 
 # ------------------------------------------------------------------- not carried

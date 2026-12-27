@@ -428,7 +428,7 @@ To measure a size, [calibrate the instrument on a standard](../guides/calibrate.
 [`FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`](diagnostics-projects.md#fullprof_instrument_term_not_reproduced) names a term the instrument computes differently from the file.
 FullProf computes the axial asymmetry of `S_L` and `D_L` its own way, and only below its `AsyLim` angle.
 On FullProf's fluorapatite example (`S_L` 0.03, `D_L` 0.02) the two calculations differ by 3.6 % of the largest peak, and by more at wider slits.
-rietx has no form for the empirical asymmetry `Asy1` to `Asy4` (Bérar & Baldinozzi 1993).
+rietx has no form for the empirical asymmetry `Asy1` to `Asy4` (equation 3.29 of its manual).
 `to_instrument` leaves it out, and the warning says how far it moves the top of the file's own peaks at each end of the range the file fits.
 The file's `Zero` was refined beside that asymmetry, so refine the zero with the cell: `ref.set_vary("instrument.zero_shift", True)`.
 On the curve FullProf computes for its PbSO₄ example, the cell comes out 0.03 % too large with the zero held, and 0.005 % too small with it refined.

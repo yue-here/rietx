@@ -6493,8 +6493,8 @@ def to_instrument(model: FullProfModel, instrument, *,
                 # 0.005 % with it free, 0.06 % with the axial terms free too
                 suggestion="Refine the zero beside the cell, with "
                            "ref.set_vary('instrument.zero_shift', True). The "
-                           "file's Zero was refined beside its asymmetry, so a "
-                           "cell refined with it held is biased. Free "
+                           "file's Zero is usually refined beside its asymmetry, so "
+                           "a cell refined with it held is biased. Free "
                            "instrument.geometry.axial_sl and axial_hl only on a "
                            "standard: they fit an asymmetry too, and they move "
                            "the cell."))

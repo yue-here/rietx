@@ -405,7 +405,8 @@ To enter rietx's numbers in GSAS-II, divide by it.
 A term that is not carried is named with its reason in [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) or [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried):
 
 - histograms that state different values, including one that states none;
-- a time-of-flight histogram. rietx fits no March-Dollase factor or Stephens strain there, and the extinction was not measured there. GSAS-II's strain coefficients also mean twice the spread in d on a time-of-flight bank;
+- one size at two wavelengths, since `lor_size` is a width in degrees;
+- a time-of-flight histogram. rietx fits no March-Dollase factor or Stephens strain there, and has no width in degrees, and the extinction was not measured there. GSAS-II's strain coefficients also mean twice the spread in d on a time-of-flight bank;
 - a strain or a size with a Lorentzian share other than 1, since a Stephens strain here is all Lorentzian and the split of the other two was not checked;
 - a size or a strain that is negative. The message gives each one's width in degrees, so you can type the one of the pattern you fit;
 - a non-zero S<sub>310</sub> on rhombohedral axes, or a non-zero S<sub>301</sub> in −31m. GSAS-II's own term is not the same for equivalent reflections there ([Microstructure](../theory/microstructure.md));

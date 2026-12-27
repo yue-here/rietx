@@ -1780,7 +1780,7 @@ ROWS: tuple[Row, ...] = (
                   "io.projects.fullprof.to_instrument, for the four terms it does not carry "
                   "exactly. Asy1 to Asy4 not 0: rietx has no such term, so it is left out and "
                   "the message gives how far it moves the file's own peak tops at each end of "
-                  "the range. The formula reproduces FullProf's own curve of its PbSO4 example "
+                  "the range below AsyLim. The formula reproduces FullProf's own curve of its PbSO4 example "
                   "to 0.03 %. Fitted to that curve, the cell is 0.03 % off with the file's "
                   "Zero held, 0.005 % with it refined and 0.06 % with axial_sl and axial_hl "
                   "refined too, so the suggestion names the zero (WP-1911). S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
@@ -1795,9 +1795,9 @@ ROWS: tuple[Row, ...] = (
                   "coefficients need the fitted range, which the file does not settle "
                   "(WP-2382). Acts on nothing"),
         response="warning",
-        responds=("before quoting Biso or a phase fraction, set mu_r on a capillary to the "
-                  "specimen's value, for the axial terms refine them against the data, for Asy1 to Asy4 refine "
-                  "zero_shift beside the cell, and "
+        responds=("before quoting a cell, for Asy1 to Asy4 refine zero_shift beside it; before "
+                  "quoting Biso or a phase fraction, set mu_r on a capillary to the "
+                  "specimen's value, for the axial terms refine them against the data, and "
                   "for the background check that the instrument's own form suits the pattern"),
         scope=("all",)),
     Row("FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN", "code", tier=1, ambiguity=1,
@@ -1867,25 +1867,26 @@ ROWS: tuple[Row, ...] = (
                   "where they agree. A published Fe-Sb file's K = 1 read at 0.5 gives B "
                   "-0.63(12) against its authors' 1.12(5), and 1.13(11) at 1. The "
                   "conversions reproduce FullProf's CORR to 3e-5 and GSAS-II's Icorr to "
-                  "4e-4. polarization_unread names a convention not established here "
+                  "4e-4 (WP-1911). polarization_unread names a convention not established here "
                   "(IPOLA, Jana's lpfactor, a GSAS-II azimuth) and gives no K. "
                   "hydrogens_left_out names hydrogens a CIF counts "
                   "and gives no coordinates. The value is the file's own, and no number "
-                  "of ours is compared. A CIF's orientation and extinction are "
+                  "of ours is compared but the preset's K. A CIF's orientation and extinction are "
                   "IMPORT_FIELD_NOT_CARRIED's: a CIF is read for its structure, often "
                   "for another specimen, where a project file is the refinement itself"),
         grounds=("Leaving the term out changes the calculated intensities, by the term's "
                  "own definition in the format's documentation or the CIF dictionary."),
         response='warning',
-        responds=('hold back Biso, the scale and a fraction until the term is declared, or '
+        responds=('hold back Biso, the scale and a fraction until the term is declared or K is set, or '
                   'say it is missing')),
     Row("IMPORT_FIELD_NOT_CARRIED", "code", tier=1, ambiguity=1,
         evidence=("a record of what a build left out (io/projects/import_loss."
                   "settings_left_out): where the file departs from the usual refinement "
                   "and a Structure has no field for it (an excluded region, an "
-                  "anisotropic broadening, a phase not used, a lattice strain), and any "
+                  "anisotropic broadening, a phase not used, a lattice strain, an isotropic size or strain "
+                  "no one number states for the whole project), and any "
                   "record or key no row of the reader's table sorts. What nearly every "
-                  "file states (wavelength, widths, zero, range, scale, refine flags) "
+                  "file states (wavelength, instrument widths, zero, range, scale, refine flags) "
                   "stays on the parsed model and fires nothing"),
         grounds="The schema has no field for them on a structure.",
         response='info',
@@ -5607,8 +5608,8 @@ ROWS: tuple[Row, ...] = (
     Row("TOPAS_PHASE_UNNAMED", "code", tier=1, ambiguity=1,
         evidence=("read the site in topas.read_topas_inp: fires once per str block that states a "
                   "space group and a cell and no phase_name, which is read as phase N, the "
-                  "file's N-th str (the next N no phase of the file goes by). TOPAS runs such "
-                  "a block, and one public file states one (WP-1911). A magnetic one stays "
+                  "file's N-th str (the next N no phase of the file goes by). One published "
+                  "refinement's file states one (WP-1911). A magnetic one stays "
                   "skipped (tests/test_projects_topas.py::"
                   "test_a_str_block_with_no_phase_name_is_a_phase_under_a_made_name)"),
         grounds=("A name is a label and enters no intensity. Refusing the file, or leaving the "
@@ -16910,8 +16911,8 @@ ROWS: tuple[Row, ...] = (
                   "BackgroundChebyshev of as many terms as the file uses (its last with a "
                   "value or a codeword), which spans the same curves on any interval; for points it names the point to add or remove. None for a form "
                   "rietx has no equal of. For Asy1 to Asy4 it names refining the zero beside "
-                  "the cell, measured on FullProf's own PbSO4 curve (WP-1911): the cell is "
-                  "0.03 % off with the zero held and 0.005 % with it free")),
+                  "the cell, measured on one pattern, FullProf's PbSO4 example (WP-1911): on its "
+                  "calculated curve the cell is 0.03 % off with the zero held and 0.005 % with it free")),
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
         evidence=('read the six sites: four in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
