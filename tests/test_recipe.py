@@ -233,6 +233,25 @@ def test_an_off_state_half_is_held_and_said(drx):
     assert all("off state" in d.message for d in dropped)
 
 
+@pytest.mark.parametrize("eta, freed_here", [(1.0, 1), (0.25, 2)])
+def test_a_magnitude_flagged_alone_frees_what_the_reference_frees(drx_doc, eta, freed_here):
+    """GSAS-II frees one parameter.  At LG_eta = 1 so does this reader, and it
+    says nothing; at an interior share it frees two, and says that."""
+    doc = _edit(drx_doc)
+    broadening = (doc["payload"]["phases"]["DRX_33"]["parameterization"]
+                  ["peak_broadening"])
+    broadening["size_broadening"]["LG_eta"] = [eta, False, None, None]
+    recipe = read_recipe(doc)
+    freed = _freed(recipe) & {"phases.0.lor_size", "phases.0.gauss_size"}
+    assert len(freed) == freed_here
+    here = [d for d in recipe.diagnostics if "DRX_33" in d.message
+            and "size_broadening" in d.message]
+    assert "RECIPE_FLAG_DROPPED" not in {d.code for d in here}
+    told = [d for d in here if d.code == "RECIPE_FLAG_TRANSLATED"]
+    assert len(told) == freed_here - 1
+    assert all("one more than the reference engine frees" in d.message for d in told)
+
+
 def test_the_sh_l_split_is_declared_not_measured(lab6, lab6_doc):
     shl = lab6_doc["payload"]["instrument"]["initialization"][0]["SH/L"][1]
     g = lab6.instrument.geometry
@@ -445,6 +464,44 @@ def test_a_pxc_recipe_is_unchanged_by_the_pnc_arm(lab6):
     assert source.polarization.value == 0.99
 
 
+def test_an_absent_polarization_is_reported(lab6, lab6_doc):
+    """K = 0.99 stands in where the recipe states none, and the read says so
+    (WP-2369).  A K stated in either place is the file's, and draws nothing."""
+    def read(entry=None, kind="PXC"):
+        doc = _as_type(lab6_doc, kind)
+        inst = doc["payload"]["instrument"]
+        del inst["initialization"][0]["Polariz."]
+        inst["parameterization"]["polarization"] = entry
+        recipe = read_recipe(doc)
+        return recipe.instrument.source.polarization.value, [
+            d for d in recipe.diagnostics if d.code == "RECIPE_VALUE_DEFAULTED"]
+
+    k, (said,) = read()
+    assert k == said.value == 0.99
+    assert (said.level, said.where) == ("warning", ["instrument.polarization"])
+    assert read([0.5, False, None, None]) == (0.5, [])
+    assert read(kind="PNC") == (1.0, [])
+    assert "RECIPE_VALUE_DEFAULTED" not in _codes(lab6)
+
+
+@pytest.mark.parametrize("stated", [True, False])
+def test_a_flagged_polarization_is_refined(lab6_doc, stated):
+    """The plan names K by its row in the parameter table, so a flagged K
+    moves.  It was named ``instrument.source.polarization``, which no row has,
+    and the fit held it."""
+    doc = _as_type(lab6_doc, "PXC")
+    inst = doc["payload"]["instrument"]
+    if not stated:
+        del inst["initialization"][0]["Polariz."]
+    inst["parameterization"]["polarization"] = [None, True, None, None]
+    recipe = read_recipe(doc)
+    assert "RECIPE_VALUE_DEFAULTED" not in [d.code for d in recipe.diagnostics]
+    named = {p for stage in recipe.plan.stages for p in stage.turn_on}
+    assert "instrument.polarization" in named
+    ref = rx.Refinement(recipe.structure, recipe.instrument)
+    assert named <= {row.path for row in ref.parameters()}
+
+
 @pytest.mark.parametrize("kind", ["PNT", "PXE"])
 def test_a_non_2theta_type_is_refused_with_its_own_reason(lab6_doc, kind):
     """The refusal names what is true of that type alone (issue #271)."""
@@ -557,21 +614,83 @@ def test_the_engine_default_is_declined_and_named(lab6):
     assert {d.value for d in declined} == {1.0, 1000.0}
 
 
-def test_dispersion_is_declined_off_the_table_and_said(lab6):
-    assert lab6.instrument.source.dispersion is None
-    (d,) = [x for x in lab6.diagnostics
+def _at_wavelength(doc, lam):
+    doc = _edit(doc)
+    doc["payload"]["instrument"]["initialization"][0]["Lam"] = [lam, lam, False]
+    doc["payload"]["instrument"]["parameterization"]["wavelength"] = [
+        lam, False, None, None]
+    return read_recipe(doc)
+
+
+def test_dispersion_stays_on_at_a_pdf_beamline(lab6):
+    """0.1665 Å is 74.5 keV, off the table until WP-1925."""
+    assert lab6.instrument.source.dispersion is not None
+    assert "RECIPE_DISPERSION_DECLINED" not in _codes(lab6)
+
+
+def test_dispersion_is_declined_off_the_table_and_said(lab6_doc):
+    recipe = _at_wavelength(lab6_doc, 0.05)
+    assert recipe.instrument.source.dispersion is None
+    (d,) = [x for x in recipe.diagnostics
             if x.code == "RECIPE_DISPERSION_DECLINED"]
-    assert "74.4" in d.message                        # E = 74.465 keV
+    assert "247.9" in d.message                       # E = 247.97 keV
     assert "dispersion = None" not in d.message      # already taken: not advised
+    # no element has a value out there, so the way back names every one
+    assert d.level == "warning"
+    assert """Dispersion(overrides={"B": (f', f''), "La": (f', f'')})""" in d.message
+
+
+def test_dispersion_is_declined_on_an_absorption_edge(lab6_doc):
+    """One element on its edge declines for all, and the message says which."""
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+
+    recipe = _at_wavelength(lab6_doc, _HC_EV_ANGSTROM / edges("La")[-1])
+    assert recipe.instrument.source.dispersion is None
+    (d,) = [x for x in recipe.diagnostics
+            if x.code == "RECIPE_DISPERSION_DECLINED"]
+    assert "absorption edge of La" in d.message
+    # f = f0 biases a fraction and a Biso with a good fit, so it is a warning
+    assert d.level == "warning" and "weight fraction" in d.message
+    assert """Dispersion(overrides={"La": (f', f'')})""" in d.message
+
+
+def test_the_way_back_from_an_absorption_edge_is_the_one_named(lab6_doc):
+    """The assignment the message gives is enough for the model to compile."""
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+    from rietx.schemas.instrument import Dispersion
+
+    def curve(dispersion):
+        recipe.instrument.source.dispersion = dispersion
+        return rx.Refinement(recipe.structure, recipe.instrument,
+                             history=False).predict(recipe.pattern)
+
+    recipe = _at_wavelength(lab6_doc, _HC_EV_ANGSTROM / edges("La")[-1])
+    off = curve(None)
+    with pytest.raises(ValueError, match="absorption edge of La"):
+        curve(Dispersion())
+    assert not np.allclose(curve(Dispersion(overrides={"La": (-5.2, 2.0)})), off)
+
+
+def test_every_element_on_an_edge_is_named_at_once(lab6_doc, monkeypatch):
+    """Two elements on edges cost one read, never a second refusal."""
+    import rietx.io.recipe as module
+
+    def on_edge(sym, lam):
+        raise ValueError(f"E = 1 keV falls in an interval that contains an "
+                         f"absorption edge of {sym}; f' cannot be interpolated")
+
+    monkeypatch.setattr(module, "dispersion", on_edge)
+    recipe = _at_wavelength(lab6_doc, 1.5406)
+    (d,) = [x for x in recipe.diagnostics
+            if x.code == "RECIPE_DISPERSION_DECLINED"]
+    assert "absorption edge of B" in d.message and "absorption edge of La" in d.message
+    assert """{"B": (f', f''), "La": (f', f'')}""" in d.message
 
 
 def test_dispersion_stays_on_inside_the_table(lab6_doc):
-    doc = _edit(lab6_doc)
-    doc["payload"]["instrument"]["initialization"][0]["Lam"] = [1.5406, 1.5406,
-                                                                False]
-    doc["payload"]["instrument"]["parameterization"]["wavelength"] = [
-        1.5406, False, None, None]
-    recipe = read_recipe(doc)
+    recipe = _at_wavelength(lab6_doc, 1.5406)
     assert recipe.instrument.source.dispersion is not None
     assert "RECIPE_DISPERSION_DECLINED" not in _codes(recipe)
 
@@ -627,7 +746,23 @@ def test_the_scale_is_reseeded_not_carried(lab6, lab6_doc):
     assert lab6_doc["payload"]["phases"]["LaB6"]["parameterization"]["scale"][0] == 1
     (phase,) = lab6.structure.phases
     assert phase.scale.value != 1.0
-    assert "RECIPE_SCALE_RESEEDED" in _codes(lab6)
+    # the recipe refines it, so its start is no result and nothing is said
+    assert "RECIPE_SCALE_RESEEDED" not in _codes(lab6)
+
+
+def test_a_held_scale_is_reseeded_and_warned_about(drx_doc):
+    """The recipe holds the second phase's scale at 1, in another program's
+    units: the start put there is never refined, so it is said."""
+    doc = _edit(drx_doc)
+    key = list(doc["payload"]["phases"])[1]
+    doc["payload"]["phases"][key]["parameterization"]["scale"] = [1, False, None, None]
+    recipe = read_recipe(doc)
+    (said,) = [d for d in recipe.diagnostics if d.code == "RECIPE_SCALE_RESEEDED"]
+    phase = recipe.structure.phases[1]
+    assert said.level == "warning" and said.where == ["phases.1.scale"]
+    assert phase.name in said.message and said.value == phase.scale.value != 1.0
+    freed = _freed(recipe)
+    assert "phases.0.scale" in freed and "phases.1.scale" not in freed
 
 
 def test_the_background_carries_its_count_its_flag_and_its_curve(lab6, lab6_doc):
@@ -838,6 +973,23 @@ def test_a_recipe_that_flags_nothing_is_a_simulation(drx_doc):
 
 
 # --- the four tables --------------------------------------------------------
+
+
+@pytest.mark.parametrize("names, said", [
+    (["Al2O3: SRM 676a", "b"], "it holds :"), (["../a", "b"], "it holds /"),
+    (["LaB6", "lab6"], "only in case")])
+def test_a_phase_name_that_cannot_name_its_table_is_refused(tmp_path, drx, names, said):
+    """Before the folder is made, and ``phase_names=`` is the way out."""
+    from types import SimpleNamespace
+
+    one = drx.structure.phases[0]
+    two = SimpleNamespace(
+        result_=SimpleNamespace(two_theta=[1.0, 2.0], y_obs=[1.0, 1.0]),
+        fitted_structure=SimpleNamespace(
+            phases=[one.model_copy(update={"name": n}) for n in names]))
+    with pytest.raises(ValueError, match=said):
+        write_recipe_tables(two, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
 
 
 @pytest.fixture(scope="module")

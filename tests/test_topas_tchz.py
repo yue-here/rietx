@@ -135,7 +135,8 @@ def test_a_slot_may_name_a_declared_parameter(tmp_path):
 
 @pytest.mark.parametrize("value, vary", [
     ("=u0;", None), ("= 2*u0 - 0.004;", None), ("=u0; min 0 max 1", None),
-    ("=u0;: 0.004", None), ("=other;: 0.004`_0.0002", True)])
+    ("=u0;: 0.004", None), ("=u0;: 5.e-3", None),
+    ("=other;: 0.004`_0.0002", True), ("=other;: 4.e-3`_2.e-4", True)])
 def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
     """``=expr;`` is how a ``.inp`` ties a slot to a ``prm`` (Technical
     Reference v6 §2.4), so its ``;`` belongs to the value. The number TOPAS
@@ -154,7 +155,7 @@ def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
     assert inst.profile.u.value == pytest.approx(0.034)
 
 
-@pytest.mark.parametrize("value", ["=nowhere;", "=0.004; 0.009", "=0.004;: 5.e-3"])
+@pytest.mark.parametrize("value", ["=nowhere;", "=0.004; 0.009", "=0.004;: n"])
 def test_a_slot_equation_that_is_not_read_whole_is_refused(tmp_path, value):
     model = _with_call(tmp_path, f"TCHZ_Peak_Type(pku, {value}, !pkv, -0.002, !pkw, 0.003, "
                                  "!pkx, 0.03, !pky, 0.008, !pkz, 0.0015)")
@@ -290,6 +291,29 @@ def test_the_refusal_says_what_was_measured_about_a_negative_variance(
         assert "absolute value" not in message
 
 
+@pytest.mark.parametrize("cards, read", [
+    ("start_X 10\n finish_X 140", True), ("finish_X = 100 + 40;", True),
+    ("start_X 10\n finish_X 150", False), ("start_X 10", False),
+    ("finish_X nope", False), ("", False)])
+def test_a_width_is_judged_in_the_range_the_file_fits(tmp_path, cards, read):
+    """The dataset's ``start_X`` and ``finish_X``. A file stating no end is
+    judged to 180° (WP-2326)."""
+    call = ("TCHZ_Peak_Type(!a, -0.001, !b, 0.0, !c, 0.01, !d, 0.0, !e, 0.008, "
+            "!f, 0.001)")      # negative above 144.903°
+    model = _with_call(tmp_path, f"{cards}\n  {call}")
+    ref, _ = case_nacl_xray()
+    if not read:
+        with pytest.raises(ValueError, match=r"negative above 2θ = 144\.903°"):
+            topas.to_instrument(model, ref.fitted_instrument)
+        return
+    found = []
+    out = topas.to_instrument(model, ref.fitted_instrument, diagnostics=found)
+    assert out.profile.u.value == -0.001
+    (d,) = [d for d in found if "negative" in d.message]
+    assert (d.level, d.code) == ("info", "TOPAS_PROFILE_ADJUSTED")
+    assert "above 2θ = 144.903°" in d.message and "140° the file fits" in d.message
+
+
 def test_a_gaussian_variance_that_is_negative_only_to_rounding_is_read(tmp_path):
     """The positive arm of the V and U check: a coefficient a part in 1e9 of
     the largest is rounding, so slots that cancel to it do not refuse a file,
@@ -307,6 +331,17 @@ def test_no_call_is_refused(tmp_path):
     ref, _ = case_nacl_xray()
     with pytest.raises(ValueError, match="states no TCHZ_Peak_Type"):
         topas.to_instrument(model, ref.fitted_instrument)
+
+
+def test_a_phase_the_file_does_not_name_is_chosen_by_its_made_name(tmp_path):
+    second = RUN10[RUN10.index("str\n"):].replace(
+        "!pkx, 0.03", "!pkx, 0.02")
+    second = re.sub(r'phase_name\s+"NaCl"', "", second)
+    model = _inp(tmp_path, RUN10.replace("Out_X_Ycalc", "' Out_X_Ycalc") + second)
+    assert [c.phase for c in model.tchz] == ["NaCl", "phase 2"]
+    ref, _ = case_nacl_xray()
+    inst = topas.to_instrument(model, ref.fitted_instrument, phase="phase 2")
+    assert inst.profile.u.value == pytest.approx(0.004 + 0.02)
 
 
 def test_two_phases_stating_two_profiles_need_a_choice(tmp_path):
@@ -623,3 +658,27 @@ def test_a_call_stated_in_some_phases_only_is_refused(tmp_path):
         topas.to_instrument(model, ref.fitted_instrument)
     inst = topas.to_instrument(model, ref.fitted_instrument, phase="NaCl")
     assert inst.profile.u.value == pytest.approx(0.034)
+
+
+@pytest.mark.parametrize("card, k", [
+    ("LP_Factor(90)", 1.0), ("LP_Factor(!mono, 26.4)", 0.5548), ("", 0.7)])
+def test_the_files_polarisation_comes_with_its_profile(tmp_path, card, k):
+    """The caller's K stays where the file states none (WP-1911)."""
+    text = re.sub(r"\bLP_Factor\([^)]*\)", card, RUN10)
+    given = rx.Instrument.bragg_brentano()
+    given.source.polarization.value = 0.7
+    given.source.polarization.vary = True
+    made = topas.to_instrument(_inp(tmp_path, text), given).source.polarization
+    assert made.value == pytest.approx(k, abs=5e-5)
+    assert made.vary is (True if not card else False)
+    assert given.source.polarization.value == 0.7
+
+
+def test_a_polarisation_that_gives_no_angle_keeps_the_callers(tmp_path):
+    text = re.sub(r"\bLP_Factor\([^)]*\)", "LP_Factor(unset_name)", RUN10)
+    notes = []
+    made = topas.to_instrument(_inp(tmp_path, text), rx.Instrument.bragg_brentano(),
+                               diagnostics=notes)
+    assert made.source.polarization.value == 0.5
+    [note] = [d for d in notes if d.where == ["instrument.polarization"]]
+    assert note.level == "warning" and "LP_Factor(unset_name)" in note.message

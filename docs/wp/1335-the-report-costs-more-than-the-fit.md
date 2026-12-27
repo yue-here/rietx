@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — WP-2004 replaced the strain extraction (PR #2601): at 1 175 reflections 189 s became 40 s, and 3.5 GB became 0.25 GB; one report there still takes 42 s after a 2 s fit; five items are left in Tasks
+Milestone: unscheduled · Status: 🔄 2026-12-27 — the strain screen finishes on a pattern whose peaks nearly all overlap: COD 4002100 (5 129 reflections) reports in 251 s, where it had not finished in 14 minutes; its fit takes 135 s, so the report still costs more; four items are left in Tasks
 Track: A long run is not one fit
 Depends on: —
 Priority: P3 2026-12-24 — was P2: the report of several minutes and the 4 GB design are gone, and what is left is cost alone, near a minute at 2 100 reflections
@@ -254,16 +254,22 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
 - [x] The strain extraction's growth with the reflection count (WP-2347, #2104).
       **Done 2026-12-24 by WP-2004** (PR #2601), which replaced the extraction. PR #2591, this WP's
       own cure for the old one, is superseded and not merged. The 2026-12-24 entry compares them.
-- [ ] The strain screen is still most of a large cell's report: 36 of 42 s at 1 175 reflections, 26 s
+- [x] The strain screen is still most of a large cell's report: 36 of 42 s at 1 175 reflections, 26 s
       of it the fit with a width per reflection. Look for a cheaper step in that fit. Ordered by
       2θ, its normal matrix is zero between peaks that share no point, so measure its bandwidth first.
+      **Done 2026-12-26** (that entry): solved sparse where at most a quarter of it is nonzero.
 - [ ] The misfit twin's windows (Inherited, WP-2347).
 - [ ] A cheaper product for the Le Bail gap's Hessian, chosen on density (Inherited, WP-2004).
 - [ ] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
       report is built (Inherited, WP-2004).
-- [ ] Say that a report's cost grows with the reflection count where the cost is given: the `fit`
-      docstring, `reference/report.md` and the skill's `series.md` (#2104). PR #2591's branch has the
-      sentences, with its own numbers.
+- [x] A large normal matrix no longer costs 60 times more on many BLAS threads than on one
+      (`lapack.gram`, 2026-12-24).
+- [ ] `eigh` and `solve` still slow down on every logical core (2026-12-24 entry, *Left*). The cure
+      is a BLAS thread limit, which holds for the whole process, so it is the maintainer's call.
+- [x] Say that a report's cost grows with the reflection count where the cost is given: the `fit`
+      docstring, `reference/report.md` and the skill's `series.md` (#2104). **Done 2026-12-27.**
+- [x] The strain screen finishes on a pattern whose peaks nearly all overlap (COD 4002100). **Done
+      2026-12-27** (that entry): each step is solved on a working set.
 
 ## Acceptance
 
@@ -283,6 +289,151 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-27 — the strain screen finishes on a pattern whose peaks nearly all overlap (ghostshift runner)
+
+COD 4002100 has 5 129 reflections and 49 499 points to 150°. Its fit takes 135 s alone, on four BLAS
+threads, and took 337 s on a loaded machine. Its report had not finished after 14 minutes. It now takes 251 s alone and
+took 394 s loaded. So on this pattern the report still costs more than the fit.
+
+*The cause.* Each step of the strain screen's three width fits summed the products of every height and
+width with every other, a matrix of 10 258 square, and solved over them all. Its memory grows as the
+square of the reflection count. The work of a step grows between the square and the cube. On this
+pattern most heights sit on zero, because the peaks are too close for the data to tell them apart.
+
+*The cure.* A step is solved on a working set, the columns that are not held on their bounds
+(`optimize/working_set.py`; Lawson & Hanson 1974, Portugal, Júdice & Vicente 1994). It is returned
+only when the optimality conditions hold over every column, so it is the whole problem's step. A
+pattern whose peaks are mostly apart keeps the old solve and its numbers. The choice is
+`_Drawn.whole`. Two siblings got cheaper by exact means:
+
+- The texture screen multiplies by blocks of its overlap matrix. Between two grid values of r it
+  reads a polynomial through eight points, where it had formed some twenty products an axis. One
+  pass at 8 285 reflections went from 40 s to 6.
+- The Le Bail gap's line search tries step lengths in batches, and its products are split over the
+  kernel pool. Its ratio is the same to the last bit.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, eight BLAS threads, one run each, seconds).
+"Resident" is the peak memory held. Every pattern is a public COD deposit.
+
+| COD | reflections | fit | report, before | report, now | strain screen | Le Bail gap | resident, GB |
+|---|---|---|---|---|---|---|---|
+| 4002100 | 5 129 | 135 | not finished in 14 min | 251 | 182 | 99 to 58 | 7.3 now |
+| 4003695 | 2 513 | 432 | 74 | 75 | 58 to 63 | 1.8 | not read |
+| 2022527 | 8 285 | over 1 200 | 574 | 456 | 365 to 345 | 116 to 87 | 16.1 to 9.1 |
+| 2243204 | 8 593 | over 300 | 730 | 695 | 515 to 560 | 126 to 107 | 17.5 to 9.9 |
+
+The last two reports read a state its fit was stopped at, after 300 s. Their "now" figures predate the
+change in the next paragraph, so they are too long by about 160 to 200 s.
+
+*The first step.* It now holds every bounded column and grows the set. On COD 2022527 it had let go of
+8 285 heights at once, and the box solver walked them back one face at a time in 190 s. It takes
+4 s now, to the same predicted gain. The isotropic fit there went from 168 s to 7.
+
+*Not measured:* the whole report on 2022527 and 2243204 after that change, the old tree's resident
+memory on 4002100, and a fit of 2022527 or 2243204 to its end.
+
+*Every section of the report was timed.* Those that can pass a fit's own time are the strain screen
+and the Le Bail gap. The texture screen, the regions and the misfit twin take under 15 s each at
+8 285 reflections. `summary(report=)` takes 0.1 s. The misfit twin and the regions hold most of the
+memory: 7.1 of the 7.3 GB on COD 4002100, before the strain screen starts. That is the open task on
+the twin's windows, and a cure there moves numbers.
+
+*The answers.* Twenty trial patterns, eleven COD deposits and nine from series, were reported by
+both trees at the same BLAS threads. Every number agrees to 2.1e-7 relative, apart from values below
+1e-12 in size. One phase (portlandite) has texture axes tied exactly, and they swap places in the
+candidate list. On COD 4002100 the three width fits end on the χ² the old solver reached in the
+fits it finished.
+
+*Settled by Claude* under DESIGN-RULES Rule 5 *Arithmetic accuracy*:
+
+- The working set starts past a quarter of the peak pairs sharing a point, or past 6 000 unknowns.
+  Using it everywhere was tried. It took 98 s in the strain screen against 63 on COD 4003695, whose peaks are mostly apart.
+- The fit over the Stephens coefficients runs to its own tolerance. Stopping it at a share of the
+  answer's fall would save about 8 of its 26 steps on COD 4002100 and move r² by up to 5e-4
+  relative. It would not bring the report under the fit, so it was left.
+
+*Left.* The Le Bail gap is 59 to 87 s here: 202 Newton iterations, each halving its step some
+twelve times on COD 4002100. A better direction would save most of that, and it would move the
+rounding of every Le Bail fit. The task on the Hessian's product stays open beside it.
+
+`tests/test_cost_growth.py` counts the matrices and products, never seconds. Three of its counts
+fail on the code before this entry.
+
+### 2026-12-26 — the strain screen solves its matrix sparse where it is mostly zeros (ghostshift runner)
+
+The screen takes about half the time it did on a pattern whose peaks do not all overlap. Its largest
+fit has a height and a width per reflection, and two peaks that share no point have a zero between
+them. `report/strain._as_solved` hands that matrix to the step solve as sparse, which the solve already
+takes for a Pawley fit (WP-2315), and each step starts from the bounds the last one ended on.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, processor seconds of the screen alone, one
+run each; other work ran on the machine). The Lorentzian width is `instrument.profile.x` on a
+4 000-point Cu Kα pattern.
+
+| reflections | width | share nonzero | dense | sparse |
+|---|---|---|---|---|
+| 834 | 0.03 | not read | 13.0 | 8.4 |
+| 834 | 0.1 | 0.13-0.24 | 12.5 | 6.5 |
+| 834 | 0.4 | 0.35-0.54 | 17.8 | 18.0 |
+| 834 | 1.5 | 0.76-0.98 | 41 | 65 |
+| 1 653 | 0.03 | not read | 60 | 23 |
+| 1 653 | 0.1 | not read | 47 | 27 |
+
+So the switch is at a quarter nonzero (`_SPARSE_FILL`), and a pattern of very broad peaks keeps the
+dense solve. Both solves stop at the same tolerance. The screen's r², ΔBIC and condition number
+agree to 1e-9 on these patterns.
+
+*Left.* What remains at 1 653 reflections is spread over real iterations: 667 sparse factorisations,
+the solve over the strain cone and the summing of the matrix. No part of it repeats another.
+The other half of a large report is the Le Bail gap and the misfit twin, whose tasks stay open.
+WP-2347's entry of the same day has the sweep that measured this.
+
+### 2026-12-24 (second) — a large product stalled on every BLAS thread (ghostshift runner)
+
+A report on a large structure took up to five times longer on a PC with many cores than it needed
+to, and most of that is gone. The cause was one matrix product. numpy forms `A @ A.T` with BLAS
+`syrk`. Once the matrix has 8 rows a thread, OpenBLAS runs `syrk` on every logical core and the
+threads wait on one another, so any other work on the machine stalls them all. `lapack.gram` forms
+the same matrix in blocks of 96 rows, off the diagonal with `gemm`, and that did not stall.
+
+*Measured* (Windows 11, Ryzen 3900X, 12 cores and 24 threads, `[dev]`, Python 3.12, OpenBLAS 0.3.34;
+seconds of wall time, one to three runs a cell; other work ran on the machine, which moved a repeat
+by up to 25 %). In the last column's session one thread took 35 s for the acridine fit and 32 s for its
+report.
+
+| | 1 thread | 4 threads | 24 (the default), before | 24, after |
+|---|---|---|---|---|
+| nac, SRM 660c, cpd-1a: fit | 1.0, 1.2, 3.9 | 1.0, 1.3, 3.7 | 1.1, 1.2, 3.7 | as before |
+| cpd-1a report | 3.1 | 3.3 | 3.7 | 4.0 |
+| acridine form IX (COD 2242872): fit | 26 | 27 | 26 | 31 |
+| the same, report | 25 | 24 | 39 | 33 |
+| the same report, four processes at once | 44 | 43 | 233 | 51 |
+| Nb₁₈W₁₆O₉₃, 886 reflections: report | 13 | 8.6 | 64 | 16 |
+| Nb₁₈W₁₆O₉₃, 886 Pawley intensities: fit | 10 | 9.8 | 91 | 43 |
+| the same fit, four at once | 13 | 15 | not run | 127 |
+
+- *By size*, at 24 threads against one: `syrk` of 300 × 2 048, 5 ms to 300-630 ms; `solve` of 100
+  unknowns, 0.06 ms to 32-64 ms; `eigh` of 60, 0.3 ms to 1.6 ms; `cholesky` of 300, 0.4 ms to 1 ms.
+  From 1 to 12 threads the worst was `solve`, 30 times.
+- *Numbers.* Up to 96 columns the product is numpy's own call. nac, SRM 660c, cpd-1a and acridine
+  are the same bits. The structural fit of the large cell moved by at most 1e-7 esd, and its esds
+  by 3e-8 of themselves. A thread count already moves more: 3e-6 esd, 4e-5 of an esd.
+- *The kernels' own pool* (`model/compiled.py`) makes no BLAS call and is untouched.
+
+*Left.* What remains at 24 threads is inside LAPACK's `eigh` and `solve`, where no call site can
+choose. It is 40 of the large Pawley fit's 43 s. A limit on BLAS threads during a fit would cure it,
+and on OpenBLAS that limit holds for the whole process. The embedding guide names the variable.
+`docs/practice.md` § BLAS threads in one process has what other packages do. The magnetic and
+distortion-mode modules form a few products of the same shape. They are small and were left.
+
+*Generality* (the `generality-review` judge, on the merge into stack 13). `lapack._GRAM_TILE`: weak as written at tier 1,
+holds with its replacement row, which is applied. The setting moves time and no answer, so its tier is `invariant`, as the
+table's other block sizes are. The row now says that at 12 logical cores or fewer a block still runs threaded.
+- The test now also runs with blocks of 7 rows and of 10 000. The comment on the constant gives the cost at 4 and 12 threads.
+- The embedding guide said "16 or more logical cores". Only a 24-thread PC was timed, so it now gives that timing.
+- Not changed: the judge reads `report.strain._BLOCK_POINTS`, at tier 1, as the same kind of setting and so misfiled. It also
+  notes that Macs run the blocks too, with Apple's library, and that nobody has timed that.
 
 ### 2026-12-24 — the strain extraction was replaced on main, and this WP stays open for the rest
 

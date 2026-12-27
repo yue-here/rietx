@@ -60,7 +60,7 @@
   import ReadNotes from "../panels/ReadNotes.svelte";
   import type { Say } from "./console";
   import {
-    answerOf, countText, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
+    answerOf, countText, failedText, failureAt, failureLines, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
     valueTag, warningsOf, type SeriesAnswer,
   } from "./seriesresults";
   import { esdText } from "../lib/series";
@@ -77,6 +77,7 @@
   import { cutShort, type Watch } from "./watch";
   import { fileText, scanMembers, sigmaText, type ScanFacts } from "./seriesscans";
   import { defaultPlotted, type TrendsView } from "./seriestrends";
+  import { escapeDrops } from "../lib/typedbox";
   import {
     fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
   } from "./seriesfirst";
@@ -114,7 +115,7 @@
     /** move the strip to another step */
     onstep?: (step: number) => void;
     /** start a run behind its call (the shell's, so the Console holds it) */
-    onrun?: (body: Record<string, unknown>, text: string) => Promise<void>;
+    onrun?: (body: Record<string, unknown>, text: string, script?: string | null) => Promise<void>;
     onstop?: () => void;
     /** what the Pattern graph draws for the series, or null with no pattern */
     onview?: (view: SeriesView | null) => void;
@@ -181,7 +182,10 @@
   const inFlight = $derived(watch ? run?.state !== "idle"
     : run?.state === "running" || run?.state === "cancelling");
   const running = $derived(inFlight && run?.run?.kind === "series");
-  const editable = $derived(!busy && !reading && !watch);
+  /** every edit sends the whole list, so none is taken before the server's
+   *  own list is here: files added sooner replaced the saved series, or
+   *  joined it a second time */
+  const editable = $derived(!!setup && !busy && !reading && !watch);
   const walks = $derived(walksOf(settings?.direction ?? "forward"));
   const rows = $derived(ranOver?.patterns ?? patterns);
   const runDirection = $derived(ranOver?.direction ?? settings?.direction ?? "forward");
@@ -573,14 +577,22 @@
 
   /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
-    const x = setup?.has_x ? `x=[…], x_label=${JSON.stringify(axis)}, ` : "";
+    const x = setup?.has_x ? `x=[...], x_label=${JSON.stringify(axis)}, ` : "";
     // the globs the run declares: never one it drops (`held_unmatched`)
     const held = (heldAsked ?? settings?.held ?? [])
       .filter((g) => !setup?.held_unmatched?.includes(g));
     const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
     return `rx.refine_sequential(patterns, structure, instrument, ${x}`
       + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
-      + `direction=${JSON.stringify(settings?.direction ?? "forward")})`;
+      + `direction=${JSON.stringify(settings?.direction ?? "forward")}, labels=[...], ${protocolArgs()}`
+      + `${settings?.refit === "stages" ? ", staged=True" : ""})`;
+  }
+
+  /** What a series takes from the project: its mode, its plan and its 2θ range. */
+  function protocolArgs(): string {
+    const { mode = "rietveld", plan_arg = "p.doc.plan", limits = null } = setup?.protocol ?? {};
+    return `mode=${JSON.stringify(mode)}, plan=${plan_arg}`
+      + (limits ? `, two_theta_limits=(${limits.join(", ")})` : "");
   }
 
   async function start() {
@@ -595,7 +607,8 @@
     onstep(2);
     try {
       if (ffDone && ffPattern) say("comment", `# starts from the first fit of ${ffPattern.label}`);
-      await onrun({ kind: "series" }, callText());
+      // no script: the patterns are files staged in this window
+      await onrun({ kind: "series" }, callText(), null);
       ran = true;
     } catch (error) {
       ({ progress, entries, answer, cancelled, ranOver, ranFromFirst } = was);
@@ -609,11 +622,10 @@
     if (!(await landed()) || !ffPattern) return;
     failure = "";
     choose("staged", ffAt);
-    const mode = JSON.stringify(setup?.protocol.mode ?? "rietveld");
     try {
       await onrun({ kind: "series_first" },
         "rx.Refinement(p.refinement.structure, p.refinement.instrument)"
-        + `.fit(patterns[${ffAt}], mode=${mode}, plan=p.doc.plan)`);
+        + `.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
     } catch (error) {
       failure = (error as Error).message;
     }
@@ -640,8 +652,9 @@
     if (awaiting) return "Reading the results…";
     const short = cutShort(watch, nDone, nFits);
     if (short) return short;
-    if (cancelled) return `Stopped after ${nDone} of ${nFits} fits`;
-    if (entries) return `Finished, ${nConverged} of ${rows.length} converged`;
+    const failed = failedText(answer?.failures);
+    if (cancelled) return `Stopped after ${nDone} of ${nFits} fits${failed}`;
+    if (entries) return `Finished, ${nConverged} of ${rows.length} converged${failed}`;
     return "";
   });
   // -- the selected pattern (seriespattern.ts) ---------------------------
@@ -741,6 +754,8 @@
     return x === null ? `#${index + 1}` : coordText(x, axis);
   };
   const atX = $derived(at === null ? null : xOf(at));
+  /** why the pattern failed, in either walk */
+  const atFailed = $derived(answer ? failureLines(answer, at) : []);
   const atName = $derived(atEntry ? `${atEntry.label}${atX == null ? "" : `, ${coordText(atX, axis)}`}` : "");
   const view = $derived.by((): SeriesView | null => {
     if (!drawn) return null;
@@ -765,7 +780,7 @@
                 load: () => wire.then(() => loadMember(() => api.seriesPattern(index, of), !!fit)) },
       name: p.label,
       sub: subText(of === "run" ? xOf(index) : p.x, index, list.length, fit?.rwp ?? own?.rwp,
-                   busyHere, axis),
+                   busyHere, axis, of === "run" && !!failureAt(answer?.failures, index)),
       canPrev: index > 0,
       canNext: index < list.length - 1,
       together: drawn.also ? rowsOf(drawn).map((k): Member => ({
@@ -881,7 +896,7 @@
                 <td class="fname" title={fileText(p)}>{fileText(p)}</td>
                 <td class="r" class:num={!!watch}>{#if watch}{xText(p.x)}{:else}<input class="num coord" inputmode="decimal" value={xText(p.x)}
                   aria-label="{axis} of {p.label}" disabled={!editable}
-                  onchange={(ev) => setX(i, ev.currentTarget)}
+                  onchange={(ev) => setX(i, ev.currentTarget)} use:escapeDrops
                   onpaste={(ev) => pasteX(i, ev)}
                   title="Type this pattern's value. Paste a column to fill the rows below." />{/if}</td>
                 <td class="r num">{p.n_points.toLocaleString("en")}</td>
@@ -917,14 +932,14 @@
         {#if withheldLine(setup?.header_withheld)}
           <p class="muted withheld">{withheldLine(setup?.header_withheld)}</p>
         {/if}
-      {:else}
+      {:else if setup}
         <p class="muted empty">No patterns yet.</p>
       {/if}
       <h3>Walk</h3>
       <div class="field">
         <span class="label">Axis</span>
         <input class="axis" value={axis} disabled={!editable} aria-label="What the series coordinate is called"
-          onchange={(ev) => setAxis(ev.currentTarget)} title="Name the coordinate, for example Temperature" />
+          onchange={(ev) => setAxis(ev.currentTarget)} use:escapeDrops title="Name the coordinate, for example Temperature" />
       </div>
       <div class="field">
         <span class="label">Order</span>
@@ -964,7 +979,7 @@
           <span class="label">Carried over</span>
           <input class="carry" value={carryText} disabled={!editable}
             aria-label="Parameters carried from one pattern to the next"
-            onchange={(ev) => setCarry(ev.currentTarget)}
+            onchange={(ev) => setCarry(ev.currentTarget)} use:escapeDrops
             title="List the parameters each pattern takes from the one before" />
         </div>
         <!-- the project's protocol, quoted and never offered here
@@ -1094,9 +1109,10 @@
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
                   <!-- as its fit lands or from the record -->
-                  <td class="r num">{back ? rwpText(back.rwp) || "✓" : cur === secondPass ? "…" : ""}</td>
+                  <td class="r" class:num={!!back}>{back ? rwpText(back.rwp) || "✓" : cur === secondPass ? "…"
+                    : failureAt(answer?.backFailures, i) ? "failed" : ""}</td>
                 {/if}
-                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
+                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : failureAt(answer?.failures, i) ? "failed" : ""}</td>
                 {#if secondPass}
                   <!-- once the record is read -->
                   <td class="r num" style:padding-right="calc(var(--cell) + {gapPads[i]}ch)">{gapTexts[i]}</td>
@@ -1136,7 +1152,7 @@
       <div class="body" bind:this={body}>
         <dl class="kv summary">
           <dt>Converged</dt>
-          <dd><span class="num">{nConverged}</span> of <span class="num">{a.entries.length}</span>{#if a.entries.length < rows.length}{" "}fitted{/if}</dd>
+          <dd><span class="num">{nConverged}</span> of <span class="num">{a.entries.length}</span>{#if a.entries.length < rows.length}{" "}fitted{/if}{failedText(a.failures)}</dd>
           {#if gap}
             <dt>Largest walk gap</dt>
             <dd>{@render named(gap.path, a)} at {xAt(gap.index)}, <span class="num">{esdText(gap.gap_esd!)}</span> esd
@@ -1168,7 +1184,7 @@
                 <td class="r num" style:padding-right="calc(var(--cell) + {xPads[i]}ch)">{xText(e?.x ?? p.x)}</td>
                 <td class="r num">{e?.statistics ? rwpText(e.statistics.rwp) : "—"}</td>
                 <td class="r num">{e?.statistics ? e.statistics.gof.toFixed(2) : ""}</td>
-                <td>{e ? startedFromAt(e.rung, ranFromFirst) : "not fitted"}</td>
+                <td>{e ? startedFromAt(e.rung, ranFromFirst) : failureAt(a.failures, i) ? "failed" : "not fitted"}</td>
                 <td class="r num">{nw || ""}</td>
               </tr>
             {/each}
@@ -1194,12 +1210,16 @@
             {/each}
           </tbody>
         </table>
-        {#if atEntry}
-          <h3>{atEntry.label}{#if atX != null}<span class="nt">{atX}</span>{/if}</h3>
+        {#if at !== null && (atEntry || atFailed.length)}
+          <h3>{atEntry?.label ?? rows[at]?.label}{#if atX != null}<span class="nt">{atX}</span>{/if}</h3>
+          <!-- why a pattern failed, where its warnings would be -->
+          {#each atFailed as why, k (k)}
+            <p class="dg"><b>SERIES_PATTERN_FAILED</b> {why}</p>
+          {/each}
           {#each warningsOf(atEntry) as d, k (k)}
             <p class="dg"><b>{d.code}</b> {d.message}</p>
           {:else}
-            <p class="muted">No warnings.</p>
+            {#if !atFailed.length}<p class="muted">No warnings.</p>{/if}
           {/each}
         {/if}
         {#if seriesWarnings(a.codes).length}

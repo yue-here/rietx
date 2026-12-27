@@ -662,7 +662,7 @@
 <svelte:window onpointerdown={windowDown} onkeydown={keydown} />
 
 <div class="structgraph">
-  <div class="ghead">
+  <div class="ghead" data-title-first>
     <div class="gtitle" class:bare={!!geo && !geo.sites.length} title={[previewShown ? "Preview, not refined" : heading,
       previewError ? `Preview refused: ${previewError}` : "",
       geo && mode === "ellipsoid" ? `ellipsoids at ${pctText(geo.probability)}` : "",
@@ -872,9 +872,21 @@
     min-height: 0;
   }
 
-  /* "No atoms" is read in full, so the heading gives way to it */
+  /* "No atoms" is read in full, so the heading gives way to it, down to the
+     floor every graph's title has: the line's floor is the two together */
   .gtitle.bare {
     display: flex;
+    min-width: 15em;
+  }
+
+  /* where the line needs two rows (`data-title-first` in `lib/foldline.ts`),
+     the title takes the first, with ⋯ at its end as on the Pattern graph */
+  .structgraph > :global(.ghead[data-wraps] > .gctl > :not(.ib)) {
+    order: 1;
+  }
+
+  .structgraph > :global(.ghead[data-wraps] > .gtitle) {
+    flex-basis: calc(100% - 4em);
   }
 
   .gtitle.bare > b {

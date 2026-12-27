@@ -312,6 +312,97 @@ def test_a_width_at_its_floor_is_not_suggested_to_narrow_lines(
     assert ("try the sample terms first" in profile.rationale) == (len(expected) > 1)
 
 
+@pytest.mark.parametrize("fixed, expected", [
+    ((), {"refine_biso": ["increase_background_flexibility", "refine_scale"],
+          "refine_scale": ["refine_biso"]}),
+    # an extracted-|F|² phase refines its scale and has no atoms to move
+    (("biso",), {"refine_scale": []}),
+    # Le Bail and Pawley fix both
+    (("scale", "biso"), {}),
+])
+def test_an_intensity_the_mode_fixes_is_not_suggested(fixed, expected):
+    """WP-2004: the trend is planted, since no Le Bail or Pawley fit in the
+    suite leaves one large enough to be read."""
+    from rietx.report.layer2 import suggest_actions
+    from rietx.report.schemas import TrendAnalysis, TrendTemplate
+
+    trend = TrendAnalysis(
+        observable="intensity", n_regions_used=8, misfit_share=0.5, separable=True,
+        templates=[TrendTemplate(name=name, coefficient=0.5, stderr=0.002, r2=r2)
+                   for name, r2 in (("sin2_over_lambda2", 0.95), ("constant", 0.9))])
+    actions = suggest_actions([], [trend], rwp=0.1, fixed_by_mode=fixed)
+    assert {a.kind: a.alternatives for a in actions} == expected
+
+
+@pytest.mark.parametrize("wavelength", [0.7, 1.4])
+def test_the_biso_trend_is_in_square_angstrom(wavelength):
+    """I ∝ exp(−2B sin²θ/λ²), so a model whose Biso is 0.02 Å² too high leaves
+    a relative error of slope 0.04 Å² at any wavelength; in Å⁻² it would move
+    by a factor of 16 between these two."""
+    from rietx.report.layer1 import analyse_trends
+    from rietx.report.layer2 import suggest_actions
+    from rietx.report.schemas import BasisCoefficient, RegionAttribution
+
+    regions = []
+    for tt in np.linspace(20.0, 120.0, 8):
+        s2 = (np.sin(np.radians(tt / 2)) / wavelength) ** 2
+        regions.append(RegionAttribution(
+            two_theta_lo=tt - 0.5, two_theta_hi=tt + 0.5, mean_two_theta=tt,
+            n_reflections=1, mean_fwhm=0.1, chi2_share=0.1, r2=0.9,
+            gram_condition=1.0, gates_passed=True, coefficients=[BasisCoefficient(
+                kind="intensity", value=float(np.expm1(2 * 0.02 * s2)), stderr=1e-3,
+                significant=True, share=1.0)]))
+    trends = analyse_trends(regions, wavelength)
+    slope = next(t for trend in trends for t in trend.templates
+                 if t.name == "sin2_over_lambda2")
+    assert slope.coefficient == pytest.approx(0.04, rel=0.05)
+    action = next(a for a in suggest_actions(regions, trends, rwp=0.1)
+                  if a.kind == "refine_biso")
+    assert f"({slope.coefficient:+.3g} ± {slope.stderr:.2g} Å², " in action.rationale
+
+
+def test_what_the_mode_fixes_is_read_per_phase():
+    from types import SimpleNamespace
+
+    from rietx.report import _fixed_by_mode
+
+    def of(mode, *declared):
+        return _fixed_by_mode(SimpleNamespace(phases=[
+            SimpleNamespace(name=str(i), intensities=d)
+            for i, d in enumerate(declared)]), mode)
+
+    assert of("rietveld", "structure") == frozenset()
+    assert of("lebail", "structure") == of("pawley", "structure") == {"scale", "biso"}
+    assert of("rietveld", "pawley") == {"scale", "biso"}
+    assert of("rietveld", "pawley", "structure") == frozenset()    # the second can
+    assert of("rietveld", "extracted") == of("rietveld", "extracted", "pawley") == {"biso"}
+    assert _fixed_by_mode(None, "lebail") == frozenset()
+
+
+def test_a_lebail_report_plans_no_held_intensity(monkeypatch):
+    """``build_report`` hands the fit's mode over: one large planted trend is
+    acted on in Rietveld and not in Le Bail."""
+    import rietx.report as report_pkg
+    from rietx.report.schemas import TrendAnalysis, TrendTemplate
+
+    trend = TrendAnalysis(
+        observable="intensity", n_regions_used=8, misfit_share=0.5, separable=True,
+        templates=[TrendTemplate(name="constant", coefficient=0.5, stderr=0.002, r2=0.95)])
+    monkeypatch.setattr(report_pkg, "analyse_trends", lambda *a, **k: [trend])
+    structure, ins, data = _truth()
+    offered = {}
+    for mode in ("rietveld", "lebail"):
+        ref = rx.Refinement(structure, ins)
+        ref.fit(data, mode=mode, plan=rx.RefinementPlan(stages=[
+            rx.Stage("bkg", ["instrument.background.*"])]))
+        report = ref.report()
+        assert report.layer1_available, report.abstained_reason
+        assert report.trends == [trend]
+        offered[mode] = {a.kind for a in report.suggested_actions}
+    assert "refine_scale" in offered["rietveld"]
+    assert not offered["lebail"] & {"refine_scale", "refine_biso"}
+
+
 def test_the_widths_at_their_floor_are_read_off_the_fitted_values():
     from types import SimpleNamespace
 
@@ -384,6 +475,9 @@ def test_asymmetry_at_zero_apertures_is_named(truth):
     action = _asymmetry_action(report)
     assert action is not None
     assert "axial apertures are 0" in action.rationale
+    # the stage a reader adds by hand ties H/L as the action's own does: S/L
+    # freed beside an H/L of 0 landed at 0.045 for a true 0.03
+    assert "tie_axial_ratios='auto'" in action.rationale
 
 
 def test_declared_apertures_borrow_no_nominal_column(truth):
@@ -465,6 +559,12 @@ def test_an_injected_impurity_peak_is_listed_and_counted_in_the_summary(truth):
                for p in report.residual_peaks)
     assert report.suggested_actions == []
     assert "above the calculated curve" in report.summary
+    # the line says how far off the nearest reflection its peak stands: a
+    # missing phase's is many widths away, where a misfitted one's is within one
+    top = report.residual_peaks[0]
+    assert abs(top.two_theta - 29.35) < 0.15 and abs(top.reflection_offset_fwhm) > 5
+    assert (f"at {top.two_theta:.2f}°, {abs(top.reflection_offset_fwhm):.1f} FWHM from "
+            "the nearest reflection.") in report.summary
 
 
 # ----------------------------------------------------------------------
@@ -640,8 +740,9 @@ def test_veto_by_already_free_parameters(truth):
 
 
 def test_predict_then_verify_accepts_a_real_improvement(truth):
-    """Verification must accept an action that genuinely helps, and the
-    rollback must leave the parent state untouched."""
+    """Verification must accept an action that genuinely helps and leave the
+    caller's fit untouched, and its reason must end in the call that makes the
+    change: run as printed, it lands on the trial's χ²."""
     structure, ins, data = truth
     start = ins.model_copy(deep=True)
     start.zero_shift.value = 0.02
@@ -663,6 +764,33 @@ def test_predict_then_verify_accepts_a_real_improvement(truth):
     [freed] = outcome.comparison.freed
     assert freed.path == "instrument.zero_shift" and freed.held_at == 0.02
     assert abs(freed.t_ratio) > 10 and outcome.comparison.delta_bic > 10
+    assert "still holds its own fit" in outcome.reason
+    call = outcome.reason[outcome.reason.index("ref.run_stage("):]
+    kept = eval(call, {"ref": ref, "data": data, "rx": rx})
+    assert ref.result_ is kept
+    assert chi2_before - kept.statistics.chi2 == outcome.observed_delta_chi2
+
+
+def test_the_call_an_accepted_action_names_runs_the_trials_own_settings(truth):
+    """A fit under its own restraint weight, window slack and correlation guard
+    is verified under them, so the printed call carries them."""
+    structure, ins, data = truth
+    start = ins.model_copy(deep=True)
+    start.zero_shift.value = 0.02
+    ref = rx.Refinement(structure, start, history=False)
+    ref.fit(data, plan=rx.RefinementPlan(correlation_guard=0.9, stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"],
+                 window_slack_deg=0.1, restraint_weight_scale=2.0)]))
+    before = ref.result_.statistics.chi2
+    outcome = predict_then_verify(ref, data, rx.SuggestedAction(
+        kind="refine_zero_shift", confidence=0.9, rationale="test",
+        parameter_paths=["instrument.zero_shift"]))
+    call = outcome.reason[outcome.reason.index("ref.run_stage("):]
+    for setting in ("window_slack_deg=0.1", "restraint_weight_scale=2.0",
+                    "correlation_guard=0.9"):
+        assert setting in call
+    kept = eval(call, {"ref": ref, "data": data, "rx": rx})
+    assert before - kept.statistics.chi2 == outcome.observed_delta_chi2
 
 
 def test_predict_then_verify_rejects_a_useless_action(truth):
@@ -675,7 +803,7 @@ def test_predict_then_verify_rejects_a_useless_action(truth):
         parameter_paths=["instrument.geometry.sample_transparency"])
     outcome = predict_then_verify(ref, data, useless)
     assert not outcome.accepted
-    assert "rolled back" in outcome.reason
+    assert outcome.reason.endswith("; rejected")
     [freed] = outcome.comparison.freed
     assert freed.path == "instrument.geometry.sample_transparency"
     assert abs(freed.t_ratio) < 3 and outcome.comparison.delta_bic < 0
@@ -747,6 +875,126 @@ def test_veto_reads_a_plan_that_fixes_by_its_last_glob():
         [action(["instrument.profile.w"]), action(["instrument.zero_shift"])], plan)
     assert fixed.vetoed_by is None
     assert freed.vetoed_by is not None
+
+
+def _by_rows(paths, plan, structure, ins, free=(), **kw):
+    from rietx.report.layer2 import _veto_by_rows
+
+    action = rx.SuggestedAction(kind="refine_cell", confidence=0.9, rationale="x",
+                                parameter_paths=list(paths))
+    [out] = _veto_by_rows([action], plan, ParameterTable(structure, ins),
+                          free_paths=list(free), **kw)
+    return out
+
+
+def test_a_report_reads_the_fits_rows_and_not_the_plans_globs(truth):
+    """Hunt 4, row 3: a glob names rows the model lacks and rows the caller
+    fixed, and the plan refined neither."""
+    structure, ins, _ = truth
+    plan = rx.RefinementPlan.mccusker_structural()
+    r = "phases.0.preferred_orientation.r"
+    zero = "instrument.zero_shift"
+    # no block on the phase, so no row
+    assert _by_rows([r], plan, structure, ins).active
+    textured = structure.model_copy(deep=True)
+    textured.phases[0].preferred_orientation = rx.PreferredOrientation(
+        axis=(0, 0, 1), r=rx.Parameter(value=1.0, min=0.05))
+    done = _by_rows([r], plan, textured, ins, [r])
+    assert done.vetoed_by == f"already refined by the staged plan ({r})"
+    # the row is there and this fit did not free it
+    assert _by_rows([r], plan, textured, ins).active
+    # a report on a plan still running answers for the stages to come
+    assert not _by_rows([r], plan, textured, ins, ahead=True).active
+    assert _by_rows([r], plan, structure, ins, ahead=True).active
+
+    # fixed by the caller: active, and the reader is told it is held
+    fixed = ins.model_copy(deep=True)
+    fixed.zero_shift.vary = False
+    for ahead in (False, True):
+        out = _by_rows([zero], plan, structure, fixed, ahead=ahead)
+        assert out.active
+        assert f"held at a fixed value by the refine setting (vary=False): {zero}." \
+            in out.rationale
+    # one of an action's rows left out is a row still to refine
+    widths = [f"instrument.profile.{k}" for k in "uvw"]
+    assert _by_rows(widths, plan, structure, ins, widths[2:]).active
+    assert not _by_rows(widths, plan, structure, ins, widths).active
+    # a cubic b and c follow a, and the angles are locked: a is every row there is
+    cell = _by_rows(["phases.*.cell.*"], plan, structure, ins, ["phases.0.cell.a"])
+    assert not cell.active
+    # held by the fit itself: not refined, and no news either
+    held = _by_rows(["phases.*.cell.*"], plan, structure, ins, ["phases.0.cell.a"],
+                    held=["phases.0.cell.a"])
+    assert "held it, because the data do not determine it" in held.vetoed_by
+    # some rows refined and the rest held by the fit: "already refined" is false
+    mixed = _by_rows(widths, plan, structure, ins, widths, held=widths[2:])
+    assert "held it, because the data do not determine it" in mixed.vetoed_by
+    assert widths[2] in mixed.vetoed_by
+
+
+def test_a_zero_is_vetoed_beside_a_displacement_the_fit_refined(truth):
+    from rietx.strategy.staged import resolve_plan
+
+    structure, ins, _ = truth
+    zero, displacement = "instrument.zero_shift", "instrument.geometry.sample_displacement"
+    plan = resolve_plan("mccusker_default", "rietveld", "bragg_brentano")
+    fixed = ins.model_copy(deep=True)
+    fixed.zero_shift.vary = False
+    for i in (ins, fixed):
+        out = _by_rows([zero], plan, structure, i, [displacement])
+        assert "near-degenerate" in out.vetoed_by
+    # planned, but held by the caller: nothing stands in the zero's way
+    pinned = ins.model_copy(deep=True)
+    pinned.geometry.sample_displacement.vary = False
+    assert _by_rows([zero], plan, structure, pinned).active
+
+
+def test_a_textured_fit_keeps_its_one_useful_suggestion(truth):
+    """The skill's worked default passes the plan it ran, and the suggestion to
+    refine a texture the model has no block for came back as already refined."""
+    _, ins, _ = truth
+    P = rx.Parameter
+    structure = rx.Structure(phases=[rx.Phase(
+        name="corundum", space_group="R -3 c:H",
+        cell=rx.Cell(a=P(value=4.7592), b=P(value=4.7592), c=P(value=12.9918),
+                     alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=120.0)),
+        atoms=[rx.Atom(label="Al1", species="Al", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.3522), biso=P(value=0.3)),
+               rx.Atom(label="O1", species="O", x=P(value=0.3063), y=P(value=0.0),
+                       z=P(value=0.25), biso=P(value=0.35))],
+        scale=P(value=1e-3, min=0.0))])
+    textured = structure.model_copy(deep=True)
+    textured.phases[0].preferred_orientation = rx.PreferredOrientation(
+        axis=(0, 0, 1), r=P(value=0.6, min=0.05))
+    tt = np.arange(20.0, 90.0, 0.03)
+    y = np.asarray(rx.Refinement(textured, ins, history=False).predict(tt))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                          sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
+    ref = rx.Refinement(structure, ins, history=False)
+    ref.fit(data, plan="mccusker_structural")
+    texture = ref.report(plan="mccusker_structural").action("refine_preferred_orientation")
+    assert texture is not None and texture.active
+    assert "add one" in texture.rationale
+
+
+def test_a_row_tied_to_a_free_one_was_refined(truth, monkeypatch):
+    """A caller's tie is on the refinement and not on the models."""
+    structure, ins, data = truth
+    ref = rx.Refinement(structure, ins, history=False)
+    ref.tie("instrument.profile.v", "instrument.profile.u", scale=-1.0)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["phases.*.scale", "instrument.background.*",
+                       "instrument.profile.u", "instrument.profile.w"])]))
+    seen = {}
+
+    def keep(actions, plan, table, **kw):
+        seen.update(kw)
+        return actions
+
+    monkeypatch.setattr("rietx.report._veto_by_rows", keep)
+    ref.report()
+    assert "instrument.profile.v" in seen["free_paths"]
+    assert "instrument.profile.x" not in seen["free_paths"]
 
 
 # ----------------------------------------------------------------------

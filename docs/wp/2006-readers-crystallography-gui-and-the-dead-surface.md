@@ -46,6 +46,45 @@ promise stages every break).
 
 ### Inherited
 
+- **2026-12-26, from hunt 13: a weight column with nulls at its ends is dropped whole, and with it the points
+  the authors left out.** This bears on the ruling of 2026-10-26 (#1181), so it is Yue's. Of 431 powder
+  deposits read from the COD, 404 state `_pd_proc_ls_weight`, and 180 of those hold `.` on some rows.
+  In 177 the nulls are only at the two ends, and in 176 the calculated column is null on the same rows, which
+  is how GSAS writes a point outside its range. The reader then drops the column. 107 of the files also
+  hold zero weights, whose exclusion is lost. In 51 of 171 the file's σ differs from the Poisson one by more
+  than 1.2 times, and in 16 by more than 3. The only word is the info `PATTERN_WEIGHT_UNUSABLE`.
+
+  *What it does to a fit.* COD 2300558 (NiSi in a diamond cell, synchrotron) has 594 nulls, every
+  point past 25.5°. The detector reads zero past 31.1°. As read, it fits at Rwp 0.273 with a 0.034 Å too long.
+  With the file's zero and null weights as exclusions it fits at 0.027 with a 0.0046 Å short, 1.1 esd (published
+  Rwp 0.011).
+
+  *Options.* (a) A null weight at either end of the column, where the file's calculated column is null
+  too, is a point the authors left out: weight zero, by `PATTERN_ZERO_WEIGHT_EXCLUDED`'s route and count. A null inside
+  the range still drops the column. (b) Any null is such a point. (c) As now. *Lean:* (a). The file says it
+  twice, and `docs/practice.md` reads GSAS-II's unused code to the same intent. The ruling was made on the
+  column as a whole, before this count.
+
+  *Counted by kind, 2026-12-27 (all 404).* 97 files leave out a range: 20 or more `.` rows at one end or both, with the
+  calculated column `.` on exactly the same rows, and a median of 47 % of the file's points. 80 have one `.`, on the
+  last row. 3 state `?` on every row, a missing column. No null stands inside a range. Where the authors also
+  say in words what they left out, the ends agree (2242861 below 3°, 4001888 above 39.2°). The pdCIF dictionary gives a
+  zero the meaning "not used for refinement" and a null none, so it does not settle this. Fox does use the
+  column, point by point, which the ruling's survey had not found (`docs/practice.md`). A fifth option:
+  (d) the column stays dropped, and the zeros in it, the dictionary's own mark, still exclude their points (107 files).
+  A sixth: (f) the exclusions of (a) with the Poisson σ kept, which leaves the ruling's σ half as it stands. 4 of the 177
+  columns look like esds. The file's σ is off the Poisson one by over 1.2 times in 47 of the 97 and 4 of the 80.
+  The blind check of 2026-12-27 found that the ruling covers the case, and picked (a) for `.` alone. If (a) is ruled,
+  `PATTERN_ZERO_WEIGHT_EXCLUDED`'s message ("carry _pd_proc_ls_weight = 0") needs other words and the share of points.
+  *Answered 2026-12-27.* Yue left the call to Claude's judgement. **Settled by Claude: (f).** The range is excluded, and σ
+  stays as the ruling of 2026-10-26 has it. (a) had been built ahead of the answer (§ Handover log).
+- **2026-12-26, from hunt 13: a case for Ruling 23's origin warning.** The TiO₂ CIF of Zenodo 24091690 states
+  `I 41/a m d` with origin-2 coordinates and no operators. rietx keeps origin 1 and warns, naming O16 Ti8
+  against O8 Ti4. A user who reads past it gets 5.0 wt% of it in a four-phase mixture where origin 2
+  gives 11.8 and GSAS-II 12.4(10). Rwp is 0.146 and 0.145, so the fit does not show it. The warning is the reader's, and
+  `summary(deliverable='qpa')` does not repeat it unless the caller hands the reader's list on
+  ([2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md)'s subject). Nothing is asked.
+
 - **2026-12-23, from WP-2416: `LINE_DISPERSION_TOL` and its refusal are gone.** An emission line
   whose f′ or f″ differs from line 0's by more than 0.5 % of Z has a structure factor of its own
   (`LINE_SHARE_TOL`). § Rulings 16 has nothing left to approve for the old number. The merge of
@@ -87,8 +126,8 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
   accept or decline.
 
 - **From WP-2013 (2026-11-03, PR #1369): a reader default the hump ruling left standing.** `HumpComponent.position` is now required of a caller (maintainer, 2026-11-02), because the old 0.0 placed a hump below any measured range. `io/recipe.py`'s background-peak builder still writes `0.0 if pos is None`, silently, so a PowderLine recipe whose `single_peaks` entry has no position gets the placeholder the ruling removed, and a flagged position starts its refinement there. Refusing it or reporting it changes what `read_recipe` returns, so it goes to the maintainer before merge (memory rule on reader output). No recipe with a null position has been seen; whether PowderLine writes one is unchecked. Still open; on the maintainer's list of 2026-11-16.
-- **From WP-2001 (2026-10-19): numbers inside a dict, list or array.** The constant walk sees module-level numbers and tuples of numbers only, so a number held in a dict, list or array in `crystallography/` and the walked `io/` and `gui/` files is audited by hand. Nobody has looked yet; part 2 did not.
-- **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md)'s close, confirmed 2026-11-17: a silent repair in the FullProf reader.** `fullprof._OCCUPANCY_RTOL = 5e-3` lets per-site occupancy ratios spread 0.5 % and then builds 1.0 on every site with no diagnostic (`io/projects/fullprof.py` around lines 2364 and 3635). A probe that scaled one site's Occ by 0.996 built every site full with no record; 0.995 is refused. The constant's comment puts the file's rounding at 2e-5. The same constant gates the magnetic Scale × f² match (around line 2730). A fix adds a record or narrows the bound, and either changes what `read_project` returns, so it goes to the maintainer. The row is a tier-3 candidate in `2006-batch/tiers.md`.
+- **From WP-2001 (2026-10-19): numbers inside a dict, list or array.** Done 2026-12-24 (handover): the walk sees them, and `_audit.TABLES` lists the containers that choose nothing. Seven choices stay there for their area's owner.
+- **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md)'s close (2026-11-17): a silent repair in the FullProf reader.** Built 2026-12-22 as § Rulings 7: `FULLPROF_OCCUPANCY_UNEQUAL` warns where a phase whose `Occ` values differ by less than 0.5 % is built full. Checked again 2026-12-25: one site scaled by 0.996, 0.9951 or 1.004 warns. `_OCCUPANCY_RTOL` now gates only the magnetic Scale × f² match, which is Mike's.
 - **2026-10-20, from [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md): declared names with no writer.** `PhaseMicrostructure.separable` and `.size_strain_collinearity` (written only on the report's copy) and `ProjectFormat.refuses` (set by no member). Re-checked 2026-11-17; the write, retire or document choice is in `2006-batch/surface.md` for the maintainer. The third, `SuggestedAction.vetoed_by`'s docstring, was fixed in part 2.
 - **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups): two constants whose
   original choice has no record.** `crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG` and
@@ -349,12 +388,110 @@ brief is in the 2026-11-21 handover entry).
   symbol leaves the origin unknown, the reader keeps today's pick, origin choice 1, and
   warns, quoting the cell contents each setting implies. The row is approved as it stands.
 
+**Ruled by Mike, 2026-12-26** (#1059): the Scale × f² match of a `.pcr`'s magnetic phase takes the nuclear occupancy
+check's rule, so it warns past the printed digits and refuses from 0.5 %. `_OCCUPANCY_RTOL` is gone.
+
 **Mike's** (#1075): the nine other magnetic tier-3 candidates in `tiers.md`,
 `_OCCUPANCY_RTOL`'s Scale × f² use, `_MAGNETIC_MATCH_ATOL`, the two-level
 `CIF_MAGNETIC_SYMMFORM` and `GSAS2_GPX_PHASE_MAGNETIC`, and the judge's three magnetic
 reading defaults.
 
 ## Handover log
+
+### 2026-12-27 (later) — the range the authors left out is excluded, and σ stays as it was (ghostshift runner, batch 30)
+
+Yue left the call to Claude's judgement on 2026-12-27. **Settled by Claude, checked blind: option (f)** of the first item under
+§ Inherited. It replaces the build of the entry below in two ways.
+
+- *σ.* An empty weight still drops the column to the Poisson σ, and `PATTERN_WEIGHT_UNUSABLE` still says so. That is the
+  ruling of 2026-10-26. A zero weight in such a column, or beside an su, excludes nothing, as before.
+- *The message* now says how to fit the points again, and quotes `_pd_proc_info_excluded_regions` where the file has it.
+
+*The blind check* picked (f) too. It called leaving the zeros unread a lean: if the zeros of the 107 files stand in
+contiguous runs inside the scan, excluding them as well is the next step. That was not counted.
+
+A run is excluded only where the weight and every calculated column are `.`, at an end of the scan, whichever item gave σ.
+The entry's fits were run on (a) and were not repeated. The one file where the two σ differ, 2243204, has both numbers there. A project saved before keeps its points, and its note says how to leave them out.
+
+### 2026-12-27 — a range the authors left out is excluded, built ahead of the answer (ghostshift runner, branch `ahead-1227`)
+
+*(Changed the same day: the entry above.)* This is option (a) of the first item under § Inherited.
+
+*Built.* A run of `.` weights at an end of the scan, on points whose calculated intensity is `.` too, becomes an ordinary
+excluded region (`pdcif._left_out_ends`). `PATTERN_ZERO_WEIGHT_EXCLUDED` gives the number of points, their share and the 2θ
+spans. Any other null still drops the column. The regions live in `PatternData.excluded_regions`, so a project, a series and a
+plain pattern keep them, and no stored key is new.
+
+*Two premises of the item were wrong.* 55 of the 97 files take σ from an su, so the reader never looked at their weight column
+and said nothing at all. The marks are now read whichever item gave σ. And the choice between the file's weights (a) and Poisson
+weights (f) matters in one file: of the 66 readable deposits with 20 or more excluded points and σ from the weights, only 2243204
+has σ off √y by more than 1.2 times anywhere in the fitted range. The 47 files counted before are those with an su.
+
+*Fitted both ways.* Six of the 97, chosen before any fit, with one recipe: `mccusker_structural`, 12 background terms, no
+restraints. The seventh is the file where the weights differ. "Cell" is the largest difference of a, b and c from the published one.
+
+| COD | Data | Points left out | Rwp all / excluded / authors | Cell, ppm, all / excluded |
+|---|---|---|---|---|
+| 2300655 | synchrotron, diamond cell | 41 % | 0.049 / 0.0063 / 0.0075 | 83 000 / 5 560 |
+| 4002100 | synchrotron | 73 % (77 % with the zeros) | 0.122 / 0.053 / 0.043 | 776 / 233 |
+| 2242861 | laboratory Mo | 24 % | 0.0350 / 0.0347 / 0.0214 | 1 290 / 503 |
+| 4001054 | neutron | 40 % (44 % with the zeros) | 0.067 / 0.047 / 0.065 | 1 448 / 1 367 |
+| 4000747 | laboratory Cu | 17 % | 0.0206 / 0.0201 / 0.0143 | 1 236 / 1 108 |
+| 4003332 | synchrotron | 58 % | 0.049 / 0.034 / 0.047 | 109 / 121 |
+| 2243204 | synchrotron | 65 % | 0.121 / 0.108 / 0.101 | 36 / 70 (Poisson σ: 37, Rwp 0.113) |
+
+The two Rwp columns cover different points, so the cell is the comparison. It moves nearer the authors' by a factor of 2.6 to 15 in
+2300655, 2242861 and 4002100, and is no better or worse than the esd in the other four (109 and 121 ppm in 4003332 are 1 and 2 esd).
+The large gain is where the scan runs past the edge of the detector, in a diamond cell. Without restraints the atoms do not land on the published places: the worst is
+1.8 Å off in 2242861, 3.5 Å in 2300655 and 5.0 Å in 4003332, and in the last two the exclusion made it worse (0.7 and 1.4 Å).
+NiSi (2300558) does not converge to a good cell with this recipe; § Inherited has the earlier fits.
+
+*Settled by Claude, checked by a second agent* (which could see the code): the marks are read whichever item gave σ; `.` marks a
+point and `?` does not, by CIF's own definitions; the existing code carries it; a project saved before keeps its points and its σ,
+and the note gives the call that leaves the points out. The check found that note wrong where the user had already excluded a wider
+region, and it is fixed.
+
+*Seen on the way, not fixed.* A report on a fit with many reflections can outlast the fit by far. `summary()` on 4002100 with every
+point (49 499 points to 150°) had not finished after 14 minutes and held 7.9 GB, against 337 s for the fit. The time goes in
+`report/texture.py` (`_Heights`, a dense solve over the reflections, and the search for r).
+
+### 2026-12-26 (later) — a code of its own for missing points, and two rulings on readers
+
+*Built.* `base.report_missing_points` reports `PATTERN_FEWER_POINTS_THAN_DECLARED`. It shared `PATTERN_ROWS_DROPPED`, whose rows
+rietx leaves out, where these are points the file never held. Yue, on the new names: "looks reasonable but double check for agent ambiguity first". He was shown `PATTERN_POINTS_MISSING`.
+Three fresh agents read the names alone, and Claude chose the longer one from what they misread. The code names a column in
+`where`, so a series counts it under that path (`sequential.PLACED_IN_ITS_PATTERN`'s rule). `PATTERN_COUNT_TIME_APPLIED` is now
+`PATTERN_COUNTS_DIVIDED_BY_TIME`.
+
+*Ruled by Yue the same day.* "yes" to "May rietx refuse a file that it would misread?": (a) a text file or a `.chi` whose heading states Q,
+d, radians or a distance, and (b) a `.rxt` document that gives one setting twice. Main reads both today, so the refusal was his to give.
+"yes" to "May rietx divide raw counts by a counting time that varies along the scan?", and to the same for a CIF's beam
+monitor (WP-2418).
+
+### 2026-12-26 (ghostshift runner) — five reader faults and two wordings of the fifth hunt
+
+Branch `hunt5-fixes-1225` on stack 20, no PR. Each item has a test that failed before.
+*Done:*
+- **A column heading that states Q, radians, d or a distance is refused by name.** pyFAI's text export is in
+  Q unless told otherwise, and `.xy` read it as 2θ in silence. `base.axis_label` now serves `.xy` and `.chi`.
+  An unknown heading warns (`PATTERN_X_AXIS_ASSUMED`).
+- **A file holding fewer points than it declares says so.** `base.report_missing_points` serves GSAS, `.uxd`,
+  `.chi` and pdCIF under `PATTERN_ROWS_DROPPED`. `.udf`, `.ras` and FullProf keep their refusal, since there the
+  count fixes the axis. A cut `.chi` in Q had reached the two-column reader and read as 2θ.
+- **A constant-step powder CIF reads**, `_pd_meas_` and `_pd_proc_`. The point count must fit the stated range.
+  The dotted DDLm names (`_pd_meas.2theta_scan`) are still not read.
+- **A CIF with no type symbols has its species read off the labels** (`cif._label_species`). The charge is taken
+  only where the label writes digits and then a sign.
+- **Two printed numbers.** Two species on one site were the arms of a 0.0° angle. A ratio under its bar was
+  printed as the bar itself.
+
+*Settled by Claude*, checked blind: refuse a stated non-2θ axis (the rule in `src/rietx/io/CLAUDE.md`), read a
+file whose count alone is short, and the two rules above for the count and the charge.
+*Waits on Yue:* the refusals of files that main reads today, and whether missing points get a code of their own.
+The audit reviewer holds that the approval of 2026-11-22 on that code does not cover the missing points.
+*Not done:* converting Q to 2θ with a wavelength, which no reader offers. A constant-step CIF whose range is not a
+whole number of steps runs to the stated maximum without a note, by up to half a step at the end. COD 1550439 moves
+by 0.0019°. A note needs a code of its own.
 
 ### 2026-12-24 (while batching, ghostshift runner) — a space-group warning is a warning for every purpose
 
@@ -369,6 +506,28 @@ corundum: every warning still fired, but the count per purpose fell by one. The 
 **Yue approved the two open limits on the same day** (relayed by the shift lead; the word was "Approve"): 0.001 in
 fractional coordinates for moving an atom onto the multiplicity its row states, and 0.0002 Å² in U for two copies of
 one atom. Both rows are tier 3 with his date, and `UNAUDITED_BASELINE` is two shorter.
+
+- **2026-12-24 (3rd session)** — Numbers inside dicts, lists and arrays are now in the audit's walk. A ghostshift
+  runner, branch `constants-1224`, no PR.
+  `_audit.constants()` takes every module-level value that holds a number at any depth. A container that chooses
+  nothing is listed in `_audit.TABLES` under its reason, and `test_a_table_of_numbers_is_found_or_declared` holds that
+  list to the tree. A new container must land in a row or in the list. The change is about 25 lines beside the list.
+  The list has 113 names. Most are published tables, group theory or index maps, and 11 are built from numbers that have rows.
+  Five numbers were choices with no row. `_NS_PER_ELEMENT` moves no answer. `RIDING_LENGTHS` is SHELXL's and
+  International Tables'. `_DEBYE_NODES` and `_R_GRID_N` are tier 1 on new tests. `_R_GRID_LIMIT` is tier 3: a March r
+  past 0.25-4 is reported as texture with no number, and corundum planted at 0.2 shows it.
+  Seven more are choices in indexing, magnetic structures and distortion modes. They stand in
+  `TABLES`' last group, which a test only lets shrink, for Mike to place: `_ASSUMED_ION_SLJ`, `_G_REQUIRED_Z`,
+  `_TRIGONAL_POINTS`, `svd.CONTROL`, `order_parameter._SIMPLE`, `subgroups._GENERIC_METRIC` and `_PROBE_POINTS`.
+  A default run reads the first four today.
+  `PARAMETER_FAMILY_ORDER` is a choice too, tiered inside the `Refinement.fit:plan` row.
+  No default or warning threshold came out of this.
+  *The second reading (2026-12-25, on the stack).* The generality judge opened all 113 names, where the first reading took
+  about half. It moved six out of the last group: four were not choices of their own, and `extinction._FORMS2` and
+  `refine._FLAT_AXIS_TEST_DIRECTIONS` have rows on tests that existed. `extinction._AXES` and `_ZONES` were exempt and now have rows.
+  It also found a defect. `solve.cluster` looked for the nearest image in one shell of cells, and in a long oblique cell
+  missed it (11 % of pairs at 25 × 5 × 5 Å, β 130°, by up to 1.3 Å). It now searches as far as the first distance reaches.
+  `_audit.AWAITING_APPROVAL` is new: a tier-3 row nobody has approved stands there, without a date.
 
 - **2026-12-24 (2nd session)** — The last reader limits that had no source now have one, or a brief.
   Branch `wp2006-last-reader-limits`, with no PR of its own: it joins a batch.
@@ -388,7 +547,8 @@ one atom. Both rows are tier 3 with his date, and `UNAUDITED_BASELINE` is two sh
   - 578 state a multiplicity, and no site needed a move between 2e-4 and 0.05.
   - The multiplicity warning fired on 361 files and now fires on 21. In 340 every stated number times the
     computed multiplicity is the general one, and a general site states 1. In 13 more only special
-    sites are stated, so the numbers could be either and the warning stays. Eight disagree otherwise.
+    sites are stated, so the numbers could be either and the warning stays (since 2026-12-26 it goes
+    where the file names SHELXL, WP-1933). Eight disagree otherwise.
   - 98 same-species pairs share a position: 97 sum to at most 1, one to 2.0, none in between.
   - 6 006 random special positions over the 564 tabulated settings, printed to three decimals: the
     worst is moved by exactly 1.000e-3.

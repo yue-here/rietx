@@ -139,7 +139,7 @@ def test_magnetic_says_when_the_fit_refined_no_moment(fitted):
 
 def test_magnetic_prints_the_moment_rows_and_the_stage_holds(fitted):
     _ref, result, _report = fitted
-    site = "phases.0.atoms.0"
+    site = "phases.0.atoms.La"
     moments = [RefinedParameter(path=f"{site}.moment.dof0", value=3.09, stderr=0.01),
                RefinedParameter(path=f"{site}.moment.dof1", value=0.95, stderr=0.02)]
     last = result.stages[-1].model_copy(update={
@@ -160,7 +160,7 @@ def test_cell_reads_only_the_exchange_rows_that_name_a_cell(fitted):
     from rietx.schemas.results import ExchangeRow
 
     _ref, result, _report = fitted
-    rows = [ExchangeRow(held="phases.0.atoms.0.biso", r2=0.99,
+    rows = [ExchangeRow(held="phases.0.atoms.La.biso", r2=0.99,
                         partners={"phases.0.scale": 0.9}),
             ExchangeRow(held="instrument.geometry.sample_displacement", r2=0.98,
                         partners={"phases.0.cell.a": 0.9, "instrument.zero_shift": 0.8})]
@@ -170,6 +170,24 @@ def test_cell_reads_only_the_exchange_rows_that_name_a_cell(fitted):
     assert "sample_displacement ~" in cell and "biso ~" not in cell
     structure = _rows(fitted, "structure", identifiability=ident)
     assert "exchangeability: 2 row(s)" in structure and "biso ~" in structure
+
+
+def test_the_exchange_rows_print_the_highest_r2_first(fitted):
+    """The scan lists the atoms before the instrument, so six Biso rows at a
+    few percent hid a zero shift the cell imitates completely."""
+    from rietx.schemas.results import ExchangeRow
+
+    _ref, result, _report = fitted
+    rows = [ExchangeRow(held=f"phases.0.atoms.O{i}.biso", r2=0.01 * i)
+            for i in range(6)]
+    rows.append(ExchangeRow(held="instrument.zero_shift", r2=0.998,
+                            partners={"phases.0.cell.a": 0.9}))
+    ident = result.identifiability.model_copy(update={"exchangeability": rows})
+    lines = [ln.strip() for ln in
+             _rows(fitted, "structure", identifiability=ident).splitlines() if "R²=" in ln]
+    lines = lines[-5:]
+    assert lines[0] == "instrument.zero_shift ~ phases.0.cell.a (R²=1.00)"
+    assert lines[1] == "phases.0.atoms.O5.biso ~ no one parameter (R²=0.05)"
 
 
 @pytest.mark.parametrize("deliverable", NEW)

@@ -1523,8 +1523,8 @@ def test_the_reader_counts_the_tensors_it_collapses():
     collapsed = structure_from_cif(path, diagnostics=said)
     (d,) = [d for d in said if d.code == "CIF_ANISO_COLLAPSED"]
     assert d.level == "info" and "11 sites carry U_ij" in d.message and len(d.where) == 11
-    assert all(collapsed.phases[0].atoms[int(p.split(".")[3])].aniso is None
-               for p in d.where)
+    assert all(a.aniso is None for a in collapsed.phases[0].atoms
+               if f"phases.0.atoms.{a.label}" in d.where)
     kept: list = []
     structure_from_cif(path, aniso=True, diagnostics=kept)
     assert not [d for d in kept if d.code == "CIF_ANISO_COLLAPSED"]

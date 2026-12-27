@@ -194,6 +194,8 @@ GHOST_N_PARENTS = 8
 #: pattern would remove that dependence and costs ~1.4 % of the peak fit it
 #: rides on; it is written up in WP-1447 rather than built, the fixed bar
 #: having measured at zero false findings here, on the maintainer's call.
+#: On FAP, outside those 16 and the richest (184 lines), a made-up
+#: wavelength reaches 5; its real Kβ reaches 1 (WP-2017, 2026-12-26).
 #: *(Chosen: WP-1447, 2026-09-22 — a fixed bar over a control run per
 #: pattern)*
 #: WP-1447's machinery, :func:`ghost_control`, now draws that control and its
@@ -206,7 +208,8 @@ GHOST_MIN_PARENTS = 5
 #:
 #: Measured at 1.3, 1.5, 2.0 and 3.0 against the control
 #: :data:`GHOST_MIN_PARENTS` describes: the control's maximum is **4 at every
-#: one of them**, so widening costs no specificity at all, while an injected
+#: one of them** on those 16 patterns, so widening costs nothing there (on FAP
+#: it reaches 5 at 2.0 and 1 at 1.0, WP-2017), while an injected
 #: leak at r = 0.10 scores 5 at 1.3 and 1.5 against 6 at 2.0 and 3.0.  The
 #: tolerance buys detection for nothing.  2.0 is the widest at which "a common
 #: ratio" still means something, which is where it stops being a measurement
@@ -339,29 +342,23 @@ AIR_GAIN_CHEBYSHEV_TERMS = 4
 #: for it — wider than any Bragg FWHM — and the median is taken over the
 #: envelope rather than over the intensities so a peak cannot be the level its
 #: own flanks are compared with.  Three degrees is also comfortably wider than
-#: the longest run this function will report (:data:`CUTOFF_MIN_DEG`), which is
-#: what stops a dropout from dragging down the level that is meant to expose
-#: it: at 0.1° steps that is 10 channels inside a 30-channel median.
+#: the longest run of varying counts :func:`dead_channels` will report
+#: (:data:`CUTOFF_MIN_DEG`), which is what stops a dropout from dragging down
+#: the level that is meant to expose it: at 0.1° steps that is 10 channels
+#: inside a 30-channel median.  A longer gap filled with one value at or
+#: below zero is withheld first.
 DEAD_LEVEL_WINDOW_DEG = ENVELOPE_WINDOW_DEG
 
-#: The longest run, in ° 2θ, :func:`dead_channels` reports.  The level a run is
-#: judged against is a median over :data:`DEAD_LEVEL_WINDOW_DEG`, and a run near
-#: half that window becomes the level.  Runs planted in the bundled patterns are
-#: found whole up to 0.9°.  At 1.2° this limit alone declines them, and from
+#: The longest run of varying counts, in ° 2θ, :func:`dead_channels` reports.
+#: The level a run is judged against is a median over
+#: :data:`DEAD_LEVEL_WINDOW_DEG`, and a run near half that window becomes the
+#: level.  Runs of about 3 counts planted in the bundled patterns are found
+#: whole up to 0.9°.  At 1.2° this limit alone declines them, and from
 #: 1.6° no limit finds one whole and most are reported in pieces (WP-2004).
 #:
 #: The name is from the range measure that shared the number until WP-2004.
 #: ``DEAD_RUN_MAX_DEG`` is the name it takes once its audit row is approved.
 CUTOFF_MIN_DEG = 1.0
-
-#: How many times :func:`dead_channels` re-derives which channels to withhold
-#: from its level estimate before taking the mask as settled.  Each pass walks
-#: the mask one median-window further into a long dropout, so the cap bounds a
-#: dropout this converges on at roughly that many windows; past it the run is
-#: declined by the length test anyway, which is the outcome the cap exists to
-#: reach *cleanly* rather than to avoid.  Not a tuning: on every fixture and
-#: every synthetic measured the mask settles on pass 2 or 3.
-_DEAD_REPAIR_PASSES = 6
 
 
 class ContaminationFlag(Base):
@@ -455,8 +452,9 @@ class DeadChannelRun(Base):
     caller is the interval to exclude, which is why the two 2θ bounds are the
     first two fields.
 
-    A run of :data:`CUTOFF_MIN_DEG` or longer is not reported.  A shorter one
-    is judged **at either end of the range or in the interior** (WP-1415), by
+    A run of :data:`CUTOFF_MIN_DEG` or longer is reported only where it is a gap
+    filled with one value at or below zero.  A run is judged **at either end of
+    the range or in the interior** (WP-1415), by
     its weight-ratio signature and not by where it sits.  That signature is
     what tells it apart from an end of the scan where the counts fall off
     (measured on the public D1B file and a private Mythen operando set, with a
@@ -539,8 +537,8 @@ class PatternDiagnostics(Base):
     the window its owner refined in TOPAS: the dead tail inflates
     ``amorphous_hump_score`` nearly twofold, **hides** the low-angle air-scatter
     rise altogether (``air_scatter_gain`` understated by more than an order of
-    magnitude), and moves ``baseline_lambda`` by two decades.  So plot the
-    pattern, choose the range from the plot, and ask again on that range.
+    magnitude).  So plot the pattern, choose the range from the plot, and ask
+    again on that range.
 
     * ``peak_fraction`` — fraction of channels more than 3σ above the
       envelope.  **Read it as the σ-relative statement it is, not as how much
@@ -580,11 +578,6 @@ class PatternDiagnostics(Base):
       carries neither line (:func:`ghost_searches`), or too few strong lines
       in range.  ``None`` is an object written before the field existed
       (WP-2039), which cannot say.
-    * ``baseline_lambda`` — the arPLS stiffness the whiteness rule selects
-      for this pattern (:func:`rietx.background.select_arpls_lambda`).
-      Where no candidate reaches the rule's floor it is the grid's most
-      flexible end, and the scan's ``BACKGROUND_SMOOTHING_AT_FLEXIBLE_END`` is
-      not carried here: call the selector to read it.
     * ``steps_per_fwhm`` / ``n_peaks_measured`` — how finely the peaks were
       sampled, and over how many of them
       (:func:`sampling_steps_per_fwhm`).  ``None`` when no peak was
@@ -603,7 +596,7 @@ class PatternDiagnostics(Base):
       correct σ is already the whole handling.  Empty and
       ``coverage_plateau`` set means checked and uniform; empty with
       ``coverage_plateau`` ``None`` means not checkable.
-    * ``dead_channels`` — short runs that measure nothing and outvote
+    * ``dead_channels`` — runs that measure nothing and outvote
       the pattern while doing it (:func:`dead_channels`), each a
       :class:`DeadChannelRun`.  Empty means none was found **or none could
       be**: the test needs a measured σ, so a pattern under the Poisson
@@ -614,7 +607,6 @@ class PatternDiagnostics(Base):
     n_points: int
     two_theta_min: float
     two_theta_max: float
-    baseline_lambda: float
     noise_sigma_median: float
     peak_fraction: float
     n_peaks: int
@@ -632,11 +624,13 @@ class PatternDiagnostics(Base):
 
     @model_validator(mode="before")
     @classmethod
-    def _drop_signal_cutoffs(cls, value: Any) -> Any:
-        """Open a record stored while the ends of the range had a field here
-        (before WP-2004)."""
+    def _drop_removed_fields(cls, value: Any) -> Any:
+        """Open a record stored while the ends of the range (before WP-2004) or
+        an arPLS stiffness (``baseline_lambda``, 1.14 and earlier) had a field
+        here."""
         if isinstance(value, dict):
-            value = {k: v for k, v in value.items() if k != "signal_cutoffs"}
+            value = {k: v for k, v in value.items()
+                     if k not in ("signal_cutoffs", "baseline_lambda")}
         return value
 
     #: The headings ``print`` shows the fields under, in reading order
@@ -652,8 +646,7 @@ class PatternDiagnostics(Base):
          ("dead_channels", "coverage_plateau", "coverage_regions", "air_scatter_gain",
           "amorphous_hump_score")),
         ("rietx's own measurements",
-         ("baseline_lambda", "noise_sigma_median", "peak_fraction", "n_peaks",
-          "peak_density_per_deg")),
+         ("noise_sigma_median", "peak_fraction", "n_peaks", "peak_density_per_deg")),
     )
 
     def __str__(self) -> str:
@@ -874,6 +867,19 @@ def _finite_median(values: np.ndarray) -> float | None:
     return float(np.median(usable)) if len(usable) else None
 
 
+def _filled_gaps(counts: np.ndarray, width: int) -> np.ndarray:
+    """Channels of each unbroken run of one value at or below zero that is long
+    enough to mislead a median ``width`` channels wide.
+
+    That is a quarter of the window: the median mirrors its data at an end of
+    the range, so a run there is counted twice and fills half of it."""
+    fill = np.zeros(len(counts), bool)
+    for a, b in _runs((counts[1:] == counts[:-1]) & (counts[1:] <= 0.0)):
+        if 4 * (b + 2 - a) >= width:
+            fill[a:b + 2] = True
+    return fill
+
+
 def dead_channels(
     two_theta: np.ndarray, y: np.ndarray, sigma: np.ndarray | None = None, *,
     level_fraction: float = DEAD_LEVEL_FRACTION,
@@ -881,8 +887,8 @@ def dead_channels(
     window_deg: float = DEAD_LEVEL_WINDOW_DEG,
     max_run_deg: float = CUTOFF_MIN_DEG,
 ) -> list[DeadChannelRun]:
-    """Short runs inside the range that outvote the pattern while measuring
-    nothing — a dead detector cell, a masked channel, a gap between banks.
+    """Runs of channels that outvote the pattern while measuring nothing: a
+    dead detector cell, a masked channel, a gap between detector modules.
 
     Model-free, like everything else here, and it **reports and applies
     nothing**: the interval it names is the caller's to exclude, because
@@ -941,13 +947,19 @@ def dead_channels(
     rule is the interior rule, unchanged, with one relaxation — an
     edge-touching run is judged **against whichever side has a neighbour**
     rather than declined outright, and a run touching both ends (the whole
-    pattern) still has none and is still declined.  A run of
-    :data:`CUTOFF_MIN_DEG` or longer in the **middle** is still declined: the
-    level a long run is judged against cannot survive it — a dropout wider
-    than :data:`DEAD_LEVEL_WINDOW_DEG` drags down the very estimate meant to
-    expose it, and the honest failure there is silence rather than the
-    spurious one-channel run the length test alone produced.  That case stays
-    owned by nobody today; only the edge case was #274's second ask.
+    pattern) still has none and is still declined.
+
+    **A run of ``max_run_deg`` or longer is declined, unless it is an unbroken
+    run of one value at or below zero.**  The level is a rolling median, and a
+    gap wider than half of ``window_deg`` drags it down.  A program that has
+    no reading for a gap between detector modules writes one value there, 0
+    or a negative one.  Such a run, once it is a quarter of the window long,
+    is withheld from the level before it is first taken, and its length does
+    not count.  It still has to pass the
+    level and weight tests, which is what a stretch of honest zero counts
+    under a low background fails.  A long low stretch with any other reading
+    in it can be a shadowed detector that counted honestly, and stays
+    declined.  So does a gap filled with a positive value.
     """
     tt = np.asarray(two_theta, dtype=np.float64)
     counts = np.asarray(y, dtype=np.float64)
@@ -977,7 +989,12 @@ def dead_channels(
     # flagged.  Iterating on the repaired series walks the mask inward until
     # it stops growing — without it a 1.9° dropout left the level collapsed
     # across its middle, which made every later test read the wrong number
-    # there rather than decline.
+    # there rather than decline.  A withheld channel stays withheld, so each
+    # round adds one or is the last, and no cap is needed.  A dead cell under
+    # 1° settles in two rounds.  A shadow of 2° or more can take hundreds, at
+    # worst 4 s on 57 500 points, and a cap of 6 stopped short there and
+    # quoted pieces of it.  Under a level of a few thousand counts a settled
+    # shadow is still quoted in pieces (WP-2337).
     # ``mode="reflect"`` here, not ``"nearest"`` (WP-1415, measured on #274's
     # real file rather than the synthetic above): a run that sits at the
     # *literal* last channels of the array — D1B's trailing pair is exactly
@@ -992,12 +1009,24 @@ def dead_channels(
     # correct neighbouring value).  A synthetic four channels from the top (the
     # comment above) never exercised this because real data still existed
     # beyond the dropout there; #274's own file does not have that luxury.
+    # A window over a gap wider than half of it is mostly gap, so that median
+    # never flags the gap.  The fill of a gap is withheld before the first
+    # pass, because knowing it needs no level (the docstring says why).
+    fill = _filled_gaps(counts, width)
+    if fill.all():
+        return []                         # nothing live to judge against
     repaired = counts
     suspect = np.zeros(len(counts), bool)
-    for _ in range(_DEAD_REPAIR_PASSES):
+    if fill.any():
+        suspect = fill
+        repaired = counts.copy()
+        repaired[suspect] = np.interp(
+            tt[suspect], tt[~suspect], counts[~suspect])
+    while True:
         coarse = median_filter(repaired, size=width, mode="reflect")
         with np.errstate(invalid="ignore"):
-            found = (coarse > 0) & (counts < level_fraction * coarse)
+            found = suspect | (
+                (coarse > 0) & (counts < level_fraction * coarse))
         if found.all() or not found.any() or np.array_equal(found, suspect):
             break
         suspect = found
@@ -1013,7 +1042,8 @@ def dead_channels(
 
     out: list[DeadChannelRun] = []
     for a, b in _runs(low):
-        if tt[b] - tt[a] >= max_run_deg:
+        filled = step * np.count_nonzero(fill[a:b + 1])
+        if tt[b] - tt[a] - filled >= max_run_deg:
             continue                      # too long — see the docstring
         # Bounded by a live channel at the level on every side it *has* one,
         # or declined.  A run touching both ends is the whole pattern and has
@@ -1023,11 +1053,9 @@ def dead_channels(
         # weight-ratio test below is what actually separates a dead edge pair
         # from a cliff where the counts fall off (measured on the public D1B file
         # and a private Mythen operando set, and separately checked against
-        # private neutron PSD holds — see the docstring).  For a genuinely *interior* run this is unchanged and
-        # still load-bearing: one long enough to drag the level down is one
-        # whose own edge channel is the only one still reading below it.
-        # Without some bound a 1.9° interior dropout came back as a spurious
-        # *one-channel* run rather than as nothing.
+        # private neutron PSD holds — see the docstring).  For an *interior*
+        # run it is what stops a gap that dragged the level down from being
+        # quoted by its first channels alone.
         touches_low_edge = a == 0
         touches_high_edge = b == len(tt) - 1
         if touches_low_edge and touches_high_edge:
@@ -1232,7 +1260,6 @@ def counting_coverage(
 
 
 def diagnose(data: PatternData, *, wavelength: float | None = None,
-             baseline_lambda: float | None = None,
              source: object | None = None) -> PatternDiagnostics:
     """:class:`PatternDiagnostics` of a raw pattern.
 
@@ -1247,7 +1274,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     rather than silently relabelled.
     """
     require_two_theta(data, "background.diagnose()")
-    from .select import select_arpls_lambda
 
     mask = data.in_range_mask()
     tt = data.tt()[mask]
@@ -1341,9 +1367,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
         flags, searches = _contamination_flags(tt, net, sigma, ghost_idx, wavelength,
                                                source=source)
 
-    lam = (select_arpls_lambda(data).selected if baseline_lambda is None
-           else baseline_lambda)
-
     # the same envelope and net signal this function already computed, so the
     # sampling number is measured on exactly the pattern reported above
     steps, n_measured = _median_steps_per_fwhm(net, sigma)
@@ -1358,7 +1381,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     return PatternDiagnostics(
         n_points=len(tt),
         two_theta_min=float(tt[0]), two_theta_max=float(tt[-1]),
-        baseline_lambda=float(lam),
         noise_sigma_median=float(np.median(sigma)),
         peak_fraction=float(np.mean(peak_channels)),
         n_peaks=int(len(idx)),

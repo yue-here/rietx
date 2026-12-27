@@ -18,7 +18,8 @@ import { num } from "./table";
 export interface Region {
   two_theta_lo: number;
   two_theta_hi: number;
-  local_rwp: number;
+  /** `null` where every count in the region is zero */
+  local_rwp: number | null;
   chi2_share: number;
   max_abs_delta_over_sigma: number;
   n_reflections: number;

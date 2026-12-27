@@ -163,7 +163,7 @@ def _plan(*, texture: bool, stephens: bool) -> rx.RefinementPlan:
     stages.append(rx.Stage("sample_broadening", broadening,
                            seed=1e-4, strain_seed=800.0))
     stages.append(
-        rx.Stage("biso", ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]))
+        rx.Stage("biso", ["phases.0.atoms.Al.biso", "phases.0.atoms.O.biso"]))
     plan = rx.RefinementPlan(stages=stages)
     # WP-1123: the shipped convergence schedule, named rather than inherited.
     # Every stage but the last stops at 1e-6 and the last at the solver's own
@@ -317,7 +317,7 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
     #    cone, and the guard can.
     fired = [d for d in ani.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
     assert fired, "the out-of-cone refinement was not reported"
-    assert fired[-1].where == ["phases.0.microstrain"]
+    assert fired[-1].where == ["phases.0.microstrain", "phases.0.scale"]
     assert not [d for d in iso.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
 
     # the offending direction: hk0 is pushed to zero strain while 00l broadens.

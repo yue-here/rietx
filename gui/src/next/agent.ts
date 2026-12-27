@@ -114,7 +114,9 @@ export interface Agent {
   /** why auto did not take one of them: a key of the server's `WAITING` */
   held: Record<string, string>;
   /** the proposal the person's fit stands at, and the step to go back to */
-  taken: { node: string; from: string; why: string } | null;
+  taken: { node: string; from: string; why: string;
+           /** the calls that keep the settings a plain `checkout` would change */
+           kept?: string[] } | null;
   attached: boolean;
   agent: Doing;
   notes: Note[];

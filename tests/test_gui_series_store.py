@@ -270,6 +270,50 @@ def _no_answer(client, setup):
     assert status == 409 and payload["error"]["code"] == "NO_SERIES_RESULT", payload
 
 
+def test_a_series_saved_before_labels_carries_the_atoms_it_carried(tmp_path, ramp_files,
+                                                                    state_dir):
+    """A format "1" ``series.json`` and ``run.json`` count atoms by their place (WP-2140).
+    Both are read onto labels, and the list is written that way before the project's next
+    step, here one that reverses the atoms."""
+    root = tmp_path / "counted.rex"
+    session, httpd, client = _session(_project(root, ramp_files[0]), state_dir)
+    carry, held = ["phases.0.atoms.B.biso", "phases.*.scale"], ["phases.0.atoms.La.biso"]
+    try:
+        _stage(client, ramp_files, carry=carry, held=held)
+        _run(client)
+    finally:
+        _stop(session, httpd)
+
+    setup_file = root / store.SERIES_DIR / store.SERIES_FILE
+    for path in (setup_file, root / store.SERIES_DIR / store.ANSWER_DIR / store.RUN_FILE):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        assert (doc["format_version"], doc["carry"], doc["held"]) == ("2", carry, held)
+        doc.update(format_version="1", held=["phases.0.atoms.0.biso"],
+                   carry=["phases.0.atoms.1.biso", "phases.*.scale"])
+        path.write_text(json.dumps(doc), encoding="utf-8")
+    counted = setup_file.read_bytes()
+
+    def as_opened(changed: bool) -> None:
+        session, httpd, client = _session(rx.Project.open(root), state_dir)
+        try:
+            setup = client.get("/api/series")[1]
+            assert setup["saved_note"] is None and setup["has_result"]
+            assert (setup["settings"]["carry"], setup["settings"]["held"]) == (carry, held)
+            assert setup["changed_since_run"] is False
+            if not changed:
+                assert setup_file.read_bytes() == counted        # opening writes nothing
+                structure = client.get("/api/structure")[1]["structure"]
+                structure["phases"][0]["atoms"].reverse()
+                status, out = client.patch("/api/structure", {"structure": structure})
+                assert status == 200, out
+        finally:
+            _stop(session, httpd)
+
+    as_opened(False)
+    assert json.loads(setup_file.read_text(encoding="utf-8"))["carry"] == carry
+    as_opened(True)
+
+
 def test_a_changed_file_keeps_the_project_open_and_says_so(tmp_path, ramp_files,
                                                           state_dir):
     """A member whose bytes changed under the project is refused by its

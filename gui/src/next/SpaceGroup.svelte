@@ -28,7 +28,7 @@
    * person did not type steps aside when a filter is set: the two together
    * would leave an empty list.
    */
-  import { type Say } from "./console";
+  import { structureScript, type Say } from "./console";
   import { api } from "../api";
   import { entryLines, noteTone, siteLines, symbolChanged } from "../lib/symmetry";
   import SymbolText from "../SpaceGroup.svelte";
@@ -174,9 +174,9 @@
     busy = true;
     error = "";
     try {
-      await api.setSymmetry(phase, wanted);
-      say("call", `structure.phases[${phase}].space_group = "${wanted}"  # ref.edit(structure=…)`,
-          null);
+      const answer: any = await api.setSymmetry(phase, wanted);
+      say("call", `structure.phases[${phase}].space_group = ${JSON.stringify(wanted)}  # ref.edit(structure=…)`,
+          structureScript(answer.structure));
       onchanged();
       onclose();
     } catch (exc) {
@@ -318,7 +318,7 @@
   /* two equal boxes, as wide together as the field and its button above */
   .filters {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
     gap: 8px;
     margin-top: 8px;
   }

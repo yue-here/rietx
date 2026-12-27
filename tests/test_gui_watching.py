@@ -277,8 +277,8 @@ def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
              "/api/spacegroup": "?space_group=P%20m%20-3%20m"}
     bodies = {"/api/watch/show": {"node_id": node}, "/api/settings": {"ui": {"theme": "dark"}},
               "/api/preview": {"values": {"phases.0.cell.a": 4.16}},
-              "/api/params/formula": {"path": "phases.0.atoms.0.biso",
-                                      "formula": "= phases.0.atoms.1.biso"},
+              "/api/params/formula": {"path": "phases.0.atoms.La.biso",
+                                      "formula": "= phases.0.atoms.B.biso"},
               "/api/structure/symmetry/preview": {"space_group": "P m m m"},
               "/api/agent/view": {"project": str(root), "view": None}}
     answered = set()
@@ -339,6 +339,37 @@ def test_a_script_reads_a_watching_window_and_cannot_propose_to_it(tmp_path, roo
             live.propose(copy, "the cell is certified", title="Hold the cell")
         assert refused.value.code == "WATCHING"
         assert _bytes(root) == before
+    finally:
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_a_script_is_told_the_step_a_watching_window_shows(tmp_path, root):
+    """``history()`` answers the agent's newest step as the head and
+    ``result()`` the step on screen, so the printout named one step and gave
+    the other's fit (WP-2402)."""
+    from rietx.gui import attach, serve
+
+    project = rx.Project.open(root)
+    project.fit(plan="mccusker_default", telemetry=False)
+    session = WatchSession(root, state_dir=tmp_path / "state", poll=None)
+    httpd = serve(session, port=0, open_browser=False, block=False)
+    try:
+        newest = session.history()["head"]
+        nodes = {n["id"]: n for n in session.history()["nodes"]}
+        older = next(i for i in nodes if i != newest and nodes[i]["rwp"]
+                     and nodes[i]["rwp"] != nodes[newest]["rwp"])
+        session.show({"node_id": older})
+        live = attach(state_dir=tmp_path / "state")
+        assert live.head == older
+        assert live.result().statistics.rwp == pytest.approx(nodes[older]["rwp"], rel=1e-3)
+        printed = str(live)
+        assert f"at {older} (" in printed and f"at {newest} (" not in printed
+        assert f"the newest step is {newest}" in printed
+        assert live.copy_project(tmp_path / "copy").history.head == older
+        session.show({"node_id": None})
+        assert "the newest step is" not in str(attach(state_dir=tmp_path / "state"))
     finally:
         session.close()
         httpd.shutdown()
@@ -672,7 +703,7 @@ def test_the_command_line(tmp_path, root, capsys, monkeypatch):
     assert server.main(["--watch", "--scratch", str(root)]) == 2
     assert "--scratch" in capsys.readouterr().out
     served = []
-    monkeypatch.setattr(server._Server, "serve_forever", lambda self: served.append(self))
+    monkeypatch.setattr(server.LocalServer, "serve_forever", lambda self: served.append(self))
     before = _bytes(root)
     assert server.main(["--watch", str(root), "--no-open", "--port", "0",
                         "--machine", "--state-dir", str(tmp_path / "state")]) == 0

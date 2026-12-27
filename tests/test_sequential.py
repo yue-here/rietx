@@ -257,7 +257,7 @@ def test_an_entry_carries_the_records_a_removed_warning_left(thermal_patterns):
     and the entry had no ``restraints``."""
     structure, ins = _start_models()
     structure.phases[0].restraints = [rx.ValueRestraint(
-        path="phases.0.atoms.0.biso", target=3.0, sigma=0.01)]
+        path="phases.0.atoms.La.biso", target=3.0, sigma=0.01)]
     ins.geometry.capillary_radius_mm = 0.15
     series = rx.refine_sequential(thermal_patterns[:2], structure, ins,
                                   plan="mccusker_structural")
@@ -266,7 +266,7 @@ def test_an_entry_carries_the_records_a_removed_warning_left(thermal_patterns):
         assert abs(row.deviation_over_sigma) > 3.0
         assert row.computed == pytest.approx(
             next(p.value for p in entry.parameters
-                 if p.path == "phases.0.atoms.0.biso"))
+                 if p.path == "phases.0.atoms.La.biso"))
         assert entry.absorption is not None and entry.microstructure
     again = type(series).model_validate_json(series.model_dump_json())
     assert again.entries[1].restraints == series.entries[1].restraints
@@ -380,8 +380,8 @@ def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
 
 # -- a refined coordinate crosses the boundary (WP-1333) ------------------
 
-B_X = "phases.0.atoms.1.x"
-B_DOF = "phases.0.atoms.1.dof.0"
+B_X = "phases.0.atoms.B.x"
+B_DOF = "phases.0.atoms.B.dof.0"
 
 
 def test_a_refined_coordinate_is_carried_as_its_sites_displacement():
@@ -435,7 +435,7 @@ def test_a_site_moves_as_a_site_whatever_the_glob_names():
     """
     start_s, start_i = _with_an_8g_atom(0.30, 0.30, 0.30)
     _carry_into(start_s, start_i, _with_an_8g_atom(0.32, 0.32, 0.32),
-                ["phases.*.atoms.2.x"])
+                ["phases.*.atoms.O.x"])
     oxygen = start_s.phases[0].atoms[2]
     assert [oxygen.x.value, oxygen.y.value, oxygen.z.value] == pytest.approx(
         [0.32] * 3, abs=1e-15)
@@ -446,8 +446,8 @@ def test_a_site_moves_as_a_site_whatever_the_glob_names():
     assert [oxygen.x.value, oxygen.y.value, oxygen.z.value] == pytest.approx(
         [0.32] * 3, abs=1e-15)
     dofs = [e.path for e in ParameterTable(start_s, start_i).entries
-            if e.path.startswith("phases.0.atoms.2.dof.")]
-    assert dofs == ["phases.0.atoms.2.dof.0"]
+            if e.path.startswith("phases.0.atoms.O.dof.")]
+    assert dofs == ["phases.0.atoms.O.dof.0"]
 
 
 def test_a_carried_anchor_is_reanchored_once_per_table():
@@ -578,9 +578,9 @@ def test_a_tie_declared_in_constrain_holds_on_every_pattern(thermal_patterns):
     assert len(series) == 3
     for entry in series.entries:
         values = {p.path: p.value for p in entry.parameters}
-        assert values["phases.0.atoms.0.biso"] == values["phases.0.atoms.1.biso"]
+        assert values["phases.0.atoms.La.biso"] == values["phases.0.atoms.B.biso"]
         # and both are the variable driving them, not merely each other
-        assert values["vars.B_all"] == values["phases.0.atoms.0.biso"]
+        assert values["vars.B_all"] == values["phases.0.atoms.La.biso"]
 
     # obs/calc/diff PNGs to tests/output/ (gitignored), full range and a
     # low-angle zoom — house convention, and a tied fit is exactly the kind
@@ -993,7 +993,7 @@ def test_an_untied_series_leaves_the_same_pair_free_and_unequal(thermal_patterns
                                plan=_TIED)
     for entry in series.entries:
         values = {p.path: p.value for p in entry.parameters}
-        assert values["phases.0.atoms.0.biso"] != values["phases.0.atoms.1.biso"]
+        assert values["phases.0.atoms.La.biso"] != values["phases.0.atoms.B.biso"]
         assert "vars.B_all" not in values
 
 
@@ -2067,9 +2067,11 @@ def test_a_frame_no_better_than_the_background_is_stepped_over_and_not_failed(
     assert series[2].rwp_over_median == pytest.approx(1.0)      # joined no median
     assert {tuple(s.labels) for s in series.steps} == {("p002", "p003")}
     assert "SEQUENTIAL_UNRECOVERED" not in {d.code for d in series.diagnostics}
-    for d in _reseed_diagnostics(empty.model_copy(update={"reseeded": True})):
-        assert "The background alone reaches 0.0500, so no later pattern" in d.message
-        assert "UNRECOVERED" not in d.suggestion
+    # whichever of its equal attempts was kept, an empty frame has no reseed
+    for kept_cold in (True, False):
+        assert not _reseed_diagnostics(empty.model_copy(update={"reseeded": kept_cold}))
+    assert _reseed_diagnostics(series[2].model_copy(
+        update={"reseeded": True, "rwp_warm": 0.2}))
 
     # read off the entry, so a series read back steps over the same pattern
     back = SeriesResult.model_validate_json(series.model_dump_json())
@@ -2141,9 +2143,9 @@ def test_a_rung_that_clears_the_error_is_kept_and_seeds(thermal_patterns):
     assert "SEQUENTIAL_UNRECOVERED" not in [d.code for d in series.diagnostics]
 
 
-def test_both_series_codes_say_why_a_kept_cold_rung_was_rejected():
+def test_a_rejected_cold_rung_is_unrecovered_and_not_reseeded():
     """A cold rung kept as the least bad of three rejected attempts is called
-    a failed fit, and each code's clause names the error code it carries."""
+    a failed fit, by one code, which names the error code it carries."""
     entry = SeriesEntry(index=3, label="p3", status="converged", reseeded=True,
                         rung="cold", rungs_tried=["warm", "warm_staged", "cold"],
                         rwp_warm=0.97,
@@ -2153,10 +2155,7 @@ def test_both_series_codes_say_why_a_kept_cold_rung_was_rejected():
                         diagnostics=[Diagnostic(level="error",
                                                 code="SOME_ERROR",
                                                 where=[], message="")])
-    (reseed,) = _reseed_diagnostics(entry)
-    assert ("rejected too (converged but carries SOME_ERROR"
-            in reseed.message)
-    assert "SEQUENTIAL_UNRECOVERED" in reseed.suggestion
+    assert not _reseed_diagnostics(entry)
     (unrecovered,) = _unrecovered_diagnostics(entry)
     assert ("the attempt kept, the cold rung, converged but carries "
             "SOME_ERROR" in unrecovered.message)
@@ -2435,10 +2434,7 @@ def test_a_blank_frame_no_longer_reads_as_a_point_or_hides_a_step():
         e.rwp_over_median for e in series.entries[1:])
     assert blank_entry.rungs_tried == ["warm_staged", "cold"]
     assert blank_entry.carried is False and not _rejected(blank_entry)
-    assert {d.code for d in series.diagnostics if d.where == ["ramp_007"]} == {
-        "SEQUENTIAL_RESEED"}
-    assert all("good fit" not in d.suggestion for d in series.diagnostics
-               if d.where == ["ramp_007"])
+    assert not [d.code for d in series.diagnostics if d.where == ["ramp_007"]]
     # stepped over: it seeds no successor, so pattern 8 starts from pattern 6,
     # and it joins no median, so pattern 8's is over patterns 0-6
     assert blank_entry.seeded_from == 6
@@ -2485,21 +2481,17 @@ def test_the_rwp_ratio_is_over_the_accepted_median():
     assert reloaded.entries[0].rwp_over_median is None
 
 
-def test_a_diverged_cold_rung_is_not_called_a_good_fit():
-    """Every rung diverged and the cold one was the least bad: reseeded, and
-    SEQUENTIAL_UNRECOVERED calls it a failed fit, so the reseed text must not
-    call it a good one."""
-    from rietx.sequential import _reseed_diagnostics
-
+def test_a_diverged_cold_rung_is_not_called_reseeded():
+    """Every rung diverged and the cold one was the least bad:
+    SEQUENTIAL_UNRECOVERED calls it a failed fit, and nothing else speaks."""
     e = SeriesEntry(index=1, label="p1", status="diverged", reseeded=True,
                     rung="cold", rungs_tried=["warm", "warm_staged", "cold"],
                     rwp_warm=0.5,
                     statistics=Statistics(rwp=0.3, rp=0.3, rexp=0.04, chi2=1.0,
                                           gof=7.5, n_points=100,
                                           n_free_parameters=3))
-    (d,) = _reseed_diagnostics(e)
-    assert "good fit" not in d.suggestion
-    assert "SEQUENTIAL_UNRECOVERED" in d.suggestion
+    assert not _reseed_diagnostics(e)
+    assert [d.code for d in _unrecovered_diagnostics(e)] == ["SEQUENTIAL_UNRECOVERED"]
 
 
 def test_every_rung_writes_its_own_history_log(thermal_patterns, tmp_path):
@@ -2892,25 +2884,31 @@ def test_an_inert_parameter_steps_by_zero_esds():
     steps = _series_steps(real)
     # the signed step the verification ratio divides by (WP-1305)
     assert steps[0].step == pytest.approx(4.15962 - 4.15661)
-    assert steps[0].size_esd == pytest.approx((4.15962 - 4.15661) / 1e-5)
+    assert steps[0].size_esd == pytest.approx(
+        (4.15962 - 4.15661) / (1e-5 * np.sqrt(2.0)))
     # …and the pair it is between, as fields (WP-1469, issue #481)
     assert steps[0].labels == ("p1", "p2")
     assert steps[0].indices == (1, 2)
 
 
 def test_steps_sort_largest_first_and_an_unmeasured_size_last():
-    """Every consecutive pair is a row, sized by the *later* fit's esd, in
-    descending magnitude whatever its sign, and a step against no esd has no
-    size rather than an infinite one."""
+    """Every consecutive pair is a row, sized by the two fits' *combined* esd
+    (#1556), in descending magnitude whatever its sign, and a step with no esd
+    on either side has no size rather than an infinite one."""
     series = _synthetic_series("phases.0.cell.a",
                                [4.0, 4.001, 4.0, 4.0005, 4.0035],
-                               [1e-4, 1e-4, 2e-4, None, 1e-3])
+                               [3e-4, 4e-4, 3e-4, None, 1e-3])
     steps = _series_steps(series)
-    assert [s.indices for s in steps] == [(0, 1), (1, 2), (3, 4), (2, 3)]
-    assert steps[0].size_esd == pytest.approx(0.001 / 1e-4)
-    assert steps[1].size_esd == pytest.approx(-0.001 / 2e-4)
-    assert steps[2].size_esd == pytest.approx(0.003 / 1e-3)
-    assert steps[3].size_esd is None and steps[3].step == pytest.approx(5e-4)
+    assert [s.indices for s in steps] == [(0, 1), (1, 2), (2, 3), (3, 4)]
+    assert steps[0].size_esd == pytest.approx(0.001 / 5e-4)
+    assert steps[1].size_esd == pytest.approx(-0.001 / 5e-4)
+    # an esd missing on the later side, and on the earlier one
+    assert steps[2].size_esd is None and steps[2].step == pytest.approx(5e-4)
+    assert steps[3].size_esd is None and steps[3].step == pytest.approx(3e-3)
+    # the same step reads the same whichever side is the better measured
+    ends = [_series_steps(_synthetic_series("phases.0.cell.a", [4.0, 4.001], sd))
+            for sd in ([1e-4, 1e-3], [1e-3, 1e-4])]
+    assert ends[0][0].size_esd == pytest.approx(ends[1][0].size_esd)
     # one pattern is no step at all
     assert _series_steps(_synthetic_series("phases.0.cell.a", [4.0], [1e-4])) == []
 
@@ -2940,14 +2938,17 @@ _RAMP_SD[3] = 1.6e-3
 
 
 def test_a_quarantined_frame_has_no_step():
-    """A diverged pattern's two steps are not rows, and the planted one behind
-    it ranks first.  A high Rwp alone drops nothing since WP-2003 removed the
-    fence it was keyed on: the blank's steps lead, to be read beside its GoF
-    and Rexp."""
+    """A diverged pattern's two steps are not rows.  A high Rwp alone drops
+    nothing since WP-2003 removed the fence it was keyed on, so a converged
+    blank keeps both.  Its cell has a wide esd, and each step reads against it:
+    over the later pattern's esd alone (#1556) the step out of the blank read
+    1180 esd and hid the planted one."""
     path = "phases.0.cell.a"
     for kept in ({}, {"above": {3}}):
         steps = _series_steps(_fenced_series(path, _RAMP_A, _RAMP_SD, **kept))
-        assert "p3" in steps[0].labels
+        assert steps[0].labels == ("p5", "p6")
+        blank = [s for s in steps if "p3" in s.labels]
+        assert [abs(s.size_esd) for s in blank] == pytest.approx([4.86, 4.52], abs=0.01)
     steps = _series_steps(_fenced_series(path, _RAMP_A, _RAMP_SD, diverged={3}))
     assert not [s for s in steps if "p3" in s.labels]
     assert len(steps) == 7
@@ -3575,6 +3576,30 @@ def test_a_rerun_into_a_used_history_directory_is_refused_before_any_fit(
     assert sorted(f.name for f in hist.iterdir()) == ["a.jsonl", "b.cold.jsonl", "bb.jsonl"]
 
 
+@pytest.mark.parametrize("labels, said", [
+    (["300 K: a", "b"], "it holds :"),
+    (["a", "what?"], r"it holds \?"),
+    (["../up", "b"], "it holds /"),
+    (["a", "nul"], "for a device"),
+    (["a", "A"], "ignore case"),
+    (["a", "a.cold"], r"'a\.cold\.jsonl'"),
+    (["a", "x" * 201], "longer than 200 bytes"),
+])
+def test_a_label_that_cannot_name_its_log_is_refused_before_any_fit(
+        thermal_patterns, tmp_path, labels, said):
+    """On Windows a colon left every log an empty file, ``?`` raised after the
+    chain was done, and ``../`` wrote outside the folder.  One rule on every
+    system, the GUI's own; without a folder a label is only a name."""
+    structure, ins = _start_models()
+    ran = []
+    series = SequentialRefinement(structure, ins, history=tmp_path / "h")
+    with pytest.raises(ValueError, match=said):
+        series.fit(thermal_patterns[:2], labels=labels,
+                   prepare=lambda i, *a: ran.append(i))
+    assert not ran and not (tmp_path / "h").exists()
+    SequentialRefinement(structure, ins, history=True)._refuse_unusable_labels(labels)
+
+
 # -- Le Bail --------------------------------------------------------------
 
 @pytest.mark.slow
@@ -3754,7 +3779,10 @@ def test_a_cancelled_series_returns_what_it_completed():
     assert len(series) == 1
     assert len(runner.results_) == 1 and len(runner.trees_) == 1
     assert [d.code for d in series.diagnostics] == ["SEQUENTIAL_CANCELLED"]
-    assert "after 1 of 3 patterns" in series.diagnostics[0].message
+    # which patterns have no fit, since nothing else on the result names them
+    assert series.diagnostics[0].message == (
+        "The forward chain was cancelled after 1 of 3 patterns. "
+        "Patterns 1 (p001) to 2 (p002) have no fit.")
     # the completed pattern is a real fit with a real node
     assert series[0].node_id and series[0].statistics is not None
 
@@ -4237,7 +4265,8 @@ def test_the_full_cost_ranks_two_attempts_of_one_objective():
                    low_rwp, False) is True
 
 
-@pytest.mark.parametrize("change", ["sigma", "pawley", "restraints", "no_curves"])
+@pytest.mark.parametrize("change", ["sigma", "pawley", "restraints",
+                                    "stale_windows", "cell_put_back", "no_curves"])
 def test_two_attempts_of_different_objectives_fall_back_to_rwp(change):
     """S compares nothing across two objectives, so Rwp decides there."""
     from rietx.schemas.results import RestraintReport
@@ -4257,6 +4286,13 @@ def test_two_attempts_of_different_objectives_fall_back_to_rwp(change):
                                            n_restraints=2, weight_scale=1.0)
         low_rwp.restraints = RestraintReport(rows=[], restraint_chi2=0.0,
                                              n_restraints=2, weight_scale=0.5)
+    elif change == "stale_windows":
+        # its S is of the curve the frozen windows cut, not the published one
+        low_s.diagnostics = [Diagnostic(level="warning", message="cut",
+                                        code="STAGE_WINDOWS_STALE")]
+    elif change == "cell_put_back":
+        # its S is of the cell that left, and it publishes the one put back
+        low_s.stages[-1].cell_reset = ["phases.0.cell.a"]
     else:
         low_s.sigma = []
     assert not _same_objective(low_s, low_rwp)
@@ -4298,3 +4334,37 @@ def test_two_attempts_whose_sigma_differ_rank_under_the_patterns_own_sigma():
     widened.restraints = RestraintReport(rows=[], restraint_chi2=0.0, n_restraints=2,
                                          weight_scale=1.0)
     assert _better(widened, plain, data) is True
+
+
+def test_a_weight_fraction_has_a_gap_between_the_walks():
+    """The fraction is often the number wanted, and its two walks were compared
+    on the scales alone.  Its esd is the propagated one, in percent as its value.
+
+    Where the two fits left different phases out of the sum the two are not
+    fractions of one total, so the gap has no size.  An agreement index has no
+    esd in any fit and gets no row, and a fraction is never named as a path
+    nothing could judge.
+    """
+    forward, backward = _derived_series(), _derived_series()
+    backward.entries[0].qpa.phases[0].weight_fraction = 0.8
+    gaps, coverage = _direction_gaps(forward, backward)
+    rows = {(g.path, g.index): g for g in gaps if not g.path.startswith("phases.")}
+    # pattern 1 has no fraction in either walk; CaF2 only on pattern 0
+    assert set(rows) == {("qpa.LaB6", 0), ("qpa.LaB6", 2), ("qpa.CaF2", 0)}
+    top = rows["qpa.LaB6", 0]
+    assert (top.forward, top.backward) == (90.0, 80.0)
+    assert top.gap_esd == pytest.approx(10.0 / 2 ** 0.5)
+    assert rows["qpa.LaB6", 2].gap_esd is None  # no esd on that pattern
+    assert coverage == []
+
+    backward.entries[0].qpa.unmeasured_phases = ["CaF2"]
+    gaps, _ = _direction_gaps(forward, backward)
+    assert {g.gap_esd for g in gaps if g.path == "qpa.LaB6" and g.index == 0} == {None}
+
+    # one phase is 100 % in both by definition, which compares nothing
+    for series in (forward, backward):
+        for entry in series.entries:
+            if entry.qpa is not None:
+                entry.qpa.phases = [p for p in entry.qpa.phases if p.name == "LaB6"]
+    gaps, _ = _direction_gaps(forward, backward)
+    assert not [g for g in gaps if g.path.startswith("qpa.")]

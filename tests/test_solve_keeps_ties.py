@@ -14,6 +14,7 @@ Synthetic throughout.
 
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 
 import gemmi
@@ -65,7 +66,7 @@ def test_two_ions_on_one_position_keep_the_one_b_they_were_given():
     data = rx.PatternData(two_theta=S.GRID.tolist(), intensity=y.tolist(),
                           excluded_regions=[(line - 1, line + 1)])
     ref = rx.Refinement(rx.Structure(phases=[shared_site()]), S.neutron())
-    ref.tie_equal(["phases.0.atoms.1.biso", "phases.0.atoms.2.biso"])
+    ref.tie_equal(["phases.0.atoms.Mn1.biso", "phases.0.atoms.Fe1.biso"])
     ref.fit(data, two_theta_limits=(12, 100), plan=S.NUCLEAR_PLAN)
     solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Fe1"],
                                  ion={"Mn1": "Mn3+", "Fe1": "Fe3+"}, k=(0, 0, 0))
@@ -124,6 +125,11 @@ def moved(parent, row: str, by: float) -> Phase:
     return structure.phases[0]
 
 
+def by_label(row: str, phase) -> str:
+    """``atoms.1.biso`` with the label of ``phase``'s atom 1."""
+    return re.sub(r"(?<=atoms\.)\d+", lambda m: phase.atoms[int(m[0])].label, row)
+
+
 def model_numbers(phase) -> np.ndarray:
     return np.array([phase.scale.value, *phase.cell.lengths_angles(),
                      phase.lor_size.value, phase.lor_strain.value,
@@ -152,6 +158,7 @@ def test_a_carried_tie_moves_the_child_as_the_moved_parent_restates_it(
     parent = factory()
     if ".dof." in target and factory is K.tetragonal:
         pytest.skip("both atoms sit on fixed positions")
+    target, source = by_label(target, parent), by_label(source, parent)
     ref = rx.Refinement(rx.Structure(phases=[parent]), S.neutron())
     ref.tie(f"phases.0.{target}", f"phases.0.{source}", scale=scale, offset=offset)
     parent = ref.structure.phases[0]
@@ -191,11 +198,12 @@ def test_every_child_atom_of_a_split_site_follows_the_tie():
     statement = restated(parent, (0, "1/2", "1/2"), "magnetic")(parent)
     split = next(j for j in (0, 1) if sum(s == j for s, _ in statement.site_map) > 1)
     other = 1 - split
-    copies = [f"phases.0.atoms.{i}.biso" for i, (j, _c) in enumerate(statement.site_map)
+    copies = [f"phases.0.atoms.{statement.phase.atoms[i].label}.biso" for i, (j, _c) in enumerate(statement.site_map)
               if j == split]
     for target, source in ((split, other), (other, split)):
         ref = rx.Refinement(rx.Structure(phases=[parent]), S.neutron())
-        ref.tie(f"phases.0.atoms.{target}.biso", f"phases.0.atoms.{source}.biso")
+        ref.tie(by_label(f"phases.0.atoms.{target}.biso", parent),
+                by_label(f"phases.0.atoms.{source}.biso", parent))
         carried = T.ties_on_child(T.declared_ties(ref), parent, statement, 0)
         roots = {p: carried.ties[p].terms[0][0] if p in carried.ties else p
                  for p in copies}
@@ -214,9 +222,9 @@ def hexagonal() -> Phase:
 
 
 @pytest.mark.parametrize("factory, k, target, source, scale", [
-    (S.perovskite, HALF, "atoms.3.dof.0", "atoms.2.dof.0", 1.0),
-    (S.perovskite, (0, "1/2", 0), "atoms.3.dof.2", "atoms.0.dof.1", -1.0),
-    (hexagonal, HALF, "atoms.2.dof.0", "atoms.1.dof.0", -1.0)])
+    (S.perovskite, HALF, "atoms.O2.dof.0", "atoms.O1.dof.0", 1.0),
+    (S.perovskite, (0, "1/2", 0), "atoms.O2.dof.2", "atoms.A1.dof.1", -1.0),
+    (hexagonal, HALF, "atoms.O2.dof.0", "atoms.O1.dof.0", -1.0)])
 def test_a_coordinate_tie_is_carried_into_every_class(factory, k, target, source, scale):
     """An operation can take the atom outside the cell, and the builder brings
     the image back by a lattice vector the magnetic cell does not have.  Every
@@ -288,8 +296,8 @@ def references(monkeypatch):
 
 @pytest.mark.xdist_group("solve-keeps-ties")
 @pytest.mark.parametrize("target, source", [
-    ("phases.1.atoms.0.biso", "phases.0.atoms.0.biso"),
-    ("phases.0.atoms.0.biso", "phases.1.atoms.0.biso")])
+    ("phases.1.atoms.Al1.biso", "phases.0.atoms.A1.biso"),
+    ("phases.0.atoms.A1.biso", "phases.1.atoms.Al1.biso")])
 def test_a_tie_across_two_phases_holds_in_trials_and_reference(
         two_phases, references, target, source):
     ref = tied_fit(two_phases, lambda r: r.tie(target, source, scale=0.5, offset=0.1))
@@ -300,7 +308,7 @@ def test_a_tie_across_two_phases_holds_in_trials_and_reference(
                                                         for r in references]
     assert references and len(models) > len(references)
     for model in models:
-        b = {f"phases.{i}.atoms.0.biso": p.atoms[0].biso.value
+        b = {f"phases.{i}.atoms.{p.atoms[0].label}.biso": p.atoms[0].biso.value
              for i, p in enumerate(model.phases)}
         assert b[source] != 0.4       # it refined
         assert b[target] == pytest.approx(0.5 * b[source] + 0.1, abs=1e-12)
@@ -311,8 +319,8 @@ def test_a_tie_across_two_phases_holds_in_trials_and_reference(
 def test_a_formula_tie_holds(two_phases):
     def tie(r):
         r.add_variable("b", 0.2, vary=True, min=0.0)
-        r.tie("phases.0.atoms.0.biso", expression="2 * b")
-        r.tie("phases.0.atoms.1.biso", expression="b + 0.1")
+        r.tie("phases.0.atoms.A1.biso", expression="2 * b")
+        r.tie("phases.0.atoms.Mn1.biso", expression="b + 0.1")
     plan = rx.RefinementPlan(stages=[rx.Stage("one", [
         "phases.*.scale", "instrument.background.c*", "phases.*.cell.*", "vars.*",
         "phases.*.atoms.*.moment.dof*"])], closing_window_tol=None)
@@ -335,7 +343,7 @@ def test_a_variable_refines_with_the_rows_it_drives_in_the_package_plan(driven, 
     data = pattern([magnetic_perovskite(3.0)])
     ref = rx.Refinement(rx.Structure(phases=[S.perovskite()]), S.neutron())
     ref.add_variable("v", 1.0 if driven == "scale" else 0.4, vary=vary, min=0.0)
-    for row in {"scale": ["scale"], "biso": ["atoms.0.biso", "atoms.1.biso"]}[driven]:
+    for row in {"scale": ["scale"], "biso": ["atoms.A1.biso", "atoms.Mn1.biso"]}[driven]:
         ref.tie(f"phases.0.{row}", expression="v")
     ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", [
         "phases.*.scale", "instrument.background.c*", "phases.*.cell.*",
@@ -349,7 +357,7 @@ def test_a_variable_refines_with_the_rows_it_drives_in_the_package_plan(driven, 
     said = [c for c in solution.caveats if "the built-in plan refined vars.v" in c]
     assert len(said) == (vary is None)
     if said:
-        assert f"phases.0.{'scale' if driven == 'scale' else 'atoms.1.biso'}" in said[0]
+        assert f"phases.0.{'scale' if driven == 'scale' else 'atoms.Mn1.biso'}" in said[0]
 
 
 def test_a_package_stage_frees_only_the_variables_its_rows_follow():
@@ -358,13 +366,13 @@ def test_a_package_stage_frees_only_the_variables_its_rows_follow():
         ref.add_variable(name, 0.0 if name == "x" else 0.4)
     ref.tie("vars.s", "vars.root")
     ref.tie("phases.1.scale", expression="2 * s")
-    ref.tie("phases.0.atoms.0.dof.0", "vars.x")
+    ref.tie("phases.0.atoms.A1.dof.0", "vars.x")
     declared = T.declared_ties(ref)
     assert T.with_drivers(["phases.*.scale"], declared) == ["phases.*.scale", "vars.root"]
     assert T.with_drivers(["phases.*.cell.*"], declared) == ["phases.*.cell.*"]
     # and through a plain row that is itself tied
-    ref.tie("phases.0.atoms.0.biso", "phases.0.atoms.0.occ", scale=0.4)
-    ref.tie("phases.0.atoms.0.occ", "vars.x", offset=1.0)
+    ref.tie("phases.0.atoms.A1.biso", "phases.0.atoms.A1.occ", scale=0.4)
+    ref.tie("phases.0.atoms.A1.occ", "vars.x", offset=1.0)
     assert T.with_drivers(["phases.*.atoms.*.biso"], T.declared_ties(ref)) == [
         "phases.*.atoms.*.biso", "vars.x"]
 
@@ -388,8 +396,8 @@ def test_a_released_start_keeps_a_coordinate_on_its_variable(monkeypatch):
         magnetic=MagneticSymmetry(operations=list(ops), centerings=list(cent)))])
     ref = rx.Refinement(rx.Structure(phases=[model()]), S.neutron())
     ref.add_variable("x", 0.0)
-    ref.tie("phases.0.atoms.2.dof.0", "vars.x")
-    ref.tie("phases.0.atoms.2.biso", "vars.x", scale=20.0, offset=0.4)
+    ref.tie("phases.0.atoms.O1.dof.0", "vars.x")
+    ref.tie("phases.0.atoms.O1.biso", "vars.x", scale=20.0, offset=0.4)
     ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", [
         "phases.*.scale", "instrument.background.c*", "phases.*.cell.*",
         "phases.*.atoms.*.biso", "vars.*"])], closing_window_tol=None))
@@ -414,10 +422,10 @@ def test_a_tie_that_reaches_the_solved_phase_through_a_variable_is_kept():
     ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), aluminium(1.0)]), S.neutron())
     ref.add_variable("a", 0.4)
     ref.add_variable("unread", 0.4)
-    ref.tie("vars.a", "phases.0.atoms.0.biso")
-    ref.tie("phases.1.atoms.0.biso", "vars.a")
+    ref.tie("vars.a", "phases.0.atoms.A1.biso")
+    ref.tie("phases.1.atoms.Al1.biso", "vars.a")
     declared = T.declared_ties(ref)
-    assert list(declared.ties) == ["vars.a", "phases.1.atoms.0.biso"]
+    assert list(declared.ties) == ["vars.a", "phases.1.atoms.Al1.biso"]
     assert list(declared.variables) == ["a"]
 
 
@@ -567,8 +575,8 @@ UNSTATED = {
     "microstrain": (strained, HALF, "phases.0.microstrain.dof.1",
                     "phases.0.microstrain.dof.0", "phases.0.microstrain.dof.*",
                     "one coefficient becomes several"),
-    "mixed": (two_on_the_diagonal, (0, "1/2", 0), "phases.0.atoms.3.dof.0",
-              "phases.0.atoms.2.dof.0", "phases.0.atoms.*.dof.*",
+    "mixed": (two_on_the_diagonal, (0, "1/2", 0), "phases.0.atoms.F2.dof.0",
+              "phases.0.atoms.O2.dof.0", "phases.0.atoms.*.dof.*",
               "mixes several of F2")}
 
 
@@ -622,7 +630,7 @@ def test_an_unstated_tie_no_stage_moves_holds_as_it_stands(
     if plan is not None:
         kw["plan"] = rx.RefinementPlan(closing_window_tol=None, stages=[rx.Stage("all", [
             "phases.*.scale", "instrument.background.c*",
-            "phases.*.atoms.*.moment.dof*", "phases.0.atoms.2.dof.0"])])
+            "phases.*.atoms.*.moment.dof*", "phases.0.atoms.O2.dof.0"])])
     target = UNSTATED[case][2]
     ref = fitted()
     solution = rx.solve_magnetic(ref, data, **kw)
@@ -669,7 +677,7 @@ def test_an_unstated_tie_a_row_of_which_moves_is_refused_by_name(case, how, no_f
         # on the magnetic cell alone: the parent has no atom 6
         named = {"plan": glob, "one child row": {
             "microstrain": "phases.0.microstrain.dof.2",
-            "mixed": "phases.0.atoms.6.dof.0"}[case]}[how]
+            "mixed": "phases.0.atoms.F2_2.dof.0"}[case]}[how]
         kw["plan"] = rx.RefinementPlan(closing_window_tol=None, stages=[
             rx.Stage("scale", ["phases.*.scale", "phases.*.atoms.*.moment.dof*"]),
             rx.Stage("mine", ["phases.*.scale", "phases.*.atoms.*.moment.dof*", named])])
@@ -695,7 +703,7 @@ def test_an_unstated_tie_to_a_variable_is_read_through_what_else_it_drives(
         ref.add_variable("s", value)
         ref.tie("phases.0.microstrain.dof.0", "vars.s")
         if drives_b:
-            ref.tie("phases.0.atoms.1.biso", "vars.s", scale=0.4 / value)
+            ref.tie("phases.0.atoms.O1.biso", "vars.s", scale=0.4 / value)
     ref = fitted(tie)
     if not drives_b:
         assert rx.solve_magnetic(ref, data, **kw).verdict == "solved"
@@ -735,7 +743,7 @@ def test_a_held_cell_tied_to_a_variable_stands_unless_the_variable_moves(drives_
         ref.add_variable("c", 4.2)
         ref.tie("phases.0.cell.c", "vars.c")
         if drives_b:
-            ref.tie("phases.0.atoms.1.biso", "vars.c", scale=0.1)
+            ref.tie("phases.0.atoms.O1.biso", "vars.c", scale=0.1)
     ref = tied_fit(data, tie, [unnamed()])
     kw = dict(sites=["Mn1"], ion="Mn3+", k=HALF, tie_to_parent=True)
     if drives_b:

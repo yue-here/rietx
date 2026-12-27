@@ -507,13 +507,16 @@ input[type="checkbox"]:disabled {
   justify-content: flex-end;
   gap: 4px 10px;
   min-height: var(--bar-h);
-  padding: 2px 16px;
+  padding: 3px 16px;
 }
 
+/* a line high with no words in it, so words that arrive move no plot where the
+   controls stand under it */
 .gtitle {
   flex: 1 1 0;
   min-width: 9em;
   margin-right: 2px;
+  min-height: 1lh;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

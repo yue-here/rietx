@@ -528,7 +528,7 @@ def test_the_payload_carries_the_paths_the_parameter_table_owns(lab6):
     """A click on an atom must reach the row that already exists for it."""
     payload = s3.build(lab6, phase=0)
     assert [site["path"] for site in payload["sites"]] == [
-        "phases.0.atoms.0", "phases.0.atoms.1"]
+        "phases.0.atoms.La", "phases.0.atoms.B"]
     assert payload["phases"] == [lab6.phases[0].name]
 
 

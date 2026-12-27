@@ -65,7 +65,8 @@ nine and 9 % at fifteen, and with two or more in under 0.1 %.
 No field says whether the widths are directional.  Until WP-2004 ``detected``
 did, on an r² of one half, a ratio of 1.3 and six reflections: a reader who
 knows the specimen weighs the numbers better than a limit does.  ``settled``
-False marks numbers whose solves did not reach their minima.
+False marks numbers whose solves were cut short.  True says the stop was met,
+not that a minimum was: ``r2`` was then up to 0.052 off (:data:`_GAIN_TOL`).
 
 ``anisotropy`` is read off the Stephens fit, where both its widths are seen.
 
@@ -106,9 +107,9 @@ from ..crystallography.lattice import d_spacings
 from ..crystallography.stephens import monomial_matrix, stephens_basis
 from ..crystallography.symmetry import resolve_group
 from ..model import compiled
-from ..model.forward import CompiledModel, accumulate_planes
+from ..model.forward import CompiledModel, accumulate_columns, accumulate_planes
 from ..model.profiles.fcj import fcj_offsets_weights_batch
-from ..optimize import lapack, lm
+from ..optimize import lapack, lm, working_set
 from ..optimize.statistics import PINV_RCOND, _psd_pinv, covariance_from_factors
 from ..schemas.pattern import is_tof_model
 from ..strategy.staged import STRAIN_SEED_PPM
@@ -119,6 +120,12 @@ from .schemas import STRAIN_WIDTH_SIGMA, StrainAnalysis
 #: each trial width is built
 _C = np.degrees(1.0) * 1e-6
 
+#: The most unknowns, heights and widths together, a width fit's normal matrix
+#: is formed over whole: 290 MB.  At 3 905 reflections the two routes took the
+#: same time and the whole matrix twice the memory.
+#: *(Chosen: WP-1335, 2026-12-27 — it moves cost and no answer.)*
+_WHOLE_UNKNOWNS = 6000
+
 #: leverage share below which a reflection informs the fit but is not allowed
 #: to *name* the broadest or narrowest direction (see ``analyse_strain``)
 _QUOTABLE_WEIGHT_FRAC = 0.01
@@ -126,26 +133,28 @@ _QUOTABLE_WEIGHT_FRAC = 0.01
 #: How much χ² a width model may still have to gain when its solve stops, in
 #: units of its own reduced χ² (one unit is what a parameter gains from noise
 #: alone).  ``r2`` divides one fall in χ² by another, and noise alone makes the
-#: divisor about one unit per reflection, so past ten reflections a tenth of a
-#: unit stays under the two decimals ``r2`` is read to.  It too is a predicted
-#: gain and no bound: on simulated acridine ``r2`` reads up to 0.067 high.  See
-#: :func:`_solve`.
-_GAIN_TOL = 0.1
+#: divisor about one unit per reflection, so past two reflections a fiftieth of
+#: a unit stays under the two decimals ``r2`` is read to.  It is a predicted
+#: gain and no bound: with :data:`_GAIN_SHARE`, ``r2`` reads up to 0.052 high on
+#: simulated acridine, where widths the data hardly hold keep creeping, and
+#: 0.047 on LaMnO3.  See :func:`_solve`.
+_GAIN_TOL = 0.02
 
 #: The same, for the fit of a width per d-spacing, as a share of its fall in χ²,
-#: which is ``r2``'s divisor: half of ``r2``'s second decimal.  It is what one
-#: more step is predicted to gain and no bound on what is left: a slow solve
-#: leaves ``r2`` up to 0.060 high, and at 0.0005 it would be 0.020 (WP-2004).
-#: The same fit sets the scatter ``delta_bic`` is read against.
-_GAIN_SHARE = 0.005
+#: which is ``r2``'s divisor: a twentieth of ``r2``'s second decimal.  It is
+#: what one more step is predicted to gain and no bound on what is left, so it
+#: is set below that decimal and not at it (WP-2004 § 2026-12-25).  The same fit
+#: sets the scatter ``delta_bic`` is read against.
+_GAIN_SHARE = 0.0005
 
 #: Steps one solve may take before the row reads ``settled=False``.  A runaway
 #: guard, never the stop.
 _MAX_STEPS = 100
 
-#: Grid points per block of the normal matrix (:meth:`_Drawn.normal`), so its
-#: cost follows the peaks that share a block and not reflections × points.
-_BLOCK_POINTS = 2048
+#: The fewest grid points in a block of the normal matrix
+#: (:meth:`_Drawn.normal`).  A block is as long as the median peak window, so
+#: its cost follows the peaks that share it and not reflections × points.
+_BLOCK_POINTS = 512
 
 
 def _components(model: CompiledModel, values: dict[str, float], ip: int
@@ -272,20 +281,37 @@ class _Drawn:
         #: the phase as the fit left it
         self.start = _Trial(self, self.current, np.ones(self.n_group), omega)
 
-    def omega(self, width: np.ndarray) -> np.ndarray:
-        """Ω per row, at a strain coefficient Λ per reflection."""
+    def omega(self, width: np.ndarray, only: np.ndarray | None = None) -> np.ndarray:
+        """Ω per row, at a strain coefficient Λ per reflection.  ``only`` masks
+        the rows to draw, and the others stay zero."""
+        lay, nodes = self.lay, self.nodes
+        if only is not None and not only.all():
+            lay = copy.copy(lay)
+            lay.buckets = {n: rows[only[rows]] for n, rows in lay.buckets.items()}
+            nodes = {n: tuple(a[only[self.lay.buckets[n]]] for a in pair)
+                     for n, pair in nodes.items()}
         w1, w2 = self.model._peak_widths(
             self.gam_g, np.maximum(self.gam_l + width[self.lay.k] * self.tan, 0.0))
         return self.model._omega_batch(
-            self.lay, self.pos, w1, w2, self.finite, *self.apertures,
-            compiled.SPELL_BASIS, self.box, self.tail, nodes=self.nodes)
+            lay, self.pos, w1, w2, self.finite, *self.apertures,
+            compiled.SPELL_BASIS, self.box, self.tail, nodes=nodes)
 
-    def slope(self, width: np.ndarray, omega: np.ndarray) -> np.ndarray:
+    def slope(self, width: np.ndarray, omega: np.ndarray,
+              amp: np.ndarray | None = None) -> np.ndarray:
         """∂Ω/∂Λ per row, a forward difference of the model's own profile: a
         re-derivation here would have to duplicate the smear, the width
-        combination and the shape dispatch, and could drift from them."""
+        combination and the shape dispatch, and could drift from them.
+        A row the heights ``amp`` leave at zero has no width to
+        move, and is zero."""
         step = 1e-6
-        return (self.omega(width + step) - omega) / step
+        tall = self.intensity != 0.0
+        if amp is not None:
+            tall &= amp[self.group[self.lay.k]] != 0.0
+        out = self.omega(width + step, tall)
+        for j in np.flatnonzero(tall).tolist():
+            n = int(self.lay.width[j])
+            out[j, :n] = (out[j, :n] - omega[j, :n]) / step
+        return out
 
     def planes(self, width: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(Ω, ∂Ω/∂Λ) per row, at a strain coefficient Λ per reflection."""
@@ -298,51 +324,137 @@ class _Drawn:
         return self.target - self.sw * accumulate_planes(
             len(self.sw), [(self.lay, [(coef, omega)])])
 
-    def normal(self, planes: tuple[np.ndarray, np.ndarray], amp: np.ndarray,
-               jac: np.ndarray | None, resid: np.ndarray
+    def normal(self, planes: tuple[np.ndarray, np.ndarray | None],
+               amp: np.ndarray, jac: np.ndarray | None, resid: np.ndarray
                ) -> tuple[np.ndarray, np.ndarray]:
         """(JᵀJ, Jᵀr) over the group amplitudes, then the width parameters.
 
         ``jac`` is ∂Λ_k/∂p_j per reflection, or ``None`` where the parameters
-        are the groups' own Λ.  Built a block of grid points at a time from
-        the peaks whose windows reach it.
+        are the groups' own Λ.  Without a slope there are the amplitudes alone.
+        Built a block of grid points at a time from the peaks whose windows
+        reach it.  Its memory is the square of the unknowns, so on a crowded
+        pattern a width fit reads :meth:`design` in its place (:attr:`whole`).
         """
         lay, ng = self.lay, self.n_group
         omega, d_omega = planes
-        n_par = ng if jac is None else jac.shape[1]
+        n_par = 0 if d_omega is None else ng if jac is None else jac.shape[1]
         jtj = np.zeros((ng + n_par, ng + n_par))
         jtr = np.zeros(ng + n_par)
         row_group = self.group[lay.k]
         drawn = self.intensity != 0.0
-        for c0 in range(0, len(self.sw), _BLOCK_POINTS):
-            c1 = min(c0 + _BLOCK_POINTS, len(self.sw))
+        block = _BLOCK_POINTS
+        if len(lay.i0):     # a phase may have no line in range
+            block = max(block, int(np.median(lay.i1 - lay.i0)))
+        for c0 in range(0, len(self.sw), block):
+            c1 = min(c0 + block, len(self.sw))
             rows = np.nonzero(drawn & (lay.i0 < c1) & (lay.i1 > c0))[0]
             if not len(rows):
                 continue
             here, slot = np.unique(row_group[rows], return_inverse=True)
             n_here = len(here)
-            columns = np.zeros((n_here + (n_here if jac is None else n_par), c1 - c0))
+            wide_here = n_here if jac is None and n_par else n_par
+            columns = np.zeros((n_here + wide_here, c1 - c0))
             for j, g in zip(rows.tolist(), slot.tolist(), strict=True):
                 i0 = int(lay.i0[j])
                 lo, hi = max(i0, c0), min(int(lay.i1[j]), c1)
                 scale = self.intensity[j] * self.sw[lo:hi]
                 columns[g, lo - c0:hi - c0] += scale * omega[j, lo - i0:hi - i0]
+                if d_omega is None:
+                    continue
                 wide = (amp[row_group[j]] * scale) * d_omega[j, lo - i0:hi - i0]
                 if jac is None:
                     columns[n_here + g, lo - c0:hi - c0] += wide
                 else:
                     columns[n_here:, lo - c0:hi - c0] += jac[lay.k[j]][:, None] * wide
-            at = np.concatenate([here, ng + here if jac is None
+            at = np.concatenate([here, ng + here if wide_here and jac is None
                                  else np.arange(ng, ng + n_par)])
-            jtj[np.ix_(at, at)] += columns @ columns.T
+            jtj[np.ix_(at, at)] += lapack.gram(columns)
             jtr[at] += columns @ resid[c0:c1]
         return jtj, jtr
+
+    def heights(self) -> tuple[np.ndarray, np.ndarray]:
+        """:meth:`normal` over the heights alone, as the fit left the phase."""
+        at = self.start
+        return self.normal((at.omega, None), at.amp, None, at.resid)
+
+    @cached_property
+    def whole(self) -> bool:
+        """Whether a width fit solves its steps over every unknown at once.  It
+        does where few peaks overlap: the matrix is then nearly empty, most
+        heights are settled by the data, and one sparse solve is the cheapest.
+        A crowded pattern, or one past :data:`_WHOLE_UNKNOWNS`, solves on a
+        working set (:mod:`.optimize.working_set`).  The answer is the same."""
+        n = 2 * self.n_group
+        if n <= lm.BVLS_MAX_COLUMNS:
+            return True
+        first = np.full(self.n_group, len(self.sw))
+        last = np.zeros(self.n_group, dtype=np.int64)
+        seen = self.intensity != 0.0
+        group = self.group[self.lay.k[seen]]
+        np.minimum.at(first, group, self.lay.i0[seen])
+        np.maximum.at(last, group, self.lay.i1[seen])
+        reach = last > first
+        first, last = np.sort(first[reach]), last[reach]
+        # the pairs one of which ends before the other starts share no point
+        apart = len(first) * len(last) - int(np.searchsorted(first, last).sum())
+        shared = len(first) ** 2 - 2 * apart
+        return n <= _WHOLE_UNKNOWNS and shared <= working_set._SPARSE_FILL * self.n_group ** 2
+
+    @cached_property
+    def _rows_of(self) -> list[list[int]]:
+        """The rows that draw each group."""
+        out: list[list[int]] = [[] for _ in range(self.n_group)]
+        reach = (self.intensity != 0.0) & (self.lay.i1 > self.lay.i0)
+        for j in np.flatnonzero(reach).tolist():
+            out[self.group[self.lay.k[j]]].append(j)
+        return out
+
+    def columns(self, plane: np.ndarray, coef: np.ndarray
+                ) -> list[tuple[int, np.ndarray]]:
+        """Each group's own column over σ, ``Σ coef_j·plane_j`` of its rows, as
+        its first grid point and its values over its windows."""
+        lay, out = self.lay, []
+        for rows in self._rows_of:
+            rows = [j for j in rows if coef[j] != 0.0]
+            if not rows:
+                out.append((0, np.zeros(0)))
+                continue
+            if len(rows) == 1:
+                lo, hi = int(lay.i0[rows[0]]), int(lay.i1[rows[0]])
+                out.append((lo, coef[rows[0]] * plane[rows[0], :hi - lo]
+                            * self.sw[lo:hi]))
+                continue
+            lo = min(int(lay.i0[j]) for j in rows)
+            hi = max(int(lay.i1[j]) for j in rows)
+            drawn = np.zeros(hi - lo)
+            for j in rows:
+                i0, i1 = int(lay.i0[j]), int(lay.i1[j])
+                drawn[i0 - lo:i1 - lo] += coef[j] * plane[j, :i1 - i0]
+            out.append((lo, drawn * self.sw[lo:hi]))
+        return out
+
+    def design(self, at: _Trial, jac: np.ndarray | None) -> working_set.Columns:
+        """The columns :meth:`normal` multiplies, over the group amplitudes and
+        then the width parameters: memory grows with the peaks' windows, and a
+        height on zero draws no width."""
+        row_group = self.group[self.lay.k]
+        slope = self.slope(at.width, at.omega, at.amp)
+        wide = self.intensity * at.amp[row_group]
+        columns = self.columns(at.omega, self.intensity)
+        if jac is None:
+            columns += self.columns(slope, wide)
+        else:
+            columns += [(0, c * self.sw) for c in accumulate_columns(
+                len(self.sw), self.lay, slope, (wide[:, None] * jac[self.lay.k]).T)]
+        return working_set.Columns(columns, at.resid)
 
     def leverage(self, at: _Trial) -> np.ndarray:
         """Σ(∂y/∂Λ/σ)² per reflection, how hard the data hold its width; a
         degenerate group's is shared out over its members."""
+        wide = self.columns(self.slope(at.width, at.omega, at.amp),
+                            self.intensity * at.amp[self.group[self.lay.k]])
         share = np.bincount(self.group, minlength=self.n_group)
-        return (np.diag(at.normal[0])[self.n_group:] / share)[self.group]
+        return (np.array([c @ c for _, c in wide]) / share)[self.group]
 
 
 def drawn_phases(model: CompiledModel, values: dict[str, float]) -> list[_Drawn]:
@@ -350,7 +462,8 @@ def drawn_phases(model: CompiledModel, values: dict[str, float]) -> list[_Drawn]
     if model.mode != "rietveld" or is_tof_model(model):
         return []
     y_calc = model.evaluate(values)
-    return [_Drawn(model, values, ip, y_calc) for ip in range(len(model.phases))]
+    return [_Drawn(model, values, ip, y_calc)
+            for ip in range(len(model.phases))]
 
 
 class _Trial:
@@ -373,16 +486,23 @@ class _Trial:
     def normal(self) -> tuple[np.ndarray, np.ndarray]:
         """(JᵀJ, Jᵀr) over the group amplitudes, then the groups' own Λ."""
         return self.drawn.normal(
-            (self.omega, self.drawn.slope(self.width, self.omega)), self.amp,
+            (self.omega, self.drawn.slope(self.width, self.omega, self.amp)), self.amp,
             None, self.resid)
 
     def projected(self, jac: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
         """:attr:`normal` over the amplitudes and a model's own parameters,
-        ``jac`` = ∂Λ_k/∂p_j per reflection; ``None`` where those are Λ."""
+        ``jac`` = ∂Λ_k/∂p_j per reflection; ``None`` where those are Λ.  Where
+        the steps are solved on a working set (:attr:`_Drawn.whole`) nothing
+        else reads the groups' own, and it is built over those parameters
+        directly, a quarter of the matrix."""
+        ng = self.drawn.n_group
+        if jac is not None and not self.drawn.whole:
+            return self.drawn.normal(
+                (self.omega, self.drawn.slope(self.width, self.omega, self.amp)), self.amp,
+                jac, self.resid)
         jtj, jtr = self.normal
         if jac is None:
             return jtj, jtr
-        ng = self.drawn.n_group
         per_group = jac[self.drawn.first]
         cross = jtj[:ng, ng:] @ per_group
         return (np.block([[jtj[:ng, :ng], cross],
@@ -422,13 +542,15 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
     is another's divisor (:data:`_GAIN_SHARE`).
     ``low`` holds each parameter, and the rows of ``cone`` hold
     ``cone @ par ≥ 0``.  Each step is the fit's own, over both
-    (:func:`.lm._trial_step`), with Marquardt's (1963) scaling.
-    A step is kept only where it lowers χ² (Levenberg-Marquardt), so the
-    answer is a minimum and not a point on the way to one.  The solve stops
+    (:func:`.lm._trial_step`), with Marquardt's (1963) scaling.  On a
+    crowded pattern (:attr:`_Drawn.whole`) it is solved on the heights and
+    widths that are not held on their bounds (:mod:`.optimize.working_set`),
+    and certified over them all.
+    A step is kept only where it lowers χ² (Levenberg-Marquardt).  The solve stops
     when the most a further step is predicted to gain is under
     :data:`_GAIN_TOL`, at the damping the last refused step left (so a
     minimum on a zero width, where the slope is unbounded, ends it too).
-    That is the only accuracy its reader needs: the arm
+    It aims at the accuracy its reader needs: the arm
     compares the χ² of three width models.  Widths the data do not determine,
     such as those of two peaks at one position, may still be anywhere along
     their flat direction, and no number the arm reports depends on where.
@@ -441,29 +563,28 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
     x = np.concatenate([amp, par])
     low = np.concatenate([np.zeros(ng), low])
     high = np.full(len(x), np.inf)
+    whole = drawn.whole
     rows = [] if cone is None else [lm.LinearInequality(
-        T=np.hstack([np.zeros((len(cone), ng)), cone]), c=np.zeros(len(cone)),
-        label="strain", interior=True)]
+        T=np.hstack([np.zeros((len(cone), ng)), cone]) if whole else cone,
+        c=np.zeros(len(cone)), label="strain", interior=True)]
     if at is None:
         at = _Trial(drawn, width_of(par), amp)
     n_points = len(at.resid)
     # a pattern the model itself drew has no noise to measure against, and
     # its χ² stops falling at rounding
     floor = 1e-12 * float(drawn.target @ drawn.target)
+    held = None         # the bounds the last step was solved onto, a large solve's start
     for _ in range(_MAX_STEPS):
-        jtj, jtr = at.projected(jac_of(x[ng:]))
-        # a peak past the end of the pattern reaches it by the last of its
-        # tail, and as that peak narrows its column's square underflows.  The
-        # step solve divides by it, so such a column is made exactly zero,
-        # which the solve steps by zero
-        gone = np.diag(jtj) < np.finfo(np.float64).tiny / np.finfo(np.float64).eps
-        if gone.any():
-            jtj, jtr = jtj.copy(), jtr.copy()     # the trial's own is read again
-            jtj[gone], jtj[:, gone], jtr[gone] = 0.0, 0.0, 0.0
+        if whole:
+            step_at = _whole_step(at.projected(jac_of(x[ng:])), x, low, high, rows,
+                                  n_points)
+        else:
+            columns = drawn.design(at, jac_of(x[ng:]))
+
+            def step_at(damp, held, columns=columns):
+                return columns.step(damp, x, low, rows, held)
         while True:
-            step, side, _ = lm._trial_step(jtj, jtr, damp, x, low, high, rows,
-                                           n_rows=n_points, scale=None, check=None)
-            gain = float(2.0 * jtr @ step - step @ jtj @ step)
+            step, held, gain = step_at(damp, held)
             if not np.isfinite(gain):   # no damping mends it: not a minimum
                 return _Widths(at, x[ng:], False)
             enough = _GAIN_TOL * at.chi2 / n_points + floor
@@ -471,7 +592,7 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
                 enough = max(enough, _GAIN_SHARE * (share_of - at.chi2))
             if gain <= enough:
                 return _Widths(at, x[ng:], True)
-            landed = lm._landed(step, side, x, low, high)
+            landed = lm._landed(step, held, x, low, high)
             trial = _Trial(drawn, width_of(landed[ng:]), landed[:ng])
             if trial.chi2 < at.chi2:
                 break
@@ -480,6 +601,29 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
         damp = max(damp * (0.1 if ratio > 0.75 else 1.0 if ratio > 0.25 else 4.0), 1e-9)
         x, at = landed, trial
     return _Widths(at, x[ng:], False)
+
+
+def _whole_step(normal: tuple[np.ndarray, np.ndarray], x: np.ndarray,
+                low: np.ndarray, high: np.ndarray,
+                rows: list[lm.LinearInequality], n_points: int):
+    """:meth:`.working_set.Columns.step` off a whole normal matrix."""
+    jtj, jtr = normal
+    # a peak past the end of the pattern reaches it by the last of its
+    # tail, and as that peak narrows its column's square underflows.  The
+    # step solve divides by it, so such a column is made exactly zero,
+    # which the solve steps by zero
+    gone = np.diag(jtj) < np.finfo(np.float64).tiny / np.finfo(np.float64).eps
+    if gone.any():
+        jtj, jtr = jtj.copy(), jtr.copy()     # the trial's own is read again
+        jtj[gone], jtj[:, gone], jtr[gone] = 0.0, 0.0, 0.0
+    jtj = working_set._as_solved(jtj)
+
+    def step(damp: float, held: np.ndarray | None):
+        out, side, _ = lm._trial_step(jtj, jtr, damp, x, low, high, rows,
+                                      n_rows=n_points, scale=None, check=None, start=held)
+        return out, side, float(2.0 * jtr @ out - out @ jtj @ out)
+
+    return step
 
 
 def _isotropic(drawn: _Drawn, amp: np.ndarray, start: float,

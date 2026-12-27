@@ -77,8 +77,22 @@ function settle(head: HTMLElement, members: ReadonlySet<Member>) {
     const t = getComputedStyle(title);
     items.unshift({ width: px(t.minWidth) + px(t.marginLeft) + px(t.marginRight) });
   }
-  const next = folds(items, head.clientWidth - px(s.paddingLeft) - px(s.paddingRight), px(s.columnGap));
-  drawn.forEach((el, i) => of.get(el)?.fold(next[i + (title ? 1 : 0)]));
+  const room = head.clientWidth - px(s.paddingLeft) - px(s.paddingRight), gap = px(s.columnGap);
+  let next = folds(items, room, gap);
+  const wraps = rows(items.map((it, i) => (next[i] ? it.menu! : it.width)), room, gap) > 1;
+  if (title) {
+    next.shift();
+    items.shift();
+  }
+  // `data-title-first`: where one row is not enough, the title and the icon
+  // buttons take the first, so the choices fold by the room under them
+  if (wraps && head.hasAttribute("data-title-first")) {
+    const under = drawn.flatMap((el, i) => (el.matches(".ib") ? [] : [i]));
+    const f = folds(under.map((i) => items[i]), room, gap);
+    next = drawn.map((_, i) => f[under.indexOf(i)] ?? false);
+  }
+  head.toggleAttribute("data-wraps", wraps);
+  drawn.forEach((el, i) => of.get(el)?.fold(next[i]));
 }
 
 /** Put a choice on its title line. The answer takes it off again. */

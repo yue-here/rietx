@@ -134,12 +134,12 @@ describe("where two fits differ most (WP-2398)", () => {
 describe("what an attached agent sees, on the status bar (WP-2401)", () => {
   const seen = (over: Partial<Seen> = {}): Seen => ({ graph: "pattern", two_theta: null, selected: [],
     selected_peak: null, pattern_label: null, withheld: [], turned_off: false, ...over });
-  const named = new Map([["phases.0.atoms.4", "atom O1"], ["phases.0.cell.a", "a"]]);
+  const named = new Map([["phases.0.atoms.O4", "atom O1"], ["phases.0.cell.a", "a"]]);
   const said = (over: Partial<Seen>) => seesText(seen(over), named, "Pattern").replace("Agent sees: ", "");
 
   it("names the range and the one thing selected, as the window does", () => {
-    expect(said({ two_theta: [24, 31], selected: ["phases.0.atoms.4"] })).toBe("24.0–31.0° 2θ, atom O1");
-    expect(said({ selected: ["phases.0.atoms.4", "phases.0.cell.a"] })).toBe("2 selected");
+    expect(said({ two_theta: [24, 31], selected: ["phases.0.atoms.O4"] })).toBe("24.0–31.0° 2θ, atom O1");
+    expect(said({ selected: ["phases.0.atoms.O4", "phases.0.cell.a"] })).toBe("2 selected");
     expect(said({ two_theta: [24, 31], selected_peak: 25.816 })).toBe("24.0–31.0° 2θ, peak at 25.82°");
     expect(said({ pattern_label: "T300" })).toBe("pattern T300");
   });

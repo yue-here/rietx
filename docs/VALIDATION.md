@@ -384,6 +384,14 @@ Flat-plate absorption (thin specimen).
 
 **State:** not yet validated.
 
+### `automatic_divergence_slit`
+
+Automatic (variable) divergence slit.
+
+**Verified by:** unit tests `tests/test_divergence_slit.py::test_the_factor_is_the_beam_an_automatic_slit_lets_through`, `tests/test_divergence_slit.py::test_the_declared_slit_recovers_biso_and_the_fractions`
+
+**State:** not yet validated.
+
 ### `surface_roughness`
 
 Surface roughness (Suortti, Pitschke).
@@ -914,7 +922,7 @@ The only fixtures carrying **two** reference engines, and they disagree: 2668 pp
 
 **Referenced to:** the two engines' own spread on the same five free cell parameters.  A one-sided claim on purpose: it asserts WHERE in the argument this answer falls, not that either engine is right.  GSAS-II reports two SVD singularities and 100 % Mustrain;mx/;i correlation on this recipe and returns a negative crystallite size for phase 1, so neither reference is truth here
 
-**Measured:** worst deviation from TOPAS 96 ppm (bar 200) against an engine-to-engine gap of 2668 ppm (bar 1000); the ratio asserted under a tenth; 1.9.0 read 98 ppm
+**Measured:** worst deviation from TOPAS 73 ppm (bar 200) against an engine-to-engine gap of 2668 ppm (bar 1000); the ratio asserted under a tenth; 96 ppm before WP-1925 put dispersion on at 74.5 keV, 98 ppm on 1.9.0
 
 #### `test_drx_rwp_is_reported_beside_both_engines_and_gated_at_neither`
 
@@ -924,7 +932,7 @@ The only fixtures carrying **two** reference engines, and they disagree: 2668 pp
 
 **Referenced to:** deliberately nothing: an Rwp comparison is never this package's evidence, and the two references disagree by 3.5 percentage points on this specimen anyway.  The assertion is a 0.15 ceiling plus a 0.01 band on TOPAS, which is a sanity check and not an accuracy claim
 
-**Measured:** Rwp 7.322 % against TOPAS's 7.326 % and GSAS-II's 10.83 % (7.328 % on 1.9.0)
+**Measured:** Rwp 7.291 % against TOPAS's 7.326 % and GSAS-II's 10.83 % (7.328 % on 1.9.0)
 
 #### `test_drx_phase_scales_are_the_same_answer_as_topas`
 
@@ -964,7 +972,7 @@ The only fixtures carrying **two** reference engines, and they disagree: 2668 pp
 
 **Referenced to:** nothing, for the reason the DRX row gives; a 0.12 ceiling and a 0.01 band on TOPAS, which shares neither Z nor the negative-Y clamp with GSAS-II
 
-**Measured:** Rwp 8.410 % against TOPAS's 8.519 % and GSAS-II's 6.53 %; 1.9.0 read 8.801 %, before WP-2002's width twin hold and floor removal (#1113)
+**Measured:** Rwp 8.439 % against TOPAS's 8.519 % and GSAS-II's 6.53 %; 1.9.0 read 8.801 %, before WP-2002's width twin hold and floor removal (#1113)
 
 #### `test_lab6_declares_the_three_model_differences_it_has`
 
@@ -986,9 +994,9 @@ The only fixtures carrying **two** reference engines, and they disagree: 2668 pp
 
 **Referenced to:** the two engines' own answers for the same peak, from opposite ends: GSAS-II let it run to 8.77e10 deg 2theta at esd 0 (off the pattern, unmeasured) and TOPAS kept it at 1.63 deg with an esd 188x its own value.  Here it correlates with the low-order background at |rho| = 1 and its stage spends its budget.  A measured failure recorded as a result: the recipe is over-parameterised and no fit of it can say otherwise
 
-**Measured:** HIGH_CORRELATION on the peak against the background, and the last stage freeing it, the closing stage since WP-2002, never meeting the solver's own convergence test: since WP-1334 the slow-descent rule stops it at 123 evaluations (STAGE_SLOW_DESCENT), the declared extra_components stage spending its 400 (STAGE_MAX_ITER); GSAS-II's own committed position 8.77e10 with esd exactly 0
+**Measured:** HIGH_CORRELATION on the peak against the background, and the last stage freeing it, the closing stage since WP-2002, never meeting the solver's own convergence test: since WP-1334 the slow-descent rule stops it at 123 evaluations (STAGE_SLOW_DESCENT), the declared extra_components stage spending its 400 (its StageResult.status); GSAS-II's own committed position 8.77e10 with esd exactly 0
 
-**Diagnostics:** `HIGH_CORRELATION`, `STAGE_MAX_ITER`, `STAGE_SLOW_DESCENT`
+**Diagnostics:** `HIGH_CORRELATION`, `STAGE_SLOW_DESCENT`
 
 #### `test_the_written_tables_reproduce_the_answer_they_came_from`
 
@@ -1146,7 +1154,7 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 
 **Claims:** a phase the data *can* see is refined exactly as before the unsupported-phase hold existed (WP-1301)
 
-**Referenced to:** cpd-1c is 1.36 wt % fluorite by weighing — a trace phase that is genuinely there, and the counter-example params.vector.cell_window's docstring is built on: windowing every phase rather than only the invisible ones cost that fit its iteration budget and 2.7 wt % of its corundum. A hold is stronger than a window, so the same restriction has to hold, and it is asserted on the record rather than on the outcome
+**Referenced to:** cpd-1c is 1.36 wt % fluorite by weighing — a trace phase that is genuinely there: windowing every phase rather than only the invisible ones cost that fit its iteration budget and 2.7 wt % of its corundum. A hold is stronger than a window, so the same restriction has to hold, and it is asserted on the record rather than on the outcome
 
 **Measured:** no phase path held and none released across all nine stages, the closing stage included, and no PHASE_UNCONSTRAINED; from sample_broadening on the width twin hold holds U, X and Y, which the test excludes (WP-2002; 1.9.0 ran eight stages and held nothing); the fractions are the row above's
 
@@ -1822,7 +1830,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** 17 usable; supports_indexing True with m20/f_n absent for cause; four systems searched to completion; 12 candidates, certified cell first at -18 ppm, caveats exactly [fom_panel_reduced] so the grade holds at medium and best_or_none() still refuses -- the capping caveat is what keeps a 17-line high unreachable
 
-**Diagnostics:** `INDEX_PANEL_REDUCED`, `INDEX_DATA_INSUFFICIENT` asserted *absent*
+**Diagnostics:** `PEAK_LIST_TOO_SHORT`, `INDEX_DATA_INSUFFICIENT` asserted *absent*
 
 #### `test_a_hexagonal_lab_pattern_recovers_its_lattice`
 
@@ -2613,5 +2621,7 @@ should know about before trusting a number, each with what would close it.
 - **CI reports; it does not gate.** Branch protection needs a paid plan or a public repository, so nothing stops a red push landing on main today.  Every number in this document was produced by a green tree, but the enforcement that would keep it that way arrives with the v1.0 release (WP-1003).
 
 - **An emission line's own |F|^2 is not yet validated.** A line whose f' or f'' differs from line 0's by more than 0.5 % of Z gets a structure factor of its own (WP-2416).  It is verified against the one-line path, central differences and simulated patterns (tests/test_line_dispersion.py), and no measured pattern in tests/data declares a Kb line.  What would close it: an unfiltered Cu pattern of a weighed mixture holding Ni, Co or Fe, whose fractions the composition checks.
+
+- **Anomalous scattering above 70 keV is not yet validated.** f' and f'' from 70 to 200 keV are computed from EPDL2025 cross sections (WP-1925).  They are verified against Kissel's S-matrix factors, GSAS-II's printed values at 74.5 keV and McMaster's cross sections (tests/test_dispersion_high_energy.py): each is a calculation or a compilation, and no measured f' or f'' is compared.  What would close it: a pattern of a weighed mixture holding a Z > 56 phase, taken above 80 keV, whose fractions the composition checks.
 
 - **The manual background is not yet validated.** Its real-data rows compare it with the measured-blank arm on SRM 640c (WP-2382), and that arm's level is fitted: the blank's scale (0.84) and three Chebyshev terms.  So they verify the curve against another of this package's backgrounds.  What would close it: a background known without a refinement, such as an empty-container scan at the specimen scan's own monitor count with the specimen's transmission measured, so that its scale is computed rather than fitted.

@@ -23,10 +23,11 @@ import math
 import numbers
 import os
 import re
-from collections.abc import Sequence
-from typing import Any, ClassVar, Literal
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import (
+    BeforeValidator,
     Field,
     PrivateAttr,
     ValidationInfo,
@@ -35,6 +36,8 @@ from pydantic import (
     model_validator,
 )
 
+from .. import _atom_paths
+from .._nearmiss import did_you_mean
 from .common import (
     SCHEMA_VERSION,
     Base,
@@ -216,23 +219,18 @@ class Cell(Base):
 
     The six parameters carry no default box (``min=-inf, max=inf``, like
     every other bare ``Parameter`` field), on purpose (issue #283, WP-1528).
-    A finite stored bound is the *caller's claim*:
-    :func:`~rietx.params.vector.cell_window` keeps it and skips its own
-    runaway window on that side, and
-    :meth:`~rietx.params.vector.ParameterTable.bounds` is ordered so that
-    nothing makes a side finite ahead of it.  A box here would therefore act
-    on every free cell and switch off the runaway window on its side.  It would
-    also show in ``ParameterRow`` and the ``.rxt`` document as a claim the user
-    never made.  Under ``solver="trf"`` there is a third ground: scipy scales
+    A finite stored bound is the *caller's claim*, shown in ``ParameterRow``
+    and the ``.rxt`` document, and a box here would be a claim the user
+    never made.  Under ``solver="trf"`` there is a second ground: scipy scales
     its trust region by the distance to the bounds, so a box changes the step
     even when it is never reached (windowing every phase took the IUCr
     ``cpd-1c`` refit from 82 iterations to its 400 budget, and its corundum
     fraction from 6.30 to 9.04 wt %; those figures are TRF measurements).  The
-    default ``solver="lm"`` reads a box only when a step reaches it.  The limit lives in the solver instead: a
-    window frozen at each stage's start for phases the data cannot see
-    (``freeze_cell_windows``), and the post-solve
+    default ``solver="lm"`` reads a box only when a step reaches it.  The limit
+    is applied to the answer instead, by the post-solve
     :func:`~rietx.refine.reset_cell_runaway`, which puts a runaway phase's
-    cell back at the stage's start (``CELL_RUNAWAY``).  A
+    cell back at the stage's start (``CELL_RUNAWAY``), and a phase the data
+    cannot see has its cell held (``StageResult.held``).  A
     degenerate cell reached by the unbounded search is refused by
     :func:`~rietx.crystallography.lattice.d_spacings` and neutralised by the
     solver's own guard (``CELL_DEGENERATE_PROBE``).
@@ -285,6 +283,11 @@ class AnisoU(_InheritsDeclaredDefaults):
     u12: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="A^2"))
     u13: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="A^2"))
     u23: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="A^2"))
+    # The atom's ``(x, y, z, occ)`` where a fit ended with this tensor on a
+    # position that forbids it to one atom
+    # (``crystallography.twins.keep_landed_tensors``, WP-2418).  Private, so no
+    # document stores it and a model read back is checked as a statement.
+    _landed_at: tuple[float, float, float, float] | None = PrivateAttr(default=None)
 
     def values(self) -> tuple[float, float, float, float, float, float]:
         """(U11, U22, U33, U12, U13, U23) — the order used everywhere."""
@@ -665,14 +668,57 @@ class Atom(_InheritsDeclaredDefaults):
         return self
 
 
+def _label_not_index(value: Any) -> Any:
+    """Refuse an integer where a restraint names an atom (WP-2140).
+
+    Restraints named atoms by their place in ``Phase.atoms`` until schema
+    0.64.  A document holding one is read by
+    :func:`_restraints_named_by_index`, before this sees it.
+    """
+    if isinstance(value, numbers.Integral):
+        raise ValueError(
+            f"a restraint names an atom by its site label, not by its place in "
+            f"the list: give the label as text, which phase.atoms[{int(value)}].label "
+            f"holds, in place of {int(value)}")
+    return value
+
+
+#: How a restraint names an atom: by its site label, ``Atom.label``, which is
+#: unique in its phase (WP-2140; Yue's ruling, 2026-11-09).
+AtomLabel = Annotated[str, BeforeValidator(_label_not_index)]
+
+
+def _path_not_numbered(value: Any, info: ValidationInfo) -> Any:
+    """Refuse a restraint's path that names an atom by its place (WP-2140).
+
+    A restraint alone holds no atom list, so the message says where the label
+    is.  A stored document is read onto labels after it is parsed
+    (``RefinementTree.load``) and a structure document before
+    (:meth:`Structure._restraint_paths_on_labels`).
+    """
+    if (isinstance(value, str) and _atom_paths.is_numbered(value)
+            and not reading_stored_document(info)):
+        j = value.split("atoms.")[1].split(".")[0]
+        raise ValueError(
+            f"a parameter path names an atom by its label, not by its place in the "
+            f"list: {value!r} should have the label phase.atoms[{j}].label holds in "
+            f"place of {j}")
+    return value
+
+
+#: A parameter's dot-path in a restraint, its atom named by label.
+AtomPath = Annotated[str, BeforeValidator(_path_not_numbered)]
+
+
 class BondRestraint(Base):
     """A soft restraint on the distance between two atoms of one phase.
 
     Contributes a single residual row √weight·(d − target)/sigma (Waser, 1963,
     Acta Cryst. 16, 1091 — least squares with observational restraints), so a
     known chemical distance can stabilise an under-determined coordinate
-    without hard-constraining it.  ``atom_i``/``atom_j`` are **positional
-    indices** into ``Phase.atoms`` (the dot-path convention everywhere).
+    without hard-constraining it.  ``atom_i``/``atom_j`` are the two atoms'
+    **site labels** (``Atom.label``), so a restraint stays on its atoms when the
+    atom list is reordered (WP-2140).
 
     Distances obey periodic boundary conditions: the second atom is taken at
     the symmetry image ``R·x_j + t + n``.  ``op_index`` selects the rotation
@@ -683,8 +729,8 @@ class BondRestraint(Base):
     positions still move smoothly, only the discrete op/translation is fixed).
     """
 
-    atom_i: int
-    atom_j: int
+    atom_i: AtomLabel
+    atom_j: AtomLabel
     target: float  # Å
     sigma: float = Field(gt=0.0)  # Å
     weight: float = Field(default=1.0, ge=0.0)
@@ -706,9 +752,9 @@ class AngleRestraint(Base):
     [−1, 1] before ``arccos``) and are not a supported target.
     """
 
-    atom_i: int
-    atom_j: int  # vertex
-    atom_k: int
+    atom_i: AtomLabel
+    atom_j: AtomLabel  # vertex
+    atom_k: AtomLabel
     target_deg: float
     sigma: float = Field(gt=0.0)  # degrees
     weight: float = Field(default=1.0, ge=0.0)
@@ -721,18 +767,18 @@ class AngleRestraint(Base):
 class ValueRestraint(Base):
     """A soft restraint pulling a single parameter toward ``target``.
 
-    ``path`` is any dot-path in the model tree (e.g. ``phases.0.atoms.1.occ``);
+    ``path`` is any dot-path in the model tree (e.g. ``phases.0.atoms.O1.occ``);
     the row is √weight·(value − target)/sigma, linear in the physical value.
     """
 
-    path: str
+    path: AtomPath
     target: float
     sigma: float = Field(gt=0.0)
     weight: float = Field(default=1.0, ge=0.0)
 
 
 #: An occupancy path, the only kind a ``LinearRestraint`` records a value of.
-_OCC_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.occ$")
+_OCC_PATH = re.compile(rf"^{_atom_paths.BASE}\.occ$")
 
 
 class LinearRestraint(Base):
@@ -761,12 +807,12 @@ class LinearRestraint(Base):
     (``LINEAR_RESTRAINT_STALE``) rather than staying silent.
     """
 
-    terms: list[tuple[str, float]] = Field(min_length=1)
+    terms: list[tuple[AtomPath, float]] = Field(min_length=1)
     target: float = 0.0
     sigma: float = Field(gt=0.0)
     weight: float = Field(default=1.0, ge=0.0)
     label: str | None = None
-    occupancies: dict[str, float] = Field(default_factory=dict)
+    occupancies: dict[AtomPath, float] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _terms_are_a_row(self) -> "LinearRestraint":
@@ -790,7 +836,7 @@ class LinearRestraint(Base):
             raise ValueError("a linear restraint's target must be finite")
         if any(not _OCC_PATH.match(p) for p in self.occupancies):
             raise ValueError(
-                f"occupancies keys are occupancy paths (phases.i.atoms.j.occ): "
+                f"occupancies keys are occupancy paths (phases.0.atoms.O1.occ): "
                 f"{sorted(self.occupancies)}")
         return self
 
@@ -848,7 +894,7 @@ class ExpressionRestraint(Base):
     """
 
     expression: str
-    paths: dict[str, str] = Field(default_factory=dict)
+    paths: dict[str, AtomPath] = Field(default_factory=dict)
     target: float = 0.0
     sigma: float = Field(gt=0.0)
     weight: float = Field(default=1.0, ge=0.0)
@@ -1287,8 +1333,8 @@ class TetherRestraint(Base):
     distance.  Images as :class:`BondRestraint`.
     """
 
-    atom_i: int
-    atom_j: int
+    atom_i: AtomLabel
+    atom_j: AtomLabel
     max_distance: float = Field(gt=0.0)  # Å
     sigma: float = Field(gt=0.0)  # Å
     weight: float = Field(default=1.0, ge=0.0)
@@ -1310,8 +1356,8 @@ class AntiBumpRestraint(Base):
     not rebuild or freeze the list itself.
     """
 
-    atom_i: int
-    atom_j: int
+    atom_i: AtomLabel
+    atom_j: AtomLabel
     min_distance: float = Field(gt=0.0)  # Å
     sigma: float = Field(gt=0.0)  # Å
     weight: float = Field(default=1.0, ge=0.0)
@@ -1333,7 +1379,7 @@ class PlanarityRestraint(Base):
     159, which also asks for more than three sites); here the rows are the
     signed distances themselves, so the penalty is smooth at the plane.
 
-    ``atoms`` are positional indices into ``Phase.atoms``; an index may repeat
+    ``atoms`` are site labels (``Atom.label``); a label may repeat
     under a different image (a ring across an inversion centre).  Each entry's
     image is ``op_indices[k]``/``translations[k]`` as on
     :class:`BondRestraint`; an entry left ``None`` takes the minimum image
@@ -1345,7 +1391,7 @@ class PlanarityRestraint(Base):
     regular tetrahedron's corners) has no plane, and compiling it raises.
     """
 
-    atoms: list[int] = Field(min_length=4)
+    atoms: list[AtomLabel] = Field(min_length=4)
     sigma: float = Field(gt=0.0)  # Å
     weight: float = Field(default=1.0, ge=0.0)
     op_indices: list[int | None] | None = None
@@ -1384,7 +1430,7 @@ class TorsionRestraint(Base):
     (``model.restraints._torsion_row_partials``), so a geometry row is a
     restraint row, as for bonds and angles (WP-1072's reuse rule).
 
-    ``atoms`` are four positional indices into ``Phase.atoms`` in chain order.
+    ``atoms`` are four site labels (``Atom.label``) in chain order.
     Images are given or resolved entry by entry, as on
     :class:`PlanarityRestraint`: ``op_indices[k]``/``translations[k]`` name an
     entry's image (an index into the atom's orbit, as on
@@ -1395,7 +1441,7 @@ class TorsionRestraint(Base):
     one raises.
     """
 
-    atoms: list[int] = Field(min_length=4, max_length=4)
+    atoms: list[AtomLabel] = Field(min_length=4, max_length=4)
     target_deg: float
     sigma: float = Field(gt=0.0)  # degrees
     weight: float = Field(default=1.0, ge=0.0)
@@ -1430,6 +1476,113 @@ class TorsionRestraint(Base):
 #: convention).
 Restraint = (BondRestraint | AngleRestraint | ValueRestraint | TetherRestraint
              | AntiBumpRestraint | PlanarityRestraint | TorsionRestraint)
+
+#: A restraint kind as a message names it.
+_RESTRAINT_KIND = {"BondRestraint": "bond", "AngleRestraint": "angle",
+                   "ValueRestraint": "value", "TetherRestraint": "tether",
+                   "AntiBumpRestraint": "anti-bump", "PlanarityRestraint": "planarity",
+                   "TorsionRestraint": "torsion"}
+
+
+def restraint_atoms(r: Restraint) -> list[tuple[str, str]]:
+    """``(field, label)`` for each atom restraint ``r`` names, in its own order.
+
+    Empty for a :class:`ValueRestraint`, which names a dot-path.
+    """
+    if isinstance(r, ValueRestraint):
+        return []
+    if isinstance(r, (PlanarityRestraint, TorsionRestraint)):
+        return [(f"atoms[{m}]", label) for m, label in enumerate(r.atoms)]
+    names = (("atom_i", "atom_j", "atom_k") if isinstance(r, AngleRestraint)
+             else ("atom_i", "atom_j"))
+    return [(name, getattr(r, name)) for name in names]
+
+
+def restraint_on(r: Restraint, names: Mapping[str, str]) -> Restraint:
+    """``r`` with each atom label ``names`` maps written as its new one."""
+    if not any(label in names for _, label in restraint_atoms(r)):
+        return r
+    if isinstance(r, (PlanarityRestraint, TorsionRestraint)):
+        return r.model_copy(update={"atoms": [names.get(x, x) for x in r.atoms]})
+    return r.model_copy(update={f: names.get(x, x) for f, x in restraint_atoms(r)})
+
+
+def _restraints_named_by_index(data: Any, stored: bool) -> tuple[Any, list[tuple[int, str, str]]]:
+    """A stored phase whose restraints number their atoms, read onto labels (WP-2140).
+
+    Before schema 0.64 a restraint held each atom's place in ``Phase.atoms``.
+    An integer in such a field is that spelling and nothing else, since a label
+    is text, and the list it counts is in the same document.  So the read needs
+    no version and happens wherever a document is parsed: a history, a
+    structure the caller dumped.
+
+    Two old documents need more.  A phase could repeat a label, and a restraint
+    on one of the repeats then has no label of its own.  In a ``stored``
+    document, whose reader reports it, those repeats are renamed as a structure
+    reader renames them (:func:`~rietx.crystallography.twins.renamed_labels`);
+    any other repeats the label still, and the phase refuses it.  And a history could
+    hold a number past the end of the list, which is kept as ``"index 7"``: no
+    label holds a space, so it names no atom, and the refusal says what it was.
+
+    Returns the document (the argument itself when nothing changed, never
+    written to) and the renames as ``(index, old, new)``.
+    """
+    if not isinstance(data, Mapping):
+        return data, []
+    rows, atoms = data.get("restraints"), data.get("atoms")
+    if not isinstance(rows, (list, tuple)) or not isinstance(atoms, (list, tuple)):
+        return data, []
+
+    def is_index(v: Any) -> bool:
+        return isinstance(v, numbers.Integral) and not isinstance(v, bool)
+
+    def indices(row: Any) -> list[int]:
+        if not isinstance(row, Mapping):
+            return []
+        many = row.get("atoms")
+        named = [row.get(k) for k in ("atom_i", "atom_j", "atom_k")]
+        return [int(v) for v in named + (list(many) if isinstance(many, (list, tuple))
+                                         else []) if is_index(v)]
+
+    used = {j for row in rows for j in indices(row)}
+    if not used:
+        return data, []
+    labels = [a.get("label") if isinstance(a, Mapping) else getattr(a, "label", None)
+              for a in atoms]
+    if not all(isinstance(label, str) for label in labels):
+        return data, []              # the atoms' own refusal says what is wrong
+    out = dict(data)
+    renames: list[tuple[int, str, str]] = []
+    twice = {labels[j] for j in used if 0 <= j < len(labels)
+             } & set(repeated_labels(labels))
+    if stored and twice:
+        from ..crystallography.twins import renamed_labels
+
+        renames = [r for r in renamed_labels(labels) if r[1] in twice]
+        renamed = list(atoms)
+        for j, _, new in renames:
+            a = atoms[j]
+            renamed[j] = ({**a, "label": new} if isinstance(a, Mapping)
+                          else a.model_copy(update={"label": new}))
+            labels[j] = new
+        out["atoms"] = renamed
+
+    def name(v: Any) -> Any:
+        if not is_index(v):
+            return v
+        return labels[v] if 0 <= v < len(labels) else f"index {int(v)}"
+
+    def read(row: Any) -> Any:
+        if not indices(row):
+            return row
+        new = {k: name(v) if k in ("atom_i", "atom_j", "atom_k") else v
+               for k, v in row.items()}
+        if isinstance(new.get("atoms"), (list, tuple)):
+            new["atoms"] = [name(v) for v in new["atoms"]]
+        return new
+
+    out["restraints"] = [read(row) for row in rows]
+    return out, renames
 
 
 class MagneticParent(Base):
@@ -1942,14 +2095,17 @@ LABEL_ALLOWED_CHARACTERS = frozenset(
 
 _DIGITS_ONLY = re.compile(r"[0-9]+")
 
+#: how many of a phase's labels a refusal lists when none is close
+_LABELS_LISTED = 8
+
 
 def label_segment_fault(label: str) -> str | None:
     """Why ``label`` cannot be a dot-path segment, or ``None`` when it can (WP-2140).
 
     A segment is ASCII letters, digits and ``_`` only
     (:data:`LABEL_ALLOWED_CHARACTERS`), not empty, and not digits only, since
-    ``phases.0.atoms.3`` names an atom by its index and a label ``3`` would
-    read as one.  Yue's ruling of 2026-12-02 puts every atom reference on its
+    ``phases.0.atoms.3`` named the fourth atom until schema 0.64 and a label
+    ``3`` would read as that place.  Yue's ruling of 2026-12-02 puts every atom reference on its
     label, so a label must be one segment; the allow-list is the ruling of
     2026-12-11.
     """
@@ -2137,8 +2293,9 @@ class Phase(_InheritsDeclaredDefaults):
     # a particle-size analysis; leave None (the default) for no correction.
     # Not a Parameter on purpose: it must never enter the least-squares fit.
     particle_radius_um: float | None = Field(default=None, gt=0.0)
-    # Formula units per cell, declared by the caller (WP-1340), read only by
-    # QPA's per-formula-unit mole fraction and the molar mass it reports.  QPA
+    # Formula units per cell, declared by the caller (WP-1340), read by QPA's
+    # per-formula-unit mole fraction, the molar mass it reports, and a written
+    # CIF's Z, formula and formula weight (#1600).  QPA
     # finds Z itself wherever the occupancy-weighted counts reduce to integers;
     # a solid solution such as La0.6Sr0.4FeO3 (Z = 4, counts La 2.4, Sr 1.6)
     # never does, and its formula unit is a choice the occupancies cannot
@@ -2687,48 +2844,101 @@ class Phase(_InheritsDeclaredDefaults):
                     f"{name} at its zero default (which is exactly off)")
         return self
 
+    #: the atoms :meth:`_restraints_by_label` renamed, for the reader's report
+    _labels_from_indices: tuple[tuple[int, str, str], ...] = PrivateAttr(default=())
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _restraints_by_label(cls, data: Any, handler, info: ValidationInfo) -> "Phase":
+        """Read restraints stored with atom numbers onto labels (WP-2140).
+
+        Not in an edit candidate
+        (:data:`~rietx.schemas.common.EDIT_CANDIDATE`): a page left open across
+        the change sends numbers that count the atom list it is editing away
+        from, so there a number is refused.
+        """
+        renames: list[tuple[int, str, str]] = []
+        if not validating_edit_candidate(info):
+            data, renames = _restraints_named_by_index(
+                data, stored=reading_stored_document(info))
+        out = handler(data)
+        if renames:
+            out._labels_from_indices = tuple(renames)
+        return out
+
+    def _with_labels(self, labels: Sequence[str]) -> "Phase":
+        """This phase with its atoms' labels replaced, and each restraint and
+        rigid body on the atoms it named.  Unvalidated, as a stored document's
+        reader needs (WP-2140)."""
+        was = [a.label for a in self.atoms]
+        once = {old: new for old, new in zip(was, labels, strict=True)
+                if old != new and was.count(old) == 1}
+
+        def named(names):
+            return type(names)(once.get(x, x) for x in names)
+
+        bodies = [b.model_copy(update={
+            "atoms": named(b.atoms), "riding": named(b.riding),
+            "torsions": [t.model_copy(update={"axis": named(t.axis), "moves": named(t.moves)})
+                         for t in b.torsions],
+            "zmatrix": [z.model_copy(update={"atom": once.get(z.atom, z.atom)})
+                        for z in b.zmatrix]}) for b in self.rigid_bodies]
+        return self.model_copy(update={
+            "atoms": [a if a.label == new else a.model_copy(update={"label": new})
+                      for a, new in zip(self.atoms, labels, strict=True)],
+            "restraints": [restraint_on(r, once) for r in self.restraints],
+            "rigid_bodies": bodies})
+
     @model_validator(mode="after")
     def _valid_restraints(self, info: ValidationInfo) -> "Phase":
         if not (reading_stored_document(info) or validating_edit_candidate(info)):
-            self._check_restraint_indices()
+            self._check_restraint_atoms()
         return self
 
-    def _check_restraint_indices(self) -> None:
-        """Each restraint's atom indices name an atom of this phase.
+    def _check_restraint_atoms(self) -> None:
+        """Each atom label a restraint holds names one atom of this phase.
 
-        Checked for every kind at construction and again at an edit
-        (:meth:`_check_atom_references`; WP-2121, WP-2140).  A stored document
+        Checked for every kind at construction, again at an edit
+        (:meth:`_check_atom_references`; WP-2121, WP-2140) and where a stage
+        compiles the rows.  A stored document
         opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`): until
         1.14 construction checked the bond, angle, planarity and torsion kinds
         alone, so a saved history may hold a tether or anti-bump restraint an
         edit accepted, and ``RefinementTree.load`` says so as
         ``HISTORY_ATOM_REFERENCES_KEPT``.
         """
-        n = len(self.atoms)
-
-        def check(idx: int, label: str) -> None:
-            if not 0 <= idx < n:
-                raise ValueError(
-                    f"phase {self.name!r} restraint references {label}={idx}, "
-                    f"but the phase has {n} atom(s) (indices 0..{n - 1})")
-
-        pairs = (BondRestraint, TetherRestraint, AntiBumpRestraint)
-        for r in self.restraints:
-            if isinstance(r, pairs):
-                check(r.atom_i, "atom_i")
-                check(r.atom_j, "atom_j")
-            elif isinstance(r, AngleRestraint):
-                check(r.atom_i, "atom_i")
-                check(r.atom_j, "atom_j")
-                check(r.atom_k, "atom_k")
-            elif isinstance(r, (PlanarityRestraint, TorsionRestraint)):
-                for k, idx in enumerate(r.atoms):
-                    check(idx, f"atoms[{k}]")
+        if not self.restraints:
+            return
+        labels = [a.label for a in self.atoms]
+        known, twice = set(labels), set(repeated_labels(labels))
+        for k, r in enumerate(self.restraints):
+            for field, label in restraint_atoms(r):
+                if label in known and label not in twice:
+                    continue
+                said = (f"phase {self.name!r}: restraint {k} "
+                        f"({_RESTRAINT_KIND[type(r).__name__]}) names atom "
+                        f"{label!r} as {field}")
+                if label in twice:
+                    raise ValueError(
+                        f"{said}, a label {labels.count(label)} atoms of the phase "
+                        f"hold; give each atom its own label")
+                if _DIGITS_ONLY.fullmatch(label):
+                    j = int(label)
+                    hint = ("a restraint names an atom by its label, not by its "
+                            "place in the list" + (
+                                f"; atoms[{j}] is {labels[j]!r}" if j < len(labels)
+                                else ""))
+                else:
+                    more = len(labels) - _LABELS_LISTED
+                    hint = (did_you_mean(label, labels) or
+                            f"its atoms are {', '.join(map(repr, labels[:_LABELS_LISTED]))}"
+                            + (f" and {more} more" if more > 0 else ""))
+                raise ValueError(f"{said}, which the phase does not have; {hint}")
 
     def _check_atom_references(self) -> None:
         """Re-run every check that a record naming this phase's atoms still names one.
 
-        Restraints name atoms by index, rigid bodies by label, and a mode record
+        Restraints and rigid bodies name atoms by label, and a mode record
         holds one row per atom.  Each is checked when the phase is built or its
         ``atoms`` assigned, but not after an in-place change to the list
         (``del phase.atoms[j]``, a swap) or a ``model_copy``, which is how a
@@ -2736,13 +2946,11 @@ class Phase(_InheritsDeclaredDefaults):
         Raises ``ValueError`` naming the first record that no longer fits.
         """
         self._refuse_repeated_labels()
-        self._check_restraint_indices()
+        self._check_restraint_atoms()
         self._bodies_name_their_atoms()
         self._modes_cover_the_atoms()
 
 
-#: A ``ValueRestraint`` path on an atom: its phase and atom index.
-_VALUE_ATOM_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)(?=\.|$)")
 #: A path on a phase: its index.
 _LINEAR_PHASE_PATH = re.compile(r"^phases\.(\d+)(?=\.|$)")
 
@@ -2803,13 +3011,45 @@ class Structure(Base):
     restraints: list[LinearRestraint | ExpressionRestraint] = Field(
         default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _restraint_paths_on_labels(cls, data: Any, info: ValidationInfo) -> Any:
+        """Read a structure document's restraint paths that number an atom onto labels.
+
+        A structure dumped before schema 0.64 holds ``phases.0.atoms.3.occ``
+        beside the list that number counts, and no label is all digits, so the
+        read needs no version, as :meth:`Phase._restraints_by_label`'s does not
+        (WP-2140).  A stored history is read as a whole by its own reader.
+        """
+        if (not isinstance(data, Mapping) or reading_stored_document(info)
+                or validating_edit_candidate(info)):
+            return data
+        phases = data.get("phases")
+        rows = [data.get("restraints"), *(p.get("restraints") for p in phases
+                                          if isinstance(p, Mapping))
+                ] if isinstance(phases, (list, tuple)) else []
+        if not any(isinstance(row, Mapping) for some in rows for row in some or ()):
+            return data
+        from .migrate import AtomNumbering, respelled
+
+        atoms = [p.get("atoms") if isinstance(p, Mapping) else getattr(p, "atoms", None)
+                 for p in phases]
+        if not all(isinstance(x, (list, tuple)) and all(
+                isinstance(a.get("label") if isinstance(a, Mapping) else a.label, str)
+                for a in x) for x in atoms):
+            return data              # the atoms' own refusal says what is wrong
+        text = AtomNumbering(atoms).text
+        return {**data, "restraints": respelled(data.get("restraints") or [], text),
+                "phases": [{**p, "restraints": respelled(p.get("restraints") or [], text)}
+                           if isinstance(p, Mapping) else p for p in phases]}
+
     @model_validator(mode="after")
     def _rows_name_phases_it_has(self) -> "Structure":
         """Every phase a structure-level restraint names is one of ``phases``.
 
         A new kind, so construction checks it: no stored document predates
         it.  The atom half is :meth:`_check_atom_references`'s, run at an
-        edit, for the reason :meth:`Phase._check_restraint_indices` gives.
+        edit, for the reason :meth:`Phase._check_restraint_atoms` gives.
         """
         n = len(self.phases)
         for k, r in enumerate(self.restraints):
@@ -2825,11 +3065,8 @@ class Structure(Base):
         """A structure-level restraint on an atom names an atom this structure has."""
         for k, r in enumerate(self.restraints):
             for path in r._named_paths():
-                m = _VALUE_ATOM_PATH.match(path)
-                if m is None:
-                    continue
-                ip, j = int(m.group(1)), int(m.group(2))
-                if not (ip < len(self.phases) and j < len(self.phases[ip].atoms)):
+                if (_atom_paths.split(path) is not None
+                        and _atom_paths.locate(path, self.phases) is None):
                     raise ValueError(
                         f"{r._kind} restraint {k} references {path}, but the "
                         f"structure has no such atom")
@@ -2846,17 +3083,14 @@ class Structure(Base):
         The path is a whole-model dot-path, so only the structure can check it;
         a path on an atom it lacks failed only at the next fit (WP-2121).  Run
         at construction and by :meth:`_check_atom_references`, and skipped in a
-        stored document for the reason :meth:`Phase._check_restraint_indices`
+        stored document for the reason :meth:`Phase._check_restraint_atoms`
         gives (WP-2140).
         """
         for phase in self.phases:
             for r in phase.restraints:
-                m = (_VALUE_ATOM_PATH.match(r.path) if isinstance(r, ValueRestraint)
-                     else None)
-                if m is None:
-                    continue
-                ip, j = int(m.group(1)), int(m.group(2))
-                if not (ip < len(self.phases) and j < len(self.phases[ip].atoms)):
+                if (isinstance(r, ValueRestraint)
+                        and _atom_paths.split(r.path) is not None
+                        and _atom_paths.locate(r.path, self.phases) is None):
                     raise ValueError(
                         f"phase {phase.name!r} restraint references {r.path}, but "
                         f"the structure has no such atom")

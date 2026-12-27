@@ -147,8 +147,8 @@ def test_two_files_each_name_their_own_phase(blank, tmp_path, pattern_file):  # 
              for n, text in (("whole", WHOLE), ("zircon", ZIRCON))]
     doc = _new(client, tmp_path, pattern_file, forms)
     assert _said(doc) == [(ANGLE, ["phases.1.cell.beta"]),
-                          (SPECIES, ["phases.1.atoms.0.species"]),
-                          (SPECIES, ["phases.1.atoms.1.species"])]
+                          (SPECIES, ["phases.1.atoms.Zr1.species"]),
+                          (SPECIES, ["phases.1.atoms.O1.species"])]
     # the first phase taken out: the rows follow the phase they are about
     structure = client.get("/api/structure")[1]["structure"]
     structure["phases"] = structure["phases"][1:]
@@ -229,7 +229,7 @@ def test_a_row_follows_its_atom(blank, tmp_path, pattern_file):  # noqa: F811
     del structure["phases"][0]["atoms"][0]
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     assert _said(client.get("/api/project")[1]) == [
-        (ANGLE, ["phases.0.cell.beta"]), (SPECIES, ["phases.0.atoms.0.species"])]
+        (ANGLE, ["phases.0.cell.beta"]), (SPECIES, ["phases.0.atoms.O1.species"])]
 
 
 def test_a_phase_never_takes_its_namesakes_notes(blank, tmp_path, pattern_file):  # noqa: F811

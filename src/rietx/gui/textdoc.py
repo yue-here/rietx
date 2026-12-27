@@ -7,7 +7,7 @@ and its purpose is the edit that a form cannot express: change forty vary flags
 with a rectangular selection, read the whole model in one screen, diff two
 protocols by eye.
 
-    rxt 1
+    rxt 2
     project "nac"
     pattern "11BM_NAC.fxye"          # fxye, sha256 9f3ac2…, 45001 pts, 3–155°, σ from file
     mode rietveld
@@ -23,7 +23,7 @@ protocols by eye.
       cell.a        @ 10.251285      min 10.1  max 10.4  esd 3.1e-05
       cell.b          10.251285      = cell.a
       scale         @ 1.234e-06      min 0
-      atoms.0.biso  @ 0.52           min 0  max 25            # Na1 Na
+      atoms.Na1.biso  @ 0.52           min 0  max 25            # Na1 Na
     instrument
       zero_shift    @ 0.0021
       background.c0 @ 118.4
@@ -77,17 +77,18 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
-from fnmatch import fnmatch
+from dataclasses import dataclass, field, replace
+from fnmatch import fnmatchcase
 from typing import Any, get_args
 
 from pydantic import BaseModel, ValidationError
 
+from .. import _atom_paths
 from .._about import TEXTDOC_MAGIC
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode, Parameter, legacy_transform_bounds
 from ..schemas.indexing import PeakFlag
-from ..schemas.migrate import migrate_document_text
+from ..schemas.migrate import AtomNumbering, migrate_document_text, respelled
 from ..schemas.plan import (
     PlanSpec,
     StageSpec,
@@ -107,7 +108,12 @@ from . import method as method_mod
 #: the comment says what changed — no classification, no digest (WP-1117).
 #: WP-1017 injects this into the manual as a fenced constant, so a bump that
 #: misses the manual fails the docs build.
-FORMAT_VERSION = "1"
+#: "2" (WP-2140): a row and a stage name an atom by its label (``atoms.O1.biso``).
+FORMAT_VERSION = "2"
+
+#: The version that named an atom by its place in the list (``atoms.0.biso``).
+#: :func:`changes` still reads one, against the live model's atoms.
+_PLACES_VERSION = "1"
 
 #: Significant digits every value renders at.  See the module docstring: the
 #: document is a lossy view and ``changes`` is what makes that safe.
@@ -185,6 +191,12 @@ _KEYWORDS = (TEXTDOC_MAGIC, "project", "pattern", "mode", "limits", "excluded", 
 _WORDS_TAKEN = {TEXTDOC_MAGIC: 1, "mode": 1, "plan": 1, "guard": 1, "tolerance": 1,
                 "peaks": 1, "instrument": 0}
 
+#: Keywords with one value for the whole document.  A second line would drop
+#: the first without a word, so it is refused.  ``plan`` is left out: a named
+#: plan is chosen by uncommenting its line, and the last one decides (WP-2389).
+_ONE_LINE = (TEXTDOC_MAGIC, "project", "pattern", "mode", "limits", "guard",
+             "tolerance", "passes", "support", "closing", "shift", "peaks")
+
 _FLAG_WORDS = ("locked", "mode-fixed", "held")
 _PAIR_WORDS = ("min", "max", "esd")
 
@@ -199,7 +211,7 @@ _LEGACY_TRANSFORM_WORDS = ("softplus", "logit")
 #: read-only check below cannot disagree about what an annotation *is*.
 #:
 #: ``tie`` is **last**, and that is a grammar decision rather than taste: a tie
-#: reads ``= 0.1993 + 1·phases.0.atoms.1.dof.0`` — spaces and all — so ``=``
+#: reads ``= 0.1993 + 1·phases.0.atoms.O2.dof.0`` — spaces and all — so ``=``
 #: has to run to the end of the line to be unambiguous.  Rendering it in the
 #: middle produced a document this module's own parser could not read back, which
 #: is what the round-trip test exists to catch.
@@ -276,7 +288,7 @@ class ParsedDocument:
     #: value here rather than the absence of one
     tolerance: float | None = None
     tolerance_set: bool = False
-    #: the ``passes`` line (WP-1323), ``None`` when absent: one pass is the default
+    #: the ``passes`` line (WP-1323), ``None`` when absent, which is the default cap
     passes: int | None = None
     #: the ``support`` line's value (WP-2002, B1), and whether it appeared at
     #: all, for ``tolerance``'s reason: ``none`` (no absent-phase hold) is a
@@ -518,8 +530,8 @@ def _render_plan(doc: ProjectDoc, geometry: str | None = None,
     lines.append(f"tolerance {tol}".ljust(34)
                  + "# intermediate_ftol: every declared stage but the last "
                    "('none' = converge them all)")
-    # shown only above its default, like ``guard``: a Le Bail job's cap, which
-    # an edit through the document would otherwise reset to one pass
+    # shown only away from its default, like ``guard``: a Le Bail job's cap,
+    # which an edit through the document would otherwise reset
     if spec.lebail_passes != PlanSpec().lebail_passes:
         lines.append(f"passes {spec.lebail_passes}".ljust(34)
                      + "# lebail_passes: Le Bail runs this plan up to N times, "
@@ -548,10 +560,11 @@ def _render_plan(doc: ProjectDoc, geometry: str | None = None,
         lines.append(f"shift {shift}".ljust(34)
                      + "# shift_over_esd_tol: the last stage stops under this "
                        "shift/esd ('none' = at its ftol)")
-    width = max((len(s.name) for s in spec.stages), default=4)
+    names = [_stage_name(s.name) for s in spec.stages]
+    width = max(map(len, names), default=4)
     default = StageSpec(name="_")
-    for stage in spec.stages:
-        parts = [f"stage {stage.name.ljust(width)}  free "
+    for name, stage in zip(names, spec.stages, strict=True):
+        parts = [f"stage {name.ljust(width)}  free "
                  + ", ".join(stage.turn_on)]
         if stage.turn_off:
             parts.append(f"{STAGE_FIX_WORD} " + ", ".join(stage.turn_off))
@@ -561,6 +574,14 @@ def _render_plan(doc: ProjectDoc, geometry: str | None = None,
                 parts.append(f"{key} {_fmt(value) if isinstance(value, float) else value}")
         lines.append("   ".join(parts))
     return lines
+
+
+def _stage_name(name: str) -> str:
+    """A stage's name as its line writes it: double-quoted, as a project's and
+    a phase's are, where it is not one plain word (the Plan tab's own
+    ``stage 6``)."""
+    plain = len(name.split()) == 1 and name == name.strip() and name[0] != '"'
+    return name if plain and "#" not in name else f'"{name}"'
 
 
 def _render_block(header: str, prefix: str, all_rows, phase) -> list[str]:
@@ -655,10 +676,10 @@ def _atom_comment(phase, local: str) -> str:
     """``# La1 La`` on an atom row — which atom this dot-path belongs to."""
     if phase is None or not local.startswith("atoms."):
         return ""
-    try:
-        atom = phase.atoms[int(local.split(".")[1])]
-    except (IndexError, ValueError):
+    j = _atom_paths.place(local.split(".")[1], phase.atoms)
+    if j is None:
         return ""
+    atom = phase.atoms[j]
     return f"{atom.label} {atom.species}".strip()
 
 
@@ -734,6 +755,7 @@ def parse(text: str) -> ParsedDocument:
     phase_index: int | None = None
     in_peaks = False
     skipping = False   # below a header that did not read: one cause, one message
+    row_lines: dict[str, int] = {}
 
     def fail(n: int, message: str, raw: str, where: str = "") -> None:
         doc.errors.append(TextError(line=n, message=message, where=where,
@@ -756,7 +778,11 @@ def parse(text: str) -> ParsedDocument:
                         "'instrument' block", raw)
                 continue
             row = _parse_row(n, body, prefix, raw, fail)
-            if row is not None:
+            if row is not None and row.path in row_lines:
+                fail(n, f"{row.path} already has a row on line "
+                        f"{row_lines[row.path]}; keep one of the two", raw, row.path)
+            elif row is not None:
+                row_lines[row.path] = n
                 doc.rows.append(row)
             continue
 
@@ -773,6 +799,12 @@ def parse(text: str) -> ParsedDocument:
                     f"{RESERVED_BLOCKS[keyword]}; this build does not read it yet",
                  raw, keyword)
             prefix = None
+            continue
+        if keyword in _ONE_LINE and keyword in doc.lines:
+            fail(n, f"{keyword} is already set on line {doc.lines[keyword]}; "
+                    "keep one of the two", raw, keyword)
+            # its rows are still read, each against its own check
+            in_peaks, prefix = keyword == "peaks", None
             continue
         if keyword == "peaks":
             doc.lines.setdefault("peaks", n)
@@ -794,7 +826,7 @@ def parse(text: str) -> ParsedDocument:
 
         if keyword == TEXTDOC_MAGIC:
             doc.version = rest[0] if rest else ""
-            if doc.version != FORMAT_VERSION:
+            if doc.version not in (FORMAT_VERSION, _PLACES_VERSION):
                 fail(n, f"this build reads {TEXTDOC_MAGIC} {FORMAT_VERSION}, the "
                         f"document says {doc.version or '(nothing)'!r}", raw,
                      TEXTDOC_MAGIC)
@@ -822,10 +854,14 @@ def parse(text: str) -> ParsedDocument:
             else:
                 fail(n, "limits takes two numbers or 'none'", raw, "limits")
         elif keyword == "excluded":
+            # the lines add up, so a region goes on a line of its own, below the
+            # rendered ``excluded none`` too; 'none' after a region contradicts it
             doc.has_excluded = True
             if rest == ["none"]:
-                doc.excluded = []
-            elif len(rest) % 2 or any(_number(t) is None for t in rest):
+                if doc.excluded:
+                    fail(n, "'excluded none' contradicts the regions already "
+                            "excluded above it; keep one of the two", raw, "excluded")
+            elif not rest or len(rest) % 2 or any(_number(t) is None for t in rest):
                 fail(n, "excluded takes pairs of numbers (lo hi  lo hi …) "
                         "or 'none'", raw, "excluded")
             else:
@@ -837,7 +873,7 @@ def parse(text: str) -> ParsedDocument:
                 except ValueError as exc:
                     fail(n, str(exc), raw, "excluded")
                 else:
-                    doc.excluded = pairs
+                    doc.excluded += pairs
         elif keyword == "plan":
             # the last one decides: a plan uncommented under ``plan none``
             doc.plan_name = rest[0] if rest else ""
@@ -915,7 +951,9 @@ def parse(text: str) -> ParsedDocument:
             else:
                 doc.shift_set = True
         elif keyword == "stage":
-            stage = _parse_stage(n, rest, raw, fail)
+            named = _QUOTED_STAGE.match(body)
+            stage = _parse_stage(n, rest if named is None else
+                                 [named[1], *body[named.end():].split()], raw, fail)
             if stage is not None:
                 doc.stages.append(stage)
                 doc.stage_lines.append(n)
@@ -926,6 +964,12 @@ def parse(text: str) -> ParsedDocument:
                 prefix, skipping = None, True
                 continue
             phase_index = int(float(rest[0]))
+            if phase_index in doc.phases:
+                fail(n, f"phase {phase_index} already opens on line "
+                        f"{doc.phases[phase_index][0]}; keep one of the two", raw,
+                     "phase")
+                prefix, skipping = None, True
+                continue
             name, method, spare = _phase_header(body.partition(rest[0])[2])
             if spare:
                 message = (f"phase takes an index, a double-quoted name and "
@@ -955,6 +999,9 @@ def _parse_row(n: int, body: str, prefix: str, raw: str, fail) -> Row | None:
     legacy: list[str] = []
     while rest:
         word = rest.pop(0)
+        if word in annotations:
+            fail(n, f"{word!r} is on {local!r} twice; keep one of the two", raw, local)
+            return None
         if word in _PAIR_WORDS:
             if not rest:
                 fail(n, f"{word!r} needs a number after it", raw, local)
@@ -1009,7 +1056,14 @@ def _parse_peak_row(n: int, body: str, raw: str, fail) -> PeakRow | None:
                    flags=tokens[5:], text=raw.rstrip())
 
 
+#: A stage line's opening where its name is quoted.  The name runs to the last
+#: quote on the line, since nothing after it takes one.
+_QUOTED_STAGE = re.compile(r'stage\s+"(.*)"(?=\s|$)')
+
+
 def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
+    """One stage line.  ``free`` with nothing after it is a stage that frees
+    nothing, as the Plan tab adds one."""
     if not rest:
         fail(n, "stage takes a name, then 'free <globs>'", raw, "stage")
         return None
@@ -1038,6 +1092,10 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
                 fail(n, f"stage {name!r}: 'fix' takes '<glob>[, <glob>…]'", raw, name)
                 return None
             continue
+        if key in fields:
+            fail(n, f"stage {name!r}: {key!r} is on the line twice; keep one of "
+                    "the two", raw, name)
+            return None
         if key in STAGE_WORD_KEYS:
             words = STAGE_WORD_KEYS[key]
             if not tail or tail[0] not in words:
@@ -1053,9 +1111,6 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
             fail(n, message if key in keys else _hinted(message, key, stops), raw, name)
             return None
         fields[key] = float(tail.pop(0))
-    if not globs and not fixes:
-        fail(n, f"stage {name!r} frees nothing", raw, name)
-        return None
     for key in STAGE_INT_KEYS:
         if key in fields:
             fields[key] = int(fields[key])
@@ -1081,7 +1136,9 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
     def fail(line: int, message: str, where: str = "", text: str = "") -> None:
         errors.append(TextError(line=line, message=message, where=where, text=text))
 
-    if parsed.version != FORMAT_VERSION and not any(
+    if parsed.version == _PLACES_VERSION:
+        parsed = _on_labels(parsed, project.refinement.structure.phases)
+    elif parsed.version != FORMAT_VERSION and not any(
             e.where == TEXTDOC_MAGIC for e in errors):
         fail(1, f"the document must start with '{TEXTDOC_MAGIC} {FORMAT_VERSION}'",
              TEXTDOC_MAGIC)
@@ -1110,6 +1167,11 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             doc.excluded_regions):
         delta.settings["excluded_regions"] = [list(r) for r in parsed.excluded]
 
+    for line, stage in zip(parsed.stage_lines, parsed.stages, strict=True):
+        if numbered := _atom_paths.refusal(
+                [*stage.turn_on, *stage.turn_off],
+                project.refinement.structure.phases, past_end=False):
+            fail(line, numbered, stage.name)
     _plan_changes(parsed, doc, delta, fail,
                   project.refinement.instrument.geometry.kind,
                   method_mod.plan_mode(project.refinement.structure, doc.mode))
@@ -1144,6 +1206,21 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
     _row_changes(parsed, rows, models, delta, fail, orphaned)
     _peak_changes(parsed, project, delta, fail)
     return delta, errors
+
+
+def _on_labels(parsed: ParsedDocument, phases) -> ParsedDocument:
+    """A version 1 document read as this version: each atom's place in the live
+    model's list becomes its label (WP-2140).  Its ``plan none`` said that no
+    plan was chosen, which this version says beside the plan a run would use, so
+    it is no edit."""
+    count = AtomNumbering([ph.atoms for ph in phases])
+    rows = [replace(row, path=path, local=row.local if path == row.path else path,
+                    annotations=respelled(row.annotations, count.text))
+            for row in parsed.rows
+            for path in (count.globs([row.path], places=True) or [row.path])]
+    return replace(parsed, version=FORMAT_VERSION, rows=rows,
+                   plan_name=None if parsed.plan_name == "none" else parsed.plan_name,
+                   stages=count.stages(parsed.stages, places=True))
 
 
 def _line_of(parsed: ParsedDocument, keyword: str) -> int:
@@ -1182,6 +1259,11 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     _stage_words(parsed, current, fail)
 
     spec: PlanSpec | None = None
+    # an absent line means the default, which was 1 through 1.14.  Outside Le
+    # Bail nothing reads the cap, so an old document's absent line is no edit
+    # of a stored 1
+    passes = (1 if current.lebail_passes == 1 and mode != "lebail"
+              else PlanSpec().lebail_passes)
     if parsed.stages:
         spec = PlanSpec(stages=parsed.stages,
                         correlation_guard=(parsed.guard if parsed.guard is not None
@@ -1189,7 +1271,7 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
                         intermediate_ftol=(parsed.tolerance if parsed.tolerance_set
                                            else PlanSpec().intermediate_ftol),
                         lebail_passes=(parsed.passes if parsed.passes is not None
-                                       else PlanSpec().lebail_passes),
+                                       else passes),
                         phase_support_sigma=(parsed.support if parsed.support_set
                                              else PlanSpec().phase_support_sigma),
                         closing_window_tol=(parsed.closing if parsed.closing_set
@@ -1253,9 +1335,12 @@ def _schema_keeps(models: dict, row: Row) -> dict[str, float]:
     """
     *walk, name = row.path.split(".")
     holder: Any = models
-    for segment in walk:
+    for before, segment in zip(["", *walk], walk):
         if isinstance(holder, dict):
             holder = holder.get(segment)
+        elif isinstance(holder, list) and before == "atoms":
+            index = _atom_paths.place(segment, holder)
+            holder = None if index is None else holder[index]
         elif isinstance(holder, list):
             index = int(segment) if segment.isdigit() else len(holder)
             holder = holder[index] if index < len(holder) else None
@@ -1285,11 +1370,12 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
         if any(row.path.startswith(prefix) for prefix in orphaned):
             continue  # its block already failed; see the note in ``changes``
         if row.is_glob:
-            _glob_row(row, rows, delta, fail)
+            _glob_row(row, rows, delta, fail, models["phases"])
             continue
         live = rows.get(row.path)
         if live is None:
-            fail(row.line, _hinted(f"unknown parameter {row.path!r}", row.path, rows),
+            fail(row.line, _atom_paths.refusal([row.path], models["phases"])
+                 or _hinted(f"unknown parameter {row.path!r}", row.path, rows),
                  row.path, row.text)
             continue
         memo: list[dict[str, float]] = []
@@ -1333,7 +1419,7 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
         _check_annotations(row, live, fail, kept)
 
 
-def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
+def _glob_row(row: Row, rows: dict, delta: Delta, fail, phases) -> None:
     """A glob line is bulk vary-flag sugar, and nothing else.
 
     Normalised away on the next render — canonical output is one line per
@@ -1344,9 +1430,10 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
         fail(row.line, f"{row.local!r} is a glob, so it sets vary flags only; a "
                        "value needs one line per parameter", row.path, row.text)
         return
-    matched = [path for path in rows if fnmatch(path, row.path)]
+    matched = [path for path in rows if fnmatchcase(path, row.path)]
     if not matched:
-        fail(row.line, _hinted(f"no parameter matches {row.path!r}", row.path, rows),
+        fail(row.line, _atom_paths.refusal([row.path], phases)
+             or _hinted(f"no parameter matches {row.path!r}", row.path, rows),
              row.path, row.text)
         return
     eligible = [path for path in matched if rows[path].refinable]
@@ -1505,7 +1592,7 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     :func:`changes` (indices, vocabulary, editable columns), so what remains is
     solving, which flags a failure on the peak rather than raising.
     """
-    from .session import rehearse
+    from .session import _plan_as_python, rehearse
 
     def verbs(ref) -> list[str]:
         out: list[str] = []
@@ -1538,14 +1625,13 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
                 if "preset" in delta.plan
                 else PlanSpec.model_validate(delta.plan["plan"]))
         project.doc.plan = spec
-        calls.append("p.doc.plan = rx.PlanSpec(…"
-                     f"{len(spec.stages)} stage(s))")
+        calls.append(f"p.doc.plan = {_plan_as_python(spec, (mode, geometry))}")
     else:
         # a stored preset follows the mode, as it does from the window (WP-2393)
         if method_mod.follow_plan(project.doc, was, mode, geometry_was=geometry,
                                   geometry=geometry):
-            calls.append("p.doc.plan = rx.PlanSpec(…"
-                         f"{len(project.doc.plan.stages)} stage(s))")
+            calls.append("p.doc.plan = "
+                         f"{_plan_as_python(project.doc.plan, (mode, geometry))}")
     settings = delta.settings
     if "mode" in settings:
         project.doc.mode = settings["mode"]
@@ -1593,7 +1679,7 @@ def _apply_peaks(project, delta: Delta, editor) -> list[str]:
     for i, target in sorted(delta.peak_moves.items()):
         j = locate(where[i])
         doc = editor.move(doc, j, target)
-        calls.append(f"session.move_peak({j}, {target:g})")
+        calls.append(f"session.move_peak({j}, {target:.12g})")
         where[i] = target
     for i, flag_list in sorted(delta.peak_flags.items()):
         j = locate(where[i])

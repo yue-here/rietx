@@ -147,8 +147,8 @@ def _scores(result, holder_cell, offset):
     rows = {q.path: q for q in result.parameters}
     true = FLUORAPATITE.phases[0]
     coords = [(rows[path].value - getattr(atom, axis).value) / rows[path].stderr
-              for j, atom in enumerate(true.atoms) for axis in "xyz"
-              if (path := f"phases.0.atoms.{j}.{axis}") in rows]
+              for atom in true.atoms for axis in "xyz"
+              if (path := f"phases.0.atoms.{atom.label}.{axis}") in rows]
     out = {"a": _z(result, "phases.0.cell.a", true.cell.a.value),
            "c": _z(result, "phases.0.cell.c", true.cell.c.value),
            "coordinates": float(np.mean(coords)),

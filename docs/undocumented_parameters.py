@@ -11,7 +11,7 @@ the everyday page's lines and WP-2026 the techniques page's; a line reads
 """
 
 #: The most lines the set may hold: its size when the gate landed.
-UNDOCUMENTED_CAP = 396
+UNDOCUMENTED_CAP = 393
 
 UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.read_pattern(path)",
@@ -50,7 +50,6 @@ UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.auto_background(seed)",
     "rx.diagnose(data)",
     "rx.diagnose(wavelength)",
-    "rx.diagnose(baseline_lambda)",
     "rx.diagnose(source)",
     "rx.load_instrument_profile(path)",
     "rx.load_instrument_profile(diagnostics)",
@@ -102,7 +101,6 @@ UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.refine_joint(coordinates)",
     "rx.refine_joint(variables)",
     "rx.refine_joint(**retired)",
-    "rx.refine_joint(two_theta_limits)",
     "rx.refine_joint(weights)",
     "rx.refine_joint(backend)",
     "rx.refine_joint(solver)",
@@ -206,7 +204,6 @@ UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.format_su(decimals)",
     "rx.viz.plot_result(result)",
     "rx.viz.plot_result(path)",
-    "rx.viz.plot_result(two_theta_limits)",
     "rx.viz.plot_result(show_background)",
     "rx.viz.plot_result(weighted)",
     "rx.viz.plot_result(style)",

@@ -1138,8 +1138,7 @@ def test_the_width_census_reads_the_tailed_lines_width():
     structure, model, v = _census_pattern(m0)
     tt = np.asarray(model.tt)
     positions, measured = width_census(
-        tt, np.asarray(model.y_obs), np.asarray(model.sigma),
-        np.asarray(model.instrument_fwhm_deg(tt, v)))
+        tt, np.asarray(model.y_obs), np.asarray(model.sigma))
     (w1, w2), = model._width_block(0, v, [positions], 0.0)
     plain = float(np.median(model.peak_fwhm(w1, w2)))
     tailed = float(np.median(model.peak_fwhm(

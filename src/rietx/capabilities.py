@@ -710,6 +710,7 @@ def _features() -> dict[str, bool]:
         "surface_roughness": "surface_roughness" in Geometry.model_fields,
         "capillary_absorption": "mu_r" in Geometry.model_fields,
         "flat_plate_absorption": "mu_t" in Geometry.model_fields,
+        "automatic_divergence_slit": "divergence_slit" in Geometry.model_fields,
         "anomalous_dispersion": "dispersion" in Source.model_fields,
         # the additive component seam (WP-1102).  Schema-shaped rather than
         # surface-shaped because the seam is a *field*, not an export: a client

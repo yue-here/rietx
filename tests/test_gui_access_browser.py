@@ -1,7 +1,7 @@
 """WP-2403: the page a browser without the key meets, by real clicks.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations

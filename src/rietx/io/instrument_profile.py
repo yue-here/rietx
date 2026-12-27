@@ -119,6 +119,11 @@ def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
     pre-bias that sample's ADPs, which is precisely the bias these corrections
     exist to remove (WP-0501, WP-0508).
 
+    ``geometry.divergence_slit`` is kept, with the radius and the polarisation:
+    it is optics, not specimen.  So a profile holds for scans measured with the
+    slit it names, and one that names an automatic slit biases Biso on a
+    fixed-slit scan (WP-2424).
+
     ``extra_components`` are stripped on the same grounds and it is the clearer
     case of the two: a diffuse hump belongs to this specimen, this can and this
     cryostat, so carrying one into the next sample would put a free peak at an
@@ -280,6 +285,20 @@ def _unwritten_geometry(geometry: Geometry) -> list[str]:
     return out
 
 
+def _chosen_dispersion(source) -> str | None:
+    """What the caller chose for f′ and f″ in place of the table's, in words, or
+    ``None`` for a source that has the table's (WP-1911). GSAS and GSAS-II look
+    both up themselves, and neither file has an item for them."""
+    if source.kind == "neutron_cw":
+        return None
+    if source.dispersion is None:
+        return "that anomalous dispersion is off (f′ = f″ = 0)"
+    if source.dispersion.overrides:
+        return ("the f′ and f″ given for "
+                + ", ".join(sorted(source.dispersion.overrides)))
+    return None
+
+
 def _iter_parameters(ins: Instrument):
     """Every :class:`Parameter` the instrument carries, bar the background's.
 
@@ -429,6 +448,30 @@ def _ins_records(text: str) -> list[tuple[str, str]]:
     return records
 
 
+#: The bank records this reader reads or names one by one, and the ones it
+#: passes over with the reason (WP-1911).  Any other record is named in
+#: ``GSAS_PRM_FIELD_DROPPED``, because nobody has said what it holds.
+_PRM_RECORDS_KNOWN = re.compile(r"BANK|HTYPE|ICONS|PRCF ?\d ?\d*|IRAD|I ITYP")
+_PRM_RECORDS_SILENT: dict[str, str] = {
+    "I HEAD": "the file's title",
+    "INAME": "the instrument's name",
+    "DTYPE": "the detector's name",
+}
+
+
+def _unknown_prm_records(records: list[tuple[str, str]]) -> dict[str, str]:
+    """``{record name: payload}`` of what this reader does not know, less a
+    detector azimuth of zero."""
+    unknown = {}
+    for name, payload in records:
+        if _PRM_RECORDS_KNOWN.fullmatch(name) or name in _PRM_RECORDS_SILENT:
+            continue
+        if name == "DETAZM" and not payload.strip(" 0."):
+            continue
+        unknown.setdefault(name, " ".join(payload.split()))
+    return unknown
+
+
 def _payloads(records: list[tuple[str, str]], name: str) -> list[str]:
     """Every payload under this record name, in file order."""
     return [payload for got, payload in records if got == name]
@@ -555,7 +598,8 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
     that the file said something the ``Instrument`` does not carry.  Pass a
     list to collect them; the codes are
 
-    * ``GSAS_PRM_FIELD_DROPPED`` — once per record that carried a field this
+    * ``GSAS_PRM_FIELD_DROPPED`` — once per record that this reader does not
+      know, and once per record that carried a field this
       reader does not map: ``ICONS``, ``PRCF`` (``GP`` and every coefficient
       past position 8, all at 0), and ``IRAD``/``ITYP``, which are ignored by
       design.  The ``ICONS`` row names ``IPOLA``, the refine flags and
@@ -769,6 +813,9 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
                 ("IRAD/ITYP", "read and not kept. The wavelength comes from "
                               "ICONS, and an angular range belongs to the "
                               "pattern."))
+        for name, payload in _unknown_prm_records(records).items():
+            dropped.append((name, f"{payload or 'blank'}, not read. This "
+                                  f"reader does not know the record."))
         for record, what in dropped:
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS_PRM_FIELD_DROPPED",
@@ -1308,7 +1355,8 @@ def from_instrument(instrument: Instrument, *, header: str = "",
     or another geometry field away from its default, a true-Voigt profile
     (GSAS's type 3 is a pseudo-Voigt and has no Voigt option, the widths are
     the content either way, and what changes is the target's own shape
-    model), an extra component, or a refine flag.
+    model), or an extra component.  The header's flag columns are blank for
+    every instrument, so no refine flag crosses.
     """
     from ..schemas.instrument import NeutronSource
     from .projects.gsas import write_field, write_record
@@ -1494,15 +1542,14 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             clauses.append(
                 "The peak tail has no PRCF type 3 term, so it was not "
                 "written.")
+        if (chosen := _chosen_dispersion(instrument.source)) is not None:
+            clauses.append(f"The file cannot state {chosen}. Set them in the "
+                           f"project.")
         clauses += _peak_equation_clauses(instrument)
         if instrument.extra_components:
             clauses.append(
                 f"{len(instrument.extra_components)} extra component(s) were "
                 f"not written.")
-        if any(p.vary for p in _iter_parameters(instrument)):
-            clauses.append(
-                "The PRCF header's flag columns are blank, so every refine "
-                "flag reads back as fixed.")
         if clauses:
             diagnostics.append(Diagnostic(
                 level="warning", code="GSAS_PRM_FIELD_NOT_WRITTEN",
@@ -1809,6 +1856,8 @@ def _instprm_instrument(items: dict[str, str], p: Path,
 
         geometry = Geometry(kind=geometry_kind, goniometer_radius_mm=radius)
         shl = number("SH/L")
+        if shl is not None and shl < 0.0:
+            shl = INSTPRM_SHL_FLOOR     # what GSAS-II draws it with
         if shl:
             half = 0.5 * shl
             geometry.axial_sl = Parameter(value=half, min=0.0)
@@ -1835,6 +1884,20 @@ def _instprm_instrument(items: dict[str, str], p: Path,
     return instrument
 
 
+#: The parameters each ``.instprm`` item is read into, for a report on one that
+#: is absent.  An item with no parameter here is skipped before it is looked up.
+_INSTPRM_PATHS: dict[str, tuple[str, ...]] = {
+    "Lam": ("instrument.source.lines.0.wavelength",),
+    "Lam1": ("instrument.source.lines.0.wavelength",),
+    "Lam2": ("instrument.source.lines.1.wavelength",),
+    "I(L2)/I(L1)": ("instrument.source.lines.1.weight",),
+    "Zero": ("instrument.zero_shift",),
+    "Polariz.": ("instrument.polarization",),
+    "SH/L": ("instrument.geometry.axial_sl", "instrument.geometry.axial_hl"),
+    **{k: (f"instrument.profile.{k.lower()}",) for k in "UVWXY"},
+}
+
+
 def _instprm_reports(items: dict[str, str], read: list[str],
                      instrument: Instrument, neutron: bool, doublet: bool,
                      diagnostics: list[Diagnostic]) -> None:
@@ -1846,7 +1909,9 @@ def _instprm_reports(items: dict[str, str], read: list[str],
     # reported because the alternative is a silence becoming a number — the
     # value used is this package's default, and a writer would spell it out.
     declared = INSTPRM_CW_DOUBLET if doublet else INSTPRM_CW_SINGLE
-    skip = {"Bank"} | ({"Polariz."} if neutron else set())
+    # Z and Azimuth reach no parameter of rietx, and the reader refuses either
+    # away from zero, so an omitted one is no value a default stands in for.
+    skip = {"Bank", "Z", "Azimuth"} | ({"Polariz."} if neutron else set())
     # ``Lam`` and ``Lam1`` are two spellings of one item, so a file stating
     # either is not a file missing the other.  Un-skipped, a ``Lam1`` with no
     # ``Lam2`` reported "this file states no Lam, so that came back at this
@@ -1863,14 +1928,22 @@ def _instprm_reports(items: dict[str, str], read: list[str],
                 f"This file states no {', '.join(absent)}, so "
                 f"{'those came' if len(absent) > 1 else 'that came'} back at "
                 f"this package's own default."),
-            where=["instrument.profile"]))
+            where=[path for k in absent for path in _INSTPRM_PATHS[k]]))
     if geometry.axial_sl.value:
         half = geometry.axial_sl.value
+        stated = float(items["SH/L"])      # read above, so it parses
+        floored = stated < 0.0
         diagnostics.append(Diagnostic(
             level="info", code="GSAS2_INSTPRM_CONVENTION_ASSUMED",
             message=(
-                f"SH/L = {2.0 * half:g} is GSAS-II's combined (S+H)/L. It was "
-                f"split evenly into axial_sl = axial_hl = {half:g}."),
+                (f"SH/L = {stated:g} is negative, and GSAS-II draws any value "
+                 f"below {INSTPRM_SHL_FLOOR:g} as {INSTPRM_SHL_FLOOR:g}. That "
+                 if floored else
+                 f"SH/L = {2.0 * half:g} is GSAS-II's combined (S+H)/L. It ")
+                + f"was split evenly into axial_sl = axial_hl = {half:g}."
+                + ("" if floored else
+                   " On broad peaks GSAS-II draws the asymmetry of a ratio up "
+                   "to 1.59 times larger.")),
             where=["instrument.geometry.axial_sl",
                    "instrument.geometry.axial_hl"],
             value=half))
@@ -2007,7 +2080,7 @@ def from_instrument_gsas2(instrument: Instrument, *,
     radius and ``SH/L`` (the specimen absorption, displacement, transparency
     and capillary offsets).  ``GSAS2_INSTPRM_FIELD_NOT_WRITTEN`` names only
     what this instrument loses by that: a geometry field away from what
-    reading back gives, a Voigt shape, an extra component or a refine flag
+    reading back gives, a Voigt shape or an extra component
     (WP-2006 Ruling 9).
 
     Refused by name: a ``flat_plate_transmission`` or ``unstated`` geometry,
@@ -2174,6 +2247,8 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
                      and geometry.capillary_radius_mm is not None))
     if absorbing:
         record("instrument.geometry", "Absorption correction")
+    if geometry.divergence_slit == "automatic":
+        record("instrument.geometry.divergence_slit", "Automatic divergence slit")
     for name in ("sample_displacement", "sample_transparency"):
         p = getattr(geometry, name)
         if p.value != 0.0 or p.vary:
@@ -2186,6 +2261,8 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
         record("instrument.profile.box_a", "Monochromator box")
     if tail_in_use(instrument):
         record("instrument.profile.tail_extent", "Peak tail")
+    if _chosen_dispersion(instrument.source) is not None:
+        record("instrument.source.dispersion", "Anomalous dispersion")
     for path, _ in peak_equations(instrument=instrument):
         record(path, PEAK_EQUATION)
     if instrument.extra_components:
@@ -2216,7 +2293,7 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
         record("instrument.geometry.axial_sl", "Axial divergence",
                f"floored at {INSTPRM_SHL_FLOOR} by GSAS-II")
         diagnostics.append(Diagnostic(
-            level="warning", code="GSAS2_INSTPRM_VALUE_FLOORED",
+            level="info", code="GSAS2_INSTPRM_VALUE_FLOORED",
             message=(
                 f"SH/L = {shl:g} was written as it stands, and GSAS-II floors "
                 f"it at {INSTPRM_SHL_FLOOR} when it evaluates a profile."),
@@ -2240,15 +2317,13 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
     if tail_in_use(instrument):
         clauses.append(
             "The peak tail has no .instprm item, so it was not written.")
+    if (chosen := _chosen_dispersion(instrument.source)) is not None:
+        clauses.append(f"The file cannot state {chosen}. Set them in the project.")
     clauses += _peak_equation_clauses(instrument)
     if instrument.extra_components:
         clauses.append(
             f"{len(instrument.extra_components)} extra component(s) were not "
             f"written.")
-    if any(p.vary for p in _iter_parameters(instrument)):
-        clauses.append(
-            "An .instprm states no refine flags, so every refine flag reads "
-            "back as fixed.")
     if clauses:
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_INSTPRM_FIELD_NOT_WRITTEN",

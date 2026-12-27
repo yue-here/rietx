@@ -1693,8 +1693,6 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     the block absorption reads 0.02, i.e. the two failure modes do not
     contaminate each other's statistic.
     """
-    from rietx.report.schemas import OFF_REGION_CHI2_RED_HIGH, OFF_REGION_DW_LOW
-
     structure = make_lab6()
     structure.phases[0].scale.value = 3e-4
     ins = rx.Instrument.bragg_brentano(monochromator_two_theta=26.6)
@@ -1709,15 +1707,15 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     report = ref.report()
     bg = report.background
 
-    assert bg.off_region_chi2_reduced > 4 * OFF_REGION_CHI2_RED_HIGH, bg
-    assert bg.off_region_durbin_watson < 0.5 * OFF_REGION_DW_LOW, bg
+    assert bg.off_region_chi2_reduced > 6.0, bg
+    assert bg.off_region_durbin_watson < 0.5, bg
     assert bg.off_region_points > 1000
     # the absorption statistic must stay quiet: this background is too stiff
     # to imitate anything, which is the whole point of measuring both
     assert bg.worst_absorption < 0.1, bg
 
     # the summary passes no verdict on them (WP-2004): the fields above do
-    assert "the residual is systematic" not in report.summary
+    assert "Outside the regions" not in report.summary
     # and no suggestion rests on them: line tails give the same numbers, so
     # the maintainer dropped it (WP-2004, 2026-12-23)
     assert "increase_background_flexibility" not in [
@@ -1858,15 +1856,16 @@ def test_identifiability_carries_the_quiet_measurements_too():
         ident.background_absorption
 
 
-def test_a_record_that_names_the_ends_of_the_range_still_opens():
-    """``signal_cutoffs`` was a field until WP-2004: a refiner chooses the range
-    from the plot, and a record stored with it opens without it."""
+def test_a_record_that_holds_a_removed_field_still_opens():
+    """``signal_cutoffs`` was a field until WP-2004, since a refiner chooses the
+    range from the plot, and ``baseline_lambda`` through 1.14, since nothing
+    read it.  A record stored with them opens without them."""
     from rietx.background.diagnostics import PatternDiagnostics, diagnose
 
     stored = diagnose(_peaky_pattern(background=_flat_bkg)).model_dump(mode="json")
     old = {**stored, "signal_cutoffs": [
         {"edge": "high", "two_theta": 130.0, "floor_fraction": 0.02, "n_channels": 400,
-         "relative_error_ratio": None}]}
+         "relative_error_ratio": None}], "baseline_lambda": 10000.0}
     assert PatternDiagnostics.model_validate(old).model_dump(mode="json") == stored
 
 

@@ -8,8 +8,8 @@ pixel. It opened the first page's Model tab until the swap, and the Structure
 graph since (WP-2378).
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI. Headless chromium draws with SwiftShader, a CPU rasteriser.
+the package or a cached chromium is missing, as its siblings do.
+Headless chromium draws with SwiftShader, a CPU rasteriser.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ playwright = pytest.importorskip("playwright")
 imread = pytest.importorskip("matplotlib.image").imread
 from playwright.sync_api import sync_playwright  # noqa: E402
 
+from tests.test_gui_layout_browser import _choose  # noqa: E402
 from tests.test_watch_browser import _chromium  # noqa: E402
 
 DATA = Path(__file__).parent / "data"
@@ -92,7 +93,8 @@ def _open(browser, url: str):
     page.on("request", lambda r: asked.append(r.url))
     page.goto(url)
     page.locator("section.graphs .tabs").get_by_role("tab", name="Structure", exact=True).click()
-    page.wait_for_selector(".structgraph .gctl .segmented button:enabled")
+    # the choice is folded into its menu button where a phase has no atoms
+    page.wait_for_selector(".structgraph .choice button:enabled:visible")
     _first_drawing(page)
     page.asked = asked
     yield page
@@ -121,8 +123,9 @@ def _view_menu(page, item: str) -> None:
 
 
 def _mode(page, name: str) -> None:
-    """Draw the atoms as ``Balls`` or ``Ellipsoids``."""
-    page.get_by_role("group", name="Draw atoms as").get_by_role("button", name=name, exact=True).click()
+    """Draw the atoms as ``Balls`` or ``Ellipsoids``. Beside a wide atom table the
+    choice is folded into its menu button."""
+    _choose(page, "Draw atoms as", name)
 
 
 def _drawing(page):

@@ -65,7 +65,11 @@ def test_a_pawley_band_leaves_with_a_pending_hold_and_returns(tmp_path):
     try:
         with sync_playwright() as p:
             try:
-                browser = p.chromium.launch(executable_path=_chromium() or None)
+                # a canvas the GPU drew is redrawn by the CPU once it has been
+                # read back, and the two paint a few edge pixels differently
+                browser = p.chromium.launch(
+                    executable_path=_chromium() or None,
+                    args=["--disable-accelerated-2d-canvas"])
             except Exception as exc:  # no browser on this machine: not a failure
                 pytest.skip(f"no chromium to drive: {exc}")
             page = _open_window(browser, httpd.link)
@@ -139,7 +143,7 @@ def test_no_control_on_a_title_line_is_cut_at_any_window_width(tmp_path, density
     client = Client(httpd.server_address[1], httpd.key.value)
     status, out = client.post("/api/settings", {"ui": {"density": density}})
     assert status == 200, out
-    cut, high = {}, {}
+    cut, high, form = {}, {}, {}
 
     def tab(page, name):
         page.get_by_role("tab", name=name, exact=True).locator("visible=true").click()
@@ -167,6 +171,7 @@ def test_no_control_on_a_title_line_is_cut_at_any_window_width(tmp_path, density
                         tab(page, name)
                         cut[refined, width, name] = page.evaluate(CUT)
                         high[refined, width, name] = page.evaluate(LINE)
+                        form[refined, width, name] = set(page.evaluate(FORMS).values())
                     if not refined:
                         page.locator(".bggraph .gtitle", has_text="No band yet").wait_for(state="attached")
                         cut[refined, width, "Background"] = page.evaluate(CUT)
@@ -192,6 +197,8 @@ def test_no_control_on_a_title_line_is_cut_at_any_window_width(tmp_path, density
     # one in the narrowest graphs
     one = min(high.values())
     assert {k[1:] for k, v in high.items() if v > one} <= {(1024, "Structure"), (1280, "Structure")}, high
+    # a line on two rows has room for the buttons, so nothing there is folded
+    assert all(form[k] == {"buttons"} for k, v in high.items() if v > one), (form, high)
 
 
 def test_a_choice_folds_into_a_menu_button_and_keeps_the_focus(tmp_path):

@@ -10,6 +10,7 @@ with the occupancy unchanged: 10 O per cell in place of 12, χ²_red 23 and
 O1 Biso -1.6 on noise-free data.
 """
 import dataclasses
+import shutil
 import warnings
 from pathlib import Path
 
@@ -23,6 +24,8 @@ from rietx.model.forward import WINDOW_MIN_DEG, compile_model, orbit_split_of
 from rietx.params.vector import ParameterTable
 from rietx.refine import _multiplicity_kept_diagnostics, replay
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.schemas.structure import AnisoU
+from rietx.sequential import SequentialRefinement
 from rietx.strategy.parameter_interval import _named_here
 from rietx.viz.plots import plot_result
 
@@ -97,7 +100,7 @@ def test_a_split_pair_that_lands_on_its_mirror_keeps_its_atoms(truth):
     assert o1.biso.value == pytest.approx(0.6, abs=1e-4)
     assert _fitted_oxygen(ref) == pytest.approx(12.0)
     kept = [d for d in res.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT"]
-    assert [d.where for d in kept] == [[f"phases.0.atoms.{O1}"]]
+    assert [d.where for d in kept] == [["phases.0.atoms.O1"]]
     assert kept[0].value == pytest.approx(2.0)      # 0.5 × (8 - 4) atoms
     assert "8 × 0.5 = 4 atoms per cell" in kept[0].message
     assert "4 × 0.5 = 2 atoms per cell" in kept[0].message
@@ -124,7 +127,7 @@ def test_stage_boundaries_keep_the_split_too(truth):
         rx.Stage("scale", ["phases.*.scale"]),
         rx.Stage("xyz", ["phases.*.scale", "phases.*.atoms.*.dof.*"]),
         ALL,
-        rx.Stage("occ", [*ALL.turn_on, f"phases.*.atoms.{O1}.occ"]))]
+        rx.Stage("occ", [*ALL.turn_on, "phases.*.atoms.O1.occ"]))]
     ref, res = _split_pair_fit(truth, stages)
     o1 = ref.structure.phases[0].atoms[O1]
     assert abs(o1.y.value - 0.25) < 1e-3          # no walk
@@ -143,7 +146,7 @@ def test_a_joint_fit_keeps_the_split_too(truth):
     from rietx import JointRefinement
 
     multi = JointRefinement(
-        rx.Structure(phases=[_toy(0.27, occ=0.5, free=True)]),
+        rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
         [_instrument(), _instrument()])
     # declared, not inherited: off by default since WP-2222
     res = multi.fit([truth, truth], plan=rx.RefinementPlan(
@@ -152,10 +155,19 @@ def test_a_joint_fit_keeps_the_split_too(truth):
     assert abs(o1.y.value - 0.25) < 5e-5
     assert res.statistics.chi2 < 1e-6
     kept = [d for d in res.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT"]
-    assert [d.where for d in kept] == [[f"phases.0.atoms.{O1}"]]
-    # the next joint fit decides afresh, and the message says so
-    assert "A later fit" in kept[0].message
-    assert "later calls on this Refinement" not in kept[0].message
+    assert [d.where for d in kept] == [["phases.0.atoms.O1"]]
+    assert "a later fit of this JointRefinement" in kept[0].message
+    # and it does: 0.24 where the pair was counted afresh (WP-2418)
+    again = multi.fit([truth, truth], telemetry=False, plan=rx.RefinementPlan(
+        stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL))
+    assert again.statistics.rwp == pytest.approx(res.statistics.rwp, abs=1e-6)
+    # an occupancy stated since is another site
+    multi.set_values({"phases.0.atoms.O1.occ": 1.0})
+    after = multi.fit([truth, truth], telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("scale", ["phases.*.scale"])],
+        closing_window_tol=CLOSING_WINDOW_TOL))
+    assert "SITE_MULTIPLICITY_KEPT" not in {d.code for d in after.diagnostics}
+    assert after.statistics.rwp < 1e-3
 
 
 @pytest.mark.parametrize(("occ", "delta", "o_per_cell"), [
@@ -248,7 +260,7 @@ def test_the_one_atom_reading_is_offered_only_where_it_fits():
     phase.atoms[O1].y.value = 0.25 + 1e-6      # past the construction gate
     found = _multiplicity_kept_diagnostics(rx.Structure.model_construct(
         phases=[phase]), split)
-    assert [d.where for d in found] == [[f"phases.0.atoms.{O1}"]]
+    assert [d.where for d in found] == [["phases.0.atoms.O1"]]
     assert "occupancy 2" not in found[0].suggestion
     assert "8 atoms per cell" in found[0].suggestion
 
@@ -308,10 +320,12 @@ def test_a_step_that_kept_its_split_is_drawn_and_written_as_its_fit(
         assert _undated(tmp_path / "step.cif") == _undated(tmp_path / "fit.cif")
 
 
-@pytest.mark.parametrize("edited", [False, True])
-def test_each_step_of_separate_calls_keeps_its_own_count(truth, edited):
+@pytest.mark.parametrize("edited, later", [
+    (None, 12.0), ("renamed", 12.0), ("restated", 11.0)])
+def test_each_step_of_separate_calls_keeps_its_own_count(truth, edited, later):
     """The calls after the collapse keep 12 O (WP-2418), over a step that only
-    ticks a row.  After an edit the atom counts 4 images, and so do its steps."""
+    ticks a row and an edit that leaves the site where it was.  Where an edit
+    restates the occupancy the atom counts 4 images, and so do its steps."""
     ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
                         _instrument())
     ran = {}
@@ -319,12 +333,16 @@ def test_each_step_of_separate_calls_keeps_its_own_count(truth, edited):
                   rx.Stage("biso", ["phases.*.atoms.*.biso"]), ALL):
         if stage.name == "biso":
             if edited:
-                ref.edit(structure=ref.structure.model_copy(deep=True))
+                new = ref.structure.model_copy(deep=True)
+                if edited == "renamed":
+                    new.phases[0].atoms[O1].label = "O9"
+                else:
+                    new.phases[0].atoms[O1].occ.value = 0.75
+                ref.edit(structure=new)
             else:
                 ref.set_vary("phases.0.scale", True)
         res = ref.run_stage(truth, stage, telemetry=False)
         ran[res.node_id] = (res.statistics.rwp, _fitted_oxygen(ref))
-    later = 10.0 if edited else 12.0
     assert [round(o, 6) for _, o in ran.values()] == [12.0, 12.0, later, later]
     for node, (rwp, oxygen) in ran.items():
         assert replay(ref.history, node, truth).statistics.rwp == pytest.approx(
@@ -358,7 +376,7 @@ def test_a_step_whose_site_a_return_merges_is_drawn_as_fitted_and_writes_no_file
         d.code for d in ref.result_.diagnostics}
     # its directions are numbered again, so no esd of an old one is quoted
     assert [p.stderr for p in ref.result_.parameters
-            if p.path.startswith(f"phases.0.atoms.{O1}.dof.")] == [None, None]
+            if p.path.startswith("phases.0.atoms.O1.dof.")] == [None, None]
 
 
 def test_a_count_no_earlier_step_reproduces_is_never_written(truth, tmp_path):
@@ -422,8 +440,8 @@ def test_what_reads_the_fitted_model_reads_its_count(truth, collapsed):
     assert len(orbit_split_of(model)[0][O1][0]) == 8
 
 
-@pytest.mark.parametrize("path", ["phases.0.atoms.2.biso",
-                                  "phases.0.atoms.2.dof.0"])
+@pytest.mark.parametrize("path", ["phases.0.atoms.O1.biso",
+                                  "phases.0.atoms.O1.dof.0"])
 def test_an_interval_after_a_collapse_has_two_ends(truth, path):
     """The reviewer's case (WP-2354): no refit came back to the fit's χ², so
     both sides stopped on ``"error"``.  The second path is a coordinate, which
@@ -460,29 +478,92 @@ def test_the_callers_statement_of_a_site_is_read_afresh(truth, collapsed):
     Kept at the fitted eight positions it would hold 8 O there.
     """
     ref, _ = collapsed
-    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    ref.set_values({"phases.0.atoms.O1.occ": 1.0})
     assert [len(r) for r, _ in ref._split_now()[0]][O1] == 4
     ref.evaluate(truth)
     model = ref._evaluated(truth, None, None)._model
     assert len(orbit_split_of(model)[0][O1][0]) == 4
 
 
-def test_an_edit_decides_the_split_again_and_a_return_brings_it_back(truth):
-    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=True)]),
-                        _instrument())
-    ref.fit(truth, plan=rx.RefinementPlan(
-        stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL), telemetry=False)
-    assert ref._answer_split is not None
-    twin = ref.branch()
-    assert len(twin._split_now()[0][O1][0]) == 8
-    ref.edit(structure=ref.structure.model_copy(deep=True))
-    assert ref._answer_split is None
-    assert len(ref._split_now()[0][O1][0]) == 4
-    edit = ref.history.head
-    for node, images in ((ref.history[edit].parent, 8), (edit, 4)):
-        assert len(ref.branch(node)._split_now()[0][O1][0]) == images
-        ref.checkout(node)
-        assert len(ref._split_now()[0][O1][0]) == images
+def _edited(kind: str, phase: rx.Phase) -> rx.Phase:
+    """``phase`` after one edit; O1 may end elsewhere in the list."""
+    atoms, o1 = phase.atoms, phase.atoms[O1]
+    if kind == "a cell edge":
+        phase.cell.a.value += 0.01
+    elif kind == "a B":
+        o1.biso.value = 0.9
+    elif kind == "an element":
+        o1.species = "S"
+    elif kind == "its label":
+        o1.label = "O9"
+    elif kind == "the order":
+        atoms.append(atoms.pop(0))
+    elif kind == "an atom added":
+        atoms.insert(0, atoms[0].model_copy(deep=True, update={
+            "label": "N", "x": P(value=0.3), "z": P(value=0.3)}))
+    elif kind == "an atom removed":
+        atoms.pop(0)
+    elif kind == "its occupancy":
+        o1.occ.value = 0.75
+    elif kind == "its position":
+        o1.x.value += 1e-4
+    elif kind == "its group":
+        phase.space_group = "P n 21 a"
+    return phase
+
+
+@pytest.mark.parametrize("kind, images", [
+    ("nothing", 8), ("a cell edge", 8), ("a B", 8), ("an element", 8),
+    ("its label", 8), ("the order", 8), ("an atom added", 8), ("an atom removed", 8),
+    ("its occupancy", 4), ("its position", 4), ("its group", 4)])
+def test_an_edit_that_leaves_a_site_keeps_its_count(truth, tmp_path, kind, images):
+    """A count can change with the site's coordinates, occupancy and group alone.
+
+    Before, an edit of anything halved the pair.  A return to the edit's step
+    gives the same count, from the live tree and from its file, and so does a
+    replay of it.
+    """
+    log = tmp_path / "h.jsonl"
+    ref, fit = _refined_split_pair(truth, log)
+
+    def count(at) -> int:
+        at = getattr(at, "structure", at)
+        return next(j for j, a in enumerate(at.phases[0].atoms)
+                    if a.label in ("O1", "O9"))
+
+    assert len(ref._split_now()[0][O1][0]) == 8
+    new = ref.structure.model_copy(deep=True)
+    _edited(kind, new.phases[0])
+    ref.edit(structure=new)
+    j, node = count(ref), ref.history.head
+    assert len(ref._split_now()[0][j][0]) == images
+    instrument = ref.instrument.model_copy(deep=True)
+    instrument.background.coefficients.append(P(value=0.0))
+    ref.edit(instrument=instrument)                 # nothing about the atoms
+    assert len(ref._split_now()[0][j][0]) == images
+    for tree in (ref.history, _loaded(log)):
+        for step in (node, tree.head):
+            drawn = _replay_model(tree, step, truth)
+            assert len(orbit_split_of(drawn)[0][j][0]) == images
+            at = rx.Refinement.from_node(_loaded(log), step)
+            at._fit_pattern = truth
+            assert len(at._split_now()[0][j][0]) == images
+    # and the fit's own step has its fit's count
+    ref.checkout(fit.node_id)
+    assert len(ref._split_now()[0][O1][0]) == 8
+
+
+def _loaded(log: Path) -> RefinementTree:
+    """The history read back from a copy: going to a step is a write."""
+    copy = log.with_name(f"copy{len(list(log.parent.iterdir()))}.jsonl")
+    shutil.copy(log, copy)
+    return RefinementTree.load(copy)
+
+
+def _replay_model(tree, node, data):
+    from rietx.refine import _replay_parts
+
+    return _replay_parts(tree, node, data)[1]
 
 
 # ------------------------------------------------ a return, and then a refit
@@ -502,10 +583,10 @@ def noisy(truth):
 def test_a_refit_after_a_return_counts_as_the_step_did(noisy, tmp_path):
     log = tmp_path / "h.jsonl"
     ref, fit = _refined_split_pair(noisy, log)
-    path = f"phases.0.atoms.{O1}.biso"
+    path = "phases.0.atoms.O1.biso"
     live = ref.profile_interval(noisy, path)
     assert (live.lower_stop, live.upper_stop) == ("threshold", "threshold")
-    ref.edit(structure=ref.structure.model_copy(deep=True))      # drops the count
+    ref.edit(structure=ref.structure.model_copy(deep=True))
 
     ref.checkout(fit.node_id)
     ref.report()
@@ -540,7 +621,7 @@ def test_a_refit_after_a_return_takes_the_callers_site(truth):
     """One atom on the mirror at occupancy 1, stated after the return."""
     ref, fit = _refined_split_pair(truth)
     ref.checkout(fit.node_id)
-    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    ref.set_values({"phases.0.atoms.O1.occ": 1.0})
     assert len(ref._split_now()[0][O1][0]) == 4
 
 
@@ -606,13 +687,52 @@ def test_a_rejected_warm_refit_keeps_the_count(truth, collapsed, monkeypatch):
     assert len(ref._split_now()[0][O1][0]) == 8
 
 
+def test_a_count_the_history_cannot_tell_is_said_once(truth):
+    """The next call counts 4 images, and a replay of the same step draws 8."""
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
+                        _instrument())
+    for stage in (ALL, ALL):
+        node = ref.run_stage(truth, stage, telemetry=False).node_id
+    again = rx.Stage("again", [])
+
+    def said(act):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            act()
+        return [str(w.message) for w in caught if "does not say" in str(w.message)]
+
+    def stage():
+        ref.run_stage(truth, again, telemetry=False)
+
+    # two starts, two counts, and the recorded Rwp tells which: nothing to say
+    ref.checkout(node)
+    assert said(stage) == [] and _fitted_oxygen(ref) == pytest.approx(12.0)
+
+    ref.history[node].metrics.statistics.rwp *= 1.5          # neither start's
+    drawn = replay(ref.history, node, truth)
+    assert "fitted at 8 positions" in next(
+        d.message for d in drawn.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT")
+    ref.checkout(node)
+    (message,) = said(stage)
+    assert _fitted_oxygen(ref) == pytest.approx(10.0)
+    assert node in message and "'O1' of phase 'toy'" in message
+    assert "at 4 positions in the cell (2 atoms)" in message
+    assert "draws it at 8 (4 atoms)" in message
+    assert said(stage) == []                                 # once per return
+
+    # the caller's own statement of the site is no guess
+    ref.checkout(node)
+    ref.set_values({"phases.0.atoms.O1.occ": 1.0})
+    assert said(stage) == []
+
+
 # -- the names of a collapsed site's freedoms ------------------------------
 #
 # The toy's O1 has x, y, z as ``dof.0-2`` off the mirror and x, z as
 # ``dof.0-1`` on it, so a name kept across the collapse can be another
 # direction's.  Freed by name here: ``dof.*`` frees the same rows either way.
 
-DOF = f"phases.0.atoms.{O1}.dof."
+DOF = "phases.0.atoms.O1.dof."
 
 
 def _named_fit(data, *stages, noise=False):
@@ -689,17 +809,17 @@ def test_a_recorded_stage_names_what_its_parent_names(truth):
     assert _dofs(p.path for p in res.parameters) == []
     assert ref.structure.phases[0].atoms[O1].z.value == held
     (said,) = [d for d in res.diagnostics if d.code == "SITE_DOFS_RENUMBERED"]
-    assert "turn_on on phases.0.atoms.2.dof.1 was dropped" in said.message
+    assert "turn_on on phases.0.atoms.O1.dof.1 was dropped" in said.message
     ref.checkout(root)
     res = ref.cherry_pick(z, truth)                 # z, onto the general site
     assert _dofs(p.path for p in res.parameters) == ["2"]
 
 
 def test_a_cherry_pick_reads_the_atoms_numbers_first(truth):
-    """An atom added ahead of the site renumbers every path on it, and an atom
+    """An atom added ahead of the site leaves every path on it alone, and an atom
     removed takes its paths with it."""
     ref, _, _ = _named_fit(truth, rx.Stage(
-        "xy", ["phases.*.scale", DOF + "0", DOF + "1", "phases.0.atoms.0.biso"]))
+        "xy", ["phases.*.scale", DOF + "0", DOF + "1", "phases.0.atoms.A.biso"]))
     node, (phase,) = ref.history.head, ref.structure.phases
     a, bs, o1, o2 = phase.atoms
 
@@ -715,10 +835,10 @@ def test_a_cherry_pick_reads_the_atoms_numbers_first(truth):
 
     new = a.model_copy(update={"label": "New"})
     assert atoms(new, a, bs, o1, o2) == (
-        ["phases.*.scale", "phases.0.atoms.3.dof.0", "phases.0.atoms.1.biso"], [])
+        ["phases.*.scale", "phases.0.atoms.O1.dof.0", "phases.0.atoms.A.biso"], [])
     turn_on, (said,) = atoms(bs, o1, o2)
-    assert turn_on == ["phases.*.scale", "phases.0.atoms.1.dof.0"]
-    assert "phases.0.atoms.0.biso" in said
+    assert turn_on == ["phases.*.scale", "phases.0.atoms.O1.dof.0"]
+    assert "phases.0.atoms.A.biso" in said
 
 
 def test_the_plan_panel_reads_a_stage_after_a_collapse(truth):
@@ -842,3 +962,200 @@ def test_an_interval_after_a_return_holds_what_the_fit_held(noisy):
     back = ref.profile_interval(noisy, "phases.1.scale")
     assert back.fit_is_minimum
     assert back.upper == pytest.approx(live.upper, rel=1e-3)
+
+
+# ------------------------------------- a site carried onto a fixed position
+#
+# The fit's table keeps the freedoms a site began with, and every table built
+# from the models afterwards refused what the solve had done: ``fit`` raised
+# with its answer in hand, and ``run_stage`` returned a result whose report,
+# summary and next call raised (the eighth hunt's F3).
+
+BS = "phases.0.atoms.Bs"
+FREE_BS = rx.Stage("bs", [f"{BS}.dof.*"], ftol=1e-15)
+
+
+def _inversion_pair(x: float, occ: float = 0.5, free: bool = True) -> rx.Structure:
+    """The toy with Bs beside its inversion centre, (0, 0, 1/2), the truth's place."""
+    phase = _toy(0.25)
+    bs = phase.atoms[1]
+    for axis, value in zip("xyz", (x, x, 0.5 + x), strict=True):
+        setattr(bs, axis, P(value=value, vary=free))
+    bs.occ = P(value=occ)
+    return rx.Structure(phases=[phase])
+
+
+@pytest.fixture(scope="module")
+def on_the_centre() -> rx.PatternData:
+    truth = rx.Refinement(_inversion_pair(0.0, 1.0, free=False), _instrument())
+    return rx.PatternData(two_theta=GRID, intensity=truth.predict(GRID))
+
+
+@pytest.mark.parametrize("call", ["fit", "run_stage"])
+def test_a_fit_that_lands_on_a_fixed_position_keeps_its_answer(on_the_centre, call):
+    ref = rx.Refinement(_inversion_pair(0.012), _instrument())
+    res = (ref.fit(on_the_centre, plan=rx.RefinementPlan([FREE_BS])) if call == "fit"
+           else ref.run_stage(on_the_centre, FREE_BS))
+    bs = ref.structure.phases[0].atoms[1]
+    assert abs(bs.x.value) < 1e-5 and res.statistics.rwp < 0.002
+    assert [bs.x.vary, bs.y.vary, bs.z.vary] == [None] * 3
+    (said,) = [d for d in res.diagnostics if d.code == "SITE_DOFS_RENUMBERED"]
+    assert said.where == [BS] and "vary=True on x, y, z was dropped" in said.message
+    ref.report()
+    ref.summary()
+    ref.parameters()
+    again = ref.fit(on_the_centre, plan=rx.RefinementPlan(
+        [rx.Stage("scale", ["phases.*.scale"])]))
+    assert again.statistics.rwp == pytest.approx(res.statistics.rwp, rel=0.05)
+    assert "SITE_DOFS_RENUMBERED" not in {d.code for d in again.diagnostics}
+
+
+def test_a_stated_fixed_site_is_still_refused(on_the_centre):
+    """What a caller declares is refused before any work, as it was."""
+    ref = rx.Refinement(_inversion_pair(0.0, 1.0), _instrument())
+    with pytest.raises(ValueError, match="fully fixed special position"):
+        ref.fit(on_the_centre, plan=rx.RefinementPlan([FREE_BS]))
+
+
+def test_a_later_stage_that_leaves_the_position_gets_the_flag_back():
+    ref = rx.Refinement(_inversion_pair(0.012), _instrument())
+    bs = ref.structure.phases[0].atoms[1]
+    for value, vary in ((0.0, None), (0.0, None), (0.02, True)):
+        for axis, base in zip("xyz", (0.0, 0.0, 0.5), strict=True):
+            getattr(bs, axis).value = base + value
+        ref._settle_landed_sites()
+        assert [bs.x.vary, bs.y.vary, bs.z.vary] == [vary] * 3
+
+
+def test_a_joint_fit_that_lands_there_reports(on_the_centre):
+    joint = rx.JointRefinement(_inversion_pair(0.012), [_instrument(), _instrument()])
+    res = joint.fit([on_the_centre] * 2, plan=rx.RefinementPlan([FREE_BS]))
+    assert "SITE_DOFS_RENUMBERED" in {d.code for d in res.diagnostics}
+    joint.report(0)
+    joint.report(1)
+
+
+# ------------------------------------- a tensor the landed position forbids
+#
+# A split pair's atoms are each other's mirror images, their tensors too, so a
+# U12 the mirror forbids to one atom is part of the pair's model.  ``fit`` raised
+# with its answer in hand where the pair collapsed with one (WP-2418).
+
+U12 = 1e-4                                # Å², small enough for the pair to land
+LAND = rx.Stage("land", ["phases.*.scale", DOF + "*", "phases.*.atoms.*.biso"],
+                ftol=1e-15)
+HOLD = rx.Stage("hold", [])
+
+
+def _tensor_pair(y: float = 0.262, occ: float = 0.5, u12: float = U12) -> rx.Structure:
+    phase = _toy(y, occ=occ, free=None)
+    phase.atoms[O1].aniso = AnisoU.from_values((0.008, 0.007, 0.009, u12, 5e-4, 0.0))
+    return rx.Structure(phases=[phase])
+
+
+def _tensor(structure) -> tuple:
+    return next(a for a in structure.phases[0].atoms if a.aniso is not None).aniso.values()
+
+
+@pytest.fixture(scope="module")
+def on_the_mirror() -> rx.PatternData:
+    truth = rx.Refinement(_tensor_pair(0.25, 1.0, 0.0), _instrument())
+    return rx.PatternData(two_theta=GRID, intensity=truth.predict(GRID))
+
+
+@pytest.mark.parametrize("call", ["fit", "run_stage"])
+def test_a_tensor_the_position_forbids_is_kept_as_fitted(on_the_mirror, tmp_path, call):
+    data, log = on_the_mirror, tmp_path / "h.jsonl"
+    start = _tensor_pair()
+    ref = rx.Refinement(start, _instrument(), history=log)
+    res = (ref.fit(data, plan=rx.RefinementPlan([LAND])) if call == "fit"
+           else ref.run_stage(data, LAND))
+    assert abs(ref.structure.phases[0].atoms[O1].y.value - 0.25) < 5e-5     # it landed
+    assert _tensor(ref.structure) == _tensor(start)
+    (said,) = [d for d in res.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT"]
+    assert "U12 0.0001, U13 0.0005, U23 0) Å² is kept as fitted" in said.message
+    assert "One atom there takes (U11 0.008, U22 0.007, U33 0.009, U12 0," in said.message
+    ref.report()
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows["phases.0.atoms.O1.u12"].value == U12
+    # what follows starts at the fit's answer: a stage that frees the tensor's
+    # own four directions, a return, the file, and an edit through a document
+    at = _rwp(res)
+    free = ref.run_stage(data, rx.Stage("u", ["phases.0.atoms.O1.adp.*"]))
+    assert _rwp(free) <= at * (1 + 1e-9) and _tensor(ref.structure)[3] == U12
+    assert ref.history.diff(res.node_id, free.node_id) is not None
+    for tree in (ref.history, RefinementTree.load(log)):
+        assert _rwp(replay(tree, res.node_id, data)) == pytest.approx(at, rel=1e-12)
+    ref.checkout(res.node_id)
+    ref.edit(structure=rx.Structure.model_validate_json(ref.structure.model_dump_json()))
+    for back in (ref, rx.Refinement.from_node(_loaded(log), res.node_id)):
+        assert _tensor(back.structure) == _tensor(start)
+        back.parameters()
+        assert _rwp(back.run_stage(data, HOLD)) == pytest.approx(at, rel=1e-9)
+
+
+def test_a_stated_tensor_the_position_forbids_is_still_refused(on_the_mirror):
+    """A new object reads the fit's models as its caller's statement."""
+    ref = rx.Refinement(_tensor_pair(), _instrument())
+    ref.run_stage(on_the_mirror, LAND)
+    for stated in (_tensor_pair(0.25), ref.fitted_structure):
+        with pytest.raises(ValueError, match="not compatible with the site symmetry"):
+            rx.Refinement(stated, _instrument()).parameters()
+    # and an edit that states another tensor there
+    new = ref.structure.model_copy(deep=True)
+    new.phases[0].atoms[O1].aniso.u12.value = 2e-4
+    with pytest.raises(ValueError, match="not compatible with the site symmetry"):
+        ref.edit(structure=new)
+
+
+@pytest.mark.parametrize("verb", ["set_values", "edit"])
+def test_one_atom_stated_where_the_pair_landed_takes_the_mirrors_tensor(
+        on_the_mirror, verb):
+    """The finding's own remedy.  The tensor is made the mirror's, and said."""
+    ref = rx.Refinement(_tensor_pair(), _instrument())
+    res = ref.run_stage(on_the_mirror, LAND)
+    with pytest.warns(UserWarning, match=r"U12 0\.0001.*is now .*U12 0,"):
+        if verb == "edit":
+            new = ref.structure.model_copy(deep=True)
+            new.phases[0].atoms[O1].occ.value = 1.0
+            ref.edit(structure=new)
+            assert _tensor(new)[3] == U12           # the caller's object is its own
+        else:
+            ref.set_values({"phases.0.atoms.O1.occ": 1.0})
+    assert _tensor(ref.structure) == pytest.approx((0.008, 0.007, 0.009, 0, 5e-4, 0))
+    # U12 enters a collapsed pair's curve in second order alone
+    assert _rwp(ref.evaluate(on_the_mirror)) == pytest.approx(_rwp(res), rel=1e-3)
+
+
+def test_a_joint_fit_and_its_next_call_keep_the_tensor(on_the_mirror):
+    joint = rx.JointRefinement(_tensor_pair(), [_instrument(), _instrument()])
+    res = joint.fit([on_the_mirror] * 2, plan=rx.RefinementPlan([LAND]))
+    joint.report(0)
+    assert _tensor(joint.fitted_structures[1])[3] == U12
+    again = joint.fit([on_the_mirror] * 2, plan=rx.RefinementPlan([LAND]))
+    assert _rwp(again) == pytest.approx(_rwp(res), rel=1e-6)
+
+
+@pytest.mark.parametrize("tensor", [True, False])
+def test_a_series_carries_a_collapsed_pair(on_the_mirror, truth, tensor):
+    """The next pattern counts the pair as the last fit did, and so does its history.
+
+    Before, a pair with no tensor was halved (Rwp 0.175 for 0.0046, B negative),
+    and one with a tensor lost its warm start: U13, the mirror's ``adp.3``, was
+    written to U12, the general position's.
+    """
+    data = on_the_mirror if tensor else truth
+    series = SequentialRefinement(
+        _tensor_pair() if tensor else rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
+        _instrument(), history=True)
+    res = series.fit([data] * 3, plan=rx.RefinementPlan([LAND]))
+    first = _rwp(res.entries[0])
+    assert [e.rung for e in res.entries] == ["cold", "warm", "warm"]
+    for entry, tree in zip(res.entries, series.trees_, strict=True):
+        assert _rwp(entry) == pytest.approx(first, rel=1e-3)
+        assert _rwp(replay(tree, entry.node_id, data)) == pytest.approx(
+            _rwp(entry), rel=1e-9)
+        back = rx.Refinement.from_node(tree, entry.node_id)
+        assert _rwp(back.run_stage(data, HOLD)) == pytest.approx(first, rel=1e-3)
+    if tensor:
+        assert _tensor(series.fitted_structures[-1])[3:5] == (U12, 5e-4)

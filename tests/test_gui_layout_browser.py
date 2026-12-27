@@ -12,8 +12,7 @@ Two starting states are swept: a wide window with the two sides beside each
 other, and a narrow one below the one-column threshold, where they stack.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations
@@ -1315,7 +1314,7 @@ def _atom_names(browser, url, client):
     def cell(path):
         return page.locator(f'.atomtab [data-path="{path}"]')
 
-    first, second = "phases.0.atoms.0", "phases.0.atoms.1"
+    first, second = "phases.0.atoms.La", "phases.0.atoms.B"
     taken = cell(f"{first}.label").inner_text()
     _frames(page)
     before = page.evaluate(SNAP, landmarks)
@@ -2171,11 +2170,11 @@ def test_the_rebuilt_plan_picker_adds_a_chip_and_moves_nothing(browser, next_pla
     # typed into it and entered as itself
     assert dialog.count()
     search = dialog.get_by_role("textbox", name="Search parameters", exact=True)
-    search.fill("phases.*.atoms.0.*")
+    search.fill("phases.*.atoms.La.*")
     search.press("Enter")
     _frames(page)
     assert free.evaluate_all("els => els.map(e => e.title)") == [
-        "phases.*.cell.*", "instrument.zero_shift", "phases.*.atoms.0.*"]
+        "phases.*.cell.*", "instrument.zero_shift", "phases.*.atoms.La.*"]
     page.keyboard.press("Escape")
     _frames(page)
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
@@ -2188,7 +2187,7 @@ def test_the_rebuilt_plan_picker_adds_a_chip_and_moves_nothing(browser, next_pla
 
 def _biso(client) -> float:
     rows = client.get("/api/params")[1]["parameters"]
-    return next(r["value"] for r in rows if r["path"] == "phases.0.atoms.0.biso")
+    return next(r["value"] for r in rows if r["path"] == "phases.0.atoms.La.biso")
 
 
 def _retype_line(page, line, text: str) -> None:
@@ -2221,19 +2220,19 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
         assert text.locator(".bar .file").text_content() == "sample.rxt"
         assert not text.get_by_role("button").count()
         # ⌘⏎ in the editor is its Apply, so with nothing typed it refines nothing
-        text.locator(".cm-line", has_text="atoms.0.biso").click()
+        text.locator(".cm-line", has_text="atoms.La.biso").click()
         page.keyboard.press("ControlOrMeta+Enter")
         _frames(page)
         assert not runs, runs
         before = page.evaluate(SNAP, WINDOW_LANDMARKS)
 
-        line = text.locator(".cm-line", has_text="atoms.0.biso")
-        _retype_line(page, line, "atoms.0.biso 0.7")
+        line = text.locator(".cm-line", has_text="atoms.La.biso")
+        _retype_line(page, line, "atoms.La.biso 0.7")
         page.wait_for_function(
             "() => document.querySelector('section[aria-label=text] .sync')?.textContent === 'edited'")
         _frames(page)
         assert page.locator(".actions .pending").text_content().strip() == "1 pending"
-        assert "atoms.0.biso 0.7" in text.locator(".cm-edited").all_text_contents()[0]
+        assert "atoms.La.biso 0.7" in text.locator(".cm-edited").all_text_contents()[0]
         moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
 
         page.get_by_role("button", name="Apply", exact=True).click()
@@ -2244,7 +2243,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
         assert page.locator(".actions .pending").text_content().strip() == ""
         assert not text.locator(".cm-edited").count()
 
-        _retype_line(page, text.locator(".cm-line", has_text="atoms.0.biso"), "atoms.0.biso 0.8")
+        _retype_line(page, text.locator(".cm-line", has_text="atoms.La.biso"), "atoms.La.biso 0.8")
         page.wait_for_function(
             "() => document.querySelector('section[aria-label=text] .sync')?.textContent === 'edited'")
         page.keyboard.press("ControlOrMeta+Enter")
@@ -2382,38 +2381,31 @@ def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_fact
         httpd.shutdown()
 
 
-PENDING = "() => /\\d+ pending/.test(document.querySelector('.actions .pending')?.textContent ?? '')"
-NONE_PENDING = "() => (document.querySelector('.actions .pending')?.textContent ?? '').trim() === ''"
-
-
-def test_restore_then_apply_reaches_the_node_and_revert_changes_nothing(
-        browser, tmp_path_factory):
-    """Restore loads an earlier node's values as pending edits, moving nothing;
-    Revert drops them and the head stays; Restore then Apply lands the node's
-    values, every one, on a new head."""
+def test_restore_goes_back_past_a_renamed_atom(browser, tmp_path_factory):
+    """Restore brings the step back whole and nothing refuses it, though the
+    rename left the working model with other parameter names."""
     httpd, client, page = _history_window(browser, tmp_path_factory)
     try:
         nodes = client.get("/api/history")[1]
-        head = nodes["head"]
         scale = next(n["id"] for n in nodes["nodes"] if n["name"] == "scale")
-        assert client.get(f"/api/history/diff?a={scale}&b={head}")[1]["diff"]
-
+        atoms = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        status, out = client.patch("/api/params", {
+            "atoms": {f"phases.0.atoms.{atoms[0]['label']}": {"label": "Zz9"}}})
+        assert status == 200, out
+        current = "(id) => document.querySelector('table.hist .cur')?.dataset.node === id"
+        page.wait_for_function(current, arg=client.get("/api/history")[1]["head"])
+        _frames(page)
         before = page.evaluate(SNAP, HISTORY_LANDMARKS)
         _row(page, "scale").get_by_role("button", name="Restore", exact=True).click()
-        page.wait_for_function(PENDING)
+        page.wait_for_function(current, arg=scale)
         _frames(page)
-        moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
-        page.get_by_role("button", name="Revert", exact=True).click()
-        page.wait_for_function(NONE_PENDING)
-        assert client.get("/api/history")[1]["head"] == head
-
-        _row(page, "scale").get_by_role("button", name="Restore", exact=True).click()
-        page.wait_for_function(PENDING)
-        page.get_by_role("button", name="Apply", exact=True).click()
-        page.wait_for_function(NONE_PENDING)
-        after = client.get("/api/history")[1]["head"]
-        assert after != head
-        assert client.get(f"/api/history/diff?a={scale}&b={after}")[1]["diff"] == {}
+        # the status bar's words on the last run go with the run
+        moved = [m for m in _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
+                 if not m.startswith("footer.statusbar")]
+        assert client.get("/api/history")[1]["head"] == scale
+        now = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        assert [a["label"] for a in now] == [a["label"] for a in atoms]
+        assert page.locator(".hnote").count() == 0
         assert not page.errors, page.errors
         assert not moved, moved
     finally:
@@ -2439,7 +2431,7 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         page.wait_for_selector(".rx-menu")
         names = page.locator(".rx-menu [role^=menuitem]").all_text_contents()
         assert [n.strip() for n in names] == [
-            "Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]
+            "Compare values…", "Branch from here…", "Name…", "Note…"]
         menu = page.locator(".rx-menu").bounding_box()
         assert menu["y"] >= 0 and menu["y"] + menu["height"] <= 900, menu
         check("a row's menu")

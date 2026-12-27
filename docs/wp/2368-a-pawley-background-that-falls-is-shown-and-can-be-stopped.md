@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) and built 2026-12-23, its three looks ruled 2026-12-24 (PR #2577); the remedy next
+Milestone: unscheduled · Status: 🔄 2026-12-27 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) and built 2026-12-23, its three looks ruled 2026-12-24 (PR #2577); a graph's title line folds its choices into menus in a narrow window, ruled 2026-12-27 (PR #2634); the remedy next
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -411,6 +411,57 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-27 — a narrow window folds a choice into a drop-down menu
+
+In a narrow window the controls above a graph now stay on one row where they can. A choice such as `Type`
+becomes one button that shows its value and opens a menu. This replaces the second row that the entry of
+2026-12-24 built. Yue asked for a drop-down on 2026-12-26 and ruled it on 2026-12-27, on pictures of
+the Background graph ("Drop down looks good"). PR #2634.
+
+*Done.*
+- `next/Choice.svelte` draws a choice as buttons or as a menu button. `lib/foldline.ts` measures the line and
+  says which. A choice folds only where that saves a row. Type folds before Band, and Map or Waterfall before
+  Observed or Difference.
+- WP-2378 had meanwhile solved the same cut on `main` with a second row and fixed-width container queries. In the
+  merge the ruled menu wins on Background. Three things of WP-2378's stay: a title line keeps its height with no
+  words in it, Type stays enabled while an edit is on its way, and Structure's two rows put the title and ⋯ first.
+- Structure's two-row layout now follows the measured rule (`data-wraps`, `data-title-first`). At a fixed width it
+  came in at 504 px of graph, while the menu still kept one row there, so 1280 px had both.
+
+*Measured*, one pixel at a time at the default density (chromium). Widths are the window's, with the model panel
+beside the graphs. Below 852 px the panels stack and the graphs have the whole width again.
+
+| Graph | First choice folds | Second folds | Two rows |
+|---|---|---|---|
+| Background | 1382 px, Type | 1212 px, Band | none |
+| Structure | 1317 px, Balls or Ellipsoids | | 1278 px and below |
+| Peaks | 1254 px, Show | | none |
+| series Map | 1335 px, Map or Waterfall | 1297 px, Observed or Difference | 1225 px and below |
+
+So Structure takes two rows below 1279 px, and the Map takes two at 1024 px. With no atoms, Structure keeps "No
+atoms" readable, so it folds at 1401 px and takes two rows from 1362 px. A line on two rows beside the model panel has
+room for the buttons, so nothing there is folded. No line takes a third row in those windows, and no control is cut down to the narrowest window, 382 px. The Background pictures at 1440,
+1366, 1280 and 1024 px match the sheet Yue ruled on.
+
+*Checked.* Windows 11, `[dev]`, Python 3.12, on a local build of the merged tree. vitest 1375 passed, `svelte-check`
+0 errors, ruff clean, Vale 0 errors. Every `tests/test_gui_*browser.py`, `test_structure3d_browser.py`,
+`test_gui_manual.py`, `test_gui_dist.py`, `test_docs_consistency.py`, `test_no_stale_name.py` and
+`test_portability.py`: 416 passed, 11 skipped, 3 failed.
+- One was the menu's doing: `test_structure3d_browser.py` waited for the buttons on a line that now shows the menu.
+  The test takes either form, and its file passes.
+- `test_gui_panel_width_browser.py` missed its bar by 2 px with six workers. It passes alone.
+- `test_gui_access_browser.py::test_pasting_the_key_opens_the_window_and_the_browser_remembers` found the key box
+  without the focus. It failed twice, and then passed 15 of 15 runs alone here and 15 of 15 on `main`. The branch
+  does not touch that page, and the test reads the focus once without waiting.
+
+The two failures of 2026-12-24 in `test_gui_agent_browser.py` did not come back. The full fast selection and the
+slow suite did not run.
+
+*Left.* Part B stays open: the remedy, its manual text and `_audit` rows, and the crowded public patterns
+(§ Tasks).
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). Nothing here waits on the maintainer.
 
 ### 2026-12-24 (2nd session) — the Band buttons and "No band yet" are whole in a narrow window
 

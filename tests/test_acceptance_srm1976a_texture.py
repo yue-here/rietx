@@ -236,8 +236,8 @@ def test_the_fit_reaches_topas_rwp_with_physical_displacements(textured):
     """A regression bar, not a profile claim: TCHZ against PVII, two lines
     against five."""
     assert textured.statistics.rwp < TOPAS["rwp"]
-    for i in (0, 1):
-        assert 0.0 < _param(textured, f"phases.0.atoms.{i}.biso").value < 2.0
+    for label in ("Al1", "O1"):
+        assert 0.0 < _param(textured, f"phases.0.atoms.{label}.biso").value < 2.0
     codes = {d.code for d in textured.diagnostics}
     assert "BISO_NEGATIVE" not in codes
     assert "TEXTURE_NOT_POSITIVE" not in codes

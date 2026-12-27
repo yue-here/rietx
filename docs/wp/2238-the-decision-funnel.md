@@ -1,6 +1,6 @@
 # WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-12-19 — every part built or settled (parts 3 and 4 unbuilt, PR #2099); four gaps the 2026-12-19 check found closed (PR #2400); the month-on acceptance figures fall due about 2026-12-22
+Milestone: unscheduled · Status: 🔄 2026-12-25 — every part built or settled, and the month-on figures are in (§ The month-on figures); the two questions of issue #2285 on `CONTRIBUTING.md` wait on the maintainer
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -277,6 +277,61 @@ The same reading covers the other tier-3 rows dated by a delegation
 (`VALIDATION_RESERVE_FRACTION`, `PAWLEY_SPARSE_DENSITY`), which already read
 `"maintainer"`.
 
+## The month-on figures (2026-12-25)
+
+Fewer calls reach the maintainer, and Claude settles more. His reversals did not fall.
+The before weeks are 2026-11-01 to 11-21 and the after weeks 11-22 to 12-19.
+
+| | Before, 3 weeks | After, 4 weeks |
+|---|---|---|
+| Rulings of his on record, a week | 72 (94, 52, 69) | 38 (23, 47, 35, 45) |
+| The same per 100 merged pull requests | 67 | 30 |
+| Settlements by Claude on record, a week | 28 (38, 12, 35) | 38 (33, 29, 58, 32) |
+| Calls of Claude's he reversed | 11, 3.7 a week | 18, 4.5 a week |
+| Reversals per 100 settlements on record | 13 | 12 |
+
+The next five days, 2026-12-20 to 12-24, broke the trend: 69 rulings, 70 settlements and
+200 merged pull requests, or 35 rulings per 100. That week is incomplete.
+
+**What was counted.** No count of brought items was taken before the change, and § Acceptance
+gives no baseline for it. So both periods were counted afresh with one script,
+`2238-hindcast/month_on.py`, run on `main` at `4b5beef1d`. A ruling is one record (a WP file
+or a milestone) that dates a ruling of his to one day, and a settlement is one record with a
+dated "settled by Claude". Each week is read from the tree five days after it ended, so an
+older week gains nothing from later citations.
+
+**Reversals.** The count is the reversal log's, by the rule that gave the first 11: each
+case counts, and an entry logging two counts twice. The 11 include one lean he turned down
+before anything was settled. The 18 leave out two such leans of 2026-12-22, which fall after
+the four weeks. Eleven of the 18 concern the GUI (its look, its wording or a control left
+out), against 3 of the first 11. The other calls fell from 2.7 a week to 1.8.
+
+**The blind check.** 47 checks state how many calls they judged and how many picks agreed:
+236 of 253 agreed and 17 differed (7 %). In 11 of the 17 the author took the checker's
+pick, and some of the rest went to him. He later reversed one call the check had passed, the
+special-position tolerance (WP-2006, Ruling 18).
+
+**The one-in-ten sample.** The records and the shift logs name 14 calls shown to him. No
+reversal of any is logged. Silence is not agreement, and 0 of 14 is compatible with a true
+rate of up to 19 % (95 % bound). So the sample cannot show that the rate fell.
+
+**The other baselines.** Consent lines went from 47 pending to none, because the form was
+retired. Of 19 Status lines that name him as a party still to act, 2 are stale, against 5 of
+12 and then 2 of 16: WP-1949 (PR #1623 merged) and WP-2317 (PR #2532 merged). A third,
+WP-2221, is answered, and draft PR #2625 carries the correction. Three of the 19 wait only
+for a WP to be closed. The root `CLAUDE.md` went from 995 lines to 915.
+
+**What the figures cannot show.**
+- A ruling on record is not a call brought. It includes what he volunteered, such as a GUI
+  review, and it misses an answer nobody wrote down.
+- In a random 45 of the matches, one was no ruling of his and six cited a ruling another
+  record holds. The noise is similar on both sides, but the levels are rough.
+- The fall has other causes. November's first week held the audit's batch rulings, and
+  time-of-flight, indexing and distortion-mode calls went to Mike in December.
+- Whether he answered without asking for background was never logged a call at a time, before
+  or after. That acceptance figure cannot be given.
+- Settlements are also written down more often since the change, which raises their count.
+
 ## Tasks
 
 - [x] Hindcast test (above).
@@ -301,6 +356,9 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] Log the two 2026-11-21 reversals in memory.
 - [x] Tier-3 approval eased for constants and suggestions (ruled 2026-11-22).
 - [x] A search heuristic closes on a benchmark, approved by the judge (ruled 2026-11-29).
+- [x] The month-on figures (§ The month-on figures, 2026-12-25).
+- [ ] Issue #2285's two questions on `CONTRIBUTING.md` (§ Inherited), once ruled: one
+      sentence, in the PR that closes this WP.
 
 ## Acceptance
 
@@ -311,6 +369,24 @@ rises; the reversal rate on the audit sample stays under the pre-change rate. Th
 count is re-measured by hand: no signal a script can read caught a stale line (2026-12-08).
 
 ## Handover log
+
+- **2026-12-25** — The month-on figures are in. About half as many rulings of the maintainer's
+  are on record each week as before the change (38 against 72), while a fifth more pull
+  requests merged. Claude settled a third more calls. He reversed Claude's calls about as
+  often as before, 12 for every 100 settled against 13, and most of the later reversals are
+  about the GUI. The last five days ran high again, at 69 rulings.
+
+  *Done.* § The month-on figures, and the script that counts both periods the same way. The
+  maintainer's shift logs from 2026-10-31 to 12-24 were on this machine, from three machines,
+  and gave the sample count alone. The MacBook's session transcripts are not here, nor are
+  Mike's logs, so replies given only in those are not counted. No rule or process text was
+  changed.
+
+  *Not done.* The Status lines of WP-1949 and WP-2317 are stale and were left alone, since
+  another session holds WP-2317. This was docs only, so no suite ran and no code review.
+
+  Next: the maintainer's answers to issue #2285's two questions, then the sentence in
+  `CONTRIBUTING.md`, then close.
 
 - **2026-12-19** — A check of the funnel earlier today found four places where a call
   could skip it, and they are now closed. A checker started outside the repository read
