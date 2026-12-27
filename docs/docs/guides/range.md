@@ -1,11 +1,21 @@
 (guide-range)=
 # How to limit the fit range or leave out a region
 
-Pass `two_theta_limits` to `Refinement.fit` to fit one stretch of 2θ, and set `PatternData.excluded_regions` to leave intervals inside it out.
+Pass a range to `Refinement.fit` to fit one stretch of the pattern, and set `PatternData.excluded_regions` to leave intervals inside it out.
 
 Both leave the measured points in the pattern, and both include their end points.
-Both are in the pattern's own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank.
-On a bank, a range written in degrees falls below the first channel, and the refusal then gives the bank's range in µs.
+Excluded regions are in the pattern's own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank.
+The range has one keyword per unit:
+
+| Keyword | Unit | Taken on |
+|---|---|---|
+| `two_theta_limits` | degrees 2θ | a scan |
+| `tof_limits` | µs | a time-of-flight bank |
+| `d_limits` | Å | either |
+
+Pass one of them.
+The keyword of the other axis is refused before the fit starts, and the message gives the pattern's own range.
+So is a range that lies outside the pattern.
 
 ## Set the range and exclude a region
 
@@ -32,20 +42,31 @@ The result's arrays, such as `RefinementResult.two_theta`, hold only the channel
 
 `excluded_regions` takes a list of `(low, high)` pairs, in degrees on this scan.
 An interval written high to low, or with equal ends, is refused with a `ValidationError`.
-A `two_theta_limits` written high to low is refused too.
+A range written high to low is refused too.
 
-To find where a pattern's signal stops, run `rietx.diagnose` before the fit and read `signal_cutoffs`.
-[How to check a pattern before fitting](check.md) shows it.
+To see where a pattern's signal stops, plot it before the fit with `data.plot()`.
+[How to check a pattern before fitting](check.md) says what to look for.
+
+## Give the range in d-spacing
+
+`d_limits=(1.0, 3.0)` keeps the channels between 1 Å and 3 Å.
+rietx turns the two limits into degrees or µs once, when the fit starts.
+The range does not move as that fit refines the calibration.
+A second `fit` with the same `d_limits` turns them again, with the calibration the first one reached.
+The history and `RefinementResult.fit_range` record the degrees or µs it became.
+
+On a scan, the angle is Bragg's law at the primary wavelength, with no zero shift.
+On a bank, the flight time is the bank's calibration, `tzero` included.
+A joint fit takes one `d_limits` for all its patterns, whichever axis each is on.
 
 ## Know which calls keep the range
 
 `fit` never reuses an earlier range.
-Called without `two_theta_limits`, it fits the whole pattern.
+Called without one, it fits the whole pattern.
 `Refinement.run_stage` called without one uses the range of the last fit or stage.
 
-Each history node records the range its stage ran over, but not the excluded regions, which belong to the pattern.
-So `Refinement.checkout` restores the node's range for the next `run_stage`, and leaves the pattern's excluded regions as they are.
-`rietx.replay` recomputes a node over the node's range and the excluded regions of the pattern you pass it:
+Each history node records the range its stage ran over and the regions it left out.
+`rietx.replay` recomputes a node over both, whatever the pattern you pass excludes now:
 
 ```{literalinclude} ../../../examples/guides/range.py
 :language: python
@@ -55,11 +76,16 @@ So `Refinement.checkout` restores the node's range for the next `run_stage`, and
 
 <!-- output of examples/guides/range.py -->
 ```text
-5001 channels in the replay
+4950 channels in the replay
 ```
 
-The replay still covers 20° to 120°, and includes the 51 channels the fit left out.
-Restore `excluded_regions` before a replay that should match the fit.
+The replay still covers 20° to 120° and leaves out the same 51 channels.
+A node written by rietx 1.14 or earlier does not record its regions, so its replay takes the pattern's.
+Where that changes the channels, the result carries `HISTORY_OTHER_CHANNELS`.
+
+`Refinement.checkout` restores the node's range for the next `run_stage`.
+It leaves the pattern you hold as it is, so set `excluded_regions` yourself before a new fit.
+In a project it sets both, as the last section describes.
 
 ## Cut the pattern instead
 
@@ -84,6 +110,12 @@ Give them to `Project.create`, or change them afterwards with `Project.set_exclu
 4950 channels the next run fits
 5751 channels after the change
 ```
+
+Going back to a node puts back the settings it was made under.
+`project.refinement.checkout` sets the project's excluded regions, range and mode to the node's, and the next `fit` or `run_stage` uses them.
+A warning says what changed, such as `Excluded regions put back: none.`
+The project's plan stays as it is.
+A node written by rietx 1.14 or earlier leaves the project's regions, and the warning says that.
 
 `save` writes the settings to `project.json`.
 The history needs no save, because it is written as each stage runs.

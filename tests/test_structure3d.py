@@ -26,7 +26,15 @@ from rietx.crystallography.adp import principal_values, u_cartesian
 from rietx.crystallography.cif import structure_from_cif
 from rietx.crystallography.symmetry import expand_orbit, expand_positions, get_spacegroup
 from rietx.gui import structure3d as s3
-from rietx.schemas.structure import AnisoU, Atom, Cell, Parameter, Phase, Structure
+from rietx.schemas.structure import (
+    AnisoU,
+    Atom,
+    Cell,
+    Parameter,
+    Phase,
+    Structure,
+    lebail_scaffold,
+)
 from rietx.viz.figure3d import scene as sc
 
 DATA = Path(__file__).parent / "data"
@@ -62,6 +70,25 @@ def monoclinic(**atom_kw) -> Structure:
              Atom(label="O1", species="O", x=_p(0.0), y=_p(0.0), z=_p(0.0))]
     return Structure(phases=[Phase(name="mono", space_group="P 1 21/c 1",
                                    cell=cell, atoms=atoms)])
+
+
+# ----------------------------------------------------------------------
+# a phase with a cell and no atoms
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("extent", [None, ((0, 2), (0, 1), (0, 1))])
+def test_a_cell_only_phase_is_drawn_as_its_bare_cell(extent):
+    """The scaffold's placeholder carbon is rietx's own, so no picture shows it
+    (WP-2004), and the model it was read from still holds it."""
+    structure = lebail_scaffold("R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120))
+    geo = s3.build(structure, extent=extent)
+    assert geo["sites"] == geo["atoms"] == geo["bonds"] == geo["polyhedra"] == []
+    assert geo["note"].startswith("No atoms")
+    assert len(geo["edges"]) == 12 and len(geo["corners"]) == 8
+    assert geo["cell"] == [4.7591, 4.7591, 12.9918, 90, 90, 120]
+    assert len(structure.phases[0].atoms) == 1
+    # one carbon a person placed, under a name of its own, is a structure
+    structure.phases[0].atoms[0].label = "C1"
+    assert s3.build(structure, extent=extent)["atoms"]
 
 
 # ----------------------------------------------------------------------
@@ -501,7 +528,7 @@ def test_the_payload_carries_the_paths_the_parameter_table_owns(lab6):
     """A click on an atom must reach the row that already exists for it."""
     payload = s3.build(lab6, phase=0)
     assert [site["path"] for site in payload["sites"]] == [
-        "phases.0.atoms.0", "phases.0.atoms.1"]
+        "phases.0.atoms.La", "phases.0.atoms.B"]
     assert payload["phases"] == [lab6.phases[0].name]
 
 

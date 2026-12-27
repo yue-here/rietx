@@ -10,6 +10,7 @@
 
 import type { OnScreen, Seen } from "./next/agent";
 import { refused } from "./next/inuse";
+import { heard, warned } from "./lib/py";
 
 /** This load of the page, so one tab closing does not withdraw what another
  *  tab said is on screen (WP-2401). */
@@ -42,7 +43,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call(method: string, path: string, body?: unknown): Promise<any> {
+async function call(method: string, path: string, body?: unknown, say = true): Promise<any> {
   const init: RequestInit = { method, headers: {} };
   if (body !== undefined) {
     (init.headers as Record<string, string>)["Content-Type"] = "application/json";
@@ -62,6 +63,8 @@ async function call(method: string, path: string, body?: unknown): Promise<any> 
         && !(body && typeof body === "object" && "ui" in body)) refused.inUse?.(error.details[0]);
     throw error;
   }
+  // after the caller's own next lines, so the Console has the call first
+  if (say) setTimeout(() => warned(payload).forEach((line) => heard.warning?.(line)));
   return payload;
 }
 
@@ -252,7 +255,7 @@ export const api = {
     /** WP-2388: an atom path → the label and species typed in its row, last */
     atoms?: Record<string, { label?: string; species?: string }>;
   } | Record<string, unknown>) =>
-    call("PATCH", "/api/params", delta),
+    call("PATCH", "/api/params", delta, false),
   /** What a typed formula would do, on a copy, nothing committed: its kind
    *  (`value`, `linear`, `expression`), the `call` it makes and the `value`
    *  it gives `path`. `variables` are the pending declarations it may read. */
@@ -407,7 +410,10 @@ export const api = {
   agentLive: (since: number | null) =>
     call("GET", `/api/agent/live${since == null ? "" : `?since=${since}`}`),
   agentStop: (run: string) => call("POST", "/api/agent/stop", { run }),
-  checkout: (nodeId: string) => call("POST", "/api/history/checkout", { node_id: nodeId }),
+  /** `keep` leaves the project's regions, range and mode as they are (⌘Z);
+   *  else the step's come back with it, and `put_back` says which changed */
+  checkout: (nodeId: string, keep = false) => call("POST", "/api/history/checkout",
+    { node_id: nodeId, ...(keep ? { settings: "keep" } : {}) }),
   /** Checkout **plus** a tag: this DAG has only `head` and tags, so "branch"
    *  names a fork point rather than creating a ref (WP-1008). */
   branch: (nodeId: string, name: string) =>
@@ -481,7 +487,7 @@ export const api = {
    *  **is** the series, and every file is read server-side here rather than at
    *  run time — a file that does not parse is a message about that file, not a
    *  chain that dies half way through. */
-  putSeries: (body: Record<string, unknown>) => call("PUT", "/api/series", body),
+  putSeries: (body: Record<string, unknown>) => call("PUT", "/api/series", body, false),
   /** One run on the one run machine: same worker, same 409, and the per-pattern
    *  events on the same stream with `series_index` stamped on. */
   runSeries: (plan?: unknown) =>

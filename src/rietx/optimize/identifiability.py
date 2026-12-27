@@ -195,7 +195,7 @@ def soft_modes(jac: np.ndarray, free_paths: list[str],
         if len(keep) < 2:
             return []
         Jn = J[:, keep] / norms[keep]
-        gram = Jn.T @ Jn
+        gram = lapack.gram(Jn.T)
     gram = 0.5 * (gram + gram.T)
     eigvals, eigvecs = lapack.eigh(gram)
     out = []

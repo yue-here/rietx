@@ -14,14 +14,14 @@ The models differ from each other because the formats do, and each one changes a
 | Field | Holds |
 |---|---|
 | `TopasModel.path` | the file it was read from |
-| `TopasModel.phases` | the phases the file states, with their sites and refine flags |
+| `TopasModel.phases` | the phases the file states, with their sites, refine flags and March-Dollase preferred orientation |
 | `TopasModel.r_wp`, `TopasModel.gof` | the run's own figures, stated at top level above every block. `None` where the file states none there or several, since `Tr_wp` can hang off each dataset as well |
 | `TopasModel.r_wp_all`, `TopasModel.gof_all` | every such value in file order, since a multi-dataset file states one per dataset |
 | `TopasModel.n_datasets` | how many `xdd`-family blocks the file opens, a data-file macro (`RAW(…)`, `XYE(…)`, `TOF_XYE(…)`) counting as one. More than one means the phases belong to different patterns |
 | `TopasModel.data_files` | the pattern file each dataset opener names, in file order. A data-file macro contributes its first argument as written, so `RAW(a)` gives `a`: the macro supplies the extension |
 | `TopasModel.emission_lines`, `TopasModel.emission_macro`, `TopasModel.anode` | every emission line in file order, and the macro that named the profile (`CuKa5`, read as anode `CuKa`) |
 | `TopasModel.wavelength` | the profile's reference wavelength: the `lo` of the `lo_ref` line, else of the line with the largest `la`, and `None` where the file states no profile |
-| `TopasModel.geometry` | `"debye_scherrer"` only where the file states a capillary construct, `None` where every dataset is time of flight, and otherwise `"bragg_brentano"`. That last value is the reader's default, so read this field only as "a capillary was declared, or not" |
+| `TopasModel.geometry` | `"debye_scherrer"` where the file states a capillary construct, and `None` where it states none or every dataset is time of flight. `None` says nothing about the experiment |
 | `TopasModel.goniometer_radius_mm` | the secondary radius `Rs`, the one a specimen displacement divides by, where the file states one positive value for it. `None` where it states none, two different ones, or one that is not a radius, and when any radius in the file could not be read (`Rs 200` beside `Radius(217.5, 200)`) |
 | `TopasModel.secondary_radii` | every secondary radius the file states, in mm and file order: each `Rs` value and each `Radius(r)` or `Radius(r, r)` call |
 | `TopasModel.secondary_radius_datasets` | the dataset each of `secondary_radii` is stated in, in the same order: the index of its `xdd` block, or `None` above every one |
@@ -45,7 +45,7 @@ The models differ from each other because the formats do, and each one changes a
 |---|---|
 | `FullProfModel.path`, `FullProfModel.title` | the file, and its title line without a leading word `COMM` |
 | `FullProfModel.pcr_name` | the `PCR-file:` name in the header comment, which is often another refinement's |
-| `FullProfModel.phases` | every phase, nuclear and magnetic |
+| `FullProfModel.phases` | every phase, nuclear and magnetic. A phase's `profile` holds each pattern's scale, widths, preferred orientation and asymmetry under FullProf's names, and the lines a strain or size model adds: `s_400` and the other coefficients of `Str = 1` with their Lorentzian share `xi`, the platelet or needle axis `sz1` to `sz3` and the microstrain axis `st1` to `st3`. `to_structure` builds none of the widths, and [`to_instrument`](instrument-files.md#a-fullprof-profile) reads U to Y |
 | `FullProfModel.nuclear_phases`, `FullProfModel.magnetic_phases` | the same, split. A magnetic phase always reads, and builds only as the moments of the nuclear phase it restates ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#magnetic-phases-in-a-fullprof-input-file)) |
 | `FullProfModel.chi2` | the converged figure, from the comment FullProf rewrites each cycle |
 | `FullProfModel.control` | the `Job`/`Npr`/`Nph` control line, field by field |
@@ -207,7 +207,7 @@ It carries two things the older format has no room for: the constraints the refi
 | `Gsas2Model.constraints` | the equivalences, holds and constraint equations, with their variables resolved into names |
 | `Gsas2Model.rwp`, `Gsas2Model.gof`, `Gsas2Model.chi2` | the run's own agreement indices. `gof` is the square root of reduced χ². `chi2` is GSAS-II's `chisq`, which is Σw(I<sub>o</sub> − I<sub>c</sub>)² and not reduced |
 | `Gsas2Model.n_observations`, `Gsas2Model.n_variables`, `Gsas2Model.converged` | how many channels, how many parameters, and whether GSAS-II called the run converged. `n_variables` is `None` where the file's `Rvals` does not state it, which happens |
-| `Gsas2Model.unsupported` | one line per thing the read could not carry, kept whether or not you passed a list |
+| `Gsas2Model.unsupported` | one line per thing the read could not carry, kept whether or not you passed a list. Restraints are counted here by phase and kind, and [`GSAS2_GPX_RESTRAINT_NOT_CARRIED`](diagnostics-projects.md#gsas2_gpx_restraint_not_carried) warns of them |
 | `Gsas2Model.histogram`, `Gsas2Model.phase` | pick one by name or by number. Both refuse to choose when the file carries several and you named none |
 
 A phase is a `Gsas2Phase`.
@@ -296,7 +296,7 @@ Size and microstrain are each a `Gsas2Broadening`.
 
 | Field | Holds |
 |---|---|
-| `Gsas2Broadening.kind` | `isotropic`, `uniaxial` or `generalized`. Read this first |
+| `Gsas2Broadening.kind` | `isotropic`, `uniaxial`, `generalized` (a microstrain) or `ellipsoidal` (a size). Read this first |
 | `Gsas2Broadening.values` | the direct numbers with their flags: a size in µm, a microstrain in units of 10⁻⁶ |
 | `Gsas2Broadening.axis` | the unique axis a uniaxial model uses |
 | `Gsas2Broadening.terms` | the hkl-dependent coefficients. The format writes this row whatever the model, so on an isotropic one it is the unused default |
@@ -371,5 +371,40 @@ The phase builds without the texture in four cases, and [`GSAS2_GPX_TEXTURE_NOT_
 - a term GSAS-II 5.8.4 evaluates wrongly. Its function takes two values on one set of equivalent reflections, so its coefficient matches no invariant function. This happens for every n ≠ 0 term in −1 and 2/m, for every term on rhombohedral axes, and for the n = 3 terms of −31m. A zero coefficient there is dropped, since nothing is lost;
 - a name no term of the class matches.
 
-A cubic phase at order 2 has no term, so nothing is lost, and the report says so at `info`.
-A March-Dollase entry stays on `Gsas2Hap.preferred_orientation` and is not carried.
+A texture that is 1 at every reflection loses nothing and raises nothing: every coefficient zero, or a cubic phase at order 2, which has no term.
+
+### March-Dollase, extinction and Stephens strain
+
+GSAS-II keeps these per phase and histogram too, and a phase here has one of each.
+`to_structure` carries a term where every histogram the phase was fitted in states the same number.
+GSAS-II's own functions were run beside rietx's on sixteen Laue settings, at version 5.12.0.
+
+| GSAS-II | Goes to | Conversion | Agreement |
+|---|---|---|---|
+| `Pref.Ori.` of kind `MD` | `Phase.preferred_orientation` | none. The ratio is rietx's r and the axis is its axis | 10<sup>−12</sup> |
+| `Extinction` | `Phase.extinction` | none. Both are a squared block size in µm² | 2×10<sup>−8</sup> below x = 0.25 |
+| `Mustrain` of kind `generalized` | `Phase.microstrain` | each coefficient times 1, 2, 3 or 4 | 10<sup>−12</sup> |
+
+The extinction is one model evaluated two ways.
+GSAS-II sums a truncated series and rietx uses the closed form ([Extinction](../theory/corrections.md)).
+The two factors differ by at most 1.2 % in the runs, near x = 2, where x is the correction's own variable.
+
+A Stephens coefficient is multiplied because GSAS-II writes an integer in front of each monomial.
+The integer is 1 for S<sub>400</sub>, 2 for S<sub>310</sub>, 3 for S<sub>220</sub> and 4 for S<sub>211</sub>, and the same for their permutations.
+To enter rietx's numbers in GSAS-II, divide by it.
+
+A term that is not carried is named with its reason in [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) or [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried):
+
+- histograms that state different values, including one that states none;
+- a time-of-flight histogram. rietx fits no March-Dollase factor or Stephens strain there, and the extinction was not measured there. GSAS-II's strain coefficients also mean twice the spread in d on a time-of-flight bank;
+- a strain with a Lorentzian share other than 1, since rietx's is all Lorentzian;
+- a non-zero S<sub>310</sub> on rhombohedral axes, or a non-zero S<sub>301</sub> in −31m. GSAS-II's own term is not the same for equivalent reflections there ([Microstructure](../theory/microstructure.md));
+- a negative extinction or ratio.
+
+A phase-wide `SH Texture` of order above 0 replaces every `Pref.Ori.` entry in GSAS-II, so none is built or named under one.
+`Gsas2Phase.harmonic_texture_order` holds that order.
+
+An absorption or a surface roughness belongs to an instrument, and `to_structure` builds none.
+The warning gives the number and its place.
+GSAS-II's `Absorption` is µR, which is `Geometry.mu_r`, and its `SurfRoughA` and `SurfRoughB` are the a and b of `RoughnessSuortti`.
+The two programs compute a cylinder's absorption from different fits, which differ by up to 1.6 % at µR ≤ 1.

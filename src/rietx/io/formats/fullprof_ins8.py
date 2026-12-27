@@ -46,8 +46,12 @@ tells this file from FullProf's ``Ins = 0`` layout within the bounded head; the
 ``wavelength``, ``T`` as ``temperature_k`` and line 3's ``sample="…"`` as
 ``sample``.  The file states no unit for ``T``; SINQ records kelvin, and the
 NAC8 standard's 298.998 is its room-temperature run.  The format gives no
-wavelength esd and no instrument model, so none is made up.  The ``key=value``
-lines after the σ block are not read, as FullProf does not read them.
+wavelength esd and no instrument model, so none is made up.  ``probe`` is
+``neutron`` where the title opens with ``HRPT`` or ``DMC``: both are neutron
+diffractometers at SINQ, and nothing else in the file says so, since FullProf
+gives ``Ins = 8`` to a layout and not to a radiation.  The HRPT title is the
+NAC8 standard's.  No DMC file has been seen.  Another title records none.  The
+``key=value`` lines after the σ block are not read, as FullProf does not read them.
 
 **The file states no axis**: the manual builds 2θ from Ti and the step.  So
 this is § The axis is never trusted's fourth case, read as 2θ with no
@@ -241,6 +245,11 @@ def read_fullprof_ins8(path: str | Path, *,
                         format="fullprof_ins8", **_header(lines))
 
 
+#: A title opening with the name of one of SINQ's two neutron powder
+#: diffractometers, as a word of its own.
+_NEUTRON_TITLE = re.compile(r"(?:HRPT|DMC)(?![A-Za-z0-9])")
+
+
 def _header(lines: list[bytes]) -> dict[str, object]:
     """Line 1's title, line 2's λ and T, line 3's sample, where each reads."""
     text = [line.decode("utf-8", errors="replace").strip() for line in lines[:3]]
@@ -248,6 +257,7 @@ def _header(lines: list[bytes]) -> dict[str, object]:
     pairs = {k.lower(): v.strip() for k, v in _PAIR.findall(text[1])}
     sample = _SAMPLE.search(text[2])
     return {"title": text[0] or None,
+            "probe": "neutron" if _NEUTRON_TITLE.match(text[0]) else None,
             "wavelength": stated_number(pairs.get("lambda")),
             "temperature_k": _number(pairs.get("t")),
             "sample": sample.group(1).strip() or None if sample else None}

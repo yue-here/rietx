@@ -1,6 +1,6 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628); C-f (the magCIF parent record) is PR #2224, a draft until WP-1918's I-c; Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-26 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628), every project reader names what an import leaves out, and a TOPAS file carries a texture; C-f (the magCIF parent record) is PR #2224, a draft until WP-1918's I-c; Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
 Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
@@ -630,8 +630,11 @@ land alone before the transform exists.
 - [ ] A width or a shift peak equation written into TOPAS (`lor_fwhm`, `gauss_fwhm`,
       `th2_offset`) rather than refused. It needs a TOPAS run, and the same run measures an
       absorption and a sec θ factor there.
-- [ ] #732 items 7 and 9: the TOPAS writer's hkl-table output, and a
-      March-Dollase preferred orientation, which it names and does not write
+- [ ] #732 item 7: the TOPAS writer's hkl-table output
+- [x] #732 item 9: a March-Dollase preferred orientation in a TOPAS file, written and read back,
+      with a spherical-harmonics texture and a chosen f′ and f″ written *(2026-12-26)*
+- [ ] One TOPAS run at zero iterations of a phase with r = 0.6, a phase with a texture and an f′/f″
+      pair, and the first phase again with `PO(0.6, …)`, against rietx's pattern: nothing the 2026-12-26 entry writes has been run in TOPAS
 - [ ] Tests: per writer and per fact, an oracle reading the written file the
       target's way, held to its measurement table first
 - [ ] Skill: `references/api.md`'s "All four formats write back" passage
@@ -676,6 +679,116 @@ land alone before the transform exists.
   keywords (specification only, per ATTRIBUTION.md).
 
 ## Handover log
+
+- **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
+  chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
+  - `IMPORT_SETTING_NOT_CARRIED` is now `IMPORT_FIELD_NOT_CARRIED`.
+  - `Gsas2Phase.phase_texture_order` is now `Gsas2Phase.harmonic_texture_order`.
+  - `IMPORT_CORRECTION_NOT_CARRIED` and `refine_commands` stand.
+
+- **2026-12-26, third entry** (ghostshift runner, branch `gsas-corrections-1226`) — a structure built
+  from a `.gpx` carries its March-Dollase ratio, extinction and Stephens strain.
+  **What it means:** someone who opens a GSAS-II refinement of a textured or strained sample starts from
+  the intensities and widths GSAS-II computed, where they had a warning and three numbers to type in.
+  - *The measurement.* GSAS-II 5.12.0's functions were run on sixteen Laue settings with 62
+    reflections each (`tests/data/make_gsas2_corrections.py`, golden `gsas2_corrections.json`).
+    March-Dollase agrees to 1.5e-14 at r = 0.4 and 2.5, with the same r. Stephens strain agrees to 9e-16
+    once each coefficient is multiplied by GSAS-II's integer. The extinction coefficient is the same
+    number. The factor agrees to 2e-8 below x = 0.25 and differs by up to 1.2 % near x = 2, because
+    GSAS-II truncates the Laue series (WP-2044).
+  - *Not measured on a real project.* No public tutorial `.gpx` has a ratio other than 1, an extinction
+    or a generalized strain, so the evidence is the functions and not a fit.
+  - *Not carried, and named with the reason:* values that differ between histograms, a time-of-flight
+    pair, a strain whose Lorentzian share is not 1, and the two defective terms below. Absorption and
+    roughness are the same numbers as `Geometry.mu_r` and `RoughnessSuortti`, and a `Structure` has no
+    place for them. rietx's cylinder absorption is another fit (up to 1.6 % at µR ≤ 1).
+  - *Defects found in GSAS-II, recorded here and in the manual only.* `GSASIIspc.MustrainCoeff` writes
+    `l*k**3` twice and leaves out `h*k**3` in S310 on rhombohedral axes. Its S301 for −31m is `4*l*h**3`
+    alone. Neither is the same for equivalent reflections. Its strain coefficients also mean twice the
+    spread in d on a time-of-flight bank as on a constant-wavelength one.
+  - *Two defects of ours, fixed.* The warning named an absorption on a Bragg-Brentano histogram and a
+    roughness on a Debye-Scherrer one, where GSAS-II applies neither. A pair's harmonic texture was built
+    under a phase-wide `SH Texture`, where GSAS-II reads no pair's entry.
+  - *The writers are unchanged.* GSAS-II's CIF importer reads no preferred orientation, extinction or
+    strain, and an `.instprm` holds no absorption or roughness. The manual says what to type.
+  - *The `.EXP` warning stays.* LAUR 86-748 p. 136 prints rietx's function, then a second form for an axis
+    along the beam. Which record field chooses is not established. GSAS-II's `.EXP` importer reads only
+    the harmonic records. Every public `.EXP` found has a ratio of 1. One `.EXP` with another ratio and its
+    computed pattern would settle it.
+  - *Settled by Claude, checked by a blind decision-check:* the rules above. The check asked for an info
+    that the strain coefficients were converted, as the texture has. None was added, because the
+    conversion is exact in every geometry rietx carries it to, as Uiso to B is. The texture's holds under
+    one geometry only.
+  - *For Mike:* whether a time-of-flight pair's extinction and strain should be carried. Both are named,
+    as before.
+
+- **2026-12-26** (ghostshift runner, branch `import-loss-1226`) — each project reader and the CIF
+  reader now name what the built structure lacks.
+  **What it means:** someone who opens a GSAS, GSAS-II, FullProf, TOPAS or Jana refinement is
+  told that its intensities used a preferred orientation, an extinction or an absorption that the
+  structure does not have. Before, the term stayed on the parsed model, and rietx computed other
+  intensities from the same atoms without a word.
+  - *The check.* `tests/test_import_loss.py` and its FullProf and TOPAS twins sort every record,
+    key and parsed field into carried, named, refused or silent with a written reason. Each field's
+    row is measured: the test plants another value and looks for a change in the built objects or
+    the notes. A key nobody sorted, in a file of the repository or in a user's, is named.
+  - *Counts of parsed fields* (carried, named, refused, silent): GSAS 14, 16, 7, 56; GSAS-II 20,
+    21, 4, 43; Jana 11, 9, 10, 17; FullProf 16, 13, 8, 30; TOPAS 29, 2, 11, 41.
+  - *Two codes*, from `io/projects/import_loss.py`. `IMPORT_CORRECTION_NOT_CARRIED` (warning) is a
+    term of the file's intensities. `IMPORT_SETTING_NOT_CARRIED` (info) is an unusual setting or an
+    unknown record.
+  - *Settled by Claude, checked by a blind decision-check and the generality review:* the info
+    names only what is unusual in a file. The first version also listed the wavelength, widths,
+    range, scale and refine flags, and so fired on nearly every file. The ruling of 2026-10-23 says
+    a diagnostic fires only where it tells one fit from another. Those values stay on the model.
+  - *Settled the same way:* a March-Dollase ratio in a `.EXP` or a `.gpx` is named and not carried,
+    because no output of either program here measures whether rietx's r is that ratio or its
+    inverse. One GSAS-II run would settle it. A rigid body in a `.gpx` goes under the constraints'
+    code, since its atoms are read. A CIF's preferred orientation and extinction are an info, since
+    they belong to the authors' specimen. Its counted hydrogens without coordinates are a warning.
+  - *Left to the maintainer:* whether a modulated `.gpx` phase, a `.pcr` with `In`/`Fin` on an atom
+    and one with `Irf = -1` should be refused. Each builds today, now with a warning.
+  - *TOPAS also changes what it builds, once.* The sites of a `dummy_str` after a `str` joined the
+    phase above it. The Technical Reference makes the two siblings (§ 5.1), so the reader now stops
+    the phase there. A build without `constraints=` counts the ties it leaves out.
+  - *Not established:* what FullProf's `2nd-muR` and its `Ilo` values past 3 do, and what a
+    `dummy_str` adds to TOPAS's calculated pattern. The table of TOPAS file-level keywords comes from
+    an older manual, so a newer keyword may show as unknown.
+- **2026-12-26** (ghostshift runner, branch `topas-po-1226`) — A TOPAS file now carries a phase's
+  preferred orientation and texture, so TOPAS can compute the intensities rietx does. Before this, a
+  plain `write_topas_inp` left both out, and only a caller who passed `diagnostics=[]` was told.
+  - *March-Dollase, written.* `scale_pks` holds the equation of the Technical Reference (version 5,
+    § 11.5.4, p. 142) over `str_hkl_angle`, in every kind of file. The sum over equivalent planes is
+    spelled out with `Mi` and `M`, because the manual does not say in words that `Multiplicities_Sum`
+    divides by M. The `PO` macro is not used, because its r is not defined in words either. An
+    independent evaluator agrees with rietx's factor to 1e-10 on seven crystal systems.
+  - *March-Dollase, read.* `TopasPhase.preferred_orientation` comes from an equation equal to
+    March-Dollase's by value, at two values of its name. `PO(…)` is reported as before. The manual
+    does not say whether its argument is r or 1/r, and a foreign number is measured against the
+    program's own output, never adopted from its prose (root CLAUDE.md § Conventions). The blind
+    check sent it to the maintainer, since a reader would be picking a reading. The code that reads
+    the macro, with its tests, is the parent of the commit "WP-1911: the PO macro stays reported".
+  - *Texture, written with `instrument=`.* It is rietx's own series, as polynomials in `H K L`. The
+    coefficients are for the written cell. The reader reports it and does not take it back.
+  - *f′ and f″.* A pair in `Dispersion.overrides`, and `dispersion=None`, are written as
+    `f0_f1_f11_atom`. rietx's own table is still not written. The `.prm` and `.instprm` writers name
+    a chosen pair.
+  - *A sibling defect.* A term the TOPAS writer always names (extinction, a magnetic-only width, r)
+    lost its tie under `free=` and was written as a held number. It is now an equation.
+  - *The table.* `tests/test_export_loss.py` sorts every field of `Phase`, `Atom` and `Instrument`
+    for each writer: written, refused, named, or silent with a reason. A new field fails there until
+    somebody sorts it. No row is silent about a term that moves the pattern, except where no file of
+    that format can hold it for any model. "Named" still means a call without `diagnostics=` is not
+    told. That is the maintainer's to change, since a call that works today would raise.
+  - *Settled by Claude with a blind check:* March-Dollase as the equation with its sum spelled out;
+    an equation read by value; the texture as rietx's series; only a chosen f′ and f″ written; the
+    `.prm` and `.instprm` note; the tie as an equation. The check leaned to `Multiplicities_Sum` for
+    the first, unless the manual prints the loop. It does (Table 3.1, p. 16). The check also asked
+    for a diagnostic where a free cell meets a texture. The file's header says it instead, since the
+    effect is a tenth of a coefficient's esd and the row would fire on every textured export.
+  - *Not generalised.* rietx's model holds one March axis, so two directions with a fraction have
+    nothing to write.
+  - Next: the TOPAS run in § Tasks, with one file that uses `PO(…)`.
 
 - **2026-12-24** (C-f, PR #2224, review round; still a draft until WP-1918's I-c). A supercell's
   magCIF now names the parent setting its child transform is stated in. A parent typed as a bare
@@ -944,7 +1057,7 @@ land alone before the transform exists.
       `free=` is given and by `write_fullprof_pcr`, which also holds a freed occupancy. The `.prm`
       and `.instprm` writers name theirs.
     - `GSAS2_CIF_FIELD_NOT_WRITTEN` also fires for a preferred orientation at r = 1 and a texture
-      whose coefficients are all 0, where nothing is lost.
+      whose coefficients are all 0, where nothing is lost. Fixed 2026-12-25 (WP-2004).
   - Review: `/code-review high` found one defect, a stale GUI help-key fixture, now fixed. The
     generality judge and an independent check then passed the code and found wrong words: a false
     reason and poor advice for the FullProf background, and a false place for GSAS's texture. The

@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..schemas.results import RefinementResult, require_two_theta_grid
+from ..schemas.results import RefinementResult, one_pattern, require_two_theta_grid
 from .schemas import DeltaChi2Profile, DeltaChi2Quantile, SplitFamily, SplitLocalisation
 
 #: Two child reflections closer than this in 2θ (degrees) are one position:
@@ -46,6 +46,7 @@ SPLIT_TOLERANCE_DEG = 1e-6
 
 def weighted_residual(result: RefinementResult) -> np.ndarray:
     """(y_obs − y_calc)/σ on the fitted channels, σ from :meth:`RefinementResult.sig`."""
+    result = one_pattern(result, "weighted_residual()")
     return ((np.asarray(result.y_obs, dtype=np.float64)
              - np.asarray(result.y_calc, dtype=np.float64)) / result.sig())
 
@@ -57,7 +58,7 @@ def cumulative_chi2(result: RefinementResult) -> np.ndarray:
     :class:`rietx.viz.compare.RunRecord` stores, so the page can re-reference
     by subtraction without a round trip.
     """
-    return np.cumsum(weighted_residual(result) ** 2)
+    return np.cumsum(weighted_residual(one_pattern(result, "cumulative_chi2()")) ** 2)
 
 
 def _same_pattern(a: RefinementResult, b: RefinementResult) -> None:
@@ -106,6 +107,8 @@ def cumulative_delta_chi2(result_a: RefinementResult, result_b: RefinementResult
     Raises :class:`ValueError` unless both results hold the same channels
     and the same intensities: fit both over the same limits and exclusions.
     """
+    result_a = one_pattern(result_a, "cumulative_delta_chi2()")
+    result_b = one_pattern(result_b, "cumulative_delta_chi2()")
     _same_pattern(result_a, result_b)
     if n_quantiles < 1:
         raise ValueError("n_quantiles must be at least 1")
@@ -247,6 +250,8 @@ def split_localisation(higher: RefinementResult, lower: RefinementResult, *,
     Raises :class:`ValueError` when the two results are not one pattern
     (:func:`cumulative_delta_chi2`'s rule) or a phase is ambiguous.
     """
+    higher = one_pattern(higher, "split_localisation()")
+    lower = one_pattern(lower, "split_localisation()")
     _same_pattern(higher, lower)
     kh = _phase_key(higher, higher_phase, "higher")
     kl = _phase_key(lower, lower_phase, "lower")

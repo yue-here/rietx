@@ -28,7 +28,9 @@ the reader turns back into the stored B.
 occupancies (:func:`~rietx.optimize.qpa.phase_zmv`): ``_cell_volume`` (no su:
 a structure carries no covariance, decision 6), ``_cell_formula_units_Z``,
 ``_chemical_formula_sum`` in Hill order, ``_chemical_formula_weight`` and
-``_exptl_crystal_density_diffrn``, and an ``_atom_type`` loop.  A type symbol
+``_exptl_crystal_density_diffrn``, and an ``_atom_type`` loop.  Z is
+``Phase.formula_units`` where the caller declared one, and the formula and its
+weight are per that unit; the density does not depend on it.  A type symbol
 is the species rietx computes
 (:func:`~rietx.crystallography.scattering.written_species`): ``Cu+`` is
 written ``Cu1+``, and an ion the table lacks is written as the neutral atom
@@ -76,7 +78,8 @@ import re
 
 import gemmi
 
-from .numbers import number, text
+from ... import _atom_paths
+from .numbers import ascii_only, number, text
 
 #: The CIF 1.1 magic line, the first line of every file this module writes.
 MAGIC = "#\\#CIF_1.1"
@@ -343,8 +346,9 @@ def _hill(counts: dict[str, float], z: int, reduced: bool) -> str:
 
     Carbon first and hydrogen next when there is carbon, every other element
     alphabetically, a count of one left out (``cif_core.dic``
-    CHEMICAL_FORMULA rule 5).  A composition that does not reduce to integers
-    (a partial occupancy) states its counts to four decimals.
+    CHEMICAL_FORMULA rule 5).  A composition that ``z`` does not divide into
+    integers (a partial occupancy, or a declared Z that is not a divisor)
+    states its counts to four decimals.
     """
     order = sorted(counts)
     if "C" in counts:
@@ -362,9 +366,11 @@ def _hill(counts: dict[str, float], z: int, reduced: bool) -> str:
     return " ".join(parts)
 
 
-def _reduces(counts: dict[str, float], tol: float = 0.02) -> bool:
-    """Whether every count is a positive integer to ``tol``, ``_formula_units``' test."""
-    return all(round(n) > 0 and abs(n - round(n)) <= tol for n in counts.values())
+def _reduces(counts: dict[str, float], z: int = 1, tol: float = 0.02) -> bool:
+    """Whether ``z`` divides every count into a positive integer: each count per
+    cell within ``tol`` of a multiple of ``z``, ``_formula_units``' test at z = 1."""
+    return all(round(n / z) > 0 and abs(n - z * round(n / z)) <= tol
+               for n in counts.values())
 
 
 def site_rows(phase, *, adp: str, types: list[str] | None = None,
@@ -379,7 +385,7 @@ def site_rows(phase, *, adp: str, types: list[str] | None = None,
     so a reader ignoring the aniso loop still sees its magnitude.  The two
     disorder columns appear only when a site declares one.  ``undetermined``
     names the refined values with no su, as paths below the phase
-    (``atoms.3.x``), whose su items :func:`_undetermined_su` writes.
+    (``atoms.O4.x``), whose su items :func:`_undetermined_su` writes.
     """
     from ...crystallography.adp import U_NAMES, u_equivalent
 
@@ -415,14 +421,14 @@ def site_rows(phase, *, adp: str, types: list[str] | None = None,
                 for n in U_NAMES]
              for a in phase.atoms if a.aniso is not None]
     if undetermined:
-        n_atoms = range(len(phase.atoms))
+        sites = [_atom_paths.local(phase.atoms, j) for j in range(len(phase.atoms))]
         # an anisotropic site's isotropic column is U_eq, which states no su
         _undetermined_su(columns, rows, {
-            **{f"fract_{n}": [f"atoms.{j}.{n}" for j in n_atoms] for n in "xyz"},
-            "occupancy": [f"atoms.{j}.occ" for j in n_atoms],
+            **{f"fract_{n}": [f"{site}.{n}" for site in sites] for n in "xyz"},
+            "occupancy": [f"{site}.occ" for site in sites],
             f"{adp}_iso_or_equiv": [
-                f"atoms.{j}.biso" if a.aniso is None else ""
-                for j, a in enumerate(phase.atoms)]}, undetermined)
+                f"{site}.biso" if a.aniso is None else ""
+                for site, a in zip(sites, phase.atoms, strict=True)]}, undetermined)
     return columns, rows, aniso
 
 
@@ -434,9 +440,10 @@ def aniso_columns(phase, aniso: list[list[str]],
 
     columns = ["label", *(f"U_{n[1:]}" for n in U_NAMES)]
     if undetermined:
-        atoms = [j for j, a in enumerate(phase.atoms) if a.aniso is not None]
+        sites = [_atom_paths.local(phase.atoms, j)
+                 for j, a in enumerate(phase.atoms) if a.aniso is not None]
         _undetermined_su(columns, aniso, {
-            f"U_{n[1:]}": [f"atoms.{j}.{n}" for j in atoms] for n in U_NAMES},
+            f"U_{n[1:]}": [f"{site}.{n}" for site in sites] for n in U_NAMES},
             undetermined)
     return columns
 
@@ -486,7 +493,7 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     structure does not (decision 6).  ``dispersion`` maps each site's species to
     the (f′, f″, source) a fit computed with, written into the ``_atom_type``
     loop.  ``undetermined`` names the refined values the fit gave no su, as
-    paths below the phase (``cell.a``, ``atoms.3.x``), each written with ``?``
+    paths below the phase (``cell.a``, ``atoms.O4.x``), each written with ``?``
     in its su item (WP-2219, :func:`_undetermined_su`).  A
     magnetic phase adds the magCIF half (:mod:`rietx.crystallography.magcif`)
     and ``cif_mag.dic``, and a nuclear child its parent's two items
@@ -563,15 +570,19 @@ def write_structure_block(block, phase, *, kind: str = "structure",
         for row, a in zip(rows, phase.atoms, strict=True):
             row.append("calc" if a.label in riding else "d")
     if phase.atoms and composition:
-        # zmv.z is already 1 for a composition that does not reduce
+        # A declared Z is the caller's, as it is in result.qpa (#1600), and the
+        # dictionary defines Z as the count of the units _chemical_formula_sum
+        # states. zmv.z is already 1 for a composition that does not reduce
         # (qpa._formula_units), so its molar mass is the cell's
-        z = zmv.z
+        declared = phase.formula_units
+        z = zmv.z if declared is None else declared
         chemistry = [
             ("_chemical_formula_sum",
              text("_chemical_formula_sum",
-                  _hill(zmv.element_counts, z, _reduces(zmv.element_counts)))),
+                  _hill(zmv.element_counts, z, _reduces(zmv.element_counts, z)))),
             ("_chemical_formula_weight",
-             number("_chemical_formula_weight", zmv.molar_mass)),
+             number("_chemical_formula_weight",
+                    zmv.molar_mass if declared is None else zmv.cell_mass / z)),
         ]
         after_cell.append(("_cell_formula_units_Z", str(z)))
         symmetry = [*symmetry, ("_exptl_crystal_density_diffrn",
@@ -638,8 +649,11 @@ def structure_document(structure, *, created: str | None = None) -> gemmi.cif.Do
 
 
 def write_document(doc: gemmi.cif.Document, path) -> None:
-    """Write ``doc`` with the CIF 1.1 magic line first (Hall, Allen & Brown 1991)."""
+    """Write ``doc`` with the CIF 1.1 magic line first (Hall, Allen & Brown 1991).
+
+    CIF 1.1 is ASCII, so a phase name such as ``α-Fe`` is written ``\\a-Fe``.
+    """
     import os
     from pathlib import Path
 
-    Path(os.fspath(path)).write_text(f"{MAGIC}\n{doc.as_string()}", encoding="utf-8")
+    Path(os.fspath(path)).write_text(f"{MAGIC}\n{ascii_only(doc.as_string())}", encoding="ascii")

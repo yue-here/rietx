@@ -407,6 +407,60 @@ def test_the_transform_to_the_bns_setting_is_carried_and_not_applied(tmp_path):
             == identify(database.group()).uni_number)
 
 
+@pytest.mark.parametrize("stated", [
+    "a,b,c",                        # no origin part
+    "BNS standard setting",         # prose (#610's form)
+    "a,b;0,0,0",                    # two basis expressions
+    "a,b,c;0,0",                    # two origin components
+    "a,,b,c;0,0,0",                 # an empty expression inside the basis
+    "a,b,c,;0,0",                   # a closing comma and two origin components
+    "a,b,c,;0,0,0",                 # a comma closing the basis (a held file's form)
+    "b,-a,c,;0,0,0",
+    "a,b,c+1/2;0,0,0",              # a constant in a basis expression
+    "a,a,c;0,0,0",                  # singular
+])
+def test_a_transform_with_no_transform_reading_is_refused_by_name(
+        tmp_path, stated):
+    """A stated ``transform_BNS_Pp_abc`` that is not a (P,p) transform is
+    refused naming the file and the value, as an unreadable child transform
+    already is; a stray comma is not repaired either.  On the base each of
+    these read as a ``setting`` the writer then dropped, with no word."""
+    path = _fixture(tmp_path, "Cr2WO6", transform=stated)
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    message = str(err.value)
+    assert str(path) in message
+    assert "_space_group_magn.transform_BNS_Pp_abc" in message
+    assert repr(stated) in message
+    assert "'?'" in message   # the one-step fix for a file that does not know
+
+
+def test_a_transform_in_decimals_is_refused_saying_to_write_fractions(tmp_path):
+    """``0.5a`` is a transform a person can read and the parser cannot, so the
+    refusal does not call it none and names the spelling that reads.  The same
+    transform in fractions reads (the control)."""
+    decimal = _fixture(tmp_path, "Cr2WO6", transform="0.5a,b,2c;0.25,0,0")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(decimal), moment_ions=_IONS["Cr2WO6"])
+    assert "1/2, not 0.5" in str(err.value)
+    assert "is not a (P,p) transform" not in str(err.value)
+    fraction = _fixture(tmp_path, "Cr2WO6", transform="1/2a,b,2c;1/4,0,0")
+    read = structure_from_cif(str(fraction), moment_ions=_IONS["Cr2WO6"])
+    assert read.phases[0].magnetic_symmetry.setting == "1/2a,b,2c;1/4,0,0"
+
+
+@pytest.mark.parametrize("stated", ["?", "."])
+def test_a_transform_stated_as_unknown_reads_as_no_setting(tmp_path, stated):
+    """``?`` and ``.`` state no transform: the file reads with no setting,
+    as on the base."""
+    text = _fixture(tmp_path, "Cr2WO6").read_text(
+        encoding="utf-8").replace("'b,-a,c;0,0,0'", stated)
+    path = tmp_path / "unknown.mcif"
+    path.write_text(text, encoding="utf-8")
+    structure = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    assert structure.phases[0].magnetic_symmetry.setting is None
+
+
 # ===========================================================================
 # 2. the round trip
 # ===========================================================================
@@ -828,8 +882,8 @@ def test_a_spherical_rows_su_is_named_where_it_is_not_carried(tmp_path):
     assert "Mn1" in named.message
     assert "2.910(5)" in named.message and "90.0(3)" in named.message
     assert "azimuthal = 90.0" not in named.message     # no su, nothing dropped
-    j = next(i for i, a in enumerate(read.phases[0].atoms) if a.moment)
-    assert named.where == [f"phases.0.atoms.{j}.moment"]
+    label = next(a.label for a in read.phases[0].atoms if a.moment)
+    assert named.where == [f"phases.0.atoms.{label}.moment"]
 
     both = _moment_loop([("Mn1", "1.6801", "3.3602", "0.0",
                           "2.910(5)", "90.0(3)", "90.0")],
@@ -3255,7 +3309,7 @@ def test_a_refined_lande_g_is_reported_held(tmp_path, mg, refined):
         return
     (d,) = held
     assert d.level == "warning"
-    assert d.where == ["phases.0.atoms.0.moment.g"]
+    assert d.where == ["phases.0.atoms.Cr1.moment.g"]
     assert "'Cr1' (g = 1.9)" in d.message and "held" in d.message
 
 
@@ -3345,7 +3399,7 @@ def test_a_stated_moment_component_that_cannot_be_resolved_refuses(tmp_path):
     somewhere else, and |F_m|^2 is quadratic in it, so the error does not
     announce itself as an obviously broken pattern."""
     text = _TOPAS_MAG.replace("mly @ 2.35", "mly = Get(nothing);")
-    with pytest.raises(TopasInpError, match="could not resolve mly"):
+    with pytest.raises(TopasInpError, match="cannot read mly from site line"):
         read_topas_inp(_inp(tmp_path, text))
 
 
@@ -4011,7 +4065,7 @@ def test_a_direction_the_fit_held_keeps_its_component_su_unwritten(tmp_path):
     for k, start in enumerate(((2.0, 0.5, 0.5), (0.5, 0.5, 2.0))):
         ref, result = _fit(_cubic_phase((3.0, 0.0, 0.0)), _cubic_phase(start))
         assert set(result.stages[-1].held) == {
-            "phases.0.atoms.0.moment.dof1", "phases.0.atoms.0.moment.dof2"}
+            "phases.0.atoms.M.moment.dof1", "phases.0.atoms.M.moment.dof2"}
         out = tmp_path / f"cubic{k}.cif"
         ref.write_cif(str(out))
         row = _moment_row(out)
@@ -4107,7 +4161,7 @@ def test_a_fixed_moment_beside_a_refined_one_reads_back(tmp_path):
         assert got.moment.values() == want.moment.values()
     assert [d.where for d in diagnostics
             if d.code == "CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED"] == [
-        ["phases.0.atoms.0.moment"]]
+        ["phases.0.atoms.Fe1.moment"]]
     assert _stored(first.phases[0]) == _stored(phase)
     assert first.model_dump() == second.model_dump() == third.model_dump()
     assert out1.read_bytes() == out2.read_bytes()
@@ -4159,13 +4213,13 @@ def test_the_modulus_esd_comes_from_the_dof_row_and_nowhere_else(tmp_path):
             self.path, self.stderr = path, stderr
 
     class _Result:
-        parameters = [_Row("phases.0.atoms.1.moment.dof0", 0.3275),
-                      _Row("phases.0.atoms.1.dof.0", 0.001)]
+        parameters = [_Row("phases.0.atoms.Mn1.moment.dof0", 0.3275),
+                      _Row("phases.0.atoms.Mn1.dof.0", 0.001)]
 
     assert _moment_esds(_Result(), 0, phase) == {"Mn1": pytest.approx(0.3275)}
 
     class _NoEsd:
-        parameters = [_Row("phases.0.atoms.1.moment.dof0", None)]
+        parameters = [_Row("phases.0.atoms.Mn1.moment.dof0", None)]
 
     assert _moment_esds(_NoEsd(), 0, phase) == {}
     assert magcif._number_or_dot(None) == "."

@@ -202,5 +202,5 @@ Once a lattice is established, which reflections are systematically absent is th
 ### The way back from a refinement
 
 A refinement's report can send you here.
-A wrong cell leaves observed peaks that no reflection explains, and `FitReport.unmatched` lists them.
+A wrong cell leaves observed peaks many widths from any reflection, and `FitReport.residual_peaks` lists them.
 To test that reading, pick the peaks and index the same pattern ([The fit report](report.md#layer-2)).

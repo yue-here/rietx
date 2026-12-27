@@ -39,8 +39,8 @@ for path in ("phases.0.cell.a", "phases.0.cell.c",
              "instrument.geometry.axial_sl"):
     p = result.parameter(path)
     print(f"{path:42s} {p.value:12.6f} +/- {p.stderr:.6f}")
-for i, atom in enumerate(structure.phases[0].atoms):
-    p = result.parameter(f"phases.0.atoms.{i}.biso")
+for atom in structure.phases[0].atoms:
+    p = result.parameter(f"phases.0.atoms.{atom.label}.biso")
     print(f"{atom.label:4s} Biso {p.value:8.4f} +/- {p.stderr:.4f}")
 print()
 for d in result.diagnostics:

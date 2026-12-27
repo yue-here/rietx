@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import math
 import textwrap
+import unicodedata
 
 import gemmi
 
@@ -88,6 +89,41 @@ def su_or_dot(su: float | None) -> str:
     if su is None or not math.isfinite(su):
         return "."
     return repr(float(su))
+
+
+#: CIF 1.1's own spelling of the characters ASCII lacks (IUCr, *Common semantic
+#: features*, paragraphs 30-37): Greek letters, accents written before the
+#: letter, and a few signs.
+_GREEK = dict(zip("αβχδεφγηικλμνοπθρστυωξψζ", "abcdefghiklmnopqrstuwxyz", strict=True))
+_ACCENT = {"\u0301": "'", "\u0300": "`", "\u0302": "^", "\u0308": '"', "\u0303": "~",
+           "\u0327": ",", "\u0304": "=", "\u0307": ".", "\u0328": ";", "\u030c": "<",
+           "\u0306": "(", "\u030b": ">"}
+_SIGN = {"å": r"\%a", "Å": r"\%A", "°": r"\%", "ø": r"\/o", "Ø": r"\/O", "ß": r"\&s",
+         "ł": r"\/l", "Ł": r"\/L", "đ": r"\/d", "Đ": r"\/D", "×": r"\\times", "±": "+-",
+         "–": "--", "—": "---", "µ": r"\m"}
+
+
+def ascii_only(value: str) -> str:
+    """``value`` in the ASCII a CIF 1.1 file is limited to.
+
+    A character CIF has no code for is written as its escape, ``\\u4e2d``.
+    """
+    def coded(ch: str) -> str:
+        if ch.isascii():
+            return ch
+        if ch in _SIGN:
+            return _SIGN[ch]
+        if ch.lower() in _GREEK:
+            code = _GREEK[ch.lower()]
+            return "\\" + (code if ch.islower() else code.upper())
+        plain, *marks = unicodedata.normalize("NFKD", ch)
+        if plain.isascii() and plain.isdigit() and not marks:
+            return plain                    # a sub- or superscript digit
+        if plain.isascii() and len(marks) == 1 and marks[0] in _ACCENT:
+            return f"\\{_ACCENT[marks[0]]}{plain}"
+        return ch.encode("ascii", "backslashreplace").decode("ascii")
+
+    return "".join(map(coded, unicodedata.normalize("NFC", value)))
 
 
 def text(tag: str, value: str, *, where: str | None = None) -> str:
