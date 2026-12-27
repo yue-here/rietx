@@ -4159,7 +4159,8 @@ ROWS: tuple[Row, ...] = (
                   "as the least-squares weight, w >= 0). Where only some entries are negative "
                   "or null (? or .), dropping the whole column is a choice the reader makes, "
                   "as 1.10.0 did; the report says the column was dropped and counts negative "
-                  "and missing entries separately. Yue ruled on 2026-10-26 to keep the whole-"
+                  "and missing entries separately. An empty run at an end of the scan with no "
+                  "calculated intensity is excluded instead (PATTERN_ZERO_WEIGHT_EXCLUDED). Yue ruled on 2026-10-26 to keep the whole-"
                   "column fallback: no program surveyed uses a pdCIF weight column "
                   "(docs/practice.md, A pdCIF weight column with bad entries, #1181)"),
         response="info",
@@ -4212,14 +4213,22 @@ ROWS: tuple[Row, ...] = (
                   "point of weight 0 adds nothing to sum(w r^2). Two of its sites read the "
                   "file's own zero weight: the pdCIF dictionary defines _pd_proc_ls_weight = 0 "
                   "as 'a data point not used for refinement', and a GSAS-II .gpx histogram "
-                  "stores w = 0. The third, a FullProf Ins = 0 count of zero or below, takes "
+                  "stores w = 0. The pdCIF site also takes a run of '.' weights at an end of the "
+                  "scan whose calculated intensity is '.' too: the dictionary gives an empty "
+                  "weight no meaning, and the file says twice that its authors did not fit "
+                  "the points. Counted on 404 COD deposits with the column: 97 leave out 20 "
+                  "points or more so, none has an empty weight inside the scan, and in the two "
+                  "whose authors name an end in words the run starts there (2026-12-27, "
+                  "WP-2006). The third, a FullProf Ins = 0 count of zero or below, takes "
                   "the default of both programs checked: FullProf 8.20 fits it at variance 1e6 "
                   "('Intensity fixed to 1.0 and variance to 1E6', measured WP-2309) and "
                   "GSAS-II 5.8.4 sets w = 0 (imports/G2pwd_FP.py:117-123, checked 2026-12-09)"),
         grounds=("Tier 2 for the Ins = 0 site, established practice; the other two are the "
                  "file's own word. Leaving zeros out biases a mean of a few counts up (a true "
                  "1.0 fits as 1.30) and keeping them at sigma = 1 biases it down (0.74), so "
-                 "neither is right there and practice decides (WP-2337 § Rulings 2)."),
+                 "neither is right there and practice decides (WP-2337 § Rulings 2). "
+                 "The date below approves the sites of that day. The pdCIF empty run came "
+                 "after it and waits on the maintainer (WP-2006 § Inherited)."),
         approved="2026-12-22",
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "

@@ -5183,7 +5183,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A pdCIF file's `_pd_proc_ls_weight` column, or a GSAS-II `.gpx` histogram's "
             "weight array, holds a negative entry or no positive entry (a pdCIF column "
             "may also hold a missing one, `?` or `.`), so it cannot be read as "
-            "w = 1/σ². "
+            "w = 1/σ². A run of `.` at an end of the scan, on points with no calculated "
+            "intensity either, does not count: those points are excluded and the rest of "
+            "the column is read. "
             "The reader fell back to the Poisson σ = √max(y, 1), as it does for a file "
             "with no weights, and did not repair the column: it drops the whole column, "
             "not only the bad entries, even where most weights are positive. "
@@ -5215,15 +5217,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PATTERN_ZERO_WEIGHT_EXCLUDED": HelpEntry(
-        title="Zero-weight points became excluded regions",
+        title="Points of no weight became excluded regions",
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
-            "not used for refinement, and a GSAS-II `.gpx` histogram's zero weight "
+            "not used for refinement. A run of `.` weights at an end of the scan, on points "
+            "whose calculated intensity is `.` too, is a range the file's authors left out "
+            "of their fit, as GSAS writes it, and the message gives its share of the scan. A GSAS-II `.gpx` histogram's zero weight "
             "takes a point out of every sum. FullProf and GSAS-II give a count of zero or "
             "below in a FullProf `Ins = 0` file no weight. The reader turned each run of such points "
             "into an excluded region, so the fit leaves out exactly those points, and "
             "every other point keeps its weight. The code's value is the number of points "
-            "excluded. Their σ is the Poisson value, a placeholder the fit never reads; "
+            "excluded. Their σ is the file's own, or the Poisson value where it has none, and the "
+            "fit never reads it; "
             "remove a region from `excluded_regions` only if you mean to fit those points."
         ),
     ),

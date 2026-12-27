@@ -387,6 +387,7 @@ class Project:
             ref_doc.options["scan"] = chosen_scan
         if ref_doc.reader == "fullprof_ins0" and ref_doc.has_sigma:
             _adopt_ins0_exclusions(doc, ref_doc, data)
+        data.diagnostics = notes = _as_saved(doc, ref_doc, data, notes)
         data.excluded_regions = [tuple(r) for r in doc.excluded_regions]
 
         history_path = root / doc.history_file
@@ -833,6 +834,47 @@ def _adopt_ins0_exclusions(doc: ProjectDoc, ref: DataRef, data: PatternData) -> 
         doc.excluded_regions = have + [r for r in data.excluded_regions
                                        if tuple(r) not in have]
     ref.has_sigma = False
+
+
+def _as_saved(doc: ProjectDoc, ref: DataRef, data: PatternData,
+              notes: list[Diagnostic]) -> list[Diagnostic]:
+    """Keep the fit of a project made before the pdCIF reader left out the
+    points its authors did (WP-2006), and say what it lacks.
+
+    Such a project recorded no region for them, and no σ where one empty weight
+    had cost the column (``has_sigma``).  Both stand, so opening it moves no
+    number.  The reader's note, which says the points were excluded, then says
+    that this project fits them and gives the call that leaves them out.  The
+    same is said of a region the user took away.
+    """
+    out = []
+    drop_sigma = (ref.reader == "pdcif" and not ref.has_sigma and data.sigma is not None
+                  and any(n.code == "PATTERN_ZERO_WEIGHT_EXCLUDED" and len(n.where) > 1
+                          for n in notes))
+    have = [tuple(r) for r in doc.excluded_regions]
+    # a region counts as lacking where the next fit would still use a point in it
+    fits = fitted_mask(data.model_copy(update={"excluded_regions": have}),
+                       doc.two_theta_limits)
+    x = data.x()
+    lacks = [(lo, hi) for lo, hi in data.excluded_regions
+             if (fits & (x >= lo) & (x <= hi)).any()]
+    if drop_sigma:
+        data.sigma = None
+    for note in notes:
+        if drop_sigma and note.code == "PATTERN_WEIGHT_SCALES_AS_ESD":
+            continue
+        if ref.reader == "pdcif" and note.code == "PATTERN_ZERO_WEIGHT_EXCLUDED":
+            more = ""
+            if lacks:
+                more = (f" This project was saved without {len(lacks)} of these regions, so its "
+                        f"fits use those points. "
+                        f"project.set_excluded_regions({have + lacks}) leaves them out.")
+            if drop_sigma:
+                more += (" This project keeps σ = √max(y, 1), which it was fitted with; a new "
+                         "project over this file reads the file's weights.")
+            note = note.model_copy(update={"message": note.message + more})
+        out.append(note)
+    return out
 
 
 def _reader_options(ref: DataRef) -> dict[str, str]:

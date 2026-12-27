@@ -76,7 +76,8 @@ promise stages every break).
   columns look like esds. The file's σ is off the Poisson one by over 1.2 times in 47 of the 97 and 4 of the 80.
   The blind check of 2026-12-27 found that the ruling covers the case, and picked (a) for `.` alone. If (a) is ruled,
   `PATTERN_ZERO_WEIGHT_EXCLUDED`'s message ("carry _pd_proc_ls_weight = 0") needs other words and the share of points.
-  Nothing is built. The call waits on Yue.
+  The call waits on Yue. (a) was built ahead of the answer on 2026-12-27, as one commit that reverts alone
+  (§ Handover log).
 - **2026-12-26, from hunt 13: a case for Ruling 23's origin warning.** The TiO₂ CIF of Zenodo 24091690 states
   `I 41/a m d` with origin-2 coordinates and no operators. rietx keeps origin 1 and warns, naming O16 Ti8
   against O8 Ti4. A user who reads past it gets 5.0 wt% of it in a four-phase mixture where origin 2
@@ -396,6 +397,48 @@ check's rule, so it warns past the printed digits and refuses from 0.5 %. `_OCCU
 reading defaults.
 
 ## Handover log
+
+### 2026-12-27 — a range the authors left out is excluded, built ahead of the answer (ghostshift runner, branch `ahead-1227`)
+
+**Not approved.** This is option (a) of the first item under § Inherited, in one commit that reverts alone.
+
+*Built.* A run of `.` weights at an end of the scan, on points whose calculated intensity is `.` too, becomes an ordinary
+excluded region (`pdcif._left_out_ends`). `PATTERN_ZERO_WEIGHT_EXCLUDED` gives the number of points, their share and the 2θ
+spans. Any other null still drops the column. The regions live in `PatternData.excluded_regions`, so a project, a series and a
+plain pattern keep them, and no stored key is new.
+
+*Two premises of the item were wrong.* 55 of the 97 files take σ from an su, so the reader never looked at their weight column
+and said nothing at all. The marks are now read whichever item gave σ. And the choice between the file's weights (a) and Poisson
+weights (f) matters in one file: of the 66 readable deposits with 20 or more excluded points and σ from the weights, only 2243204
+has σ off √y by more than 1.2 times anywhere in the fitted range. The 47 files counted before are those with an su.
+
+*Fitted both ways.* Six of the 97, chosen before any fit, with one recipe: `mccusker_structural`, 12 background terms, no
+restraints. The seventh is the file where the weights differ. "Cell" is the largest difference of a, b and c from the published one.
+
+| COD | Data | Points left out | Rwp all / excluded / authors | Cell, ppm, all / excluded |
+|---|---|---|---|---|
+| 2300655 | synchrotron, diamond cell | 41 % | 0.049 / 0.0063 / 0.0075 | 83 000 / 5 560 |
+| 4002100 | synchrotron | 73 % (77 % with the zeros) | 0.122 / 0.053 / 0.043 | 776 / 233 |
+| 2242861 | laboratory Mo | 24 % | 0.0350 / 0.0347 / 0.0214 | 1 290 / 503 |
+| 4001054 | neutron | 40 % (44 % with the zeros) | 0.067 / 0.047 / 0.065 | 1 448 / 1 367 |
+| 4000747 | laboratory Cu | 17 % | 0.0206 / 0.0201 / 0.0143 | 1 236 / 1 108 |
+| 4003332 | synchrotron | 58 % | 0.049 / 0.034 / 0.047 | 109 / 121 |
+| 2243204 | synchrotron | 65 % | 0.121 / 0.108 / 0.101 | 36 / 70 (Poisson σ: 37, Rwp 0.113) |
+
+The two Rwp columns cover different points, so the cell is the comparison. It moves nearer the authors' by a factor of 2.6 to 15 in
+2300655, 2242861 and 4002100, and is no better or worse than the esd in the other four (109 and 121 ppm in 4003332 are 1 and 2 esd).
+The large gain is where the scan runs past the edge of the detector, in a diamond cell. Without restraints the atoms do not land on the published places: the worst is
+1.8 Å off in 2242861, 3.5 Å in 2300655 and 5.0 Å in 4003332, and in the last two the exclusion made it worse (0.7 and 1.4 Å).
+NiSi (2300558) does not converge to a good cell with this recipe; § Inherited has the earlier fits.
+
+*Settled by Claude, checked by a second agent* (which could see the code): the marks are read whichever item gave σ; `.` marks a
+point and `?` does not, by CIF's own definitions; the existing code carries it; a project saved before keeps its points and its σ,
+and the note gives the call that leaves the points out. The check found that note wrong where the user had already excluded a wider
+region, and it is fixed.
+
+*Seen on the way, not fixed.* A report on a fit with many reflections can outlast the fit by far. `summary()` on 4002100 with every
+point (49 499 points to 150°) had not finished after 14 minutes and held 7.9 GB, against 337 s for the fit. The time goes in
+`report/texture.py` (`_Heights`, a dense solve over the reflections, and the search for r).
 
 ### 2026-12-26 (later) — a code of its own for missing points, and two rulings on readers
 
