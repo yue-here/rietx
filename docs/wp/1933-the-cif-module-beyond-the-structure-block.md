@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), its formula check and its refusal at read have not
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -258,13 +258,19 @@ and alert lists are in 1319's Context.
       multiplicity tag on read; the
       reader's setting from the operator loop (landed 2026-12-26), and
       one resolver for a bare symbol.
-- [ ] #752: decide how far a label is read without a type symbol, repair at read
-      with a `Diagnostic`, refuse the remainder at read by label.
+- [x] #752: decide how far a label is read without a type symbol, and repair at read
+      with a `Diagnostic`.
       *Settled by Claude 2026-11-16 (PR #1587's decision notes), under `cif_core.dic`
       and `io/CLAUDE.md`: read the label's leading element letters, check them against
       `_chemical_formula_sum` where present, record the reading as
       `CIF_SPECIES_NORMALISED`, and otherwise refuse naming the label. Alternative: keep
-      the narrow `^[A-Za-z]{1,2}\d+$` rule. Unbuilt. Handover entry of 2026-11-29.*
+      the narrow `^[A-Za-z]{1,2}\d+$` rule. Handover entry of 2026-11-29. Built as
+      `cif._label_species` (`495130caa9`, WP-2006, 2026-12-26), less the two parts below.*
+- [ ] #752, what that left. (1) The check against `_chemical_formula_sum`. In a file
+      whose formula is `Cu H O2 S`, the hydroxyl hydrogen `Ho1` still reads as holmium, with an info
+      note. (2) A label it cannot read (`Ow1`, `SiVI`, `CaX`, `LA`, `Wat1`) is kept as
+      written and refused when the scattering factor is looked up. Refusing at read is
+      the maintainer's, since `main` reads such a file today (the hunt 12 entry).
 - [ ] C-g, the validation hook, the VRF template, the GSAS-II profile, the recorded
       reports as fixtures.
 - [ ] Tests for each, with the COD 9001547 file as a fixture if its licence allows
@@ -316,6 +322,18 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-27 — the label reading #752 asked for is on `main` (PR #2658, docs only, ghostshift runner)
+
+A CIF without a type column has its element read off the atom's label, and one note per species says so. The task said this
+was unbuilt. It landed on 2026-12-26 in another WP's commit, `495130caa9`.
+
+- *Checked* at `c00d000f8d` (Windows 11, Python 3.12, `[dev]`), on made-up labels: `Cu1`, `Cu1A`, `O2`, `O1A`, `O-h3`, `O-H7A`, `H3`,
+  `Fe(1)` and `C1_2` read as their element, each with `CIF_SPECIES_NORMALISED`. `Ow1`, `SiVI`, `CaX`, `LA` and `Wat1` do not,
+  and are refused by name at the scattering-factor lookup.
+- *Left of #752.* Two parts, now a task of their own.
+- *Left of the WP.* C-e, which waits on WP-1918's I-c for the block layout, C-g, their tests and the skill row.
+- *Next.* The formula check, which needs nobody's answer.
 
 ### 2026-12-26 (hunt 12) — what a CIF from a stranger is read as, on 320 files of the COD (ghostshift runner, branch `hunt12-1226`)
 
