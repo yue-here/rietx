@@ -1494,10 +1494,13 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
     the reflection table only a fit's compiled model can build
     (:func:`refinement_cif_doc`'s ``reflections``).
 
-    A phase carrying moments goes through
-    :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`
-    first, and one it finds in error is refused; ``verify=False`` writes it
-    anyway, as :meth:`rietx.Structure.to_cif` does.
+    Parameters
+    ----------
+    verify
+        ``True`` checks each phase carrying moments with
+        :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase` and
+        refuses one it finds in error (``MAGNETIC_P1_MISMATCH``) before anything is
+        written. ``False`` writes it anyway.
     """
     result = _cif_pattern(result, "write_refinement_cif()")
     if pattern is not None:

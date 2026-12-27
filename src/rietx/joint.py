@@ -2132,6 +2132,14 @@ class JointRefinement:
     expression's target frees the variables it names, bar one declared
     ``vary=False``, which stays fixed.  A variable no expression names is refused, and
     so is one a coordinate column shadows.
+
+    Parameters
+    ----------
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
     """
 
     def __init__(self, structure: Structure | list[Structure],
@@ -6668,8 +6676,7 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
     (WP-1325), as is ``variables``, the named quantities a
     ``basis="expression"`` equation refines (WP-1964), and ``mode``,
     ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` its
-    ``fit``'s; ``magnetic_check_to_data_dmin`` is the constructor's override for
-    ``MAGNETIC_P1_CHECK_CAPPED``.
+    ``fit``'s.
 
     Parameters
     ----------
@@ -6684,6 +6691,11 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
         ``False`` frees everything the fit refines at once, and is refused for a
         plan with a ``turn_off`` stage. ``None``, the default, and ``True`` both
         free it in stages.
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
     """
     refuse_retired("refine_joint()", retired, _RETIRED_KEYWORDS)
     check_mode(mode)

@@ -7620,15 +7620,15 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
     intensity and the σ rietx fits with), which the ``xdd`` line names.
 
-    Every phase carrying moments goes through
-    :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`
-    first, and one it finds in error (``MAGNETIC_P1_MISMATCH``) is refused
-    before anything is written (#758, WP-1918); ``verify=False`` skips it.
-
     The refusal policy is in :mod:`.export_loss`.
 
     Parameters
     ----------
+    verify
+        ``True`` checks each phase carrying moments with
+        :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase` and
+        refuses one it finds in error (``MAGNETIC_P1_MISMATCH``) before anything is
+        written. ``False`` writes it anyway.
     strict
         ``True`` raises on a setting this writer refuses because the file cannot
         state it. ``False`` writes its closest equivalent, or leaves it out, and

@@ -1741,6 +1741,14 @@ class SequentialRefinement:
     for plotting) and :attr:`trees_` the per-pattern histories; the returned
     :class:`~rietx.schemas.sequential.SeriesResult` carries the summaries and
     is the serializable one.
+
+    Parameters
+    ----------
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
     """
 
     def __init__(self, structure: Structure, instrument: Instrument, *,
@@ -4752,9 +4760,16 @@ def refine_sequential(patterns: Sequence[PatternData], structure: Structure,
 
     ``refine_sequential(patterns, structure, instrument, x=temperatures)``.
     Keyword arguments beyond ``carry``/``carry_hkl_intensities``/``backend``/
-    ``solver``/``history``/``magnetic_check_to_data_dmin`` (the constructor's
-    override for ``MAGNETIC_P1_CHECK_CAPPED``) go to
+    ``solver``/``history``/``magnetic_check_to_data_dmin`` go to
     :meth:`SequentialRefinement.fit`.
+
+    Parameters
+    ----------
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
     """
     series = SequentialRefinement(structure, instrument, carry=carry,
                                   carry_hkl_intensities=carry_hkl_intensities,

@@ -4141,6 +4141,11 @@ class Refinement:
     history
         Where the stage and edit history is kept: ``True`` in memory, a path also in
         that new file, a ``RefinementTree`` continues that tree, ``False`` none.
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
 
     Notes
     -----
@@ -4161,10 +4166,7 @@ class Refinement:
     A magnetic phase is checked against its own P 1 list here, to d = 1 Å, and
     refused if the two disagree (``MAGNETIC_P1_MISMATCH``).  The first
     :meth:`fit` or :meth:`run_stage` whose data reach below 1 Å checks it once
-    more, down to the data's lowest d or 0.5 Å, whichever is larger, and data
-    below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
-    ``magnetic_check_to_data_dmin=True`` checks down to the data's lowest d
-    instead, at a cost growing as 1/d³.
+    more, as far as ``magnetic_check_to_data_dmin`` says.
     """
 
     def __init__(self, structure: Structure, instrument: Instrument, *,
@@ -20928,6 +20930,11 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         ``True``, ``False`` or ``None``, as in ``Refinement.fit``. ``None`` repeats in
         one stage only when ``history`` is a tree whose head is an accepted fit of
         ``data`` at these models' values.
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
     **retired
         Takes no setting. It catches ``refit=``, which raises ``TypeError`` naming
         ``staged=``, and any other unknown keyword, which raises too.
@@ -20944,9 +20951,6 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     here for the reason below: the run directory is all that survives the call,
     so a batch written as a loop over ``refine`` is the case with nothing else
     to tell its runs apart.
-
-    ``magnetic_check_to_data_dmin`` is :class:`Refinement`'s constructor keyword,
-    forwarded: the override ``MAGNETIC_P1_CHECK_CAPPED`` names.
 
     ``two_theta_limits``, ``tof_limits`` and ``d_limits`` are
     :meth:`Refinement.fit`'s.
