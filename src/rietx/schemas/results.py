@@ -1355,6 +1355,25 @@ class DistortionTotal(Base):
         return _fold_renamed(value, "driving", "primary")
 
 
+class AtomShift(Base):
+    """How far the fits moved one refined atom from where they began (WP-2004).
+
+    ``shift`` is the distance to the nearest image of the start under the space
+    group and the lattice, in the answer's cell, so an atom that stepped onto an
+    equivalent site has not moved.  It is a number with no verdict: a rough
+    start moves its atoms a long way, and so does an effect the model leaves
+    out.  ``stderr`` goes through the whole covariance of the atom's
+    coordinates; the cell's own esd, parts in 10⁴ of the shift, is left out.
+    It is ``None`` where no covariance measured the coordinates, and at a shift
+    of zero, which has no direction to propagate along.
+    """
+
+    phase_index: int
+    atom: str                         # _atom_site_label
+    shift: float                      # Å
+    stderr: float | None = None
+
+
 class GeometryTable(Base):
     """Bonding geometry of the converged model, with propagated esds (WP-1072).
 
