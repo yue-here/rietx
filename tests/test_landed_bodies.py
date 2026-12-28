@@ -272,6 +272,17 @@ def test_an_edit_that_brings_in_a_landed_body_states_it(case):
         assert not body_sites_kept(other.structure)
 
 
+def test_an_edit_that_drops_an_atom_of_a_landed_body_is_refused(case):
+    start, data, _, _ = case
+    ref = rx.Refinement(start(), _instrument())
+    ref.fit(data, plan=PLAN)
+    doc = ref.structure.model_copy(deep=True)
+    atoms = doc.phases[0].atoms     # changed in place, which no validator sees
+    del atoms[[a.label for a in atoms].index("X")]
+    with pytest.raises(ValueError, match="refused rather than recorded.*'X'"):
+        ref.edit(structure=doc)
+
+
 def test_a_body_whose_atoms_are_counted_afresh_takes_the_elements_freedoms():
     """Origin and atoms all on the mirror, counted as one body there: a tilt
     would take the atoms off, and the next call would count them twice."""

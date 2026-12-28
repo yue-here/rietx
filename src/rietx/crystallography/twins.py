@@ -222,9 +222,10 @@ def restate_landed_tensors(structure) -> list[str]:
 
 def _body_stands(phase, body) -> tuple:
     """What decides how a body's sites are read: its origin and each member
-    atom as a site count reads it, under the phase's group."""
-    atoms = {a.label: a for a in phase.atoms}
-    return (body.origin.values(), tuple(_landed_here(atoms[lab]) for lab in body.atoms),
+    atom as a site count reads it, under the phase's group.  ``None`` stands for an
+    atom the phase lacks, as in an edit not checked yet, which refuses it."""
+    atoms = {a.label: _landed_here(a) for a in phase.atoms}
+    return (body.origin.values(), tuple(atoms.get(lab) for lab in body.atoms),
             phase.space_group, tuple(phase.symmetry_operations or ()))
 
 
@@ -281,7 +282,7 @@ def _body_pose(phase, body) -> tuple:
     occ = {a.label: a.occ.value for a in phase.atoms}
     return (body.origin.values(), tuple(body.orientation),
             tuple(t.angle for t in body.torsions), tuple(map(tuple, body.template)),
-            tuple(occ[lab] for lab in body.atoms),
+            tuple(occ.get(lab) for lab in body.atoms),
             phase.space_group, tuple(phase.symmetry_operations or ()))
 
 
@@ -334,7 +335,9 @@ def _nearly(a, b, tol: float) -> bool:
     if isinstance(a, tuple) and isinstance(b, tuple):
         return len(a) == len(b) and all(_nearly(x, y, tol)
                                         for x, y in zip(a, b, strict=True))
-    return abs(a - b) <= tol if isinstance(a, float) else a == b
+    if isinstance(a, float) and isinstance(b, float):
+        return abs(a - b) <= tol
+    return a == b
 
 
 def carry_body_sites(old, new, tol: float = 0.0) -> None:
