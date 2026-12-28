@@ -28,7 +28,7 @@
   import { GEOMETRIES, applyFields, axialWarning, editableValue, fieldParam, fieldText,
            endedBy, registerEcho, splitEdits, type InstrumentField } from "../lib/model";
   import type { ParamRow } from "../lib/table";
-  import { PRESET_TITLES, anodeLabel } from "../lib/wizard";
+  import { CUSTOM_WAVELENGTH, PRESET_TITLES, anodeLabel, radiationChoices } from "../lib/wizard";
   import { SHAPE_LABELS, anodeChoices, anodeOf, clearForGeometry, dialogFields, dialogRows,
            draftOf, geometryRefusal, withAnode, type Anode } from "./instrument";
   import { tip } from "../lib/keys";
@@ -312,15 +312,20 @@
         <div class="nbody">
           {#if xray && choices.length}
             <label class="fld">
-              <span>Anode</span>
+              <span>Radiation</span>
               <select value={anode}
                 onchange={(e) => chooseAnode((e.currentTarget as HTMLSelectElement).value)}
                 title="Choose the X-ray tube's anode">
-                {#if !anode}<option value="" disabled>Other</option>{/if}
-                {#each choices as a (a.name)}
-                  <option value={a.name}>
-                    {anodeLabel(a.name)} ({a.wavelengths.map((w) => w.toFixed(5)).join(", ")} Å)
-                  </option>
+                <!-- a custom wavelength is typed in its own box below, so it is
+                     listed only while it is the answer -->
+                {#each radiationChoices(choices, !anode) as a (a?.name ?? "")}
+                  {#if a}
+                    <option value={a.name}>
+                      {anodeLabel(a.name)} ({a.wavelengths.map((w) => w.toFixed(5)).join(", ")} Å)
+                    </option>
+                  {:else}
+                    <option value="">{CUSTOM_WAVELENGTH}</option>
+                  {/if}
                 {/each}
               </select>
             </label>

@@ -1530,7 +1530,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "Step 1 of two: calibrate, then refine samples. It refines the zero "
             "shift, the specimen displacement and the instrument's peak widths "
             "on a standard whose certified cell you fixed, as "
-            "`Structure.from_standard` does. With a typed wavelength it "
+            "`Structure.from_standard` does. With a custom wavelength it "
             "refines that too, against the fixed cell. A tube's wavelength "
             "stays put. So does one beside a cell you left unfixed, and the "
             "result says so. Swapping the axial ratios S/L and H/L leaves the "
