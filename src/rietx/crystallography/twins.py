@@ -1218,7 +1218,8 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
     another operation, and so another image, or none.  Only that case is
     reported: a number naming the same operation in both lists names the
     same image.  A restraint is checked where the old phase held one of the
-    same kind naming the same atoms by label with the same images, wherever
+    same kind naming the same atoms by label with the same images, a renamed
+    atom under its new label (:func:`_renamed`), wherever
     in the list (a dropped restraint moves the later ones up), so one written
     for the new structure in the same edit is read as written.  An edit that
     mutates ``ref.structure`` in place has no old structure to compare, and
@@ -1227,14 +1228,16 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
     so, sn = coordinate_snapshot(old), coordinate_snapshot(new)
     out: list[str] = []
 
-    def signature(r):
-        return (type(r).__name__, tuple(label for _, label in restraint_atoms(r)),
-                tuple(_restraint_images(r)))
+    def signature(r, now: Mapping[str, str] = MappingProxyType({})):
+        return (type(r).__name__,
+                tuple(now.get(label, label) for _, label in restraint_atoms(r)),
+                tuple((now.get(label, label), op) for label, op in _restraint_images(r)))
 
     for io, pn in _phase_pairs(so, sn):
         po, pnew = old.phases[io], new.phases[pn]
-        carried = {signature(r) for r in po.restraints}
-        before = {a.label: a for a in po.atoms}
+        now = _renamed(po, pnew)
+        carried = {signature(r, now) for r in po.restraints}
+        before = {now.get(a.label, a.label): a for a in po.atoms}
         after = {a.label: a for a in pnew.atoms}
         same_group = (po.space_group == pnew.space_group
                       and po.symmetry_operations == pnew.symmetry_operations)

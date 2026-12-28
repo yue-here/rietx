@@ -721,6 +721,23 @@ def test_a_renamed_atom_the_edit_also_merges_keeps_its_reference(pbso4, kind, be
     assert ref.structure.phases[0]._atoms_renamed is None
 
 
+@pytest.mark.parametrize("beside", [False, True], ids=["alone", "beside an arrival"])
+def test_a_renamed_atom_the_edit_also_merges_has_its_image_checked(pbso4, beside):
+    """The merge takes O4's orbit from 8 operations to 4, so ``op_index=5`` names none.
+    The check read the old structure by the new label, found no such restraint, and passed."""
+    phase = pbso4.model_copy(deep=True)
+    phase.restraints = [BondRestraint(atom_i="S2", atom_j="O4", target=1.47, sigma=0.01,
+                                      op_index=5)]
+    ref = rx.Refinement(Structure(phases=[phase]), INSTRUMENT, history=False)
+    ref.structure.phases[0].atoms[3].y.value = 0.2501
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[3].label = "X9"
+    if beside:
+        candidate.phases[0].atoms.append(_new(candidate.phases[0].atoms))
+    with pytest.raises(ValueError, match="op_index=5 of atom 'X9'.*from 8 to 4"):
+        ref.edit(structure=candidate)
+
+
 @pytest.mark.parametrize("kind", ["linear", "formula", "tie", "tie source", "formula tie"])
 @pytest.mark.parametrize("change", ["removed", "swapped"])
 def test_an_atom_lost_in_place_is_not_looked_for_in_another_phase(pbso4, kind, change):
