@@ -331,7 +331,15 @@
   let modelEl: HTMLElement | undefined = $state();
   /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
-    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin, tableNeed, tableFitted);
+    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin, tableNeed, tableFitted, density);
+
+  // graphs first is a share of the window, so it follows the window until a drag
+  $effect(() => {
+    void windowWidth; void density;
+    untrack(() => {
+      if (!sized && workflow(wf).split) modelWidth = opening(wf);
+    });
+  });
 
   /** Parameters drew its atom tables: `extra` px beyond their box, or null.
    *  The panel's own chrome is its width less the box's, so the need is the

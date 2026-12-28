@@ -689,15 +689,16 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     # a narrower window takes the room from the graphs, and the Map's five
     # controls stay whole (WP-2368)
     cut, form, high = {}, {}, {}
-    for width in (1440, 1366, 1280, 1024, 760):
+    for width in (1440, 1280, 1100, 1024, 760):
         page.set_viewport_size({"width": width, "height": 900})
         _frames(page, 4)
         cut[width] = page.evaluate(CUT)
         form[width], high[width] = set(page.evaluate(FORMS).values()), page.evaluate(LINE)
     assert not {k: v for k, v in cut.items() if v}
     # both choices fold where that keeps one row, and neither where two rows
-    # are needed anyway
-    assert form[1280] == {"menu"} and high[1280] == high[1440], (form, high)
+    # are needed anyway. The graphs keep 668 px down to a window of 1184 (WP-2411)
+    assert form[1280] == {"buttons"} and high[1280] == high[1440], (form, high)
+    assert form[1100] == {"menu"} and high[1100] == high[1440], (form, high)
     assert form[1024] == {"buttons"} and high[1024] > high[1440], (form, high)
     assert not page.errors, page.errors
     page.close()
