@@ -121,7 +121,7 @@ reduced frame), WP-1924 (its stop), WP-2383 (the measurement).
 
 ## Handover log
 
-- **2026-12-28** — built, measured and not landed; the record is PR #@@PR@@ (a ghostshift runner, Windows desktop).
+- **2026-12-28** — built, measured and not landed; the record is PR #2689 (a ghostshift runner, Windows desktop).
 
   Finding out which trial cells are the same lattice can be made two to three times cheaper with every finished answer
   unchanged, and the code for it exists. It matters little in the searches people run today. At the default 30 s a unit, a
