@@ -2915,8 +2915,8 @@ def from_structure(structure, *,
       symbol to ``P 1``).
     * The cell contents, the ``_atom_type`` loop and the site multiplicities
       are left out.  GSAS-II names a phase after ``_chemical_formula_sum``
-      where the file states one, so two polymorphs would arrive under one
-      name.  It checks a multiplicity before it moves an origin-1 phase to
+      where the file states one, so the phase would lose its own name.  It
+      checks a multiplicity before it moves an origin-1 phase to
       origin 2, and then warns of a disagreement that is not there.
 
     **The operations state the setting, because two readers disagree about one

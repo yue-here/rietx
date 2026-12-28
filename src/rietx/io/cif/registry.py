@@ -12,8 +12,9 @@ themselves are vendored under ``tests/data`` and never shipped.
 reads the dictionaries, and asserts three things: every written tag is a row
 here, every row is written by some writer (so no row outlives its writer), and
 every row's tag is defined and not deprecated, with its ``definition_id``,
-``purpose`` and ``contents`` the dictionary's own.  The writers read ``contents``: :func:`~rietx.io.cif.numbers.text`
-refuses whitespace in a single-token tag by it.
+``purpose`` and ``contents`` the dictionary's own.  The writers read
+``contents``: :func:`~rietx.io.cif.numbers.text` refuses whitespace in a
+single-token tag by it.
 
 **Output kinds** (issue #756 § 2).  ``structure`` is
 :meth:`~rietx.schemas.structure.Structure.to_cif`, ``refinement``

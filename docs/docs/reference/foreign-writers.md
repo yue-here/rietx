@@ -394,7 +394,7 @@ Refused by name:
 
 `write_gsas2_phase_cif(structure, path)` writes the CIF GSAS-II's own importer reads.
 Its cell, symmetry items and sites are those of [every CIF from rietx](exports.md#the-structure-block): displacements are U, and an anisotropic site is `Uani` with the `_atom_site_aniso_` loop.
-It leaves out the formula, since GSAS-II names a phase after `_chemical_formula_sum` where a file states one, and two forms of one compound would then share a name.
+It leaves out the formula, since GSAS-II names a phase after `_chemical_formula_sum` where a file states one, and the phase would lose its own name.
 
 The setting is in the operations.
 GSAS-II resolves a bare two-origin symbol such as `F d -3 m` to origin choice 2 and calls choice 1 a setting not compatible with it.

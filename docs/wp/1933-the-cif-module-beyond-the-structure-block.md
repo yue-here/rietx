@@ -160,9 +160,9 @@ in a chunk:
 - **C-e.** `structure_from_cif` reads a stated multiplicity only under the
   deprecated `_atom_site_symmetry_multiplicity` (`cif.py` `_site_statements`), so
   the `_atom_site_site_symmetry_multiplicity` the writer now emits goes unread.
-- **C-g.** The GSAS-II phase CIF still writes B and the deprecated
-  `_symmetry_space_group_name_H-M` by calling the block's parts. That tag stays on
-  `registry.KNOWN_VIOLATIONS` until the profile is declared.
+- **C-g.** The GSAS-II phase CIF wrote B and the deprecated
+  `_symmetry_space_group_name_H-M`. It writes U and `_space_group_name_H-M_alt`
+  since 2026-12-28.
 - **Kept as is.** A mass number stays in `_atom_type_symbol` (`57Fe`) so the round
   trip holds, though the dictionary's grammar puts digits only before a charge
   (`blocks._types`).
@@ -277,8 +277,18 @@ and alert lists are in 1319's Context.
       `Ho1` as hydrogen.*
 - [ ] #752, for Yue: whether a CIF with an unread label is refused at read, and whether an
       element the formula lacks is replaced or refused. `main` reads both kinds of file.
-- [ ] C-g, the validation hook, the VRF template, the GSAS-II profile, the recorded
-      reports as fixtures.
+- [x] C-g (1): the GSAS-II phase CIF is written from the structure block's parts, and
+      `registry.KNOWN_VIOLATIONS` is gone (2026-12-28).
+- [x] C-g (2): the checkCIF alerts recorded on 2026-10-09 are
+      `tests/data/checkcif/alerts_2026-10-09.json`. The reports were not kept, so it is a
+      transcript of the two WPs.
+- [ ] C-g (3), the VRF template: a new argument on a public writer, so it waits on Yue.
+      The options are in the handover entry of 2026-12-28 (2nd).
+- [ ] C-g (4), the validation hook: PR #2103 (Mike) builds it as `verify=` on the writers.
+      Tick it when that merges; build nothing here.
+- [ ] C-g (5): a new checkCIF run on the FAP and the NAC + CaF₂ refinement CIFs, whose text
+      has changed since 2026-10-09 (torsions, the `_special_details` items). It publishes the
+      two files, so a person starts it. Keep the whole report this time.
 - [ ] Tests for each, with the COD 9001547 file as a fixture if its licence allows
       (COD is CC0), else a synthetic one.
 - [ ] Skill: a reference row for any new diagnostic code, or "none" and why.
