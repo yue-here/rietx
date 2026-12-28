@@ -78,7 +78,12 @@ import numpy as np
 
 from ..backend import get_backend
 from ..crystallography import rotation
-from ..crystallography.fragments import Fragment
+from ..crystallography.fragments import (
+    COLLINEAR_TOL,
+    Fragment,
+    _collinear_sine,
+    proper_rotation,
+)
 from .derived import DerivedBlock, cartesian_frame, d_cartesian_frame_d_cell, fractional_frame
 
 CELL_NAMES = ("a", "b", "c", "alpha", "beta", "gamma")
@@ -162,6 +167,13 @@ def compose_rotation(omega: np.ndarray, r0: np.ndarray) -> np.ndarray:
     """
     return np.asarray(rotation.matrix_from_vector(np.asarray(omega, dtype=np.float64)),
                       dtype=np.float64) @ r0
+
+
+def _dihedral(i, a, b, j) -> float:
+    """The dihedral i–a–b–j (degrees), looking from a to b (Klyne & Prelog 1960)."""
+    u = (b - a) / np.linalg.norm(b - a)
+    p, q = np.cross(u, i - a), np.cross(u, j - b)
+    return float(np.degrees(np.arctan2(np.cross(p, q) @ u, p @ q)))
 
 
 def rotation_axes(points: np.ndarray) -> np.ndarray:
@@ -734,3 +746,73 @@ class RigidBodyBlock(DerivedBlock):
     def restore_torsions(self, phi0) -> None:
         """Put back the torsion anchors a commit replaced."""
         self.phi0 = np.array(phi0, dtype=np.float64)
+
+    # -- the inverse --------------------------------------------------------
+    def pose_at(self, x, points) -> tuple[np.ndarray, np.ndarray, float]:
+        """The record, (quaternion, torsion angles), that puts the atoms at ``points``.
+
+        The inverse of :meth:`evaluate` in the body's turn and its torsions.
+        ``points`` is fractional, (n, 3) in template order.  The cell, the
+        origin and the Z-matrix internals are read off ``x``; its θ and δφ are
+        ignored.  A torsion's angle is the change of a dihedral no other
+        torsion touches (:meth:`_own_dihedral`).  The turn is then the
+        least-squares rotation about the origin: Kabsch's
+        (``fragments.proper_rotation``) for a body free to turn, and one angle
+        about the site's axis on a special position.
+
+        The third value is how far (Å) that pose leaves the worst atom from
+        its point: rounding where this body made the points, and the caller's
+        to judge where another did.
+        """
+        x = np.asarray(x, dtype=np.float64)
+        m = np.asarray(cartesian_frame(tuple(float(v) for v in x[:6])), dtype=np.float64)
+        y = (np.asarray(points, dtype=np.float64) - x[6:9]) @ m.T
+        template = self._template(x)
+        phi = self.phi0.copy()
+        for t, (ia, ib, _) in enumerate(self.torsions):
+            ends = self._own_dihedral(t, template)
+            if ends is not None:
+                four = [ends[0], ia, ib, ends[1]]
+                phi[t] = wrap_degrees(_dihedral(*y[four]) - _dihedral(*template[four]))
+        a = apply_torsions(template, self.torsions, phi) @ self.r0.T
+        if self.n_rot == 0:
+            turn = np.eye(3)
+        elif self.n_rot == 1:
+            n = self.axes[:, 0]
+            sine = float((np.cross(a, y) @ n).sum())
+            cosine = float((a * y).sum() - (a @ n) @ (y @ n))
+            turn = np.asarray(rotation.matrix_from_vector(np.arctan2(sine, cosine) * n))
+        else:
+            turn = proper_rotation(a, y)
+        miss = a @ turn.T - y
+        q = rotation.canonical_quaternion(rotation.quaternion_from_matrix(turn @ self.r0))
+        return (np.asarray(q, dtype=np.float64), phi,
+                float(np.sqrt((miss * miss).sum(axis=1)).max()))
+
+    def _own_dihedral(self, t: int, pts: np.ndarray) -> tuple[int, int] | None:
+        """Atoms (i, j) whose dihedral i–a–b–j torsion ``t`` alone changes, or ``None``.
+
+        a–b is the torsion's axis, i an atom it leaves and j one it moves, both
+        off the axis line.  Another torsion leaves the dihedral alone where it
+        carries i, a, b together and a, b, j together, an atom on its own axis
+        going with either side.  ``None`` where no pair serves: every atom left
+        behind lies on the axis, so the twist is a turn of the whole body, or
+        the other torsions cut every pair.
+        """
+        ia, ib, moves = self.torsions[t]
+        moved = {int(k) for k in moves}
+
+        def together(points) -> bool:
+            for s, (a, b, others) in enumerate(self.torsions):
+                off = {p for p in points if p not in (a, b)}
+                hit = off & {int(k) for k in others}
+                if s != t and hit and hit != off:
+                    return False
+            return True
+
+        ends = [k for k in range(len(pts)) if k not in (ia, ib)
+                and _collinear_sine(pts[k], pts[ia], pts[ib]) >= COLLINEAR_TOL
+                and together((k, ia, ib))]
+        left = [k for k in ends if k not in moved]
+        right = [k for k in ends if k in moved]
+        return (left[0], right[0]) if left and right else None

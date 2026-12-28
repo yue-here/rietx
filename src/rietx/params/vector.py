@@ -4958,6 +4958,51 @@ class ParameterTable:
             self._rebuild()
         return moved
 
+    def turn_bodies_onto(self, coordinates: Mapping[str, float],
+                         named: Callable[[str], bool]) -> list[str]:
+        """Turn each body, and its torsions, so its atoms reach ``coordinates``.
+
+        For a reader that has a fit's answer as rows and no structure.  A
+        body's rotation and twist rows read zero after every commit, so they
+        say nothing of where it points, and its atoms' rows do
+        (:meth:`RigidBodyBlock.pose_at <rietx.params.bodies.RigidBodyBlock.pose_at>`).
+        The pose is read under ``coordinates``' own cell, origin and Z-matrix,
+        each input it lacks taken from this table, then set as
+        :meth:`displace_anchored_dofs` sets a series' (its docstring).  A body
+        is left alone where ``named`` admits none of its rotation or twist
+        rows, and where ``coordinates`` holds none of its atoms.
+
+        Raises where the body cannot stand where the rows put it, to
+        :data:`~rietx.schemas.structure.RIGID_BODY_DRIFT_TOL` (Å): it is not
+        the body those rows were fitted with.  Returns the DOF paths set.
+        """
+        from ..schemas.structure import RIGID_BODY_DRIFT_TOL
+
+        orientations: dict[str, np.ndarray] = {}
+        torsions: dict[str, np.ndarray] = {}
+
+        def read(paths) -> np.ndarray:
+            return np.array([coordinates.get(p, self.entries[self._paths[p]].value)
+                             for p in paths], dtype=np.float64)
+
+        for bbase, name, block in self._bodies:
+            own = (*block.rotation_paths(bbase), *self._anchored_torsions[bbase])
+            if not any(map(named, own)) or not any(q in coordinates for q in block.outputs):
+                continue
+            q, angles, worst = block.pose_at(read(block.inputs),
+                                             read(block.outputs).reshape(-1, 3))
+            if worst > RIGID_BODY_DRIFT_TOL:
+                raise ValueError(
+                    f"rigid body {name!r} cannot stand where these rows put its atoms: "
+                    f"the nearest pose leaves one {worst:.3g} Å away, so they were "
+                    "fitted with another template or other torsions")
+            orientations[bbase], torsions[bbase] = q, angles
+        moved = self._displace_body_rotations(orientations, named)
+        moved += self._displace_body_torsions(torsions, named)
+        if moved:
+            self._rebuild()
+        return moved
+
     def _displace_body_rotations(self, orientations: Mapping[str, Iterable[float]],
                                  named: Callable[[str], bool]) -> list[str]:
         """The rotation half of :meth:`displace_anchored_dofs` (its docstring)."""

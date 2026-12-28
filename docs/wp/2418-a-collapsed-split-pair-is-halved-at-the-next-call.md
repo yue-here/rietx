@@ -53,9 +53,10 @@ the end of every call. The split-site test reads the fit's own split
       row's shift from zero, and its name through `numbering_moves`.
 - [x] Record it on the history node, so that `replay` keeps it. Not needed: WP-1990 reads it from
       the earlier steps, and a checkout now brings it back for the calls after it.
-- [ ] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
+- [x] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
       torsion angles it was built with, and not from the result's: those rows read 0 after every
       commit, and the result carries no orientation. Found by reading on 2026-12-24, not measured.
+      Fixed 2026-12-28: the pose is read back from the atoms' rows (`JointRefinement`'s `_write_restart`).
 - [x] `fit` returns its result where an atom with `vary=True` coordinates ends on a fully fixed position.
 - [x] The same for an anisotropic tensor (2026-12-26: kept as fitted, `twins.keep_landed_tensors`). An atom that lands on a mirror carrying a small U12 the mirror forbids
       (O1 of the toy from y = 0.262, U12 = 1e-4 Å²) makes `fit` raise after it has converged. A U12 of 3e-4 Å² stops

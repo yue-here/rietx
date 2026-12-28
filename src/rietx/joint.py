@@ -2729,7 +2729,8 @@ class JointRefinement:
         bank's, so under ``result=`` a cut bank raises until ``tof_limits``
         or ``d_limits`` is passed.  Excluded regions are the pattern's own: a
         scan that lacks the ones the result was fitted with raises, naming
-        them, unless its window is passed.
+        them, unless its window is passed.  A rigid body is turned to where
+        the result's atoms are (:func:`_write_restart`).
 
         The stage solves as the fit's closing stage did: at its ``ftol``
         (``StageResult.ftol``) and at the restraint weight c_w the result
@@ -2761,7 +2762,7 @@ class JointRefinement:
         if result is not None:
             _refuse_pattern_count(result, self.n_patterns)
             kw.update(_restart_windows(_saved_windows(result, data, kw), data, kw))
-            self.mtable.write_values(_restart_values(self.mtable, result), record=False)
+            _write_restart(self.mtable, result)
         else:
             if self._fit_limits is not None:
                 kw.update(_restart_windows(self._fit_limits, data, kw))
@@ -5265,6 +5266,41 @@ def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:
             "for; build the object from the inputs (patterns and declaration) "
             "the result was fitted with")
     return out
+
+
+def _write_restart(mtable, result: RefinementResult) -> None:
+    """Put ``result``'s answer into the tables: :func:`_restart_values`, and
+    each rigid body turned to where that answer had it.
+
+    A body's rotation and torsion rows are in the result as the steps they
+    are, zero after every commit, so writing them back left the body at the
+    orientation and torsions this object was built with (WP-2418: started 10°
+    off, a refit moved its atoms by up to 0.47 Å).  Its atoms' rows hold the
+    pose, and a series carries one the same way
+    (:meth:`~rietx.params.vector.ParameterTable.turn_bodies_onto`).  A turn you
+    set and hold here stays yours, as any other row does.
+    """
+    values = _restart_values(mtable, result)
+    mtable.write_values(values, record=False)
+    rows = {row.path: float(row.value) for row in result.parameters}
+    turned = False
+    for h, table in enumerate(mtable.tables):
+        names = {e.path: mtable.row_path(h, e) for e in table.entries}
+        fitted = {path: rows[name] for path, name in names.items() if name in rows}
+        try:
+            turned |= bool(table.turn_bodies_onto(
+                fitted, lambda path, names=names: names[path] in values))
+        except ValueError as exc:
+            raise ValueError(
+                f"result= in pattern {h}: {exc}; build the object from the inputs "
+                "(patterns and declaration) the result was fitted with") from None
+    if turned:
+        # composed into the record, as the fit's own commit left it: the
+        # restart's increments start at zero
+        mtable.commit(mtable.x0())
+        mtable.apply_to_models()
+        mtable._rebuild_columns()
+
 
 def _claimed_geometries(kinds: Sequence[str],
                         mtable: MultiParameterTable) -> list[str | None]:
