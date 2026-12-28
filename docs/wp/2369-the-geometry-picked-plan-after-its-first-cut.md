@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-28 — claimed by @yue-here: the import form's anode for a capillary, ruled 2026-12-28. Items 3, 4, 5, 7, 9 and 10, item 8, K = 0.99 and issue #1555 are closed; left: the recipe reader's geometry (item 2), the landing page's figure, and the approval of `SPECIMEN_DISPLACEMENT_HELD`
+Milestone: generality · Status: 🔄 2026-12-28 — the import form offers a capillary an anode (PR #2678, waits on Yue's look). Items 3, 4, 5, 7, 9 and 10, item 8, K = 0.99 and issue #1555 are closed; left: the recipe reader's geometry (item 2), the landing page's figure, and the approval of `SPECIMEN_DISPLACEMENT_HELD`
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -116,7 +116,7 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
       `SPECIMEN_DISPLACEMENT_HELD`, which waits on the maintainer's approval (2026-12-25, fourth entry).
 - [x] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
       its reason (2026-12-25, the third entry).
-- [ ] The import form's anode for a capillary, if the maintainer wants it (waits on a look).
+- [x] The import form's anode for a capillary, ruled by Yue 2026-12-28 (seventh entry; PR #2678 waits on the look).
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
 - [x] Skill: the `lab_bragg_brentano` clause (#1555) and the `RECIPE_VALUE_DEFAULTED` row. The
       GUI plan and `TopasModel.geometry` need none: neither is a call an agent makes to fit.
@@ -137,6 +137,35 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
 
 ## Handover log
+
+- **2026-12-28 (seventh entry)** — The New project window offers an X-ray tube for a capillary, by a ghostshift runner.
+  PR #2678, not to be merged before Yue has seen its pictures.
+  A person with a laboratory capillary now picks the tube, and the project has both Kα lines and an unpolarised beam. Before,
+  they could type one wavelength only, and got a synchrotron's polarisation. A synchrotron user gets the same project as before.
+  - *Ruled by Yue 2026-12-28.* The form gets the anode list with the single wavelength kept as one entry: "Yes to the fact that a
+    custom wave length should be allowed. I don't think typed wavelength is the right wording though. Something like custom
+    wavelength or user wavelength." The shift lead settled the entry as `Custom wavelength`, the last of the list and its
+    starting choice.
+  - *Done.* An anode replaces the wavelength box. `Instrument.debye_scherrer(radiation=)` supplies the lines and K = 0.5, and the
+    form states neither number. The Instrument dialog's `Other` entry, `rietx.help` and the `instrument_calibrate` plan's text now
+    say "custom wavelength" too. The reference docstrings and `_audit.py` still say "typed", since no window draws them.
+  - *A header that names Cu* behaves as on the flat plates. With no mount stated it opens on Bragg-Brentano, and choosing the
+    capillary shows Cu there. An `.xrdml` that says `Capillary` opens on the capillary.
+  - *Settled by Claude, each picked the same by a blind check (`decision-check`).* (1) That `Capillary` file opens on the capillary, as
+    `Transmission` opens on transmission. (2) An anode the person picked on a flat plate does not carry to the capillary, which
+    starts at `Custom wavelength` as ruled. This one is a lean. Where the header named the anode, a change the person made to it on
+    the plate carries too. (3) A monochromator such a file states fills the `Polarization` box through
+    `mosaic_crystal_polarization`, 0.5555 for graphite at Cu Kα. Choosing another source clears it. (4) The one wording everywhere.
+  - *Measured.* On synthetic LaB6 the form's Cu project has the instrument the Python call builds, field for field, and a
+    `mccusker_default` fit from each gives the same Rwp to the last digit. With a custom 0.4139 Å, main and this
+    branch write the same project except for its creation times.
+  - *Review.* `/code-review high --fix` found that the capillary proposal dropped the monochromator. Fixed, with a test. No heuristic
+    was added, so the generality judge was not called.
+  - *Not done.* The form has no Kα2/Kα1 ratio box for a capillary, and none was asked for. The build's output is left out of the
+    commits, since `GUI_DIST_PUBLISH` is on. The slow suite was not run.
+  - *Next.* Yue's look at the pictures
+    (https://github.com/yue-here/rietx-review/blob/fb5176da1f37e2fedfcacbe92ddf5d753df75de5/2369/README.md), then the merge. After that
+    the recipe reader's geometry (item 2), the landing page's figure and `SPECIMEN_DISPLACEMENT_HELD`, each waiting on Yue.
 
 - **2026-12-26 (sixth entry)** — item 8 is ruled and landed, by a ghostshift runner on `yue-answers-1226`. No PR.
   - *The ruling.* Yue, 2026-12-26: "yes", to "On a laboratory flat plate, should every plan refine the specimen
