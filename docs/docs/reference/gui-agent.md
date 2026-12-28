@@ -19,7 +19,7 @@ neither is there.
 | `Agent has read your answer` | it has your `Accept`, `Decline…`, `Go back…` or `Stop`, and has said nothing since |
 | `Agent is working` | the last row of the list names the work |
 | `Agent is fitting` | a fit runs in its copy |
-| `Agent is not listening` | it gets your note when it next looks |
+| `Agent checks notes when you message it` | it gets your note the next time you write to it, or sooner if it looks by itself |
 
 Each row says who did the work, `You` or `Agent`, and gives Rwp before and after a
 fit. A row with neither name was made outside the window, or by an older version.

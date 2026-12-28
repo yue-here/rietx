@@ -903,7 +903,7 @@
       <div class="what"><span class="words">{item.note.text}</span>
         {#if item.note.two_theta}<span class="line">{rangeText(item.note.two_theta)}</span>{/if}</div>
       <span class="end"><span class="state" title={item.note.read ? "Your agent has it"
-        : "Your agent gets it when it next looks"}>{item.note.read ? "read" : "sent"}</span></span>
+        : "Your agent gets it the next time you message it, or sooner if it looks by itself"}>{item.note.read ? "read" : "sent"}</span></span>
     </div>
   {:else if "rows" in item}
     {@const last = item.rows[item.rows.length - 1]}
@@ -1089,12 +1089,11 @@
     border-bottom: 1px solid var(--line);
   }
 
+  /* wraps and is never cut */
   .doing {
     flex: 1 1 0;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .hwrap {

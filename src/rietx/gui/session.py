@@ -6056,6 +6056,8 @@ class GuiSession:
             p = self._need_project()
             if not self._agent_may_look() or view == self._desk.withheld.get("two_theta"):
                 view = None
+            # a fit that has ended goes above it
+            self._agent_runs(p)
             self._desk.send("note", len(p.history), text=text, two_theta=view,
                             node=p.refinement._head_id)
             self._agent_changed()

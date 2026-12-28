@@ -339,7 +339,7 @@ def test_a_note_is_sent_read_and_answered_with_a_title(window):
     expect(page.locator(".atop .doing")).to_have_text("Agent is waiting for you")
     wait.join()
     # with no event to say so
-    expect(page.locator(".atop .doing")).to_have_text("Agent is not listening", timeout=12000)
+    expect(page.locator(".atop .doing")).to_have_text("Agent checks notes when you message it", timeout=12000)
     # a zoom goes with the note, and the notes stay in the order written
     over = page.locator("section.graphs .u-over").first.bounding_box()
     y = over["y"] + over["height"] / 2
@@ -561,6 +561,70 @@ def test_a_waiting_row_scrolled_out_of_view_is_said_on_the_status_bar(window, he
     page.evaluate("() => { document.querySelector('.history').scrollTop = 0; }")
     expect(said).to_have_count(0)
     assert page.evaluate(ANSWERS)["inside"]
+
+
+@pytest.mark.parametrize("view", ["Timeline", "Graph"])
+def test_checks_and_notes_stand_in_the_order_they_happened(window, view):
+    """Two notes stood above two checks made before them, and the line said
+    "Agent has read your note" over one still marked "sent" (2026-12-28). A
+    check adds no step, so no step separates the four. The Table has steps alone."""
+    session, state, page = window
+    live = attach(state_dir=state)
+    _tab(page)
+    page.get_by_role("group", name="History view").get_by_role("button", name=view, exact=True).click()
+    box, doing = page.get_by_label("Note to the agent"), page.locator(".atop .doing")
+    says = page.locator(".feed .says .words")
+
+    def send(text: str) -> None:
+        box.click()
+        page.keyboard.type(text)
+        page.keyboard.press("Enter")
+        expect(says.filter(has_text=text)).to_have_count(1)
+
+    want = []
+    for k in range(2):
+        live.finish_without_proposal(f"Check {k}")
+        send(f"note {k}")
+        want += [f"Check {k}", f"note {k}"]
+        expect(says).to_have_text(want)
+        if not k:
+            assert [r.text for r in live.wait_for_reply(1)] == ["note 0"]
+            expect(doing).to_have_text("Agent has read your note")
+    expect(doing).to_have_text("Agent checks notes when you message it")
+    marks = page.locator(".feed [data-note] .state")
+    expect(marks).to_have_text(["read", "sent"])
+    page.reload()
+    page.wait_for_selector(".hview", state="attached")
+    _tab(page)
+    expect(says).to_have_text(want)
+    live.wait_for_reply(1)
+    expect(marks).to_have_text(["read", "read"])
+    expect(doing).to_have_text("Agent has read your note")
+
+
+@pytest.mark.parametrize("density", ["reading", "default", "compact"])
+@pytest.mark.parametrize("width", [1440, 382])
+def test_the_agents_line_is_whole_beside_the_mode(window, width, density):
+    """The longest state wraps where the panel is narrow, and is never cut."""
+    session, state, page = window
+    session.settings_patch({"ui": {"density": density}})
+    page.reload()
+    page.wait_for_selector(".hview", state="attached")
+    page.set_viewport_size({"width": width, "height": 1000})
+    attach(state_dir=state)
+    _tab(page)
+    doing = page.locator(".atop .doing")
+    expect(doing).to_have_text("Agent checks notes when you message it")
+    _frames(page)
+    got = page.evaluate("""() => { const e = document.querySelector('.atop .doing');
+      const r = document.createRange(); r.selectNodeContents(e);
+      const ink = r.getBoundingClientRect(), bar = document.querySelector('.atop').getBoundingClientRect();
+      const mode = document.querySelector('.atop .mode').getBoundingClientRect();
+      const list = document.querySelector('.hwrap').getBoundingClientRect();
+      return {gap: mode.left - ink.right, left: ink.left, top: ink.top - bar.top, below: bar.bottom - ink.bottom,
+              mode: mode.right, list: list.top - bar.bottom}; }""")
+    assert got["gap"] >= 0 and got["left"] >= 0 and got["mode"] <= width, got
+    assert got["top"] >= 0 and got["below"] >= 0 and got["list"] >= -0.5, got
 
 
 def test_the_head_adds_the_age_of_its_words_after_a_minute(window):

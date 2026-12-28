@@ -1,6 +1,6 @@
 # WP-2417 — History in the right-hand panel, and an offer accepted after all
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — one History tab built and in review; its three names are the maintainer's to confirm (§ For the maintainer)
+Milestone: agent-access · Status: 🔄 2026-12-23 — one History tab built, approved by the maintainer on 2026-12-28, and in PR #2593
 Depends on: 2401
 
 ## Goal
@@ -69,8 +69,10 @@ is in `docs/practice.md` § Showing a history with many branches.
 - **A row's words wrap and its right end does not move.** Rwp, Compare and Restore stand in one
   place in every row. A note runs under its step in at most three lines. Where the tab is narrow,
   the two buttons take a second line at the same right edge.
-- **A click opens a row in place**, with its whole note, its facts, and Make current and
-  Compare values… as buttons. Both were in a right-click menu only.
+- **A click opens a row in place**, with its whole note, its facts, and Compare values… as a
+  button. It was in a right-click menu only.
+- **Restore goes back to a step whole**, on every row and the first one too. WP-2140 made it so on
+  main, by the maintainer's rulings of 2026-12-24 and 2026-12-26, and dropped Make current.
 - **An offer keeps Compare and Accept** after a decline or a Go back. Once the person's fit has
   moved on, a line says: "Accepting goes to this proposal's own fit. Your later steps stay in
   History." The agent reads the new answer from `wait_for_reply()`.
@@ -121,20 +123,19 @@ return to an earlier one, and a second run.
 
 | Where a person had to hunt | Now |
 |---|---|
-| Make current was in a right-click menu only | a button in the opened row |
+| Make current was in a right-click menu only | Restore does its work, in every row (WP-2140) |
 | An answered offer had no buttons | fixed |
-| Restore puts its values into Parameters as pending edits, on a tab out of sight | the list says how many edits wait and that Apply or Refine sets them |
+| Restore put its values into Parameters as pending edits, on a tab out of sight | Restore goes back to the step at once (WP-2140) |
 | A long history opened at its first step, with the current one out of view | it opens at the current step, and follows it while it is in view |
 | The Agent tab gave a run's title, History its steps, and neither named the other | one tab |
 | Compare holds two fits, so three are compared by switching between them | **open**: the Table, sorted by Rwp, is all that shows three at once |
 | "Not refined. No stage of the plan frees …, which is ticked" is cut off in the status bar after a return to a step whose ticks the plan does not free | **open**: seen at 1440 px, where the way out is the part that is cut |
-| Compare and Restore stand side by side, and only the tooltip says that Restore changes nothing yet | **open**: Restore is the first GUI's word |
 
-## For the maintainer
+### The maintainer's ruling on the views
 
-**The names Timeline, Graph and Table.** History is his own word, and the three views' names are
-not. Pictures of each view are on
-[the review page](https://github.com/yue-here/rietx-review/blob/ae5401c9a007b03dd879b4396a75cc6f21ea26b4/2417/README.md).
+[The review page](https://github.com/yue-here/rietx-review/blob/ae5401c9a007b03dd879b4396a75cc6f21ea26b4/2417/README.md)
+asked whether the folded Graph can be read, and whether Timeline, Graph and Table are the right
+names. He answered on 2026-12-28: "history tab is fine". Claude reads that as a yes to both.
 
 ## Settled by Claude
 
@@ -167,7 +168,8 @@ Comparing three fits at once. The status bar's cut.
 - [x] The one-tab prototype, drawn and kept out of the branch
 - [x] The maintainer's answer on one tab or two
 - [x] One History tab with Timeline, Graph and Table, tried on a history of 60 steps
-- [ ] The maintainer's word on the three names
+- [x] The maintainer's word on the three names
+- [x] Main's Restore, kept settings and printed calls brought into the one tab
 
 ## Acceptance
 
