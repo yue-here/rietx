@@ -62,9 +62,8 @@ for it needs its row in `rietx._audit` if the table walks it.
 
 ### Inherited
 
-- **From WP-2383, 2026-12-28.** The harvest in the table above is of 2026-12-22's tree. On main at `fab5fd156a` the same
-  unit's first six passes take in 6 080 to 9 506 raw cells and keep 322 to 1 477, so measure again before choosing a fix.
-  The loop now holds `n_deduped`, the count the last pass left, so "this base added no cell" is `len(found) == n_deduped`.
+- **From WP-2383, 2026-12-28.** The table above still holds: on main at `fab5fd156a` (Windows) the same four passes take in and keep the
+  same counts. The loop now holds `n_deduped`, the count the last pass left, so "this base added no cell" is `len(found) == n_deduped`.
 
 ## Non-goals
 

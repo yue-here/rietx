@@ -76,7 +76,7 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
   | in the pass over 9 506 raw cells | 20.8 | 6.8 | digest `2f10a085` both |
   | in scoring, 9 000 raw cells held | 22.8 | 10.0 | digest `2f10a085` both |
 
-  Main's harvest on this list has shrunk since 2026-12-22, so these seconds do not compare with the table below.
+  The table below cut a later pass of the same unit, over 12 161 raw cells, on a Mac. Its harvest is the same on this main.
 
   @@GATES@@
 
