@@ -1,0 +1,8 @@
+organic crowded  to 32: background end   -67% net end +2789% net below 25 deg   +4%, esd   286% of the counts   to 25: background end   -10% net end  +133% net  +11%, esd    87%
+organic crowded  to 32: background end   -67% net end +2789% net below 20 deg   -1%, esd   286% of the counts   to 20: background end    -3% net end   +34% net   +3%, esd    46%
+organic tall     to 32: background end  -217% net end  +897% net below 25 deg   +1%, esd  1378% of the counts   to 25: background end   -20% net end   +27% net   +2%, esd   131%
+organic tall     to 32: background end  -217% net end  +897% net below 20 deg   -0%, esd  1378% of the counts   to 20: background end   -15% net end   +16% net   +1%, esd    44%
+hybrid crowded   to 32: background end   -41% net end +1484% net below 25 deg  +25%, esd   614% of the counts   to 25: background end   -22% net end  +478% net  +37%, esd   148%
+hybrid crowded   to 32: background end   -41% net end +1484% net below 20 deg   +5%, esd   614% of the counts   to 20: background end    -8% net end   +52% net  +10%, esd    77%
+hybrid tall      to 32: background end   -39% net end  +141% net below 25 deg   +2%, esd  1252% of the counts   to 25: background end   -17% net end   +39% net   +2%, esd   136%
+hybrid tall      to 32: background end   -39% net end  +141% net below 20 deg   +0%, esd  1252% of the counts   to 20: background end    -4% net end    +3% net   +1%, esd    66%
