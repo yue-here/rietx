@@ -4552,7 +4552,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the next, for example in satellites with no nuclear counterpart. Elsewhere "
             "it is not a coherence length. A correlated width can still move the moment: "
             "`RefinementResult.magnetic_width_rungs` holds the moment with the widths "
-            "held and with them free, when the plan fitted both."
+            "held and with them free, when the plan fitted both. The bar of three error "
+            "bars was tried for a width on calculated patterns only, and is untested on "
+            "measured ones."
         ),
     ),
     "MAGNETIC_WIDTH_UNMODELLED": HelpEntry(
@@ -4562,7 +4564,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and positive in both tails, and the nuclear-only reflections do not show "
             "it. The calculated magnetic peaks are narrower than the observed ones. The "
             "fit compensates by lowering the moment, so the refined moment is biased "
-            "low. Free the magnetic broadening with `plan=\"magnetic_width\"` and refit."
+            "low. Free the magnetic broadening with `plan=\"magnetic_width\"` and refit. "
+            "The check was measured on Cr2WO6 and LaMnO3, and is untested beyond them. An "
+            "impurity or a wrong peak shape under the magnetic lines could look the same."
         ),
     ),
     "MICROABSORPTION_SKIPPED": HelpEntry(
