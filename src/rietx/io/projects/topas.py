@@ -4010,8 +4010,9 @@ def _emission_profiles(masked: str, unquoted: str, openers: list, lines: list,
     first (:func:`_reference_line`), as the line whose weight
     :class:`~rietx.schemas.instrument.EmissionLine` fixes at 1. One line whose
     ``la`` or ``lo`` is unstated or unread, or that is no wavelength and area,
-    leaves the whole profile ``None``. So does ``no_th_dependence``, under
-    which TOPAS 6 draws a line ``lo`` degrees from the peak (issue #1650).
+    leaves the whole profile ``None``. So does ``no_th_dependence``, or its
+    macro ``No_Th_Dependence``, under which TOPAS 6 draws a line ``lo``
+    degrees from the peak (issue #1650).
     """
     starts = [m.start() for m in re.finditer(r"\bla\b", masked)]
     cards = [m.start() for m in re.finditer(r"\blam\b", masked)]
@@ -4029,7 +4030,7 @@ def _emission_profiles(masked: str, unquoted: str, openers: list, lines: list,
         end = min((o for o in (*blocks, *cards) if o > starts[members[-1]]),
                   default=len(masked))
         stated = None
-        if re.search(r"\bno_th_dependence\b", masked[start:end]):
+        if re.search(r"\b(?:no_th_dependence|No_Th_Dependence)\b", masked[start:end]):
             angles.update(members)
         else:
             own = [lines[i] for i in members]
@@ -6047,9 +6048,12 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     is then unknown (#722). It is multiplied by the ``la`` of the file's
     reference emission line, where the file states its lines as ``la``/``lo``:
     TOPAS's pattern grows with ``la`` (measured, issue #1650) and rietx's first
-    line has weight 1, as on the instrument :func:`to_instrument` builds. A
-    tube macro such as ``CuKa5(…)`` states no ``la``, and the scale then counts
-    that line's as 1.
+    line has weight 1, as on the instrument :func:`to_instrument` builds. The
+    scale counts that ``la`` as 1 where the lines are not read as one profile: a
+    tube macro such as ``CuKa5(…)`` states no ``la``, and a line with no readable
+    ``la`` or ``lo``, a second ``lam`` card stating other lines or
+    ``no_th_dependence`` leaves the whole profile out. Nothing on ``diagnostics``
+    says that the factor was left out.
 
     ``constraints=`` a :class:`~.topas_ties.TopasConstraints` to have the
     file's names and affine equations read back as ties
@@ -6545,7 +6549,8 @@ def to_instrument(model: TopasModel, instrument, *,
         file's. ``None`` reads the file's where it states one.
     diagnostics
         A list that gets one ``TOPAS_PROFILE_ADJUSTED`` (``info``) per profile
-        parameter the read raised or widened a bound for, and one for widths
+        parameter, or neutron wavelength, the read raised or widened a bound for,
+        and one for widths
         that go negative outside the range the file fits. An ``LP_Factor``
         that gives no one angle gets an ``IMPORT_CORRECTION_NOT_CARRIED``
         (``warning``). ``None`` reads silently and returns the same instrument.
@@ -6623,7 +6628,7 @@ def to_instrument(model: TopasModel, instrument, *,
     :func:`to_structure` reports its repairs.
     """
     from ...model.profiles.caglioti import _MIN_GAMMA_G2
-    from ...schemas.instrument import EmissionLine, ProfileTCHZ
+    from ...schemas.instrument import _WAVELENGTH_MIN_A, EmissionLine, ProfileTCHZ
 
     where = model.path or "<model>"
 
@@ -6787,11 +6792,19 @@ def to_instrument(model: TopasModel, instrument, *,
         out.geometry.goniometer_radius_mm = radius
     lines = _the_lines(model, {None} if scope is None else scope) or ()
     if out.source.kind == "neutron_cw" and model.neutron and len(lines) == 1:
-        hold_at(out.source.wavelength, lines[0][0], floored=True)
+        moved = hold_at(out.source.wavelength, lines[0][0], floored=True)
+        if moved and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="TOPAS_PROFILE_ADJUSTED",
+                where=["instrument.source.wavelength"],
+                message=(f"{where}: the emission line gives lo = {lines[0][0]:g}, "
+                         + "; and ".join(moved) + ". The value is held "
+                         "(vary=False).")))
     if out.source.kind == "xray_cw" and not model.neutron:
         if lines:
             out.source.lines = [EmissionLine(
-                wavelength=Parameter(value=lam, vary=False),
+                wavelength=Parameter(value=lam, vary=False, unit="A",
+                                     min=min(lam, _WAVELENGTH_MIN_A)),
                 weight=Parameter(value=area / lines[0][1], min=0.0, vary=False))
                 for lam, area in lines]
         angle, unsettled = _the_lp_factor(model, {None} if scope is None else scope)

@@ -739,6 +739,9 @@ def test_the_source_is_the_files_own(run):
     assert _lines(inst) == [(1.5405929, 1.0), (1.5444274, 0.5)]
     assert inst.source.polarization.value == 0.5
     assert not any(p.vary for ln in inst.source.lines for p in (ln.wavelength, ln.weight))
+    # each wavelength keeps the unit and the floor an instrument's own has
+    assert {(ln.wavelength.unit, ln.wavelength.min) for ln in inst.source.lines} == {
+        (ln.wavelength.unit, ln.wavelength.min) for ln in passed.source.lines}
     assert _oracle(run, inst) < ORACLE_TOL          # measured 2.1e-3 and 2.5e-3
     assert _lines(passed)[0][0] == 0.70931715       # the one passed in is unchanged
     # positive arm: the passed source under the file's widths is another pattern
@@ -783,11 +786,16 @@ def test_the_passed_lines_stay_where_the_file_gives_none(tmp_path, profile):
     assert topas.to_structure(model, scale="rietx").phases[0].scale.value == 1e-4
 
 
-def test_an_angle_is_no_wavelength(tmp_path):
+@pytest.mark.parametrize("card", [
+    "  lam ymin_on_ymax 1e-06 no_th_dependence\n    la 1 lo 0.02 lh 1\n",
+    # the standard macro, before the lines and after them
+    "  No_Th_Dependence\n    la 1 lo 0.02 lh 1\n",
+    "  lam ymin_on_ymax 1e-06\n    la 1 lo 0.02 lh 1\n  No_Th_Dependence\n",
+])
+def test_an_angle_is_no_wavelength(tmp_path, card):
     """Under ``no_th_dependence`` TOPAS draws a line ``lo`` degrees from its
     peak (issue #1650), so 0.02 there is no wavelength."""
-    model = _inp(tmp_path, RUN10.replace(LINES, "  lam ymin_on_ymax 1e-06 "
-                                         "no_th_dependence\n    la 1 lo 0.02 lh 1\n"))
+    model = _inp(tmp_path, RUN10.replace(LINES, card))
     assert model.wavelength is None
     assert model.emission_lines[0].wavelength == 0.02   # as the file states it
     ref, _ = case_nacl_xray()
@@ -801,6 +809,13 @@ def test_a_neutron_wavelength_is_the_files(tmp_path):
     model = _inp(tmp_path, text)
     neutron = topas.to_instrument(model, rx.Instrument.constant_wavelength_neutron(1.5))
     assert neutron.source.wavelength.value == 2.41 and not neutron.source.wavelength.vary
+    # a bound of the passed instrument that has to move is said
+    boxed, notes = rx.Instrument.constant_wavelength_neutron(1.5), []
+    boxed.source.wavelength.max = 1.6
+    made = topas.to_instrument(model, boxed, diagnostics=notes)
+    assert made.source.wavelength.value == 2.41 < made.source.wavelength.max
+    assert [(d.code, d.where) for d in notes] == [
+        ("TOPAS_PROFILE_ADJUSTED", ["instrument.source.wavelength"])]
     # another radiation's instrument keeps its own source
     xray = rx.Instrument.bragg_brentano(radiation="MoKa")
     assert _lines(topas.to_instrument(model, xray)) == _lines(xray)
