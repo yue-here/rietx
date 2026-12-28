@@ -3365,7 +3365,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "K is the fraction of the beam polarised perpendicular to the diffraction "
             "plane. The pattern cannot fix it, so rietx supplies one: 0.5 for an "
-            "unpolarised tube beam, and 0.99, a synchrotron's, for a typed wavelength. "
+            "unpolarised tube beam, and 0.99, a synchrotron's, for a custom wavelength. "
             "This fit held one of the two, and something you or the file said disagrees. "
             "Either the wavelength is a tube's and K was 0.99, or a monochromator "
             "crystal is in the beam and K was 0.5. A Kα1 line alone counts as the "
@@ -7029,8 +7029,9 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
     "wavelength": HelpEntry(
         title="Wavelength",
         description=(
-            "The incident wavelength. The Debye-Scherrer preset asks for it because "
-            "that geometry has no anode to read it from. A synchrotron or neutron "
+            "The incident wavelength. Only the Debye-Scherrer preset takes it, in "
+            "place of an anode. In the New project form, choose `Custom wavelength` "
+            "in the anode list to type it. A synchrotron or neutron "
             "beamline states it in the data file or the beamline record."
         ),
         unit="Å",
@@ -7042,14 +7043,13 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The factor K of the Lorentz-polarisation correction "
             "(`lorentz_polarization`). Only the Debye-Scherrer preset takes it. Left "
-            "empty beside a typed wavelength, it is 0.99, the APS 11-BM "
-            "instrument-parameter value. A laboratory tube's beam is unpolarised, so "
-            "type 0.5 there. In Python, `debye_scherrer(radiation=\"CuKa1\")` names the "
-            "anode and sets 0.5. Neither flat-plate preset has "
+            "empty beside a custom wavelength, it is 0.99, the APS 11-BM "
+            "instrument-parameter value. Left empty beside an anode, it is 0.5, an "
+            "unpolarised beam. Neither flat-plate preset has "
             "the field. Bragg-Brentano derives K from `monochromator_two_theta`, and "
             "transmission is unpolarised with K = 0.5."
         ),
-        typical="0.99 is the preset default; 0.5 is an unpolarised lab beam",
+        typical="0.99 on a synchrotron; 0.5 for a tube's unpolarised beam",
         anchor="theory/corrections.html#lorentz-polarisation",
     ),
     "goniometer_radius_mm": HelpEntry(

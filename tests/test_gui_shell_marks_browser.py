@@ -26,7 +26,7 @@ import pytest
 
 from rietx.gui import GuiSession
 from tests.test_gui_layout_browser import _keep_choosers, _keep_no_edits
-from tests.test_gui_server import Client, _start
+from tests.test_gui_server import Client, _start, pattern_file  # noqa: F401 - a fixture
 
 playwright = pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -116,6 +116,37 @@ def test_new_project_asks_for_the_pattern_once_in_one_box(page):
     for prop in ("borderTopColor", "borderTopWidth", "borderTopLeftRadius", "fontFamily"):
         assert _style(name, prop) == _style(filter_box, prop), prop
     page.keyboard.press("Escape")
+
+
+def test_a_capillary_takes_an_anode_or_a_custom_wavelength(page, pattern_file):  # noqa: F811
+    """Yue, 2026-12-28: "a custom wave length should be allowed" (WP-2369)."""
+    _file_menu(page)
+    page.get_by_role("menuitem", name="New project…").first.click()
+    dialog = page.get_by_role("dialog", name="New project")
+    with page.expect_file_chooser() as chooser:
+        dialog.locator("label.slot").click()
+    chooser.value.set_files(str(pattern_file))
+    dialog.locator(".spark").wait_for()
+    dialog.get_by_role("button", name="Change…").click()
+    dialog.get_by_label("Geometry").select_option("debye_scherrer")
+
+    anode = dialog.locator("label.fld", has_text="Anode").locator("select")
+    wavelength = dialog.locator("label.fld", has_text="Wavelength").locator("input")
+    create = dialog.get_by_role("button", name="Create project", exact=True)
+    assert anode.locator("option").last.inner_text() == "Custom wavelength"
+    assert anode.input_value() == "" and wavelength.is_visible() and create.is_disabled()
+
+    anode.focus()
+    page.keyboard.type("CuKa")  # a closed list takes what is typed
+    assert anode.input_value() == "CuKa"
+    wavelength.wait_for(state="detached")
+    assert dialog.get_by_text("Debye-Scherrer, Cu Kα1/Kα2").is_visible()
+    assert create.is_enabled()
+
+    anode.select_option(label="Custom wavelength")
+    wavelength.fill("0.4139")
+    assert dialog.get_by_text("Debye-Scherrer, λ 0.4139 Å").is_visible()
+    dialog.get_by_role("button", name="Cancel").click()
 
 
 def test_the_background_graph_has_no_title_and_one_plus_minus(page):

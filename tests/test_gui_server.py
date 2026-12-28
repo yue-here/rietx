@@ -1454,9 +1454,10 @@ def test_an_instrument_preset_supplies_the_wavelengths_it_is_not_given(blank):
         instrument_from_preset({"preset": "bragg_brentano", "radiation": "UnobtaniumKa"})
     with pytest.raises(ValueError, match="does not take"):
         instrument_from_preset({"preset": "debye_scherrer", "wavelength": 1.0,
-                                "radiation": "CuKa"})
-    with pytest.raises(ValueError, match="needs a wavelength"):
-        instrument_from_preset({"preset": "debye_scherrer"})
+                                "ka2_ratio": 0.5})
+    for both_or_neither in ({}, {"wavelength": 1.0, "radiation": "CuKa"}):
+        with pytest.raises(ValueError, match="takes one of wavelength= .* and radiation="):
+            instrument_from_preset({"preset": "debye_scherrer", **both_or_neither})
     with pytest.raises(ValueError, match="unknown instrument preset"):
         instrument_from_preset({"preset": "neutron_tof"})
 
@@ -1479,10 +1480,9 @@ def test_every_instrument_preset_argument_is_the_constructors_own():
     from rietx.gui.imports import INSTRUMENT_PRESETS
     from rietx.schemas.instrument import Instrument
 
-    # A capillary on a tube (WP-2358 R3) needs the form to ask for a wavelength
-    # or an anode, a layout the maintainer has not seen.  Until then the form
-    # builds the synchrotron half only.
-    not_offered = {"debye_scherrer": {"radiation", "ka2_ratio"}}
+    # The capillary form gained its anode list and nothing else (the
+    # maintainer, 2026-12-28, WP-2369), so its doublet keeps the usual ratio.
+    not_offered = {"debye_scherrer": {"ka2_ratio"}}
     for name, declared in INSTRUMENT_PRESETS.items():
         signature = inspect.signature(getattr(Instrument, name))
         expected = tuple(p for p in signature.parameters if p != "cls")

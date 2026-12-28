@@ -319,7 +319,7 @@ def test_a_pdcif_temperature_is_read(tmp_path):
 @pytest.mark.parametrize("mode, preset, said", [
     ("Transmission", "flat_plate_transmission", "and the geometry."),
     ("Reflection", "bragg_brentano", "and the geometry."),
-    ("Capillary", "bragg_brentano", "the specimen was a capillary"),
+    ("Capillary", "debye_scherrer", "and the geometry."),
     (None, "bragg_brentano", "The geometry is assumed.")])
 def test_an_xrdml_sample_mode_reaches_the_wizards_proposal(mode, preset, said, tmp_path):
     from rietx.gui.imports import instrument_from_preset, suggest_instrument
@@ -330,6 +330,9 @@ def test_an_xrdml_sample_mode_reaches_the_wizards_proposal(mode, preset, said, t
     assert said in hint["why"]
     built = instrument_from_preset({k: v for k, v in hint.items() if k != "why"})
     assert built.geometry.kind == preset
+    if mode == "Capillary":  # one call from Python, K = 0.5 and both lines (WP-2369)
+        assert built == rx.Instrument.debye_scherrer(
+            radiation="CuKa", goniometer_radius_mm=240.0)
 
 
 def test_a_stated_monochromator_angle_sets_both_halves_of_the_declaration(tmp_path):

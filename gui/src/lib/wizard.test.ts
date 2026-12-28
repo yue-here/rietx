@@ -17,11 +17,13 @@ import {
   PRESET_FIELDS,
   absorbPattern,
   addTypedCell,
+  anodeChoice,
   anodeLabel,
   applyInstrumentHint,
   basicField,
   blocked,
   cellBlocked,
+  chooseAnode,
   createBody,
   emptyWizard,
   freeCellFields,
@@ -29,12 +31,14 @@ import {
   instrumentSummary,
   modeFor,
   patternFacts,
+  presetFields,
   presetHelp,
   presetSpec,
   projectPath,
   scanCount,
   scanRequired,
   scanText,
+  seedPreset,
   sourceTag,
   sparkline,
   structureArgument,
@@ -198,7 +202,58 @@ describe("the instrument is assumed and says so (round 9)", () => {
     const basic = PRESET_FIELDS.bragg_brentano.filter(basicField).map((f) => f.name);
     expect(basic).toEqual(["radiation", "goniometer_radius_mm"]);
     expect(PRESET_FIELDS.debye_scherrer.filter(basicField).map((f) => f.name))
-      .toEqual(["wavelength", "goniometer_radius_mm"]);
+      .toEqual(["radiation", "wavelength", "goniometer_radius_mm"]);
+  });
+});
+
+describe("the capillary form's anode list (WP-2369)", () => {
+  const drawn = (state: any) => presetFields(state).map((f) => f.name);
+
+  it("opens on a custom wavelength and sends what it always sent", () => {
+    // the assumed Cu of the flat plate is no answer about a capillary's source
+    const state = seedPreset(emptyWizard(), "debye_scherrer");
+    expect(anodeChoice(state)).toBe("");
+    expect(drawn(state)).toContain("wavelength");
+    expect(instrumentSummary(state)).toBe("Debye-Scherrer, no wavelength yet");
+    const typed = { ...state, values: { ...state.values, wavelength: "0.4139" } };
+    expect(presetSpec(typed)).toEqual({ preset: "debye_scherrer", wavelength: 0.4139 });
+  });
+
+  it("sends an anode in place of the wavelength, and has no box for one", () => {
+    const typed = seedPreset(emptyWizard(), "debye_scherrer");
+    typed.values = { ...typed.values, wavelength: "0.4139" };
+    const state = chooseAnode({ ...staged(), ...typed, pattern: PATTERN,
+                                name: "a", where: "/b" }, "MoKa");
+    expect(drawn(state)).not.toContain("wavelength");
+    expect(presetSpec(state)).toEqual({ preset: "debye_scherrer", radiation: "MoKa" });
+    expect(instrumentSummary(state)).toBe("Debye-Scherrer, Mo Kα1/Kα2");
+    expect(blocked(state)).toBe("");
+    // and back: the typed number is still there
+    expect(presetSpec(chooseAnode(state, "")))
+      .toEqual({ preset: "debye_scherrer", wavelength: 0.4139 });
+  });
+
+  it("leaves a flat plate its anode when the capillary goes custom", () => {
+    const state = seedPreset(
+      chooseAnode(seedPreset(emptyWizard(), "debye_scherrer"), ""), "bragg_brentano");
+    expect(anodeChoice(state)).toBe("CuKa");
+    expect(presetSpec(state)).toEqual({ preset: "bragg_brentano", radiation: "CuKa" });
+  });
+
+  it("does not take an anode a person chose on a flat plate as the capillary's", () => {
+    const plate = chooseAnode(emptyWizard(), "MoKa");
+    expect(presetSpec(plate)).toEqual({ preset: "bragg_brentano", radiation: "MoKa" });
+    expect(anodeChoice(seedPreset(plate, "debye_scherrer"))).toBe("");
+  });
+
+  it("carries the header's anode to every geometry, and drops it with the file", () => {
+    const hint = { preset: "bragg_brentano", radiation: "CuKa", why: "Cu" };
+    const state = absorbPattern(emptyWizard(), { ...PATTERN, instrument_hint: hint });
+    for (const preset of ["debye_scherrer", "flat_plate_transmission"]) {
+      expect(presetSpec(seedPreset(state, preset))).toEqual({ preset, radiation: "CuKa" });
+    }
+    const next = absorbPattern(state, { ...PATTERN, instrument_hint: null });
+    expect(anodeChoice(seedPreset(next, "debye_scherrer"))).toBe("");
   });
 });
 

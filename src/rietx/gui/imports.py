@@ -539,7 +539,7 @@ def unknown_species(structure) -> list[dict]:
 #: an anode name resolves against the package's NIST-scale table (WP-0507), so
 #: no client ever types a wavelength for a named anode.
 INSTRUMENT_PRESETS: dict[str, tuple[str, ...]] = {
-    "debye_scherrer": ("wavelength", "polarization", "goniometer_radius_mm",
+    "debye_scherrer": ("wavelength", "radiation", "polarization", "goniometer_radius_mm",
                        "capillary_radius_mm", "packing_fraction", "mu_r"),
     "bragg_brentano": ("radiation", "goniometer_radius_mm",
                        "monochromator_two_theta", "ka2_ratio", "mu_t",
@@ -678,9 +678,8 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
       whatever its wavelength: every preset here is an X-ray source, so any
       pre-fill would be that wrong one.
 
-    The geometry is Bragg-Brentano unless the file states a transmission
-    specimen (``sample_mode``).  A stated tube capillary is said and not filled
-    in, because the form's capillary takes one wavelength and no anode.
+    The geometry is Bragg-Brentano unless the file states a transmission or a
+    capillary specimen (``sample_mode``), whose preset takes the same anode.
 
     ``goniometer_radius_mm`` rides along where the file records one, which is
     the actual win: two of ``bragg_brentano``'s four numbers then come from the
@@ -713,9 +712,9 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     # an .xrdml says how the specimen was mounted (WP-2425)
     mode = metadata.get("sample_mode")
     through = mode == "transmission"
-    spec: dict[str, Any] = {
-        "preset": "flat_plate_transmission" if through else "bragg_brentano",
-        "radiation": radiation}
+    preset = {"transmission": "flat_plate_transmission",
+              "capillary": "debye_scherrer"}.get(mode, "bragg_brentano")
+    spec: dict[str, Any] = {"preset": preset, "radiation": radiation}
     # a transmission plate's only peak-moving error is the zero, so its preset
     # takes no radius
     radius = None if through else _number(metadata, "goniometer_radius_mm")
@@ -726,19 +725,15 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
         found.append("the goniometer radius")
     # the angle that makes the preset set K and kbeta together, as its
     # monochromator_two_theta does from Python (WP-2425)
-    angle = None if through else _number(metadata, "monochromator_two_theta_deg")
+    angle = None if preset != "bragg_brentano" else _number(metadata, "monochromator_two_theta_deg")
     if angle:
         spec["monochromator_two_theta"] = angle
         found.append("the monochromator")
-    if mode in ("reflection", "transmission"):
+    if mode in ("reflection", "transmission", "capillary"):
         found.append("the geometry")
     listed = found[0] if len(found) == 1 else f"{', '.join(found[:-1])} and {found[-1]}"
     spec["why"] = f"The header gives {listed}."
-    if mode == "capillary":
-        spec["why"] += (" It says the specimen was a capillary. That geometry "
-                        "takes one wavelength here, and a tube's polarization "
-                        "is 0.5 there.")
-    elif found[-1] != "the geometry":
+    if found[-1] != "the geometry":
         spec["why"] += " The geometry is assumed."
     return spec
 
@@ -774,13 +769,8 @@ def instrument_from_preset(spec: dict) -> Any:
             f"{name} takes {list(allowed)}; it does not take {extra}",
             where=[f"instrument.{k}" for k in extra])
     kwargs = {k: spec[k] for k in allowed if spec.get(k) is not None}
-    if name == "debye_scherrer" and "wavelength" not in kwargs:
-        raise UploadRefused(
-            "debye_scherrer needs a wavelength in Å: this form names no anode "
-            "for a capillary", where=["instrument.wavelength"])
     try:
-        built = (Instrument.debye_scherrer(**kwargs) if name == "debye_scherrer"
-                 else getattr(Instrument, name)(**kwargs))
+        built = getattr(Instrument, name)(**kwargs)
     except (ValueError, TypeError) as exc:
         raise UploadRefused(f"{name}: {exc}", where=["instrument"]) from None
     # a declaration the constructor made outranks the file's, and a neutron
