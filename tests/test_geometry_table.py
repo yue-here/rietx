@@ -688,8 +688,9 @@ def test_a_crowded_phase_leaves_its_neighbours_table_whole(no_runaway):
         assert rows(both, kind, 1) == rows(alone, kind, 0) != []
 
 
-def test_a_cell_too_small_to_search_says_so(no_runaway):
+def test_a_cell_too_small_to_search_says_so(monkeypatch):
     """At 0.05 Å a sphere of 3.5 Å holds 10⁷ atoms, so nothing is searched."""
+    monkeypatch.setattr(geom, "_neighbours", lambda *a: pytest.fail("searched"))
     table = rx.geometry_table(_rock_salt(0.05))
     assert table.distances == [] and table.angles == [] and table.torsions == []
     (note,) = table.notes
