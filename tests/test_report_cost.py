@@ -7,13 +7,22 @@ one no longer exists in the package.  The exchangeability scan's one solve
 regroups LAPACK's arithmetic, so its claim is agreement to rounding."""
 
 import sys
+import time
 
 import numpy as np
 import pytest
 
 import rietx.refine  # noqa: F401  (the module, which ``rietx.refine`` shadows)
 import rietx.report as report_mod
-from rietx import Instrument, PatternData, Refinement, RefinementPlan, Stage, Structure
+from rietx import (
+    Instrument,
+    PatternData,
+    Refinement,
+    RefinementPlan,
+    Stage,
+    Structure,
+    runs,
+)
 from rietx.crystallography import satellites as crystal_satellites
 from rietx.crystallography import stephens
 from rietx.crystallography.symmetry import (
@@ -24,6 +33,7 @@ from rietx.history.aggregate import _summarize_run
 from rietx.model import compiled, forward
 from rietx.model.forward import compile_model
 from rietx.optimize import identifiability, lapack
+from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.params.vector import ParameterTable
 from rietx.report import layer0
 from rietx.report import strain as strain_mod
@@ -177,7 +187,8 @@ def test_the_zone_boundary_candidates_are_one_tuple_per_group():
     assert crystal_satellites.zone_boundary_candidates("F m -3 m") == first
 
 
-def _fit(stage_reports: bool, events: list[dict]):
+def _fit(stage_reports: bool, events: list[dict], *, history: bool = False,
+         cancel=None, made: list | None = None, telemetry=None):
     model, values = _brucite_model(15.0, 80.0)
     structure = Structure(phases=[brucite()])
     structure.phases[0].scale.value = 2e-2
@@ -185,11 +196,14 @@ def _fit(stage_reports: bool, events: list[dict]):
     inst.profile.w.value = 3e-3
     data = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
-    ref = Refinement(structure, inst, history=False)
+    ref = Refinement(structure, inst, history=history)
+    if made is not None:
+        made.append(ref)        # for a fit that raises
     ref.fit(data, plan=RefinementPlan(stages=[
         Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         Stage("cell", ["phases.*.cell.*"]),
-    ]), stage_reports=stage_reports, events=lambda e: events.append(e))
+    ]), stage_reports=stage_reports, events=lambda e: events.append(e),
+        cancel=cancel, telemetry=telemetry)
     return ref
 
 
@@ -227,6 +241,97 @@ def test_a_rung_built_without_the_geometry_search_is_the_same_rung(monkeypatch):
     monkeypatch.setattr(refine_mod, "_build_result", with_geometry)
     full = [r.model_dump_json() for r in _fit(True, []).stage_reports_]
     assert lean == full
+
+
+# --- a stop asked while a rung is built -----------------------------------
+
+
+def _stop_in_rung(monkeypatch, rung: int) -> tuple[CancelToken, list[int]]:
+    """A token set in the second cycle of the ``rung``-th rung's Le Bail gap,
+    and the cycles that began in that rung."""
+    token, cycles, gaps = CancelToken(), [], []
+    solve = forward._newton_partition
+
+    def counting(cycle, *rest):
+        gaps.append(1)
+
+        def counted(x):
+            if len(gaps) == rung:
+                cycles.append(1)
+                if len(cycles) == 2:
+                    token.cancel()
+            return cycle(x)
+        return solve(counted, *rest)
+
+    monkeypatch.setattr(forward, "_newton_partition", counting)
+    return token, cycles
+
+
+@pytest.mark.parametrize("history", [True, False])
+def test_a_stop_during_a_rung_ends_it_and_keeps_its_stage(monkeypatch, history):
+    """It waited for the whole rung.  The stage the rung reads has finished, so
+    its node and its values stand, and the next stage is the one abandoned."""
+    one = _fit(False, [], history=True)
+    after_scale = one.history.nodes["n0001"].state
+
+    token, cycles = _stop_in_rung(monkeypatch, rung=1)
+    events: list[dict] = []
+    made: list = []
+    with pytest.raises(RefinementCancelled) as stop:
+        _fit(True, events, history=history, cancel=token, made=made)
+    (ref,) = made
+    assert len(cycles) == 2                    # the third read the token
+    assert stop.value.stage == "cell"
+    assert [s.name for s in stop.value.completed_stages] == ["scale_bkg"]
+    assert ref.stage_reports_ == []
+    assert ref.structure == after_scale.structure
+    assert ref.instrument == after_scale.instrument
+    if history:
+        assert stop.value.node_id == ref._head_id == "n0001"
+    (end,) = [e for e in events if e["kind"] == "fit_end"]
+    assert end["data"]["status"] == "cancelled"
+    assert end["data"]["completed"] == ["scale_bkg"]
+    assert end["data"]["stage_report_seconds"] > 0.0
+
+
+def test_a_stop_during_the_last_rung_returns_the_answer(monkeypatch):
+    """Every stage has finished, so only the rung is dropped."""
+    whole = _fit(True, [], history=True)
+    token, cycles = _stop_in_rung(monkeypatch, rung=2)
+    ref = _fit(True, [], history=True, cancel=token)
+    assert len(cycles) == 2
+    assert [r.stage for r in ref.stage_reports_] == ["scale_bkg"]
+    assert ref._head_id == whole._head_id == "n0002"
+    assert ref.structure == whole.structure
+    assert ref.result_.y_calc == whole.result_.y_calc
+    # the model the report was reading is as the fit left it
+    monkeypatch.undo()
+    assert ref.report() == whole.report()
+
+
+def test_a_watchers_stop_during_the_last_rung_reads_done(monkeypatch, tmp_path):
+    """The fit gave its answer, so its record names nobody who stopped it: the
+    GUI's agent panel calls a run with ``cancelled_by`` stopped."""
+    before = runs.set_enabled(True)
+    begun: list[int] = []
+    arm = report_mod.lebail_gap
+
+    def asked(*args, **kwargs):
+        begun.append(1)
+        if len(begun) == 2:
+            (run,) = runs.discover(tmp_path)
+            runs.request_cancel(run.path, who="a test")
+            time.sleep(1.5 * runs.FLUSH_INTERVAL_SECONDS)  # the next probe is due
+        return arm(*args, **kwargs)
+
+    monkeypatch.setattr(report_mod, "lebail_gap", asked)
+    try:
+        ref = _fit(True, [], telemetry=tmp_path)
+    finally:
+        runs.set_enabled(before)
+    assert [r.stage for r in ref.stage_reports_] == ["scale_bkg"]  # it was read
+    (run,) = runs.discover(tmp_path)
+    assert (run.status.state, run.status.cancelled_by) == ("done", None)
 
 
 # --- the identifiability screens (WP-2356) --------------------------------

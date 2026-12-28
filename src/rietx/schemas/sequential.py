@@ -1399,6 +1399,17 @@ class SeriesResult(Base):
     def trajectory(self, path: str) -> Trajectory:
         """One parameter's trajectory across the series.
 
+        Parameters
+        ----------
+        path
+            The parameter's dot-path, as :meth:`paths` lists it. A phase or atom keeps
+            its number through the whole series. A path that names no parameter raises
+            ``KeyError``, and so does a derived curve such as ``qpa.<phase>``, which
+            :meth:`resolve_trajectory` reads. A parameter that no pattern refined gives
+            an empty trajectory with a warning.
+
+        Notes
+        -----
         ``path`` is a parameter dot-path read in the series numbering (:attr:`phase_names`), so the
         trajectory follows one phase and one atom by name, and each point
         carries the path that pattern's own model gives it
@@ -1798,6 +1809,16 @@ class SeriesResult(Base):
         """``(header, rows)``: one row per pattern attempted, a column per path
         (+ esd where that kind of path has one).
 
+        Parameters
+        ----------
+        paths
+            The dot-paths to give a column each, derived curves such as ``qpa.<phase>``
+            and ``r_bragg.<phase>`` included. A path that no pattern has a value for
+            raises ``ValueError``. ``None`` gives every parameter that a fit of the
+            series refined, with those tied to one, and no derived curve.
+
+        Notes
+        -----
         The wide form is what gets plotted or pasted into a paper; the columns
         are ``index, label, x, status, rung, rwp, gof, <path>, <path>_esd, …``.
         ``rung`` travels beside ``status`` because it is the other half of "how
@@ -1887,7 +1908,19 @@ class SeriesResult(Base):
 
     def write_csv(self, path: str | Path, *, delimiter: str | None = None,
                   paths: list[str] | None = None) -> None:
-        """Write :meth:`to_table` to the file ``path``, CSV or TSV by its suffix."""
+        """Write :meth:`to_table` to the file ``path``, CSV or TSV by its suffix.
+
+        Parameters
+        ----------
+        path
+            The file to write. An existing one is overwritten.
+        delimiter
+            The character between columns. ``None`` is a tab for a ``.tsv`` or ``.tab``
+            file and a comma for any other.
+        paths
+            The dot-paths to write, as in :meth:`to_table`. ``None`` writes every
+            parameter that a fit of the series refined, with those tied to one.
+        """
         import csv
         from pathlib import Path as _Path
 
@@ -1919,6 +1952,27 @@ class SeriesResult(Base):
         ``SEQUENTIAL_*`` rows, first and last ``max_entries`` with the
         count and the Rwp range of the rest.
 
+        Parameters
+        ----------
+        max_entries
+            How many patterns are listed at each end of the series. The ones between are
+            one line, with their count and Rwp range. A series of up to twice this many
+            is listed whole.
+        deliverable
+            ``"series"`` adds the rows that decide whether the trajectory can be used.
+            Any other purpose is decided on one pattern's own fit and is refused.
+            ``None`` prints no such rows, and of the series diagnostics only the errors
+            in full.
+        parametric
+            The result of a :func:`refine_joint` fit of the same patterns with
+            parametric equations. Its coefficients print after the trajectory. A result
+            with none is refused. ``None`` prints none.
+        levels
+            Per-code overrides, ``{code: "allow" | "warn" | "deny"}``, which replace the
+            audited level but never lower an error. ``None`` overrides nothing.
+
+        Notes
+        -----
         A per-entry ``RefinementResult.__str__`` is not repeated here — a
         60-pattern series printing 60 nested reports is not a summary — so
         this reads each entry's own :attr:`SeriesEntry.status`/``rwp`` and

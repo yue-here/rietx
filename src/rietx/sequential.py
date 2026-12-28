@@ -1734,6 +1734,35 @@ def _entry_from_result(index: int, label: str, x: float | None,
 class SequentialRefinement:
     """Refine an ordered series of patterns, each warm-started from the last.
 
+    Parameters
+    ----------
+    structure
+        The phases the first pattern starts from. It is copied, so the object passed in
+        never changes; ``fitted_structures`` holds each pattern's refined copy.
+    instrument
+        The instrument every pattern was measured on, copied the same way; the refined
+        copies are ``fitted_instruments``.
+    backend
+        What computes the derivatives, as for :class:`Refinement`.
+    solver
+        The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    carry
+        Globs over the parameter dot-paths naming the values that pass from one
+        pattern's answer to the next one's start. A parameter that none matches starts
+        every pattern at the value in ``structure`` or ``instrument``. The default
+        passes them all.
+    carry_hkl_intensities
+        ``True`` starts each Le Bail or Pawley pattern from the last accepted pattern's
+        reflection intensities. ``False`` extracts them afresh. It does nothing in a
+        Rietveld fit.
+    history
+        Where each pattern's stage history is kept: ``False`` keeps none, ``True`` keeps
+        it in memory on ``trees_``, and a directory also writes one ``<label>.jsonl``
+        per fit there. A directory that already holds a log this series would write is
+        refused before the first fit.
+
+    Notes
+    -----
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
@@ -4740,6 +4769,40 @@ def refine_sequential(patterns: Sequence[PatternData], structure: Structure,
                       **kw) -> SeriesResult:
     """One-shot functional API for a warm-started series.
 
+    Parameters
+    ----------
+    patterns
+        The patterns, in the order the chain walks them. Each must be on a 2θ axis; a
+        time-of-flight pattern is refused before the first fit.
+    structure
+        The phases the first pattern starts from. The object passed in never changes.
+    instrument
+        The instrument every pattern was measured on, which never changes either.
+    carry
+        Globs over the parameter dot-paths naming the values that pass from one
+        pattern's answer to the next one's start. A parameter that none matches starts
+        every pattern at the value in ``structure`` or ``instrument``. The default
+        passes them all.
+    carry_hkl_intensities
+        ``True`` starts each Le Bail or Pawley pattern from the last accepted pattern's
+        reflection intensities. ``False`` extracts them afresh. It does nothing in a
+        Rietveld fit.
+    backend
+        What computes the derivatives, as for :class:`Refinement`.
+    solver
+        The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    history
+        A directory to write each pattern's stage history to, one ``<label>.jsonl`` per
+        fit. One that already holds a log this series would write is refused. ``False``
+        keeps none, and ``True`` keeps them in memory, where this call loses them.
+    **kw
+        Passed on to ``SequentialRefinement.fit``: the series coordinate ``x``, the
+        ``mode``, the ``plan``, ``direction`` and the rest, described in [Sequential
+        refinement](series.md#arguments-of-fit). ``events`` and ``cancel`` act on each
+        pattern in turn, and a cancelled series returns the patterns it finished.
+
+    Notes
+    -----
     ``refine_sequential(patterns, structure, instrument, x=temperatures)``.
     Keyword arguments beyond ``carry``/``carry_hkl_intensities``/``backend``/
     ``solver``/``history`` go to :meth:`SequentialRefinement.fit`.

@@ -1347,6 +1347,17 @@ def read_gsas2_gpx(path: str | Path, *,
                    diagnostics: list[Diagnostic] | None = None) -> Gsas2Model:
     """Read a GSAS-II ``.gpx`` project file.
 
+    Parameters
+    ----------
+    path
+        The ``.gpx`` project. The whole file is refused when it names a Python object
+        outside the list rietx allows.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each thing in the project that rietx
+        has no place for. ``None`` collects none.
+
+    Notes
+    -----
     Returns what the file states — phases with their refine flags, histograms
     with their instrument coefficients and ranges, the sample broadening each
     phase fitted in each histogram, the constraints, and the variable list the
@@ -3250,6 +3261,19 @@ def write_gsas2_phase_cif(structure, path: str | Path, *,
                           diagnostics: list[Diagnostic] | None = None) -> None:
     """Write the phase CIF GSAS-II imports.
 
+    Parameters
+    ----------
+    structure
+        The phases to write, one CIF data block each. A phase with a cell and no atoms
+        is refused, and so is a magnetic one.
+    path
+        The file to write. An existing one is overwritten.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out.
+        ``None`` collects none.
+
+    Notes
+    -----
     One data block per phase, which is what GSAS-II's importer offers a choice
     between.  See :func:`from_structure` for what crosses, and
     :func:`~rietx.write_gsas2_instprm` for the other half of the pair.

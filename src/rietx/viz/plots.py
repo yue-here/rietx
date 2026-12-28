@@ -1439,6 +1439,39 @@ def plot_pattern(data, *, model=None,
 
     Parameters
     ----------
+    data
+        The :class:`PatternData` to draw, on a 2θ axis. A time-of-flight pattern is
+        refused. Its excluded regions are drawn shaded.
+    model
+        A :class:`Refinement` to draw over the data as it stands, before any fit: its
+        reflection positions, a row for each phase, and its background. It needs the
+        linear intensity axis. ``None`` draws the data alone.
+    two_theta_limits
+        ``(low, high)`` in degrees 2θ: only the points between them are drawn. ``None``
+        draws them all.
+    x_axis
+        ``"two_theta"``, ``"q"`` or ``"d"``.
+    wavelength
+        In Å. ``x_axis="q"`` and ``"d"`` need it. On a 2θ axis it replaces the radiation
+        and wavelength the axis label takes from ``model`` or from the file.
+    y_scale
+        ``"linear"``, ``"sqrt"``, ``"log"`` or ``"asinh"`` for the intensity axis.
+        ``"asinh"`` also draws points at or below zero.
+    path
+        A file to save the figure to, in the format of its suffix, such as ``.png``,
+        ``.svg`` or ``.pdf``. ``None`` saves none. The figure is returned either way.
+    style
+        ``"light"`` or ``"dark"``: the palette and the page's ground.
+    title
+        A line of your own above the figure. ``None`` writes none.
+    figsize
+        The page in inches, ``(width, height)``. ``None`` is the size
+        :func:`plot_result` gives a fit.
+    font_size
+        The size of the type, in points.
+    dpi
+        The resolution of the figure, in dots per inch. It does not act on a ``.svg`` or
+        ``.pdf`` file.
     annotate
         ``True`` and ``False`` draw the same figure, since a pattern carries no
         text about a result. The figure functions share the keyword
