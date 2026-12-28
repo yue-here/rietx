@@ -47,6 +47,7 @@ from ..crystallography.lattice import d_spacings
 from ..crystallography.stephens import S_NAMES
 from ..model.components import COMPONENT_AGGREGATE
 from ..model.forward import CompiledModel
+from ..model.geometry import _room_notes
 from ..optimize.qpa import unmeasured_reason
 from ..params.vector import BANK_SIZE_UNITS
 from ..schemas.common import Parameter
@@ -1267,7 +1268,7 @@ def _write_phase_agreement(block, row: PhaseAgreement | None) -> None:
         block.set_pair("_refine_ls_number_reflns", str(row.n_reflections))
 
 
-def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
+def _write_geometry_loops(block, result: RefinementResult, ip: int, name: str) -> None:
     """``_geom_bond`` / ``_geom_contact`` / ``_geom_angle`` / ``_geom_torsion``.
 
     Tag names are the COMCIFS core dictionary's, checked rather than
@@ -1317,7 +1318,9 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
     refined, or symmetry fixes it) is written as a plain number rather than an
     invented zero, its shortest ``repr`` (:func:`rietx.io.cif.numbers.number`),
     and ``_geom_special_details`` says so with the method (McCusker et al. 1999
-    § 10).
+    § 10).  It also says where the table had no room for a listing
+    (:func:`~rietx.model.geometry._room_notes`), since a cut loop reads as a
+    whole one.
     """
     geometry = result.geometry
     if geometry is None:
@@ -1326,7 +1329,8 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
                  if d.phase_index == ip and d.atom_index_1 <= d.atom_index_2]
     angles = [a for a in geometry.angles if a.phase_index == ip]
     torsions = [t for t in geometry.torsions or () if t.phase_index == ip]
-    if not distances and not angles and not torsions:
+    no_room = _room_notes(geometry, name)
+    if not distances and not angles and not torsions and not no_room:
         return
 
     def coded(rows, n: int):
@@ -1393,6 +1397,7 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
             "(_pd_proc_ls_special_details)." if result._derived_esds_lost else
             "A value written without su depends on nothing refined, "
             "or is fixed by symmetry.")
+    details.extend(f"{note[0].upper()}{note[1:]}." for note in no_room)
     if dropped:
         details.append(f"{dropped} row{'s' if dropped > 1 else ''} whose image "
                        "needs a lattice translation beyond the one-digit symmetry "
@@ -1542,7 +1547,7 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # factors are: the labels a _geom_ loop names are that block's
         # _atom_site labels, and a code is resolved against that block's symop
         # loop.  Nothing is written when the fit produced no table.
-        _write_geometry_loops(block, result, ip)
+        _write_geometry_loops(block, result, ip, phase.name)
         if len(doc) == 1:
             # refinement scalars + the pattern loop live on the first block, so
             # a single-phase export is one self-contained block that both

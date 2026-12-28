@@ -157,6 +157,10 @@ MAX_TORSIONS_PER_ATOM = 36
 #: with "Too many distances around atom".
 _ROOM_BONDS_PER_ATOM = 24
 
+#: Opens every note on a listing left out for want of room, after the phase's
+#: name.  :func:`_room_notes` finds them by it.
+_NO_ROOM = "too many to list, "
+
 #: A CIF symmetry code ``n_klm`` encodes each lattice translation as one digit
 #: offset by 5, so it can express shifts in −4…+4 only.  An image needing more
 #: (reachable only when a stored fractional coordinate sits several cells out)
@@ -349,6 +353,16 @@ class _Room(NamedTuple):
     chains: int
 
 
+def _room_notes(table, name: str) -> list[str]:
+    """The table's notes on listings left out of phase ``name`` for want of room.
+
+    A CIF states these beside its geometry loops, which would otherwise read as
+    complete.
+    """
+    head = f"{name}: "
+    return [n[len(head):] for n in table.notes if n.startswith(head + _NO_ROOM)]
+
+
 def _room(n_asym: int) -> _Room:
     """What :data:`_ROOM_BONDS_PER_ATOM` bonds on each atom would come to.
 
@@ -435,13 +449,17 @@ def _phase_items(phase, sites, values, ip: int, notes: list[str]):
     # sized per atom, so a light atom beside a heavy one searches the
     # contact radius's shell rather than the heavy atom's
     reaches = [max(CONTACT_MAX_ANG, r + longest + BOND_SLACK_ANG) for r in radii]
-    # how many positions the search would find, from the atom density alone
-    volume = math.sqrt(max(float(np.linalg.det(g)), 0.0))
+    # how many neighbours the search would find, from the atom density alone.
+    # Finding the nearest 24 means finding them all, and as many neighbours as
+    # the chains a table searches take 1-2 s and 0.5 GB, so past that number
+    # nothing is searched.
+    volume = math.sqrt(float(np.linalg.det(g)))
     inside = len(images.pos) * sum(4.0 / 3.0 * math.pi * r ** 3 for r in reaches)
     if inside > room.chains * volume:
-        notes.append(f"{phase.name}: {len(images.pos)} atom(s) in a cell of "
-                     f"{volume:.3g} Å³ put too many neighbours within reach to "
-                     "search; no geometry listed for this phase")
+        about = f"about {inside / volume:.2g}" if volume else "countless"
+        notes.append(f"{phase.name}: {_NO_ROOM}{about} neighbours within reach "
+                     f"({len(images.pos)} atoms in a cell of {volume:.3g} Å³), so "
+                     "no geometry is listed")
         return labels, bonds, contacts, angles, []
 
     # every atom's neighbours, and which of them are bonded, before any row
@@ -493,15 +511,15 @@ def _phase_items(phase, sites, values, ip: int, notes: list[str]):
         notes.append(f"{phase.name}: {dropped} contact(s) beyond the nearest "
                      f"{MAX_CONTACTS_PER_ATOM} per atom are not listed")
     if crowded:
-        notes.append(f"{phase.name}: {int(count.sum()) - len(bonds)} bond(s) beyond "
-                     f"the nearest {_ROOM_BONDS_PER_ATOM} per atom are not listed "
-                     f"(an atom has up to {int(count.max())} within bonding distance)")
+        notes.append(f"{phase.name}: {_NO_ROOM}{int(count.sum()) - len(bonds)} bond(s) "
+                     f"beyond the nearest {_ROOM_BONDS_PER_ATOM} per atom (an atom has "
+                     f"up to {int(count.max())} within bonding distance)")
     if not list_angles:
-        notes.append(f"{phase.name}: {n_angles} angle(s) between bonds are more than "
-                     f"the {room.angles} a table holds, and none is listed")
+        notes.append(f"{phase.name}: {_NO_ROOM}{n_angles} angle(s) between bonds "
+                     f"(at most {room.angles}), so none is listed")
     if not list_torsions:
-        notes.append(f"{phase.name}: {n_chains} bonded chain(s) of four atoms are more "
-                     f"than the {room.chains} searched, and no torsion is listed")
+        notes.append(f"{phase.name}: {_NO_ROOM}{n_chains} bonded chain(s) of four atoms "
+                     f"to search (at most {room.chains}), so no torsion is listed")
         return labels, bonds, contacts, angles, []
     torsions = _torsion_chains(phase, ip, values, bonded_of, symops, notes)
     return labels, bonds, contacts, angles, torsions
@@ -946,7 +964,8 @@ def geometry_table(structure, coordinates=None):
     :data:`MAX_TORSIONS_PER_ATOM`.  A phase whose bonds, angles or chains
     outnumber what 24 bonds on every atom would make, as a cell typed in
     nanometres does, keeps each atom's nearest 24 bonds and lists no angle or
-    no torsion (:data:`_ROOM_BONDS_PER_ATOM`, WP-2428).  A phase of more than
+    no torsion, and one still denser is not searched
+    (:data:`_ROOM_BONDS_PER_ATOM`, WP-2428).  A phase of more than
     :data:`MAX_ASYM_ATOMS` asymmetric-unit atoms is searched all the same,
     since this call is asked for (the fit-close table skips it).  The search is
     a little under O(n²): on P 1 supercells it took 1-2 s for 220-250 atoms,

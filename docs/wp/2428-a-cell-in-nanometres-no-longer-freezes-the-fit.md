@@ -20,7 +20,7 @@ the density.
 
 | rock salt, a (Å) | bonds | angles | chains |
 |---|---|---|---|
-| 5.64 | 12 | 30 | 150 |
+| 5.64 | 12 | 30 | 432 |
 | 1.5 | 310 | 25 391 | 8.2 × 10⁶ |
 | 0.9 | 1 684 | 733 722 | 1.3 × 10⁹ |
 | 0.564 | 6 844 | 1.2 × 10⁷ | 8.5 × 10¹⁰ |
@@ -48,12 +48,30 @@ the density.
 - [x] The table counts before it lists, and leaves out what is past its room, with the count in
       `GeometryTable.notes`.
 - [x] The structure figure bounds its ligand screen and says so in `note`.
+- [x] An exported CIF repeats those notes in `_geom_special_details`.
 - [x] Tests, the audit row, the manual, the practice survey.
 - [x] Skill: none. The note is the package's own output and names what was left out.
 
 ## Decisions
 
-DECISIONS
+Each settled by Claude under DESIGN-RULES rule 1 and the report-cap clause of
+[generality.md](../milestones/generality.md) § The rule. The `decision-check` agent judged all of
+them on the evidence and picked the same. Its searches had shown it part of the change, so its
+agreement on 1, 2, 4 and 5 is weak evidence.
+
+1. **The bound is a budget for the phase.** It is what 24 bonds on each of 200 atoms make. The
+   alternative was a cap for each atom, as SHELXL has. Ten cations on one site give an O atom 60
+   real bonds, and any cap low enough to help would cut them.
+2. **Past the bound each atom keeps its 24 nearest bonds, and an over-long listing of angles or
+   chains is left out whole with its count.** The short distances are what show a user the cell is
+   wrong. Angles over the nearest 24 of 4 126 would describe the cut.
+3. **Nothing new says the cell looks wrong.** The note states how many atoms sit within bonding
+   distance, and `PHASE_UNCONSTRAINED` fired in the fits tried. A warning needs a density
+   threshold of rietx's own, which is the maintainer's call, and no case asks for one.
+4. **The bound holds for the explicit `rx.geometry_table` too.** That call would freeze the same
+   way. Its room grows with the atoms past 200, so a large cell loses nothing.
+5. **The figure passes over a centre whose screen would compare over a million pairs.** The most
+   crowded real centre compares 6 336. The figure's `note` says how many centres.
 
 ## Acceptance
 

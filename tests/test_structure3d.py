@@ -589,7 +589,8 @@ def test_a_centre_with_too_many_ligands_is_drawn_without_its_polyhedron(lab6, mo
     monkeypatch.setattr(s3, "_SCREEN_PAIRS", 24 * 264 - 1)
     crowded = s3.build(lab6)
     assert not any(p["site"] == la for p in crowded["polyhedra"])
-    assert "up to 264 possible ligands" in crowded["note"]
+    n_la = sum(p["site"] == la for p in whole["polyhedra"])
+    assert f"round {n_la} atom(s) with up to 264 possible ligands" in crowded["note"]
     monkeypatch.undo()
     nanometres = lab6.model_copy(deep=True)
     for k in "abc":

@@ -631,7 +631,8 @@ def _note_counts(table, words: str) -> list[int]:
     import re
 
     (note,) = [n for n in table.notes if words in n]
-    return [int(v) for v in re.findall(r"\d+", note.split(": ", 1)[1])]
+    assert note.startswith("rock salt: too many to list, ")
+    return [int(v) for v in re.findall(r"\d+", note)]
 
 
 def test_a_cell_typed_in_nanometres_lists_the_nearest_and_counts_the_rest(no_runaway):
@@ -666,14 +667,22 @@ def test_a_cell_typed_in_nanometres_lists_the_nearest_and_counts_the_rest(no_run
                                  + [0.282 * 5 ** 0.5] * 10, abs=1e-9)
 
 
-def test_a_fit_whose_cell_is_in_nanometres_comes_back(no_runaway):
-    """The user's run: a pattern, a structure typed in nm and ``fit``."""
+def test_a_fit_whose_cell_is_in_nanometres_comes_back(no_runaway, tmp_path):
+    """The user's run: a pattern, a structure typed in nm and ``fit``.  Its CIF
+    says beside the short bond loop that the loop is short."""
+    import gemmi
+
     ref = rx.Refinement(Structure(phases=[_rock_salt(0.564)]),
                         Instrument.debye_scherrer(wavelength=0.8))
     result = ref.fit(_blank(15.0, 60.0, 0.1), plan="profile_only")
     assert result.geometry.distances and not result.geometry.angles
     assert any("no torsion is listed" in n for n in result.geometry.notes)
     assert ref.geometry() == result.geometry
+    ref.write_cif(tmp_path / "nm.cif")
+    block = gemmi.cif.read(str(tmp_path / "nm.cif")).sole_block()
+    said = " ".join(block.find_value("_geom_special_details").split())
+    assert "Too many to list, 6796 bond(s) beyond the nearest 24 per atom" in said
+    assert "so none is listed." in said and "so no torsion is listed." in said
 
 
 def test_a_crowded_phase_leaves_its_neighbours_table_whole(no_runaway):
@@ -694,7 +703,9 @@ def test_a_cell_too_small_to_search_says_so(monkeypatch):
     table = rx.geometry_table(_rock_salt(0.05))
     assert table.distances == [] and table.angles == [] and table.torsions == []
     (note,) = table.notes
-    assert "no geometry listed" in note and "0.000125 Å³" in note
+    # 8 atoms / 0.000125 Å³ × 4π/3 · (3.72³ + 3.5³) Å³, Na's reach and Cl's
+    assert "too many to list, about 2.5e+07 neighbours" in note
+    assert "8 atoms in a cell of 0.000125 Å³" in note
 
 
 def test_a_small_cell_with_crowded_sites_keeps_its_whole_table():
@@ -709,8 +720,7 @@ def test_a_small_cell_with_crowded_sites_keeps_its_whole_table():
     assert sum(d.atom_1 == "S" for d in molecule.bonds) == 48
     for table in (oxide, molecule):
         assert table.angles and table.torsions
-        assert not [n for n in table.notes if "bond(s)" in n or "angle(s)" in n
-                    or "of four atoms" in n]
+        assert not [n for n in table.notes if "too many to list" in n]
 
 
 @pytest.mark.parametrize("short, gone", [

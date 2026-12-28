@@ -819,12 +819,12 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
         cut["neighbours"] = len(partners) - room
         partners = partners[:room]
     atoms.extend(partners)
-    polyhedra, corners, dropped, crowd = _polyhedra(sites, orbit, cations, atoms, n_cell, bonds,
+    polyhedra, corners, dropped, crowded = _polyhedra(sites, orbit, cations, atoms, n_cell, bonds,
                                                     basis, max(max_atoms - len(atoms), 0),
                                                     codes, centres, ligands)
-    if crowd:
-        notes.append(f"An atom has up to {crowd} possible ligands within reach, too many "
-                     "to look for its coordination polyhedron")
+    if crowded:
+        notes.append(f"No coordination polyhedron looked for round {len(crowded)} atom(s) "
+                     f"with up to {max(crowded)} possible ligands within reach")
     if dropped:
         notes.append(f"{len(dropped)} coordination polyhedra not drawn: their ligands "
                      f"would take the drawing past {max_atoms} atoms")
@@ -1551,8 +1551,8 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
                atoms: list[dict], n_cell: int, bonds: list[dict], basis: np.ndarray,
                room: int, codes: tuple[np.ndarray, ...] | None = None,
                centres: Sequence[str] | None = None, ligands: Sequence[str] | None = None,
-               ) -> tuple[list[dict], list[dict], list[dict], int]:
-    """``(polyhedra, partners, dropped, crowd)`` for the first ``n_cell`` drawn atoms.
+               ) -> tuple[list[dict], list[dict], list[dict], list[int]]:
+    """``(polyhedra, partners, dropped, crowded)`` for the first ``n_cell`` drawn atoms.
 
     A centre is a cation and its ligands are anions (:func:`_cation_sites`,
     :func:`is_ligand`).  The ligands are searched over the whole orbit
@@ -1595,14 +1595,14 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
     would pass ``room`` is not drawn, and the shells drawn by default claim
     the room first.  It is listed in ``dropped`` by its centre's site and its
     ligands' elements, which is what the legend needs to show its formula as
-    unavailable (WP-1468).  ``crowd`` is the most ligands in the window of a
-    centre passed over because screening them would take more than
-    :data:`_SCREEN_PAIRS` pairs, and 0 where none was.
+    unavailable (WP-1468).  ``crowded`` holds, for each centre passed over
+    because its screen would take more than :data:`_SCREEN_PAIRS` pairs, the
+    ligands in its window.
     """
     from scipy.spatial import ConvexHull, QhullError, cKDTree
 
     if not orbit["atoms"] or n_cell == 0:
-        return [], [], [], 0
+        return [], [], [], []
     # a centre is a cation and a ligand is an anion (P2), unless the caller's
     # lists say otherwise (WP-1468)
     anion = np.array([j not in cations for j in orbit["owner"]])
@@ -1661,7 +1661,7 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
     out: list[dict] = []
     partners: list[dict] = []
     dropped: list[dict] = []
-    crowd = 0
+    crowded: list[int] = []
     for c in range(n_cell):
         atom = atoms[c]
         if atom["site"] not in centre_sites:
@@ -1703,7 +1703,7 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
         held = index[nonmetal[index]
                      & bonded(dist, own + radius[index], nonmetals=nonmetal[index] & (not metallic))]
         if len(held) * len(index) > _SCREEN_PAIRS:
-            crowd = max(crowd, len(index))
+            crowded.append(len(index))
             continue
         if len(held):
             apart = np.linalg.norm(cart[index][:, None, :] - cart[held][None, :, :], axis=2)
@@ -1798,4 +1798,4 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
             "drawn_by_default": n in DEFAULT_SHELLS,
         })
     out.sort(key=lambda p: p["center"])
-    return out, partners, dropped, crowd
+    return out, partners, dropped, crowded
