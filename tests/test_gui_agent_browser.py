@@ -590,7 +590,8 @@ def test_checks_and_notes_stand_in_the_order_they_happened(window, view):
         if not k:
             assert [r.text for r in live.wait_for_reply(1)] == ["note 0"]
             expect(doing).to_have_text("Agent has read your note")
-    expect(doing).to_have_text("Agent checks notes when you message it")
+    # for a few seconds after a wait it may be about to wait again (`WAIT_GRACE`)
+    expect(doing).to_have_text("Agent checks notes when you message it", timeout=12000)
     marks = page.locator(".feed [data-note] .state")
     expect(marks).to_have_text(["read", "sent"])
     page.reload()
