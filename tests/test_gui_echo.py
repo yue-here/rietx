@@ -525,21 +525,21 @@ def steps_restored_and_taken_back(pair):
     pair.line("History.svelte: ref.checkout({})", json.dumps(fitted))
 
 
-@act("History.svelte: p.history.annotate(", "History.svelte: p.history.tag(",
+@act("History.svelte: p.history.annotate({}, label=", "History.svelte: p.history.tag(",
      "History.svelte: ref.checkout({})")
 def steps_noted_named_and_branched(pair):
     w = pair.window
     first = pair.p.history.order[0]
     pair.start()
     w.history_annotate({"node_id": first, "label": "a \"note\""})
-    pair.line("History.svelte: p.history.annotate(", json.dumps(first), json.dumps("a \"note\""))
+    pair.line("History.svelte: p.history.annotate({}, label=", json.dumps(first), json.dumps("a \"note\""))
     w.history_branch({"node_id": first, "name": "start"})
     pair.line("History.svelte: p.history.tag(", json.dumps(first), '"start"')
     pair.line("History.svelte: ref.checkout({})", json.dumps(first))
     assert pair.copy["p"].history[first].label == pair.p.history[first].label
 
 
-@act("AgentPanel.svelte: p.history.annotate(", "AgentPanel.svelte: ref.checkout({})")
+@act("History.svelte: p.history.annotate({}, notes=", "History.svelte: ref.checkout({})")
 def an_agents_proposal_answered(pair):
     w = pair.window
     pair.server = serve(w, port=0, open_browser=False, block=False)
@@ -555,17 +555,21 @@ def an_agents_proposal_answered(pair):
     mine = pair.p.refinement._head_id
     pair.start()
     out = w.agent_answer({"node_id": tips[0], "answer": "decline", "reason": "not that"})
-    for step in out["declined"]:
-        pair.line("AgentPanel.svelte: p.history.annotate(", json.dumps(step["node"]), repr(step["notes"]))
+    for step in out["noted"]:
+        pair.line("History.svelte: p.history.annotate({}, notes=", json.dumps(step["node"]), repr(step["notes"]))
     for node in pair.p.history.nodes:
         assert pair.copy["p"].history[node].notes == pair.p.history[node].notes
-    for tip, what, to in ((tips[1], "accept", tips[1]), (tips[1], "go_back", mine)):
-        out = w.agent_answer({"node_id": tip, "answer": what})
-        pair.line("AgentPanel.svelte: ref.checkout({})", json.dumps(to))
+    for tip, what, to, why in ((tips[1], "accept", tips[1], ""), (tips[1], "go_back", mine, "too far")):
+        out = w.agent_answer({"node_id": tip, "answer": what, "reason": why})
+        pair.line("History.svelte: ref.checkout({})", json.dumps(to))
         assert out["kept"]
         for call in out["kept"]:
             pair.run(call)
         pair.same()
+        # an offer left stays `accepted`, so Go back writes the reason alone (WP-2417)
+        assert [step["notes"] for step in out["noted"]] == ([{"proposal_reason": why}] if why else [])
+        for step in out["noted"]:
+            pair.line("History.svelte: p.history.annotate({}, notes=", json.dumps(step["node"]), repr(step["notes"]))
 
 
 @act("refine.ts: p.fit(plan=p.doc.plan)", 'refine.ts: p.fit(plan="mccusker_default")',
