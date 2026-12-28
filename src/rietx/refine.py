@@ -98,6 +98,7 @@ from .crystallography.twins import (
     same_body,
     same_body_atoms,
     site_of,
+    state_renames,
     unplaced_atoms,
 )
 from .crystallography.wyckoff import axial_basis, coordinate_basis, stabilizer_rotations
@@ -5455,6 +5456,7 @@ class Refinement:
         if structure is not None:
             # a copy, since the next lines write marks and tensors on it
             candidate = candidate.model_copy(deep=True)
+            state_renames(self.structure, candidate)
             carry_landed_tensors(self.structure, candidate)
             carry_body_sites(self.structure, candidate)
             follow_the_cell(self.structure, candidate)
@@ -5508,7 +5510,8 @@ class Refinement:
                               self.instrument if instrument is None else instrument)
         if entries.unsure:
             self._refuse_unsure_entries(entries.unsure, moves)
-        self._refuse_ties_on_no_atom(candidate, "the edit is refused rather than recorded: ")
+        self._refuse_ties_on_no_atom(candidate, "the edit is refused rather than recorded: ",
+                                     moves=moves)
         origin_before = self._origin_held_now(moves, candidate)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
@@ -5607,7 +5610,8 @@ class Refinement:
                 if (now := renumber_path(was, moves)) is not None}, self.structure, new)
 
     def _refuse_ties_on_no_atom(self, structure: Structure, why: str = "",
-                                modes: Sequence[str] | None = None) -> None:
+                                modes: Sequence[str] | None = None,
+                                moves: NumberingMoves | None = None) -> None:
         """Refuse a tie on an atom that neither the working model nor ``structure`` has.
 
         The caller changed the atom list in place, so nothing says whether the
@@ -5616,16 +5620,18 @@ class Refinement:
         the fit answered a model without a constraint its caller declared
         (WP-2140).  A listing still skips it with a warning
         (:meth:`_apply_ties`).  ``modes``, each phase's, leaves out the phases
-        whose atoms a fit does not read.  A place in the list that a stored
+        whose atoms a fit does not read.  ``moves`` reads a phase's number into
+        ``structure``, and a tie on a phase it lacks is left for the edit to
+        drop.  A place in the list that a stored
         history kept past its end reads as no label and is left out.
         """
         for path, spec in self._ties.items():
             for p in [path, *spec.sources]:
-                at = _atom_paths.split(p)
-                if at is None or at.atom.isdecimal() or any(
-                        at.phase >= len(s.phases)
-                        or _atom_paths.place(at.atom, s.phases[at.phase].atoms) is not None
-                        for s in (self.structure, structure)):
+                now = p if moves is None else moves.renumber(p)
+                at = None if now is None else _atom_paths.split(now)
+                if (at is None or at.atom.isdecimal() or at.phase >= len(structure.phases)
+                        or _atom_paths.locate(p, self.structure.phases) is not None
+                        or _atom_paths.locate(now, structure.phases) is not None):
                     continue
                 phase = structure.phases[at.phase]
                 if modes is not None and modes[at.phase] != "rietveld":

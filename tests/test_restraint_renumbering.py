@@ -703,6 +703,59 @@ def test_a_reference_to_an_atom_changed_in_place_is_refused(pbso4, kind, renamed
         ref.fit(data, plan=ONE_STAGE)
 
 
+@pytest.mark.parametrize("kind", REFERENCES)
+@pytest.mark.parametrize("beside", [False, True], ids=["alone", "beside an arrival"])
+def test_a_renamed_atom_the_edit_also_merges_keeps_its_reference(pbso4, kind, beside):
+    """A fit may leave O4 within the merge's reach of the mirror, and the next edit
+    moves it there.  That move is the package's, so O4 is still only renamed."""
+    ref = _naming(pbso4, kind, "O4")
+    ref.structure.phases[0].atoms[3].y.value = 0.2501
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[3].label = "X9"
+    if beside:
+        candidate.phases[0].atoms.append(_new(candidate.phases[0].atoms))
+    with pytest.warns(UserWarning, match="followed what they name.*X9"):
+        ref.edit(structure=candidate)
+    assert _names(ref) == ["X9"]
+    assert ref.structure.phases[0].atoms[3].y.value == 0.25
+    assert ref.structure.phases[0]._atoms_renamed is None
+
+
+@pytest.mark.parametrize("kind", ["linear", "formula", "tie", "tie source", "formula tie"])
+@pytest.mark.parametrize("change", ["removed", "swapped"])
+def test_an_atom_lost_in_place_is_not_looked_for_in_another_phase(pbso4, kind, change):
+    """Phase B has an O5 too, and takes phase 0's number in the edit."""
+    ref = _naming(pbso4, kind)
+    other = pbso4.model_copy(deep=True, update={"name": "other"})
+    ref.edit(structure=ref.structure.model_copy(
+        deep=True, update={"phases": [ref.structure.phases[0], other]}))
+    ref.structure.phases[0].atoms[4].label = "X9"
+    candidate = ref.structure.model_copy(deep=True)
+    if change == "swapped":
+        candidate.phases.reverse()
+        with pytest.raises(ValueError, match="O5"):
+            ref.edit(structure=candidate)
+        assert _names(ref) == ["O5"]
+        return
+    del candidate.phases[0]
+    with pytest.warns(UserWarning, match="dropped"):
+        ref.edit(structure=candidate)
+    assert _names(ref) == []
+
+
+def test_a_placeholder_renamed_by_its_maker_keeps_its_tie(pbso4):
+    """The GUI states the names it was typed, a bare cell's placeholder among them."""
+    cell = [getattr(pbso4.cell, x).value for x in ("a", "b", "c", "alpha", "beta", "gamma")]
+    ref = rx.Refinement(lebail_scaffold(pbso4.space_group, cell), INSTRUMENT, history=False)
+    ref.tie("phases.0.atoms.X.biso", "phases.0.atoms.X.occ")
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[0].label = "Pb1"
+    candidate.phases[0]._atoms_renamed = {"X": "Pb1"}
+    with pytest.warns(UserWarning, match="followed what they name.*Pb1"):
+        ref.edit(structure=candidate)
+    assert list(ref._ties) == ["phases.0.atoms.Pb1.biso"]
+
+
 def test_a_cell_put_in_place_of_the_atoms_drops_what_named_them(pbso4):
     """``lebail_scaffold``'s placeholder is no atom, so it is not O5 renamed."""
     ref = _naming(pbso4, "tie")

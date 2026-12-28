@@ -670,16 +670,9 @@ def _phase_pairs(old: CoordinateSnapshot, new: CoordinateSnapshot) -> list[tuple
     return [(i, i) for i in range(min(len(old.phases), len(new.phases)))]
 
 
-def _stated_renames(before, after) -> dict[str, str] | None:
-    """``{old label: new label}`` where the renames from phase ``before`` to
-    ``after`` are known without comparing atoms, else ``None``.
-
-    Their maker states them (``Phase._atoms_renamed``), or one phase holds a bare
-    cell's placeholder, which is no atom's new name.
-    """
-    if is_scaffold_phase(before) or is_scaffold_phase(after):
-        return {}
-    return after._atoms_renamed
+def _bare(before, after) -> bool:
+    """Whether either phase holds a bare cell's placeholder, which is no atom's new name."""
+    return is_scaffold_phase(before) or is_scaffold_phase(after)
 
 
 def _renamed(before, after) -> dict[str, str]:
@@ -689,10 +682,13 @@ def _renamed(before, after) -> dict[str, str]:
     exactly, so nothing here is a guess from where an atom sits: two atoms
     sharing a site differ in species.  Contents that two of the missing or two
     of the arrived atoms share (one atom replaced by two copies of it) name
-    neither.  :func:`_stated_renames` are the whole answer where there are any.
+    neither.  Where the renames are stated already (``Phase._atoms_renamed``),
+    they are the whole answer.
     """
-    if (stated := _stated_renames(before, after)) is not None:
-        return stated
+    if after._atoms_renamed is not None:
+        return after._atoms_renamed
+    if _bare(before, after):
+        return {}
 
     def loose(atoms, others) -> dict[str, list[str]]:
         held = {a.label for a in others}
@@ -707,13 +703,23 @@ def _renamed(before, after) -> dict[str, str]:
             if len(was) == 1 and len(now := arrived.get(holds, ())) == 1}
 
 
+def state_renames(old: Structure, new: Structure) -> None:
+    """Write on ``new``'s phases which atoms it renames (``Phase._atoms_renamed``).
+
+    For ``Refinement.edit``, before it merges a site's coinciding images: a merge
+    moves the atom, whose contents then no longer say that it was renamed.
+    """
+    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        new.phases[i]._atoms_renamed = _renamed(old.phases[io], new.phases[i])
+
+
 def _matched_atoms(old: Structure | CoordinateSnapshot, io: int,
                    new: Structure | CoordinateSnapshot, i: int) -> list[tuple[int, int]]:
     """(old index, new index) of the atoms phase ``io`` of ``old`` and ``i`` of ``new`` share.
 
     By label, a renamed atom under its new one (:func:`_renamed`, for which a
     snapshot holds too little), and the rest as :func:`matched_labels` matches
-    them.  Stated renames leave no rest.
+    them.  A bare cell's placeholder leaves no rest.
     """
     if isinstance(old, CoordinateSnapshot) or isinstance(new, CoordinateSnapshot):
         return matched_labels(*(
@@ -726,7 +732,7 @@ def _matched_atoms(old: Structure | CoordinateSnapshot, io: int,
     now = _renamed(before, after)
     lo = [now.get(x, x) for x in lo]
     return [(jo, jn) for jo, jn in matched_labels(lo, ln)
-            if lo[jo] == ln[jn] or _stated_renames(before, after) is None]
+            if lo[jo] == ln[jn] or not _bare(before, after)]
 
 
 def atom_moves(old: Structure | CoordinateSnapshot,
@@ -1027,8 +1033,7 @@ def unplaced_atoms(old: Structure, new: Structure) -> dict[str, str]:
     for io, pn in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
         before, after = old.phases[io].atoms, new.phases[pn].atoms
         lo, ln = [a.label for a in before], [a.label for a in after]
-        if set(lo) <= set(ln) or _stated_renames(
-                old.phases[io], new.phases[pn]) is not None:
+        if set(lo) <= set(ln) or _bare(old.phases[io], new.phases[pn]):
             continue
         now = _renamed(old.phases[io], new.phases[pn])
         arrived = set(ln) - set(lo) - set(now.values())
@@ -1065,8 +1070,9 @@ def _names_no_atom(path: str, phases) -> bool:
     """Whether ``path`` names an atom its phase in ``phases``, the old structure, lacks.
 
     The list was changed in place, so this edit did not take the atom out.  Such
-    a restraint is left as written, for the check that refuses it by name, as it
-    does a bond's.
+    a restraint is kept, for the check that refuses it by name, as it does a
+    bond's.  Its phase's number is still read into the new structure, so it never
+    lands on an atom of the same label in another phase.
     """
     at = _atom_paths.split(path)
     return (at is not None and at.phase < len(phases)
@@ -1077,10 +1083,9 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exi
                    dropped: list[str]):
     """Value restraint ``k`` read as :func:`carry_restraints` says, or ``None``
     where it was carried and its atom is gone, which ``dropped`` then names."""
-    if _names_no_atom(r.path, old.phases):
-        return r
     path = renumber_path(r.path, atoms)
-    moved = (None if not atom_exists(path) else
+    lost_before = path is not None and _names_no_atom(r.path, old.phases)
+    moved = (None if not (lost_before or atom_exists(path)) else
              r if path == r.path else r.model_copy(update={"path": path}))
     if prior is not None and r == prior:
         if moved is None:
@@ -1123,16 +1128,17 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, unplaced,
     """
     n_new = len(new.phases)
 
-    def gone(path: str | None) -> bool:
-        if path is None or not atom_exists(path):
+    def gone(was: str) -> bool:
+        path = renumber_path(was, atoms)
+        if path is None:
             return True
         m = _PHASE_PATH.match(path)
-        return m is not None and int(m.group(1).split(".")[1]) >= n_new
+        if m is not None and int(m.group(1).split(".")[1]) >= n_new:
+            return True
+        return not atom_exists(path) and not _names_no_atom(was, old.phases)
 
     def read_old(r):
-        if any(_names_no_atom(p, old.phases) for p in r._named_paths()):
-            return r
-        if any(gone(renumber_path(p, atoms)) for p in r._named_paths()):
+        if any(gone(p) for p in r._named_paths()):
             return None
         return r._renamed(lambda p: renumber_path(p, atoms))
 

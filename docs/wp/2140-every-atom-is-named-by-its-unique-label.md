@@ -414,10 +414,10 @@ neither. So nothing is matched on being near in position or in occupancy.
 
 | The edit, with O5 named by a reference | What each kind of reference does |
 |---|---|
-| O5 renamed, with any atom added, removed or moved beside it | follows, and a warning says so |
+| O5 renamed, with any atom added, removed or moved beside it, and no other atom takes the label O5 | follows, and a warning says so |
 | O5 removed, nothing added | dropped, and a warning says so |
 | O5 gone, and an atom arrives that is not O5 unchanged | the edit is refused, and the message names both |
-| the labels O3 and O5 traded | stays with the label |
+| the labels O3 and O5 traded, or O5 renamed while O4 takes the label O5 | stays with the label O5, and nothing says so |
 | O5 renamed or removed in `ref.structure` itself, then `edit()`, `fit()` or `run_stage()` | refused |
 
 "Each kind" is the six geometric restraints, a value, a linear and a formula restraint, and a tie as target,
@@ -433,7 +433,7 @@ with the declared one, whose values a fit has since moved.
 1. *Exact contents identify a renamed atom.* Grounds: Design Rule 1, first kind, since no competent refiner
    would read it otherwise. Alternatives: refuse every rename beside an arrival; match on position.
 2. *Every kind refuses where the atom cannot be told.* Grounds: § Design (restraints on labels) already said
-   so, and `docs/rulings.md` 2026-12-05 decided the same for a list entry. Alternative: drop every kind with a
+   so. WP-2382 built the same refusal for a list entry, argued from fixed parameters. Alternative: drop every kind with a
    warning.
 3. *A new label and a changed value on one atom, in one Python edit, refuses.* Alternative: go by the place
    in the list where the length is unchanged. The place put references on a wrong atom.
@@ -445,7 +445,8 @@ with the declared one, whose values a fit has since moved.
 **Not generalised.** Where the values differ because a fit moved them, contents cannot match, so a series'
 carry between patterns and a history step applied to another state still use label, then place. Phases are
 matched by name (§ Non-goals): renaming phase B beside adding C drops the ties on B with a warning, and
-putting C in B's place leaves them on `phases.1` in silence.
+putting C in B's place leaves them on `phases.1` in silence. A fit whose last phase was removed in place still
+skips a tie on that phase, with a warning.
 
 ## Non-goals
 
