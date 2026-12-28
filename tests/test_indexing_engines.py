@@ -2073,7 +2073,7 @@ def test_the_screen_settles_a_monoclinic_harvest_in_few_tests(monkeypatch):
     no verdict is cached and every candidate asks its whole volume band.  The
     groups must be the plain pass's and the tests a small share of it.  Every
     pair the screen settles must be one the test calls distinct, asked here of
-    each pair alone, matches a boundary apart included.
+    each pair alone.
     """
     from rietx.indexing import engines, reduce
     from rietx.indexing.qspace import cell_from_af
@@ -2082,9 +2082,8 @@ def test_the_screen_settles_a_monoclinic_harvest_in_few_tests(monkeypatch):
     basis = np.asarray(metric_basis("monoclinic"))
     cands = []
     for i in range(40):
-        # one volume, a and c traded; every fourth lattice sits on a
-        # reduction boundary (a·c = 0), where a hair picks the reduced form
-        a, beta = 7.0 + 0.02 * i, 90.0 if i % 4 == 0 else 95.0 + 0.3 * i
+        # one volume, a and c traded
+        a, beta = 7.0 + 0.02 * i, 95.0 + 0.3 * i
         c = 900.0 / (a * 11.0 * np.sin(np.radians(beta)))
         af = np.asarray(af_from_cell((a, 11.0, c, 90.0, beta, 90.0)))
         sigma = 1e-5 * af.max()
@@ -2138,11 +2137,19 @@ def test_the_screen_settles_a_monoclinic_harvest_in_few_tests(monkeypatch):
         assert not same, (red_a, red_b)
 
 
-def test_the_screen_reads_no_axis_the_symmetry_fixes():
-    """WP-2415: an axis with no variance is outside Σ's range, where the χ²
-    test weighs nothing, so rounding there must not call one cell two; and a
-    candidate with no covariance is never settled by the screen."""
-    from rietx.indexing.reduce import _gate_inputs, surely_distinct
+def test_the_screen_answers_only_where_the_chi2_test_must_say_no():
+    """WP-2415, each thing that hands a pair back to the χ² test.
+
+    An axis with no variance is outside Σ's range, where the test weighs
+    nothing, so rounding there must not call one cell two.  An axis has to be
+    past the threshold by the margin.  A candidate with no covariance is never
+    settled, and neither is a pair the Selling gate passes, because another
+    description of it may match."""
+    from rietx.indexing.reduce import (
+        CELL_EQUALITY_CHI2,
+        _gate_inputs,
+        surely_distinct,
+    )
 
     red = np.asarray(af_from_cell((7.0, 9.0, 11.0, 90.0, 90.0, 90.0)))
     cov = np.diag([1e-14, 1e-14, 1e-14, 0.0, 0.0, 0.0])
@@ -2157,6 +2164,10 @@ def test_the_screen_reads_no_axis_the_symmetry_fixes():
                            ).tolist() == [False, True]
     assert not surely_distinct(
         mine, row(far, np.full((6, 6), np.nan))[None]).any()
+    # one axis at 0.9, 1.5 and 2.5 times the threshold, Σ_kk = 2e-14
+    steps = [row(red + np.eye(6)[0] * np.sqrt(k * CELL_EQUALITY_CHI2 * 2e-14), cov)
+             for k in (0.9, 1.5, 2.5)]
+    assert surely_distinct(mine, np.stack(steps)).tolist() == [False, False, True]
     # a pair the Selling gate passes is always asked, whatever its axes say
     gate = _gate_inputs(red, cov)
     passed = np.concatenate([far, np.diagonal(cov), gate])

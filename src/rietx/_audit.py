@@ -9463,6 +9463,12 @@ ROWS: tuple[Row, ...] = (
                   "1 and 5 of them breaking a Niggli condition, the macOS five as cells of "
                   "thousands of Å.  Cell geometry only; untested beyond those cells."),
         value=1e-05),
+    Row("rietx.indexing.reduce.SCREEN_MARGIN", "constant", tier="invariant", value=2.0,
+        evidence=("moves the clock, never a verdict: a pair it settles has chi-squared above "
+                  "the threshold on one axis alone (Cauchy-Schwarz), and the factor is room for "
+                  "rounding. tests/test_indexing_engines.py "
+                  "(test_the_screen_settles_a_monoclinic_harvest_in_few_tests) asserts the "
+                  "screened pass builds the plain pass's groups")),
     Row("rietx.indexing.reduce.SELLING_GATE_RELATIVE", "constant", tier="invariant", value=0.05,
         evidence=("the same selector without covariances, ten times the rule it stands before "
                   "(CELL_EQUALITY_RELATIVE); twice the gate gives 181 pairs, joined and "
