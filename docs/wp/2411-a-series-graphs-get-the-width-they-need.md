@@ -120,7 +120,7 @@ dragged, which wins as it does now.
 ## Handover log
 
 - **2026-12-28 (closed)** — The wider graphs are in main, and nothing is left to build here. PR #2664
-  merged on 2026-12-28 at 02:02 UTC. This closes the file (PR #PRNUM).
+  merged on 2026-12-28 at 02:02 UTC. This closes the file (PR #2690).
 
   *Checked.* Every task is ticked and main holds the merge. The one older fault this work met, a 382 px
   window that scrolls sideways by 16 px at Reading, went to [2378](2378-the-gui-swap.md)'s mailbox.

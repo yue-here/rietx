@@ -215,7 +215,7 @@ disagree.
 - **2026-12-28 (third session)** — The browser tests no longer fail because a slow machine answers late. The race this
   file recorded on 2026-12-24 was already mended that evening (`d49a562cf3`), in the page and in the test, and no
   one had written it here. A search for its siblings found twelve more places where a test read the page once and
-  too early. Nothing in the program changed. PR #PRNUM, a ghostshift runner.
+  too early. Nothing in the program changed. PR #2690, a ghostshift runner.
   *How they were found.* A plugin kept outside the repo made the GUI's server give every `GET /api/` answer 0.4 s late, and all 30
   `test_gui_*_browser.py` files ran against it. The series case passed. Five rows in four other sections of the
   inventory failed (56, 72, 85 with 233, 159, 251), and seven tests in six other files.

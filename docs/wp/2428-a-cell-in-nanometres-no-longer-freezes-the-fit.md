@@ -92,7 +92,7 @@ A cell in nanometres fits in about the time its right cell does, and the table o
 
 The picture of a cell far too small now comes back at once, however small the cell is. It was the one
 part this work left out. A structure at an ordinary density meets the new bound only with tens of thousands of
-atoms in its cell. PR #PRNUM.
+atoms in its cell. PR #2690.
 
 **Done.** `gui/structure3d._orbit` counts the images it would list and lists none past `_ORBIT_IMAGES`,
 four million. The figure's note then says no polyhedron was looked for, in the words it already had.

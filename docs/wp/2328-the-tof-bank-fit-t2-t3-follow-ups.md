@@ -377,7 +377,7 @@ unit, and each other task is ticked or declined with its reason.
 
 - **2026-12-28** — A person whose flight-time file does not say what a channel holds is now told, in the message
   itself, that the two readings differ by the channel width. It used to say `W(T)` and leave the reader to
-  guess. Nothing is read, fitted or refused differently. PR #PRNUM, a ghostshift runner.
+  guess. Nothing is read, fitted or refused differently. PR #2690, a ghostshift runner.
   *Done.* "The channel width W(T)" in the messages of the GSAS, NeXus and `.xy` readers, and "the flight time T"
   in the GSAS one. The help entry and two rows of the agent skill say it too. The comment above `_COUNTS_CORE`
   no longer calls the divisor a scalar.

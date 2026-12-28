@@ -198,7 +198,7 @@ npm --prefix gui test && npm --prefix gui run check
 ## Handover log
 
 - **2026-12-28 (closed)** — The History tab is in main, and nothing is left to build here. PR #2593 merged
-  on 2026-12-28 at 01:24 UTC. This closes the file (PR #PRNUM).
+  on 2026-12-28 at 01:24 UTC. This closes the file (PR #2690).
 
   *Checked.* Every task is ticked, main holds the merge, and the maintainer approved the tab the same
   day. The two rows marked **open** in § A first walk through it are non-goals here. The status bar's
