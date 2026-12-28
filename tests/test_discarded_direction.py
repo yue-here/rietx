@@ -20,6 +20,7 @@ from rietx.strategy.staged import (
     GuardReport,
     RefinementPlan,
     Stage,
+    _correlation_findings,
     check_discarded_directions,
 )
 from tests.test_refine_synthetic import perturbed_models, synthesize
@@ -83,6 +84,20 @@ def test_a_pair_flat_direction_already_reported_adds_no_row():
     assert set(row.paths) == {"p0", "p4"}
 
 
+def test_three_that_share_a_direction_are_reported_beside_a_flat_group():
+    """Only this code says that none of the three has an esd (WP-1460)."""
+    j = _jac()
+    j[:, 3] = j[:, 0]
+    j[:, 4] = j[:, 0]
+    free = [f"p{i}" for i in range(5)]
+    corr = np.eye(5)
+    corr[np.ix_([0, 3, 4], [0, 3, 4])] = 1.0
+    _, flat = _correlation_findings(corr, free, 0.98)
+    assert [f.paths for f in flat] == [("p0", "p3", "p4")]
+    (row,) = check_discarded_directions(j, free, flat)
+    assert set(row.paths) == {"p0", "p3", "p4"}
+
+
 def test_the_row_names_its_paths_and_the_diagnostic_carries_them():
     j = _jac()
     j[:, 4] = j[:, 0] + j[:, 1]
@@ -137,6 +152,12 @@ def test_a_combination_the_data_cannot_see_has_no_esd(mode):
     (d,) = [d for d in result.diagnostics if d.code == "COVARIANCE_DIRECTION_DISCARDED"]
     assert set(d.where) == {"vars.za", "vars.zb", "vars.zc"}
     assert "no esd" in d.message
+    # no ρ between them either (WP-1990), and the flat direction is still named
+    corr = result.identifiability.correlation
+    assert corr.rho("vars.za", "vars.zb") is None is corr.rho("vars.zb", "vars.zc")
+    assert corr.rho("vars.za", "phases.0.cell.a") is None
+    assert corr.rho("phases.0.cell.a", "instrument.profile.w") is not None
+    assert "FLAT_DIRECTION" in {d.code for d in result.diagnostics}
 
 
 @pytest.mark.parametrize("mode", ["rietveld", "pawley"])
@@ -297,6 +318,8 @@ def test_a_joint_fit_gives_an_exact_pair_no_esd():
     for h in (0, 1):
         for ip in (0, 1):
             assert rows[f"pattern.{h}.phases.{ip}.scale"].stderr is None
+        assert result.identifiability.correlation.rho(
+            f"pattern.{h}.phases.0.scale", f"pattern.{h}.phases.1.scale") is None
         assert rows[f"pattern.{h}.instrument.background.c0"].stderr > 0.0
 
 

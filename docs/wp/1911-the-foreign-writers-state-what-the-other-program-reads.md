@@ -365,8 +365,8 @@ a `tests/data/README.md` row.
   (`strategy/magnetic.py:673-676`), which says the parent is kept, becomes true.
   It depends on 1319's C-a and C-c, and on #757's I-b fixing the parent record's
   field names. The structure block it extends drops the deprecated
-  `_symmetry_space_group_name_H-M` (1319's decision 3), which the GSAS-II phase
-  CIF's profile keeps until 1933's C-g declares it.
+  `_symmetry_space_group_name_H-M` (1319's decision 3), and the GSAS-II phase
+  CIF dropped it too on 2026-12-28 (1933's C-g).
   *Built 2026-12-14, PR #2224, a draft until WP-1918's I-c lands.*
 
 - **2026-10-08, from the issue triage (issue #732): a whole TOPAS input, the
@@ -679,6 +679,85 @@ land alone before the transform exists.
   keywords (specification only, per ATTRIBUTION.md).
 
 ## Handover log
+
+- **2026-12-27, second entry** (ghostshift runner, branch `hunt14-fixes-1227`) — what another program's file says of
+  its instrument now reaches the user, for four of the gaps the entry below left.
+  **What it means:** someone who refits a finished refinement in rietx starts from its beam, its widths and its zero,
+  or is told which number to type in.
+  - *Polarisation.* A file's K is named where an `Instrument` preset sets another one at that wavelength, to the
+    third decimal (Yue, 2026-12-27: "Yes to all of the smaller ones", this comparison among
+    them). `topas.to_instrument` now sets K from `LP_Factor`, as the FullProf call did. The conventions
+    were checked on numbers: FullProf K = 1/(1 + Cthm) under `Ilo` 0, GSAS-II `Polariz.` = K at `Azimuth` 0, TOPAS
+    K = 1/(1 + cos²c), GSAS `POLA` = K at `IPOLA` 0. They reproduce FullProf's `CORR` to 3e-5 and GSAS-II's `Icorr` to 4e-4. A GSAS `IPOLA` away from 0, a GSAS-II azimuth and a Jana
+    polarisation are named in the file's own words with no K. The rule that left K out was Claude's (`4bdfd02fb3`, `54b200e642`).
+  - *`Asy1` to `Asy4`.* `fullprof.to_instrument` reads the file without them, and a warning says how far they move
+    the top of a peak at each end of the range. The formula follows FullProf's own PbSO₄ curve to 0.03 %. The manual's
+    printed F_b does not, and F_b = (4z² − 3)·F_a does. 20 public patterns that were refused now read.
+  - *`phase=`.* The advice says every phase takes the chosen width, and names `lor_size` and `lor_strain` for a
+    broader phase's own.
+  - *TOPAS.* A `str` with a space group, a cell and no `phase_name` is read as `phase N`, with
+    `TOPAS_PHASE_UNNAMED`. No shift held a claim on it. Of 315 `.inp` files on disk, one changed.
+  - *GSAS-II's isotropic size and microstrain* go on `lor_size` and `lor_strain`. They were dropped without a
+    message. The widths equal 137 stored reflection lists to 0.08 %. A size in a time-of-flight histogram, and one size
+    at two wavelengths, are named with the reason.
+  - *`gsas2.to_instrument`, a new public name, in a commit of its own on top.* It builds the instrument of one
+    constant-wavelength histogram, by the `.instprm` reader's conversions. `Shift`, the surface roughness and a capillary's
+    `Absorption` go on the geometry. Seven published projects differ from GSAS-II's stored curves by 2.1 to 5.0 % at the
+    file's `SH/L`, and by 0.5 to 1.8 % with both axial terms multiplied by 1.59. Two of them hold `SurfRoughA` at
+    1000, which strengthens the low angles; without the pair they differ by 12.3 and 16.3 %. It is carried, and
+    `GSAS2_GPX_ROUGHNESS_UNPHYSICAL` says to refit without it. On the projects on disk, the
+    refusals are the time-of-flight banks, 36 detector slices with an azimuth, 3 with a `Z` and GSAS-II's own PbSO₄
+    X-ray histogram, whose Gaussian width goes negative above 74.6°, inside its range. GSAS-II draws those peaks
+    with no Gaussian part, and `read_gsas2_instprm` reads the same numbers. The refusal follows
+    `fullprof.to_instrument`'s rule (WP-2326). **The name is ruled:** Yue, 2026-12-27: "Yes to all of the smaller ones", this name among them.
+  - *Settled by Claude, with the blind check's pick.* (1) K is named where it differs, with a rounding tolerance
+    alone: the check's pick, over a threshold of 0.03. (2) The `Asy` file is read, the term left out: the check's
+    pick. It also asked the warning to name `axial_sl` and `axial_hl`. That part was measured on PbSO₄ against
+    FullProf's cell and not followed. The cell is about 300 ppm off with the zero held, 14 to 71 ppm with the zero
+    refined, and about 700 ppm with the axial terms refined too (on FullProf's calculated curve 300, 24 to 51 and 580 ppm). So the warning names the zero, and says to refine
+    the axial terms on a standard. The check would have flipped to an opt-in argument at one esd: a is
+    2.2 of rietx's esd off with the zero refined, b is 0.5 and c 1.5. (3) The unnamed `str` under a made name: the check's pick.
+  - *The audit review* (the read-only `generality-review` agent) found nothing at the wrong tier. It asked for
+    corrected wording in five rows and for the time-of-flight and two-wavelength cases above, and got them. It also
+    says the three-decimal comparison of K is a number of ours that decides a warning, so Yue should see it. It
+    follows the digits a file writes. A looser one hides a real difference, and a tighter one fires on rounding.
+  - *Left.* **Neutron files of Mn₂AlB₂ at 1.6 to 200 K** keep a peak offset of 0.07 to 0.08° at the file's values,
+    with or without the asymmetry, where the 298 K file has none. It needs a FullProf run.
+  - *Left.* **GSAS-II's capillary displacement changed between versions.** The positions stored in 11 projects follow
+    half the shift `DisplaceX` and `DisplaceY` state, and one saved by version 5802 follows the whole of it. A `.gpx`
+    does not say which rule wrote it, so the two stay named and unconverted. No project on disk has a
+    `Transparency`, or a size or strain with a Lorentzian share other than 1.
+  - *Left.* `test_audit_table.py::test_an_audited_row_carries_its_evidence` fails on `AXIAL_START_TAIL_FWHM`, a tier 3
+    row with no dated approval. It fails the same way on the base commit.
+
+- **2026-12-27** (ghostshift runner, branch `hunt14-1227`, commits prefixed WP-1118) — forty-one public projects
+  were opened as a stranger would open them, and four kinds of file that were refused now read.
+  **What it means:** someone who brings a finished GSAS, GSAS-II or FullProf refinement gets it open more often.
+  Where every term is carried, rietx draws the curve that program drew.
+  - *The projects.* 5 GSAS `.EXP`, 16 GSAS-II `.gpx`, 11 FullProf `.pcr` and 9 TOPAS `.inp`, all openly
+    licensed. None is committed. Phase scales and a background were solved, and every other value stood
+    at the file's.
+  - *Refused, and now read.* A `.EXP` with an unused default profile set of an unknown function (5 of 5). A
+    `.pcr` phase with two elements on one site (4 of 40 public nuclear phases). A `.gpx` saved by the packaged
+    GSAS-II (7 of 7). An `.instprm` with a negative `SH/L` (1), which GSAS-II draws as 0.002.
+  - *The curve.* Seven GSAS-II laboratory projects differ from the stored curve by 0.4 to 1.8 % (unweighted R)
+    once `SH/L` is multiplied by 1.59 and the named surface roughness is declared. At the file's `SH/L` the
+    five with no roughness differ by 2.1 to 4.3 %. GSAS-II's axial sum has one point on broad peaks, and the note now says so.
+    The four-phase X-ray `.pcr` stores no curve. With each phase's own width its weight fractions are 68.6(9), 2.6(4),
+    6.1(6) and 22.7(8) %, where FullProf has 67.9, 2.6, 6.2 and 23.3. Rwp is 16.9 %, where FullProf states 18.8 %.
+  - *The fit.* Three of those `.gpx` were refitted from the file's answer. Every cell, strain and displacement
+    stays within 2 of rietx's esd, and Rwp is 0.06 to 0.15 points below GSAS-II's.
+  - *Left, for Yue.* **The polarisation a file states is not named.** A TOPAS file with `LP_Factor(90)` states
+    K = 1, and a laboratory instrument here has K = 0.5. At K = 0.5 the fit gives B = -0.63(12) Å², and at
+    K = 1 it gives 1.13(11), where TOPAS has 1.12(5). No message says so, since `import_loss` leaves out what nearly every
+    file states. The manual's TOPAS table has the conversion. Lean: name K where it differs from 0.5, for
+    every format, in `IMPORT_FIELD_NOT_CARRIED`.
+  - *Left, a message.* `fullprof.to_instrument` refuses phases of different X and Y and says to pass `phase=`. That call
+    then puts one phase's width on every phase and says nothing. On the file above it moves the main phase to
+    71.7 %. The other phases need `lor_strain` and `lor_size` of their own, and a difference can be negative.
+  - *Left, for Yue.* `fullprof.to_instrument` refuses Asy1 to Asy4 away from zero (13 of about 40 public files). A `.gpx`
+    has no route to an `Instrument`. A TOPAS `str` with no `phase_name` is refused, with the right remedy. A
+    constant Lorentzian width `Z` is refused, and three public `.gpx` state one at 0.036 centidegrees.
 
 - **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
   chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.

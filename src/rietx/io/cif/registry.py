@@ -12,10 +12,9 @@ themselves are vendored under ``tests/data`` and never shipped.
 reads the dictionaries, and asserts three things: every written tag is a row
 here, every row is written by some writer (so no row outlives its writer), and
 every row's tag is defined and not deprecated, with its ``definition_id``,
-``purpose`` and ``contents`` the dictionary's own.  One tag breaks the last
-rule today and sit on :data:`KNOWN_VIOLATIONS`, which the same test holds to
-shrinking.  The writers read ``contents``: :func:`~rietx.io.cif.numbers.text`
-refuses whitespace in a single-token tag by it.
+``purpose`` and ``contents`` the dictionary's own.  The writers read
+``contents``: :func:`~rietx.io.cif.numbers.text` refuses whitespace in a
+single-token tag by it.
 
 **Output kinds** (issue #756 § 2).  ``structure`` is
 :meth:`~rietx.schemas.structure.Structure.to_cif`, ``refinement``
@@ -47,10 +46,9 @@ OUTPUT_KINDS: tuple[str, ...] = ("structure", "refinement", "gsas2", "magnetic")
 class Tag:
     """One written tag.
 
-    ``definition_id`` and ``purpose`` are ``None`` only for a private tag or an
-    undefined one on :data:`KNOWN_VIOLATIONS`.  ``contents`` is the
-    dictionary's ``_type.contents``, and for those tags this module's own
-    statement, since the writer quotes or refuses a value by it.
+    ``definition_id`` and ``purpose`` are ``None`` only for a private tag.
+    ``contents`` is the dictionary's ``_type.contents``, and for those tags this
+    module's own statement, since the writer quotes or refuses a value by it.
     """
 
     name: str
@@ -64,20 +62,9 @@ class Tag:
 #: from the dictionary check; the magCIF module says why each exists.
 PRIVATE_TAGS: frozenset[str] = frozenset(_MAGCIF_PRIVATE)
 
-#: The tags written today that the dictionaries reject.  A later chunk removes
-#: each; the registry test fails if this set gains a member or keeps one that
-#: no longer violates.
-KNOWN_VIOLATIONS: frozenset[str] = frozenset({
-    # alias of _space_group.name_H-M_full deprecated 2003-10-04; the structure
-    # block dropped it (C-c), and gsas2.py writes it on purpose for GSAS-II
-    # until WP-1933's C-g declares that file's profile
-    "_symmetry_space_group_name_H-M",
-})
-
 _STRUCTURE = frozenset({"structure", "refinement", "gsas2"})
 _BLOCK = frozenset({"structure", "refinement"})
 _REFINEMENT = frozenset({"refinement"})
-_GSAS2 = frozenset({"gsas2"})
 _MAGNETIC = frozenset({"magnetic"})
 
 
@@ -99,6 +86,10 @@ _TAGS: tuple[Tag, ...] = (
         ("_cell_angle_beta", "_cell.angle_beta", "Measurand", "Real"),
         ("_cell_angle_gamma", "_cell.angle_gamma", "Measurand", "Real"),
         ("_space_group_name_H-M_alt", "_space_group.name_H-M_alt", "Encode", "Text"),
+        ("_space_group_crystal_system", "_space_group.crystal_system", "State", "Text"),
+        ("_space_group_IT_number", "_space_group.IT_number", "Number", "Integer"),
+        ("_space_group_name_Hall", "_space_group.name_Hall", "Encode", "Text"),
+        ("_space_group_symop_id", "_space_group_symop.id", "Number", "Integer"),
         ("_space_group_symop_operation_xyz", "_space_group_symop.operation_xyz",
          "Encode", "Text"),
         ("_atom_site_label", "_atom_site.label", "Encode", "Word"),
@@ -107,6 +98,7 @@ _TAGS: tuple[Tag, ...] = (
         ("_atom_site_fract_y", "_atom_site.fract_y", "Measurand", "Real"),
         ("_atom_site_fract_z", "_atom_site.fract_z", "Measurand", "Real"),
         ("_atom_site_occupancy", "_atom_site.occupancy", "Measurand", "Real"),
+        ("_atom_site_U_iso_or_equiv", "_atom_site.U_iso_or_equiv", "Measurand", "Real"),
         ("_atom_site_adp_type", "_atom_site.ADP_type", "State", "Text"),
         ("_atom_site_disorder_assembly", "_atom_site.disorder_assembly", "Encode", "Word"),
         ("_atom_site_disorder_group", "_atom_site.disorder_group", "Encode", "Word"),
@@ -118,9 +110,8 @@ _TAGS: tuple[Tag, ...] = (
         ("_atom_site_aniso_U_13", "_atom_site_aniso.U_13", "Measurand", "Real"),
         ("_atom_site_aniso_U_23", "_atom_site_aniso.U_23", "Measurand", "Real"),
     ),
-    # the rest of the structure block, which the GSAS-II phase CIF does not
-    # write until its profile is declared (WP-1933 C-g); its operation loop
-    # has no ids
+    # the rest of the structure block, which the GSAS-II phase CIF leaves out
+    # (projects/gsas2.from_structure says why)
     *_rows(
         _BLOCK,
         ("_audit_creation_date", "_audit.creation_date", "Encode", "DateTime"),
@@ -131,17 +122,12 @@ _TAGS: tuple[Tag, ...] = (
         ("_chemical_formula_weight", "_chemical_formula.weight", "Number", "Real"),
         ("_cell_volume", "_cell.volume", "Measurand", "Real"),
         ("_cell_formula_units_Z", "_cell.formula_units_Z", "Number", "Real"),
-        ("_space_group_crystal_system", "_space_group.crystal_system", "State", "Text"),
-        ("_space_group_IT_number", "_space_group.IT_number", "Number", "Integer"),
-        ("_space_group_name_Hall", "_space_group.name_Hall", "Encode", "Text"),
-        ("_space_group_symop_id", "_space_group_symop.id", "Number", "Integer"),
         ("_exptl_crystal_density_diffrn", "_exptl_crystal.density_diffrn",
          "Measurand", "Real"),
         ("_atom_type_symbol", "_atom_type.symbol", "Encode", "Word"),
         ("_atom_type_number_in_cell", "_atom_type.number_in_cell", "Number", "Real"),
         ("_atom_type_description", "_atom_type.description", "Describe", "Text"),
         ("_atom_type_scat_source", "_atom_type_scat.source", "Describe", "Text"),
-        ("_atom_site_U_iso_or_equiv", "_atom_site.U_iso_or_equiv", "Measurand", "Real"),
         ("_atom_site_site_symmetry_multiplicity",
          "_atom_site.site_symmetry_multiplicity", "Number", "Integer"),
         # a Le Bail scaffold's ``dum``, and a rigid body's placed sites (WP-1810)
@@ -281,13 +267,6 @@ _TAGS: tuple[Tag, ...] = (
         ("_pd_proc_2theta_range_max", "_pd_proc.2theta_range_max", "Number", "Real"),
         ("_pd_proc_info_excluded_regions", "_pd_proc.info_excluded_regions",
          "Describe", "Text"),
-    ),
-    # the GSAS-II phase CIF (io/projects/gsas2.from_structure): the bare
-    # symbol GSAS-II reads first, and the B its import was measured on
-    *_rows(
-        _GSAS2,
-        ("_symmetry_space_group_name_H-M", "_space_group.name_H-M_full", "Describe", "Text"),
-        ("_atom_site_B_iso_or_equiv", "_atom_site.B_iso_or_equiv", "Measurand", "Real"),
     ),
     # the magCIF block (crystallography/magcif.write_magnetic_block)
     *_rows(

@@ -252,15 +252,32 @@ REFUSED_TAGS: tuple[tuple[str, str], ...] = (
      "a magnetic superspace group's name or number"),
     ("_space_group_magn_ssg",
      "a magnetic superspace group's name, number or setting transforms"),
+    # the same three statements in the modulated-structures dictionary's names
+    # (cif_ms.dic), which Jana writes for a nuclear structure (#1450).
+    # ``_space_group_ssg_*`` and ``_space_group_symop_ssg_*`` are that
+    # dictionary's DDL1 aliases of the ``_superspace_group`` items above
+    ("_space_group_ssg",
+     "a superspace group's name or number"),
+    ("_space_group_symop_ssg",
+     "a superspace-group operator list"),
+    ("_cell_modulation_dimension",
+     "the number of modulation wave vectors"),
+    ("_cell.modulation_dimension",
+     "the number of modulation wave vectors"),
 )
 
 #: The :data:`REFUSED_TAGS` prefixes that name a *magnetic* superspace group
-#: (``cif_mag.dic``'s items) rather than state a modulation.  A file whose
-#: refusal rests on these alone states no modulation, so
-#: :func:`refuse_modulation` names the contradiction instead of calling the
-#: structure modulated.
+#: (``cif_mag.dic``'s items).
 _SUPERSPACE_GROUP_PREFIXES = frozenset({
     "_space_group_magn.ssg", "_space_group_magn_ssg"})
+
+#: The :data:`REFUSED_TAGS` prefixes that call the structure modulated without
+#: stating its modulation, each refused only where one of its items holds a
+#: value.  A file whose refusal rests on these alone states no modulation, so
+#: :func:`refuse_modulation` names the contradiction instead.
+_CALLED_MODULATED_PREFIXES = _SUPERSPACE_GROUP_PREFIXES | {
+    "_space_group_ssg", "_space_group_symop_ssg",
+    "_cell_modulation_dimension", "_cell.modulation_dimension"}
 
 #: The items of ``cif_mag.dic``'s ``_space_group_magn_transforms`` loop.
 _TRANSFORM_LOOP_ITEMS = ("id", "Pp", "Pp_abc", "source", "description",
@@ -852,11 +869,19 @@ def _stated_tags(block, wanted) -> list[str]:
 
     Decided from the parsed items, so the layout of the file does not matter:
     a value on the line after its tag, an item second on its line, a tag in a
-    save frame.  An item stated ``?`` or ``.`` states nothing.  A looped tag
+    save frame.  An item stated ``?`` or ``.`` states nothing, and a
+    ``_cell_modulation_dimension`` of 0 states no modulation.  A looped tag
     states a value where any of its rows does, so a loop whose only row is
     ``? ? ?`` states nothing.
     """
+    import gemmi
+
     found: list[str] = []
+
+    def says(tag: str, value: str) -> bool:
+        return not _states_nothing(value) and not (
+            _flat(tag).lower() == "_cell_modulation_dimension"
+            and gemmi.cif.as_number(gemmi.cif.as_string(value)) == 0)
 
     def walk(items) -> None:
         for item in items:
@@ -864,13 +889,13 @@ def _stated_tags(block, wanted) -> list[str]:
                 walk(item.frame)
             elif item.pair is not None:
                 tag, value = item.pair
-                if wanted(tag) and not _states_nothing(value):
+                if wanted(tag) and says(tag, value):
                     found.append(tag)
             elif item.loop is not None:
                 loop = item.loop
                 for k, tag in enumerate(loop.tags):
                     if wanted(tag) and any(
-                            not _states_nothing(loop[r, k])
+                            says(tag, loop[r, k])
                             for r in range(loop.length())):
                         found.append(tag)
 
@@ -910,35 +935,44 @@ def refuse_modulation(block, text: str, path: str) -> None:
     complete, which is the failure the whole coverage discipline exists to
     prevent (WP-1118).
 
-    A superspace group's name or number written ``?`` or ``.`` names no group,
-    so it contradicts nothing and refuses nothing.  Whether one states a value
+    An item of :data:`_CALLED_MODULATED_PREFIXES` (a superspace group, its
+    operators, a modulation dimension) written ``?`` or ``.`` says nothing, so
+    it contradicts nothing and refuses nothing, and a modulation dimension of
+    0 says the structure is not modulated.  Whether one states a value
     is read from the parsed items of ``block`` (:func:`_stated_tags`), in
     whatever layout the file writes them.
     """
     plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
-             if tag not in _SUPERSPACE_GROUP_PREFIXES
+             if tag not in _CALLED_MODULATED_PREFIXES
              and re.search(rf"(?mi){_INDENT}{re.escape(tag)}[._]", plain)]
-    superspace = _on_a_decodable_block(
-        lambda b: _stated_tags(b, lambda t: t.lower().startswith(
-            tuple(f"{p}{c}" for p in _SUPERSPACE_GROUP_PREFIXES
-                  for c in "._"))), block, path)
-    stated = {tag: sorted({t for t in superspace
-                           if t.lower().startswith((f"{tag}.", f"{tag}_"))})
-              for tag in _SUPERSPACE_GROUP_PREFIXES}
+
+    def under(item: str, prefix: str) -> bool:
+        low = item.lower()
+        return low == prefix or low.startswith((f"{prefix}.", f"{prefix}_"))
+
+    calls = _on_a_decodable_block(
+        lambda b: _stated_tags(b, lambda t: any(
+            under(t, p) for p in _CALLED_MODULATED_PREFIXES)), block, path)
+    stated = {tag: sorted({t for t in calls if under(t, tag)})
+              for tag in _CALLED_MODULATED_PREFIXES}
     found += [(tag, what) for tag, what in REFUSED_TAGS
               if stated.get(tag)]
     found.sort(key=lambda f: [t for t, _w in REFUSED_TAGS].index(f[0]))
     if not found:
         return
     named = "; ".join(f"{tag}* ({what})" for tag, what in found)
-    if {tag for tag, _what in found} <= _SUPERSPACE_GROUP_PREFIXES:
-        stated = sorted(set().union(*(stated[tag] for tag, _what in found)))
+    tags = {tag for tag, _what in found}
+    if tags <= _CALLED_MODULATED_PREFIXES:
+        stated = sorted(set().union(*(stated[tag] for tag in tags)))
+        says = ("names a magnetic superspace group"
+                if tags <= _SUPERSPACE_GROUP_PREFIXES
+                else "calls its structure modulated")
         raise MagCifError(
-            f"{path} names a magnetic superspace group ({', '.join(stated)}) "
+            f"{path} {says} ({', '.join(stated)}) "
             f"and states no modulation item: no modulation wave vector, no "
-            f"Fourier amplitude or special function and no superspace "
-            f"operator, so its operator loops describe a "
+            f"Fourier amplitude or special function and no magnetic superspace "
+            f"operator, so its magnetic operator loops describe a "
             f"commensurate structure while these items say it is a section of "
             f"a modulated one ({named}). Both cannot hold, and this reader "
             f"will not choose: read as commensurate, the superspace statement "

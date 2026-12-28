@@ -1,7 +1,6 @@
 from .auto import BackgroundChoice, auto_background
 from .diagnostics import (
     ContaminationFlag,
-    CoverageRegion,
     DeadChannelRun,
     GhostControl,
     PatternDiagnostics,
@@ -33,7 +32,6 @@ __all__ = [
     "BackgroundChoice",
     "BackgroundSelection",
     "ContaminationFlag",
-    "CoverageRegion",
     "DeadChannelRun",
     "GhostControl",
     "PatternDiagnostics",

@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), a name in an equation is never read as a keyword (PR #2630), a stated value the reader cannot read is refused, all of a file's in one error (PR #2631), and a number may end at its point (PR #2652); open for one `### Inherited` item for Yue, a cell line absent from an `.inp`; what is left to measure is issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-28 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), a name in an equation is never read as a keyword (PR #2630), a stated value the reader cannot read is refused, all of a file's in one error (PR #2631), and a number may end at its point (PR #2652); a cell value an `.inp` leaves out and the space group leaves free is named (2026-12-28); open for one `### Inherited` item for Yue, whether such a file is refused; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -93,16 +93,17 @@ macro, with the fragment left to the caller and the help entries.
 
 ### Inherited
 
-- **2026-12-22, from [1933](1933-the-cif-module-beyond-the-structure-block.md) (PR #2499): an absent cell
-  line in an `.inp` is filled in silence.** `topas.to_structure` takes an absent `b` or `c` as `a`, and an
-  absent `al`, `be` or `ga` as 90, whatever the space group (`io/projects/topas.py`, the `rx.Cell(` call and
-  the moment edges above it). Run at `ad06b85a2`: `Pmmm` with a = 4.2, c = 6.2 and no `b` builds
-  b = 4.2, `P21/c` with no `be` builds β = 90, and `P63/mmc` with no `ga` builds γ = 90, all with no diagnostic. An absent
-  `a` is refused. What TOPAS does with each was not checked, and it decides the fix: read its
-  reference or run it first. The CIF reader fills what the space group ties or fixes, says so
-  (`CIF_CELL_FILLED_FROM_SYMMETRY`), and refuses the rest, by Yue's ruling of 2026-12-22
-  (`docs/rulings.md`). He gave it for a CIF. Carrying it to an `.inp`, and refusing a file main reads
-  today (`P21/c` with no `be`), are both his.
+- **2026-12-22, from [1933](1933-the-cif-module-beyond-the-structure-block.md) (PR #2499): a cell value
+  absent from an `.inp`, the part that is Yue's.** Since 2026-12-28 `to_structure` names each value the file
+  lacks and the space group leaves free (`TOPAS_CELL_VALUE_MISSING`), and builds what it always built: an edge as
+  `a`, an angle as 90. Two questions are left, and `main` reads every file they concern.
+  1. Refuse `P21/c` with no `be`, `Pmmm` with no `b` and `P-1` with no angles, as the CIF reader does
+     (Yue's ruling of 2026-12-22, `docs/rulings.md`, given for a CIF)?
+  2. Fill in 120 for `P63/mmc` with no `ga`? It is stored as 90 and refused at first use, naming the 120.
+
+  What TOPAS does with a missing angle in a `str` is **inferred, and was not run**. Its Technical Reference lists `al`,
+  `be` and `ga` as optional, and the v8 table of charge-flipping keywords gives "al = be = ga = 90".
+  That the default also holds for a structure block is the inference.
 
 ## Non-goals
 
@@ -215,6 +216,21 @@ definition otherwise. The WP says which bar was used.
 
 ## Handover log
 
+- **2026-12-28** — A TOPAS structure that leaves out a cell angle or length used to read with no message. A monoclinic
+  phase with no `be` became one with β = 90°, and a fit started there can stop at a wrong cell. The build now names
+  each missing value and what stands in its place. It builds the same cell as before, so no fitted number moves. PR #2673,
+  shared with WP-1933 (ghostshift runner).
+  - *Done.* `topas._cell_values_missing`, called by `to_structure`, raises one `TOPAS_CELL_VALUE_MISSING` per phase. It asks
+    `symmetry.free_cell_names` for the phase's own setting. So `P 1 1 21/b` is asked for `ga`, and a cubic block
+    with `a` alone is silent. A time-of-flight build and a magnetic phase go through the same call.
+  - *Settled by Claude* under `docs/rulings.md` (2026-12-22) and Rule 1, blind-checked: warn and keep the value. Alternatives,
+    both Yue's: refuse the file, or fill in 120. They stay in `### Inherited`, with what is known of TOPAS.
+  - *Measured* (Windows 11, Python 3.12, `[dev]`): 15 of 24 `.inp` files (`tests/data` and
+    public tutorials) build, each to the same model before and after, and none sets it off.
+  - *Who sees it.* A caller who passes `diagnostics=` to `to_structure`. Without it the build says nothing. The GUI
+    opens no `.inp`.
+  - *Siblings.* The GSAS, GSAS-II, Jana and recipe readers refuse a missing cell. A `.pcr` states all six.
+  - *Next.* Yue's two answers. Then the WP closes, with issue #1650 for what is left to measure.
 - **2026-12-26 (second session)** — A number in a TOPAS input file may be written `1.e-3`, with nothing between the
   point and the exponent. rietx read it as 1.0 and gave no message, so a scale, a cell or an occupancy
   could arrive a thousand times too large. It now reads as 0.001 wherever a number can stand. Two public tutorial

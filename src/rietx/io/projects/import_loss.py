@@ -11,7 +11,8 @@ Two cases differ in what the caller does next, so each has a code:
 * :data:`CODE_INTENSITY` (warning): the file's calculated intensities used the
   term and the built structure has none, such as a preferred orientation, an
   extinction or an absorption.  rietx computes another pattern from the same
-  sites until the caller declares the term.
+  sites until the caller declares the term.  A CIF's hydrogens without
+  positions and its modulation (:func:`modulation_left_out`) are named here.
 * :data:`CODE_SETTING` (info): the file departs from the usual refinement in a
   way a ``Structure`` has no place for, such as an excluded region, an
   anisotropic broadening or a phase the fit did not use.  A record or key the
@@ -22,6 +23,9 @@ What nearly every file states is not named either: the wavelength, the peak
 widths, the zero, the fitted range, the scale and the refine flags.  A
 diagnostic that fires on every file tells nobody which file to look at
 (docs/rulings.md, 2026-10-23), and those values stay on the parsed model.
+The polarisation is named where it differs from the one an ``Instrument``
+preset sets (:func:`polarization_left_out`), since a wrong one moves every B
+and leaves Rwp nearly alone.
 
 **The rule for a project reader: every parsed field has a fate, and the fate is
 measured** (WP-1911).  ``tests/test_import_loss.py`` sorts each field into
@@ -64,6 +68,71 @@ def corrections_left_out(diagnostics: list[Diagnostic] | None, named: str,
             where=where))
 
 
+def preset_polarization(wavelength: float | None) -> tuple[float, ...]:
+    """The K an ``Instrument`` preset sets at ``wavelength``: 0.5 at a tube's
+    Kα line and ``DEBYE_SCHERRER_POLARIZATION`` elsewhere. Both, where the file
+    states no wavelength and so does not say which."""
+    from ...schemas.instrument import DEBYE_SCHERRER_POLARIZATION, tube_line
+
+    if not wavelength:
+        return (0.5, DEBYE_SCHERRER_POLARIZATION)
+    return (0.5 if tube_line(wavelength) else DEBYE_SCHERRER_POLARIZATION,)
+
+
+def polarization_left_out(diagnostics: list[Diagnostic] | None, named: str,
+                          stated: Iterable[tuple[float, str, float | None, str]],
+                          *, reader: str = "") -> None:
+    """Name the X-ray polarisation a file's fit used, where a preset sets another.
+
+    ``stated`` is ``(rietx's K, the file's own words, the wavelength, the
+    histogram)`` per pattern, ``""`` for the whole file. ``reader`` is the
+    function that carries it into an ``Instrument``, where the format has one.
+    A caller with neutrons calls nothing: their factor has no K.
+    """
+    if diagnostics is None:
+        return
+    values: dict[tuple, list[str]] = {}
+    for k, words, wavelength, owner in stated:
+        if not 0.0 <= k <= 1.0:             # GSAS-II refines it without a bound
+            polarization_unread(
+                diagnostics, named, words + (f" in {owner}" if owner else ""),
+                "a polarisation is a fraction from 0 to 1")
+            continue
+        presets = preset_polarization(wavelength)
+        # to the digits a file writes, since most state K or an angle to two
+        if all(round(k, 3) != round(p, 3) for p in presets):
+            values.setdefault((k, words, presets), []).append(owner)
+    for (k, words, presets), owners in values.items():
+        at = [o for o in owners if o]
+        diagnostics.append(Diagnostic(
+            level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
+            message=(f"{named}: the file's fit used the polarisation K = {k:.4g} "
+                     f"({words}){' in ' + listed(at, _MOST_OWNERS) if at else ''}. "
+                     f"A Structure has no place for it, and an Instrument preset "
+                     f"sets {' or '.join(f'{p:g}' for p in presets)} at this "
+                     f"wavelength. A wrong K moves every B and barely moves Rwp."),
+            suggestion=(f"Set instrument.source.polarization.value = {k:.4g} on "
+                        f"the instrument you fit with, and hold it."
+                        + (f" {reader} sets it for you." if reader else "")),
+            where=["instrument.polarization"], value=k))
+
+
+def polarization_unread(diagnostics: list[Diagnostic] | None, named: str,
+                        words: str, why: str) -> None:
+    """Name a polarisation the file states in a convention or form that gives
+    no K, in the file's own words."""
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
+            message=(f"{named}: the file states a polarisation correction, "
+                     f"{words}, and {why}, so no K was read from it. A wrong K "
+                     f"moves every B and barely moves Rwp."),
+            suggestion=("Set instrument.source.polarization.value to the beam's "
+                        "own K and hold it: 0.5 for a tube with no crystal, and "
+                        "1/(1 + cos²2θm) for a mosaic crystal set at 2θm."),
+            where=["instrument.polarization"]))
+
+
 def hydrogens_left_out(diagnostics: list[Diagnostic], named: str,
                        counts: dict[str, int], where: list[str]) -> None:
     """Name the hydrogens a CIF counts on a site and gives no coordinates.
@@ -81,6 +150,41 @@ def hydrogens_left_out(diagnostics: list[Diagnostic], named: str,
         suggestion=("Add each hydrogen as an atom, with its position from a "
                     "neutron structure or from geometry."),
         where=where))
+
+
+def modulation_left_out(diagnostics: list[Diagnostic], named: str, stated: str,
+                        *, unsettled: dict[str, tuple[float, float]],
+                        no_site: Iterable[str]) -> None:
+    """Say that a modulated structure was built as its average (#1450).
+
+    ``stated`` is what the file says of the modulation.  ``unsettled`` holds the
+    listed occupancy of each site below the fraction of the modulation period
+    it exists over, and that fraction: the dictionary leaves open whether the
+    one counts the other.  ``no_site`` names what the file gives such a fraction
+    and lists no site for, such as a rigid group.  A composite crystal is no
+    average structure, and the reader refuses it.
+    """
+    also = ""
+    if unsettled:
+        also += (" " + listed(f"{label} ({occ:.4g}, over {width:.4g})"
+                              for label, (occ, width) in unsettled.items())
+                 + ": the listed occupancy is below the fraction of the modulation "
+                   "period the site exists over, and it may or may not count that "
+                   "fraction. It was read as listed, as if it does. Compare the "
+                   "composition with the file's formula.")
+    if no_site := list(no_site):
+        also += (f" The file also gives such a fraction for {listed(no_site)}, which "
+                 f"names no site here, so it was not used.")
+    diagnostics.append(Diagnostic(
+        level="warning", code="IMPORT_CORRECTION_NOT_CARRIED",
+        message=(f"{named}: the file describes a modulated structure, with "
+                 f"{stated}. The structure built here is the average alone. It has "
+                 f"no satellite reflections, and its main reflections' intensities "
+                 f"lack the modulation.{also}"),
+        suggestion=("rietx refines no modulation of a nuclear structure. Refine it in "
+                    "a program with a superspace model, and quote no Biso, occupancy "
+                    "or position fitted here as the modulated structure's."),
+        where=["phases.0"]))
 
 
 def settings_left_out(diagnostics: list[Diagnostic] | None, named: str,

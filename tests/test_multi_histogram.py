@@ -1100,6 +1100,11 @@ def test_the_joint_runners_reported_parameters_agree_with_its_statistics(
     assert result.stages[0].cell_reset == [ESCAPED, late]
     row = result.parameter(late)
     assert row.vary is True and row.stderr is None
+    # the single runner's rule (WP-1990): no esd, no ρ
+    c = result.identifiability.correlation
+    others = [p for p in c.paths if p != late]
+    assert late in c.paths and [c.rho(late, p) for p in others] == [None] * len(others)
+    assert any(c.rho(p, q) for p, q in zip(others, others[1:]))
     a = row.value
     assert a == pytest.approx(TRUE_A, rel=1e-14)
     for h in range(len(result.patterns)):

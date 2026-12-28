@@ -1,6 +1,3 @@
-- **A `.pks` or `.udi` file that opens as a scan says when it looks like a peak list** (WP-2006).
-  Those suffixes name peak lists, and a file of eight or more bare number rows under one opens as a scan.
-  Where its steps are uneven, the read now warns `PATTERN_MAY_BE_PEAK_LIST`. The numbers read are the same.
 - **`CIF_SITE_MULTIPLICITY_DISAGREES` no longer fires on a column of site-symmetry orders** (WP-2006).
   SHELXL-97 wrote 1 for a general position under `_atom_site_symmetry_multiplicity`, and the order for a special one.
   A file whose stated numbers are all that is read as before, without the warning.

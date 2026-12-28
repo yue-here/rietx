@@ -295,7 +295,7 @@ def test_a_verify_trial_whose_comparison_is_refused_says_so():
     ref, data = _pair(1)
     _fit(ref, data, FREE)
     action = SuggestedAction(kind="refine_sample_strain_broadening", parameter_paths=[Y],
-                             rationale="test", confidence=1.0, expected_delta_chi2=0.0)
+                             rationale="test", expected_delta_chi2=0.0)
     ref.result_.stages[-1].window_area_tol = CLOSING_WINDOW_TOL
     out = predict_then_verify(ref, data, action)
     assert out.comparison is None
@@ -341,7 +341,7 @@ def test_a_trial_the_package_makes_ends_on_its_fits_cut():
     assert all(np.array_equal(a, b) for a, b in zip(_windows(trial), _windows(ref), strict=True))
     out = predict_then_verify(ref, data, SuggestedAction(
         kind="refine_sample_strain_broadening", parameter_paths=[Y], rationale="test",
-        confidence=1.0, expected_delta_chi2=0.0))
+        expected_delta_chi2=0.0))
     # Y is truly zero.  At 2 % this trial read about 20 worse than its fit
     assert abs(out.comparison.chi2_restricted - out.comparison.chi2_full) < 5.0
 

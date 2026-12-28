@@ -450,6 +450,40 @@ class Trajectory(Base):
     ``value``/``stderr`` are aligned with it, and ``stderr`` entries are
     ``None`` wherever that pattern did not estimate one (a parameter that was
     not free in that fit, or a stage that returned no covariance).
+
+    Attributes
+    ----------
+    path
+        What the curve follows: a parameter's dot-path, or a name such as
+        ``qpa.<phase>`` for a weight fraction and ``r_bragg.<phase>`` for an R
+        factor.
+    x
+        Where each point sits along the series: the coordinate you gave, in your
+        units, or the pattern's index.
+    x_label
+        What ``x`` is. ``index`` means the pattern's index.
+    value
+        The value at each point. A parameter is in its own unit, a weight fraction
+        is a percentage, an R factor is a fraction and a moment is in µ_B. A pattern
+        with no value has no point.
+    stderr
+        Each value's esd, in the unit of ``value``. ``None`` where that fit gave
+        none, on every point of an R factor, and where the data do not support a
+        moment.
+    labels
+        The label of each point's pattern.
+    positions
+        Where each point's pattern is in ``SeriesResult.entries``, from 0.
+    phase
+        The name of the phase the curve belongs to. ``None`` where it belongs to
+        none, or where the series did not record its phase names.
+    atom
+        The label of the atom the curve belongs to. ``None`` where it belongs to
+        none, or where the series did not record its atom labels.
+    pattern_paths
+        Each point's dot-path in its own pattern's model. It differs from ``path``
+        where a phase or an atom has another number there. Empty for weight
+        fractions and R factors.
     """
 
     path: str
@@ -520,6 +554,44 @@ class QPATrajectory(Trajectory):
     corundum reads 71.55, 72.94, 72.94, 71.55 % with no change in the
     specimen.  ``PHASE_UNCONSTRAINED`` fires on each such pattern; this says
     it on the curve as well (#1103).
+
+    Attributes
+    ----------
+    unmeasured
+        For each point, the phases that pattern gave no fraction for. The point is
+        then a fraction of the other phases alone, so do not compare it with a point
+        whose list differs.
+    support_sigma
+        For each point, how many esds from zero the phase's scale is in that
+        pattern. ``None`` where no fit measured it.
+    conditional_on
+        For each point, the phase's dot-paths that the last stage held or left on a
+        limit, and its scale where that stage did not refine it. The fraction
+        depends on their values. An empty list means there were none. ``None`` means
+        nobody looked.
+    unconstrained
+        For each point, ``True`` where the pattern reported ``PHASE_UNCONSTRAINED``
+        for this phase. Read ``conditional_on`` for the values the fraction then
+        rests on.
+    mole_fraction, mole_fraction_stderr
+        For each point, the phase's mole fraction counted in unit cells, and its
+        esd. Both are percentages. ``None`` where that pattern has none.
+    mole_fraction_formula_unit, mole_fraction_formula_unit_stderr
+        For each point, the phase's mole fraction counted in formula units, and its
+        esd. Both are percentages. ``None`` where that pattern has none, for the
+        reason its ``QuantitativePhaseAnalysis.formula_unit_withheld`` gives.
+    weight_fraction_calibration_stderr
+        For each point, the part of the weight fraction's esd that comes from
+        calibrated cell masses, as a percentage. ``stderr`` leaves it out. It shifts
+        the whole curve and adds no scatter. ``None`` for the reasons
+        ``PhaseQuantity`` gives.
+    cell_mass_calibration
+        For each point, the record of the calibration that gave the phase's cell
+        mass. ``None`` where the mass comes from the atoms.
+    element_counts
+        For each point, the number of atoms of each element in the unit cell, at
+        that pattern's refined occupancies. Empty for a calibrated phase, which has
+        no atoms to count. ``None`` where the pattern did not record it.
     """
 
     #: per point, the phases that pattern quoted no fraction for
@@ -693,6 +765,28 @@ class SeriesStep(Base):
 
     The pair is named here, so a caller never parses a message for it, and
     ``fit(verify_steps=k)`` re-measures exactly this pair.
+
+    Attributes
+    ----------
+    path
+        The dot-path of the parameter.
+    labels
+        The labels of the two patterns, the earlier first.
+    indices
+        Their positions in the series as you gave it, from 0, the earlier first.
+    step
+        The later value minus the earlier, in the parameter's own unit. An angle
+        that repeats takes the shorter way round.
+    size_esd
+        ``step`` over the esd of the difference, √(σ₁² + σ₂²). It has the sign of
+        ``step``. 0 where the step is no more than rounding. ``None`` where either
+        fit gave no esd.
+    cold_ratio
+        The same step between two fits that each started from the initial models,
+        over ``step``. Near 1, the step is in the data. Near 0, the chain of fits
+        made it. Negative, the independent fits moved the other way. ``None`` where
+        nobody checked, where a refit failed or did not refine the parameter, and
+        where the step is no more than rounding.
     """
 
     path: str
@@ -795,6 +889,34 @@ class DirectionCost(Base):
     one: WP-1301 holds an unseen phase in one walk and not the other, and
     the walk with more free parameters can reach a lower ``S_y`` with no better
     model (WP-1453 § Context).
+
+    Attributes
+    ----------
+    label
+        The pattern's label.
+    index
+        Its position in the series as you gave it, from 0.
+    forward, backward
+        The weighted sum of squares Σ w·(y_obs − y_calc)² of the pattern's fit in
+        each chain, without the restraints. ``None`` where that fit has no
+        statistics or its χ² is not finite.
+    gap
+        ``forward`` minus ``backward``. Negative where the forward fit is closer to
+        the data. ``None`` where either is missing, or where the two fits used
+        different numbers of points.
+    gap_over_lower
+        ``gap`` over the lower of the two, as a fraction. ``None`` where ``gap`` is,
+        or where the lower one is 0.
+    lower
+        The chain with the lower sum: ``forward``, ``backward`` or ``equal``.
+        ``None`` where ``gap`` is. The lower sum is the better fit only where both
+        chains refined the same number of parameters.
+    forward_n_free, backward_n_free
+        How many parameters each fit refined. ``None`` where that fit has no
+        statistics.
+    forward_rung, backward_rung
+        Which attempt each chain kept: ``warm``, ``warm_staged`` or ``cold``.
+        ``SeriesEntry.rung`` says what each one is.
     """
 
     #: the pattern's label, the key both chains share
@@ -841,6 +963,25 @@ class SeriesCodeCount(Base):
     patterns shows that (WP-1110: 425 unread ``BOUND_HIT`` findings were one
     cell edge pinned in 42 of 68 patterns).  Until WP-2003 a row existed only
     above half the series, as the removed ``SEQUENTIAL_PERSISTENT_FINDING``.
+
+    Attributes
+    ----------
+    code
+        The diagnostic code.
+    path
+        The dot-path it named, in the series' own numbering of phases and atoms.
+        ``None`` where it named no path, or a place in the pattern such as a 2θ
+        range.
+    count
+        How many patterns reported the code at this path.
+    n_patterns
+        How many patterns of the series have a fit.
+    level
+        The worst level the code had in any of them: ``info``, ``warning`` or
+        ``error``.
+    labels
+        The labels of the patterns that reported it, in series order. ``None`` in a
+        file from a release that did not record them.
     """
 
     #: the per-pattern diagnostic code
@@ -856,6 +997,9 @@ class SeriesCodeCount(Base):
     n_patterns: int
     #: the worst level any occurrence carried
     level: Literal["info", "warning", "error"]
+    #: the :attr:`SeriesEntry.label` of each of those patterns, in series
+    #: order; ``None`` in a document written before the field
+    labels: list[str] | None = None
 
 
 def _more_paths(rows: list[SeriesCodeCount]) -> str:
@@ -882,6 +1026,18 @@ class SeriesFailure(Base):
     message, never the traceback — this is a summary field like the rest of
     this module, not a debugging dump) of the **last** rung's exception,
     captured where ``SequentialRefinement`` caught it.
+
+    Attributes
+    ----------
+    index
+        The pattern's position in the series as you gave it, from 0.
+    label
+        The pattern's label.
+    exception
+        The type and message of the error that stopped the last attempt.
+    x
+        The pattern's series coordinate, in your units. ``None`` where you gave
+        none, or where an older release wrote the file.
     """
 
     index: int
@@ -1396,6 +1552,17 @@ class SeriesResult(Base):
     def trajectory(self, path: str) -> Trajectory:
         """One parameter's trajectory across the series.
 
+        Parameters
+        ----------
+        path
+            The parameter's dot-path, as :meth:`paths` lists it. A phase or atom keeps
+            its number through the whole series. A path that names no parameter raises
+            ``KeyError``, and so does a derived curve such as ``qpa.<phase>``, which
+            :meth:`resolve_trajectory` reads. A parameter that no pattern refined gives
+            an empty trajectory with a warning.
+
+        Notes
+        -----
         ``path`` is a parameter dot-path read in the series numbering (:attr:`phase_names`), so the
         trajectory follows one phase and one atom by name, and each point
         carries the path that pattern's own model gives it
@@ -1795,6 +1962,16 @@ class SeriesResult(Base):
         """``(header, rows)``: one row per pattern attempted, a column per path
         (+ esd where that kind of path has one).
 
+        Parameters
+        ----------
+        paths
+            The dot-paths to give a column each, derived curves such as ``qpa.<phase>``
+            and ``r_bragg.<phase>`` included. A path that no pattern has a value for
+            raises ``ValueError``. ``None`` gives every parameter that a fit of the
+            series refined, with those tied to one, and no derived curve.
+
+        Notes
+        -----
         The wide form is what gets plotted or pasted into a paper; the columns
         are ``index, label, x, status, rung, rwp, gof, <path>, <path>_esd, …``.
         ``rung`` travels beside ``status`` because it is the other half of "how
@@ -1822,6 +1999,10 @@ class SeriesResult(Base):
         that *has* esds keeps its column even when this series estimated none,
         because there the blank carries information.
 
+        **The** ``carried`` **column is** :attr:`SeriesEntry.carried`: a blank
+        frame converges and is not carried.  It is ``None`` for a failed
+        pattern and in a document written before the field.
+
         **The axis column takes** :attr:`x_label`, **unless that name is
         already a column**, in which case it is ``x`` (WP-1076).  ``x_label``
         defaults to ``"index"`` — it is a human label, and it is the right axis
@@ -1832,9 +2013,9 @@ class SeriesResult(Base):
         saw it either way.
         """
         paths = self.paths() if paths is None else list(paths)
-        fixed = ["index", "label", "status", "rung", "rwp", "gof"]
+        fixed = ["index", "label", "status", "rung", "rwp", "gof", "carried"]
         x_col = "x" if self.x_label in fixed else self.x_label
-        header = ["index", "label", x_col, "status", "rung", "rwp", "gof"]
+        header = ["index", "label", x_col, "status", "rung", "rwp", "gof", "carried"]
 
         # One resolver, not two (WP-1310, issue #162).  Before this, the loop
         # below called ``SeriesEntry.value``, which scans ``parameters`` only —
@@ -1862,7 +2043,8 @@ class SeriesResult(Base):
         for i, (e, xv) in enumerate(zip(self.entries, self.x, strict=True)):
             row: list = [e.index, e.label, xv, e.status, e.rung,
                          e.statistics.rwp if e.statistics else None,
-                         e.statistics.gof if e.statistics else None]
+                         e.statistics.gof if e.statistics else None,
+                         e.carried]
             for p, esd in zip(paths, with_esd, strict=True):
                 value, stderr = resolved[p].get(i, (None, None))
                 row += [value, stderr] if esd else [value]
@@ -1879,7 +2061,19 @@ class SeriesResult(Base):
 
     def write_csv(self, path: str | Path, *, delimiter: str | None = None,
                   paths: list[str] | None = None) -> None:
-        """Write :meth:`to_table` to the file ``path``, CSV or TSV by its suffix."""
+        """Write :meth:`to_table` to the file ``path``, CSV or TSV by its suffix.
+
+        Parameters
+        ----------
+        path
+            The file to write. An existing one is overwritten.
+        delimiter
+            The character between columns. ``None`` is a tab for a ``.tsv`` or ``.tab``
+            file and a comma for any other.
+        paths
+            The dot-paths to write, as in :meth:`to_table`. ``None`` writes every
+            parameter that a fit of the series refined, with those tied to one.
+        """
         import csv
         from pathlib import Path as _Path
 
@@ -1911,6 +2105,27 @@ class SeriesResult(Base):
         ``SEQUENTIAL_*`` rows, first and last ``max_entries`` with the
         count and the Rwp range of the rest.
 
+        Parameters
+        ----------
+        max_entries
+            How many patterns are listed at each end of the series. The ones between are
+            one line, with their count and Rwp range. A series of up to twice this many
+            is listed whole.
+        deliverable
+            ``"series"`` adds the rows that decide whether the trajectory can be used.
+            Any other purpose is decided on one pattern's own fit and is refused.
+            ``None`` prints no such rows, and of the series diagnostics only the errors
+            in full.
+        parametric
+            The result of a :func:`refine_joint` fit of the same patterns with
+            parametric equations. Its coefficients print after the trajectory. A result
+            with none is refused. ``None`` prints none.
+        levels
+            Per-code overrides, ``{code: "allow" | "warn" | "deny"}``, which replace the
+            audited level but never lower an error. ``None`` overrides nothing.
+
+        Notes
+        -----
         A per-entry ``RefinementResult.__str__`` is not repeated here — a
         60-pattern series printing 60 nested reports is not a summary — so
         this reads each entry's own :attr:`SeriesEntry.status`/``rwp`` and
@@ -2027,8 +2242,10 @@ class SeriesResult(Base):
             e = self.entries[i]
             rwp = (f"{e.statistics.rwp:.4f}{_background_alone(e.statistics)}"
                    if e.statistics else "n/a")
+            carried = ("" if e.carried is None else
+                       f" carried={'yes' if e.carried else 'no'}")
             lines.append(f"    [{i + 1}/{n}] {e.label} x={self.x[i]:g} "
-                         f"{e.status} Rwp={rwp}")
+                         f"{e.status}{carried} Rwp={rwp}")
         if parametric is not None:
             if parametric.parametric is None:
                 raise ValueError(

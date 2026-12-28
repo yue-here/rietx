@@ -1599,8 +1599,8 @@ def test_a_phase_after_a_pawley_block_is_still_read(tmp_path):
 
 
 def test_a_str_block_with_no_phase_name_is_recorded_not_passed_over(tmp_path):
-    """Measured, on `archive file 6`: a `str` block stating a cell and two
-    sites and **no** `phase_name` used to arrive named "CaO" with scale 1.0 —
+    """Measured, on `archive file 6`, here without its space group: a `str` block
+    stating a cell and two sites and **no** `phase_name` used to arrive named "CaO" with scale 1.0 —
     both read off the `hkl_Is` block below it. That is finding 2 on a real file.
 
     Ending the chunk at the `hkl_Is` removes the wrong name, and then the
@@ -1611,7 +1611,7 @@ def test_a_str_block_with_no_phase_name_is_recorded_not_passed_over(tmp_path):
     so it is recorded and the refusal quotes it.
     """
     inp = _inp(tmp_path, "unnamed.inp",
-               'str\n  a 4.8152\n  space_group "Fm-3m"\n'
+               'str\n  a 4.8152\n'
                '  site Ca1 x 0 y 0 z 0 occ Ca+2 1. beq 0.019\n'
                '  site O1 x 0.5 y 0.5 z 0.5 occ O-2 1. beq 0.016\n'
                '#ifdef phase_1_\nhkl_Is\n  phase_name "CaO"\n  scale nb_scale 1`\n'
@@ -1621,13 +1621,62 @@ def test_a_str_block_with_no_phase_name_is_recorded_not_passed_over(tmp_path):
     (sb,) = model.skipped_blocks
     # It records what it lacked *and* what it carried (finding 4): the cell it
     # states is exactly what makes it a phase in all but its name.
-    assert (sb.lacked, sb.n_sites, sb.cell) == ("phase_name", 2, {"a": 4.8152})
-    assert str(sb) == ("a `str` block stating 2 site lines but no phase_name, "
-                       "carrying a cell (a)")
+    assert (sb.lacked, sb.n_sites, sb.cell) == (
+        "phase_name or space_group", 2, {"a": 4.8152})
+    assert str(sb) == ("a `str` block stating 2 site lines but no phase_name or "
+                       "space_group, carrying a cell (a)")
     with pytest.raises(TopasInpError) as exc:
         to_structure(model)
     assert "2 site lines but no phase_name" in str(exc.value)
     assert "indexing-only" not in str(exc.value)
+
+
+_NAMELESS = ('str\n  a 4.8152\n  space_group "Fm-3m"\n  scale 0.002\n'
+             '  site Ca1 x 0 y 0 z 0 occ Ca+2 1. beq 0.019\n'
+             '  site O1 x 0.5 y 0.5 z 0.5 occ O-2 1. beq 0.016\n')
+
+
+def test_a_str_block_with_no_phase_name_is_a_phase_under_a_made_name(tmp_path):
+    """TOPAS runs it, so it is a phase (WP-1911). It takes nothing from the
+    named block below it, and builds what the named file builds."""
+    after = 'hkl_Is\n  phase_name "CaO"\n  scale nb_scale 1`\n  a 4.9\n'
+    notes = []
+    model = read_topas_inp(_inp(tmp_path, "nameless.inp", "r_wp 9\n" + _NAMELESS + after),
+                           diagnostics=notes)
+    assert model.skipped_blocks == []
+    [note] = [d for d in notes if d.code == "TOPAS_PHASE_UNNAMED"]
+    assert (note.level, note.where) == ("info", ["phases.phase 1.name"])
+    assert "on line 2 states no phase_name" in note.message
+    assert model.phase_datasets == {"phase 1": (None,), "CaO": (None,)}
+    said = []
+    named = read_topas_inp(_inp(tmp_path, "named.inp", "r_wp 9\n" + _NAMELESS.replace(
+        "str\n", 'str\n  phase_name "phase 1"\n') + after), diagnostics=said)
+    assert not [d for d in said if d.code == "TOPAS_PHASE_UNNAMED"]
+    assert to_structure(model) == to_structure(named)
+    assert to_structure(model).phases[0].scale.value == 0.002
+
+
+def test_a_made_name_is_no_other_phases_name(tmp_path):
+    """N counts the ``str`` blocks, and steps over a name the file gives."""
+    text = (_NAMELESS + _NAMELESS.replace("str\n", 'str\n  phase_name "phase 3"\n')
+            + _NAMELESS + _NAMELESS)
+    model = read_topas_inp(_inp(tmp_path, "names.inp", text))
+    assert [p.name for p in model.phases] == ["phase 1", "phase 3", "phase 4", "phase 5"]
+    assert set(model.phase_datasets) == {p.name for p in model.phases}
+
+
+@pytest.mark.parametrize("change", [
+    ('space_group "Fm-3m"', "mag_space_group 62.448"),
+    ('space_group "Fm-3m"', 'space_group "Fm-3m"\n  mag_space_group 62.448'),
+    ("beq 0.019", "beq 0.019 mlz 0.4"), ("beq 0.019", "beq 0.019 mag_only"),
+    ("a 4.8152\n", "")])
+def test_a_nameless_magnetic_or_cell_less_block_is_still_refused(tmp_path, change):
+    """A magnetic part finds its nuclear one by name, so neither is named here."""
+    model = read_topas_inp(_inp(tmp_path, "mag.inp", _NAMELESS.replace(*change)))
+    assert model.phases == []
+    assert "phase_name" in model.skipped_blocks[0].lacked
+    with pytest.raises(TopasInpError, match="phase_name"):
+        to_structure(model)
 
 
 # -------------------------------------------- STR(...) opens a phase (WP-1433)
@@ -2254,13 +2303,13 @@ def test_a_nameless_phase_that_carries_a_cell_is_not_dropped_while_another_build
                'str\nphase_name "A"\nspace_group "P1"\na 5.0\n'
                'weight_percent wpA 40.0\n'
                'site A1 x 0 y 0 z 0 occ Na+1 1 beq b 0.5\n'
-               'str\nspace_group "Fm-3m"\na 4.2\n'
+               'str\na 4.2\n'
                'scale scB 0.01\nweight_percent 60.0\n'
                'site B1 x 0 y 0 z 0 occ Cl-1 1 beq b 0.5\n')
     model = read_topas_inp(inp)
     assert [p.name for p in model.phases] == ["A"]
     (sb,) = model.skipped_blocks
-    assert sb.lacked == "phase_name"
+    assert sb.lacked == "phase_name or space_group"
     assert sb.cell["a"] == pytest.approx(4.2)
     assert sb.scale == pytest.approx(0.01)
     assert sb.weight_percent == pytest.approx(60.0)
@@ -2711,11 +2760,11 @@ def test_a_macro_string_containing_site_inside_a_block_is_not_split_as_a_site(
 
 @pytest.mark.parametrize("second_blocks, n_carrying, n_building, singular", [
     # one nameless block carrying a cell, one named phase building: both singular.
-    ('str\nspace_group "Fm-3m"\na 4.2\nsite B1 x 0 y 0 z 0 occ Cl-1 1 beq b 0.5\n',
+    ('str\na 4.2\nsite B1 x 0 y 0 z 0 occ Cl-1 1 beq b 0.5\n',
      1, 1, True),
     # two nameless blocks carrying a cell: the noun and the verb both pluralise.
-    ('str\nspace_group "Fm-3m"\na 4.2\nsite B1 x 0 y 0 z 0 occ Cl-1 1 beq b 0.5\n'
-     'str\nspace_group "Im-3m"\na 3.9\nsite C1 x 0 y 0 z 0 occ Cl-1 1 beq b 0.5\n',
+    ('str\na 4.2\nsite B1 x 0 y 0 z 0 occ Cl-1 1 beq b 0.5\n'
+     'str\na 3.9\nsite C1 x 0 y 0 z 0 occ Cl-1 1 beq b 0.5\n',
      2, 1, False),
 ])
 def test_the_dropped_block_refusal_agrees_in_number(

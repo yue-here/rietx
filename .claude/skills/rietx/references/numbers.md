@@ -9,12 +9,12 @@ report = ref.report(plan="mccusker_structural")  # the plan supplies the Layer-2
 ```
 
 - **Layer 0** — model-free, always trustworthy: regions, per-region χ² share,
-  cumulative-χ² breakpoints, residual peaks. Use this when the fit is bad.
+  residual peaks. Use this when the fit is bad.
 - **Layer 1** — gated linear attribution: per region, how much of the misfit is
   a position error, a width error, an intensity error, a mixing error, an
   asymmetry error, with esds and each term's *share* of the explained misfit.
-- **Layer 2** — typed suggested actions from a closed enum, each with a
-  confidence, a rationale, `alternatives`, and `vetoed_by`.
+- **Layer 2** — typed suggested actions from a closed enum, by the
+  share of χ² behind each, with a rationale, `alternatives`, and `vetoed_by`.
 
 The action vocabulary is closed (`ActionKind`). Each action's `rationale` gives its
 evidence, `parameter_paths` what it frees, and `execution` how it is carried out:
@@ -24,13 +24,12 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
   `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`,
   `refine_cell`, `refine_scale`, `refine_biso`, `refine_profile_widths`,
   `refine_sample_size_broadening`, `refine_sample_strain_broadening`,
-  `refine_axial_asymmetry`, `refine_preferred_orientation`.
+  `refine_axial_asymmetry`.
 - **advice**, an edit that is yours, with `parameter_paths` empty by design:
   `increase_background_flexibility`, only ever in another action's `alternatives`.
 
-`refine_preferred_orientation` names its path even when the phase declares no such
-block: first declare the block on the
-axis the rationale names, or the stage frees nothing. A phase
+`report.texture` ranks the axes of a preferred orientation, and no action follows from
+it. Declare `Phase.preferred_orientation` on the axis you choose. A phase
 with no single fibre axis takes `Phase.texture` instead, at order 4 (6 on good data).
 Judge that by `result.texture` and the composition.
 
