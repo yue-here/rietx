@@ -40,13 +40,13 @@ All three components are parameters, `phases.0.modulation.vectors.0.qx` for the 
 
 The rule is the one for a lattice parameter: a tied component follows its source as b follows a in a tetragonal cell, and an exact one is locked.
 Give the free components and leave the others out, because the line gives them.
-A value more than 0.00002 from the line's is refused, and the message names both: 0.33333 is read as 1/3, and 0.3333 is not.
+A value more than 0.00002 from the one the line gives is refused, and the message names both: 0.33333 is read as 1/3, and 0.3333 is refused.
 On `(1-γ,0,0)` you set and refine `qx` itself, not γ.
 
 A free component follows its `vary` flag as a lattice parameter does.
 The cell stage of every preset plan refines it unless `vary=False`, and a `fit()` that names no plan refines it only where `vary=True`.
-Hold q where it has locked in to a commensurate value, or where you know it better than this pattern can give, because a free q can settle in a wrong minimum nearby ({ref}`an example <sec-modulation-esd>`).
-To hold it, set `vary=False`, or call `Refinement.hold("phases.0.modulation.vectors.0.qz")` first.
+Hold q where the sample's modulation has locked in to a commensurate value, or where you know it better than this pattern can give, because a free q can settle in a wrong minimum nearby ({ref}`an example <sec-modulation-esd>`).
+To hold it, set `vary=False`, or call `Refinement.hold("phases.0.modulation.vectors.0.qz")` before the fit.
 Theory: {ref}`sec-refined-modulation`.
 
 A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-refinement.md#modulation_with_propagation_vector).
