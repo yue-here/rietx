@@ -52,8 +52,8 @@ name: CI
 #
 # Two rules keep a ready PR from passing on a draft's run (WP-2413).
 #
-#   * `changes` asks the API whether the PR is a draft now.  The event's own
-#     `pull_request.draft` is the state when the event was made.  A push and a
+#   * Where the event says draft, `changes` asks the API whether the PR still
+#     is one.  The event holds the state when it was made.  A push and a
 #     `gh pr ready` seconds apart start two runs in one concurrency group, whose
 #     order GitHub does not guarantee, and the push's run, still saying draft,
 #     could cancel the ready one.  Whichever run survives now tests a ready PR,
@@ -221,9 +221,9 @@ jobs:
   changes:
     # Which suite this run needs, as `scope`: `draft` (none) while the PR is a
     # draft, `docs` when every file the PR changes is in the planning set,
-    # `code` otherwise.  An API that does not answer counts as not a draft, so
-    # the tests run.  HEAD is GitHub's
-    # merge of the PR into its base, so HEAD^1 is the base and the diff is the
+    # `code` otherwise.  A draft is one the event and the API both call a
+    # draft, so an API that lags or does not answer runs the tests.  HEAD is
+    # GitHub's merge of the PR into its base, so HEAD^1 is the base and the diff is the
     # whole PR, whichever push this run is for.  --no-renames lists both sides
     # of a rename, so a file moved into docs/wp/ still counts where it came
     # from.  A push or a manual run is always `code`: 51 of main's 240 runs in
@@ -241,6 +241,7 @@ jobs:
       - id: scope
         env:
           EVENT: ${{ github.event_name }}
+          EVENT_DRAFT: ${{ github.event.pull_request.draft }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           PLANNING: '^(docs/(wp|milestones|releases)/|docs/(ROADMAP|DESIGN|DESIGN-RULES|rulings)\.md$|tests/test_docs_consistency\.py$|\.claude/(agents|skills/(issue-review|pr-review|steward|wp-handover|wp-start))/|\.claude/settings\.json$|\.claude/hooks/(handover_owed|no_top_level_cd|session_start|worktree_create|worktree_only|worktree_remove|wp_claim)\.py$)'
@@ -252,10 +253,12 @@ jobs:
             if [ -n "$files" ] && ! grep -qvE "$PLANNING" <<< "$files"; then
               scope=docs
             fi
-            draft=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft) || draft=unknown
-            echo "draft now: $draft; in the event: ${{ github.event.pull_request.draft }} (${{ github.event.action }})"
-            if [ "$draft" = true ]; then
-              scope=draft
+            if [ "$EVENT_DRAFT" = true ]; then
+              draft=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft) || draft=unknown
+              echo "the event says draft; draft now: $draft"
+              if [ "$draft" = true ]; then
+                scope=draft
+              fi
             fi
           fi
           echo "scope=$scope" | tee -a "$GITHUB_OUTPUT"
