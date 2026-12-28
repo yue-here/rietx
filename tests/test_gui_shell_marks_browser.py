@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
-from tests.test_gui_layout_browser import _keep_no_edits
+from tests.test_gui_layout_browser import _keep_choosers, _keep_no_edits
 from tests.test_gui_server import Client, _start
 
 playwright = pytest.importorskip("playwright")
@@ -66,6 +66,7 @@ def page(served):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.dismiss())
     _keep_no_edits(page)
+    _keep_choosers(page)
     page.goto(httpd.link)
     page.wait_for_selector("section.model .tabs button")
     yield page
@@ -166,19 +167,14 @@ def test_the_plan_menu_parts_its_groups_by_a_rule(page):
     page.keyboard.press("Escape")
 
 
-def test_the_history_node_stands_clear_of_the_picked_rows_bar(page):
-    page.locator(".statusbar button").first.click()
+def test_the_history_node_stands_clear_of_its_rows_edge(page):
     page.get_by_role("tab", name="History").first.click()
-    row = page.locator(".graph .grow").last
+    page.get_by_role("group", name="History view").get_by_role("button", name="Graph").click()
+    row = page.locator(".feed.graph > .row.cur")
     row.wait_for()
-    row.click()
-    page.wait_for_selector(".graph .grow.sel")
-    # the accent bar is the row's inset 3px at its left edge
-    assert "inset" in _style(row, "boxShadow")
-    bar_right = _box(row)["x"] + 3
-    index = page.locator(".graph .grow").count() - 1
-    node = _box(page.locator(".rails circle").nth(index))
-    assert node["x"] - bar_right >= 6, (bar_right, node)
+    # the current row's ground begins at its left edge, and its dot is the largest
+    node = _box(page.locator(".rails circle[r='4.5']"))
+    assert node["x"] - _box(row)["x"] >= 9, (_box(row), node)
 
 
 def test_the_export_dialog_leads_with_what_is_lost(page):

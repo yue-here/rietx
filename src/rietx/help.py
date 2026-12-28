@@ -864,14 +864,12 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "Scales an additive 1/(2θ) term for the low-angle air-scatter rise. The "
             "P-spline background carries it beside its spline coefficients. It is "
-            "absent unless declared, and `auto_background` declares it only when "
-            "`rietx.background.diagnose` reports the rise. The shape is broad, so "
+            "absent unless you declare it. The shape is broad, so "
             "freeing it without cause gives the background one more way to imitate a "
             "peak. An absent term has no path, so no plan can free it."
         ),
         unit=None, default="null",
-        typical="absent unless the pattern diagnostics report a low-angle "
-                "rise; 1e-3 as a seed where they do",
+        typical="absent; 1e-3 as a seed where the pattern rises towards low angle",
         anchor="theory/background.html#additive-background-models",
     ),
     "instrument.background.h*": HelpEntry(
@@ -1567,7 +1565,6 @@ OPT_IN: tuple[OptIn, ...] = (
           ("phases.*.preferred_orientation.r",),
           # the axis is the crystallites' habit, so it prints as a placeholder
           "phase.preferred_orientation = PreferredOrientation(axis=(h, k, l))"),
-    # order 4 is what report.layer2 already prints for a texture action
     OptIn("spherical-harmonics texture", "phases.*", ("phases.*.texture.*",),
           "phase.texture = SphericalHarmonicTexture(order=4)"),
     OptIn("Stephens anisotropic strain", "phases.*",
@@ -2523,6 +2520,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "symmetry leaves free is never filled in, and such a file is refused."
         ),
     ),
+    "CIF_OCCUPANCY_AVERAGED": HelpEntry(
+        title="Modulated site read at its average occupancy",
+        description=(
+            "In a modulated structure a site may exist over a part of the "
+            "modulation period only, such as half of it. Its average occupancy "
+            "cannot be above that fraction. The file lists a larger one, which is "
+            "the occupancy inside that part. The structure built here is the "
+            "average, so the site was read at the listed occupancy times the "
+            "fraction. The message gives both numbers. The density and the weight "
+            "fraction depend on this, so compare the composition with the file's "
+            "formula."
+        ),
+    ),
     "CIF_CELL_TIE_CORRECTED": HelpEntry(
         title="Tied cell parameter set to its source",
         description=(
@@ -3002,17 +3012,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "no guide, because it favours the class with more reflections."
         ),
     ),
-    "EXTRA_PEAK_ON_REFLECTION": HelpEntry(
-        title="A declared peak sits on a modelled reflection",
-        description=(
-            "A declared peak lies close enough to a reflection the model already "
-            "predicts that the two describe one peak between them. How the intensity "
-            "divides between the phase and the peak is a degeneracy and not a "
-            "measurement. That is expected when a holder line overlaps a sample peak. If "
-            "the peak stands in for a misfitting reflection, fix the phase scale, "
-            "profile or preferred orientation instead."
-        ),
-    ),
     "FLAT_DIRECTION": HelpEntry(
         title="Two parameters the data cannot separate",
         description=(
@@ -3077,30 +3076,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "FULLPROF_PROFILE_ADJUSTED": HelpEntry(
         title="A FullProf profile value or its box was adjusted",
         description=(
-            "Reading a FullProf file's instrument terms into an instrument you passed "
-            "changed one value in one of two ways. A W between 0 and 1e-8 was raised "
-            "to 1e-8, the smallest Gaussian variance this package holds. Or the "
-            "instrument you passed had a min or max the file's value lies outside, "
-            "and the bound was moved to take the value. The value is held either way. "
-            "The bound matters only if a later stage frees the parameter. The same note "
-            "names a width that goes negative outside the range the file fits. It is "
-            "read as stated, and a fit that reaches those angles warns."
+            "A W between 0 and 1e-8 was raised to 1e-8, the smallest Gaussian variance "
+            "this package holds. Or the file's value lies outside a min or max of the "
+            "instrument you passed, and the bound was moved to take it. The value is "
+            "held either way, so the bound matters only if a later stage frees the "
+            "parameter. The same note names a width that goes negative outside the range "
+            "the file fits. It is read as stated, and a fit that reaches those angles "
+            "warns."
         ),
     ),
     "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED": HelpEntry(
         title="The instrument computes a term differently from the FullProf file",
         description=(
-            "The instrument read from a FullProf file does not reproduce one term of "
-            "the file's calculated pattern, and the message gives the file's value. "
-            "The absorption stays as the instrument you passed states it. On a "
-            "capillary, set `mu_r` where the file's value is right; another geometry "
-            "has no `mu_r`. The "
-            "axial divergence is set from the file, but FullProf computes that "
-            "asymmetry its own way and only below its `AsyLim` angle. Peak heights at "
-            "low angle then differ, so refine the two axial terms against your data. "
-            "The background is the file's only where the file gives it as points over "
-            "the whole range it fits. Otherwise yours stays, so check that it suits "
-            "the pattern."
+            "The message names the term and gives the file's value. The absorption stays "
+            "yours: on a capillary, set `mu_r` where the file's value is right. FullProf "
+            "computes the axial divergence its own way and only below its `AsyLim` "
+            "angle, so refine the two axial terms against your data. The empirical "
+            "asymmetry `Asy1` to `Asy4` has no counterpart here and is left out, so "
+            "refine `zero_shift` with the cell. The background is the file's only where "
+            "the file gives it as points over the whole range it fits. Otherwise yours "
+            "stays, so check that it suits the pattern."
         ),
     ),
     "FULLPROF_OVERALL_B_ADDED_TO_ATOMS": HelpEntry(
@@ -3155,7 +3150,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "reader does not carry it, so the structure has none. The message gives "
             "each term with its value. rietx computes other intensities from the "
             "same atoms until you declare it. Biso and the scale take up the difference. "
-            "A CIF that counts hydrogens without their positions is named here too."
+            "An X-ray polarisation is named where a rietx preset sets another one. "
+            "A CIF that counts hydrogens without their positions is named here too. So is "
+            "a CIF of a modulated structure. rietx builds its average, which has no "
+            "satellite peaks, and cannot refine the modulation."
         ),
     ),
     "IMPORT_FIELD_NOT_CARRIED": HelpEntry(
@@ -3519,6 +3517,29 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The built phase has no texture, so intensities the texture explained are "
             "left unexplained. Declare a texture yourself and refine it from zero. A "
             "texture with every coefficient at zero changes nothing and is not reported."
+        ),
+    ),
+    "GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED": HelpEntry(
+        title="The instrument leaves out a term of the GSAS-II project",
+        description=(
+            "The message names the term and gives the file's value. GSAS-II's versions "
+            "read a capillary's displacement by different factors, so refine the two "
+            "capillary offsets with the cell."
+        ),
+    ),
+    "GSAS2_GPX_ROUGHNESS_UNPHYSICAL": HelpEntry(
+        title="The project's surface roughness strengthens the low angles",
+        description=(
+            "A rough surface weakens them. The project's scale and B were fitted with "
+            "this pair, so refit without it before you quote either."
+        ),
+    ),
+    "GSAS2_GPX_PROFILE_ADJUSTED": HelpEntry(
+        title="A bound was moved to take a GSAS-II project's value",
+        description=(
+            "The file's value lies outside a min or max of the instrument you passed. "
+            "The value is held. The same note names a width that goes negative outside "
+            "the range the file fits."
         ),
     ),
     "GSAS2_INSTPRM_CONVENTION_ASSUMED": HelpEntry(
@@ -4531,7 +4552,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the next, for example in satellites with no nuclear counterpart. Elsewhere "
             "it is not a coherence length. A correlated width can still move the moment: "
             "`RefinementResult.magnetic_width_rungs` holds the moment with the widths "
-            "held and with them free, when the plan fitted both."
+            "held and with them free, when the plan fitted both. The bar of three error "
+            "bars was tried for a width on calculated patterns only, and is untested on "
+            "measured ones."
         ),
     ),
     "MAGNETIC_WIDTH_UNMODELLED": HelpEntry(
@@ -4541,7 +4564,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and positive in both tails, and the nuclear-only reflections do not show "
             "it. The calculated magnetic peaks are narrower than the observed ones. The "
             "fit compensates by lowering the moment, so the refined moment is biased "
-            "low. Free the magnetic broadening with `plan=\"magnetic_width\"` and refit."
+            "low. Free the magnetic broadening with `plan=\"magnetic_width\"` and refit. "
+            "The check was measured on Cr2WO6 and LaMnO3, and is untested beyond them. An "
+            "impurity or a wrong peak shape under the magnetic lines could look the same."
         ),
     ),
     "MICROABSORPTION_SKIPPED": HelpEntry(
@@ -4943,8 +4968,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The pdCIF held no gross intensity column, so the reader took "
             "`_pd_proc_intensity_net`, which the pdCIF dictionary defines as the values "
             "after background subtraction. The numbers are used as the file states them. "
-            "Whether a background still needs refining is your call, and the next "
-            "diagnostic says when the column contradicts its label."
+            "Whether a background still needs refining is your call. The value is the "
+            "column's smallest y/σ. A subtracted pattern comes near 0 between its peaks. A "
+            "smallest value well above that means that a background was left in, or that "
+            "the range holds no empty baseline, and the data cannot say which. Where "
+            "`PATTERN_WEIGHT_SCALES_AS_ESD` also fires, σ here is the file's weight column "
+            "itself, as the message says."
         ),
     ),
     "PATTERN_INTENSITY_NOT_COUNTS": HelpEntry(
@@ -4980,40 +5009,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "before you quote a number from the fit. Where the message names a beam monitor, "
             "the reader left the values as the file has them: divide each and its esd as the "
             "message says."
-        ),
-    ),
-    "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(
-        title="A peak list may have been read as a scan",
-        description=(
-            "The file has a peak list's suffix, `.pks` or `.udi`, and holds plain columns "
-            "of numbers, so it was read as a measured scan. Its positions are not evenly "
-            "spaced, as a scan's normally are. A peak list has one row for each reflection, "
-            "and a refinement against it means nothing even where Rwp looks reasonable. Open "
-            "the file and see which it is. The positions of a peak list go to "
-            "`rietx.index_pattern`. A scan measured with a changing step can be used as it is."
-        ),
-    ),
-    "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
-        title="A net intensity column still carries background",
-        description=(
-            "The file's `_pd_proc_intensity_net` column is labelled background-subtracted "
-            "but never comes within 5σ of zero. Either a background was left in, or the "
-            "fitted range holds no empty baseline; the data cannot say which. The reader "
-            "leaves the numbers as they are, and the code's value is the "
-            "column's smallest y/σ. Tell the readings apart first: compare y with "
-            "y − `_pd_proc_intensity_bkg_calc` where the file states one, and look for an "
-            "empty stretch of baseline. If a background was left in, hold that curve "
-            "additively (`BackgroundFixedPlusChebyshev`) when y − it reaches zero, "
-            "otherwise refine a Chebyshev background, with a hump component for a broad "
-            "amorphous or capillary hump. Where "
-            "`PATTERN_WEIGHT_SCALES_AS_ESD` also fires, σ here is the file's weight "
-            "column itself, as the message says. The 5σ "
-            "threshold was measured on four unrelated deposits labelled net (a "
-            "synchrotron capillary, a laboratory Stoe Stadi-P, a laboratory "
-            "PANalytical MPD Pro and a neutron powder pattern), whose smallest y/σ run "
-            "from 14 to 32, against a synthetic zero baseline. It misfires "
-            "on a subtracted pattern windowed onto a peak cluster with no empty "
-            "baseline in range."
         ),
     ),
     "PATTERN_ROWS_DROPPED": HelpEntry(
@@ -5213,15 +5208,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PATTERN_ZERO_WEIGHT_EXCLUDED": HelpEntry(
-        title="Zero-weight points became excluded regions",
+        title="Points of no weight became excluded regions",
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
-            "not used for refinement, and a GSAS-II `.gpx` histogram's zero weight "
+            "not used for refinement. A run of `.` weights at an end of the scan, on points "
+            "whose calculated intensity is `.` too, is a range the file's authors left out "
+            "of their fit, as GSAS writes it. The message gives its share of the scan and how to fit "
+            "those points. A GSAS-II `.gpx` histogram's zero weight "
             "takes a point out of every sum. FullProf and GSAS-II give a count of zero or "
             "below in a FullProf `Ins = 0` file no weight. The reader turned each run of such points "
             "into an excluded region, so the fit leaves out exactly those points, and "
             "every other point keeps its weight. The code's value is the number of points "
-            "excluded. Their σ is the Poisson value, a placeholder the fit never reads; "
+            "excluded. Their σ is the file's own or the Poisson value, and the fit never reads it; "
             "remove a region from `excluded_regions` only if you mean to fit those points."
         ),
     ),
@@ -5476,7 +5474,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "an absent phase. To tell them apart, look near the phase's own tick marks "
             "for peaks that no other phase explains. Peaks beside the ticks, or displaced from all of them, mean the cell, "
             "the zero shift or the wavelength is off. No such peaks mean the phase is absent, or too weak "
-            "to refine, and belongs out of the model. With no reflection in the "
+            "to refine. That is expected where it has not formed yet. Take it out of that "
+            "pattern's model. In a series, `prepare=` does so for the patterns where it "
+            "does not exist. With no reflection in the "
             "range, widen the range. Beside a phase fitted by Pawley there is a further case: a "
             "phase whose lines all lie under Pawley lines usually reads this way, "
             "present in the specimen or not, because the Pawley intensities can draw "
@@ -6010,9 +6010,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "neighbour, so it is no evidence that the trajectory is continuous at this "
             "point. Check whether the specimen or the model changed there. The warm start "
             "fails when the fit diverges, raises, carries an error-level finding or fits "
-            "no better than the background alone. If the same "
-            "pattern also carries a finding the chain did not recover from, read that "
-            "first."
+            "no better than the background alone. A pattern the chain stepped over does "
+            "not carry this finding."
         ),
     ),
     "SEQUENTIAL_UNRECOVERED": HelpEntry(
@@ -6390,8 +6389,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_BLOCK_SKIPPED": HelpEntry(
         title="A TOPAS block is not a phase",
         description=(
-            "A `str` block states a cell or sites but no phase name or space group, so "
-            "the reader cannot treat it as a phase. It is kept on the parsed model and "
+            "A `str` block states a cell or sites, and either no space group, or no phase "
+            "name beside a magnetic group. The reader cannot treat it as a phase. It is kept on the parsed model and "
             "not built. Building a structure refuses while other phases build, because "
             "dropping a block that has a cell would leave the phase fractions short. "
             "State the missing name or space group in the file and read it again."
@@ -6505,6 +6504,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "tables use. Dropping the letter would select the other origin without a "
             "warning, because a bare symbol means origin choice 1. The built phase has "
             "the space group the file meant."
+        ),
+    ),
+    "TOPAS_PHASE_UNNAMED": HelpEntry(
+        title="A TOPAS phase without a name was given one",
+        description=(
+            "A `str` block states a space group and a cell but no `phase_name`. Its "
+            "phase is named `phase N`, where N counts the `str` blocks of the file from "
+            "1. Pass that name as `phase=`."
         ),
     ),
     "TOPAS_PHASE_RESTATED_IN_P1": HelpEntry(
@@ -9348,6 +9355,14 @@ def help_key_for(path: str) -> str | None:
 def help_for(path: str) -> HelpEntry | None:
     """The entry for a parameter dot-path, or ``None`` if no family claims it.
 
+    Parameters
+    ----------
+    path
+        A parameter's dot-path, such as ``"phases.0.cell.a"``. The answer is ``None``
+        where no entry covers it.
+
+    Notes
+    -----
     :func:`help_key_for` with the lookup done, for a caller holding one path
     rather than a table of them.
     """

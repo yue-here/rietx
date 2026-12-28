@@ -549,6 +549,36 @@ def test_a_file_stating_lam1_is_not_reported_as_missing_lam(tmp_path):
     assert "SH/L" in row.message
 
 
+def test_a_negative_axial_ratio_is_read_as_the_value_gsas2_draws(tmp_path):
+    """GSAS-II refines ``SH/L`` with no bound and floors it at 0.002 when it
+    draws a peak, so a project can store a negative one its curve never had."""
+    path = tmp_path / "negative.instprm"
+    path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
+                    "Type:PXC\nLam:1.5405\nSH/L:-0.07\n", encoding="utf-8")
+    diagnostics: list = []
+    geometry = read_gsas2_instprm(path, diagnostics=diagnostics).geometry
+    assert (geometry.axial_sl.value, geometry.axial_hl.value) == (0.001, 0.001)
+    (row,) = [d for d in diagnostics
+              if d.code == "GSAS2_INSTPRM_CONVENTION_ASSUMED"]
+    assert "-0.07" in row.message and "0.002" in row.message
+
+
+def test_the_one_point_axial_sum_moves_a_peak_as_a_ratio_1_59_times_larger():
+    """The number the message and the manual quote.  GSAS-II keeps the upper
+    half of an even Gauss-Legendre rule (``psvfcjo.for``), so its two-term rule
+    is one point, at 1/sqrt(3) of the way from 2phi(min) to 2theta.  The shift
+    grows as the ratio squared."""
+    from rietx.model.profiles.fcj import fcj_offsets_weights
+
+    two_theta, half = 30.0, 0.0125
+    images, weights = fcj_offsets_weights(two_theta, half, half, 200)
+    exact = two_theta - np.sum(images * weights)
+    spread = two_theta - np.degrees(np.arccos(
+        np.sqrt(1.0 + 4.0 * half**2) * np.cos(np.radians(two_theta))))
+    one_point = (1.0 - 1.0 / np.sqrt(3.0)) * spread
+    assert np.sqrt(one_point / exact) == pytest.approx(1.59, abs=0.01)
+
+
 # ------------------------------------------------- the Gaussian convention (D1)
 
 

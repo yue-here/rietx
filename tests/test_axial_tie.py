@@ -298,7 +298,7 @@ def test_a_verify_trial_measures_the_stage_apply_runs(data):
     before = ref.run_stage(data, rx.Stage("scale", ["phases.*.scale"]),
                            telemetry=False).statistics.chi2
     action = SuggestedAction(kind="refine_axial_asymmetry", parameter_paths=[SL],
-                             rationale="", confidence=0.5)
+                             rationale="")
     trial = predict_then_verify(ref, data, action)
     assert _rows(ref)[1].tie is None
     applied = ref.run_stage(data, stage_for(action).to_stage(), telemetry=False)
@@ -451,9 +451,9 @@ def test_the_one_stage_refit_and_the_report_action_carry_it():
     assert _collapse(PLAN_PRESETS["instrument_calibrate"]()).stages[0].tie_axial_ratios == "auto"
     assert _collapse(PLAN_PRESETS["mccusker_default"]()).stages[0].tie_axial_ratios is False
     action = SuggestedAction(kind="refine_axial_asymmetry", parameter_paths=[SL],
-                             rationale="", confidence=0.5)
+                             rationale="")
     assert stage_for(action).tie_axial_ratios == "auto"
-    other = SuggestedAction(kind="refine_zero_shift", rationale="", confidence=0.5,
+    other = SuggestedAction(kind="refine_zero_shift", rationale="",
                             parameter_paths=["instrument.zero_shift"])
     assert stage_for(other).tie_axial_ratios is False
 

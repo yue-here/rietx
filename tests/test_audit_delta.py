@@ -116,11 +116,11 @@ def test_a_response_given_to_a_code_is_listed_and_passes():
 
 
 def test_a_deletion_and_a_retune_are_listed_and_pass():
-    before = _table('Row("rietx.background.auto.HUMP_TRIGGER", "constant", value=0.05),',
+    before = _table('Row("rietx.background.auto._KNOT_STEP_DEG", "constant", value=0.05),',
                     'Row("GONE", "code", tier=1, ambiguity=1, evidence="physics"),')
-    after = _table('Row("rietx.background.auto.HUMP_TRIGGER", "constant", value=0.04),')
+    after = _table('Row("rietx.background.auto._KNOT_STEP_DEG", "constant", value=0.04),')
     found, bad, text = _run(before, after)
-    assert _whys(found) == [(ad.CHANGED, "rietx.background.auto.HUMP_TRIGGER"),
+    assert _whys(found) == [(ad.CHANGED, "rietx.background.auto._KNOT_STEP_DEG"),
                             (ad.DELETED, "GONE")] and bad == []
     assert "value 0.05 → 0.04" in text
     assert "Deleted:\n  GONE (code), tier 1, ambiguity 1: physics" in text

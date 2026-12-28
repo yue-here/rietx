@@ -405,7 +405,6 @@ CLAIMS: tuple[Claim, ...] = (
                  "displacement since WP-1908, 0.039 deg higher than before; "
                  "1.9.0 read -0.2 and +6.3 ppm and 10.1x, before WP-2002's "
                  "width twin hold (#1113) moved the ignore arm's cell",
-        diagnostics=("EXTRA_PEAK_ON_REFLECTION",),
         features=("extra_components",),
     ),
     Claim(

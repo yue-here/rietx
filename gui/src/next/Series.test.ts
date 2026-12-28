@@ -336,7 +336,7 @@ describe("the Patterns step", () => {
     await settle();
     expect(steps).toEqual([1, 2]);
     expect(runs[0][0]).toEqual({ kind: "series" });
-    expect(runs[0][1]).toContain('rx.refine_sequential(patterns, structure, instrument, x=[…], x_label="T (K)"');
+    expect(runs[0][1]).toContain('rx.refine_sequential(patterns, structure, instrument, x=[...], x_label="T (K)"');
   });
 });
 

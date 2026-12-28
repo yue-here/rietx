@@ -506,6 +506,14 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#2654, a bug): a `Parameter` inside a nested dict loses the range its field declares.** Mike has the fix
+  (`fix/nested-declared-bounds` on his fork). Its pull request was asked for on the issue on 2026-12-27, so nothing is built here.
+  Reproduced at `c00d000f8d` with pydantic 2.14.4: `Atom(occ={"value": 1}, …)` has `occ.min` 0, and the same dict
+  under `Structure.model_validate` has `occ.min` at −∞. `_inherit_declared_bounds` (`schemas/common.py`) takes
+  `info.field_name is not None` for an assignment, and pydantic 2.12 also sets that name on a nested model.
+  A file rietx wrote states every attribute and is unaffected. The same pull request raises the floor to `pydantic>=2.8`,
+  below which `import rietx` fails. Placed here because this WP owns what a `Parameter` holds when nobody stated it.
+  WP-2088, which built the seam, is closed.
 - **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #2597): a function
   that rebuilds a phase does not carry the refine setting over. `change_basis` and
   `standard_setting` now do. Three places still do not:

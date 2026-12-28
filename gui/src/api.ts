@@ -123,6 +123,9 @@ async function arrays(path: string, body?: unknown): Promise<ArrayBuffer> {
  *  parameter the edit removed or redefined (a Chebyshev `c3` under a
  *  P-spline), where a pending edit no longer applies. */
 export interface InstrumentEdit {
+  /** the calls that set what the edit changed of the project's settings: its
+   *  plan, where the geometry changed */
+  calls?: string[];
   node_id: string | null;
   instrument: any;
   released: string[];

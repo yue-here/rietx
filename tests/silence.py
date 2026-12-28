@@ -130,31 +130,6 @@ def _setting_assumed_silent() -> list:
     return [*_setting_assumed("F d -3 m:1"), *_setting_assumed("F m -3 m")]
 
 
-def _pks(rows) -> list:
-    """What the reader says of two bare columns under a peak list's suffix."""
-    import rietx as rx
-
-    found: list = []
-    with tempfile.TemporaryDirectory() as tmp:
-        path = pathlib.Path(tmp) / "rows.pks"
-        path.write_text("".join(f"{t:.2f} {y}\n" for t, y in rows), encoding="utf-8",
-                        newline="\n")
-        rx.read_pattern(path, diagnostics=found)
-    return found
-
-
-def _may_be_peak_list_fires() -> list:
-    """Nine reflections of a cubic cell, no header and no hkl."""
-    from tests.test_readers import _CUBIC_LINES
-
-    return _pks([(t, 100 + i) for i, t in enumerate(_CUBIC_LINES)])
-
-
-def _may_be_peak_list_silent() -> list:
-    """Nine rows of a scan, its 0.013° step printed to two decimals."""
-    return _pks([(10.0 + 0.013 * i, 500 + i % 7) for i in range(9)])
-
-
 def _multiplicity_fires() -> list:
     """A file stating multiplicity 6 for a site nowhere near a 6e position."""
     from tests.test_cif_stated_columns import FE, MULT, O_FAR, _cif
@@ -238,6 +213,20 @@ def _cell_filled_silent() -> list:
     from tests.test_cif_cell_filled import RUTILE, cif
 
     return _read_cif(cif("P 42/m n m", RUTILE))
+
+
+def _occupancy_averaged_fires() -> list:
+    """A full site that exists over half the period: read at 0.5 and said."""
+    from tests.test_cif_modulated_occupancy import CRENEL, cif
+
+    return _read_cif(cif(["N1 N 0 0 0 1"], CRENEL + "N1 0.25 0.5"))
+
+
+def _occupancy_averaged_silent() -> list:
+    """The same site listed at its average."""
+    from tests.test_cif_modulated_occupancy import CRENEL, cif
+
+    return _read_cif(cif(["N1 N 0 0 0 0.5"], CRENEL + "N1 0.25 0.5"))
 
 
 def _cell_tie_fires() -> list:
@@ -725,17 +714,6 @@ def _net_read(offset: float) -> list:
             "_pd_proc_intensity_net": y.tolist()})
         rx.read_pattern(p, diagnostics=found)
     return found
-
-
-def _net_background_fires() -> list:
-    """A net column riding 300 counts above zero everywhere."""
-    return _net_read(300.0)
-
-
-def _net_background_silent() -> list:
-    """The same column returning to zero between its peaks, as a subtracted
-    pattern does (``test_readers.py``'s T6)."""
-    return _net_read(0.0)
 
 
 def _weight_read(weights: list[float]) -> list:
@@ -3172,6 +3150,20 @@ def _pcr_instrument(s_l: str) -> list:
     return found
 
 
+def _gpx_instrument(**sample: float) -> list:
+    """What reading a flat plate's instrument from a ``.gpx`` whose sample
+    parameters state these says."""
+    import rietx as rx
+    from rietx.io.projects.gsas2 import to_instrument
+    from tests.test_projects_gsas2_instrument import _plate
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        to_instrument(_plate(pathlib.Path(tmp), **sample),
+                      rx.Instrument.bragg_brentano(), diagnostics=found)
+    return found
+
+
 def _pcr_shared_biso() -> list:
     from tests.test_projects_fullprof import _SHARED_BISO_SITES
 
@@ -3398,6 +3390,9 @@ SILENCE: dict[str, Pair] = {
         _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
+    "CIF_OCCUPANCY_AVERAGED": Pair(
+        _occupancy_averaged_fires, _occupancy_averaged_silent,
+        "tests/test_cif_modulated_occupancy.py"),
     "CIF_PARENT_CONTRADICTED": Pair(
         _parent_contradicted_fires, _parent_contradicted_silent, "tests/test_cif_parent.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
@@ -3451,6 +3446,14 @@ SILENCE: dict[str, Pair] = {
         _occ_unequal_fires, _occ_unequal_silent, "tests/test_projects_fullprof.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
+    "GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED": Pair(
+        functools.partial(_gpx_instrument, Transparency=0.4),
+        functools.partial(_gpx_instrument, Transparency=0.0),
+        "tests/test_projects_gsas2_instrument.py::test_a_term_with_no_known_meaning_is_left_and_named"),
+    "GSAS2_GPX_ROUGHNESS_UNPHYSICAL": Pair(
+        functools.partial(_gpx_instrument, SurfRoughA=1000.0, SurfRoughB=0.5),
+        functools.partial(_gpx_instrument, SurfRoughA=0.6, SurfRoughB=0.5),
+        "tests/test_projects_gsas2_instrument.py::test_a_roughness_that_strengthens_the_low_angles_is_read_and_said"),
     "GSAS2_CIF_FIELD_NOT_WRITTEN": Pair(_phase_cif_fires, _phase_cif_silent,
         "tests/test_projects_gsas2.py::test_a_term_at_its_off_state_is_no_loss_to_the_phase_cif"),
     "GSAS2_GPX_CONSTRAINT_NOT_CARRIED": Pair(
@@ -3614,10 +3617,6 @@ SILENCE: dict[str, Pair] = {
         "tests/test_divergence_slit.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(
         _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
-    "PATTERN_MAY_BE_PEAK_LIST": Pair(
-        _may_be_peak_list_fires, _may_be_peak_list_silent, "tests/test_readers.py"),
-    "PATTERN_NET_HAS_BACKGROUND": Pair(
-        _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(
         _sigma_nonpositive_fires, _sigma_nonpositive_silent,
         "tests/test_readers_robust.py"),

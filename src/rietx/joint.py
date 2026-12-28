@@ -91,6 +91,7 @@ from .optimize.least_squares import (
     _multi_closures,
     _refuse_joint_preview,
     covariance_estimates,
+    covariance_jacobian,
     rechart_outcome,
     run_multi_least_squares,
     stationary_columns,
@@ -99,8 +100,10 @@ from .optimize.least_squares import (
 from .optimize.lm import ProfileStop
 from .optimize.statistics import (
     background_absorption,
+    blank_unmeasured_pairs,
     compute_statistics,
     extra_peak_absorption,
+    resolved_correlation,
     roughness_absorption,
 )
 from .params.multi import (
@@ -162,7 +165,6 @@ from .refine import (
     _empty_match_findings,
     _escaped_cell_paths,
     _every_phase_unseen,
-    _extra_peak_diagnostics,
     _fit_range,
     _fitted_scale_theta,
     _fixed_literal_diagnostics,
@@ -300,6 +302,7 @@ from .schemas.pattern import (
 )
 from .schemas.plan import PlanSpec, check_phase_support_sigma
 from .schemas.results import (
+    CorrelationMatrix,
     Identifiability,
     PatternResult,
     RefinedParameter,
@@ -420,9 +423,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_roughness_regime_diagnostics": (
         (PATTERN,), "a roughness model is declared on one instrument and "
                       "judged over that pattern's range"),
-    "_extra_peak_diagnostics": (
-        (PATTERN,), "a declared peak lives on one instrument's "
-                      "extra_components, against that pattern's ticks"),
     "_width_census_diagnostics": (
         (PATTERN,), "the census is one pattern's channels against one "
                       "instrument's fitted widths (WP-1336); a joint fit that "
@@ -3342,7 +3342,9 @@ class JointRefinement:
         and its declared peaks are screened on its own rows.  The
         identifiability section quotes the joint matrix's worst correlations
         and softest modes, the fit's, in every pattern's report (WP-2028);
-        it has no exchangeability table, which the joint path does not run.
+        the whole joint matrix is on the result, as
+        ``RefinementResult.identifiability.correlation`` (WP-1990).  The
+        section has no exchangeability table, which the joint path does not run.
 
         The report reads the result's curves and models, which come from a
         compile at the answer (:meth:`_final_compiles`, WP-1421), as a single
@@ -4217,6 +4219,17 @@ class JointRefinement:
         thetas = mt.split(outcome.theta)
         stderr = outcome.stderr_internal
         corr = outcome.correlation
+        # the joint solve's whole correlation matrix, the one ``_top_diagnostics``
+        # thresholds (WP-1990, ruled on #1475), with a pair the data do not
+        # determine blanked as ``check_guards`` blanks it (WP-2050); ``None``
+        # where it was not formed.  The esds below read the solver's own.
+        free_joint = list(mt.free_paths)
+        resolved = _resolved_joint_correlation(
+            outcome, free_joint, [mt.col_map(h) for h in range(n)])
+        joint_correlation = (
+            CorrelationMatrix.from_square(free_joint, resolved)
+            if resolved is not None and len(free_joint) > 1
+            and np.shape(resolved) == (len(free_joint),) * 2 else None)
         n_data = [m.n_points for m in models]
         data_off = np.concatenate([[0], np.cumsum(n_data)]).astype(int)
 
@@ -4439,8 +4452,6 @@ class JointRefinement:
             # phase draws its "(magnetic)" row here too (#278)
             ticks, tick_hkl, tick_support = _tick_rows(model, struct, values)
             per_floors.append(floored_paths(table, _hist_floors(at_bounds, h)))
-            diags.extend(_extra_peak_diagnostics(
-                model, values, ticks, floors=per_floors[h]))
             diags.extend(_background_point_diagnostics(model, table, y_calc))
             # per pattern alone (WP-2005): the pooled statistics carry none,
             # since a pooled one can hide a pattern the model does not describe
@@ -4513,7 +4524,7 @@ class JointRefinement:
                                       answer_runaway, outcome.esd_inflation,
                                       undetermined)
         diagnostics = list(opening_diags) + self._top_diagnostics(
-            outcome, correlation_guard, at_bounds, models)
+            outcome, correlation_guard, at_bounds, models, resolved)
         # which bank determined what, and whether the banks agree (T-5, FIT)
         diagnostics = diagnostics + self._bank_diagnostics(
             models, outcome, weights, per_ycalc, per_ybkg)
@@ -4720,7 +4731,7 @@ class JointRefinement:
             # where nothing was screened, the single fit's empty state
             identifiability=_joint_identifiability(
                 outcome, mt.free_paths, absorption_table, peak_table,
-                rough_table),
+                rough_table, joint_correlation, resolved),
             # every pattern's held package defaults, keyed as the rows
             # above: ``pattern.<h>.`` for a pattern's own (WP-2369)
             instrument_at_defaults=_joint_instrument_at_defaults(models, mt),
@@ -5076,7 +5087,7 @@ class JointRefinement:
                 + tof_banks.reference_not_highest(models, mt))
 
     def _top_diagnostics(self, outcome, correlation_guard, at_bounds,
-                         models) -> list[Diagnostic]:
+                         models, resolved=None) -> list[Diagnostic]:
         mt = self.mtable
         free = mt.free_paths
         report = GuardReport()
@@ -5093,12 +5104,12 @@ class JointRefinement:
             mt, models, check_texture_positive)
         report.nonpositive_peak_width = _first_per_path(
             mt, models, check_peak_width_positive)
-        if outcome.correlation is not None and len(free) > 1:
+        if resolved is not None and len(free) > 1:
             # the single fit's loop (``check_guards``' rule), on the joint
-            # correlation matrix
+            # correlation matrix the result carries (WP-1990), a pair the
+            # data do not determine never crossing the threshold (WP-2050)
             report.high_correlations, report.flat_directions = (
-                _correlation_findings(np.asarray(outcome.correlation), free,
-                                      correlation_guard))
+                _correlation_findings(resolved, free, correlation_guard))
         if outcome.jac is not None and len(free) > 1:
             try:
                 # the matrix the covariance cut (``check_guards``' rule)
@@ -5110,6 +5121,36 @@ class JointRefinement:
         report.at_bounds = at_bounds
         return (_guard_diagnostics(report) + _size_sharing_diagnostics(mt)
                 + _peak_equation_sharing_diagnostics(mt))
+
+
+def _resolved_joint_correlation(outcome, free: list[str],
+                                col_maps: list[np.ndarray]) -> np.ndarray | None:
+    """The joint solve's correlation matrix as ``check_guards`` reads a single
+    fit's (WP-2050): every direction the Jacobian cannot resolve projected out,
+    so a pair the data do not determine is ``nan`` and never a number.  The
+    result's matrix and the ``HIGH_CORRELATION`` loop both read this one, so
+    they cannot disagree (WP-1990).  ``None`` where no correlation was formed.
+    It is resolved on every row the covariance held, so a direction only a soft
+    restraint or a background penalty fixes stays determined, as in a single fit.
+    ``col_maps`` is each pattern's columns (``MultiParameterTable.col_map``), which
+    keep the cut from growing with the patterns in the dense layout as in the
+    blocked one (:func:`~rietx.optimize.statistics.error_columns`).
+
+    The single fit's guards, word for word: a Pawley solve (``n_aux``) keeps
+    the solver's matrix, a column that moved nothing is ``nan``, and a Gram that does not eigensolve is the stage's
+    ``COVARIANCE_UNAVAILABLE`` to report, not a second raise.
+    """
+    if outcome.correlation is None:
+        return None
+    corr = np.asarray(outcome.correlation)
+    if outcome.jac is not None and not outcome.n_aux and len(free) > 1:
+        try:
+            corr, _ = resolved_correlation(corr, covariance_jacobian(outcome, free),
+                                           col_maps)
+        except np.linalg.LinAlgError:
+            if getattr(outcome, "covariance_error", None) is None:
+                raise
+    return blank_unmeasured_pairs(corr, outcome.stderr_internal)
 
 
 def _refuse_pattern_count(result: RefinementResult, n: int) -> None:
@@ -5364,6 +5405,8 @@ def _joint_identifiability(outcome, free: list[str],
                            background: dict[str, float],
                            peaks: dict[str, float],
                            roughness: dict[str, float],
+                           correlation: CorrelationMatrix | None = None,
+                           resolved: np.ndarray | None = None
                            ) -> Identifiability | None:
     """The joint result's identifiability carrier (WP-1341, WP-2028).
 
@@ -5372,33 +5415,43 @@ def _joint_identifiability(outcome, free: list[str],
     ``check_guards`` measures after its loop, asked here of the **joint**
     matrix, since that is what was solved (#1205's ruling): the worst |ρ|
     pairs of the joint correlation, which ``HIGH_CORRELATION`` thresholds,
-    and the softest modes of the joint unit-column normal matrix, named by
-    the joint paths (shared bare, a pattern's own ``pattern.<h>.``).  A mode
+    and the softest modes of the joint unit-column normal matrix, restraint and
+    penalty rows included as in a single fit, named by the joint paths (shared bare, a pattern's own ``pattern.<h>.``).  A mode
     can then mix a shared B with each pattern's scale, which no pattern's
     own rows can show.  The single fit's held-parameter exchangeability scan
     is not run: the ruling named the two tables, and the scan re-compiles a
     model, which a joint fit has one of per pattern.
 
+    ``correlation`` is the whole joint matrix as the result stores it (WP-1990)
+    and ``resolved`` the same matrix as an array, with a pair the data do not
+    determine blanked (WP-2050): ``top_correlations`` reads that one, so a
+    pair it quotes is the field's entry bit for bit.
+
     ``None`` where nothing was measured, the single fit's empty state.
     """
     top: list = []
     modes: list = []
-    if outcome.correlation is not None and len(free) > 1:
-        top = top_correlations(np.asarray(outcome.correlation), free)
+    if resolved is not None and len(free) > 1:
+        top = top_correlations(np.asarray(resolved), free)
     if outcome.jac is not None and len(free) > 1:
         try:
-            modes = soft_modes(outcome.jac, free)
+            # every row the solve held, a restraint's and a background
+            # penalty's with the data's, as a single fit's Jacobian has them
+            modes = soft_modes(outcome.jac if outcome.jac_all_rows is None
+                               else outcome.jac_all_rows, free)
         except np.linalg.LinAlgError:
             # ``check_guards``' rule: the covariance already failed to form and
             # said so (COVARIANCE_UNAVAILABLE); anywhere it formed, stay loud
             if getattr(outcome, "covariance_error", None) is None:
                 raise
-    if not (background or peaks or roughness or top or modes):
+    if not (background or peaks or roughness or top or modes
+            or correlation is not None):
         return None
     return Identifiability(background_absorption=background,
                            extra_peak_absorption=peaks,
                            roughness_absorption=roughness,
-                           top_correlations=top, soft_modes=modes)
+                           top_correlations=top, soft_modes=modes,
+                           correlation=correlation)
 
 
 def _row_shared(mtable, entry) -> bool:

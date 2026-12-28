@@ -133,7 +133,8 @@ briefs are in the session transcript; the measurements behind them are summarise
   GSAS-II and FullProf bound none of U, V, W, X, Y; GSAS-II floors the computed Gaussian
   variance and Lorentzian width at each reflection, as rietx does; FullProf substitutes a
   default width when one goes negative; TOPAS's table has no TCHZ row. Next session.
-- **`auto_background`'s pick**: option 1, keep the pick at tier 3. Measured before asking:
+- **`auto_background`'s pick**: option 1, keep the pick at tier 3. **Replaced by Yue on
+  2026-12-27**: 3° knots always, no air term (`2017-batch/always_3_20261227_summary.md`). Measured before asking:
   the hump score separates lab from synchrotron data rather than detecting a hump (0.10-2.3
   on all 25 lab patterns, 0.036-0.067 on five synchrotron or low-background ones), and on
   seven real patterns refitted four ways no near-trigger choice moved a cell, scale or Biso

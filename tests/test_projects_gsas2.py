@@ -477,6 +477,31 @@ def test_a_global_nobody_vouched_for_refuses_the_whole_file(tmp_path):
     assert "ALLOWED_GLOBALS" in str(caught.value)
 
 
+def test_a_project_saved_by_the_packaged_gsas2_reads_as_the_older_one(tmp_path):
+    """GSAS-II became a package, so its classes pickle as ``GSASII.GSASIIobj``,
+    and numpy 2 names the masked array's module ``numpy.ma``.  A GLOBAL opcode
+    is two text lines, so respelling them in a vendored project is exactly what
+    the newer program writes."""
+    old = MAGNETIC.read_bytes()
+    new = old.replace(b"cGSASIIobj\n", b"cGSASII.GSASIIobj\n").replace(
+        b"cnumpy.ma.core\nMaskedArray\n", b"cnumpy.ma\nMaskedArray\n")
+    assert new.count(b"cGSASII.GSASIIobj\nG2VarObj\n") == 1
+    assert new.count(b"cnumpy.ma\nMaskedArray\n") == 1
+    path = tmp_path / "packaged.gpx"
+    path.write_bytes(new)
+    ours, theirs = read_gsas2_gpx(path), read_gsas2_gpx(MAGNETIC)
+    assert ours.constraints == theirs.constraints
+    assert ours.phases == theirs.phases
+
+
+@pytest.mark.parametrize("module", ["GSASII.GSASIIobj", "GSASIIobj"])
+def test_another_name_of_the_same_module_is_still_refused(tmp_path, module):
+    path = tmp_path / "other.gpx"
+    path.write_bytes(b"\x80\x02c" + module.encode() + b"\nLoadID\nq\x00.")
+    with pytest.raises(Gsas2GpxError, match=module + r"\.LoadID"):
+        read_gsas2_gpx(path)
+
+
 def test_a_refused_global_is_refused_even_after_good_items(tmp_path):
     """Half a project is not a model, so the file is refused entire."""
     path = tmp_path / "late.gpx"

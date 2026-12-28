@@ -27,11 +27,6 @@ two-column export with a ``#`` header is the commonest shape there is, and
 counting those lines against it closed the escape for exactly the files it was
 written to let out.
 
-**A file let out is still checked for a scan's one property**, an even step
-(:func:`uneven_steps`).  Columns of plain numbers are what a bare peak list looks
-like too, so a file whose positions step unevenly opens with
-``PATTERN_MAY_BE_PEAK_LIST`` (``readers._peak_list_diagnostics``).
-
 Revisit the day a real ``.pks`` or ``.udi`` turns up: with a sample the match
 can become content-based like ``.dif``'s, and this module's whole reason for
 being different disappears.
@@ -40,10 +35,7 @@ being different disappears.
 from __future__ import annotations
 
 import re
-from decimal import Decimal
 from pathlib import Path
-
-import numpy as np
 
 from ...schemas.pattern import PatternData
 from .base import HEAD_BYTES, PatternFormat, head, looks_binary
@@ -92,28 +84,6 @@ def _reads_as_plain_columns(p: Path) -> bool:
     if len(rows) < _MIN_ROWS:
         return False
     return all(_NUMERIC_ROW.match(s) for s in rows)
-
-
-def uneven_steps(x: np.ndarray) -> bool:
-    """Whether positions step by more than their own printing can explain.
-
-    A scan steps by one amount.  A position printed to d decimals is off by at
-    most half a unit in the last place, so a step is off by at most one unit and
-    two steps of an even scan differ by at most two.  d is the most decimals any
-    position carries, since a float has lost its trailing zeros.  A program that
-    works positions out in single precision, as start + i × step, prints more
-    digits than it holds: the product and the sum are each rounded, so a position
-    is off by up to one of that precision's spacings and two steps differ by up
-    to four.  A printed single-precision number carries both errors, so the bound is
-    their sum.  Reflections differ by degrees, far past it."""
-    x = np.asarray(x, dtype=np.float64)
-    if x.size < 3:
-        return False
-    printed = 10.0 ** min(0, *(Decimal(repr(float(v))).normalize().as_tuple().exponent
-                               for v in x))
-    single = float(np.spacing(np.float32(np.abs(x).max())))
-    steps = np.diff(x)
-    return bool(steps.max() - steps.min() > 2.0 * printed + 4.0 * single)
 
 
 def looks_peaklist(p: Path) -> bool:
