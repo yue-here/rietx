@@ -152,7 +152,7 @@ to move are declared rather than left to be inferred:
   `solve_magnetic` and the answer it returns (`rietx.strategy.magnetic`:
   `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`; `rietx.strategy.left_out`:
   `RivalDifference`, `ReflectionDifference`) are listed in
-  [API: other programs' files and magnetic structures](api-files-magnetic.md). The *chain* is settled (a propagation vector, candidate
+  [API: magnetic structures and Fourier maps](api-magnetic.md). The *chain* is settled (a propagation vector, candidate
   models per k, one trial refinement per powder-equivalence class, a ranked
   list with an abstention) and the criterion is not: it is a ΔBIC
   ordering at N/f² observations, a tie abstains, and the rungs still
