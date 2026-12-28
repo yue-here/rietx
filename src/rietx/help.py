@@ -9355,6 +9355,14 @@ def help_key_for(path: str) -> str | None:
 def help_for(path: str) -> HelpEntry | None:
     """The entry for a parameter dot-path, or ``None`` if no family claims it.
 
+    Parameters
+    ----------
+    path
+        A parameter's dot-path, such as ``"phases.0.cell.a"``. The answer is ``None``
+        where no entry covers it.
+
+    Notes
+    -----
     :func:`help_key_for` with the lookup done, for a caller holding one path
     rather than a table of them.
     """
