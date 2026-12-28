@@ -248,6 +248,7 @@ disagree.
     large-cell Pawley fits.
   - **Time.** The largest Pawley fit in the tests (H-Nb₂O₅, 528 intensities) takes 13 to 20 s on this loaded
     machine, and the new reading takes 0.001 s of it. In the blocked joint fit it is 0.05 s of 10 s.
+    An extinction screen on PbSO4 forms 271 of them: 0.03 s, in 393 s against 386 s before, one run each.
 
   *Zincite, the cause.* W is 0.0065 deg², so its difference step is 6.5e-9 deg². The fitted U is negative, and
   the reflection at 139.3° keeps a Gaussian variance of only 2.4e-5 deg². The slope of √ changes over that
