@@ -1,6 +1,6 @@
 # WP-2429 — What names a phase stays on that phase
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — PR open
+Milestone: unscheduled · Status: ✅ 2026-12-28 — a constraint, a fitted value or a recorded intensity stays on its phase through any change of the list; one that does not say which phase is meant is refused (PR #2685)
 Track: What fires, and what stays silent
 Depends on: 2140 (the rule for atoms, which this extends)
 
@@ -134,5 +134,30 @@ A blind `decision-check` picked the same option on all seven. Most important fir
 
 ## Handover log
 
-- **2026-12-28** — opened. A tie or a restraint on one phase could move to another when the list of phases changed. No open
-  WP owns this: WP-2140 and WP-1991 are closed.
+- **2026-12-28** — a tie or a restraint now stays on the phase it was given for. Before, putting another
+  phase in its place, or changing the list of phases, could move the constraint to a different phase without a word. A
+  phase can be renamed while others are added or removed. Where rietx cannot tell which phase is meant, it stops and says
+  what to do. Some edits that went through before stop there now (§ What stops now). A series, a merge and a step picked
+  from another branch no longer mix up two atoms or phases that share a place in the list. The work is closed (PR #2685).
+
+  *Where it is filed.* No open WP owns this. WP-1991 and WP-2140 are closed, and `TEMPLATE.md` sends what a closed WP's fix
+  did not cover to a new one.
+
+  *Measured* (Windows 11, `[dev]`, Python 3.12, no jax). Fast suite: 28772 passed, 655 skipped, 30 xfailed and 3 failed, on the branch before main moved to `38a14247cb`. The three were documentation checks (a stale name in a docstring, a page over its size cap). They are fixed and pass. With `38a14247cb` merged in, the related files, the documentation checks and the files that merge touches: 1963 passed, 2 skipped. The full fast suite was not repeated there.
+  Related slow rows: 128 passed, 10 xfailed, none failed, in 19 files, before that merge. `tests.reader_output`: unchanged, exit 0. Main's own count was not measured here. The full slow
+  suite is started on the branch after the last push.
+
+  *Cost.* An edit of one value, on two phases of 300 atoms each with a tie between them: 0.30-0.40 s, against 0.25-0.38 s before.
+  The check in `fit`, `run_stage` and each verb takes 5 µs where nothing moved.
+
+  *Review.* `/code-review high --fix` found five defects, all fixed. A verb such as `set_values` recorded a step
+  with a constraint on the wrong phase, and a checkout then took that step as right. A phase `prepare` adds lost its recorded intensities
+  between patterns. The refusal's advice on a restraint did not work. A `constrain` that edits the
+  structure put one phase's cell on another, on main too. An atom under a removed atom's label was read as that atom in a series and
+  in `cherry_pick`.
+
+  *Generality*, by the `generality-review` agent, on the tree before those five fixes. No row of the table changes. Renaming by
+  contents, the refusal in `edit` and the warning for a taken name: `holds`. The refusal after a change in place:
+  `weak`, for the verbs that did not ask. Answer: fixed, by the first of the five. `predict` needs no check, since it reads values and no
+  tie. The series and the merge: `weak`, since neither says what it leaves out. Answer: not added. Nobody asked
+  for the message, and it goes to the maintainer as a proposal.
