@@ -472,7 +472,9 @@ Turn it on for the fits you will read: the first of a batch, the last, one you w
 The fit's `fit_end` event carries the rungs' wall time as `stage_report_seconds` ([Events](refinement.md#events)), on a cancelled run too.
 No stage span holds that time, because each rung is built after one `stage_end` and before the next `stage_start`.
 The rungs are read off states the plan already visits, so the fitted values are bit-identical to a run without them.
-A cancelled run keeps the rungs of the stages that completed.
+A cancelled run keeps the rungs already built.
+A stop set while a rung is being built drops that rung and keeps its stage, which has finished.
+After the last stage `fit` then returns its result, one rung short.
 Each rung's veto reads the whole plan, so a rung answers "what will this plan still not fix?".
 
 A rung is a projection of the report, not a second report.
