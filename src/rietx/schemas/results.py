@@ -886,9 +886,12 @@ class PhaseQuantity(Base):
         scale that the last stage held, or no known cell mass.
         ``QuantitativePhaseAnalysis.unmeasured_phases`` lists such phases.
     weight_fraction_stderr
-        That fraction's esd. ``None`` where the fraction is, where the fit gave no
-        esd for some phase's scale, and where only this phase of several has a
-        fraction. It is 0 for the only phase of a model, whose fraction is always 1.
+        That fraction's esd. A scale that the last stage did not refine adds nothing
+        to it, and ``conditional_on`` lists that scale on its own phase's row.
+        ``None`` where the fraction is, where the fit refined no scale or gave no
+        esds, where the data did not measure a refined scale, and where only this
+        phase of several has a fraction. It is 0 for the only phase of a model,
+        whose fraction is always 1.
     mole_fraction, mole_fraction_stderr
         The phase's mole fraction counted in unit cells, from 0 to 1, and its esd.
         ``None`` where the weight fraction is, where the cell has no mass, where a
@@ -1194,8 +1197,8 @@ class QuantitativePhaseAnalysis(Base):
     scale_cov
         The covariance of the scales that the fractions were formed from, in the
         order of ``scale_cov_paths``. ``Refinement.qpa`` takes it as ``scale_cov=``.
-        ``None`` where there was none, or where the fit gave no esd for one of the
-        scales.
+        The row and column of a scale that was not refined are 0. ``None`` where
+        there was none, or where the data did not measure a refined scale.
     scale_cov_paths
         The dot-path of each scale in ``scale_cov``. ``None`` where that is.
     """
@@ -1774,10 +1777,12 @@ class GeometryTable(Base):
     distances
         One row per neighbour of each atom, bonded or not. A bond between two sites
         is listed from each end, so the bonded rows that start at an atom count its
-        neighbours. A table asked for with a ``GeometryRequest`` holds only the rows
+        neighbours. Two atoms that share one site each have a row, so count that
+        site once. A table asked for with a ``GeometryRequest`` holds only the rows
         it names, here and in ``angles`` and ``torsions``.
     angles
-        One row per pair of bonds at each atom.
+        One row per pair of bonds at each atom, without the pairs that end on one
+        shared site.
     torsions
         One row per chain of three bonds. Empty where the structure has none, or
         where ``notes`` says they were left out. ``None`` in a file from a release
