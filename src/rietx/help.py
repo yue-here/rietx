@@ -7024,8 +7024,8 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
             "setting. Read it off the instrument, because the peak positions cannot "
             "tell you."
         ),
-        typical="`CuKa`, `MoKa`, `CoKa`, `AgKa`, `CrKa`, `FeKa`, or the "
-                "`…Ka1` variant of any of them for a Kα1-only beam",
+        typical="Cu Kα1/Kα2, or Mo, Co, Ag, Cr or Fe; Kα1 alone for a beam with "
+                "Kα2 removed. In Python, `CuKa` and `CuKa1`, and the same for the others",
         anchor="theory/peak-positions.html#wavelength-scales",
     ),
     "wavelength": HelpEntry(
