@@ -11,10 +11,11 @@ name: CI
 #
 #   lint                          ruff over src/tests/examples, the tutorials'
 #                                 format, Vale over the manual, and on a PR the skill size
-#                                 limits against its base; the one job a
-#                                 draft PR runs (~40 s)
-#   changes                       `scope`: docs when a PR changes only the
-#                                 planning set, else code; a push is code
+#                                 limits against its base; the one check a
+#                                 draft PR gets (~40 s)
+#   changes                       `scope`: draft while the PR is one, docs when
+#                                 it changes only the planning set, else code;
+#                                 a push is code
 #   docs                          scope docs: the tests that read the planning
 #                                 set (the job says how that list was measured)
 #   fast py3.11, py3.14  K/4      scope code: the "not slow" suite at both
@@ -42,25 +43,25 @@ name: CI
 # run was skipped.  The legs upload their junit timings, which tests/CLAUDE.md
 # § Budgets in tests reads.
 #
-# The draft guard is that same question answered the other way round.  A job
-# skipped by a conditional reports success to branch protection, while a
-# workflow skipped by a filter never reports at all (GitHub, "Troubleshooting
-# required status checks"), so what a path filter may not do a job-level `if`
-# may.  A WP branch is claimed with a draft PR on its first commit and readied
-# by /wp-handover, so until this the whole matrix fired on every intermediate
-# push: 71 runs over 30 WP branches in the claim ritual's first two days, 41 of
-# them before the handover, 12 on the claim commit alone — 72 job-minutes over
-# a markdown edit.  `ready_for_review` is in the trigger types because it is
-# not one of the defaults, and `gh pr ready` is now what fires the gating run.
-# Off a pull request `github.event.pull_request.draft` is null, which the
-# expression language coerces to 0 and compares equal to false, so push and
-# workflow_dispatch still run in full.  Measured on the PR that landed this
-# (#364): a draft run is lint plus two skipped jobs, and a skipped matrix does
-# not expand — it reports once, under the literal name `fast py${{
-# matrix.python }}`.  So the per-shard contexts exist only from the
-# ready_for_review run onwards, which is the run that gates the merge anyway.
-# Since WP-1506 the guard sits on `changes` and `ci-ok`, and every job that
-# needs `changes` skips with it.
+# A draft runs `lint` and `changes` alone.  A WP branch is claimed with a draft
+# PR on its first commit and readied by /wp-handover, so until this guard the
+# whole matrix fired on every intermediate push: 71 runs over 30 WP branches in
+# the claim ritual's first two days, 41 of them before the handover (#364).
+# `ready_for_review` is in the trigger types because it is not one of the
+# defaults, and `gh pr ready` is what fires the gating run.
+#
+# Two rules keep a ready PR from passing on a draft's run (WP-2413).
+#
+#   * Where the event says draft, `changes` asks the API whether the PR still
+#     is one.  The event holds the state when it was made.  A push and a
+#     `gh pr ready` seconds apart start two runs in one concurrency group, whose
+#     order GitHub does not guarantee, and the push's run, still saying draft,
+#     could cancel the ready one.  Whichever run survives now tests a ready PR,
+#     and so does a re-run of a draft's run.
+#   * On a draft `ci-ok` reports under another name.  A required job skipped by
+#     an `if` reports success, while a required check that never reports blocks
+#     the merge (GitHub, "Troubleshooting required status checks").  So a PR
+#     whose tests never ran waits for `ci-ok`, even if an event is lost.
 #
 # The full suite (slow real-data acceptance included), macOS, Windows and
 # torch run in nightly.yml.
@@ -218,16 +219,17 @@ jobs:
         run: .venv/bin/python -m tests.reader_output --cap
 
   changes:
-    # Which suite this run needs, as `scope`: `docs` when every file the PR
-    # changes is in the planning set, `code` otherwise.  HEAD is GitHub's
-    # merge of the PR into its base, so HEAD^1 is the base and the diff is the
+    # Which suite this run needs, as `scope`: `draft` (none) while the PR is a
+    # draft, `docs` when every file the PR changes is in the planning set,
+    # `code` otherwise.  A draft is one the event and the API both call a
+    # draft, so an API that lags or does not answer runs the tests.  HEAD is
+    # GitHub's merge of the PR into its base, so HEAD^1 is the base and the diff is the
     # whole PR, whichever push this run is for.  --no-renames lists both sides
     # of a rename, so a file moved into docs/wp/ still counts where it came
     # from.  A push or a manual run is always `code`: 51 of main's 240 runs in
     # the month to 2026-09-27 were cancelled by the next push, and a docs-only
     # successor that skipped the matrix would leave the cancelled merge
     # untested.
-    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -239,6 +241,9 @@ jobs:
       - id: scope
         env:
           EVENT: ${{ github.event_name }}
+          EVENT_DRAFT: ${{ github.event.pull_request.draft }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
           PLANNING: '^(docs/(wp|milestones|releases)/|docs/(ROADMAP|DESIGN|DESIGN-RULES|rulings)\.md$|tests/test_docs_consistency\.py$|\.claude/(agents|skills/(issue-review|pr-review|steward|wp-handover|wp-start))/|\.claude/settings\.json$|\.claude/hooks/(handover_owed|no_top_level_cd|session_start|worktree_create|worktree_only|worktree_remove|wp_claim)\.py$)'
         run: |
           scope=code
@@ -247,6 +252,13 @@ jobs:
             printf '%s\n' "$files"
             if [ -n "$files" ] && ! grep -qvE "$PLANNING" <<< "$files"; then
               scope=docs
+            fi
+            if [ "$EVENT_DRAFT" = true ]; then
+              draft=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft) || draft=unknown
+              echo "the event says draft; draft now: $draft"
+              if [ "$draft" = true ]; then
+                scope=draft
+              fi
             fi
           fi
           echo "scope=$scope" | tee -a "$GITHUB_OUTPUT"
@@ -411,9 +423,10 @@ jobs:
     # needed job failed or was cancelled, and when the suite `changes` chose
     # did not pass: the matrix for `code`, the docs job for `docs`.  A job
     # that skipped where it should have run is red here, not a quiet pass.
-    # A draft skips this too, and a skipped check reports success, which is
-    # safe because a draft cannot merge.
-    if: always() && github.event.pull_request.draft != true
+    # On a draft it reports under another name, so the required `ci-ok` stays
+    # unreported until the tests have run (the header's draft rules).
+    name: ${{ needs.changes.outputs.scope == 'draft' && 'draft, tests not run' || 'ci-ok' }}
+    if: always()
     needs: [lint, changes, docs, fast, fast-jax]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -425,7 +438,8 @@ jobs:
           jq -e '
             def ok($job): .[$job].result == "success";
             ok("lint") and ok("changes")
-            and (if .changes.outputs.scope == "docs" then ok("docs")
+            and (if .changes.outputs.scope == "draft" then true
+                 elif .changes.outputs.scope == "docs" then ok("docs")
                  else ok("fast") and ok("fast-jax") end)
             and all(.[]; .result == "success" or .result == "skipped")
           ' <<< "$NEEDS"
