@@ -116,6 +116,8 @@ and #2686, which this branch contains.
 *Text corrected on the way.*
 - `ExchangeRow` said a partner's number is a share. It passed 25 in a test fit, since partners can cancel.
 - `LinearRestraint` and `ExpressionRestraint` said nothing reads `label`. The messages about a restraint print it.
+- The comment on `AbsorptionCorrection.skipped` said no correction was applied, and `OutsideSpan` gave some of the reasons
+  for `None` and left out others.
 
 *Review.* `/code-review high --fix` found eight faults in ten entries, and all were corrected. Five gave a wrong or missing
 reason for an empty value. The others were a plate declared not to absorb, called one of unknown thickness, a source that a
@@ -133,7 +135,7 @@ generality judge: no row of the audit table and no heuristic changed.
 (mustachefeeling) works in that area, so ask first. Without him, the constant-wavelength models of
 `schemas/instrument.py`, `solve/fourier.py`, `ReflectionRow`, `StructureFigure`, `PlanSpec`, `GuardFinding`, `PlanInfo`,
 `Provenance`, `HelpEntry` and `TieSpec` hold about 110 fields. This branch contains #2686's commits, so its PR stays a
-draft until #2686 merges. PR #PRNUM.
+draft until #2686 merges. PR #2687.
 
 ### 2026-12-28 (3rd session) — the second slice
 
