@@ -505,23 +505,29 @@ def test_the_stream_says_that_something_changed(window):
     assert frame["agent"]["mode"] == "approval" and frame["agent"]["n"] > 0
 
 
-def test_every_move_of_the_head_gives_the_fits_esds_and_an_edit_none(tmp_path):
-    """Accept, Go back, ⌘Z, ⇧⌘Z and Restore, on a mixture: each esd is the fit's
-    own to ``RECORD_AGREEMENT``, whoever reads it (WP-1990; WP-2404 found the
-    weight fractions' gone after Accept)."""
+def mixture_window(folder):
+    """A served window on two phases, fitted once in it: the session and its server."""
     from tests.test_project import _write_xye
     from tests.test_refine_synthetic import perturbed_models, synthesize
 
     structure, ins = perturbed_models()
     structure.phases.append(_second_phase())
     project = Project.create(
-        tmp_path / "mix.rex", structure=structure, instrument=ins,
-        pattern=_write_xye(tmp_path / "mix.xye", synthesize(extra_phases=[_second_phase()])))
-    session = GuiSession(project, state_dir=tmp_path / "state")
+        folder / "mix.rex", structure=structure, instrument=ins,
+        pattern=_write_xye(folder / "mix.xye", synthesize(extra_phases=[_second_phase()])))
+    session = GuiSession(project, state_dir=folder / "state")
     server = serve(session, port=0, open_browser=False, block=False)
+    session.run({"kind": "fit"})
+    session._worker.join(120)
+    return session, server
+
+
+def test_every_move_of_the_head_gives_the_fits_esds_and_an_edit_none(tmp_path):
+    """Accept, Go back, ⌘Z, ⇧⌘Z and Restore, on a mixture: each esd is the fit's
+    own to ``RECORD_AGREEMENT``, whoever reads it (WP-1990; WP-2404 found the
+    weight fractions' gone after Accept)."""
+    session, server = mixture_window(tmp_path)
     try:
-        session.run({"kind": "fit"})
-        session._worker.join(120)
         live = attach(state_dir=tmp_path / "state")
         mine, own = _head(session), _derived(live.result())
         assert {"wt larger cell", "V 1"} <= own.keys()
