@@ -83,6 +83,7 @@
   import Plan from "./Plan.svelte";
   import Report from "./Report.svelte";
   import Text from "./Text.svelte";
+  import { edits } from "./edits";
   import { HEAD, WindowUndo, forward, stepBack } from "./undo";
   import Pattern from "./Pattern.svelte";
   import { dropsFor, type StatusReadout } from "./readout";
@@ -632,7 +633,8 @@
     // drawn on the Pattern graph, and listed in the workflow's first step
     const peak = wf === "index" && (graph === "pattern" || (modelUp && step === 0)) ? peaksPayload?.peaks?.find((p) => p.index === selectedPeak) : null;
     const view: OnScreen = {
-      graph, two_theta: graph === "map" ? seriesZoom : graph === "pattern" ? viewed : null,
+      graph, two_theta: graph === "map" ? seriesZoom : graph === "pattern" ? viewed
+        : graph === "background" ? backgroundPanel?.zoomedTo() ?? null : null,
       selected: [...new Set(pickedItems.map((item) => item.path))],
       selected_peak: peak?.two_theta ?? null,
       // the Map draws the marked pattern's profile under its rows, by its name
@@ -709,7 +711,12 @@
     showModelTab("history");
   }
 
-  const head = $derived(run?.head ?? project?.head ?? null);
+  const serverHead = $derived(run?.head ?? project?.head ?? null);
+  /** The head the panels read at while the Background graph waits for the
+   *  curve of its own edit (`onlead`, WP-2431): a new head sends each of them
+   *  to the server, ahead of that curve. */
+  let leading = $state.raw<{ path: string; head: string | null } | null>(null);
+  const head = $derived(leading && leading.path === project?.path && !busy ? leading.head : serverHead);
   /** An offer said on the status bar, its row in sight. */
   async function showOffer() {
     const node = agentSaid?.notice?.node;
@@ -877,27 +884,52 @@
    *  run frame may report one at a time after the checkouts land. `jumpTo` is
    *  the node History last moved the head to: ⌘Z does not take that move back.
    *  A run is one step: the nodes its stages make while it is in flight are
-   *  read as one move, when it ends. */
+   *  read as one move, when it ends.
+   *
+   *  An edit's answer names its node, which is recorded there (`headAt`), so
+   *  two edits the page hears of at once are two steps, and a ⌘Z that waited
+   *  for an edit finds its step (WP-2431). `headTo` holds each node recorded
+   *  that way or checked out, in order, until the page's own head catches up.
+   *  `headSeen` is that head, as last read here. */
   let headWas: { path: string; head: string } | null = null;
-  const headTo = new Set<string>();
+  let headSeen: string | null = null;
+  let headTo: string[] = [];
   let jumpTo: string | null = null;
+  /** The head is at `at`, moved by anything but ⌘Z's own step. */
+  function headAt(at: string) {
+    if (!headWas || headWas.head === at) return;
+    undoHistory.moved(headWas.head, at, jumpTo === at);
+    jumpTo = null;
+    undoTick += 1;
+    headWas = { ...headWas, head: at };
+  }
+  edits.onnode = (node) => {
+    // an Apply and a run are one step each, read when they end
+    if (applying || refining || busy || headWas?.path !== project?.path || headWas?.head === node) return;
+    headTo.push(node);
+    headAt(node);
+  };
   $effect(() => {
     const at = head, path = project?.path ?? null, running = underway;
     untrack(() => {
       if (!at || !path) {
-        headWas = null;
+        headWas = headSeen = null;
+        headTo = [];
         return;
       }
       if (running && headWas?.path === path) return;
-      if (headWas && headWas.path === path && headWas.head !== at) {
-        if (headTo.has(at)) headTo.delete(at);
+      if (!headWas || headWas.path !== path) {
+        headWas = { path, head: at };
+        headTo = [];
+      } else if (at !== headSeen) {
+        const known = at === headWas.head ? headTo.length - 1 : headTo.indexOf(at);
+        if (known >= 0) headTo.splice(0, known + 1);
         else {
-          undoHistory.moved(headWas.head, at, jumpTo === at);
-          jumpTo = null;
-          undoTick += 1;
+          headTo = [];
+          headAt(at);
         }
       }
-      headWas = { path, head: at };
+      headSeen = at;
     });
   });
 
@@ -934,11 +966,9 @@
     if (text) undoNoteTimer = setTimeout(() => (undoNote = ""), 5000);
   }
 
-  /** One node step in flight: a second ⌘Z waits for it, so two presses
-   *  never check out from a head the first has already moved. A step draws its
-   *  curve, so presses come faster than steps, and each is taken in turn. */
-  let stepping = false;
-  let presses: boolean[] = [];
+  /** Counts the times the presses still waiting were given up: a step was
+   *  refused, so they would be too, or another project opened. */
+  let givenUp = 0;
   /** An Apply in flight (`applyPending`). */
   let applying = $state(false);
 
@@ -947,14 +977,19 @@
    *  regions stay, since a change of one is a step of its own in this list;
    *  the Console sets them again after a `checkout` that would not. */
   async function checkoutStep(node: string): Promise<boolean> {
-    headTo.add(node);
+    // the step's own curve, where the Background graph has drawn it before
+    backgroundPanel?.ahead(node);
+    headTo.push(node);
     try {
       say("call", `ref.checkout(${JSON.stringify(node)})`);
       const out = await api.checkout(node, true);
       for (const line of out.kept ?? []) say("call", line);
+      if (headWas && headWas.path === project?.path) headWas = { ...headWas, head: node };
+      backgroundPanel?.arrived(node);
     } catch (error) {
-      headTo.delete(node);
-      presses = []; // the rest would be refused too
+      headTo = headTo.filter((n) => n !== node);
+      backgroundPanel?.ahead(null);
+      givenUp += 1; // the rest would be refused too
       noteUndo((error as Error).message);
       return false;
     }
@@ -964,8 +999,7 @@
 
   /** A head step from the list, or, past the list, a walk back from the head. */
   async function nodeStep(back: boolean, step: { before: string; after: string; jump?: boolean } | null) {
-    if (stepping || !project) return;
-    stepping = true;
+    if (!project) return;
     try {
       const tree = await api.history();
       const nodes = tree.nodes ?? [];
@@ -992,16 +1026,8 @@
         noteUndo("");
       }
     } catch (error) {
-      presses = [];
+      givenUp += 1;
       noteUndo((error as Error).message);
-    } finally {
-      stepping = false;
-      // whether a press can act is asked at its turn: the step before it, or a
-      // run begun since, decides it
-      while (presses.length && !stepping) {
-        const next = presses.shift()!;
-        if (next ? canUndo : canRedo) undoWindow(next);
-      }
     }
   }
 
@@ -1033,28 +1059,40 @@
 
   /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
    *  its tab brought forward so what changed is on screen. A key `held` down
-   *  steps as fast as the steps land, and stops when it is let go. */
+   *  steps as fast as the steps land, and stops when it is let go.
+   *
+   *  A press waits its turn behind every edit and step on its way (`edits.ts`),
+   *  so it takes back the edit the person just made, wherever in the window it
+   *  was made. Whether it can act is asked at its turn. A refused edit changed
+   *  nothing, so the press that waited for it does nothing. */
   function undoWindow(back: boolean, held = false) {
-    if (stepping) {
-      if (!held) presses.push(back);
-      return;
-    }
-    // an Apply in flight: the press is dropped, rather than checking a node out
-    // between the nodes it is still writing. A run on its way is the same: its
-    // start would move back under it
+    const waited = !edits.idle, given = givenUp;
+    if (waited && held) return;
+    void edits.turn(async () => {
+      if (!waited) return stepWindow(back);
+      if (given !== givenUp || !edits.landed) return;
+      // the page may not have heard of the edit's node yet
+      const at = await api.history().then((tree: any) => tree.head as string | null, () => null);
+      if (at) edits.onnode(at);
+      if (back ? canUndo : canRedo) await stepWindow(back);
+    });
+  }
+
+  async function stepWindow(back: boolean): Promise<void> {
+    // a run on its way: its start would move back under it
     if (applying || refining || asking) return;
     const turns = back ? undoHistory.undo((o) => canAct(o, true))
       : undoHistory.redo((o) => canAct(o, false));
     undoTick += 1;
     if (!turns) {
-      if (peaksFallback(back)) void (back ? indexingPanel?.undo() : indexingPanel?.redo());
-      else if (back) void nodeStep(true, null);
+      if (peaksFallback(back)) await (back ? indexingPanel?.undo() : indexingPanel?.redo());
+      else if (back) await nodeStep(true, null);
       return;
     }
     const moved = turns.find((t) => t.owner === HEAD);
     if (moved) {
       // a head step is its own step: `moved` never joins another
-      void nodeStep(back, moved.state as { before: string; after: string; jump?: boolean });
+      await nodeStep(back, moved.state as { before: string; after: string; jump?: boolean });
       return;
     }
     for (const t of turns) {
@@ -1438,8 +1476,8 @@
     opens += 1;
     // another project's edits are not this one's to take back
     undoHistory = new WindowUndo();
-    presses = [];
-    headTo.clear();
+    givenUp += 1;
+    headTo = [];
     undoTick += 1;
     result = fit;
     plotKey += 1;
@@ -1630,7 +1668,7 @@
     if (!touched) return true;
     if (busy || invalid) return false;
     applying = true;
-    applyRun = applyAll().finally(() => (applying = false));
+    applyRun = edits.turn(() => applyAll().finally(() => (applying = false)));
     return applyRun;
   }
 
@@ -1715,6 +1753,7 @@
       while (applying) if (!(await applyRun)) return;
       if (!(await applyText())) return;
       if (pendingTouched + sliderTouched && !(await applyValues())) return;
+      if (!edits.idle) await edits.settled();
       if (leftFor(path)) return;
       await startRun({ kind: "stage", stage }, echo, stageScript(stage));
     } catch (error) {
@@ -1735,6 +1774,9 @@
         if (!(await applyPending())) return;
         if (leftFor(path)) return;
       }
+      // an edit made just before the press, still on its way, is fitted too
+      if (!edits.idle) await edits.settled();
+      if (leftFor(path)) return;
       if (choice === "plan") await startRun({ kind: "fit" }, planCall(project));
       else await startRun(tickedRun(stagesOn), tickedCall(stagesOn), null);
     } catch (error) {
@@ -2275,8 +2317,9 @@
       if (layered || target?.isContentEditable || typed) return;
       event.preventDefault();
       const back = !event.shiftKey && !again;
-      // during a step the press waits its turn, and is asked again there
-      if (stepping || (back ? canUndo : canRedo)) undoWindow(back, event.repeat);
+      // while an edit or a step is on its way the press waits its turn, and is
+      // asked again there
+      if (!edits.idle || (back ? canUndo : canRedo)) undoWindow(back, event.repeat);
       return;
     }
     // a tab by its place, from a text field too: the chord types nothing
@@ -2553,7 +2596,8 @@
             <Background bind:this={backgroundPanel} {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
-              onmoved={structureMoved} onscreen={graphsUp} />
+              onmoved={structureMoved} onundo={() => undoWindow(true)}
+              onlead={(on) => (leading = on && project ? { path: project.path, head } : null)} onscreen={graphsUp} />
           {:else if graphTab === "structure"}
             <Structure bind:this={structurePanel} saveAt={structureSaveAt} {head} {busy} {theme} {say} step={olderStep}
               values={sliderValues}
