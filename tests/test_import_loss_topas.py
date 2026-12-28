@@ -445,7 +445,10 @@ _FATES = {
         "path": "named",
         "wavelength": "named",     # which K a preset sets at it
         "anode": "the beam's wavelength where the file states none, as a macro does",
-        **dict.fromkeys(("emission_macro", "emission_lines"), _NO_INSTRUMENT),
+        "emission_macro": _NO_INSTRUMENT,
+        "emission_lines": "what the file states, line by line; the conversions read "
+                          "them sorted by dataset, off _profiles",
+        "_profiles": "carried",
         "goniometer_radius_mm": "the one value of secondary_radii, which is carried",
         "geometry": _NO_INSTRUMENT,
         **dict.fromkeys(("r_wp", "gof", "r_wp_all", "gof_all"), _FIGURE),
@@ -527,6 +530,7 @@ _PLANTS = {
     ("TopasModel", "phase_datasets"): lambda v: {},
     ("TopasModel", "radius_unread"): lambda v: [(200.0, 240.0)],
     ("TopasModel", "_unread"): lambda v: {"x": "a reason"},
+    ("TopasModel", "_profiles"): lambda v: [(0, ((1.7890, 2.0),))],
     ("TopasModel", "_lp_calls"): lambda v: [*v, (0, "LP_Factor(90)", 90.0)],
     ("TopasModel", "_ranges"): lambda v: {0: (0.0, 180.0)},
     ("TopasModel", "_found"): lambda v: topas_left_out.Found(

@@ -206,8 +206,10 @@ def test_the_secondary_radius_is_read(tmp_path):
 
 @pytest.mark.parametrize("cards, match", [
     ("Rs 200\n  Radius(217.5)", "secondary radius two ways"),
-    ("Radius(217.5, 200)", "not read as one secondary radius"),
-    ("Radius(rr)", "not read as one secondary radius"),
+    ("Rs 217.5\n  Radius(217.5, 200)", "secondary radius two ways"),
+    ("Radius(rr)", "gives no secondary radius"),
+    ("Radius(217.5, rr)", "gives no secondary radius"),
+    ("Radius(1, 2, 3)", "gives no secondary radius"),
     ("Rs -5", "not a radius"),
     # an Rs with no value this reader can read is not "no radius stated"
     ("Rp 217.5 Rs rr", "Rs whose value does not resolve"),
@@ -224,6 +226,12 @@ def test_a_radius_stated_two_ways_or_not_a_radius_is_refused(tmp_path, cards, ma
     ("Rp 217.5 Rs\n    200", [200.0]),                 # a line break is space
     ("Radius(200.)", [200.0]),
     ("Radius(2 * 100)", [200.0]),
+    # Radius(rp, rs): the second is Rs, as TOPAS 6 divides by it (issue #1650:
+    # 200.00 and 100.00 mm read off the peak shifts of these two calls)
+    ("Radius(100, 200)", [200.0]),
+    ("Radius(200, 100)", [100.0]),
+    ("Rs 200\n  Radius(217.5, 200)", [200.0, 200.0]),
+    ("Radius(= nowhere;, 200)", [200.0]),               # as `Rp` unread beside `Rs`
     # an equation using Rs, with a term after it, states nothing
     ("Rs 200\n  th2_offset = -2*Rad*(0.05)*Cos(Th)/Rs -0.002;", [200.0]),
 ])
@@ -530,7 +538,30 @@ def test_a_phase_that_names_no_phase_is_refused(tmp_path):
     assert inst.profile.u.value == pytest.approx(0.034)
 
 
-@pytest.mark.parametrize("cards", ["Radius(217.5, 200)", "Rs 200\n  Radius(217.5)"])
+def test_a_displacement_divides_by_the_second_radius(tmp_path):
+    """The shift of a displaced specimen is −2·s·cosθ/Rs (Technical Reference
+    § 8, the ``th2_offset`` entry), so the instrument read from
+    ``Radius(100, 200)`` shifts its peaks half as far as ``Radius(200, 100)``'s."""
+    ref, _ = case_nacl_xray()
+    shifts = []
+    for call in ("Radius(100, 200)", "Radius(200, 100)"):
+        inst = topas.to_instrument(
+            _inp(tmp_path, RUN10.replace("Rp 217.5 Rs 217.5", call)),
+            ref.fitted_instrument)
+        inst.geometry.sample_displacement.value = 0.1
+        inst.zero_shift.value = 0.0
+        rows = rx.Refinement(ref.fitted_structure, inst, history=False
+                             ).reflection_table(two_theta_limits=(20.0, 60.0))
+        shifts.append([r.two_theta for r in rows])
+        inst.geometry.sample_displacement.value = 0.0
+        rows = rx.Refinement(ref.fitted_structure, inst, history=False
+                             ).reflection_table(two_theta_limits=(20.0, 60.0))
+        shifts[-1] = np.subtract(shifts[-1], [r.two_theta for r in rows])
+    assert shifts[1] == pytest.approx(2.0 * shifts[0], rel=1e-6)
+    assert np.all(shifts[0] < 0.0)
+
+
+@pytest.mark.parametrize("cards", ["Radius(217.5, rr)", "Rs 200\n  Radius(217.5)"])
 def test_radius_mm_reads_the_profile_past_a_radius_refusal(tmp_path, cards):
     """A radius this reader refuses blocked the whole profile, and the advice
     to set the radius on the instrument could not be followed: there was no
@@ -682,3 +713,123 @@ def test_a_polarisation_that_gives_no_angle_keeps_the_callers(tmp_path):
     assert made.source.polarization.value == 0.5
     [note] = [d for d in notes if d.where == ["instrument.polarization"]]
     assert note.level == "warning" and "LP_Factor(unset_name)" in note.message
+
+
+#: Run 10's emission profile, as the writer states it.
+LINES = """  lam ymin_on_ymax 1e-06
+    la 1.0 lo 1.5405929 lh 1e-06
+    la 0.5 lo 1.5444274 lh 1e-06
+"""
+
+
+def _lines(instrument):
+    return [(ln.wavelength.value, ln.weight.value) for ln in instrument.source.lines]
+
+
+@pytest.mark.parametrize("run", [10, 11])
+def test_the_source_is_the_files_own(run):
+    """A Mo tube passed in, and TOPAS's own Cu pattern comes out: the ``la`` and
+    ``lo`` lines and ``LP_Factor`` make the source (issue #1650)."""
+    ref, _ = case_nacl_xray()
+    passed = ref.fitted_instrument.model_copy(deep=True)
+    passed.source = rx.Instrument.bragg_brentano(radiation="MoKa").source
+    passed.source.polarization.value = 0.9
+    model = topas.read_topas_inp(DATA / f"topas_tchz_nacl_xray_run{run}.inp")
+    inst = topas.to_instrument(model, passed)
+    assert _lines(inst) == [(1.5405929, 1.0), (1.5444274, 0.5)]
+    assert inst.source.polarization.value == 0.5
+    assert not any(p.vary for ln in inst.source.lines for p in (ln.wavelength, ln.weight))
+    # each wavelength keeps the unit and the floor an instrument's own has
+    assert {(ln.wavelength.unit, ln.wavelength.min) for ln in inst.source.lines} == {
+        (ln.wavelength.unit, ln.wavelength.min) for ln in passed.source.lines}
+    assert _oracle(run, inst) < ORACLE_TOL          # measured 2.1e-3 and 2.5e-3
+    assert _lines(passed)[0][0] == 0.70931715       # the one passed in is unchanged
+    # positive arm: the passed source under the file's widths is another pattern
+    arm = inst.model_copy(deep=True)
+    arm.source = passed.source
+    assert _oracle(run, arm) > 0.5
+
+
+def test_the_reference_line_comes_first_and_its_area_goes_to_the_scale(tmp_path):
+    """TOPAS's pattern is linear in every ``la`` (issue #1650), and rietx's first
+    line has weight 1. So the same pattern stated with the areas 0.4 and 0.8 at
+    a scale 1.25 times larger, weaker line first, is one source and one scale."""
+    other = """  lam ymin_on_ymax 1e-06
+    la 0.4 lo 1.5444274 lh 1e-06
+    la 0.8 lo 1.5405929 lh 1e-06
+"""
+    ref, _ = case_nacl_xray()
+    a, b = (_inp(tmp_path, text) for text in (RUN10, RUN10.replace(LINES, other).replace(
+        "scale ! 5e-05", "scale ! 6.25e-05")))
+    assert _lines(topas.to_instrument(b, ref.fitted_instrument)) == _lines(
+        topas.to_instrument(a, ref.fitted_instrument))
+    s, t = (topas.to_structure(m, scale="rietx").phases[0].scale.value for m in (a, b))
+    assert t == pytest.approx(s, rel=1e-12)
+    assert topas.to_structure(b).phases[0].scale.value == 6.25e-05
+
+
+@pytest.mark.parametrize("profile", [
+    "  CuKa5(0.0001)\n",
+    "  CuKa4_Holzer(0.0001)\n",
+    LINES.replace("lo 1.5444274", "lo nowhere"),
+    LINES.replace("la 0.5", "la nowhere"),
+    LINES + "  CuKa5(0.0001)\n",                       # two profiles
+    LINES + LINES.replace("1.5405929", "1.5406"),
+    "",
+])
+def test_the_passed_lines_stay_where_the_file_gives_none(tmp_path, profile):
+    ref, _ = case_nacl_xray()
+    passed = ref.fitted_instrument.model_copy(deep=True)
+    passed.source = rx.Instrument.bragg_brentano(radiation="MoKa").source
+    model = _inp(tmp_path, RUN10.replace(LINES, profile))
+    assert _lines(topas.to_instrument(model, passed)) == _lines(passed)
+    assert topas.to_structure(model, scale="rietx").phases[0].scale.value == 1e-4
+
+
+@pytest.mark.parametrize("card", [
+    "  lam ymin_on_ymax 1e-06 no_th_dependence\n    la 1 lo 0.02 lh 1\n",
+    # the standard macro, before the lines and after them
+    "  No_Th_Dependence\n    la 1 lo 0.02 lh 1\n",
+    "  lam ymin_on_ymax 1e-06\n    la 1 lo 0.02 lh 1\n  No_Th_Dependence\n",
+])
+def test_an_angle_is_no_wavelength(tmp_path, card):
+    """Under ``no_th_dependence`` TOPAS draws a line ``lo`` degrees from its
+    peak (issue #1650), so 0.02 there is no wavelength."""
+    model = _inp(tmp_path, RUN10.replace(LINES, card))
+    assert model.wavelength is None
+    assert model.emission_lines[0].wavelength == 0.02   # as the file states it
+    ref, _ = case_nacl_xray()
+    assert _lines(topas.to_instrument(model, ref.fitted_instrument)) == _lines(
+        ref.fitted_instrument)
+
+
+def test_a_neutron_wavelength_is_the_files(tmp_path):
+    text = RUN10.replace(LINES, "  lam ymin_on_ymax 1e-06\n    la 2 lo 2.41 lh 1e-06\n"
+                         ).replace("LP_Factor(0)", "LP_Factor(90)\n  neutron_data")
+    model = _inp(tmp_path, text)
+    neutron = topas.to_instrument(model, rx.Instrument.constant_wavelength_neutron(1.5))
+    assert neutron.source.wavelength.value == 2.41 and not neutron.source.wavelength.vary
+    # a bound of the passed instrument that has to move is said
+    boxed, notes = rx.Instrument.constant_wavelength_neutron(1.5), []
+    boxed.source.wavelength.max = 1.6
+    made = topas.to_instrument(model, boxed, diagnostics=notes)
+    assert made.source.wavelength.value == 2.41 < made.source.wavelength.max
+    assert [(d.code, d.where) for d in notes] == [
+        ("TOPAS_PROFILE_ADJUSTED", ["instrument.source.wavelength"])]
+    # another radiation's instrument keeps its own source
+    xray = rx.Instrument.bragg_brentano(radiation="MoKa")
+    assert _lines(topas.to_instrument(model, xray)) == _lines(xray)
+    assert topas.to_structure(model, scale="rietx").phases[0].scale.value == pytest.approx(
+        5e-05 / 100 * 2)
+
+
+def test_each_dataset_gives_its_own_source(tmp_path):
+    """Two patterns of one file at two wavelengths, and the scale of each."""
+    call = TCHZ_LINE.search(RUN10).group(0)
+    second = _second_dataset(call=call)
+    mo = ("  lam ymin_on_ymax 1e-06\n    la 0.8 lo 0.7093 lh 1e-06\n  LP_Factor(0)\n")
+    head, sep, rest = second.partition("\n")
+    model = _inp(tmp_path, RUN10 + head + sep + mo + rest)
+    ref, _ = case_nacl_xray()
+    assert [_lines(topas.to_instrument(model, ref.fitted_instrument, dataset=d))[0]
+            for d in (0, 1)] == [(1.5405929, 1.0), (0.7093, 1.0)]

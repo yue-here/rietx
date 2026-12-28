@@ -1065,7 +1065,7 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     (:func:`_renamed`) takes its restraints with it, and each is named in
     ``followed``.  A restraint on an atom ``new`` **lacks** is dropped, and named
     in ``dropped``.  Where the missing atom may be one of the atoms the edit
-    brought (:func:`unplaced_atoms`), it raises ``ValueError``, whatever the
+    brought (:func:`unplaced_items`), it raises ``ValueError``, whatever the
     restraint's kind.  Any other restraint is the caller's own and is left
     as written, for the caller's validation.
 
