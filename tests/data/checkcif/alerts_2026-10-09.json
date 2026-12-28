@@ -14,6 +14,17 @@
       }
     },
     {
+      "name": "after C-c",
+      "note": "the record gives no C or G counts for this run",
+      "blocks": {
+        "LaB6 to_cif": {"A": 18, "B": 0},
+        "fluorapatite to_cif": {"A": 18, "B": 0},
+        "FAP refinement": {"A": 3, "B": 0},
+        "NAC refinement, NAC block": {"A": 3, "B": 0},
+        "NAC refinement, CaF2 block": {"A": 11, "B": 0}
+      }
+    },
+    {
       "name": "after C-d",
       "tree": "0071e887",
       "blocks": {
@@ -35,8 +46,6 @@
     {"alerts": ["PLAT044"], "item": "_exptl_crystal_density_diffrn", "in": "structure"},
     {"alerts": ["PLAT045"], "item": "_cell_formula_units_Z", "in": "structure"},
     {"alerts": ["PLAT151"], "item": "_cell_volume", "in": "refinement", "with_su": true},
-    {"alerts": ["REFI015"], "item": "_refine_ls_shift/su_max", "in": "refinement"},
-    {"alerts": ["PLAT981"], "item": "_atom_type_scat_dispersion_real", "in": "refinement"},
-    {"alerts": ["PLAT986"], "item": "_atom_type_scat_dispersion_imag", "in": "refinement"}
+    {"alerts": ["REFI015"], "item": "_refine_ls_shift/su_max", "in": "refinement"}
   ]
 }

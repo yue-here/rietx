@@ -1004,6 +1004,28 @@ def test_the_phase_cif_states_no_formula_and_no_multiplicity(tmp_path):
     assert not block.find_values("_atom_site_site_symmetry_multiplicity")
 
 
+@pytest.mark.parametrize("symbol, said", [
+    ("F d -3 m:1", "moves its atoms to origin 2"),
+    ("P n -3:1", "restate it in origin 2 before writing"),
+    ("F d -3 m:2", None)])
+def test_the_note_says_what_gsas2_does_with_origin_one(tmp_path, symbol, said):
+    """Measured on its importer (WP-1933): an origin-1 phase is moved to origin
+    2, and ``P n -3`` is not, so its multiplicities come out wrong there."""
+    structure = _spinel()
+    clear = _one_site("Fe").phases[0]
+    phase = _one_site("O").phases[0]
+    phase.name, phase.space_group = "two", symbol
+    structure.phases = [clear, phase]
+    found: list = []
+    rx.write_gsas2_phase_cif(structure, tmp_path / "p.cif", diagnostics=found)
+    (row,) = [d for d in found if d.code == "GSAS2_CIF_SETTING_IN_OPERATORS"]
+    assert row.where == ["phases.1.space_group"]
+    if said is None:
+        assert "GSAS-II" not in row.message
+    else:
+        assert said in row.message
+
+
 def test_an_unambiguous_symbol_says_nothing_about_its_setting(tmp_path):
     diagnostics: list = []
     rx.write_gsas2_phase_cif(

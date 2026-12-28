@@ -288,7 +288,8 @@ and alert lists are in 1319's Context.
       Tick it when that merges; build nothing here.
 - [ ] C-g (5): a new checkCIF run on the FAP and the NAC + CaF₂ refinement CIFs, whose text
       has changed since 2026-10-09 (torsions, the `_special_details` items). It publishes the
-      two files, so a person starts it. Keep the whole report this time.
+      two files. Decision 11 (WP-1319) lets a session submit them within its limits, unless
+      its brief says otherwise. Run it once, after (3) is settled, and keep the whole report.
 - [ ] Tests for each, with the COD 9001547 file as a fixture if its licence allows
       (COD is CC0), else a synthetic one.
 - [ ] Skill: a reference row for any new diagnostic code, or "none" and why.

@@ -2973,7 +2973,7 @@ def from_structure(structure, *,
     refuse_without_atoms(structure, "write_gsas2_phase_cif()")
     doc = gemmi.cif.Document()
     rhombohedral: list[str] = []
-    ambiguous: list[str] = []
+    ambiguous: list[tuple[str, str]] = []
     deuterium: list[tuple[str, str]] = []
     taken_names: set[str] = set()
     for index, phase in enumerate(structure.phases):
@@ -3045,8 +3045,15 @@ def from_structure(structure, *,
         # restated above, so only an origin choice is read two ways (#716).
         others = tuple(s for s in others if s.rpartition(":")[2] not in {"H", "R"})
         if others:
-            ambiguous.append(f"{phase.name} is {resolved} and {bare} alone "
-                             f"reads as {taken} here")
+            note = f"{phase.name} is {resolved} and {bare} alone reads as {taken} here"
+            if resolved == "P n -3:1":
+                # its table of origin shifts spells this one key 'p n -3', so
+                # the lookup misses (GSASIIspc.spg2origins, 5.6.3 to 2026-12-25)
+                note += (", and GSAS-II imports it with wrong site multiplicities, "
+                         "so restate it in origin 2 before writing")
+            elif resolved.endswith(":1"):
+                note += ", and GSAS-II moves its atoms to origin 2"
+            ambiguous.append((f"phases.{index}.space_group", note))
 
     if diagnostics is not None:
         _report_cif(structure, ambiguous, diagnostics, deuterium)
@@ -3179,7 +3186,7 @@ def _carried_extras(phase) -> set[str]:
     return {name for name, present in here.items() if present}
 
 
-def _report_cif(structure, ambiguous: list[str],
+def _report_cif(structure, ambiguous: list[tuple[str, str]],
                 diagnostics: list[Diagnostic],
                 deuterium: list[tuple[str, str]] = ()) -> None:
     """What this CIF states in an unusual place, and what it cannot state."""
@@ -3198,10 +3205,9 @@ def _report_cif(structure, ambiguous: list[str],
         diagnostics.append(Diagnostic(
             level="info", code="GSAS2_CIF_SETTING_IN_OPERATORS",
             message=(
-                f"{'; '.join(ambiguous)}. The file's symmetry operations state "
-                f"the setting."),
-            where=[f"phases.{i}.space_group"
-                   for i in range(len(structure.phases))]))
+                f"{'; '.join(note for _, note in ambiguous)}. The file's "
+                f"symmetry operations state the setting."),
+            where=[path for path, _ in ambiguous]))
     # No phase CIF states the refine flags, the phase scale or the sample
     # broadening, for any model, so those are written down once in
     # write_gsas2_phase_cif's docstring and the help entry; the code names only
