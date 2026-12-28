@@ -121,8 +121,8 @@ rock salt under `profile_only`.
   added tests (10 cases) take 1.4 s. Slow rows of the NAC, QPA round-robin and restraint files, before that merge: 31 passed, 1 warning in 109.57s (0:01:49).
 - `python -m tests.reader_output` exits 0.
 
-**What a user loses.** A cell of 1.5 Å used to return its 25 391 angles after 15 s. It is still
-listed in bonds, angles and contacts, and has no torsion. At 0.9 Å and below the fit passed 6 GB and was stopped.
+**What a user loses.** Rock salt at 1.5 Å used to list 72 torsions, the first 36 of each atom, and now
+lists none. Its 310 bonds and 25 391 angles are still there. At 0.9 Å and below the fit passed 6 GB and was stopped.
 
 **Reviews.** `/code-review high` found one fault, now fixed: the CIF wrote the cut bond loop as
 if it were whole. The `generality-review` agent's verdicts, on the diff before the last commit:
