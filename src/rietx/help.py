@@ -3013,10 +3013,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "FLAT_DIRECTION": HelpEntry(
-        title="Two parameters the data cannot separate",
+        title="Parameters the data cannot separate",
         description=(
             "Two parameters are correlated so completely that the data measure only one "
-            "combination of them. This is a statement about the rank of the problem and "
+            "combination of them. A finding that names more than two joins every pair that "
+            "shares a parameter. This is a statement about the rank of the problem and "
             "not about a strong correlation. Each esd already includes the correlation, "
             "so it is large, and neither value is a measurement on its own. Where the data "
             "do not move their difference at all, neither has an esd. Fix one at an independently known value and refine "
@@ -3836,12 +3837,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HIGH_CORRELATION": HelpEntry(
-        title="Two parameters are strongly correlated",
+        title="Parameters are strongly correlated",
         description=(
             "Two refined parameters are strongly correlated, so the data constrain their "
             "combination better than either one alone. Each esd is larger than it would "
             "be if the other were known, and already includes that. The two are not "
-            "independent measurements. The finding asks for nothing."
+            "independent measurements. A finding that names more than two joins every pair "
+            "that shares a parameter, and gives the lowest and highest |ρ| between any two "
+            "of them. The finding asks for nothing."
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(

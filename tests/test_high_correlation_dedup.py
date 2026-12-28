@@ -28,11 +28,25 @@ def _corr(a: str, b: str, rho: float) -> Diagnostic:
                       where=[a, b], value=rho)
 
 
+def _group(*paths: str, rho: float = 0.99) -> Diagnostic:
+    return Diagnostic(level="info", code="HIGH_CORRELATION",
+                      message=f"{', '.join(paths)}.", where=list(paths), value=rho)
+
+
+def _staged(*stages: list[Diagnostic]) -> list[Diagnostic]:
+    """The rows of stages ``s1``, ``s2``, … as ``_run_plan`` collects them."""
+    hits: dict = {}
+    for k, rows in enumerate(stages, start=1):
+        for d in rows:
+            hits.setdefault(frozenset(d.where), []).append((k, f"s{k}", d))
+    return _dedup_high_correlations(hits)
+
+
 def test_a_persistent_pair_across_five_stages_yields_one_diagnostic():
     """The acceptance line, literally: five stages, one pair, one finding."""
     a, b = "phases.0.cell.a", "instrument.zero_shift"
     hits = {frozenset((a, b)): [
-        (f"stage{i}", _corr(a, b, rho))
+        (i, f"stage{i}", _corr(a, b, rho))
         for i, rho in enumerate([0.981, 0.983, 0.986, 0.990, 0.991], start=1)
     ]}
     out = _dedup_high_correlations(hits)
@@ -43,7 +57,7 @@ def test_a_persistent_pair_across_five_stages_yields_one_diagnostic():
 
 def test_a_pair_seen_once_keeps_the_original_message_untouched():
     a, b = "phases.0.cell.a", "phases.0.scale"
-    hits = {frozenset((a, b)): [("cell", _corr(a, b, 0.99))]}
+    hits = {frozenset((a, b)): [(1, "cell", _corr(a, b, 0.99))]}
     out = _dedup_high_correlations(hits)
     assert out[0].message == "phases.0.cell.a ~ phases.0.scale (ρ=+0.990)"
 
@@ -56,7 +70,7 @@ def test_where_stays_in_the_order_the_message_names_them():
     """
     a, b = "instrument.zero_shift", "instrument.geometry.sample_displacement"
     hits = {frozenset((a, b)): [
-        ("stage1", _corr(a, b, 0.996)), ("stage2", _corr(a, b, 0.999))]}
+        (1, "stage1", _corr(a, b, 0.996)), (2, "stage2", _corr(a, b, 0.999))]}
     out = _dedup_high_correlations(hits)
     assert out[0].where == [a, b]
     assert out[0].message.startswith(f"{a} ~ {b}")
@@ -64,11 +78,48 @@ def test_where_stays_in_the_order_the_message_names_them():
 
 def test_distinct_pairs_stay_distinct_and_sort_worst_first():
     hits = {
-        frozenset(("a", "b")): [("s1", _corr("a", "b", 0.90))],
-        frozenset(("c", "d")): [("s1", _corr("c", "d", -0.99))],
+        frozenset(("a", "b")): [(1, "s1", _corr("a", "b", 0.90))],
+        frozenset(("c", "d")): [(1, "s1", _corr("c", "d", -0.99))],
     }
     out = _dedup_high_correlations(hits)
     assert [d.value for d in out] == [-0.99, 0.90]
+
+
+# --- a set that changes between stages (WP-1460) --------------------------
+
+
+def test_a_set_that_grew_is_one_finding_naming_both_runs_of_stages():
+    small, large = _corr("a", "b", 0.999), _group("a", "b", "c", rho=0.99)
+    (row,) = _staged([small], [small], [large], [large])
+    assert row.where == ["a", "b", "c"]
+    # the row's own strongest ρ, never the folded pair's
+    assert row.value == 0.99
+    assert row.message == ("a, b, c. Flagged in stages: s3, s4. "
+                           "Part of it was flagged in stages: s1, s2.")
+
+
+def test_a_set_that_shrank_keeps_both_rows():
+    """The smaller set is what the last stages hold, and the larger row must
+    not claim those stages."""
+    small, large = _corr("a", "b", 0.98), _group("a", "b", "c")
+    rows = _staged([small], [large], [small])
+    assert [r.where for r in rows] == [["a", "b", "c"], ["a", "b"]]
+    assert "s3" not in rows[0].message
+    assert rows[1].message.endswith("Flagged in stages: s1, s3.")
+
+
+def test_a_chain_of_growth_folds_into_the_last_and_two_sets_can_merge():
+    ab, cd = _corr("a", "b", 0.99), _corr("c", "d", 0.99)
+    (row,) = _staged([ab, cd], [_group("a", "b", "e"), cd],
+                     [_group("a", "b", "c", "d", "e")])
+    assert row.where == ["a", "b", "c", "d", "e"]
+    assert row.message.endswith("Flagged in stages: s3. "
+                                "Part of it was flagged in stages: s1, s2.")
+
+
+def test_sets_that_only_overlap_stay_apart():
+    rows = _staged([_corr("a", "b", 0.99)], [_corr("b", "c", 0.985)])
+    assert [r.where for r in rows] == [["a", "b"], ["b", "c"]]
 
 
 def test_cap_passes_a_short_list_through_unchanged():
@@ -83,7 +134,7 @@ def test_cap_keeps_the_worst_ten_and_names_the_rest():
 
     kept = [r.diagnostic for r in rows]
     assert len(kept) == HIGH_CORRELATION_MAX
-    assert line == ("5 more correlated pairs, none stronger; "
+    assert line == ("5 more HIGH_CORRELATION rows, none stronger; "
                     "result.diagnostics holds every row")
     # worst first, and nothing below the cap survived
     assert [round(d.value, 3) for d in kept] == sorted(
@@ -99,7 +150,7 @@ def test_cap_leaves_every_other_code_untouched():
     diags = [other, *[_corr(f"a{i}", f"b{i}", 0.9) for i in range(12)], after]
     out = _cap_pairs(diagnostic_view(diags))
     assert out[0].diagnostic is other and out[-1].diagnostic is after
-    assert out[-2].startswith("2 more correlated pairs")
+    assert out[-2].startswith("2 more HIGH_CORRELATION rows")
     assert len(out) == HIGH_CORRELATION_MAX + 3
 
 
@@ -128,14 +179,14 @@ def test_the_cap_is_never_applied_to_a_stored_diagnostics_list():
     # (WP-2037: no deliverable, so each row prints as one line)
     text = str(result)
     assert text.count("    HIGH_CORRELATION at ") == HIGH_CORRELATION_MAX
-    assert "    5 more correlated pairs, none stronger" in text
+    assert "    5 more HIGH_CORRELATION rows, none stronger" in text
     assert "diagnostics: 15 rows, 0 errors;" in text
 
     # an info row prints as one line under a deliverable too, counted as stored
     lines = _diagnostic_lines(result.diagnostics, "structure")
     assert lines[0] == "  diagnostics under structure: 0 warnings, 0 errors, 15 info"
     assert sum(1 for ln in lines if "info: HIGH_CORRELATION at " in ln) == HIGH_CORRELATION_MAX
-    assert "    5 more correlated pairs, none stronger" in "\n".join(lines)
+    assert "    5 more HIGH_CORRELATION rows, none stronger" in "\n".join(lines)
 
 
 # --- the routing (WP-1310) -----------------------------------------------

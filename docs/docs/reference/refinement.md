@@ -111,7 +111,7 @@ A `RefinementPlan` holds its stages and six settings.
 | Field | Default | Holds |
 |---|---|---|
 | `RefinementPlan.stages` | required | the `Stage` list, in order |
-| `RefinementPlan.correlation_guard` | 0.98 | the \|ρ\| above which a stage reports a correlated pair |
+| `RefinementPlan.correlation_guard` | 0.98 | the \|ρ\| above which a stage reports two parameters as correlated |
 | `RefinementPlan.intermediate_ftol` | 1e-6 | the tolerance every declared stage but the last stops at ([Stage tolerances](stopping.md)) |
 | `RefinementPlan.lebail_passes` | 10 | the cap on Le Bail passes ([Le Bail passes](le-bail.md#le-bail-passes)) |
 | `RefinementPlan.phase_support_sigma` | 3 | the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen; `None` skips the test ([Held parameters](#held-parameters)) |
@@ -125,7 +125,7 @@ plan = rx.RefinementPlan.mccusker_default()
 strict = rx.RefinementPlan(stages=plan.stages, correlation_guard=0.9)
 ```
 
-Lowering `correlation_guard` reports more pairs and leaves the fit unchanged.
+Lowering `correlation_guard` reports more correlations and leaves the fit unchanged.
 
 (strategy-harmonics)=
 ### Monochromator harmonic stage
@@ -508,8 +508,8 @@ Each kind has one constructor:
 
 | Constructor | Code | Fires when | `value` |
 |---|---|---|---|
-| `GuardFinding.correlation` | `HIGH_CORRELATION` | two free parameters correlate above the plan's `correlation_guard` | ρ |
-| `GuardFinding.flat_direction` | `FLAT_DIRECTION` | a correlated pair reaches \|ρ\| = 1.000 to the three decimals the message prints, so the data do not separate them | ρ |
+| `GuardFinding.correlation` | `HIGH_CORRELATION` | two free parameters correlate above the plan's `correlation_guard`; pairs that share a parameter are one finding | ρ of the strongest pair |
+| `GuardFinding.flat_direction` | `FLAT_DIRECTION` | a correlated pair reaches \|ρ\| = 1.000 to the three decimals the message prints, so the data do not separate them; grouped the same way | ρ of the strongest pair |
 | `GuardFinding.discarded_direction` | `COVARIANCE_DIRECTION_DISCARDED` | three or more parameters share a direction the covariance solve discards, which no pairwise correlation shows, so none of them has an esd | the number of directions |
 | `GuardFinding.at_bound`, `GuardFinding.tied_at_bound` | `BOUND_HIT`, or `FLOOR_HIT` on a lower bound at 0 | a bound carried load at the answer, on a free or a tied parameter | the residual's cosine with the column, or `None` |
 | `GuardFinding.constraint_active` | `CONSTRAINT_ACTIVE` | an inequality holds it, as Γ<sub>G</sub>² ≥ 0 | `None` |

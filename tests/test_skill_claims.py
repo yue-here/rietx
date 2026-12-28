@@ -166,7 +166,7 @@ CLAIMS: dict[str, Callable[[], None]] = {
     "Gaussian and Lorentzian halves of 0.6·H combine to about H": _width_seed,
     "| size · strain | 1/cosθ · tanθ |": _size_strain_signatures,
     "or the default P-spline": _background_zero,
-    "`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98": _correlation_guard,
+    "`HIGH_CORRELATION` (info) lists parameters correlated above |ρ| = 0.98": _correlation_guard,
     "(`occ₁ = 1 − occ₀` is `scale=-1, offset=1`)": _complementary_occupancy,
     "Above 0.1 under `converged`": _shift_band,
     "Its `chi2_ratio` is held over partner, so below 1 the held one fits better": _rival_ratio,

@@ -24,7 +24,12 @@ from rietx.report import predict_then_verify
 from rietx.report.apply import stage_for
 from rietx.report.schemas import SuggestedAction
 from rietx.strategy.refit import _collapse
-from rietx.strategy.staged import PLAN_PRESETS, GuardFinding, GuardReport
+from rietx.strategy.staged import (
+    PLAN_PRESETS,
+    GuardFinding,
+    GuardReport,
+    _correlation_findings,
+)
 from tests.test_lab_instrument import _noisy_rutile_pair
 
 refine_mod = sys.modules["rietx.refine"]
@@ -477,3 +482,12 @@ def test_the_flat_pair_is_told_to_tie_and_not_to_stage(paths, tie):
                 if d.code == "FLAT_DIRECTION").suggestion
     assert ("tie_equal" in said, "unequal values" in said) == (tie, tie)
     assert ("Fix one at an independently known value" in said) is not tie
+
+
+def test_a_larger_flat_group_still_says_to_tie_the_axial_pair():
+    """The tie names the two ratios alone, never the whole group (WP-1460)."""
+    _, flat = _correlation_findings(np.ones((3, 3)), [SL, "vars.q", HL], 0.98)
+    (d,) = _guard_diagnostics(GuardReport(flat_directions=flat))
+    assert len(d.where) == 3
+    assert f"tie_equal({[SL, HL]})" in d.suggestion
+    assert d.suggestion.startswith("Fix one at an independently known value")

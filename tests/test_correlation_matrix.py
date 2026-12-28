@@ -12,6 +12,7 @@ pays for.
 from __future__ import annotations
 
 import csv
+import itertools
 
 import numpy as np
 import pytest
@@ -230,7 +231,8 @@ def test_a_one_stage_fits_high_correlation_rows_are_its_entries():
     high = [d for d in result.diagnostics if d.code == "HIGH_CORRELATION"]
     assert high
     for d in high:
-        assert c.rho(*d.where) == d.value
+        rho = [c.rho(a, b) for a, b in itertools.combinations(d.where, 2)]
+        assert max(rho, key=abs) == d.value
 
 
 @pytest.mark.xdist_group("correlation-lab6")

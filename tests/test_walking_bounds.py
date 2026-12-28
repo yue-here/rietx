@@ -450,7 +450,24 @@ def test_each_pair_keyed_code_is_capped_on_its_own_budget():
     assert codes.count("HIGH_CORRELATION") == HIGH_CORRELATION_MAX
     assert codes.count("FLAT_DIRECTION") == HIGH_CORRELATION_MAX
     assert sorted(ln.split(",")[0] for ln in lines) == [
-        "4 more correlated pairs", "4 more flat directions"]
+        "4 more FLAT_DIRECTION rows", "4 more HIGH_CORRELATION rows"]
+
+
+def test_a_flat_group_asks_for_one_hold_at_a_time():
+    """A group can hold more than one flat direction, so the suggestion fixes
+    one, refits and looks again, and never says which (WP-1460)."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import GuardReport, _correlation_findings
+
+    names = ["phases.0.cell.a", "phases.0.cell.c", "instrument.zero_shift"]
+    _, flat = _correlation_findings(np.ones((3, 3)), names, 0.98)
+    (d,) = _guard_diagnostics(GuardReport(flat_directions=flat))
+    assert d.where == names
+    assert d.message == ("Flat direction: phases.0.cell.a, .c, instrument.zero_shift "
+                         "(3 parameters, |ρ| 1.000; the data does not separate them).")
+    assert d.suggestion.startswith(
+        "Fix one at an independently known value and refine the others.")
+    assert "still reports a flat direction" in d.suggestion
 
 
 def test_the_cap_leaves_a_short_list_alone():

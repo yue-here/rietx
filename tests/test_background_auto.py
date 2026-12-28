@@ -1118,14 +1118,14 @@ def test_auto_background_refuses_limits_it_cannot_use():
         auto_background(data, two_theta_limits=(tt[10], tt[11]))
 
 
-def test_an_undeclared_air_term_raises_no_background_correlation_rows():
+def test_an_undeclared_air_term_raises_no_background_correlation_row():
     """Every preset frees ``instrument.background.*`` and a plan replaces the
     vary flags, so an air term held at 0 was refined anyway.  Inside a fine
     spline's span its 1/(2θ) column is one flat direction, which the guard
-    reported once per pair of background columns (WP-1454).  Absent, there is
-    no path for the glob to free.  The declared arm is the failure reproduced,
-    so this test can still go red: more rows than the spline has coefficients
-    is one degeneracy counted many times."""
+    reports (WP-1454), as one row since WP-1460.  Absent, there is no path for
+    the glob to free.  The declared arm is the failure reproduced, so this test
+    can still go red: one row then names the air term beside most of the
+    spline."""
     data = _peaky_pattern(background=_flat_bkg, lo=20.0, hi=60.0)
     seed = float(np.percentile(data.intensity, 5))
 
@@ -1151,9 +1151,11 @@ def test_an_undeclared_air_term_raises_no_background_correlation_rows():
     assert BackgroundPSpline.for_range(20.0, 60.0).air_scatter is None
     _, rows = background_rows(None)
     assert rows == [], [d.where for d in rows]
-    n_coef, flooded = background_rows(
+    n_coef, declared = background_rows(
         rx.Parameter(value=0.0, min=0.0, transform="softplus"))
-    assert len(flooded) > n_coef
+    (group,) = [d for d in declared if d.code == "HIGH_CORRELATION"]
+    assert "instrument.background.air" in group.where
+    assert len(group.where) > n_coef / 2
 
 
 def test_the_penalty_is_equally_stiff_in_any_intensity_unit():

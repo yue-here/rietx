@@ -40,7 +40,6 @@ from rietx.report import strain as strain_mod
 from rietx.report import texture as texture_mod
 from rietx.strategy.staged import (
     FLAT_DIRECTION_RHO,
-    GuardFinding,
     _correlation_findings,
 )
 from tests.test_stephens import brucite
@@ -396,16 +395,29 @@ def _top_correlations_sorted(corr, free, k=identifiability.TOP_CORRELATIONS_K):
 
 
 def _correlation_findings_loop(corr, free, threshold):
-    """The double loop ``_correlation_findings`` replaced: the oracle."""
-    high, flat = [], []
-    for i in range(len(free)):
-        for j in range(i + 1, len(free)):
-            if abs(corr[i, j]) > threshold:
-                high.append(GuardFinding.correlation(free[i], free[j], corr[i, j]))
-                if abs(corr[i, j]) >= FLAT_DIRECTION_RHO:
-                    flat.append(GuardFinding.flat_direction(
-                        free[i], free[j], corr[i, j]))
-    return high, flat
+    """The oracle: the double loop over pairs, each joining two members' sets
+    (WP-1460), and each set's code, members, strongest ρ and weakest |ρ|."""
+    pairs = [(i, j) for i in range(len(free)) for j in range(i + 1, len(free))]
+
+    def groups(code, linked):
+        sets = [{k} for k in range(len(free))]
+        for i, j in pairs:
+            if linked(corr[i, j]):
+                a = next(s for s in sets if i in s)
+                b = next(s for s in sets if j in s)
+                if a is not b:
+                    sets.remove(b)
+                    a |= b
+        out = []
+        for s in sorted((sorted(s) for s in sets if len(s) > 1)):
+            rho = [corr[i, j] for i, j in pairs if i in s and j in s
+                   and np.isfinite(corr[i, j])]
+            out.append((code, tuple(free[k] for k in s), max(rho, key=abs),
+                        min(abs(r) for r in rho)))
+        return out
+
+    return (groups("HIGH_CORRELATION", lambda r: abs(r) > threshold),
+            groups("FLAT_DIRECTION", lambda r: abs(r) >= FLAT_DIRECTION_RHO))
 
 
 def _planted_correlation(n: int, seed: int = 3) -> np.ndarray:
@@ -439,8 +451,30 @@ def test_correlation_findings_match_the_loop_in_content_and_order():
     for threshold in (0.45, 0.95):
         got = _correlation_findings(corr, free, threshold)
         want = _correlation_findings_loop(corr, free, threshold)
-        assert [[(f.code, f.paths, f.value, str(f)) for f in side] for side in got] \
-            == [[(f.code, f.paths, f.value, str(f)) for f in side] for side in want]
+        assert [[(f.code, f.paths, f.value) for f in side] for side in got] \
+            == [[row[:3] for row in side] for side in want]
+        for finding, row in zip([*got[0], *got[1]], [*want[0], *want[1]], strict=True):
+            # the text ends in the range over every pair of the group, or the
+            # one ρ of a pair
+            low, high = f"{row[3]:.3f}", f"{abs(row[2]):.3f}"
+            said = (f"(ρ={row[2]:+.3f}" if len(row[1]) == 2 else
+                    f"({len(row[1])} parameters, |ρ| "
+                    + (high if low == high else f"{low} to {high}"))
+            assert said in str(finding)
+
+
+def test_a_group_reaches_past_the_pairs_that_join_it():
+    """a ~ b and b ~ c are above the guard and a ~ c is not: one group, whose
+    text gives the weakest |ρ| so it claims nothing about a ~ c."""
+    corr = np.eye(3)
+    corr[0, 1] = corr[1, 0] = -0.99
+    corr[1, 2] = corr[2, 1] = 0.985
+    corr[0, 2] = corr[2, 0] = -0.95
+    (row,), flat = _correlation_findings(corr, ["p.a", "p.b", "p.c"], 0.98)
+    assert flat == []
+    assert (row.code, row.paths, row.value) == (
+        "HIGH_CORRELATION", ("p.a", "p.b", "p.c"), -0.99)
+    assert str(row) == "p.a, p.b, p.c (3 parameters, |ρ| 0.950 to 0.990)"
 
 
 def _lines_run(call) -> tuple[int, object]:
@@ -467,19 +501,22 @@ def test_the_correlation_listings_run_in_array_time_at_joint_fit_size():
     and the per-pair Python work was O(p² log p) (WP-2347, A6).
 
     Counted, not timed: a 1.0 s ceiling read 1.03 and 2.03 s on two nightlies'
-    macOS runner (WP-2413).  Both listings run the same few hundred lines at
-    any size, so fewer lines than free paths is the bound; the loop they
+    macOS runner (WP-2413).  Both listings run the same number of lines at
+    any size, so the bound is on the scale of the free paths; the loop they
     replaced runs one or more per pair, 4.5 million here.
     """
     n = 3000
     corr = _planted_correlation(n)
     free = [f"p{i}" for i in range(n)]
     lines_top, top = _lines_run(lambda: identifiability.top_correlations(corr, free))
+    _correlation_findings(corr[:9, :9], free[:9], 0.95)     # its imports, uncounted
     lines_high, (high, _) = _lines_run(
         lambda: _correlation_findings(corr, free, 0.95))
     assert len(top) == identifiability.TOP_CORRELATIONS_K
-    assert len(high) == 8
-    assert lines_top < n and lines_high < n
+    assert [len(f.paths) for f in high] == [4, 5, 2]
+    # scipy's component search is about 3 800 lines at any size, so a second
+    # pass over the free paths would show too
+    assert lines_top < n and lines_high < 2 * n
 
     # the counter does see a loop over pairs
     m = 60
