@@ -123,9 +123,11 @@
       const every = Math.max(1, Math.ceil(vals.length / Math.max(1, Math.floor(w / 36))));
       return vals.filter((v) => (v - 1) % every === 0).map((v) => ({ px: px(v), text: String(v) }));
     }
-    const { values, step } = ticks(lo, hi, Math.max(2, Math.floor(w / 90)));
-    return values.filter((v) => v >= lo - pad && v <= hi + pad)
-      .map((v) => ({ px: px(v), text: tickText(v, step, 0) }));
+    // at least two numbers, as up the side (round 12b)
+    const inside = (v: number) => v >= lo - pad && v <= hi + pad;
+    let n = Math.max(2, Math.floor(w / 90)), t = ticks(lo, hi, n);
+    while (t.values.filter(inside).length < 2 && n < 12) t = ticks(lo, hi, (n += 1));
+    return t.values.filter(inside).map((v) => ({ px: px(v), text: tickText(v, t.step, 0) }));
   });
 
   $effect(() => {
@@ -301,9 +303,10 @@
           ctx.fillStyle = getComputedStyle(cv).getPropertyValue("--line-strong").trim();
           ctx.fillRect(0, Math.round(cv.parentElement!.getBoundingClientRect().top - first.top), width, 1);
         }
-        let x = LEFT;
+        // each word where the page has it, so a title on two lines stays on two
         for (const el of cv.parentElement!.querySelectorAll("figcaption > b, figcaption > span")) {
-          x = letter(ctx, el, el.textContent!.trim(), x, y - 8) + 6;
+          const r = el.getBoundingClientRect();
+          letter(ctx, el, el.textContent!.trim(), r.left - first.left, (r.top + r.bottom) / 2 - first.top + 4);
         }
         ctx.save();
         ctx.translate(0, y);
@@ -586,16 +589,17 @@
     cursor: pointer;
   }
 
+  /* no shorter than its title and its canvas's floor */
   figure {
     flex: 1 1 0;
-    min-height: 128px;
+    min-height: auto;
     display: flex;
     flex-direction: column;
     margin: 0;
   }
 
-  figure.last {
-    min-height: 154px;
+  figure.last canvas {
+    min-height: 128px;
   }
 
   /* a hairline between panels, as the prototype draws them */
@@ -603,16 +607,17 @@
     border-top: 1px solid var(--line-strong);
   }
 
-  /* the panel's title band, above its plot, starting where the plot does */
+  /* the panel's title band, above its plot, starting where the plot does; a
+     title wider than the plot takes another line, clear of the × */
   figcaption {
+    position: relative;
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 0 6px;
     min-height: 26px;
-    padding: 2px 4px 0 var(--left);
-    white-space: nowrap;
-    overflow: hidden;
+    padding: 2px 32px 0 var(--left);
   }
 
   figcaption .name {
@@ -620,7 +625,9 @@
   }
 
   figcaption .x {
-    margin-left: auto;
+    position: absolute;
+    top: 2px;
+    right: 4px;
   }
 
   .muted {
@@ -631,11 +638,13 @@
     font-family: var(--mono-family);
   }
 
+  /* its drawn size is no size of its own, or each draw would set the next */
   canvas {
     display: block;
-    flex: 1 1 auto;
-    min-height: 0;
+    flex: 1 1 0;
+    min-height: 102px;
     width: 100%;
+    contain: size;
   }
 
   .gutter {
@@ -699,15 +708,14 @@
     stroke: none;
   }
 
-  /* the shared axis's name, beside its tick labels at the foot */
+  /* the shared axis's name, beside its tick labels at the foot; a long one
+     takes more lines, upwards */
   .xlabel {
     position: absolute;
-    left: 8px;
-    right: 4px;
+    left: 6px;
+    right: 0;
     bottom: 6px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     color: var(--muted);
     font-size: var(--text-sm);
   }

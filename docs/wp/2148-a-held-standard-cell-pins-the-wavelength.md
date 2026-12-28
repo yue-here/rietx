@@ -83,6 +83,13 @@ merge.
 
 ### Inherited
 
+- **2026-12-27, from the shift's round 5 review of PR #1575 (comment of 2026-12-27): two routes past the pin rule that the PR
+  leaves open.** Work for after #1575 merges.
+  1. *One stage that frees CeO₂'s cell and λ and also fixes that cell* (`turn_on` and `turn_off` name the same
+     cell). No cell is then free and none has moved, so λ refines against the undecided CeO₂ value. λ came out 479 ppm
+     wrong at an esd of 5 ppm, with both cells named in the message. `main` leaves λ fixed there.
+  2. *A λ that a named variable drives.* The rule reads the name of the free row, which is then `vars.<name>`, so λ
+     refines beside a cell nobody fixed. `main` does the same.
 - **2026-12-24, from the issue triage in PR #2595 (#2573, a silent wrong number): λ freed alone in a second
   `fit` is calibrated against cells the first `fit` measured with it.** Checked at `0b6208092` (Windows, `[dev]`)
   on synthetic Si + CeO₂, λ started 300 ppm low and every cell undecided. The first `fit` moves both

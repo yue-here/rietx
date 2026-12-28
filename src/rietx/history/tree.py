@@ -111,6 +111,9 @@ def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
     atom label with the old one is another phase, such as an indexed cell
     adopted in its place.  A row whose phases or atoms have all been removed
     is dropped, and so is one about phases of one name once any of them goes.
+    An assignment a suggestion spells out (``structure.phases[0].atoms[1]``) is
+    renumbered with them, and the suggestion is left out once a phase or an atom
+    it names is gone.
     """
     was, names = [p.name for p in then.phases], [p.name for p in now.phases]
     had = [[a.label for a in p.atoms] for p in then.phases]
@@ -145,11 +148,30 @@ def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
         label = atom_now(had[i], has[k], m[2])
         return None if label is None else _atom_paths.base(k, [label], 0) + path[m.end():]
 
+    def advice_now(text: str | None) -> str | None:
+        # a reader's row is about one phase, so its assignments are too
+        m = re.search(r"\bstructure\.phases\[(\d+)\]", text or "")
+        if m is None:
+            return text
+        i = int(m[1])
+        k = phase_now(i) if i < len(was) else None
+        if k is None:
+            return None
+        at: dict[str, int] = {}
+        for j in re.findall(r"\batoms\[(\d+)\]", text):
+            label = atom_now(had[i], has[k], had[i][int(j)]) if int(j) < len(had[i]) else None
+            if label is None:
+                return None
+            at[j] = has[k].index(label)
+        text = re.sub(r"\batoms\[(\d+)\]", lambda m: f"atoms[{at[m[1]]}]", text)
+        return re.sub(r"\bstructure\.phases\[\d+\]", f"structure.phases[{k}]", text)
+
     out = []
     for d in rows:
         where = [w for w in map(path_now, d.where) if w is not None]
         if where or not d.where:
-            out.append(d.model_copy(update={"where": where}))
+            out.append(d.model_copy(update={
+                "where": where, "suggestion": advice_now(d.suggestion)}))
     return out
 
 
@@ -626,6 +648,17 @@ def _clashing_steps_skipped(path: str | Path,
 class RefinementTree:
     """A record of every state a refinement passed through, and how.
 
+    Parameters
+    ----------
+    header
+        What identifies the tree and the pattern it was fitted to. :meth:`for_data`
+        builds one from a pattern.
+    path
+        The JSONL file that each later step is appended to. The header itself is not
+        written, and :meth:`for_data` writes it. ``None`` keeps the tree in memory.
+
+    Notes
+    -----
     Nodes are append-only and never mutated in place except through
     :meth:`annotate`, which is itself recorded as an overlay.  ``refs`` maps
     names (``head`` and any user tags) to node ids.

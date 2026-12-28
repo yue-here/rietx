@@ -187,8 +187,9 @@ Set `geometry.kind` on the instrument before you fit ([Instrument files](../refe
 ### A phase
 
 `rx.read_project_model` opens a `.gpx` by its content, and `to_structure` builds the structure from the cell, the atoms and their displacement parameters.
-It also carries a March-Dollase ratio, an extinction, a `generalized` microstrain and a texture, where every histogram states the same one ([what is converted](../reference/foreign-models.md#march-dollase-extinction-and-stephens-strain)).
-The reader builds a `Structure` alone, so the instrument comes from the `.instprm`.
+It also carries a size and a microstrain, a March-Dollase ratio, an extinction and a texture, where every histogram states the same one ([what is converted](../reference/foreign-models.md#size-strain-march-dollase-and-extinction)).
+`gsas2.to_instrument` builds the instrument of one constant-wavelength histogram ([A GSAS-II project](../reference/instrument-files.md#a-gsas-ii-project)).
+For a time-of-flight bank, the instrument comes from the `.instprm`.
 The reader refuses any name in the pickle that it does not recognise, and never runs one.
 There is no writer for a `.gpx`.
 `rx.write_gsas2_phase_cif` writes a phase as a CIF that GSAS-II's import reads, and refuses a phase with a magnetic moment or a propagation vector, because GSAS-II would drop it without a warning.

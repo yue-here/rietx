@@ -711,6 +711,49 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-27** (ghostshift runner, branch `gui-echo-1227`) — Each Python line the Console prints now
+  does what the click did, and a test runs the lines to hold it. Two differences in the exported
+  script remain, listed under *Open*.
+
+  *The class.* The page's source holds 97 call lines, and the server words others. Each was read
+  against the verb behind it. 24 of the 97 were wrong, with one comment that hid an act, and six of
+  the server's (a suggestion's stage, an adopted cell, three peak lines, a redeclared variable).
+  - *A missing argument or call*: a built-in plan without its geometry (the report); a geometry edit,
+    a method switch, a restored structure and an adopted cell without the plan that follows; Run plan
+    under Pawley with no stored plan; Run this stage without its other fields; the search and the
+    extinction screen without the form's settings and the range; the series and its first fit without
+    mode, plan, range and labels; the GSAS export without its title; an agent's step without the
+    settings the window kept; a declined proposal without its reason.
+  - *A name nothing binds*: `data` and `notes` in the four other-program exports, `data` in a
+    suggestion's stage, `patterns` in the exported script, and `rx.viz.html`, which `import rietx`
+    does not load.
+  - *A value changed*: a peak's 2θ at six figures (`:g`); a redeclared variable without its unit; a
+    value typed with its limit set twice; the result's JSON written in Windows' own encoding.
+  - *Left out of the exported script*: limits and restraints, a space group, a CIF or an instrument
+    profile read in, an adopted cell, and the anisotropic toggle.
+
+  *Done.* `tests/test_gui_echo.py` reads each line's template off the page, drives the act through
+  `GuiSession` on one copy of a project, runs the line on another, and compares settings, models,
+  rows, ties and the step reached. Each line has a case or a written reason it cannot run alone, held
+  both ways. The server answers with the calls an edit needs after it (`calls`, `kept`, `declined`,
+  `stage_call`, and `api_call` for a search), so the page repeats what ran and works nothing out.
+  A comment may carry a runnable form. Copy takes that form wherever the shown line cannot run. A
+  window that watches a script no longer puts an elided edit into its export.
+  An instrument edit whose rows already refine records no second, empty step.
+
+  *Settled by Claude.* Lines that name one changed field (`structure.phases[0].name = …`) keep their
+  wording, since the wording on screen is the maintainer's, and their script is the whole model.
+  A file read from the browser is repeated as the model it held, since the browser gives no folder.
+
+  *Open.*
+  1. A cleared tick is one step in the window and two in the script (`set_vary(…, False)`, then
+     `None`), so a later `ref.checkout("n0012")` in an exported script names the step before. A switch
+     that first marks a whole Pawley fit's phases has the same gap. Closing it needs a second History
+     row per cleared tick, or a public argument for what the window does privately
+     (`Refinement._write_vary(release=True)`).
+  2. A switch back to Rietveld puts ticks back in the plan's free set, which no public verb writes.
+     Its line, `ref.set_vary(…, True)`, ticks the same rows and also marks them to refine.
+
 - **2026-12-26** (ghostshift runner, branch `gui-nightly-chores`) — In a narrow window the GUI cut
   controls and names, and it cuts none of them now. The GUI's browser tests also run in the nightly,
   as a job of their own that reports without blocking.

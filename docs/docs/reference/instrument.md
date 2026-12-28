@@ -87,7 +87,7 @@ Its capillary offsets can refine only once you give the goniometer radius.
 `None` means undeclared, and the screen runs.
 `"monochromator"` skips both searches.
 `"filter"` and `"mirror"` are recorded and change nothing, because the screen still finds an injected leak at 2 % of Kα behind either.
-The screen reads the field where it is handed the source: `pick_peaks`, `diagnose(source=)` and `auto_background(source=)`.
+The screen reads the field where it is handed the source: `pick_peaks` and `diagnose(source=)`.
 The GUI's import wizard fills `kbeta` from the file's header.
 A monochromator after the sample gives `"monochromator"`, otherwise a filter gives `"filter"` and a mirror `"mirror"`.
 A file that lists a monochromator before the sample stays `None`.

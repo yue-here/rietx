@@ -86,6 +86,6 @@ maintainer's.
   Newly firing on the repository's own files: `PATTERN_FIXED_INCIDENCE` on `rigaku_powder.rasx`
   (ω fixed at 10°) and on `panalytical_mesh.xrdml`. The LaB6 printout is unchanged.
   - *Gap:* the wizard's capillary form takes one wavelength and no anode, so a tube capillary's
-    doublet cannot be proposed there.
+    doublet cannot be proposed there. *Closed 2026-12-28 by WP-2369 (PR #2678).*
   - *Gap:* no real `.ras`, `.brml` or `.raw` that states a monochromator after the specimen is
     held, so those readers say nothing of one.

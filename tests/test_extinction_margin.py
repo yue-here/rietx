@@ -47,6 +47,10 @@ default's upper edge on corundum came in.  Re-measured 2026-12-02 on macOS arm64
 ``R - c -`` from ×1.005 to ×1.0125, each prefit landing 271 ppm short; at ×1.015
 the prefit runs to 1.87 % long and the screen abstains (``unreliable``), where
 the Le Bail prefit had returned ``R - c -``.
+
+**Today's margins are the table in** ``docs/docs/reference/extinction.md``
+§ The cell it is screened at, scanned 2026-12-28 on Windows x86-64 after the
+class fits took a closing stage.  The rows below stand inside its edges.
 """
 
 from __future__ import annotations
@@ -149,8 +153,8 @@ def _says(screen):
 # the held cell: the margin is a few hundred ppm, and it is not symmetric
 # ----------------------------------------------------------------------
 @pytest.mark.parametrize("name,factor", [
-    ("corundum", 0.995), ("corundum", 1.002),
-    ("mono", 0.9996), ("mono", 1.0012),
+    ("corundum", 0.995), ("corundum", 1.002), ("corundum", 1.008),
+    ("mono", 0.9996), ("mono", 1.0012), ("mono", 1.0016),
 ])
 def test_a_held_cell_inside_its_patterns_margin_returns_the_true_class(
         patterns, name, factor):
@@ -174,7 +178,7 @@ def test_a_held_cell_one_step_outside_its_margin_does_not(patterns, name, factor
 # ----------------------------------------------------------------------
 @pytest.mark.parametrize("name,factor", [
     ("corundum", 0.9975), ("corundum", 1.0), ("corundum", 1.0125),
-    ("mono", 0.9995), ("mono", 1.001),
+    ("mono", 0.9995), ("mono", 1.001), ("mono", 0.9975), ("mono", 1.0025),
 ])
 def test_the_default_returns_the_true_class_across_its_patterns_margin(
         patterns, name, factor, monkeypatch):

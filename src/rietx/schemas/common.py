@@ -393,22 +393,21 @@ class Parameter(Base):
 
     Attributes
     ----------
-    value:
-        Current value in the unit given by ``unit``.
-    vary:
-        The caller's refine setting, three-valued (WP-2341).  ``True``
-        refines the parameter in every fit; a staged plan must free it at
-        one of its stages, or the fit is refused before any work.  ``False``
-        fixes it: no stage frees it.  ``None``, the default, leaves it to
-        the plan.  Whether a row is free in the working table now is a
-        different fact, ``ParameterRow.free``.
-    min, max:
-        Inclusive bounds passed to the bounded minimiser, which refines the
-        value in these units (WP-1938).  A ``transform`` written before
-        schema 0.46 is folded into them on read
-        (:func:`legacy_transform_bounds`).
-    stderr:
-        Estimated standard deviation, filled in by the refinement.
+    value
+        The number itself, in ``unit``. A fit starts from it and writes the refined
+        value back.
+    vary
+        ``True`` refines the parameter in every fit, and a plan that never frees it
+        is refused before any work. ``False`` fixes it. ``None`` leaves it to the
+        plan. Whether a row is free now is ``ParameterRow.free``.
+    min, max
+        The lowest and highest value a fit may give it, limits included. An infinite
+        limit is no limit.
+    unit
+        The unit's name. No value is converted by it. ``None`` is no unit stated.
+    stderr
+        The esd (estimated standard deviation) a fit wrote with the value. ``None``
+        means no fit has measured one.
     """
 
     value: float
@@ -885,6 +884,28 @@ class Provenance(Base):
 class Diagnostic(Base):
     """A structured, actionable message produced by the engine.
 
+    Attributes
+    ----------
+    level
+        ``error`` marks an answer not to use, ``warning`` one to check first, and
+        ``info`` a fact to know.
+    code
+        The finding's fixed name, such as ``BOUND_HIT``. :func:`rietx.help.explain`
+        says what each one means.
+    message
+        One sentence on what was found in this case, with its numbers.
+    where
+        The parameter paths, or other names, the finding is about. Empty means it
+        concerns the whole answer.
+    suggestion
+        One sentence on what to do next. ``None`` where the finding offers no
+        action.
+    value
+        The finding's main number, such as a correlation coefficient. ``None`` means
+        it has no single number.
+
+    Notes
+    -----
     Three texts, each written once (WP-1985).  ``message`` is the observation:
     one sentence on what this case found, carrying its numbers.  ``suggestion``
     is the action: one sentence on what to do next.  :attr:`explanation` is
