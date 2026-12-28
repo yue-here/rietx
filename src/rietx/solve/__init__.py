@@ -15,7 +15,8 @@ normaliser and the ranked list with its evidence, no grade and no structure.
 The entry point (#562 S2b, WP-1997) is three more:
 :mod:`~rietx.solve.workflow`, ``solve_structure`` — the units (the race over a
 composition's site-class assignments, the seeds, the prior-off control seeds,
-a consensus per space group) on the event stream and the cancel token ``fit``
+a ``score`` unit for a placement with no free parameter, a consensus per space
+group) on the event stream and the cancel token ``fit``
 uses, checkpointed and resumable (#998), and ``merge_seed_results`` for seeds
 run as separate processes; :mod:`~rietx.solve.solution`, the answer: ranked
 candidates with their evidence, no structure of its own and no grade; and

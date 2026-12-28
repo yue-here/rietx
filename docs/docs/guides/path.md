@@ -25,7 +25,7 @@ cell.a at p004: 4.16491 vs 4.16491 (warm/warm)
 ```
 
 `series.backward` is the downward chain's own `SeriesResult`, and the entries of `series` are the upward one's.
-`series.direction_gaps` lists every parameter's gap at every pattern, largest first.
+`series.direction_gaps` lists the gap of every parameter and weight fraction at every pattern, largest first.
 Each row holds the two values, the gap in combined esds and the attempt each chain kept, here at 700 K.
 rietx calls no gap a verdict, because how many esds is far depends on the parameter.
 Read the two values beside the multiple of σ, because a parameter near zero with an esd near zero can show thousands of σ with no physical size.
@@ -34,7 +34,10 @@ Here the largest gap is under 0.01 esd, so the two directions agree on every par
 No `SEQUENTIAL_PATH_CHECK_NOT_RUN` or `SEQUENTIAL_PATH_CHECK_INCOMPLETE` fired, so the comparison ran on every pattern.
 `direction_gaps` is `None` when the downward chain was stopped or raised before it finished.
 
-A large gap means the data alone do not fix that parameter, and the order of the chain decides it.
+A large gap means the two chains ended on different answers, and the order of the chain decided which.
+First compare the whole models.
+Near a transition the two chains can hold one structure under two names, such as b and c exchanged in a cell that is almost tetragonal, and then nothing is wrong.
+Otherwise the data alone do not fix that parameter.
 Hold the parameter, restrain it, or quote the spread between the two directions as its uncertainty.
 A gap whose two chains kept different attempts measures the restart ladder as well as the order.
 
@@ -57,7 +60,7 @@ Two chains that agree in cost can share one wrong answer, which no comparison of
 
 ## Check a step against two independent fits
 
-`series.steps` lists every parameter's step between consecutive patterns, in esds of the later fit, largest first.
+`series.steps` lists every parameter's step between consecutive patterns, in combined esds of the two fits, largest first.
 It calls no step a jump, because a large one may be a transition, a sample shift, a beam dump or a wrong model, and only the sample's history can say which.
 A step is either in the data or made by the chain, and the size cannot tell which.
 `verify_steps=k` refits the two patterns of each of the k pairs with the largest steps from your starting model, each on its own, and reports the step they give.
@@ -71,10 +74,10 @@ This replaces the 700 K pattern with one whose cell is 1.5 % larger:
 
 <!-- output of examples/guides/path.py -->
 ```text
-phases.0.cell.a p003->p004  +0.06454  15,811 esd  cold pair 1.00x
-phases.0.cell.b p003->p004  +0.06454  15,811 esd  cold pair 1.00x
-phases.0.cell.c p003->p004  +0.06454  15,811 esd  cold pair 1.00x
-phases.0.cell.a p004->p005  -0.06040  -14,109 esd  cold pair 1.00x
+phases.0.cell.a p003->p004  +0.06454  11,062 esd  cold pair 1.00x
+phases.0.cell.b p003->p004  +0.06454  11,062 esd  cold pair 1.00x
+phases.0.cell.c p003->p004  +0.06454  11,062 esd  cold pair 1.00x
+phases.0.cell.a p004->p005  -0.06040  -10,211 esd  cold pair 1.00x
 p000  cold
 p001  warm
 p002  warm

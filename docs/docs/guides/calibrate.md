@@ -48,7 +48,10 @@ It then ends with the closing stage, which other presets leave off ([The closing
 The two are interchangeable in the Finger-Cox-Jephcoat profile: swapping their values gives the same pattern to the last bit.
 Refined together on this standard, they came back as S/L 0.01542(87) and H/L 0.02476(78), the pattern's 0.025 and 0.015 exchanged.
 The exchanged pair gives the same pattern, so nothing in the data chose this order, and no finding names the pair.
-H/L is the receiving slit's height over the goniometer radius, 3 mm over 200 mm here, so take it from the instrument's dimensions.
+H/L is half the receiving slit's height over the goniometer radius, so take it from the instrument's dimensions.
+The slit here is 6 mm high on a 200 mm radius, which gives 3/200.
+Do not enter the full height.
+With 6/200 this standard gives a zero shift of 0.01346(53)° where the pattern was made with 0.02°, and no finding says so.
 
 ### Where the plan ties the two ratios
 
@@ -89,6 +92,20 @@ The profile keeps the zero shift and drops the displacement, and the sample fit 
 Do not save a calibration that reports [`RESOLUTION_NOT_POSITIVE`](../reference/diagnostics-refinement.md#resolution_not_positive).
 It says U, V and W give a negative Gaussian width somewhere in the fitted range.
 The model then clamps the width to a floor finer than any diffractometer, so a size or strain read against it is wrong.
+It happens on a standard whose peaks are mostly Lorentzian, where the data cannot fix three Gaussian terms.
+Fit such a standard again with U and V fixed at 0, their starting value, so that W is one constant Gaussian width:
+
+<!-- api-doc: no-exec — the standard here does not need it -->
+```python
+calibration = rx.Refinement(lab6(), instrument)
+calibration.hold(["phases.0.cell.*", "instrument.profile.u", "instrument.profile.v"])
+calibration.fit(standard("first"), plan="instrument_calibrate")
+```
+
+On a laboratory scan of SRM 660c this clears the finding, and GoF goes from 1.80 to 1.83.
+[`RESOLUTION_UNCONSTRAINED`](../reference/diagnostics-refinement.md#resolution_unconstrained) may then name W, because peaks this Lorentzian hardly measure a Gaussian width.
+Where you know the instrument's U, V and W, you can hold those instead.
+Do so where the peaks are mostly Gaussian, as on a neutron diffractometer.
 
 ## Save it and reuse it on a sample
 
@@ -100,7 +117,7 @@ The model then clamps the width to a floor finer than any diffractometer, so a s
 
 <!-- output of examples/guides/calibrate.py -->
 ```text
-first profile, first sample  size 300.7(23) Å  strain 0.001016(44)  Rwp 0.0460
+first profile, first sample  size 300.0(23) Å  strain 0.001016(44)  Rwp 0.0460
 ```
 
 The size and strain each lie within one esd of the values the sample was made with.
@@ -133,13 +150,13 @@ Calibrate on its standard, then use each profile on the other setup's sample:
 
 <!-- output of examples/guides/calibrate.py -->
 ```text
-second profile, first sample size 325.3(27) Å  strain 0.001053(44)  Rwp 0.0461
-first profile, second sample size 281.8(21) Å  strain 0.000928(46)  Rwp 0.0465
+second profile, first sample size 324.5(27) Å  strain 0.001053(44)  Rwp 0.0461
+first profile, second sample size 281.1(21) Å  strain 0.000928(46)  Rwp 0.0465
 ```
 
 Each crossed profile moves the size by eight to ten esd, and Rwp stays within 0.001 of the matched fit.
 With the wider profile, the fit reports the same two `FLOOR_HIT` findings as the matched one, on the Gaussian size and strain the sample does not have.
-With the narrower profile, the instrument width it misses appears as a Gaussian size of 1440(200) Å and a Gaussian strain, which the sample does not have.
+With the narrower profile, the instrument width it misses appears as a Gaussian size of 1440(190) Å and a Gaussian strain, which the sample does not have.
 Nothing in either fit says the profile is wrong.
 
 Measure the standard again whenever the slits, optics, wavelength or detector change, and keep each profile with the setup it describes.
@@ -150,6 +167,7 @@ Measure the standard again whenever the slits, optics, wavelength or detector ch
 A monochromator sets the wavelength there, so it is known only as well as someone measured it.
 An error in it moves every cell you refine by the same fraction.
 Give the instrument its wavelength as a number, and `instrument_calibrate` refines it against the standard's fixed cell.
+Build it with `rx.Instrument.debye_scherrer(wavelength=...)` for X-rays, and with `rx.Instrument.constant_wavelength_neutron(wavelength=...)` at a reactor.
 The scan here is SRM 640c silicon on beamline 11-BM, from the repository's `tests/data/`:
 
 ```{literalinclude} ../../../examples/guides/calibrate.py
@@ -170,7 +188,8 @@ The esd covers the counting noise and leaves out the peak-shape model.
 Axial divergence makes the low-angle peaks lopsided, and the model of that asymmetry decides where each peak's true position lies.
 The scan declares no slit height, so the plan refined the two axial ratios as one number. With H/L held at 0 the same fit gives 19 ppm.
 XND, which models the asymmetry another way, finds +41 ppm on the same scan with an esd of 1 ppm.
-So treat a wavelength from one scan as good to a few tens of ppm, and compare it with the beamline's own history.
+So treat a wavelength from one 11-BM scan as good to a few tens of ppm, and compare it with the beamline's own history.
+A neutron diffractometer's peaks are broader, and the esd alone can pass 100 ppm there, so read it before you use the value.
 
 If the standard's cell is not fixed, the wavelength stays where you put it, and the result carries the warning [`WAVELENGTH_HELD`](../reference/diagnostics-refinement.md#wavelength_held).
 The same holds for a standard mixed into a sample, whose cell is open, so calibrate on the standard alone.
@@ -186,6 +205,7 @@ Save `beam.instrument` with `save_instrument_profile`, as above.
 
 `rx.capabilities().standards` lists the NIST standards rietx carries.
 For any other, a cell and a space group are enough.
+The same route suits a standard whose grains lie flat, such as the solid corundum plate SRM 1976, because no powder structure gives its intensities.
 `rietx.schemas.structure.lebail_scaffold` builds a phase without atoms, and Pawley refines the intensities the atoms would have given:
 
 ```{literalinclude} ../../../examples/guides/calibrate.py

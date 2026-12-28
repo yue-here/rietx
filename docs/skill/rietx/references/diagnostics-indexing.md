@@ -12,9 +12,8 @@ are read on the peak list, not on a `RefinementResult`.
 
 | Code | What it means you must not do |
 |---|---|
-| `PEAK_LIST_TOO_SHORT` | Read the answer as *scored*, or compare it to a published threshold. The search ranks on the reduced panel. |
+| `PEAK_LIST_TOO_SHORT` | Read the answer as *scored*, treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. The search ranks on the reduced panel. On an indexing result each absent member is named with its reason on `quality.fom_undefined`, and the `fom_panel_reduced` caveat (capping) carries the confidence cap. |
 | `INDEX_DATA_INSUFFICIENT` | Search again on the same list: under four usable lines, no engine runs. |
-| `INDEX_PANEL_REDUCED` | Treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. Each absent member is named with its reason on `quality.fom_undefined`. The `fom_panel_reduced` caveat (capping) is what carries the confidence cap. |
 | `PEAK_SIGMA_ASSUMED` | Quote a cell esd as measured, or weight lines by 1/σ²: rietx did not measure the σ this list carries. Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q cap does not apply to such a list. |
 | `PEAK_NOT_SEPARABLE` | Treat the flagged component as a line, as noise, or remove it from the model (that displaces the real line beside it). It is excluded from `usable()`. If many fire, suspect a **mis-declared instrument profile** (undeclared axial divergence reproduces it). |
 | `PEAK_POSITION_PRECISION` | Choose between close cells: the fitted positions are too coarse, and every candidate is capped (`position_precision_low`). Declare the instrument and re-pick. |
@@ -34,7 +33,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `INDEX_SEARCH_INCOMPLETE` | Read "no cell found" as "no cell exists". `search_complete[system]` says which systems it covered. Raise `budget_seconds` only when the message says "within … s per system" (Measured: WP-1449). |
 | `INDEX_DOMINANT_ZONE` | Conclude the pattern cannot be indexed. |
 | `INDEX_SHIFT_ALLOWANCE` | (info) Quote the winning cell as it stands (Measured: +1400 ppm on a certified pattern). Re-fit with `shift_template` and quote that cell. |
-| `INDEX_SHIFT_FROM_PAIRS` | (info) Read the reported amplitude as naming a *cause*: `constant` and `cos_theta` are collinear over an ordinary range, so `best` is not an attribution. Read `pairs.refuted_templates` for what the data *do* reject. |
+| `INDEX_SHIFT_FROM_PAIRS` | (info) Read the reported amplitude as naming a *cause*: `constant` and `cos_theta` are collinear over an ordinary range, so `best` is not an attribution. `pairs.n_clustered_by_template` has the pairs agreeing under each cause. |
 
 ### Peaks you name (`rx.fit_peaks`)
 
@@ -55,8 +54,9 @@ positions.
   its own position, so the fitter leaves it wherever the solve ended, and the
   esd says so in the only way it can — 7e+17° on the bundled fluorapatite
   pattern. Count the flag, quote nothing (WP-1101).
-* **`unnamed_neighbour` means your list is incomplete, and the bias is real.**
-  It fires when the window holds a component you did not name, decided by the
+* **`unnamed_neighbour` usually means your list is incomplete, and then the bias
+  is real.** On a strong line the extra component can be that line's own tail,
+  which the peak shape does not follow: look before naming it. It fires when the window holds a component you did not name, decided by the
   same ΔBIC test `pick_peaks` uses to accept one. Measured on the bundled
   fluorapatite: naming 52.253° alone gives 52.2502(10)° with χ²_red 4.94;
   naming its weak neighbour at 52.170° too gives 52.2529(8)° with χ²_red 1.50 —
@@ -70,8 +70,8 @@ positions.
   fluorapatite, where the instrument dominates), not a crystallite size.
   Calibrate the instrument on a standard first (`instrument_calibrate`,
   `save_instrument_profile`), or refine the sample-broadening terms and read
-  `rietx.model.microstructure`, which reports each mechanism with an esd and
-  says whether the two are separable. State K and whether β is FWHM or integral
+  `rietx.model.microstructure`, which reports each mechanism with an esd
+  (free both, or the esd leaves out their trade). State K and whether β is FWHM or integral
   breadth whenever you quote a size: they differ by ~10 % on the same data.
 * **Refusals are by name, not by silence.** A position off the end of the
   pattern, or in a gap or an excluded region, raises `ValueError` naming the
@@ -197,8 +197,9 @@ if cell is None:
     ...                        # read confidence_caveats; do NOT take candidates[0]
 
 phase = rietx.indexing.structure_from_candidate(cell)  # dummy atom, lattice group
-result = rietx.refine(data, phase, instrument, mode="pawley")
+result = rietx.refine(data, phase, instrument, mode="pawley", plan="pawley_default")
 
+# the indexed cell goes in as it is: the screen refines it first (refine_cell=True)
 screen = rietx.determine_extinction_symbol(data, cell, instrument)
 klass  = screen.best_or_none()          # an extinction *class*, never one group
 if klass is not None:
@@ -207,7 +208,7 @@ if klass is not None:
         cell, space_group=klass.space_groups[0])
 ```
 
-Six things about that sequence are load-bearing:
+Seven things about that sequence are load-bearing:
 
 1. **Pass the pattern, not only the peaks.** It is what turns the Pawley
    validation on, and validation is what catches the oversized cell no figure of
@@ -236,9 +237,12 @@ Six things about that sequence are load-bearing:
    solution works in.
 6. **`cell` is the conventional setting** (monoclinic: b unique, β obtuse);
    the search's own is `engine_cell`. One lattice? `same_lattice` on `af`.
+7. **No public call solves the structure yet.** Read an isotypic entry with
+   `Structure.from_cif`, or take |F|² to a solving program from a Pawley fit
+   in the chosen group: `ref.extracted_phase(0).extracted_intensities`.
 
-The reverse direction closes too. A wrong cell leaves peaks no reflection
-explains, and `FitReport.unmatched` lists them. Pick peaks and run
+The reverse direction closes too. A wrong cell leaves peaks many widths
+from any reflection in `FitReport.residual_peaks`. Pick peaks and run
 `index_pattern` on the same data: it is the safe first move, because it searches
 under its own shift allowance.
 
@@ -253,7 +257,7 @@ shows. Same split as §7c: a refutation lives on the class it refutes.
 | Code | What it means you must not do |
 |---|---|
 | `EXTINCTION_GROUPS_NOT_SEPARABLE` | (info) Pick one of the listed space groups and call it the answer. Carry the list; `structure_from_candidate(cand, space_group=…)` accepts any member. |
-| `EXTINCTION_SYMBOL_AMBIGUOUS` | Read the ranked first class as the answer. The message says which reason applies. Only a runner-up inside the decisive ΔBIC margin is fixed by better data at the same setting. |
+| `EXTINCTION_SYMBOL_AMBIGUOUS` | Read the ranked first class as the answer. The message says which reason applies. Only a runner-up inside the decisive ΔBIC margin is fixed by better data: a wider range or narrower peaks. |
 | `EXTINCTION_FORBIDDEN_INTENSITY` | Keep this class. A position it forbids carries intensity its own fit cannot account for (hkl and 2θ named). A held cell (`refine_cell=False`) off by a few 10⁻⁴ can refute the *true* class; the default refines it first. Two things it is not: a position under a neighbour's tail (untestable, WP-1077), and necessarily a violated absence — it can be an impurity line, so check the indexing result's `unmatched_observed`. A good ΔBIC does not excuse it: a testable position carrying intensity refutes the class however well it scores |
 | `EXTINCTION_CONDITIONS_PARTIAL` | (info) Read `conditions` as the complete condition list for this class. Read `space_groups`. |
 | `EXTINCTION_SCREEN_FAILED` | (error) Read the empty ranking, or any class's absence from it, as evidence about the symmetry. `screen.status` is `failed`. Validate the cell first (`index_pattern` with `data=`, §7d's sequence). |
@@ -276,6 +280,9 @@ Three things about the screen that change how you use its answer:
    badly-modelled peak tail refuting a true class, and it is measured: on
    the round-robin corundum, sham positions 1–3 FWHM below an allowed line, carrying no
    reflection at all, clear the same 3σ test on 40–50 % of probes.
+   `filled_residual_sigma` is the largest residual, in σ, in the windows a
+   tail fills. It refutes nothing: a real line raises it, and so does a
+   misplaced neighbour. Look at the pattern there.
 3. **The absence-free class winning is a result, not a failure.** On NAC (I 2₁3)
    it is the *correct* answer: I-centring already extinguishes the very
    reflections the 2₁ screws would, so those screws are invisible in principle.
@@ -290,16 +297,16 @@ Three things about the screen that change how you use its answer:
 ```python
 for d in result.diagnostics:
     if d.code == "HIGH_CORRELATION":
-        a, b = d.where          # the degenerate pair, as dot-paths
+        paths = d.where         # two or more, as dot-paths
 ```
 
 And ask the package what it can do rather than assuming: `rietx.capabilities()`
 returns the live registries — backends (with whether each optional dependency is
 importable *on this machine*), solvers, plan presets with their `when_to_use`
-text, modes, anodes, the pattern formats `read_pattern` opens, and the six
+text, modes, anodes, the pattern formats `read_pattern` opens, and the seven
 versioned contracts (`schema_version`, `report_thresholds_version`,
 `event_schema_version`, `project_format_version`, `textdoc_format_version`,
-`indexing_thresholds_version`). Its `features` map is derived
+`indexing_thresholds_version`, `expression_grammar_version`). Its `features` map is derived
 from the tree, so `features["indexing"]` tells you whether *this* build has an
 indexer instead of leaving you to try one.
 

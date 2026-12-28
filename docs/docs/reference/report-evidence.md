@@ -59,7 +59,7 @@ Every pattern dominated by its background would cross any useful threshold on th
 Read the pair wherever a raw Rwp is about to be quoted.
 
 On the NAC Rietveld fit the pair reads 0.0933 against 0.1108, at a background share of 0.25.
-The worst absorption is 0.014, on `phases.0.atoms.0.biso`.
+The worst absorption is 0.014, on `phases.0.atoms.Ca1.biso`.
 The stiff side is the live one: χ²<sub>red</sub> 2.50 at d = 0.40 over 12 275 off-region channels, which carry 11 % of χ² that no region covers.
 
 ## Where the residual is structured

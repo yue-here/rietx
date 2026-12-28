@@ -14,7 +14,7 @@ handed over unasked bought no better decisions at more calls:
 ```python
 ref.fit(data, plan="mccusker_default", stage_reports=True)
 for rung in ref.stage_reports_:
-    print(rung.stage, rung.rwp, [(a.kind, a.confidence) for a in rung.actions])
+    print(rung.stage, rung.rwp, [a.kind for a in rung.actions])
 ```
 
 Each rung is the same three-layer report, projected (`FitReport.for_stage`) to
@@ -76,7 +76,8 @@ To test whether a suggestion improves χ² (whether it is physical is yours to j
 
 ```python
 outcome = rx.report.predict_then_verify(ref, data, report.suggested_actions[0])
-# runs the action on a branch, keeps it only if χ² actually improves by ≥1 %
+# a trial on a branch: accepted if χ² falls by ≥1 %. `ref` keeps its own fit,
+# so an accepted reason ends in the run_stage call that makes the change
 print(outcome.accepted, outcome.reason, outcome.predicted_delta_chi2,
       outcome.observed_delta_chi2)
 ```
@@ -93,11 +94,12 @@ settle — **which of a held and a free parameter is physical** (§4 rule 13):
 
 ```python
 rows = [e for e in report.identifiability.exchanges if e.partner_significance]
-finding = max(rows, key=lambda e: e.partner_significance)   # read its r2 too
-swap = rx.report.compare_rivals(ref, data, finding)   # two branch fits
-for r in swap.rivals:                # [0] frees the held one, [1] the partner
-    print(r.freed_path, r.chi2, r.rwp, r.freed_value, r.freed_esd, r.n_free)
-print(swap.chi2_ratio)               # < 1 ⇒ the parameter the fit HELD wins
+if rows:                             # often empty: no held row trades with a free one
+    finding = max(rows, key=lambda e: e.partner_significance)   # read its r2 too
+    swap = rx.report.compare_rivals(ref, data, finding)   # two branch fits
+    for r in swap.rivals:            # [0] frees the held one, [1] the partner
+        print(r.freed_path, r.chi2, r.rwp, r.freed_value, r.freed_esd, r.n_free)
+    print(swap.chi2_ratio)           # < 1 ⇒ the parameter the fit HELD wins
 ```
 
 Three things about it, and each is deliberate. It runs each rival **alone**
@@ -114,12 +116,15 @@ SRM 660c pattern it is 1.17; on two fits where either parameter would do it is
 null (a cell edge, a scale) is refused by name — that one is resolved by
 protocol, not by measurement.
 
-Two properties worth relying on:
+Three properties worth relying on:
 
 - **Node metrics are as-optimised**, measured on a model frozen at the values
   each stage *started* from. `rx.replay(tree, node_id, data)` recompiles at the
   values the stage *ended* on, so the two can differ marginally. That gap is a
   staleness signal, not a bug.
+- **On a project's refinement `checkout` puts back settings too**: the step's
+  excluded regions, 2θ range and mode become the project's for the next run. A
+  `UserWarning` says what changed. The plan stays.
 - **Each node carries the API call that produced it**, so a session doubles as
   a reproducible script, and `cherry_pick` replays another node's stage *action*
   (not its values) on top of the current state.

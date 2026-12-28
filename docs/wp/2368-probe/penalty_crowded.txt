@@ -1,0 +1,12 @@
+acridine: 6601 points, 624 reflections, 11 others within 2 FWHM of a reflection at the end, median 426 counts
+  Rietveld     converged  Rwp  5.83  background end    383.2, against Rietveld   +0.0%, whole range mean |.|   0.0%  0 a +0.2 esd  0 b -0.8 esd  0 c -0.0 esd  0 beta +1.4 esd
+  no penalty   converged  Rwp  5.48  background end    375.5, against Rietveld   -2.1%, whole range mean |.|   0.6%, its esd 37.1% of the counts
+  penalty 0.3  converged  Rwp  5.48  background end    373.5, against Rietveld   -2.6%, whole range mean |.|   0.7%  0 a +0.0 esd  0 b +0.0 esd  0 c +0.0 esd  0 beta -0.0 esd
+wo3: 12662 points, 878 reflections, 28 others within 2 FWHM of a reflection at the end, median 61 counts
+  Rietveld     converged  Rwp 14.05  background end     53.4, against Rietveld   +0.0%, whole range mean |.|   0.0%  0 a -0.7 esd  0 b +0.8 esd  0 c -0.6 esd  0 beta +4.5 esd
+  no penalty   converged  Rwp 12.73  background end   -121.8, against Rietveld -283.4%, whole range mean |.|  76.9%, its esd 636.7% of the counts
+  penalty 0.3  converged  Rwp 12.77  background end     27.7, against Rietveld  -47.0%, whole range mean |.|  24.8%  0 a +0.0 esd  0 b -0.1 esd  0 c +0.0 esd  0 beta -0.1 esd
+zrp2o7: 4409 points, 112 reflections, 1 others within 2 FWHM of a reflection at the end, median 8 counts
+  Rietveld     converged  Rwp 32.01  background end      3.1, against Rietveld   +0.0%, whole range mean |.|   0.0%  0 a -0.0 esd  0 b -0.0 esd  0 c -0.0 esd  1 a -0.1 esd  1 b -0.1 esd  1 c -0.1 esd  2 a -0.6 esd  2 b -0.6 esd  2 c +0.3 esd
+  no penalty   converged  Rwp 31.50  background end      3.1, against Rietveld   +0.0%, whole range mean |.|   1.5%, its esd 5.0% of the counts
+  penalty 0.3  converged  Rwp 31.58  background end      3.1, against Rietveld   +1.2%, whole range mean |.|   2.7%  0 a +0.0 esd  0 b +0.0 esd  0 c +0.0 esd  1 a +0.0 esd  1 b +0.0 esd  1 c +0.0 esd  2 a -0.0 esd  2 b -0.0 esd  2 c +0.0 esd

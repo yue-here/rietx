@@ -39,8 +39,8 @@ pytestmark = pytest.mark.xdist_group("modulus-interval")
 OUT = Path(__file__).parent / "output"
 GRID = np.arange(8.0, 130.0, 0.05)
 SITE = (0.0, 0.0, 0.5)
-MOD = "phases.0.atoms.1.moment.dof0"
-ANGLES = ["phases.0.atoms.1.moment.dof1", "phases.0.atoms.1.moment.dof2"]
+MOD = "phases.0.atoms.Mn1.moment.dof0"
+ANGLES = ["phases.0.atoms.Mn1.moment.dof1", "phases.0.atoms.Mn1.moment.dof2"]
 
 
 def _phase(moment=None, magnetic=None, scale=1.0) -> Phase:
@@ -149,7 +149,7 @@ def test_the_sign_is_kept_only_where_the_data_cannot_see_it():
         m2=Moment.from_values((0.7, 0.0, 0.0), "Mn3+", vary=True),
         magnetic=_magnetic())]), _instrument(), history=False)
     table = two._working_table()
-    mn2 = "phases.0.atoms.1.moment"
+    mn2 = "phases.0.atoms.Mn1.moment"
     assert not _sign_is_unseen(table, f"{mn2}.dof0", set())
     assert _sign_is_unseen(table, f"{mn2}.dof0", {f"{mn2}.dof1", f"{mn2}.dof2"})
     assert not _sign_is_unseen(table, "phases.0.scale", set())
@@ -184,6 +184,6 @@ def test_a_weak_modulus_beside_zeroed_angles_is_covered_by_its_profile():
     row = next(p for p in result.parameters if p.path == path)
     assert abs(row.value - truth) > 1.96 * row.stderr
     (finding,) = [d for d in result.diagnostics if d.code == "MOMENT_ANGLE_STATIONARY"]
-    assert f"The esd of phases.0.atoms.0.moment.dof0, {path} assumes" in finding.message
+    assert f"The esd of phases.0.atoms.Mn1.moment.dof0, {path} assumes" in finding.message
     interval = ref.profile_interval(data, path)
     assert interval.lower <= truth <= interval.upper

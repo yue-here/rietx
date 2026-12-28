@@ -2,7 +2,7 @@
 
 The second window asks before it opens, the first one says when it has lost the
 project, and neither loses a step. Skips where playwright or a cached chromium
-is missing, which includes CI.
+is missing.
 """
 
 from __future__ import annotations

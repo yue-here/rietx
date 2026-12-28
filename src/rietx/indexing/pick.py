@@ -56,25 +56,39 @@ def pick_peaks(data: PatternData, instrument: Instrument, *,
                ) -> PeakList:
     """Every resolvable line in ``data``, with a fitted position and its esd.
 
+    Parameters
+    ----------
+    data
+        The pattern, on a 2θ axis. A time-of-flight pattern is refused.
+    instrument
+        The instrument it was measured with. Its emission lines, width parameters, peak
+        shape and axial apertures are used, and none of them is refined.
+    two_theta_limits
+        The ``(low, high)`` range in degrees 2θ to pick in. The pattern's excluded
+        regions are left out either way. ``None`` uses the whole pattern.
+    shoulders
+        ``True`` also picks a line that shows only as a shoulder on another. ``False``
+        picks only separate maxima.
+    flag_contamination
+        ``True`` leaves Kβ and tungsten Lα copies of the strongest lines out of
+        :meth:`PeakList.usable`, and so out of indexing. They stay in ``peaks``,
+        flagged. ``False`` leaves no line out for that reason: use it when the beam
+        cannot carry those lines, or when ``PEAK_CONTAMINATION_LINE`` names a line that
+        is real.
+
+    Notes
+    -----
     ``instrument`` is used for four things, none of them refined here: the
     primary wavelength and the emission-line set (positions and the doublet
-    constraint), the U,V,W,X,Y width law (the separation floor and the width
+    constraint), the U,V,W,X,Y width law (the width
     seeds), ``profile.shape`` (so the peak list and the refinement that follows
     share one peak shape), and the axial apertures (FCJ, applied and held).
 
-    ``two_theta_limits`` requests the (low, high) window in degrees 2θ to pick
-    in, on top of ``data.excluded_regions``.
-
-    ``shoulders`` also seeds a line that shows only as a shoulder on another.
-
-    ``flag_contamination`` leaves Kβ and tungsten Lα copies of the strongest
-    lines out of :meth:`PeakList.usable`, so out of indexing.  It acts only at
-    a laboratory anode's wavelength, and only when at least five of the eight
-    strongest lines carry a copy at one common intensity ratio.  The lines stay
-    in ``peaks``, flagged, and ``PEAK_CONTAMINATION_LINE`` names each one, its
-    parent and the ratio.  Pass ``False`` when the beam cannot carry those
-    lines (a synchrotron tuned near a tube's wavelength, a monochromator in the
-    beam) or when the diagnostic names a line you believe is real.
+    ``flag_contamination`` acts only at a laboratory anode's wavelength, and
+    only when at least five of the eight strongest lines carry a copy at one
+    common intensity ratio.  ``PEAK_CONTAMINATION_LINE`` names each line, its
+    parent and the ratio.  A beam that cannot carry those lines is a synchrotron
+    tuned near a tube's wavelength, or one with a monochromator in it.
 
     Returns a :class:`PeakList`; abstention is a *result*, so an unindexably
     short list comes back as a list carrying ``PEAK_LIST_TOO_SHORT`` rather than
@@ -131,6 +145,26 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     """Profile-fit the peaks at ``positions`` and nothing else, with no structure,
     space group or refinement.
 
+    Parameters
+    ----------
+    data
+        The pattern, on a 2θ axis. A time-of-flight pattern is refused.
+    instrument
+        The instrument it was measured with. Its emission lines, width parameters, peak
+        shape and axial apertures are used, and none of them is refined.
+    positions
+        The peak positions to fit, in degrees 2θ. One named twice raises, and so does one
+        outside the pattern or in a gap.
+    two_theta_limits
+        The ``(low, high)`` range in degrees 2θ to work in. ``None`` uses the whole
+        pattern.
+    flag_contamination
+        ``True`` leaves a Kβ or tungsten Lα copy of a stronger line out of
+        :meth:`PeakList.usable`, flagged. ``False`` leaves no line out for that
+        reason.
+
+    Notes
+    -----
     The peer of :func:`pick_peaks` for the case where the caller already knows
     where the peaks are: a Williamson-Hall analysis over a chosen set of lines,
     a d-spacing lookup, a lab check on one reflection.  Detection still runs,
@@ -172,9 +206,6 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     (:func:`~rietx.indexing.peakfit.reseed_candidate`) — so it catches a
     component detection never seeded as well as one it did.
 
-    ``flag_contamination`` is :func:`pick_peaks`' own: ``False`` keeps every
-    named line in :meth:`PeakList.usable`, Kβ and tungsten copies included.
-
     Returns a :class:`PeakList` like :func:`pick_peaks`, so
     :meth:`PeakList.usable` is still the screened view and ``peaks`` still
     holds everything with its reasons attached.
@@ -201,7 +232,8 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     peaks: list[ObservedPeak] = []
     for gi, group in enumerate(groups):
         fit = fit_group_at(det, group, instrument, group.seed_two_theta)
-        crowded = reseed_candidate(det, group, instrument, fit) is not None
+        crowded = reseed_candidate(det, group, instrument, fit,
+                                   finish=True) is not None
         for peak in peaks_of_group(fit, gi, lam0):
             peak.origin = "manual"
             if crowded:

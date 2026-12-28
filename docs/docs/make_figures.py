@@ -425,7 +425,7 @@ def refinement_figures():
         _save(fig, "nac-fit", style)
 
         # The CaF2 111 line at 7.52 deg: the Pawley model does not contain the
-        # impurity, so the report flags an unmatched observed peak there.  This
+        # impurity, so the report lists a residual peak there.  This
         # is the concrete version of "Pawley first" in the first refinement.
         hue = rx.viz.plots.PALETTES[style]
         with _rc(style):

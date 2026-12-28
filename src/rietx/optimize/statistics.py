@@ -76,8 +76,10 @@ COLUMN_SAFE_EXPONENT = 400
 #: Jacobian column, relative to the column and in units of
 #: :data:`~rietx.optimize.least_squares.FD_STEP`.  It is the one free factor of
 #: that function's cut, n·(this × FD_STEP)² on the unit-diagonal normal matrix
-#: (WP-2050; the cut ruled 2026-11-01).  1 is what was measured on the width
-#: columns, 5e-7 against jax on lab brucite.
+#: (WP-2050; the cut ruled 2026-11-01), n the columns whose errors can add up
+#: (:func:`error_columns`: all of a single fit's, and in a joint fit the shared
+#: ones plus the largest single pattern's own).  1 is what was measured on the
+#: width columns, 5e-7 against jax on lab brucite.
 FD_COLUMN_ERROR = 1.0
 
 
@@ -147,10 +149,15 @@ def column_norms(jac: np.ndarray) -> np.ndarray:
     return np.linalg.norm(jac * s, axis=0) / s
 
 
-def _column_in_range(col: np.ndarray) -> np.ndarray:
-    """One column after :func:`column_rescale`, for a scale-free statistic."""
+def _scaled_column(col: np.ndarray) -> tuple[np.ndarray, float]:
+    """One column after :func:`column_rescale`, and the factor it took."""
     s = column_rescale(col[:, None])
-    return col if s is None else col * s[0]
+    return (col, 1.0) if s is None else (col * s[0], float(s[0]))
+
+
+def _column_in_range(col: np.ndarray) -> np.ndarray:
+    """:func:`_scaled_column` for a statistic that needs no factor."""
+    return _scaled_column(col)[0]
 
 
 def _equilibrated_normal(jac: np.ndarray
@@ -171,7 +178,7 @@ def _equilibrated_normal(jac: np.ndarray
         # exact, and only on the far columns: E = D·JᵀJ·D is unchanged by a
         # column scale, so only the returned 1/d carries it back
         jac = jac * s
-    JTJ = jac.T @ jac
+    JTJ = lapack.gram(jac.T)
     JTJ = 0.5 * (JTJ + JTJ.T)  # kill the fp asymmetry before the eigensolve
     d = np.sqrt(np.diag(JTJ))
     live = d > 0.0
@@ -468,7 +475,50 @@ def estimable(grad: np.ndarray, cov: np.ndarray, lost: np.ndarray) -> np.ndarray
     return lost_var < kept_var
 
 
-def resolved_correlation(corr: np.ndarray, jac: np.ndarray
+def error_columns(live: np.ndarray, col_maps=None) -> int:
+    """How many Jacobian columns' errors can add up in one direction: the *n*
+    of :func:`resolved_correlation`'s cut.
+
+    ``live`` is a boolean mask over the columns.  Without ``col_maps`` every
+    live column counts, a single fit's case.  A joint fit gives each pattern's
+    columns (``MultiParameterTable.col_map``, one index array per pattern).
+    A column in two maps or more is shared, one in a single map is that
+    pattern's own, and the count is the shared ones plus the largest single
+    pattern's own.
+
+    **Why that bounds the error** (WP-1990).  With unit columns let the error
+    matrix be E = [E_s | E_1 | … | E_H], each column at most ε long.  A
+    pattern's data, penalty and restraint rows are written against its own map
+    alone, and a restraint the patterns share is held once, on shared columns.
+    So two patterns' own columns never share a row, the E_h·E_hᵀ sit on
+    disjoint rows, and ‖E‖² = ‖E·Eᵀ‖ ≤ ‖E_s‖² + max_h ‖E_h‖² ≤ (n_s +
+    max_h n_h)·ε², however many patterns there are.  Counting every column
+    instead would let the cut grow with the patterns until it passed a
+    direction the data determine.  This is the Jacobian as the solve builds it.
+    A rigid body's rotation shared in part is re-charted after the solve
+    (``least_squares.rechart_outcome``), which mixes the shared columns into
+    each pattern's own; the count stays the solve's.
+
+    Raises ``ValueError`` where a live column is in no map, or a map names a
+    column that is not there: the maps are then another table's.
+    """
+    live = np.asarray(live, dtype=bool)
+    if col_maps is None:
+        return int(live.sum())
+    maps = [np.asarray(cm, dtype=np.int64) for cm in col_maps]
+    held = np.bincount(np.concatenate([np.zeros(0, dtype=np.int64), *maps]),
+                       minlength=len(live))
+    if len(held) != len(live) or np.any(live & (held == 0)):
+        raise ValueError(
+            f"the column maps do not cover the Jacobian's {len(live)} columns; pass "
+            "the col_map of every pattern of the table the Jacobian was built on")
+    own = live & (held == 1)
+    return int((live & (held > 1)).sum()) + max(
+        (int(own[cm].sum()) for cm in maps), default=0)
+
+
+def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None, *,
+                         n_exact: int = 0, eigen: EquilibratedEigen | None = None
                          ) -> tuple[np.ndarray, np.ndarray]:
     """The correlation matrix with every direction the Jacobian cannot resolve
     projected out, and the columns those directions dominate (WP-2050).
@@ -480,6 +530,11 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     unresolved columns keeps ``corr``'s value, which is ±1 to rounding.
     ``unresolved`` is a boolean mask over the columns of ``jac``.
 
+    A joint fit's dense ``jac`` needs ``col_maps``, each pattern's columns
+    (:func:`error_columns`): the stacked matrix does not say which columns are
+    one pattern's own, and without them the cut grows with the patterns.  A
+    :class:`~.blocked.BlockJacobian` carries its own maps, and those are read.
+
     **The cut is the Jacobian's own accuracy, not a tolerance.**  The forward
     differences of the peak chain carry a relative error of order
     :data:`~rietx.optimize.least_squares.FD_STEP` per column (5e-7 measured
@@ -488,7 +543,9 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     of *n* columns has a spectral norm of at most ``√n·FD_STEP`` (it is bounded
     by the Frobenius norm), and by Weyl's inequality a singular value moves by
     no more.  So an eigenvalue of the unit-diagonal normal matrix at or below
-    ``n·FD_STEP²`` is a direction the data has not been shown to move (the
+    ``n·FD_STEP²`` is a direction the data has not been shown to move (*n* is
+    :func:`error_columns`', which in a joint fit counts one pattern's own
+    columns and not every pattern's; the
     per-column error is :data:`FD_COLUMN_ERROR` × ``FD_STEP``, a tier-3 row
     approved 2026-11-01).  The covariance still inverts it, and rounding then sets it: on brucite's
     Gaussian-size, Gaussian-strain and W triple it sat between 2.7e-15 and
@@ -511,15 +568,38 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     test with this cut: the subspace adds at least ``Σ_gone v_i²/cut`` to
     column *i*'s equilibrated variance, and the column is unresolved when that
     is at least the variance the resolved directions give it.  A dead column
-    and a joint fit's :class:`~.blocked.BlockJacobian` are left as they are.
+    is left as it is.  A joint fit's :class:`~.blocked.BlockJacobian` is
+    asked the same question of the same Gram, formed block by block, so a
+    joint fit's correlation matrix is resolved whichever layout its solve
+    took (WP-1990).
+
+    **A Pawley fit's intensities** are the last ``n_exact`` columns of ``jac``,
+    and ``corr`` covers the others.  The directions are the whole matrix's, so a
+    parameter the intensities can imitate reads as unresolved, and the answer is
+    for the parameters alone.  The model is linear in an intensity and its
+    column is written exactly (``least_squares._pawley_intensity_columns``), so
+    it adds no difference error, and *n* counts the parameters only: with an
+    error matrix that is zero on the exact columns, the Frobenius bound is
+    ``√n·FD_STEP`` over the rest.  Under Pawley the exact triple of brucite,
+    corundum and fluorite reads 0.09-0.40 times that cut, and the next direction
+    of any comparison standard over 8e5 times.  ``eigen`` is
+    :func:`equilibrated_eigen` of ``jac``, which the covariance solve already
+    has, so a dense Pawley fit pays no second eigensolve of that size.
 
     **Limits, measured or by construction.**  The error premise holds for the
     width columns it was measured on; ``FD_STEP``'s audit row records other
     columns up to 2.5e-4 from a Richardson oracle, and a direction set by such
     an error sits above this cut and is left alone, as it was before.  The cut
     grows with *n*: at 60 free columns it is 6e-11, 12× under brucite's
-    zero-shift/displacement direction.  On brucite's seventh stage the triple
+    zero-shift/displacement direction.  It does not grow with the patterns of
+    a joint fit: brucite's closing Jacobian repeated as 1 to 50 patterns, the
+    three Biso shared, keeps the cut at 2.2e-11 against that direction's
+    7.1e-10.  On brucite's seventh stage the triple
     reached 2.3× the cut under one nudge, so that stage reads it as resolved.
+    Zincite's triple reads 115× at the closing stage and 402× under Pawley
+    (Windows x86-64): W's difference step is ``FD_STEP·W``, and a reflection whose
+    Gaussian variance is 1/270 of W is curved over it, so W's column is off by
+    7e-5 (WP-1990 has the scan).
     Two unresolved directions leave a ρ between members of different ones set
     by two rounding eigenvalues.
 
@@ -534,15 +614,29 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     corr = np.asarray(corr, dtype=float)
     n = corr.shape[0]
     unresolved = np.zeros(n, dtype=bool)
+    if n_exact:
+        if np.shape(jac)[1] != n + n_exact:
+            return corr, unresolved
+        return resolved_table(corr, jac, col_maps, eigen)[:2]
     if _is_blocked(jac):
-        return corr, unresolved
-    jac = to_host_fp64(jac)
-    if jac.ndim != 2 or jac.shape[1] != n:
-        return corr, unresolved
-    s = column_rescale(jac)
-    if s is not None:
-        jac = jac * s
-    JTJ = jac.T @ jac
+        if jac.n_cols != n:
+            return corr, unresolved
+        # the same unit-column Gram, summed block by block, so a joint fit
+        # kept in blocks never assembles its dense twin (WP-1990)
+        col_maps = jac.col_maps
+        s = column_rescale(jac)
+        JTJ = np.zeros((n, n))
+        for b, cm in zip(jac.blocks, jac.col_maps, strict=True):
+            bs = b if s is None else b * s[cm]
+            JTJ[np.ix_(cm, cm)] += lapack.gram(bs.T)
+    else:
+        jac = to_host_fp64(jac)
+        if jac.ndim != 2 or jac.shape[1] != n:
+            return corr, unresolved
+        s = column_rescale(jac)
+        if s is not None:
+            jac = jac * s
+        JTJ = lapack.gram(jac.T)
     JTJ = 0.5 * (JTJ + JTJ.T)
     d = np.sqrt(np.diag(JTJ))
     live = np.flatnonzero(d > 0.0)
@@ -550,15 +644,80 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
         return corr, unresolved
     sub = JTJ[np.ix_(live, live)] / np.outer(d[live], d[live])
     lam, vec = lapack.eigh(sub)
-    cut = len(live) * (FD_COLUMN_ERROR * FD_STEP) ** 2
+    cut = error_columns(d > 0.0, col_maps) * (FD_COLUMN_ERROR * FD_STEP) ** 2
     gone = np.abs(lam) <= cut
     if not gone.any():
         return corr, unresolved
     kept_var = (vec[:, ~gone] ** 2 / np.abs(lam[~gone])).sum(axis=1)
     lost_var = (vec[:, gone] ** 2).sum(axis=1) / cut
-    member = lost_var >= kept_var
-    unresolved[live[member]] = True
     k = (vec[:, ~gone] / np.abs(lam[~gone])) @ vec[:, ~gone].T
+    return _resolved_pairs(corr, live, k, lost_var >= kept_var)
+
+
+def resolved_table(corr: np.ndarray, jac, col_maps=None, eigen=None
+                   ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """:func:`resolved_correlation` of a Pawley solve, with the esds its ``rho`` goes with.
+
+    The third element is each parameter's esd with the unresolved directions
+    taken out, up to one factor common to them all, ``nan`` on a parameter those
+    directions dominate, and ``None`` where every direction is resolved.  The
+    solver's own esd does not go with a resolved ρ: it holds a loading on each
+    unresolved direction over an eigenvalue that rounding sets.
+    """
+    n = corr.shape[0]
+    got = _resolved_table_inverse(jac, n, col_maps, eigen)
+    if got is None:
+        return corr, np.zeros(n, dtype=bool), None
+    live, k, lost, cut = got
+    rho, unresolved = _resolved_pairs(corr, live, k, lost / cut >= np.diag(k))
+    esd = np.full(n, np.nan)
+    esd[live] = np.sqrt(np.diag(k)) / column_norms(jac)[:n][live]
+    esd[unresolved] = np.nan
+    return rho, unresolved, esd
+
+
+def _resolved_table_inverse(jac, n: int, col_maps, eigen
+                            ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float] | None:
+    """``(live, K, lost, cut)`` over a Pawley solve's ``n`` parameters, or
+    ``None`` where fewer than two are live or no direction is unresolved
+    (:func:`resolved_correlation`)."""
+    from .least_squares import FD_STEP
+
+    if _is_blocked(jac):
+        from .blocked import resolved_inverse
+
+        maps = [cm[cm < n] for cm in jac.col_maps]
+        live = column_norms(jac)[:n] > 0.0
+    else:
+        if eigen is None:
+            eigen = equilibrated_eigen(jac)
+        else:
+            _check_eigen(eigen, jac)
+        maps, live = col_maps, eigen.live[:n]
+    if live.sum() < 2:
+        return None
+    cut = error_columns(live, maps) * (FD_COLUMN_ERROR * FD_STEP) ** 2
+    if _is_blocked(jac):
+        got = resolved_inverse(jac, n, cut)
+        return None if got is None else (*got, cut)
+    rows = np.flatnonzero(live)
+    gone = np.abs(eigen.lam) <= cut
+    vec = eigen.vec[rows]
+    # a dead column is an eigenvector of its own at zero, with no loading on a
+    # live row
+    lost = (vec[:, gone] ** 2).sum(axis=1)
+    if not lost.any():
+        return None
+    k = (vec[:, ~gone] / np.abs(eigen.lam[~gone])) @ vec[:, ~gone].T
+    return rows, k, lost, cut
+
+
+def _resolved_pairs(corr: np.ndarray, live: np.ndarray, k: np.ndarray,
+                    member: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`resolved_correlation`'s answer from the kept inverse ``k`` over the
+    ``live`` columns and which of them the removed directions dominate."""
+    unresolved = np.zeros(corr.shape[0], dtype=bool)
+    unresolved[live[member]] = True
     sd = np.sqrt(np.diag(k))
     rho = np.array(corr, copy=True)
     res = live[~member]
@@ -568,6 +727,36 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray
     rho[np.ix_(res, un)] = np.nan
     rho[res, res] = 1.0
     return rho, unresolved
+
+
+def blank_unmeasured_pairs(corr: np.ndarray, stderr, withheld=()) -> np.ndarray:
+    """``corr`` with ``nan`` for every pair holding a column that moved nothing,
+    or one of the columns ``withheld`` indexes.
+
+    The covariance gives a zero column an infinite variance, so its ρ against
+    every other column is exactly 0 (``_without_columns``) and reads as
+    "measured, and independent".  Such a column is the one whose esd is not
+    finite and whose off-diagonal row is all zero.  A column a discarded
+    direction touches has no finite esd either (WP-2219); its pairs are
+    ``staged.quoted_correlation``'s.  A ``withheld`` column measured something, and its esd is
+    absent because that number describes another point or a floor.  Its ρ rests
+    on the same number.  The diagonal stays.
+    """
+    corr = np.asarray(corr, dtype=float)
+    blank = np.zeros(corr.shape[0], dtype=bool)
+    blank[list(withheld)] = True
+    if stderr is not None and np.shape(stderr) == corr.shape[:1]:
+        off = corr != 0.0
+        np.fill_diagonal(off, False)
+        blank |= ~np.isfinite(np.asarray(stderr, dtype=float)) & ~off.any(axis=1)
+    dead = np.flatnonzero(blank)
+    if not len(dead):
+        return corr
+    out = corr.copy()
+    out[dead, :] = np.nan
+    out[:, dead] = np.nan
+    out[dead, dead] = corr[dead, dead]
+    return out
 
 
 def normal_covariance(jac: np.ndarray, resid: np.ndarray, n_free: int, *,
@@ -1092,7 +1281,8 @@ def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
 
 def block_projection_r2(jac: np.ndarray, block: list[int],
                         targets: list[tuple[int, str]],
-                        nuisance: list[int] | None = None) -> dict[str, float]:
+                        nuisance: list[int] | None = None, *,
+                        basis: np.ndarray | None = None) -> dict[str, float]:
     """R²ᵢ of each target column on the span of ``block``, keyed by path.
 
     The shared core of :func:`background_absorption` and
@@ -1112,7 +1302,9 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
 
     ``block``, ``nuisance`` and the indices in ``targets`` index columns of
     ``jac``.  A zero-norm target column is skipped rather than reported as 0 or
-    1: it carries no information either way.
+    1: it carries no information either way.  ``basis`` is the block's
+    :func:`_span_basis` where the caller already has it, and is no use beside
+    ``nuisance``, which changes the block's columns.
 
     **A non-finite column withholds rather than reports.**  One NaN entry
     anywhere in the block poisons the whole QR and every target comes back
@@ -1128,12 +1320,15 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
     """
     if not block or not targets:
         return {}
+    if nuisance and basis is not None:
+        raise ValueError("basis= is the block's own span, before nuisance= "
+                         "is projected out of it; pass one of them")
     jac = np.asarray(jac)
     if not np.all(np.isfinite(jac[:, block + list(nuisance or ())])):
         return {}
     if nuisance:
         jac = _off_span(_span_basis(jac, nuisance), jac)
-    q = _span_basis(jac, block)
+    q = _span_basis(jac, block) if basis is None else basis
     out: dict[str, float] = {}
     for k, path in targets:
         # R² is scale-free, and a column of 1e-170 squares to zero (WP-1463)
@@ -1215,9 +1410,37 @@ def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
     return out
 
 
+def _group_columns(jac: np.ndarray, cols: list[int], q: np.ndarray | None,
+                   noise2: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(b, kept, unit)``: a group's columns with span(F) projected out.
+
+    ``b`` holds the unit-norm projected columns, ``kept`` the position in
+    ``cols`` of each, and ``unit`` how far one unit of ``b``'s coordinate moves
+    the parameter.  A member span(F) absorbs to within projection rounding, or
+    with no gradient, has no column in ``b``.  Unit norm, because least squares
+    cuts its rank relative to the largest column: two members 1e13 apart in
+    their units were read as one, and the pair's gain came out below a
+    member's own (WP-2115).  The joint gain and the bounded one
+    (``strategy.suggest``) both read their columns here.
+    """
+    jg = jac[:, list(cols)]
+    # a tiny member squares to zero and would be dropped below as dead (WP-1463)
+    s = column_rescale(jg)
+    if s is not None:
+        jg = jg * s
+    raw = np.einsum("ij,ij->j", jg, jg)
+    if q is not None:
+        jg = _off_span(q, jg)
+    proj = np.einsum("ij,ij->j", jg, jg)
+    kept = np.flatnonzero(proj > noise2 * raw)
+    norms = np.sqrt(proj[kept])
+    unit = (np.ones(len(kept)) if s is None else np.asarray(s)[kept]) / norms
+    return jg[:, kept] / norms, kept, unit
+
+
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
-                        targets: list[tuple[int | list[int], str]],
-                        ) -> dict[str, float]:
+                        targets: list[tuple[int | list[int], str]], *,
+                        basis: np.ndarray | None = None) -> dict[str, float]:
     """Predicted Δχ² from freeing each target at the current point, keyed.
 
     The Rao score test (Rao, 1948, Proc. Camb. Phil. Soc. 44, 50) applied to
@@ -1248,7 +1471,10 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     ``jac`` and ``resid`` are the solver's weighted rows — penalty and
     restraint rows included, for the same reason :func:`background_absorption`
     demands the full layout.  ``block`` indexes the currently-free columns;
-    empty means nothing is projected out.  A zero-norm single column is
+    empty means nothing is projected out.  ``basis`` is the block's
+    :func:`_span_basis` where the caller already has it: the QR is the dear
+    part of a call, and ``strategy.suggest`` makes one call per tie (WP-2115).
+    A zero-norm single column is
     skipped rather than scored (no leverage at this state, same convention as
     :func:`block_projection_r2`).  A column absorbed by span(F) *to within
     projection rounding* (‖j̃‖ ≤ √m·ε·‖j‖) scores exactly 0.0: past that
@@ -1259,7 +1485,7 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     """
     jac = np.asarray(jac)
     r = np.asarray(resid, dtype=np.float64)
-    q = _span_basis(jac, block) if block else None
+    q = basis if basis is not None else _span_basis(jac, block) if block else None
     if q is not None:
         r = _off_span(q, r)
     noise2 = len(jac) * np.finfo(np.float64).eps ** 2
@@ -1273,18 +1499,8 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
             num, denom = pair
             out[key] = num * num / denom if denom > 0.0 else 0.0
         else:
-            jg = jac[:, list(cols)]
-            # scale-free too: a tiny member squares to zero and would be
-            # dropped below as dead (WP-1463)
-            s = column_rescale(jg)
-            if s is not None:
-                jg = jg * s
-            raw = np.einsum("ij,ij->j", jg, jg)
-            if q is not None:
-                jg = _off_span(q, jg)
-            proj = np.einsum("ij,ij->j", jg, jg)
-            jg = jg[:, proj > noise2 * raw]  # drop absorbed/dead members
-            if jg.shape[1] == 0:
+            jg, kept, _ = _group_columns(jac, list(cols), q, noise2)
+            if not len(kept):
                 out[key] = 0.0
                 continue
             beta, *_ = lapack.lstsq(jg, r, rcond=None)
@@ -1552,15 +1768,17 @@ def structure_r_factors(i_obs: np.ndarray, i_calc: np.ndarray,
     weighted fit barely constrains counts as much as one that dominates it, and
     a minor phase's windows sit under the major phase's peaks, so the counts the
     major phase failed to describe are handed out too.  Measured on 11-BM NAC
-    with its 1.34 wt % CaF₂ (WP-1069, re-measured on the 1.7.0 tree): 0.048
-    against 0.377, the whole of the impurity's misfit in four reflections at
+    with its 1.34 wt % CaF₂ (WP-1069, re-measured 2026-12-25): 0.036
+    against 0.388, the whole of the impurity's misfit in four reflections at
     I(obs)/I(calc) of 2.2 to 2.3, every
     one of them under a strong NAC peak.  The weighted variant that answers this
     (Cox & Papoular, 1996, *Mater. Sci. Forum* **228-231**, 233) is not computed
     here.
 
     Reflections whose intensity could not be partitioned arrive as NaN and are
-    dropped; ``n`` reports how many were summed.  Both values are ``None`` when
+    dropped, and so are those :func:`primary_line_measured` leaves out: a
+    reflection the fitted channels hold only a tail of.  ``n`` reports how many
+    were summed.  Both values are ``None`` when
     no reflection survives or the denominator is zero — a fit with no
     scattering power to compare, not a perfect one.
     """
@@ -1615,6 +1833,28 @@ def measured_mask(tt: np.ndarray, position: np.ndarray, fwhm: np.ndarray
     right = tt[np.clip(j, 0, len(tt) - 1)]
     nearest = np.minimum(np.abs(probe - left), np.abs(probe - right))
     return valid & (nearest <= 0.5 * width)
+
+
+def primary_line_measured(model: "CompiledModel", values: dict[str, float],
+                          ip: int) -> np.ndarray:
+    """Which reflections of phase ``ip`` the fitted channels hold the top of, (N,) bool.
+
+    :func:`measured_mask` asked of the **primary** emission line alone, which is
+    the rule for an *intensity* read back off the pattern: a Fourier map's
+    coefficients, and the sums of R_Bragg and R_F.  Past the end of the range or
+    inside an excluded region only a tail is left, and its share is the counts
+    under the tail over the tail's calculated ones, noise over almost nothing.
+    :func:`count_unique_reflections` asks it of any line, since a reflection seen
+    by one line is an observation; here the counts have to weigh the reflection,
+    and a harmonic at 1 % of the primary puts reflections to half its d_min on
+    the data with nothing but noise to weigh them by.  A monochromator box widens
+    the line's top by its own width.
+    """
+    peaks = model.phase_peaks(ip, values)
+    pos, gamma, eta, _ = peaks[0]
+    boxes = model.box_widths(values, peaks)
+    return measured_mask(model.tt, pos, np.asarray(model.peak_fwhm(gamma, eta))
+                         + (0.0 if boxes is None else np.asarray(boxes[0])))
 
 
 def count_unique_reflections(model: "CompiledModel",
@@ -2022,13 +2262,13 @@ def structural_free_paths(table: "ParameterTable") -> list[str]:
     """
     written = table.derived_paths()
     moves_atom = {e.path for e in table.entries
-                  if fnmatch.fnmatch(e.path, STRUCTURAL_PARAMETER_GLOB)
+                  if fnmatch.fnmatchcase(e.path, STRUCTURAL_PARAMETER_GLOB)
                   and e.path not in written}
     for block in reversed(table.derived):
         pattern = np.asarray(block.reach_pattern(), dtype=bool)
         frame = set(block.frame_inputs)
         out_moves = np.array(
-            [q in moves_atom or fnmatch.fnmatch(q, STRUCTURAL_PARAMETER_GLOB)
+            [q in moves_atom or fnmatch.fnmatchcase(q, STRUCTURAL_PARAMETER_GLOB)
              for q in block.outputs], dtype=bool)
         for k, q in enumerate(block.inputs):
             if q not in frame and bool((pattern[:, k] & out_moves).any()):

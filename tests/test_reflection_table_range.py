@@ -86,8 +86,8 @@ def test_after_a_fit_a_range_lists_the_fits_rows_and_writes_nothing():
 def test_a_range_reads_the_current_values_and_the_declared_ties():
     structure = _structure("cod_1000236.cif")
     ref = _ref(structure)
-    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso", scale=3.0)
-    ref.set_values({"phases.0.atoms.0.biso": 1.5})
+    ref.tie("phases.0.atoms.Al1.biso", "phases.0.atoms.Ca1.biso", scale=3.0)
+    ref.set_values({"phases.0.atoms.Ca1.biso": 1.5})
     lo, hi = 20.0, 60.0
     rows = ref.reflection_table(two_theta_limits=(lo, hi))
     data = _inside(ref.reflection_table(_pattern(lo, hi)), lo, hi)
@@ -272,7 +272,7 @@ def test_held_intensities_are_listed_inside_their_range_and_refused_outside():
 
 def test_a_time_of_flight_bank_has_no_range():
     bank = rx.Instrument.tof_neutron_bank(5000.0, two_theta_bank_deg=90.0)
-    with pytest.raises(ValueError, match="neutron_tof|time-of-flight"):
+    with pytest.raises(ValueError, match="Pass the bank's pattern"):
         _ref(instrument=bank).reflection_table(two_theta_limits=(20.0, 80.0))
 
 

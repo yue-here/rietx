@@ -22,25 +22,32 @@
    * is staged and read before anything is created, and only its token travels
    * in the create body.
    */
+  import { py } from "../lib/py";
   import Help from "../Help.svelte";
   import SpaceGroup from "../SpaceGroup.svelte";
   import { api } from "../api";
   import Browse from "./Browse.svelte";
   import ReadNotes from "./ReadNotes.svelte";
   import {
+    CUSTOM_WAVELENGTH,
     PRESET_FIELDS,
     PRESET_TITLES,
     absorbPattern,
     addTypedCell,
+    anodeChoice,
+    anodeLabel,
     basicField,
     blocked,
     cellBlocked,
+    chooseAnode,
+    radiationChoices,
     createBody,
     emptyWizard,
     freeCellFields,
     instrumentSummary,
     modeFor,
     patternFacts,
+    presetFields,
     presetHelp,
     projectPath,
     scanCount,
@@ -49,6 +56,7 @@
     seedPreset,
     sourceTag,
     sparkline,
+    takesWavelength,
     type NewPhase,
   } from "../lib/wizard";
   import { tip } from "../lib/keys";
@@ -111,11 +119,11 @@
       if (kind === "pattern") takePattern(preview, true);
       else if (kind === "cif") {
         wiz.phases = [...wiz.phases, { kind: "cif", preview, aniso: false }];
-        say(`structure_from_cif("${preview.filename}")`);
+        say(`structure_from_cif(${py(preview.filename)})`);
       } else {
         wiz.instrument = preview;
         instrumentOpen = false;
-        say(`load_instrument_profile("${preview.filename}")`);
+        say(`rx.load_instrument_profile(${py(preview.filename)})`);
       }
     } catch (err) {
       error = (err as Error).message;   // the reader's own complaint
@@ -135,7 +143,7 @@
         // several scans and none named: the reader read nothing, and the
         // listing it refused with is the picker's (WP-2006)
         scanChoices = preview.scans;
-        say(`list_scans("${preview.filename}")  # ${preview.scans.length} scans; `
+        say(`list_scans(${py(preview.filename)})  # ${preview.scans.length} scans; `
           + "choose one to read");
         return;
       }
@@ -144,7 +152,7 @@
     }
     if (firstRead) {
       const scan = preview.reader_options?.scan;
-      say(`read_pattern("${preview.filename}"${scan === undefined ? "" : `, scan=${scan}`})`
+      say(`rx.read_pattern(${py(preview.filename)}${scan === undefined ? "" : `, scan=${py(scan)}`})`
         + `  # ${preview.format.name}, ${preview.n_points} points`);
     }
   }
@@ -215,7 +223,7 @@
       if (draft.symbol.trim() !== symbol) return;
       draft.facts = facts;
       draft.error = "";
-      say(`get_spacegroup("${symbol}")  # ${facts.constraints}`);
+      say(`get_spacegroup(${py(symbol)})  # ${facts.constraints}`);
     } catch (err) {
       if (draft.symbol.trim() !== symbol) return;
       draft.facts = null;
@@ -232,6 +240,10 @@
     wiz.source = "user";
   }
 
+  function setAnode(name: string) {
+    wiz = { ...chooseAnode(wiz, name), source: "user" };
+  }
+
   function pickWhere(dir: string) {
     wiz.where = dir;
     wiz.whereSet = true;
@@ -243,7 +255,7 @@
     creating = true;
     try {
       const doc = await api.newProject(createBody(wiz));
-      say(`Project.create("${projectPath(wiz)}", mode="${modeFor(wiz)}", …)`);
+      say(`rx.Project.create(${py(projectPath(wiz))}, ..., mode=${py(modeFor(wiz))})`);
       await onopened(doc);
     } catch (err) {
       error = (err as Error).message;
@@ -502,13 +514,17 @@
               <label class="fld">
                 <span class="muted" class:cap={/^[a-z]{2}/.test(f.label)}><Help for={presetHelp(f)}>{f.label}</Help>{f.unit ? ` (${f.unit})` : ""}</span>
                 {#if f.kind === "anode"}
-                  <select value={wiz.values[f.name] ?? f.initial ?? ""}
-                    onchange={(e) => setValue(f.name, (e.currentTarget as HTMLSelectElement).value)}
+                  <select value={anodeChoice(wiz)}
+                    onchange={(e) => setAnode((e.currentTarget as HTMLSelectElement).value)}
                     title="Choose the X-ray tube's anode">
-                    {#each anodes as anode (anode.name)}
-                      <option value={anode.name}>
-                        {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
-                      </option>
+                    {#each radiationChoices(anodes, takesWavelength(wiz.preset)) as anode (anode?.name ?? "")}
+                      {#if anode}
+                        <option value={anode.name}>
+                          {anodeLabel(anode.name)} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
+                        </option>
+                      {:else}
+                        <option value="">{CUSTOM_WAVELENGTH}</option>
+                      {/if}
                     {/each}
                   </select>
                 {:else}
@@ -519,13 +535,13 @@
                 {/if}
               </label>
             {/snippet}
-            {#each PRESET_FIELDS[wiz.preset].filter(basicField) as f (f.name)}
+            {#each presetFields(wiz).filter(basicField) as f (f.name)}
               {@render field(f)}
             {/each}
             <details class="more">
               <summary class="muted" title="Show or hide the advanced settings">Advanced</summary>
               <div class="iform">
-                {#each PRESET_FIELDS[wiz.preset].filter((f) => !basicField(f)) as f (f.name)}
+                {#each presetFields(wiz).filter((f) => !basicField(f)) as f (f.name)}
                   {@render field(f)}
                 {/each}
               </div>

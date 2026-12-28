@@ -91,7 +91,7 @@ class Shot:
     `selector` is the element photographed: a region rather than the whole
     window wherever the region is the subject.  `tab` is the tab *label* to
     open first, in the region's own strip (`gui/src/next/tabs.ts`), and
-    `view` a label pressed after it (History's Graph or Table).
+    `view` a label pressed after it (History's Timeline, Graph or Table).
     """
 
     name: str
@@ -221,21 +221,20 @@ SHOTS: tuple[Shot, ...] = (
         when="refitted",
     ),
     Shot(
-        "history-graph",
-        "The History tab's Graph view after a second strategy was tried from "
-        "an earlier node: two lanes, one row a node.",
-        selector=BOTTOM,
+        "history-timeline",
+        "The History tab's Timeline view of the same tree: one row a run.",
+        selector=MODEL,
         tab="History",
-        view="Graph",
+        view="Timeline",
         when="forked",
     ),
     Shot(
-        "history-table",
-        "The History tab's Table view of the same tree: one row a node, with "
-        "its Rwp and the change from the row before.",
-        selector=BOTTOM,
+        "history-graph",
+        "The History tab's Graph view after a second strategy was tried from "
+        "an earlier node: the refit that was left is a branch.",
+        selector=MODEL,
         tab="History",
-        view="Table",
+        view="Graph",
         when="forked",
     ),
 )
@@ -248,13 +247,19 @@ def chromium_path() -> str:
     the normal state of a machine that has run a browser pass before, and
     downloading a second copy to fix it is 150 MB for no difference in any
     picture.
+
+    The full browser, where one is cached: playwright's own choice is the
+    headless shell, whose every page keeps the focus, so a person's change of
+    window cannot be driven in it.
     """
     override = os.environ.get("PLAYWRIGHT_CHROMIUM")
     if override:
         return override
-    cache = Path.home() / "Library/Caches/ms-playwright"
-    if not cache.exists():
-        cache = Path.home() / ".cache/ms-playwright"
+    # macOS, Linux, Windows: playwright's own three places
+    caches = [Path.home() / "Library/Caches", Path.home() / ".cache",
+              Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")]
+    cache = next((c / "ms-playwright" for c in caches if (c / "ms-playwright").exists()),
+                 caches[0])
 
     def revision(build: Path) -> int:
         # The suffix is a build *number*, so it is sorted as one: lexically,
@@ -268,6 +273,8 @@ def chromium_path() -> str:
             build / "chrome-mac-arm64/Google Chrome for Testing.app/Contents"
             "/MacOS/Google Chrome for Testing",
             build / "chrome-linux/chrome",
+            build / "chrome-linux64/chrome",
+            build / "chrome-win64/chrome.exe",
         ):
             if candidate.exists():
                 return str(candidate)
@@ -337,8 +344,8 @@ def _refine(page, url: str) -> None:
 
 
 #: How tall the bottom panel is drawn for its shots.  It opens at 200 px, a
-#: console's height, which shows three rows of History and the Report's
-#: first lines only; a person reading either drags it up, as here.
+#: console's height, which shows the Report's first lines only; a person
+#: reading it drags it up, as here.
 BOTTOM_HEIGHT = 520
 
 
@@ -387,7 +394,7 @@ def _region_tab(page, shot: Shot) -> None:
         page.click(f'{region} .tabs .tab:text-is("{shot.tab}")')
         page.wait_for_timeout(1_200)
     if shot.view:
-        page.click(f'{BOTTOM} .hview button:text-is("{shot.view}")')
+        page.click(f'{region} .hview button:text-is("{shot.view}")')
         page.wait_for_timeout(900)
     if shot.tab == "Report":
         # the report is fetched when its tab first shows

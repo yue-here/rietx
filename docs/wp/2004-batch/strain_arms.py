@@ -4,8 +4,8 @@
 
 Run from the repository root, with a case of ``2348-probe/step_limits.py``,
 whose fits this reads.  The old arm is main's at 7881f553a, taken from git.
-Printed per seed and arm: whether the named axis is the planted one, the
-verdict, r2, the ratio over the true one, the pair, and the seconds.
+Printed per seed and arm: whether the named axis is the planted one, r2,
+the new arm's evidence, the ratio over the true one, the pair, and the seconds.
 """
 import importlib.util
 import re
@@ -73,7 +73,8 @@ def main(case: str, first: int, seeds: int) -> None:
                     lo = truth[row.narrowest_hkl]
                     ratio = row.anisotropy / (hi / lo)
                     said = "REVERSED" if hi < lo else said
-            print(f"{case} {seed} {tag} {said} detected {row.detected} r2 {row.r2 or 0.0:.2f} "
+            print(f"{case} {seed} {tag} {said} r2 {row.r2 or 0.0:.2f} "
+                  f"dBIC {getattr(row, 'delta_bic', None)} "
                   f"ratio/truth {ratio:.2f} {row.broadest_hkl} {row.narrowest_hkl} "
                   f"{seconds:.1f} s", flush=True)
 

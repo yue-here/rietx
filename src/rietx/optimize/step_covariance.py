@@ -37,6 +37,7 @@ import numpy as np
 
 from ..model.origin import compile_origin
 from .least_squares import (
+    ResolvedTable,
     Uncertainties,
     _FiniteJacobianGuard,
     _jacobian_for,
@@ -63,7 +64,9 @@ class StepCovariance:
     """What a result build needs in place of a solve's outcome."""
 
     theta: np.ndarray
-    stderr: np.ndarray
+    #: as :class:`~.least_squares.LSQOutcome` spells it, ``inf`` where a column
+    #: measured nothing, which ``measure_screens`` blanks a pair on
+    stderr_internal: np.ndarray
     correlation: np.ndarray
     subspace: object | None
     esd_inflation: float | None
@@ -74,6 +77,12 @@ class StepCovariance:
     jac: np.ndarray
     moment_angle_tests: list | None
     n_aux: int
+    #: the strain-face test's ratios, as :class:`~.least_squares.LSQOutcome`
+    #: spells them, for the ρ of a coefficient whose esd the floor sets
+    face_esd_ratios: dict[str, float] | None
+    #: a Pawley step's resolved table correlations, as
+    #: :class:`~.least_squares.LSQOutcome` spells them
+    resolved: ResolvedTable | None
     #: the free columns whose esd did not match the record, now absent
     withheld: list[str]
 
@@ -231,7 +240,7 @@ def covariance_at(model, table, recorded: dict[str, float],
     # no factor to make up, so this residual is the solve's and its own
     # serial-correlation factor is the one in the esds
     same = np.isclose(read.factor, 1.0, rtol=0.0, atol=1e-6)
-    return StepCovariance(theta=read.at.x[:len(free)], stderr=stderr,
+    return StepCovariance(theta=read.at.x[:len(free)], stderr_internal=stderr,
                           correlation=read.unc.correlation, subspace=subspace,
                           esd_inflation=(read.unc.esd_inflation if same
                                          else statistics.esd_inflation),
@@ -239,4 +248,6 @@ def covariance_at(model, table, recorded: dict[str, float],
                           jac=read.at.jac[:, :len(free)],
                           moment_angle_tests=read.unc.moment_angle_tests,
                           n_aux=len(read.at.x) - len(free),
+                          face_esd_ratios=read.unc.face_ratios,
+                          resolved=read.unc.resolved,
                           withheld=[free[c] for c in read.bad])

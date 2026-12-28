@@ -93,6 +93,7 @@ Conograph
 [cC]ovalency
 [cC]ovariances
 Cracknell
+[cC]renel
 [cC]ryostat
 [cC]rystallite
 [cC]rystallites
@@ -118,6 +119,7 @@ DIFB
 DIFC
 [dD]iffractometer
 [dD]ihedral
+Dioptas
 [dD]isplacive
 [dD]ocstring
 [dD]ocstrings
@@ -251,6 +253,7 @@ Nagao
 Negro
 NiAsS
 Niggli
+[nN]itride
 [nN]m
 [nN]onbonding
 [nN]ormaliser
@@ -338,6 +341,7 @@ Rp
 [rR]utile
 Rwp
 SARAh
+[sS]awtooth
 [sS]calings
 Scarlett
 [sS]catterer
@@ -349,6 +353,7 @@ Schwarzenbach
 [sS]emidefinite
 Shirane
 Shubnikov
+[sS]intered
 [sS]oftplus
 Sohncke
 [sS]pallation

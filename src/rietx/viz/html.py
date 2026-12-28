@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..schemas.results import RefinementResult
+from ..schemas.results import RefinementResult, one_pattern
 from . import packed, theme
 from .chart import CHART_DIR
 from .plots import PALETTES
@@ -106,6 +106,7 @@ def page(result: RefinementResult, *, weighted: bool = False,
     must not relearn which curve is which. The axes and grid take the light
     theme's chrome from :mod:`rietx.viz.theme`, as every other page's do.
     """
+    result = one_pattern(result, "the HTML page")
     s = result.statistics
     # The result's own abscissa, which on a bank is a flight time in µs: the
     # packed column keeps its ``two_theta`` key (it is the chart's x, whatever
@@ -204,9 +205,27 @@ def write_html(result: RefinementResult, path: str, *, weighted: bool = False,
                max_points: int | None = None) -> None:
     """Render a :class:`RefinementResult` to a self-contained HTML file.
 
+    Parameters
+    ----------
+    result
+        The fit's result. A joint result of several patterns is refused.
+    path
+        The file to write. An existing file is replaced.
+    weighted
+        ``True`` draws the difference divided by the esd of each point, with a band at
+        ±3. ``False`` draws observed minus calculated.
+    max_points
+        The most points a curve may have before it is thinned. Thinning keeps the
+        highest and lowest point of each stretch, so peak tops stay. ``None`` thins only
+        a pattern too long to draw smoothly.
+
+    Notes
+    -----
     ``weighted`` defaults off, matching :func:`rietx.viz.plots.plot_result`:
     both are a file someone takes away and reads as a figure, so they show the
     same difference. :func:`page` builds the file and says what is in it.
+    A joint result of several patterns is refused: write one page per pattern,
+    from ``result.for_pattern(h)``.
     """
     Path(path).write_text(page(result, weighted=weighted, max_points=max_points),
                           encoding="utf-8")

@@ -57,10 +57,10 @@ def pbso4(which):
     s = to_structure(model)
     phase = s.phases[0]
     for n in ("a", "b", "c", "alpha", "beta", "gamma"):
-        getattr(phase.cell, n).vary = False
+        getattr(phase.cell, n).vary = None      # left to the plan (False until WP-2341)
     for atom in phase.atoms:
         for n in ("x", "y", "z", "occ", "biso"):
-            getattr(atom, n).vary = False
+            getattr(atom, n).vary = None
     phase.scale = _p(1e-3, min=0.0)
     phase.lor_size, phase.lor_strain = _p(0.02, min=0.0), _p(0.02, min=0.0)
     terms = h.by_name()

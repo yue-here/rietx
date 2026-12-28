@@ -20,6 +20,7 @@ from rietx.strategy.staged import (
     GuardReport,
     RefinementPlan,
     Stage,
+    _correlation_findings,
     check_discarded_directions,
 )
 from tests.test_refine_synthetic import perturbed_models, synthesize
@@ -83,6 +84,20 @@ def test_a_pair_flat_direction_already_reported_adds_no_row():
     assert set(row.paths) == {"p0", "p4"}
 
 
+def test_three_that_share_a_direction_are_reported_beside_a_flat_group():
+    """Only this code says that none of the three has an esd (WP-1460)."""
+    j = _jac()
+    j[:, 3] = j[:, 0]
+    j[:, 4] = j[:, 0]
+    free = [f"p{i}" for i in range(5)]
+    corr = np.eye(5)
+    corr[np.ix_([0, 3, 4], [0, 3, 4])] = 1.0
+    _, flat = _correlation_findings(corr, free, 0.98)
+    assert [f.paths for f in flat] == [("p0", "p3", "p4")]
+    (row,) = check_discarded_directions(j, free, flat)
+    assert set(row.paths) == {"p0", "p3", "p4"}
+
+
 def test_the_row_names_its_paths_and_the_diagnostic_carries_them():
     j = _jac()
     j[:, 4] = j[:, 0] + j[:, 1]
@@ -137,6 +152,12 @@ def test_a_combination_the_data_cannot_see_has_no_esd(mode):
     (d,) = [d for d in result.diagnostics if d.code == "COVARIANCE_DIRECTION_DISCARDED"]
     assert set(d.where) == {"vars.za", "vars.zb", "vars.zc"}
     assert "no esd" in d.message
+    # no ρ between them either (WP-1990), and the flat direction is still named
+    corr = result.identifiability.correlation
+    assert corr.rho("vars.za", "vars.zb") is None is corr.rho("vars.zb", "vars.zc")
+    assert corr.rho("vars.za", "phases.0.cell.a") is None
+    assert corr.rho("phases.0.cell.a", "instrument.profile.w") is not None
+    assert "FLAT_DIRECTION" in {d.code for d in result.diagnostics}
 
 
 @pytest.mark.parametrize("mode", ["rietveld", "pawley"])
@@ -262,12 +283,12 @@ def test_a_refined_value_with_no_esd_writes_an_unknown_su(tmp_path):
     ref = Refinement(structure, ins)
     for name in ("ba", "bb", "bc"):
         ref.add_variable(name, 0.15, vary=True)
-    ref.tie("phases.0.atoms.2.biso", {"vars.ba": 1.0, "vars.bb": 1.0, "vars.bc": 1.0})
+    ref.tie("phases.0.atoms.Gh.biso", {"vars.ba": 1.0, "vars.bb": 1.0, "vars.bc": 1.0})
     result = ref.fit(synthesize(), plan=RefinementPlan(stages=[
         Stage(name="scale+bkg", turn_on=["phases.*.scale", "instrument.background.*"]),
         Stage(name="cell", turn_on=["phases.*.cell.*", "vars.*"])]))
     rows = {p.path: p for p in result.parameters}
-    assert rows["phases.0.atoms.2.biso"].stderr is None
+    assert rows["phases.0.atoms.Gh.biso"].stderr is None
     assert rows["phases.0.cell.a"].stderr > 0.0
     ref.write_cif(tmp_path / "r.cif")
     block = gemmi.cif.read(str(tmp_path / "r.cif"))[0]
@@ -297,27 +318,9 @@ def test_a_joint_fit_gives_an_exact_pair_no_esd():
     for h in (0, 1):
         for ip in (0, 1):
             assert rows[f"pattern.{h}.phases.{ip}.scale"].stderr is None
+        assert result.identifiability.correlation.rho(
+            f"pattern.{h}.phases.0.scale", f"pattern.{h}.phases.1.scale") is None
         assert rows[f"pattern.{h}.instrument.background.c0"].stderr > 0.0
-
-
-def test_an_overlap_split_with_no_esd_says_so_rather_than_inf_percent():
-    """A Pawley intensity on a discarded direction carries ``inf``; the
-    overlap report states it has no esd, never "reaches inf%"."""
-    from types import SimpleNamespace
-
-    from rietx.model.forward import PawleyBlock
-    from rietx.refine import _pawley_unresolved_diagnostics
-
-    pb = PawleyBlock(n=3, phase_slices=[(0, 3)], groups=[[0, 1]],
-                     stderr=np.array([1.0, np.inf, 2.0]))
-    hklm = np.array([[1, 0, 0, 0], [1, 1, 0, 0], [1, 1, 1, 0]])
-    model = SimpleNamespace(
-        pawley=pb, pawley_x0=lambda: np.array([10.0, 20.0, 30.0]),
-        phases=[SimpleNamespace(reflections=SimpleNamespace(hklm=hklm))])
-    structure = SimpleNamespace(phases=[SimpleNamespace(name="P")])
-    (d,) = _pawley_unresolved_diagnostics(model, structure)
-    assert "inf" not in d.message
-    assert d.message.endswith("an individual value has no esd.")
 
 
 _TRIPLE = ["instrument.profile.w", "phases.*.gauss_size", "phases.*.gauss_strain"]

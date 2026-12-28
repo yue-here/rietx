@@ -7,6 +7,7 @@ The page contract on each generated body is `tests/test_manual.py`'s.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import re
 from pathlib import Path
@@ -158,11 +159,11 @@ def test_the_result_field_pages_show_every_field_under_its_type():
 
 @pytest.mark.parametrize("pages", [
     {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
-                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+                          "SeriesResult", "ResidualPeak", "FlankEvidence"),
      "elsewhere.md": ("StageResult",)},
     {"result-fields.md": ("RefinementResult",)},
     {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
-                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+                          "SeriesResult", "ResidualPeak", "FlankEvidence"),
      "elsewhere.md": ("NoSuchResult",)},
 ])
 def test_a_result_type_shown_twice_or_nowhere_raises(monkeypatch, pages):
@@ -181,11 +182,11 @@ def test_a_result_type_with_no_lead_raises(monkeypatch):
 
 
 @pytest.mark.parametrize("pages", [
-    {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis"),
+    {"result-fields.md": ("RefinementResult", "StageResult", "ResidualPeak",
+                          "TOFResidualPeak", "FlankEvidence", "StrainAnalysis"),
      "result-fields-series.md": ("SeriesResult",)},
-    {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis", "SeriesEntry"),
+    {"result-fields.md": ("RefinementResult", "StageResult", "ResidualPeak",
+                          "TOFResidualPeak", "FlankEvidence", "StrainAnalysis", "SeriesEntry"),
      "result-fields-series.md": ("SeriesEntry", "SeriesResult")},
 ], ids=["a type on no page", "a type on two pages"])
 def test_a_result_type_not_on_exactly_one_page_raises(monkeypatch, pages):
@@ -413,9 +414,11 @@ def test_every_export_has_one_tier_in_the_api_reference():
     heads = [name.split(".")[1] for _, sections, _ in tiers for _, names in sections
              for name in names if name.count(".") == 1]
     assert set(rietx.__all__) <= set(heads), sorted(set(rietx.__all__) - set(heads))
-    # the last two tiers are the one "everything else" list, split by first letter
-    third = [n for _, s, _ in tiers[-2:] for _, names in s for n in names]
-    assert not set(third) & {n for _, s, _ in tiers[:-2] for _, ns in s for n in ns}
+    # the last tiers are the pages of types, one a page
+    cut = -len(reference_pages.TYPE_PAGES)
+    third = [n for _, s, _ in tiers[cut:] for _, names in s for n in names]
+    assert len(third) == len(set(third))
+    assert not set(third) & {n for _, s, _ in tiers[:cut] for _, ns in s for n in ns}
 
 
 #: A Python-domain directive's opening line: its kind, then its argument.
@@ -423,15 +426,14 @@ _PY_DIRECTIVE = re.compile(r"^`{3,}\{py:(\w+)\} (\S+?)(\(.*)?$", re.M)
 #: Its module, the option every entry opens with.
 _PY_MODULE = re.compile(r"^`{3,}\{py:\w+\} \S+.*\n:module: (\S+)$", re.M)
 #: A `py:fields` body (docs/py_fields.py): one `name: annotation = default` a
-#: line, after any option line.
+#: line, after any option line, then a blank line and what the fields mean.
 _PY_FIELDS = re.compile(r"^```\{py:fields\}\n(.*?)\n```$", re.M | re.S)
 _FIELD = re.compile(r"^(\w+): (.*?)(?: = (.*))?$")
 
 
 def _api_bodies() -> str:
-    return "\n".join(f() for f in (reference_pages.api_everyday, reference_pages.api_techniques,
-                                   reference_pages.api_everything_else,
-                                   reference_pages.api_everything_else_m_z))
+    return "\n".join(build() for name, build in reference_pages.BODIES.items()
+                     if name.startswith("api"))
 
 
 def _api_names() -> list[tuple[str, str | None]]:
@@ -472,7 +474,8 @@ def test_every_models_fields_are_its_attributes():
         found = _PY_FIELDS.search(reference_pages._api_entry(index, name, technique))
         if not found:
             continue
-        fields = [_FIELD.match(line).groups() for line in found[1].splitlines()
+        signatures = found[1].partition("\n\n")[0]
+        fields = [_FIELD.match(line).groups() for line in signatures.splitlines()
                   if not line.startswith(":")]
         obj = index._resolve(name)
         skip = index.TECHNIQUE_FIELDS.get(name, frozenset()) if technique is None else frozenset()
@@ -494,14 +497,486 @@ def test_a_classmethod_says_it_is_one():
 def test_a_name_described_twice_is_indexed_once(monkeypatch):
     """A second description of one object fails a `-W` build, so a name an
     earlier tier already described renders with `:no-index:`."""
-    tiers = [("Everyday calls", [("Reading data", ["rx.read_pattern"])], None),
-             ("A technique", [("Its calls", ["rx.read_pattern", "rx.diagnose"])], None),
-             ("Everything else in rx, A to L", [("", ["rx.capabilities"])], None),
-             ("Everything else in rx, M to Z", [("", ["rx.refine"])], None)]
+    tiers = [("Everyday calls", [("Reading data", ["rx.read_pattern"]), ("Refinement", []),
+                                 ("Results", []), ("Peaks and indexing", [])], None),
+             ("A technique", [("Its calls", ["rx.read_pattern", "rx.diagnose"])], "series"),
+             ("Another", [("Its calls", ["rx.diagnose"])], "io"),
+             ("A third", [("Its calls", ["rx.capabilities"])], "magnetic"),
+             ("api-types.md", [("", ["rx.refine"])], None)]
     monkeypatch.setattr(reference_pages, "api_tiers", lambda: tiers)
     assert ":no-index:" not in reference_pages.api_everyday()
     blocks = [b for b in reference_pages.api_techniques().split("\n\n") if "{py:" in b]
     assert [":no-index:" in b for b in blocks] == [True, False]
+    # and a name the first technique page described is a repeat on the second
+    assert ":no-index:" in reference_pages.api_files()
+
+
+def test_the_technique_pages_hold_every_technique_name_once():
+    """`TECHNIQUE_PAGE_STARTS` cuts the technique tiers into three pages."""
+    def described(text):
+        return [m[2] for m in _PY_DIRECTIVE.finditer(text) if m[1] != "fields"]
+
+    names = [reference_pages._api_module(name)[1] for _, sections, key in reference_pages.api_tiers()
+             if key for _, listed in sections for name in listed]
+    pages = [described(build()) for build in (reference_pages.api_techniques, reference_pages.api_files,
+                                              reference_pages.api_magnetic)]
+    assert all(pages)
+    assert sum(pages, []) == names
+
+
+def test_each_page_of_types_holds_its_own_modules_names(monkeypatch):
+    """`TYPE_PAGES` files a name under the longest module prefix, a row naming
+    the export first, and what no row holds under `rietx`."""
+    pages = {"a.md": (("Named", ("rx.PhaseQuantity",)), ("Other", ("rietx",))),
+             "b.md": (("Results", ("rietx.schemas.results",)),)}
+    monkeypatch.setattr(reference_pages, "TYPE_PAGES", pages)
+    names = ["rx.PhaseQuantity", "rx.CellVolume", "rx.TieSpec", "rx.__version__"]
+    assert reference_pages._type_tiers(names) == [
+        ("a.md", [("Named", ["rx.PhaseQuantity"]), ("Other", ["rx.TieSpec", "rx.__version__"])], None),
+        ("b.md", [("Results", ["rx.CellVolume"])], None)]
+    with pytest.raises(RuntimeError, match="TYPE_PAGES.*rietx.schemas.results"):
+        reference_pages._type_tiers(["rx.PhaseQuantity", "rx.TieSpec"])
+
+
+@pytest.mark.parametrize("keys", [["io"], ["io", "magnetic"], ["series", "magnetic", "io"]])
+def test_a_technique_page_start_that_is_gone_or_first_stops_the_build(monkeypatch, keys):
+    monkeypatch.setattr(reference_pages, "api_tiers", lambda: [
+        ("Everyday calls", [], None), *((key, [], key) for key in keys),
+        ("api-types.md", [], None)])
+    for page in (reference_pages.api_techniques, reference_pages.api_files, reference_pages.api_magnetic):
+        with pytest.raises(RuntimeError, match="TECHNIQUE_PAGE_STARTS"):
+            page()
+
+
+def test_the_everyday_tier_is_cut_into_four_pages_with_each_call_once(monkeypatch):
+    """The four everyday pages hold the tier's sections in reading order, each
+    section on one page, and a call placed in two sections is described once
+    (`:no-index:` on the second), also across a page boundary."""
+    tiers = [("Everyday calls", [("Reading data", ["rx.read_pattern"]),
+                                 ("Refinement", ["rx.refine"]),
+                                 ("Results", ["rx.diagnose"]),
+                                 ("Peaks and indexing", ["rx.read_pattern", "rx.capabilities"])], None),
+             ("Everything else in rx", [("", ["rx.Structure"])], None)]
+    monkeypatch.setattr(reference_pages, "api_tiers", lambda: tiers)
+    pages = [reference_pages.api_everyday(), reference_pages.api_refinement(),
+             reference_pages.api_results(), reference_pages.api_indexing_export()]
+    assert [p.count("{py:") for p in pages] == [1, 1, 1, 2]
+    assert "## Reading data" in pages[0] and "## Refinement" in pages[1]
+    assert "## Results" in pages[2] and "## Peaks and indexing" in pages[3]
+    blocks = [b for b in pages[3].split("\n\n") if "{py:" in b]
+    assert [":no-index:" in b for b in blocks] == [True, False]
+
+
+def test_a_section_added_between_the_page_starts_lands_on_the_page_before(monkeypatch):
+    """A page opens at its named section, so a new section follows the one
+    above it in the reading order and is never dropped from every page."""
+    sections = [("Reading data", ["rx.read_pattern"]), ("New", ["rx.diagnose"]),
+                ("Refinement", ["rx.refine"]),
+                ("Results", ["rx.capabilities"]), ("Peaks and indexing", ["rx.Structure"])]
+    monkeypatch.setattr(reference_pages, "api_tiers",
+                        lambda: [("Everyday calls", sections, None)])
+    assert "## New" in reference_pages.api_everyday()
+    assert "## New" not in reference_pages.api_refinement()
+
+
+@pytest.mark.parametrize("titles", [
+    ["Reading data", "Refinement", "The result", "Peaks and indexing"],
+    ["Reading data", "Refinement", "Results", "Indexing"],
+    ["Reading data", "Refinement", "Peaks and indexing", "Results"],
+    ["Refinement", "Results", "Peaks and indexing"],
+])
+def test_a_page_start_that_is_renamed_or_moved_stops_the_build(monkeypatch, titles):
+    """A renamed or reordered section would leave one everyday page empty and
+    repeat its sections on another, so every page's build refuses it."""
+    monkeypatch.setattr(reference_pages, "api_tiers", lambda: [
+        ("Everyday calls", [(title, ["rx.diagnose"]) for title in titles], None)])
+    for page in (reference_pages.api_everyday, reference_pages.api_refinement,
+                 reference_pages.api_results,
+                 reference_pages.api_indexing_export):
+        with pytest.raises(RuntimeError, match="EVERYDAY_PAGE_STARTS"):
+            page()
+
+
+# ----------------------------------------------------------------------
+# A Parameters list under each call (WP-2024): the parser, the rendering and
+# the gate that every argument has an entry
+# ----------------------------------------------------------------------
+
+def _documented(a, b=2, *rest, **kw):
+    """Summary line.
+
+    Parameters
+    ----------
+    a
+        The first, over
+        two lines.
+    b : int
+        The second, with a ``code`` span and :meth:`Refinement.fit`.
+    *rest, **kw
+        Passed on.
+
+    Notes
+    -----
+    unindented prose under a heading of its own is not an argument
+    """
+
+
+def test_a_parameters_section_is_one_entry_per_name_and_stops_at_a_heading():
+    entries = reference_pages.parameter_entries(_documented)
+    assert [name for name, _ in entries] == ["a", "b", "*rest", "**kw"]
+    assert entries[0][1] == "The first, over two lines."
+    assert reference_pages.call_arguments(_documented) == ["a", "b", "*rest", "**kw"]
+    assert reference_pages.parameter_entries(reference_pages.parameter_entries) == []
+
+
+def test_a_call_with_no_summary_line_keeps_its_fields_out_of_the_options():
+    """MyST reads `:name: value` lines straight under the directive as options,
+    so a body that opens on a doc field is set off by a blank line."""
+    text = reference_pages._directive("function", "f(a)", ":param a: A.",
+                                      options={"module": "rx"})
+    assert text.splitlines()[1:4] == [":module: rx", "", ":param a: A."]
+
+
+def test_an_entry_renders_as_a_doc_field_with_its_markup_as_code():
+    """The Python domain draws `:param:` fields as the Parameters list; a
+    variadic name's stars are escaped, or they would open emphasis."""
+    fields = reference_pages._parameter_fields(reference_pages._api_index(), _documented)
+    assert fields.splitlines() == [
+        ":param a: The first, over two lines.",
+        ":param b: The second, with a `code` span and `Refinement.fit`.",
+        r":param \*rest: Passed on.",
+        r":param \*\*kw: Passed on.",
+    ]
+    entry = reference_pages._api_entry(reference_pages._api_index(), "rx.Refinement.fit")
+    assert "\n:param data: " in entry
+
+
+def test_unindented_prose_inside_the_section_reads_as_a_name_the_gate_refuses():
+    """The failure the heading rule in CONTRIBUTING.md prevents, made on purpose."""
+    def stray(a):
+        """Summary.
+
+        Parameters
+        ----------
+        a
+            The one argument.
+
+        A paragraph of rationale with no heading above it.
+        """
+    names = [name for name, _ in reference_pages.parameter_entries(stray)]
+    assert set(names) - set(reference_pages.call_arguments(stray)) == {
+        "A paragraph of rationale with no heading above it."}
+
+
+def _api_calls() -> dict:
+    """Every name the API pages draw with a signature, once, in reading order."""
+    index = reference_pages._api_index()
+    calls = {}
+    for name, _ in _api_names():
+        obj = index._resolve(name)
+        if name not in calls and reference_pages.documented_call(obj):
+            calls[name] = obj
+    return calls
+
+
+def _stray_entries(calls: dict) -> list[str]:
+    """Entries naming no argument of their call, saying nothing, or naming an
+    argument an earlier entry already described."""
+    stray = []
+    for name, obj in calls.items():
+        seen = set()
+        for arg, text in reference_pages.parameter_entries(obj):
+            if arg not in reference_pages.call_arguments(obj) or not text or arg in seen:
+                stray.append(f"{name}: {arg!r}")
+            seen.add(arg)
+    return stray
+
+
+def _undescribed(calls: dict) -> list[str]:
+    """`name(argument)` for each argument of a call that has no entry."""
+    return sorted(f"{name}({arg})" for name, obj in calls.items()
+                  for arg in reference_pages.call_arguments(obj)
+                  if arg not in {a for a, _ in reference_pages.parameter_entries(obj)})
+
+
+def test_every_parameters_entry_names_an_argument_of_its_call():
+    """An entry for an argument the signature lacks describes nothing."""
+    calls = _api_calls()
+    assert len(calls) > 90
+    stray = _stray_entries(calls)
+    assert not stray, ("Parameters entries naming no argument, saying nothing, or given twice:\n"
+                       + "\n".join(stray))
+
+
+def test_every_argument_on_the_api_pages_has_an_entry():
+    """With no exceptions: WP-2026 emptied the baseline the gate landed with."""
+    missing = _undescribed(_api_calls())
+    assert not missing, (
+        "arguments with no Parameters entry (CONTRIBUTING.md § A Parameters section "
+        "under each call):\n" + "\n".join(missing))
+
+
+def _empty_entry(a, b):
+    """Summary.
+
+    Parameters
+    ----------
+    a
+    b
+        The second.
+    """
+
+
+def _undocumented_b(a, b):
+    """Summary.
+
+    Parameters
+    ----------
+    a
+        The first.
+    """
+
+
+def test_the_gate_refuses_an_entry_that_says_nothing():
+    assert _stray_entries({"f": _empty_entry}) == ["f: 'a'"]
+
+
+def test_the_gate_refuses_an_argument_described_twice():
+    """What a merge that keeps both sides of an entry leaves behind."""
+    def twice(a):
+        """Summary.
+
+        Parameters
+        ----------
+        a
+            Off by default.
+        a
+            On by default.
+        """
+    assert _stray_entries({"f": twice}) == ["f: 'a'"]
+
+
+@pytest.mark.parametrize("doc, message", [
+    ("S.\n\nParameters\n----------\na\n    One.\n\nParameters\n----------\na\n    Two.",
+     "two Parameters sections"),
+    ("Parameters\n----------\na\n    One.", "no summary line"),
+    ("S.\n\nParameters\n----------\na\n    One.\n\n    Notes\n    -----\n    Why.",
+     "the heading 'Notes' is indented"),
+])
+def test_a_section_the_page_would_misprint_is_refused(doc, message):
+    def call(a):
+        pass
+    call.__doc__ = doc
+    with pytest.raises(ValueError, match=message):
+        reference_pages.parameter_entries(call)
+
+
+def test_the_window_tolerance_entry_states_the_code_s_default():
+    """The one entry that restates a number the signature does not show."""
+    from rietx.model.forward import WINDOW_AREA_TOL
+
+    entries = dict(reference_pages.parameter_entries(
+        reference_pages._api_index()._resolve("rx.Refinement.run_stage")))
+    assert f"``None`` takes {WINDOW_AREA_TOL}," in entries["window_area_tol"]
+
+
+def test_the_gate_names_an_argument_with_no_entry():
+    assert _undescribed({"f": _undocumented_b}) == ["f(b)"]
+
+
+# ----------------------------------------------------------------------
+# What each field of a model means (WP-2027): the Attributes section of its
+# class, or the entry `rietx.help` holds, and the gate over both
+# ----------------------------------------------------------------------
+
+def _undescribed_baseline() -> tuple[frozenset[str], int]:
+    spec = importlib.util.spec_from_file_location(
+        "undescribed_fields", DOCS_DIR / "undescribed_fields.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.UNDESCRIBED_FIELDS, module.UNDESCRIBED_CAP
+
+
+def _api_models() -> dict:
+    """Every model and dataclass the API pages draw, once, in reading order."""
+    index = reference_pages._api_index()
+    models = {}
+    for name, _ in _api_names():
+        obj = index._resolve(name)
+        if name not in models and reference_pages.documented_model(obj):
+            models[name] = obj
+    return models
+
+
+def _stray_field_entries(models: dict) -> list[str]:
+    """Attributes entries naming no field of their class, saying nothing, given
+    twice, or restating a field `rietx.help` describes."""
+    stray = []
+    for name, cls in models.items():
+        fields = set(reference_pages.field_names(cls))
+        owned = (fields if reference_pages.fields_owner(name)
+                 else set(reference_pages.owned_fields(name, cls)))
+        seen = set()
+        for field, text in reference_pages.field_entries(cls):
+            if field not in fields or not text or field in seen:
+                stray.append(f"{name}: {field!r}")
+            elif field in owned:
+                stray.append(f"{name}: {field!r} is described in rietx.help")
+            seen.add(field)
+    return stray
+
+
+def _field_baseline_problems(models: dict, baseline: frozenset[str], cap: int) -> list[str]:
+    """Both ways, plus the size: a field nothing describes and no baseline line
+    names, a baseline line whose field is described or gone, and a baseline
+    whose size is not its cap."""
+    missing = set()
+    for name, cls in models.items():
+        if reference_pages.fields_owner(name):
+            continue
+        described = ({field for field, _ in reference_pages.field_entries(cls)}
+                     | set(reference_pages.owned_fields(name, cls)))
+        missing |= {f"{name}.{field}" for field in reference_pages.field_names(cls)
+                    if field not in described}
+    problems = []
+    if missing - baseline:
+        problems.append("fields with no Attributes entry (CONTRIBUTING.md § An Attributes "
+                        "section under each model):\n" + "\n".join(sorted(missing - baseline)))
+    if baseline - missing:
+        problems.append("described or gone, so delete their lines from "
+                        "docs/undescribed_fields.py:\n" + "\n".join(sorted(baseline - missing)))
+    if len(baseline) != cap:
+        problems.append(
+            f"docs/undescribed_fields.py holds {len(baseline)} lines against its cap of {cap}: "
+            "the baseline only shrinks, so a new field gets an entry, and a deleted line "
+            "lowers UNDESCRIBED_CAP in the same commit")
+    return problems
+
+
+def test_every_attributes_entry_names_a_field_help_does_not_own():
+    models = _api_models()
+    assert len(models) > 150
+    stray = _stray_field_entries(models)
+    assert not stray, ("Attributes entries naming no field, saying nothing, given twice, or "
+                       "restating rietx.help:\n" + "\n".join(stray))
+
+
+def test_every_field_on_the_api_pages_is_described_or_in_the_baseline():
+    """`docs/undescribed_fields.py` holds what is still to write, and only shrinks."""
+    problems = _field_baseline_problems(_api_models(), *_undescribed_baseline())
+    assert not problems, "\n\n".join(problems)
+
+
+def test_every_model_help_describes_in_part_or_whole_is_on_the_api_pages():
+    """`FIELD_PATHS` and `FIELD_ARMS` name live models, each path resolves at
+    least one field, and each arm holds exactly its model's fields."""
+    import rietx.help
+
+    models = _api_models()
+    for name in reference_pages.FIELD_PATHS:
+        assert reference_pages.owned_fields(name, models[name]), name
+    for name, (arm, _) in reference_pages.FIELD_ARMS.items():
+        fields = set(reference_pages.field_names(models[name]))
+        assert fields <= set(getattr(rietx.help, arm)), name
+
+
+@dataclasses.dataclass
+class _Model:
+    """Summary.
+
+    Attributes
+    ----------
+    a, b
+        Both of them, with ``code``.
+    """
+
+    a: int
+    b: int
+    c: int = 0
+
+
+def test_a_models_fields_render_under_their_signatures():
+    index = reference_pages._api_index()
+    assert reference_pages._field_text(index, "m.Model", _Model, ["a", "b", "c"]).splitlines() == [
+        ":field a: Both of them, with `code`.", ":field b: Both of them, with `code`."]
+    # neighbours on one help entry share a line, with the unit and a link
+    cell = reference_pages._api_entry(index, "rx.Cell")
+    assert ("\n\n:field a, b, c: Lattice parameter a, b, c (Å). "
+            "See [Cell](parameters.md#cell).\n") in cell
+    # a model help.py describes whole gets the link alone
+    result = reference_pages._api_entry(index, "rx.RefinementResult")
+    assert "described under [Result fields](result-fields.md#refinementresult)." in result
+    assert ":field " not in result
+
+
+@dataclasses.dataclass
+class _Child(_Model):
+    """Summary of the child.
+
+    Attributes
+    ----------
+    b
+        The child's reading.
+    d
+        Its own.
+    """
+
+    d: int = 0
+
+
+def test_an_inherited_field_shows_its_base_s_entry_unless_the_subclass_has_one():
+    index = reference_pages._api_index()
+    assert reference_pages._field_text(index, "m.Child", _Child, ["a", "b", "c", "d"]).splitlines() == [
+        ":field a: Both of them, with `code`.", ":field b: The child's reading.",
+        ":field d: Its own."]
+    # the base's entry counts for the gate, and is not a stray name on the subclass
+    assert _field_baseline_problems({"m": _Child}, frozenset({"m.c"}), 1) == []
+    assert _stray_field_entries({"m": _Child}) == []
+
+
+@pytest.mark.parametrize("baseline, cap, fragment", [
+    (frozenset(), 0, "no Attributes entry"),
+    (frozenset({"m.c", "m.a"}), 2, "described or gone"),
+    (frozenset({"m.c"}), 2, "against its cap of 2"),
+])
+def test_the_field_gate_refuses(baseline, cap, fragment):
+    problems = _field_baseline_problems({"m": _Model}, baseline, cap)
+    assert len(problems) == 1 and fragment in problems[0], problems
+
+
+def test_the_field_gate_passes_a_baseline_at_its_cap():
+    assert _field_baseline_problems({"m": _Model}, frozenset({"m.c"}), 1) == []
+
+
+def test_the_field_gate_refuses_an_entry_that_describes_nothing_or_restates_help():
+    from rietx import Cell
+
+    class Wrong(Cell):
+        """Summary.
+
+        Attributes
+        ----------
+        a
+            Restated.
+        gone
+            No such field.
+        """
+    assert _stray_field_entries({"rx.Cell": Wrong}) == [
+        "rx.Cell: 'a' is described in rietx.help", "rx.Cell: 'gone'"]
+
+
+def test_an_attributes_name_line_with_a_description_on_it_is_refused():
+    """`shift : float — the largest …` would lose its sentence, since what
+    follows the colon is dropped as a type."""
+    class Loses:
+        """Summary.
+
+        Attributes
+        ----------
+        shift : float — the largest component.
+        """
+    with pytest.raises(ValueError, match="more than the name"):
+        reference_pages.field_entries(Loses)
 
 
 # ----------------------------------------------------------------------

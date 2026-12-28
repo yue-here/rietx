@@ -372,6 +372,28 @@ def block_comparison(chi2_restricted: float, chi2_full: float, n_points: int, m:
                      chi2_red_full: float) -> tuple[float | None, float, float]:
     """(ΔBIC, Λ, Λ's p) for m parameters held at 0, from the two fits' numbers.
 
+    Parameters
+    ----------
+    chi2_restricted
+        χ² of the fit with the m parameters held at 0, as Σw·Δ² and not divided by the
+        points.
+    chi2_full
+        χ² of the fit with them free, on the same points.
+    n_points
+        The number of points fitted.
+    m
+        How many parameters the first fit holds.
+    esd_inflation_restricted
+        ``Statistics.esd_inflation`` of the fit that holds them. ΔBIC counts the points
+        divided by its square. ``None`` counts them all.
+    esd_inflation_full
+        ``Statistics.esd_inflation`` of the fit that frees them. Λ is divided by its
+        square. ``None`` divides by 1.
+    chi2_red_full
+        Reduced χ² of the fit that frees them.
+
+    Notes
+    -----
     ΔBIC is :func:`~rietx.report.delta_bic` at N_eff = N/f², f the
     **restricted** fit's ``esd_inflation``, as :func:`~rietx.report.compare_freed`
     charges it (Schwarz 1978, *Ann. Statist.* **6**, 461; Kass & Raftery 1995,
@@ -413,6 +435,22 @@ def detectability_amplitude(lambdas, exponents, target: float, *,
                             probe: float) -> float | None:
     """A_det = min_j probe·(target/λ_j)^(1/p_j), Å; ``None`` where no mode moves the pattern.
 
+    Parameters
+    ----------
+    lambdas
+        For each mode, how much χ² changes when its amplitude alone is moved to
+        ``probe``. A mode at 0 is left out.
+    exponents
+        For each mode, the power of the amplitude that change grows with: 4 or 2. The
+        order is that of ``lambdas``.
+    target
+        The change in χ² that counts as detected, from :func:`detectability_target`. At
+        or below 0 the answer is 0.
+    probe
+        The amplitude ``lambdas`` was computed at, in Å.
+
+    Notes
+    -----
     ``lambdas[j]`` is Σ((y(A_j = probe) − y)/σ)² for mode j, one predict
     each, and ``exponents[j]`` is p_j, 4 (:data:`EVEN_EXPONENT`) or 2
     (:data:`LINEAR_EXPONENT`).  Since λ_j(A) = λ_j(probe)·(A/probe)^p_j to
@@ -589,12 +627,29 @@ def _free_paths(result) -> list[str]:
 
 
 def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
-    from ..strategy.staged import RefinementPlan, Stage
+    """Refit the trial ``ref`` in one stage freeing ``free``, measured as its fit was.
 
-    # the caller's fit's last-stage stop (``Refinement._plan_settings``,
-    # WP-2317 R6): the row reads this refit against that fit
-    plan = RefinementPlan(stages=[Stage(name=name, turn_on=list(free))],
-                          shift_over_esd_tol=ref._plan_settings["shift_over_esd_tol"])
+    Each χ² here is read against that fit's, so the refit takes the fit's
+    windows, restraint weight and plan settings, by the route
+    :meth:`~rietx.refine.Refinement.evaluate` takes.  On the default windows a
+    refit of a fit at ``window_slack_deg=0.5`` counted the peak tails between
+    the two as the held block's.  A stage's own ``ftol`` and
+    ``lorentz_window_tol`` are not taken.  Neither enters how a χ² is
+    measured, and a restart has to finish what they left short of the minimum.
+    """
+    from ..strategy.refit import _RestartPlan
+    from ..strategy.staged import refit_stage
+
+    # the settings of the caller's fit's last stage (``Refinement._plan_settings``,
+    # WP-2317 R6), its stop included
+    settings = ref._plan_settings
+    plan = _RestartPlan(
+        stages=[refit_stage(ref._answer_stage, name, free, to_minimum=True,
+                            lorentz_window_tol=None)],
+        window_tol=settings["window_area_tol"],
+        correlation_guard=settings["correlation_guard"],
+        phase_support_sigma=settings["phase_support_sigma"],
+        shift_over_esd_tol=settings["shift_over_esd_tol"])
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
 
@@ -635,7 +690,7 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
     ``covariance`` is :func:`_free_covariance` of ``full``, passed in by a
     caller testing several sets against one fit; ``False`` reads it here.
     """
-    from .layer2 import compare_freed
+    from .layer2 import _freed_comparison
 
     result = full.result_
     blocks = distortion_blocks(full.structure.phases[phase])
@@ -657,9 +712,12 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
     restricted.set_values({p: 0.0 for p in paths})
     t0 = time.perf_counter()
     _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)],
-                   mode=result.mode, limits=full._two_theta_limits, name="restricted")
+                   mode=result.mode, limits=full._limits, name="restricted")
     wall = time.perf_counter() - t0
-    cmp = compare_freed(restricted, full)
+    # a bank solved on coarse Lorentzian windows is the restart's to finish
+    cmp = _freed_comparison(restricted.result_,
+                            {row.path: row.value for row in restricted.parameters()},
+                            full, restricted, lorentz=False)
     fs = result.statistics
     dbic, lam, p = block_comparison(
         cmp.chi2_restricted, cmp.chi2_full, cmp.n_points, cmp.n_added,
@@ -698,7 +756,7 @@ def _restart(full, restricted, data, phase: int, keys: list[BlockKey]):
     new = restricted._trial(record=False)
     new.set_values(seed)
     _fit_one_stage(new, data, _free_paths(full.result_), mode=full.result_.mode,
-                   limits=full._two_theta_limits, name="restart")
+                   limits=full._limits, name="restart")
     return new
 
 
@@ -758,7 +816,7 @@ def _reduce(full, data, phase: int, members: list[BlockKey]):
     child._pin(sorted(paths))
     child.set_values(dict.fromkeys(sorted(paths), 0.0))
     _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths],
-                   mode=full.result_.mode, limits=full._two_theta_limits, name="reduced")
+                   mode=full.result_.mode, limits=full._limits, name="reduced")
     return child
 
 
@@ -829,7 +887,8 @@ def distortion_block_tests(refinement, data, *, hold=None,
     ``refinement`` has been fitted on ``data`` with the blocks' amplitudes
     free.  Each held set gets one restricted refit: its amplitudes set to 0,
     everything else the full fit freed free again, from the full optimum, one
-    stage.  The row reads it against the full fit through
+    stage, on the peak windows and restraint weight that fit ended on, so both
+    χ² are measured alike.  The row reads it against the full fit through
     :func:`~rietx.report.compare_freed` (:func:`block_comparison` for the
     numbers), and carries both fits' statuses and last shifts,
     ``chi2_ordered``, and the held set's collinearity with the rest of the fit

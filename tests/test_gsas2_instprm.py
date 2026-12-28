@@ -394,6 +394,7 @@ def test_an_axial_sum_below_gsas_ii_own_floor_is_named(tmp_path):
     rx.write_gsas2_instprm(inst, tmp_path / "small.instprm",
                            diagnostics=diagnostics)
     (row,) = [d for d in diagnostics if d.code == "GSAS2_INSTPRM_VALUE_FLOORED"]
+    assert row.level == "info"
     assert row.value == pytest.approx(0.001, rel=1e-12)
     assert str(INSTPRM_SHL_FLOOR) in row.message
 
@@ -409,16 +410,14 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
               if d.code == "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
     assert "the specimen displacement" in row.message
-    assert "every refine flag" in row.message
+    assert "refine flag" not in row.message    # nor a flag
     assert "background" not in row.message     # no .instprm holds one
 
     # an instrument that loses nothing by the format writes in silence
     # (WP-2006 Ruling 9): what no .instprm states is the docstring's
-    from rietx.io.instrument_profile import _iter_parameters
-
+    # and a refine flag is such a thing
     quiet_inst = _calibrated()
-    for param in _iter_parameters(quiet_inst):
-        param.vary = False
+    quiet_inst.profile.u.vary = True
     quiet: list = []
     rx.write_gsas2_instprm(quiet_inst, tmp_path / "quiet.instprm",
                            diagnostics=quiet)
@@ -491,11 +490,20 @@ def test_an_item_the_format_declares_and_a_file_omits_is_named(tmp_path):
     path = tmp_path / "thin.instprm"
     path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
                     "Type:PXC\nLam:1.5405\n", encoding="utf-8")
+    from rietx.schemas.results import level_under
+
     diagnostics: list = []
     read_gsas2_instprm(path, diagnostics=diagnostics)
     (row,) = [d for d in diagnostics
               if d.code == "GSAS2_INSTPRM_VALUE_DEFAULTED"]
     assert "SH/L" in row.message and "Polariz." in row.message
+    # each names its own parameter, so the warning stands under a purpose that
+    # reads it (a zero under "cell") and not only under the peak widths
+    assert {"instrument.zero_shift", "instrument.polarization",
+            "instrument.geometry.axial_sl", "instrument.profile.w"} <= set(row.where)
+    assert level_under(row, "cell") == level_under(row, "qpa") == "warning"
+    # neither reaches a parameter here, so no default stands in for it
+    assert "Azimuth" not in row.message and " Z," not in row.message
 
 
 # ------------------------------------- what the review pass measured (WP-1118)
@@ -539,6 +547,36 @@ def test_a_file_stating_lam1_is_not_reported_as_missing_lam(tmp_path):
     # the items this file really does omit, and must not name the wavelength
     assert not re.search(r"\bLam\b", row.message)
     assert "SH/L" in row.message
+
+
+def test_a_negative_axial_ratio_is_read_as_the_value_gsas2_draws(tmp_path):
+    """GSAS-II refines ``SH/L`` with no bound and floors it at 0.002 when it
+    draws a peak, so a project can store a negative one its curve never had."""
+    path = tmp_path / "negative.instprm"
+    path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
+                    "Type:PXC\nLam:1.5405\nSH/L:-0.07\n", encoding="utf-8")
+    diagnostics: list = []
+    geometry = read_gsas2_instprm(path, diagnostics=diagnostics).geometry
+    assert (geometry.axial_sl.value, geometry.axial_hl.value) == (0.001, 0.001)
+    (row,) = [d for d in diagnostics
+              if d.code == "GSAS2_INSTPRM_CONVENTION_ASSUMED"]
+    assert "-0.07" in row.message and "0.002" in row.message
+
+
+def test_the_one_point_axial_sum_moves_a_peak_as_a_ratio_1_59_times_larger():
+    """The number the message and the manual quote.  GSAS-II keeps the upper
+    half of an even Gauss-Legendre rule (``psvfcjo.for``), so its two-term rule
+    is one point, at 1/sqrt(3) of the way from 2phi(min) to 2theta.  The shift
+    grows as the ratio squared."""
+    from rietx.model.profiles.fcj import fcj_offsets_weights
+
+    two_theta, half = 30.0, 0.0125
+    images, weights = fcj_offsets_weights(two_theta, half, half, 200)
+    exact = two_theta - np.sum(images * weights)
+    spread = two_theta - np.degrees(np.arccos(
+        np.sqrt(1.0 + 4.0 * half**2) * np.cos(np.radians(two_theta))))
+    one_point = (1.0 - 1.0 / np.sqrt(3.0)) * spread
+    assert np.sqrt(one_point / exact) == pytest.approx(1.59, abs=0.01)
 
 
 # ------------------------------------------------- the Gaussian convention (D1)

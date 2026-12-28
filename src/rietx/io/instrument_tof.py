@@ -848,6 +848,17 @@ def read_gsas_tof_iparm(path: str | Path, *,
                         ) -> dict[int, Instrument]:
     """Read a GSAS-I TOF instrument-parameter file: ``{bank number: Instrument}``.
 
+    Parameters
+    ----------
+    path
+        The GSAS time-of-flight instrument file. Every bank in it is read.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each assumption the read made and
+        each field it could not carry. The instruments are the same without it. ``None``
+        collects none.
+
+    Notes
+    -----
     Every bank the file declares comes back, keyed by the number its records
     carry — several banks are what a TOF instrument *is*, so none is picked.
     Records, columns and refusals are the module docstring's.  ``diagnostics``,

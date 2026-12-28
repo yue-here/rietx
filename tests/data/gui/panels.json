@@ -18,8 +18,8 @@
       "label": "Text"
     },
     {
-      "id": "agent",
-      "label": "Agent"
+      "id": "history",
+      "label": "History"
     }
   ],
   "graph_tabs": [
@@ -52,10 +52,6 @@
     {
       "id": "console",
       "label": "Console"
-    },
-    {
-      "id": "history",
-      "label": "History"
     },
     {
       "id": "report",

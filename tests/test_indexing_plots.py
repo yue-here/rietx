@@ -34,6 +34,11 @@ LAM = 1.5405929
 CELL = (6.2, 6.2, 6.2, 90.0, 90.0, 90.0)
 
 
+def _words(text: str) -> str:
+    """A figure's line without the breaks that keep it on the page."""
+    return " ".join(text.split())
+
+
 @pytest.fixture(scope="module")
 def bcc_peaks() -> PeakList:
     refl = generate_reflections("I m -3 m", CELL, LAM, 90.0)
@@ -71,7 +76,7 @@ def test_the_peak_list_picture_separates_a_line_flag_from_a_list_property(
     labels = [t.get_text() for t in ax.get_legend().get_texts()]
     assert any(f"clean ({len(bcc_peaks.usable())})" == v for v in labels), labels
     assert not any(v.startswith("flagged") for v in labels), labels
-    assert "assumed, not measured" in ax.get_title()
+    assert "assumed, not measured" in _words(ax.get_title())
 
 
 def test_the_candidate_rows_show_both_directions(bcc_candidates, bcc_peaks):
@@ -122,7 +127,7 @@ def test_the_candidate_rows_show_both_directions(bcc_candidates, bcc_peaks):
     # panel's 46 %), in a figure whose whole claim is that it agrees with the
     # panel.  Both halves are asserted, because only quoting one lets the other
     # drift.
-    captions = [t.get_text() for t in axt.texts]
+    captions = [_words(t.get_text()) for t in axt.texts]
     assert len(captions) == len(bcc_candidates)
     total = seen_n[i_truth] + absent_n[i_truth]
     assert f"({total} drawn)" in captions[i_truth], captions[i_truth]
@@ -466,14 +471,14 @@ def test_an_ungated_candidate_is_not_labelled_with_a_verdict(bcc_candidates,
     from rietx.viz import plot_candidates
 
     fig = plot_candidates(bcc_candidates, bcc_peaks)
-    captions = [t.get_text() for t in fig.get_axes()[1].texts]
+    captions = [_words(t.get_text()) for t in fig.get_axes()[1].texts]
     assert not any("[low]" in c for c in captions), captions
 
     gated = bcc_candidates[0].model_copy(
         update={"confidence": "medium",
                 "confidence_caveats": ["shift_allowance_assumed"]})
     fig2 = plot_candidates([gated], bcc_peaks)
-    caption = fig2.get_axes()[1].texts[0].get_text()
+    caption = _words(fig2.get_axes()[1].texts[0].get_text())
     assert "[medium: shift_allowance_assumed]" in caption, caption
 
 
@@ -514,7 +519,7 @@ def test_validate_by_pawley_hands_back_the_result_it_already_built(
     fig = plot_validation(validation, result,
                           path=str(OUT / "indexing_lebail_bcc.png"))
     ax = fig.get_axes()[0]
-    assert f"Rwp={validation.rwp:.4f}" in ax.get_title()
+    assert f"Rwp={validation.rwp:.4f}" in _words(ax.get_title())
     assert len(fig.get_axes()) == 2, "the Δ/σ panel is not optional"
 
     # and it still draws something without a result, which is the degraded view

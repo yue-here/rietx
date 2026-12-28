@@ -74,7 +74,7 @@ Three curves are available:
 - `BackgroundFixedPlusChebyshev`, a fixed curve (normally a measured blank) held in the model, with a Chebyshev polynomial refined on top;
 - `BackgroundPSpline`, a spline whose coefficients refine under a smoothness penalty.
 
-`rx.auto_background` chooses the polynomial order or the spline's knot spacing from the pattern.
+`rx.auto_background` builds a spline with a knot every 3° over the pattern's range, or chooses a polynomial's order from the pattern.
 The [background chapter](../theory/background.md#additive-background-models) gives each model and the penalty.
 
 ### How flexible a background should be
@@ -122,9 +122,9 @@ Do not read a hump's position as a d-spacing.
 :::
 
 A hump must be broad.
-One that refines narrower than {{ HUMP_MIN_WIDTH_MULT }} times the instrumental width at its position raises `HUMP_TOO_NARROW`.
-At that width it is a peak with no cell behind it, and its parameters are not quotable.
-An unindexed line needs a second phase, and the report's list of unmatched peaks shows where one is.
+`RefinementResult.hump_width_ratios` gives each hump's fitted width divided by the instrumental width at its position.
+A hump about as narrow as the instrument's peaks is a peak with no cell behind it, and its parameters are not quotable.
+An unindexed line needs a second phase, and the report's list of residual peaks shows where to look.
 The [humps section](../theory/background.md#explicit-humps) gives the hump's form and the width condition.
 
 :::{admonition} In other programs

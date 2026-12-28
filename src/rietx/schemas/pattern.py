@@ -11,6 +11,7 @@ assuming — see :func:`require_two_theta`, which is how a 2θ-only path says no
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Literal
 
@@ -95,6 +96,18 @@ class SigmaRule(Base):
     each has to be recorded where it fired.  ``n_file_sigma + n_poisson_sigma``
     is the fit's channel count.  Built by :meth:`PatternData.sigma_rule`, the
     authority on both the rule and the mask.
+
+    Attributes
+    ----------
+    n_file_sigma
+        How many fitted points took their σ from the file.
+    n_poisson_sigma
+        How many fitted points took σ from the count, √max(y, 1). That is every
+        point where the file has no σ. With ``nonpositive_sigma="poisson"`` it is
+        the points whose σ is zero or negative.
+    n_nonpositive_excluded
+        How many points in the fitted range were left out because their σ is zero or
+        negative.
     """
 
     #: fitted channels weighted by the file's own σ
@@ -111,6 +124,38 @@ class SigmaRule(Base):
 class PatternData(Base):
     """A powder pattern.
 
+    Attributes
+    ----------
+    two_theta
+        The scan angle 2θ of each point in degrees, strictly increasing. ``None`` on
+        a time-of-flight pattern.
+    tof
+        The neutron flight time of each point in µs, strictly increasing. ``None``
+        on a 2θ scan. A pattern carries one of the two axes.
+    intensity
+        The measured intensity, one value per point.
+    intensity_basis
+        On a time-of-flight pattern, ``counts`` per channel or a ``density``, counts
+        per µs. ``None`` means the file did not settle which, and a fit of a bank
+        refuses it. A 2θ scan ignores it.
+    sigma
+        The esd of each intensity, from the file. ``None`` means the file gave none,
+        and the fit then uses √max(y, 1), which is right only for raw counts.
+    nonpositive_sigma
+        What happens to a point whose ``sigma`` is zero or negative. ``exclude``
+        leaves it out of the fit, and ``poisson`` weights it by √max(y, 1).
+    excluded_regions
+        Intervals left out of the fit, ends included, each as (low, high) on the
+        pattern's own axis.
+    metadata
+        What the reader found in the file's header, as text. A fit takes no number from
+        it, and reports where the file and the model state different things.
+    diagnostics
+        What the reader repaired or noticed in the file. Empty on a clean file and
+        on a pattern built by hand.
+
+    Notes
+    -----
     Its abscissa is 2θ **or** a time of flight, never both.  Numbers out: ``x()``, ``y()``, ``sig()`` — numpy views of the abscissa,
     intensity and per-point σ; the fields themselves stay plain lists so the
     model round-trips through JSON.  ``tt()`` and ``tof_us()`` are the *typed*
@@ -333,8 +378,8 @@ class PatternData(Base):
         (:class:`SigmaRule`).
 
         ``within`` is the fit's own window over the channels (a
-        ``two_theta_limits`` cut), ``None`` for the whole pattern.  It is
-        intersected with the excluded regions here, so the counts are the
+        ``two_theta_limits`` or ``tof_limits`` cut), ``None`` for the whole
+        pattern.  It is intersected with the excluded regions here, so the counts are the
         fit's: ``compile_model`` asks this with the same window it cuts by.
         """
         regions = self._region_mask()
@@ -550,8 +595,147 @@ def require_intensity_basis(pattern: PatternData, where: str) -> None:
         f"it None where the file states nothing or contradicts itself.")
 
 
+#: The keyword a fit window on each axis is passed as, in that axis's own unit.
+#: ``d_limits``, in Å, is the third and is taken on either (:func:`fit_window`).
+WINDOW_KEYWORDS: dict[str, str] = {"two_theta": "two_theta_limits", "tof": "tof_limits"}
+
+
+def window_kw(axis: str, limits) -> dict:
+    """``limits``, a window on ``axis``, as the keyword a fit takes it under."""
+    return {} if limits is None else {WINDOW_KEYWORDS[axis]: limits}
+
+
+def fit_window(pattern, where: str, *, instrument: object = None,
+               two_theta_limits: tuple[float, float] | None = None,
+               tof_limits: tuple[float, float] | None = None,
+               d_limits: tuple[float, float] | None = None,
+               reaches: bool = True) -> tuple[float, float] | None:
+    """The window a caller asked for, on the pattern's own axis (WP-2075).
+
+    The one place a window's keyword is checked and converted.  Every call that
+    takes a window asks this first, so what follows it carries ``limits`` on the
+    pattern's own abscissa, degrees 2θ or µs, and no unit is asked about again.
+    ``None`` for all three is the whole pattern.  ``pattern`` is a
+    :class:`PatternData`, or a result for a figure's window, which holds no
+    calibration and so passes no ``instrument`` and takes no ``d_limits``.
+
+    Refused before any work, each with the fix named:
+
+    * ``two_theta_limits`` on a time-of-flight bank and ``tof_limits`` on a scan
+      (ruled 2026-12-12, issue #2174);
+    * two windows for one pattern;
+    * a window that is inverted or empty, or lies outside the pattern.  One that
+      reaches the pattern and keeps too few channels is the compiler's to
+      refuse, since the σ rule may be why.  A series asks with
+      ``reaches=False``: it takes one window for all its patterns, and one that
+      misses a pattern is that pattern's failure, not the series'.
+
+    ``d_limits`` is converted here, once, at the instrument's values as they
+    stand.  On a scan 2θ = 2·arcsin(λ/2d) at the primary wavelength, and **no
+    zero shift is applied**: it is the d-spacing rietx's own CIF writer gives a
+    measured 2θ (``_pd_proc_d_spacing``, whose dictionary entry says Bragg's law
+    and names no correction).  On a bank it is the calibration
+    itself, TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d
+    (:meth:`~rietx.schemas.instrument.TOFSource.tof_from_d`).  The window that
+    comes back is fixed for that call: a calibration it refines does not move it,
+    and a second call converts at the values the first one reached.  A lower
+    limit under λ/2 leaves the high-angle end of a scan open, since no
+    reflection of that line lies there; both limits under it are refused.
+    """
+    from .project import check_interval
+
+    asked = {name: value for name, value in (
+        ("two_theta_limits", two_theta_limits), ("tof_limits", tof_limits),
+        ("d_limits", d_limits)) if value is not None}
+    if not asked:
+        return None
+    if len(asked) > 1:
+        raise ValueError(
+            f"{where}: {' and '.join(asked)} are each a window on the same "
+            f"pattern. Pass one of them.")
+    (name, limits), = asked.items()
+    bank = pattern.axis == "tof"
+    x, own = pattern.x(), WINDOW_KEYWORDS[pattern.axis]
+    unit = "µs" if bank else "degrees"
+    if name not in (own, "d_limits"):
+        what = (("degrees 2θ", "a time-of-flight bank, whose channels are flight "
+                 "times") if bank else
+                ("µs of flight time", "a scan, whose channels are angles"))
+        in_d = "" if instrument is None else ", or d_limits=(low, high) in Å"
+        raise ValueError(
+            f"{where}: {name} is a window in {what[0]}, and this pattern is "
+            f"{what[1]}. Pass {own}=(low, high) in {unit}, which run from "
+            f"{x[0]:g} to {x[-1]:g} here{in_d}.")
+    try:
+        lo, hi = limits
+        check_interval(name, lo, hi)
+    except TypeError:
+        raise ValueError(f"{where}: {name} takes a (low, high) pair, "
+                         f"not {limits!r}") from None
+    if name == "d_limits":
+        lo, hi = limits = _window_from_d(pattern, where, instrument, lo, hi)
+    if reaches and (hi < x[0] or lo > x[-1]):
+        if name == own:
+            text = f"{name}=({lo:g}, {hi:g})"
+        else:
+            text = (f"d_limits=({d_limits[0]:g}, {d_limits[1]:g}) Å, {lo:g} to "
+                    f"{hi:g} {unit} here,")
+        raise ValueError(
+            f"{where}: {text} lies outside the pattern, whose channels run from "
+            f"{x[0]:g} to {x[-1]:g} {unit}"
+            f"{'' if name == own else _d_span(pattern, instrument)}.")
+    return limits
+
+
+def _window_from_d(pattern: PatternData, where: str, instrument,
+                   d_lo: float, d_hi: float) -> tuple[float, float]:
+    """``d_limits`` on the pattern's own axis, for :func:`fit_window`."""
+    if d_lo <= 0.0:
+        raise ValueError(f"{where}: d_limits are d-spacings in Å and must be "
+                         f"positive, got ({d_lo:g}, {d_hi:g})")
+    require_matched_axis(pattern, where, instrument=instrument)
+    source = instrument.source
+    if pattern.axis == "two_theta":
+        lam = source.primary_wavelength
+        if d_hi <= 0.5 * lam:
+            raise ValueError(
+                f"{where}: d_limits=({d_lo:g}, {d_hi:g}) Å lies at or under half the "
+                f"wavelength ({0.5 * lam:.4g} Å), the shortest d-spacing a scan reaches")
+        hi, lo = (math.degrees(2.0 * math.asin(min(1.0, lam / (2.0 * d))))
+                  for d in (d_lo, d_hi))
+        return lo, hi
+    # dTOF/dd = DIFC + 2·DIFA·d - DIFB/d² is concave in d for DIFB >= 0, so
+    # positive at both ends is positive between; a DIFB < 0 only adds to it
+    if any(source.difc.value + 2.0 * source.difa.value * d
+           - max(source.difb.value, 0.0) / d ** 2 <= 0.0 for d in (d_lo, d_hi)):
+        raise ValueError(
+            f"{where}: this bank's flight time does not rise with d all the way "
+            f"over d_limits=({d_lo:g}, {d_hi:g}) Å (DIFC {source.difc.value:g}, "
+            f"DIFA {source.difa.value:g}, DIFB {source.difb.value:g}), so they "
+            f"are no window in µs. Pass narrower d_limits, or "
+            f"tof_limits=(low, high) in µs.")
+    return float(source.tof_from_d(d_lo)), float(source.tof_from_d(d_hi))
+
+
+def _d_span(pattern: PatternData, instrument) -> str:
+    """``" (… to … Å)"``, the pattern's own range for a refusal, or nothing
+    where one of its ends has no d-spacing."""
+    ends = pattern.x()[[0, -1]]
+    if pattern.axis == "tof":
+        try:
+            d = instrument.source.d_from_tof(ends)
+        except ValueError:
+            return ""
+    else:
+        sine = np.sin(np.radians(0.5 * ends))
+        if np.any(sine <= 0.0):
+            return ""
+        d = instrument.source.primary_wavelength / (2.0 * sine)
+    return f" ({min(d):.4g} to {max(d):.4g} Å)"
+
+
 def require_counts(pattern: PatternData, where: str, *,
-                   two_theta_limits: tuple[float, float] | None = None) -> None:
+                   limits: tuple[float, float] | None = None) -> None:
     """Refuse a pattern whose fitted channels all hold zero counts, before any
     work.
 
@@ -565,8 +749,8 @@ def require_counts(pattern: PatternData, where: str, *,
 
     The channels asked about are :func:`rietx.project.fitted_mask`'s, the one
     authority for which channels a run fits (WP-1033), so an excluded region
-    or ``two_theta_limits`` that leaves only zeros is refused too, and the
-    message says where the counts are.  A pattern with no fitted channel at
+    or a fit window (``limits``, on the pattern's own axis) that leaves only zeros
+    is refused too, and the message says where the counts are.  A pattern with no fitted channel at
     all passes here: the compiler refuses it as "fewer than 10 points", which
     names the σ rule when that was the cause.
 
@@ -576,7 +760,7 @@ def require_counts(pattern: PatternData, where: str, *,
     """
     from ..project import fitted_mask
 
-    mask = fitted_mask(pattern, two_theta_limits)
+    mask = fitted_mask(pattern, limits)
     y = pattern.y()
     if not mask.any() or np.any(y[mask] != 0.0):
         return
@@ -595,9 +779,9 @@ def require_counts(pattern: PatternData, where: str, *,
     # which of the three ways a channel leaves the fit removed the counts, so
     # the message names the lever the caller holds rather than all three
     causes = []
-    if two_theta_limits is not None:
-        lo, hi = two_theta_limits
-        causes.append((f"widen two_theta_limits={tuple(two_theta_limits)}",
+    if limits is not None:
+        lo, hi = limits
+        causes.append((f"widen {WINDOW_KEYWORDS[pattern.axis]}={tuple(limits)}",
                        (x < lo) | (x > hi)))
     causes.append(("narrow the excluded regions", ~pattern._region_mask()))
     if pattern.nonpositive_sigma == "exclude":

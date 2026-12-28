@@ -121,7 +121,7 @@ def top_correlations(correlation: np.ndarray, free_paths: list[str],
     the solver's final one (normalised on the raw diagonal, so every guard
     threshold means what it says — see ``covariance_estimates``), with any
     direction the Jacobian cannot resolve projected out by
-    :func:`~.statistics.resolved_correlation` in a single fit, so its
+    :func:`~.statistics.resolved_correlation`, in a joint fit too, so its
     resolved pairs can differ from the solver's.  A ``nan`` pair is one whose ρ
     the data does not determine (:func:`~.statistics.resolved_correlation`)
     and is not quoted.
@@ -195,7 +195,7 @@ def soft_modes(jac: np.ndarray, free_paths: list[str],
         if len(keep) < 2:
             return []
         Jn = J[:, keep] / norms[keep]
-        gram = Jn.T @ Jn
+        gram = lapack.gram(Jn.T)
     gram = 0.5 * (gram + gram.T)
     eigvals, eigvecs = lapack.eigh(gram)
     out = []

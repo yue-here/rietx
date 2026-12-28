@@ -27,7 +27,9 @@ ring statistics; {cite}`itc-c` §6.2, {cite}`klug1974`). $K$ is the fraction of
 the beam polarised perpendicular to the diffraction plane ($\sigma$-polarised).
 $K = 0.5$ reproduces the unpolarised $(1 + \cos^2 2\theta)/2$, and a synchrotron
 beam diffracting in the vertical plane has $K \approx 0.99$. A diffracted-beam
-monochromator sets $K = 1/(1 + \cos^2 2\theta_m)$ {cite}`itc-c,azaroff1955`. The
+monochromator sets $K = 1/(1 + \cos^2 2\theta_m)$ {cite}`itc-c,azaroff1955`, and so
+does one before the specimen. That is a mosaic crystal; a perfect one gives
+$1/(1 + |\cos 2\theta_m|)$. The
 familiar 26.6° there is a Cu number and not a property of the graphite
 crystal.
 
@@ -327,6 +329,46 @@ constant-wavelength counterpart:
 * The Rouse domain has two ends. $\mu R \le 1$ can hold at the short-$\lambda$
   end of a bank and fail at the long one; the result reports the pair.
 
+## An automatic divergence slit
+
+A beam of divergence $\alpha$ from a source at distance $R$ covers a length
+$L = \alpha R/\sin\theta$ of a flat specimen
+({cite}`cheary2004` equation 8a). A fixed slit holds $\alpha$. The power on the
+specimen is then constant, and case (1a) below has no θ-dependence. An automatic
+slit (also called variable, programmable or θ-compensating, {cite}`itc-c`
+§2.3.1) opens with angle to hold $L$, so $\alpha = L\sin\theta/R$ and the
+intensity follows it:
+
+```{math}
+:label: corr-auto-slit
+
+I_{\text{automatic}}(\theta) \;\propto\; I_{\text{fixed}}(\theta)\,\sin\theta.
+```
+
+{source}`rietx.model.divergence_slit.automatic_slit_intensity`
+
+`Geometry.divergence_slit = "automatic"` multiplies every calculated Bragg
+intensity by $\sin\theta$. `"fixed"`, the default, multiplies nothing. The slit
+is stated and never refined. The constant $L/R$ is the same for every phase, so it
+joins the scale. The background is refined as it is and takes no factor. A Le Bail
+or Pawley fit has free intensities and takes none.
+
+Three things stay outside the factor.
+
+* The flat-specimen error of a constant length is
+  $\varepsilon_M = (L^2/4R^2)\sin 2\theta$ ({cite}`cheary2004` equation 9 with
+  $\alpha = L\sin\theta/R$). Its mean shift has the angular form of
+  `sample_transparency` and is absorbed there. Its asymmetry is not modelled.
+* A slit can open only so far. $L = 20$ mm at $R = 240$ mm needs $\alpha = 4.1°$ at
+  $2\theta = 120°$. Past its stop the slit is a fixed one, and the scan should be
+  cut there.
+* At low angle the beam stays on the specimen by construction, provided the
+  specimen is longer than $L$.
+
+Dividing the data by $\sin\theta$ instead is what a conversion to a fixed slit
+does. It gives the same weighted residual only if σ is divided too, which
+$\sqrt{y}$ of the converted intensities is not.
+
 ## Flat-plate absorption
 
 The three flat-specimen cases of {cite}`itc-c` Table 6.3.3.1 follow from the
@@ -578,11 +620,20 @@ orbit merging is unaffected.
 ```{warning}
 Codes disagree on the sign convention of $r$, so the physics is the contract
 and the letter is not. For a reflection parallel to the axis, $P = r^{-3}$, so
-$r < 1$ enhances axial reflections. In Bragg-Brentano reflection geometry with
-axis = plate normal, $r < 1$ means a platy habit and $r > 1$ an acicular one. In
-transmission (capillary) geometry the sense reverses for the same axis choice.
-The correction is geometry-agnostic. The interpretation of $r$ is not.
+$r < 1$ enhances axial reflections in every geometry. The habit behind it depends
+on where the scattering vector lies in the specimen. In Bragg-Brentano
+reflection it is the plate normal, so $r < 1$ means a platy habit (axis = plate
+normal) and $r > 1$ an acicular one (axis = needle). In transmission through a flat
+plate it lies in the plate, and both senses reverse. In a capillary it is
+perpendicular to the capillary, so needles along the capillary give $r > 1$, the
+sense they have on a reflection plate. FullProf's manual (p. 55) states a reversal
+for Debye-Scherrer geometry in general.
 ```
+
+`FitReport.texture` tests each phase for this correction, declared or not, and ranks
+the axes ([Texture](../reference/report.md#texture)). The report does not suggest the
+correction. Declare it with `Phase.preferred_orientation`, giving the axis, and refine $r$.
+[How to correct for preferred orientation](../guides/preferred_orientation.md) works an example.
 
 ## Preferred orientation (spherical harmonics)
 

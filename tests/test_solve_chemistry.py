@@ -29,10 +29,11 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx import _atom_paths
 from rietx.crystallography.structure_factor import compile_phase_sites
 from rietx.indexing.extinction import DECISIVE_DELTA_BIC
 from rietx.model.forward import compile_model, d_spacings
-from rietx.model.geometry import CONTACT_MAX_ANG, _neighbours, _shell
+from rietx.model.geometry import CONTACT_MAX_ANG, _images, _neighbours, _shell
 from rietx.model.restraints import _metric_g
 from rietx.params.vector import ParameterTable
 from rietx.schemas.pattern import PatternData
@@ -93,10 +94,11 @@ def _xyz(phase):
 def test_contact_set_is_the_geometry_tables(row):
     phase = _measured(row)
     sites = compile_phase_sites(phase)
-    values = {f"phases.0.atoms.{j}.{c}": getattr(a, c).value
-              for j, a in enumerate(phase.atoms) for c in "xyz"}
+    values = {f"phases.0.atoms.{a.label}.{c}": getattr(a, c).value
+              for a in phase.atoms for c in "xyz"}
     g = _metric_g(row["cell"])
     shifts = _shell(g, CONTACT_MAX_ANG)
+    images = _images(sites, values, _atom_paths.bases(0, phase.atoms))
     chem = ch.compile_chemistry(phase, _sp())
     xyz = _xyz(phase)
     pos = chem.positions(xyz)
@@ -104,9 +106,10 @@ def test_contact_set_is_the_geometry_tables(row):
     for i in range(sites.n_asym):
         assert np.allclose(pos[chem.first[i]], xyz[i] - np.floor(xyz[i]))
         oracle = sorted(
-            (j, *np.round(rot @ xyz[j] + tran + n - xyz[i], 7))
-            for j, rot, tran, n, _d in _neighbours(sites, values, 0, i, g, shifts,
-                                                    CONTACT_MAX_ANG))
+            (int(images.atom[m]),
+             *np.round(images.rot[m] @ xyz[images.atom[m]] + images.tran[m] + n - xyz[i], 7))
+            for m, n, _d in zip(*_neighbours(images, xyz[i], g, shifts, CONTACT_MAX_ANG),
+                                strict=True))
         sel = found.a == chem.first[i]
         mine = sorted((int(chem.site_of[b]), *np.round(pos[b] + s - pos[chem.first[i]], 7))
                       for b, s in zip(found.b[sel], found.shift[sel]))

@@ -58,7 +58,7 @@ of the driven lines with the strongest of them anchored
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections import Counter
 
 import numpy as np
 
@@ -73,7 +73,7 @@ from .engines import (
     SearchSpec,
     TrialIndex,
     assign_lines,
-    conventional_fit,
+    conventional_candidate,
     dedup_candidates,
     effective_shift_allowance,
     incomplete_diagnostic,
@@ -254,10 +254,9 @@ def _swap_images(centrings: tuple[str, ...] | list[str],
     :func:`axis_swaps` returns, to closure.  P, I, F and R name no face and
     map to themselves.  Monoclinic C gives A; orthorhombic C gives A and B;
     every other system gives nothing.  Only C is moved, because C is the one
-    face letter ``engines.CENTRINGS`` admits and the one
-    ``reduce.conventional_setting`` re-sets an image to; a python caller
-    admitting A itself would otherwise get its images labelled A in the C
-    setting.
+    face letter ``SearchSpec.search_centrings`` hands a monoclinic or an
+    orthorhombic search, and the one ``reduce.conventional_setting`` re-sets
+    an image to.
     """
     by_axis = {v: k for k, v in _FACE_LETTERS.items()}
     out: dict[str, str] = {}
@@ -838,12 +837,27 @@ def search_dichotomy(peaks: PeakList, *, spec: SearchSpec | None = None,
         budget = Budget(spec.budget_seconds, cancel)
         basis = metric_basis(system)
         vol_max = search_volume_ceiling(spec, quality, system)
+        tally: Counter = Counter()
         found, (n_boxes, n_rows), complete = _search_one(
-            basis, system, spec.centrings_for(system), spec, budget, q_all,
+            basis, system, spec.search_centrings(system), spec, budget, q_all,
             sigma, q_search, tol_search, peaks.wavelength, tt_max,
-            spec.min_volume, vol_max, search, tt_all, anchors)
+            spec.min_volume, vol_max, search, tt_all, anchors, tally)
+        if not complete:
+            # read before the dedup, whose own time can pass the budget of a
+            # unit a size cap ended (Mike, #1059, 2026-12-22): the token (the
+            # run's ceiling or the caller) outranks the unit's own clock, and a
+            # unit neither stopped hit a size cap, where more time changes
+            # nothing (``incomplete_diagnostic``)
+            if cancel is not None and bool(cancel):
+                stopped.append(system)
+            elif budget.expired():
+                incomplete.append(system)
+            else:
+                capped.append(system)
         raw.extend(found)
         raw_deduped = raw_deduped and not found
+        # This pass reads no budget, and ``<system>.seconds`` below counts it: a
+        # skipped one would only move to the ranking (Mike, #1059, 2026-12-22)
         # a stopped run leaves the dedup to ``rank_candidates``, whose pass
         # can stop early without moving the ranked list (WP-1924)
         if len(raw) > DEDUP_EVERY and not (cancel is not None and bool(cancel)):
@@ -854,16 +868,8 @@ def search_dichotomy(peaks: PeakList, *, spec: SearchSpec | None = None,
         result.stats[f"{system}.boxes"] = float(n_boxes)
         result.stats[f"{system}.rows_per_box"] = round(n_rows / max(n_boxes, 1), 1)
         result.stats[f"{system}.harvest"] = float(len(found))
-        if not complete:
-            # the token (the run's ceiling or the caller) outranks the
-            # unit's own clock, and a unit neither stopped hit a size cap,
-            # where more time changes nothing (``incomplete_diagnostic``)
-            if cancel is not None and bool(cancel):
-                stopped.append(system)
-            elif budget.expired():
-                incomplete.append(system)
-            else:
-                capped.append(system)
+        for key, n in tally.items():        # there only where the cap bound
+            result.stats[f"{system}.{key}"] = float(n)
         if progress is not None:
             progress.end(f"dichotomy:{system}", engine="dichotomy",
                          system=system, n_candidates=len(found),
@@ -993,6 +999,7 @@ def _search_one(basis: np.ndarray, system: str, centrings: tuple[str, ...],
                 tt_max: float, vol_min: float, vol_max: float,
                 search_lines: np.ndarray, tt_all: np.ndarray,
                 anchors: np.ndarray | None = None,
+                tally: Counter | None = None,
                 ) -> tuple[list[EngineCandidate], tuple[int, int], bool]:
     """One system, **every admissible centring in one pass**: grid, then dichotomy.
 
@@ -1171,7 +1178,9 @@ def _search_one(basis: np.ndarray, system: str, centrings: tuple[str, ...],
         ``rows`` are the box's surviving trial rows, as indices into
         ``m_full``.  The replay covers the swap images too
         (:func:`_swap_images`), and a cell accepted under one is reported in
-        the letter it images (:func:`_relabel`).
+        the letter it images (``engines.conventional_candidate``), so
+        ``dedup_candidates`` merges it with any leaf that found the same
+        lattice as C.
         """
         theta = 0.5 * (lo + hi)
         key = _box_key(basis.T @ theta)
@@ -1201,9 +1210,9 @@ def _search_one(basis: np.ndarray, system: str, centrings: tuple[str, ...],
                            hkl_c, dm_c, indices[centring], q_all, sigma,
                            wavelength, tt_max, vol_min, vol_max, width,
                            search_lines, tt_all, n_miss, anchors,
-                           q_drive=q_hi_search)
+                           q_drive=q_hi_search, tally=tally)
             if cand is not None and centring in images:
-                cand = _relabel(cand, images[centring])
+                cand, _change = conventional_candidate(cand)
             if cand is not None:
                 found.append(cand)
 
@@ -1392,26 +1401,6 @@ def _inside_domain(af: np.ndarray, spec: SearchSpec) -> bool:
     return True
 
 
-def _relabel(cand: EngineCandidate, target: str) -> EngineCandidate:
-    """A candidate accepted under a swap image, re-set to the letter it images.
-
-    ``engines.conventional_fit`` carries A..F, its covariance, the cell and
-    its esds through one exact map, and the assigned hkl follow the same
-    change (h' = M·h).  The result is one lattice under one name, so
-    ``dedup_candidates`` merges it with any leaf that found the same lattice
-    as C, and the report holds one candidate where it would hold two.
-    Where the fit has no setting to choose (``conventional_setting`` returns
-    ``None``), the candidate is kept as found, in its own letter: an A or B
-    description is still the lattice, and an accepted cell is never dropped.
-    """
-    fit, change = conventional_fit(cand.fit, cand.system, cand.centring)
-    if change is None:
-        return cand
-    m = np.asarray(change, dtype=np.int64)
-    hkl = np.asarray(cand.hkl, dtype=np.int64) @ m.T
-    return replace(cand, fit=fit, centring=target, hkl=hkl)
-
-
 def _accept(basis: np.ndarray, system: str, centring: str, spec: SearchSpec,
             theta: np.ndarray, hkl: np.ndarray, dm: np.ndarray,
             index: TrialIndex | None,
@@ -1420,7 +1409,8 @@ def _accept(basis: np.ndarray, system: str, centring: str, spec: SearchSpec,
             width: float, search_lines: np.ndarray,
             two_theta: np.ndarray, n_miss: int,
             anchors: np.ndarray | None = None,
-            q_drive: float | None = None) -> EngineCandidate | None:
+            q_drive: float | None = None,
+            tally: Counter | None = None) -> EngineCandidate | None:
     """Turn a converged box into a refined candidate, or reject it.
 
     Assign, refine, repeat — with the match window **annealed** from the box's own
@@ -1479,6 +1469,8 @@ def _accept(basis: np.ndarray, system: str, centring: str, spec: SearchSpec,
     closing = [0.0] * (2 if near is None else MAX_ASSIGN_PASSES)
     for extra, floor in enumerate(schedule + closing):
         if not reflection_ceiling_ok(cell, wavelength, tt_max):
+            if tally is not None:
+                tally["cells_over_reflection_cap"] += 1
             return None
         if near is not None and extra < len(schedule):
             sub, assigned = assign_lines(

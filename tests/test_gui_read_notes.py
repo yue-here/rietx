@@ -23,6 +23,7 @@ from rietx.history.tree import (
 )
 from rietx.schemas.common import Diagnostic
 from rietx.schemas.structure import lebail_scaffold
+from tests.test_cif_unread_species import cif as labelled
 from tests.test_gui_server import blank, pattern_file, state_dir  # noqa: F401 - fixtures
 from tests.test_project import _BARE
 
@@ -147,14 +148,42 @@ def test_two_files_each_name_their_own_phase(blank, tmp_path, pattern_file):  # 
              for n, text in (("whole", WHOLE), ("zircon", ZIRCON))]
     doc = _new(client, tmp_path, pattern_file, forms)
     assert _said(doc) == [(ANGLE, ["phases.1.cell.beta"]),
-                          (SPECIES, ["phases.1.atoms.0.species"]),
-                          (SPECIES, ["phases.1.atoms.1.species"])]
+                          (SPECIES, ["phases.1.atoms.Zr1.species"]),
+                          (SPECIES, ["phases.1.atoms.O1.species"])]
     # the first phase taken out: the rows follow the phase they are about
     structure = client.get("/api/structure")[1]["structure"]
     structure["phases"] = structure["phases"][1:]
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     now = client.get("/api/project")[1]
     assert _said(now)[0] == (ANGLE, ["phases.0.cell.beta"]) and len(_said(now)) == 3
+
+
+def test_an_element_the_reader_doubts_is_said_and_an_unread_one_refuses(
+        blank, tmp_path, pattern_file):  # noqa: F811
+    """A label that names a wrong element, and one that names none (issue #752)."""
+    session, client = blank
+
+    def stage(*labels):
+        text = labelled(labels, formula="H2 Cu O")
+        return _staged(client, "cif", text, f"{labels[0]}.cif")
+
+    water, ho = stage("Ow1", "Cu1"), stage("Ho1", "Cu1")
+    assert [(d["code"], d["where"]) for d in water["diagnostics"] if d["level"] == "warning"] \
+        == [("CIF_SPECIES_UNREAD", ["phases.0.atoms.Ow1.species"])]
+    # the page draws no pattern from it, so the project is not made
+    status, doc = client.post("/api/project/new", {
+        "path": str(tmp_path / "w.rex"), "pattern": str(pattern_file),
+        "structure": {"upload": water["upload"]},
+        "instrument": {"preset": "bragg_brentano", "radiation": "CuKa"}})
+    assert status == 400 and "Ow1" in json.dumps(doc), doc
+    whole = _staged(client, "cif", WHOLE, "whole.cif")
+    doc = _new(client, tmp_path, pattern_file,
+               [{"upload": whole["upload"]}, {"upload": ho["upload"]}])
+    [said] = [d for d in doc["file_diagnostics"] if d["level"] == "warning"]
+    assert (said["code"], said["where"]) == (
+        "CIF_SPECIES_NOT_IN_FORMULA", ["phases.1.atoms.Ho1.species"])
+    # the second file's phase, in the assignment as in the path
+    assert "structure.phases[1].atoms[0].species" in said["suggestion"]
 
 
 def test_a_cif_read_into_an_open_project_undoes_with_its_notes(
@@ -229,7 +258,7 @@ def test_a_row_follows_its_atom(blank, tmp_path, pattern_file):  # noqa: F811
     del structure["phases"][0]["atoms"][0]
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     assert _said(client.get("/api/project")[1]) == [
-        (ANGLE, ["phases.0.cell.beta"]), (SPECIES, ["phases.0.atoms.0.species"])]
+        (ANGLE, ["phases.0.cell.beta"]), (SPECIES, ["phases.0.atoms.O1.species"])]
 
 
 def test_a_phase_never_takes_its_namesakes_notes(blank, tmp_path, pattern_file):  # noqa: F811

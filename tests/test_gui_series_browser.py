@@ -7,7 +7,7 @@ land. Every click is a mouse click on the element a person would press, and no
 edit in the step moves the frame's landmarks (`gui/STYLE.md` principle 4).
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations
@@ -21,6 +21,9 @@ playwright = pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 from tests.test_gui_layout_browser import (  # noqa: E402
+    CUT,
+    FORMS,
+    LINE,
     NEXT_LANDMARKS,
     SNAP,
     _frames,
@@ -452,7 +455,11 @@ def test_trends_and_map_save_and_copy_their_picture(browser, gui):
     """Task 16: a right-click on either graph offers Save image… and Copy
     image, as the Pattern and Structure graphs do. The picture is opaque and
     twice the page's pixels. Runs on the run the first test left."""
+    import io
     import struct
+
+    import numpy as np
+    from PIL import Image
 
     url, session = gui
     assert session.series()["has_result"], "the first test runs the series"
@@ -466,6 +473,8 @@ def test_trends_and_map_save_and_copy_their_picture(browser, gui):
         page.get_by_role("tab", name=tab, exact=True).click()
         canvas = page.locator(target).first
         canvas.wait_for()
+        if tab == "Map":  # its canvas is there before the server's rows are
+            page.locator(".mapgraph .gtitle b").wait_for()
         _frames(page)
         canvas.click(button="right")
         items = page.get_by_role("menuitem")
@@ -476,6 +485,9 @@ def test_trends_and_map_save_and_copy_their_picture(browser, gui):
         data = open(got.value.path(), "rb").read()
         wide, _ = struct.unpack(">II", data[16:24])
         assert wide >= 2 * canvas.bounding_box()["width"], wide
+        # no text runs off the right edge, as the Map's `150k (log)` did
+        edge = np.asarray(Image.open(io.BytesIO(data)).convert("L")).astype(int)[:, -3:]
+        assert np.ptp(edge) < 40, tab
         canvas.click(button="right")
         page.get_by_role("menuitem", name="Copy image").click()
         page.wait_for_function("n => window.copied.length === n", arg=1 + (tab == "Map"))
@@ -675,6 +687,21 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.get_by_role("button", name="Run series").click()
     page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
     page.wait_for_function(drawn, arg=[False, *middle, unfit])
+
+    # a narrower window takes the room from the graphs, and the Map's five
+    # controls stay whole (WP-2368)
+    cut, form, high = {}, {}, {}
+    for width in (1440, 1280, 1100, 1024, 760):
+        page.set_viewport_size({"width": width, "height": 900})
+        _frames(page, 4)
+        cut[width] = page.evaluate(CUT)
+        form[width], high[width] = set(page.evaluate(FORMS).values()), page.evaluate(LINE)
+    assert not {k: v for k, v in cut.items() if v}
+    # both choices fold where that keeps one row, and neither where two rows
+    # are needed anyway. The graphs keep 668 px down to a window of 1184 (WP-2411)
+    assert form[1280] == {"buttons"} and high[1280] == high[1440], (form, high)
+    assert form[1100] == {"menu"} and high[1100] == high[1440], (form, high)
+    assert form[1024] == {"buttons"} and high[1024] > high[1440], (form, high)
     assert not page.errors, page.errors
     page.close()
 
@@ -776,7 +803,7 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
 
     # one 2θ zoom: a drag across the Map zooms the Pattern graph
     page.get_by_role("tab", name="Map", exact=True).click()
-    page.wait_for_selector(".mapgraph canvas")
+    page.wait_for_selector(".mapgraph .gtitle b")  # the server's rows are drawn
     _frames(page)
     canvas = page.locator(".mapgraph canvas")
     frame = page.evaluate(MAP_FRAME, canvas.element_handle())
@@ -1040,6 +1067,110 @@ def test_a_reopened_project_brings_back_its_series_and_redraws_its_fits(browser,
         "!document.querySelector('.statusbar .run')?.textContent.includes('Recomputing')")
     assert "Recomputing" not in page.locator(".mapgraph .gtitle").inner_text()
     assert len(session._series_run["replayed"]) == 3
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.fixture(scope="module")
+def failed_gui(tmp_path_factory, files):
+    """The ramp walked both ways with a fourth file that holds no count.
+
+    Every attempt on that file raises, so the answer has a failure for it."""
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("failed-proj")
+    rows = [line.split() for line in files[0].read_text(encoding="utf-8").splitlines()
+            if line.strip() and line.split()[0][0].isdigit()]
+    empty = root / "empty.xy"
+    empty.write_text("".join(f"{r[0]} 0\n" for r in rows), encoding="utf-8")
+    session = GuiSession(_project(root / "ramp.rex", files[0]),
+                         state_dir=tmp_path_factory.mktemp("failed-state"))
+    httpd = _start(session)
+    try:
+        client = Client(httpd.server_address[1], httpd.key.value)
+        _stage(client, [*files, empty], direction="both")
+        _run(client)
+        yield httpd.link, session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_failed_pattern_says_so_and_why(browser, failed_gui):
+    """A pattern on which every attempt raised read "not fitted" in the table and
+    in the graph's title, as one the run never reached does, and no text on the
+    page gave its reason."""
+    url, session = failed_gui
+    failure, = session._series_run["result"].failures
+    assert failure.index == 3
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Results").click()
+    row = page.locator(".wfsteps table.places tbody tr").nth(3)
+    assert row.locator("td").nth(4).inner_text() == "failed"
+    assert page.locator(".summary dd").first.inner_text() == "3 of 3 fitted, 1 failed"
+    row.click()
+    page.wait_for_function(
+        "document.querySelector('.pattern .gtitle')?.textContent.includes('4 of 4, failed')")
+    why = page.locator(".wfsteps .dg", has_text="SERIES_PATTERN_FAILED").first
+    why.scroll_into_view_if_needed()
+    assert "every count" in why.inner_text() or "zero" in why.inner_text(), why.inner_text()
+    # the Map names it in the status bar, where a fitted row gives its Rwp
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent.startsWith('T')")
+    canvas = page.locator(".mapgraph canvas")
+    frame, box = page.evaluate(MAP_FRAME, canvas.element_handle()), canvas.bounding_box()
+    page.mouse.move(box["x"] + 200, box["y"] + frame["T"] + frame["Hm"] * 3.5 / 4)
+    page.wait_for_function(
+        "document.querySelector('footer.statusbar .right')?.textContent.includes('failed')")
+    assert not page.errors, page.errors
+    page.close()
+
+
+#: The pixels of a canvas's plot area in the ink its points are drawn in. A ring
+#: is 1.4 px of line, so where it lands between pixels none is wholly covered:
+#: the colour is compared at any cover above a third, never the cover itself.
+PANEL_INK = """(cv) => {
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.fillStyle = getComputedStyle(cv).getPropertyValue('--plot-obs').trim();
+  probe.fillRect(0, 0, 1, 1);
+  const ink = probe.getImageData(0, 0, 1, 1).data, left = 64 * (devicePixelRatio || 1);
+  const d = cv.getContext('2d').getImageData(left, 0, cv.width - left, cv.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4)
+    if (d[i + 3] > 85 && [0, 1, 2].every((k) => Math.abs(d[i + k] - ink[k]) <= 4)) n++;
+  return n;
+}"""
+
+
+def test_trends_rings_the_second_walk_on_every_panel(browser, failed_gui):
+    """The Rwp, weight fraction and R_Bragg panels drew the first walk alone of a
+    series run both ways. With First walk off, a panel's rings are its only ink."""
+    url, _ = failed_gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Results").click()
+    page.get_by_role("tab", name="Trends", exact=True).click()
+    for name in ("qpa LaB6", "r_bragg LaB6"):
+        page.get_by_label(f"Plot {name}", exact=True).click()
+    figures = page.locator("figure:has(canvas)")
+    titles = [t.split("\n")[0] for t in figures.locator("figcaption").all_inner_texts()]
+    shown = {want: k for want in ("Rwp", "qpa", "r_bragg") for k, t in enumerate(titles) if want in t}
+    assert len(shown) == 3, titles
+    page.get_by_role("button", name="First walk", exact=True).click()
+    _frames(page)
+    for want, k in shown.items():
+        assert figures.nth(k).locator("canvas").evaluate(PANEL_INK) > 0, want
+    page.get_by_role("button", name="Second walk", exact=True).click()
+    _frames(page)
+    assert figures.nth(shown["Rwp"]).locator("canvas").evaluate(PANEL_INK) == 0
+    # no size in esds where the values have none; one phase alone is 100 %, with
+    # no esd either
+    captions = figures.locator("figcaption").all_inner_texts()
+    assert not any("esd" in captions[k] for k in shown.values()), captions
     assert not page.errors, page.errors
     page.close()
 

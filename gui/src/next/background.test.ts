@@ -68,10 +68,10 @@ describe("the rebuilt Background graph's controls (WP-2218)", () => {
       ["instrument.background.c1", true],
       ["instrument.background.c2", false],
       ["phases.0.cell.a", true],
-      ["phases.0.atoms.1.dof.*", true],
+      ["phases.0.atoms.O1.dof.*", true],
     ]);
     expect(pendingHolds(holds)).toEqual(["instrument.background.c1", "instrument.background.c3",
-                                         "phases.0.atoms.1.dof.*", "phases.0.cell.a"]);
+                                         "phases.0.atoms.O1.dof.*", "phases.0.cell.a"]);
   });
 
   it("reads a chip held through a pending glob, its own entry first", () => {

@@ -349,7 +349,7 @@ def test_a_polar_parents_floating_origin_reaches_the_child():
     assert child.floating_origin == "hold"
     table = ParameterTable(Structure(phases=[child]),
                            Instrument.bragg_brentano(radiation="CuKa"))
-    assert table.origin_holds == {"phases.0.atoms.0.dof.0": (0, (0, 0, 1))}
+    assert table.origin_holds == {"phases.0.atoms.Mn_1.dof.0": (0, (0, 0, 1))}
 
 
 def test_the_group_in_the_child_cell_identifies_to_the_candidates_bns():

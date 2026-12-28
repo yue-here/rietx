@@ -817,7 +817,7 @@ def test_element_counts_are_the_refined_cells_atoms_per_cell():
     lab6, caf2 = qpa.phases
     assert lab6.element_counts == pytest.approx({"La": 1.0, "B": 6.0})
     assert caf2.element_counts == pytest.approx({"Ca": 4.0, "F": 8.0})
-    occ = next(k for k in values if k.startswith("phases.1.atoms.1.occ"))
+    occ = next(k for k in values if k.startswith("phases.1.atoms.F.occ"))
     values = {**values, occ: 0.5}
     assert compute_qpa(structure, values).phases[1].element_counts == \
         pytest.approx({"Ca": 4.0, "F": 4.0})
@@ -1060,8 +1060,8 @@ def test_an_empty_phase_has_no_mole_fraction_and_withholds_nothing():
         _perovskite("empty", [("La", 1.0)])])
     table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
     values = table.decode(table.x0())
-    for j, _atom in enumerate(structure.phases[2].atoms):
-        values[f"phases.2.atoms.{j}.occ"] = 0.0
+    for atom in structure.phases[2].atoms:
+        values[f"phases.2.atoms.{atom.label}.occ"] = 0.0
     qpa = compute_qpa(structure, values, unmeasured=[1])
     pure, _, empty = qpa.phases
     assert empty.weight_fraction == 0.0
@@ -1300,7 +1300,7 @@ def test_fractions_at_given_values_through_the_empty_stage_route():
 
     _, _, fitted = _i1213_fit("real weak")
     values = {p.path: p.value for p in fitted.parameters
-              if not any(x in p.path for x in (".cell.b", ".cell.c", "atoms.1.x"))}
+              if not any(x in p.path for x in (".cell.b", ".cell.c", "atoms.B.x"))}
     data, s, ins = _i1213_case("real weak")
     seed = s.phases[1].scale.value
     ref = Refinement(s, ins)
@@ -1474,8 +1474,8 @@ def test_phase_conditions_reads_the_answer_stage_the_bound_test_and_the_histogra
                        held=["phases.1.lor_strain", "phases.1.scale", "vars.A",
                              "pattern.1.phases.0.lor_size"],
                        held_reach={"vars.A": ["phases.0.cell.a"]})
-    got = _phase_conditions([early, last], ["phases.0.atoms.0.biso"], 2)
-    assert got == [["phases.0.atoms.0.biso", "vars.A"], ["phases.1.lor_strain"]]
+    got = _phase_conditions([early, last], ["phases.0.atoms.La.biso"], 2)
+    assert got == [["phases.0.atoms.La.biso", "vars.A"], ["phases.1.lor_strain"]]
     h0 = _phase_conditions([last], [], 2, hist=0)
     h1 = _phase_conditions([last], [], 2, hist=1, where_of=lambda p: f"H.{p}")
     assert "H.phases.0.lor_size" in h1[0] and "phases.0.lor_size" not in h0[0]
@@ -1731,6 +1731,51 @@ def test_a_fits_own_scale_covariance_gives_its_esds_through_refinement_qpa(kerne
     assert ref.qpa(data).scale_cov is None
 
 
+def test_refinement_qpa_reads_the_last_fits_range():
+    """A phase with no line in the fitted range had no fraction in the fit, and
+    ``qpa(data)`` gave it one from its untouched scale (WP-2328)."""
+    from rietx import RefinementPlan, Stage
+
+    data, s, ins = _i1213_case("real weak")
+    ref = Refinement(s, ins)
+    # LaB6's (100) at 21.4° is in this range and no line of CaF2 is
+    fitted = ref.fit(data, two_theta_limits=(20.5, 22.5), telemetry=False,
+                     plan=RefinementPlan(stages=[Stage("s", ["phases.*.scale"])]))
+    assert fitted.qpa.unmeasured_phases == ["CaF2"]
+    q = ref.qpa(data)
+    assert q.unmeasured_phases == ["CaF2"]
+    assert [p.weight_fraction for p in q.phases] == [
+        p.weight_fraction for p in fitted.qpa.phases]
+    # the same quantity by the other route
+    shown = ref.evaluate(data).qpa
+    assert shown.unmeasured_phases == ["CaF2"]
+    assert [p.weight_fraction for p in shown.phases] == [
+        p.weight_fraction for p in q.phases]
+    whole = (data.two_theta[0], data.two_theta[-1])
+    assert ref.qpa(data, two_theta_limits=whole).unmeasured_phases == []
+
+
+def test_a_fits_scale_covariance_fits_refinement_qpa_with_a_phase_out_of_range():
+    """The fit's block holds the measured phases' scales alone, so ``qpa(data)``
+    has to leave out the phase the fit left out (WP-2328)."""
+    from rietx import RefinementPlan, Stage
+
+    data, s, ins = _i1213_case("real weak")
+    small = s.phases[0].model_copy(deep=True)
+    small.name = "small cell"
+    for edge in ("a", "b", "c"):  # first line at 45 degrees
+        getattr(small.cell, edge).value = 2.0
+    s = Structure(phases=[*s.phases, small])
+    ref = Refinement(s, ins)
+    fitted = ref.fit(data, two_theta_limits=(20.5, 40.0), telemetry=False,
+                     plan=RefinementPlan(stages=[Stage("s", ["phases.*.scale"])]))
+    assert fitted.qpa.unmeasured_phases == ["small cell"]
+    assert np.shape(fitted.qpa.scale_cov) == (2, 2)
+    q = ref.qpa(data, scale_cov=fitted.qpa.scale_cov)
+    assert [p.weight_fraction_stderr for p in q.phases] == [
+        p.weight_fraction_stderr for p in fitted.qpa.phases]
+
+
 def test_refinement_qpa_raises_naming_the_case_when_there_is_no_fraction():
     """Design Rule 4: a verb raises on failure, and the message names which
     case holds, where the fit path reports the same cases as fields."""
@@ -1809,6 +1854,33 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
     assert ("302 K: PHASE_UNCONSTRAINED on this phase; the fraction is "
             "conditional on vars.A") in str(caf2)
     assert series.qpa_trajectory("LaB6").unconstrained == [False, False, False]
+
+
+def test_a_qpa_trajectory_carries_the_molar_and_calibration_fields():
+    """Per point, from that pattern's row: the fractions in percent, the unit of
+    ``value`` and ``stderr``, and ``None`` where the row has none (#1653)."""
+    from rietx.schemas.results import QuantitativePhaseAnalysis
+    from rietx.schemas.sequential import SeriesEntry, SeriesResult
+
+    full = dict(weight_fraction_stderr=0.01, mole_fraction=0.2,
+                mole_fraction_stderr=0.02, mole_fraction_formula_unit=0.3,
+                mole_fraction_formula_unit_stderr=0.03,
+                weight_fraction_calibration_stderr=0.004,
+                cell_mass_calibration="PONKCS", element_counts={"Ca": 4.0, "F": 8.0})
+    series = SeriesResult(entries=[
+        SeriesEntry(index=i, x=float(i), qpa=QuantitativePhaseAnalysis(phases=[
+            PhaseQuantity(name="CaF2", weight_fraction=0.1, scale=1.0,
+                          cell_mass=1.0, cell_volume=1.0, zmv=1.0, **extra)]))
+        for i, extra in enumerate((full, {}))])
+    t = series.qpa_trajectory("CaF2")
+    assert t.stderr == [1.0, None]
+    assert t.mole_fraction == [20.0, None]
+    assert t.mole_fraction_stderr == [2.0, None]
+    assert t.mole_fraction_formula_unit == [30.0, None]
+    assert t.mole_fraction_formula_unit_stderr == [3.0, None]
+    assert t.weight_fraction_calibration_stderr == [0.4, None]
+    assert t.cell_mass_calibration == ["PONKCS", None]
+    assert t.element_counts == [{"Ca": 4.0, "F": 8.0}, None]
 
 
 @pytest.mark.slow

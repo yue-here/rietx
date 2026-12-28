@@ -35,7 +35,7 @@ This is the shift rietx applies to a phase's reflections, so the formula gives t
 A formula reads only variables declared with `add_variable`.
 So the zero shift and the specimen's displacement are tied to the variables `zero` and `height`, and the formula names those.
 
-`mccusker_structural` frees neither variables nor the specimen displacement.
+`RefinementPlan.mccusker_structural()`, called as here, frees the zero shift, and neither variables nor the specimen displacement.
 The plan above replaces its `zero` stage with one freeing `vars.zero` and `vars.height`.
 It also renames the `extra_components` stage `holder`, adds the holder's two variables to it, and moves it to second place, after the scale and background.
 The holder's lines then carry their counts before the zero shift and the cell refine.
@@ -125,7 +125,7 @@ The plan is the single-pattern plan from the first section, reused unchanged.
 
 Every recovered value lies within 1.5 esd of the value the patterns were made with.
 The offset's esd is 0.00096 mm, against 0.0021 mm from one pattern, close to the factor 1/√5 that five patterns give.
-The zero shift still trades against each height, and the fit reports each pair as `FLAT_DIRECTION`.
+The zero shift still trades against each height, and the fit reports the six together as one `FLAT_DIRECTION`.
 The five heights and the zero shift move together.
 Here the five heights miss the values they were made with by amounts that agree to under a tenth of their esd.
 So the differences between the heights are measured better than the esd of each height says.
