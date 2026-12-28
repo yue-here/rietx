@@ -10,33 +10,9 @@ it>.<field>`, in the pages' reading order.
 """
 
 #: The most lines the set may hold.
-UNDESCRIBED_CAP = 1495
+UNDESCRIBED_CAP = 1471
 
 UNDESCRIBED_FIELDS = frozenset({
-    "rx.RefinementPlan.stages",
-    "rx.RefinementPlan.correlation_guard",
-    "rx.RefinementPlan.intermediate_ftol",
-    "rx.RefinementPlan.lebail_passes",
-    "rx.RefinementPlan.phase_support_sigma",
-    "rx.RefinementPlan.closing_window_tol",
-    "rx.RefinementPlan.shift_over_esd_tol",
-    "rx.RefinementPlan.intermediate_lorentz_window_tol",
-    "rx.ParameterRow.path",
-    "rx.ParameterRow.value",
-    "rx.ParameterRow.vary",
-    "rx.ParameterRow.lo",
-    "rx.ParameterRow.hi",
-    "rx.ParameterRow.tie",
-    "rx.ParameterRow.locked",
-    "rx.ParameterRow.held",
-    "rx.ParameterRow.free",
-    "rx.ParameterRow.esd",
-    "rx.ParameterRow.mode_fixed",
-    "rx.ParameterRow.needs_held_cell",
-    "rx.ParameterRow.body",
-    "rx.ParameterRow.origin_axis",
-    "rx.ParameterRow.carried_by",
-    "rx.ParameterRow.help_key",
     "rx.Statistics.rwp",
     "rx.Statistics.rp",
     "rx.Statistics.rexp",
