@@ -18,7 +18,7 @@ from tests.test_gui_server import Client, _project, _start, _wait_idle
 playwright = pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-from tests.test_gui_layout_browser import CUT, _frames, _open_next  # noqa: E402
+from tests.test_gui_layout_browser import CUT, FORMS, _frames, _open_next  # noqa: E402
 from tests.test_watch_browser import _chromium  # noqa: E402
 
 pytestmark = pytest.mark.xdist_group("series-width")
@@ -146,6 +146,8 @@ def test_the_graphs_open_with_the_width_they_need(browser, ramp, width, density)
     if width - need >= least:
         assert graphs >= need - 1
         assert _cut(page) == {}
+        # the Map is up, and neither of its choices has folded into a menu
+        assert set(page.evaluate(FORMS).values()) == {"buttons"}
     # another workflow opens as it did, and Series again as here
     for name, back in (("Refinement", False), ("Series", True)):
         page.locator("button.mbtn.wf").click()

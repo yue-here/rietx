@@ -1,6 +1,6 @@
 # WP-2411 — a series' graphs get the width they need, watched or not
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-23 — measured and surveyed; the split waits on the maintainer (PR #2552)
+Milestone: gui-overhaul · Status: 🔄 2026-12-28 — built graphs first, in a PR that follows #2593 and replaces #2552
 Depends on: 2410 soft (the tab strips, whose icons take part of the graphs' width)
 Priority: P3 2026-12-21 — a drag fixes it for one window, and no number is at stake
 
@@ -64,19 +64,48 @@ way and both ways, at 1228 × 900 and all three densities, and "LaB6 …" was no
 clips inside "walks differ by up to". The phase name in the Pattern graph's margin is cut to the margin
 by an earlier ruling (`gui/STYLE.md` § Plots), so it is no fault here.
 
+### The ruling, and what was built
+
+The maintainer, 2026-12-28, on the review page's question: "go with current UI best practice".
+**Settled by Claude from that instruction: option (b), graphs first.** The survey above is the
+practice: no program found gives a table beside the graphs more width than the graphs. The other
+option, a table of 520 px in every window, would hide columns in a wide window that has room for them.
+
+| | Reading | Default | Compact |
+|---|---|---|---|
+| The graphs, px | 696 | 668 | 640 |
+| The table's least, px | 546 | 516 | 487 |
+| The table whole, px | 790 | 745 | 701 |
+| At 1228 px, graphs / table | 682 / 546 | 668 / 560 | 640 / 588 |
+| At 1512 px, graphs / table | 722 / 790 | 767 / 745 | 811 / 701 |
+
+- The widths are `split` in `lib/workflows.ts`, and `panelWidth` reads them. The atom table's need
+  no longer reaches a workflow that shows no atom table. The job's floor of 520 px is the measured 516.
+- The split follows the window's width and the text size until a person drags it. A dragged width
+  wins and is kept with the project, as before.
+- A Trends title takes more lines where it was clipped, and its panel keeps the plot it had. The axis
+  name takes more lines too. The axis has at least two numbers.
+- The Map's title could shrink to one letter, so that no control was cut. Its controls take a second
+  row since WP-2368, so the title keeps 8 em. The other graphs' titles
+  keep 9, which would fold Map and Waterfall into a menu at the very width the graphs open with. At
+  Reading in a 1228 px window they do fold, since the graphs get 682 of the 696 px there.
+- The Pattern title still gives way with an ellipsis at 382 px and shows the whole on hover. That is
+  the maintainer's rule for a graph's title (`gui/STYLE.md`, 2026-11-09). The pattern's name stays whole.
+
 ## Tasks
 
 - [x] Measure: what width each Series graph needs before a key, a title or a tick label is cut, at the
       three densities, and which run table columns are read during a run
 - [x] Survey the practice above
-- [ ] Put the split to the maintainer with pictures, since a visual question is his. One option to
-      draw: an opening width of the workflow's own, as Peaks and indexing has. **Waits on the
-      maintainer**: [the review page](https://github.com/yue-here/rietx-review/blob/0e3c72cd0d4a2dd9ce880b7127c92571498163af/2411/README.md).
+- [x] Put the split to the maintainer with pictures, since a visual question is his. One option to
+      draw: an opening width of the workflow's own, as Peaks and indexing has. Answered
+      2026-12-28 (§ The ruling): [the review page](https://github.com/yue-here/rietx-review/blob/0e3c72cd0d4a2dd9ce880b7127c92571498163af/2411/README.md).
       Today 443 / 785 px at 1228 × 900; (a) a table of 520 px in every window; (b) graphs first, at
       least 668 px, and the table the rest between 520 and 745. The lean is (b)
-- [ ] The Trends titles, axis name and axis numbers, and Map's controls, hold at the graphs' floor
+- [x] The Trends titles, axis name and axis numbers, and Map's controls, hold at the graphs' floor
       (382 px), whatever the split (§ Context, the drawing's own faults)
-- [ ] Browser tests at 1228×900, watched and not
+- [x] Browser tests at 1228, 1512 and 382 px, in the project's own window. The watched window
+      takes its widths from the same code, and the measurement found watching moves none
 
 ## Non-goals
 

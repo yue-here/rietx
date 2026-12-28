@@ -297,11 +297,13 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     pressing("File menu", lambda p: p.locator("header .fm-name").click(), escape)
     pressing("Settings", lambda p: p.get_by_role("button", name="Settings", exact=True).click(),
              escape)
-    # a workflow not built yet, and the series workflow, built (WP-2243)
+    # a workflow not built yet, and the series workflow, built (WP-2243), which
+    # opens graphs first and so moves the seam between the panels (WP-2411)
     for label, name in (("Structure solution workflow", "Structure solution (not built yet)"),
                         ("Series workflow", "Series")):
+        seam = ("section.graphs", "section.graphs > .tabs", "section.model") if name == "Series" else ()
         pressing(label, workflow(name), landmarks=[
-            s for s in NEXT_LANDMARKS if s != "header.topbar > *"] + [
+            s for s in NEXT_LANDMARKS if s not in ("header.topbar > *", *seam)] + [
             "header.topbar > button.ib"])
     assert not failures, "\n".join(failures)
 

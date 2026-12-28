@@ -898,6 +898,12 @@
     flex-direction: column;
   }
 
+  /* the most that stands beside five unfolded controls at the width the graphs
+     open with (`split` in `lib/workflows.ts`), under every other title's 9em */
+  .ghead .gtitle {
+    min-width: 8em;
+  }
+
   .gtitle > :first-child {
     margin-left: 0;
   }
