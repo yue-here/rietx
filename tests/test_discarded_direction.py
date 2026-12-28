@@ -152,6 +152,12 @@ def test_a_combination_the_data_cannot_see_has_no_esd(mode):
     (d,) = [d for d in result.diagnostics if d.code == "COVARIANCE_DIRECTION_DISCARDED"]
     assert set(d.where) == {"vars.za", "vars.zb", "vars.zc"}
     assert "no esd" in d.message
+    # no ρ between them either (WP-1990), and the flat direction is still named
+    corr = result.identifiability.correlation
+    assert corr.rho("vars.za", "vars.zb") is None is corr.rho("vars.zb", "vars.zc")
+    assert corr.rho("vars.za", "phases.0.cell.a") is None
+    assert corr.rho("phases.0.cell.a", "instrument.profile.w") is not None
+    assert "FLAT_DIRECTION" in {d.code for d in result.diagnostics}
 
 
 @pytest.mark.parametrize("mode", ["rietveld", "pawley"])
@@ -312,6 +318,8 @@ def test_a_joint_fit_gives_an_exact_pair_no_esd():
     for h in (0, 1):
         for ip in (0, 1):
             assert rows[f"pattern.{h}.phases.{ip}.scale"].stderr is None
+        assert result.identifiability.correlation.rho(
+            f"pattern.{h}.phases.0.scale", f"pattern.{h}.phases.1.scale") is None
         assert rows[f"pattern.{h}.instrument.background.c0"].stderr > 0.0
 
 

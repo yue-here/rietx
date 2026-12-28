@@ -34,7 +34,7 @@ import math
 import re
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 import scipy.linalg
@@ -241,6 +241,16 @@ def _intensity_only(path: str, bkg_cols: dict[str, int]) -> bool:
 #: Its status 1 is the gradient test, which is off (:data:`XTOL`).
 _TRF_TERMINATION = {-1: "invalid_input", 0: "max_nfev", 2: "ftol", 3: "xtol",
                     4: "ftol+xtol"}
+
+
+class ResolvedTable(NamedTuple):
+    """A Pawley solve's table correlations without the directions its Jacobian
+    cannot resolve, and the esds they go with (:func:`.statistics.resolved_table`)."""
+
+    rho: np.ndarray
+    #: up to one common factor; the solver's own on a parameter an unresolved
+    #: direction dominates.  A turned chart mixes columns by it.
+    esd: np.ndarray
 
 
 @dataclass
@@ -450,6 +460,14 @@ class LSQOutcome:
     #: it into ``STEPHENS_ESD_UNAVAILABLE`` and
     #: ``STEPHENS_ESD_FACE_DEPENDENT``.
     face_esd_ratios: dict[str, float] | None = None
+    #: a Pawley solve's table correlations with every direction its Jacobian
+    #: cannot resolve taken out:
+    #: :func:`.statistics.resolved_correlation` on the whole matrix, the
+    #: intensity block included, which only the solve holds
+    #: (:func:`_pawley_resolved`).  ``None`` on any other solve, where the
+    #: reader does the same off :attr:`jac` (``staged.answer_correlation``), and
+    #: where no covariance was computed.
+    resolved: ResolvedTable | None = None
     #: the esd of the background curve at each fitted channel from the data
     #: rows alone (WP-2368, :mod:`.background_band`), ``inf`` at a channel a
     #: direction the data do not fix reaches.  Pawley solves only.  ``None``
@@ -640,7 +658,8 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
         # new Jacobian; the esds it marked stay absent (the block rule above)
         return replace(_rechart_matrix(outcome, theta, s),
                        moment_angle_tests=tests, discarded=None,
-                       discarded_subspace=None, bounds=box)
+                       discarded_subspace=None,
+                       resolved=_rechart_resolved(outcome, theta, s), bounds=box)
 
     def padded(n: int) -> np.ndarray:
         # a Pawley block rides after the table columns and never moves
@@ -655,6 +674,10 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
     if corr is not None:
         p = padded(np.shape(corr)[0])
         corr = np.asarray(corr) * np.outer(p, p)
+    resolved = outcome.resolved
+    if resolved is not None:
+        p = padded(len(resolved.rho))
+        resolved = resolved._replace(rho=np.asarray(resolved.rho) * np.outer(p, p))
     cosine = outcome.residual_cosine
     if cosine is not None:
         cosine = np.asarray(cosine) * padded(len(cosine))
@@ -667,6 +690,7 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
                    jac=signed(outcome.jac),
                    jac_all_rows=signed(outcome.jac_all_rows),
                    correlation=corr, residual_cosine=cosine,
+                   resolved=resolved,
                    moment_angle_tests=tests, discarded_subspace=subspace,
                    bounds=box)
 
@@ -801,6 +825,31 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
                    stderr_internal=stderr, correlation=corr, residual_cosine=cosine)
 
 
+def _rechart_resolved(outcome: LSQOutcome, theta: np.ndarray,
+                      t: np.ndarray) -> ResolvedTable | None:
+    """:attr:`LSQOutcome.resolved` for a square chart matrix ``t``.
+
+    The Jacobian a Pawley solve resolved is not on the outcome, so its answer
+    moves as the solver's correlations do (:func:`_rechart_matrix`), on the esds
+    that go with it.  On the solver's own, a turned ρ moved 6e-5 with the
+    rounding of the unresolved direction.  A new column is a mixture of the old
+    ones T⁻¹ joins, so it has no ρ against a column any of them has none against."""
+    if outcome.resolved is None:
+        return None
+    rho = np.asarray(outcome.resolved.rho, dtype=np.float64)
+    lost = np.isnan(rho)
+    turned = _rechart_matrix(
+        replace(outcome, correlation=np.where(lost, 0.0, rho),
+                stderr_internal=outcome.resolved.esd, jac=None,
+                jac_all_rows=None, residual_cosine=None), theta, t)
+    moved = np.array(turned.correlation)
+    joins = (np.linalg.inv(t) != 0.0).astype(np.float64)
+    gone = joins @ lost @ joins.T > 0.0
+    np.fill_diagonal(gone, False)
+    moved[gone] = np.nan
+    return ResolvedTable(moved, turned.stderr_internal)
+
+
 #: Whether :func:`_guarded_covariance` eigensolves its matrix once for the
 #: covariance and the discard test together (WP-2315).  Off only for probes
 #: comparing against the two-solve path, as ``bccg._PRECONDITION_DENSE`` is.
@@ -850,8 +899,37 @@ def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
     return out
 
 
+def _shared_eigen(jac):
+    """:func:`~.statistics.equilibrated_eigen` of a Pawley solve's ``jac`` for
+    :func:`_guarded_covariance` and :func:`_pawley_resolved` to share, or
+    ``None`` where it fails: the covariance then takes its own and reports the
+    failure."""
+    from .statistics import equilibrated_eigen
+
+    try:
+        return equilibrated_eigen(jac) if _SHARE_EIGEN else None
+    except np.linalg.LinAlgError:
+        return None
+
+
+def _pawley_resolved(jac, corr_full: np.ndarray, stderr_full: np.ndarray,
+                     n_table: int, *, eigen=None, col_maps=None) -> ResolvedTable:
+    """:attr:`LSQOutcome.resolved`: the ``n_table`` parameters' correlations
+    read against the whole Pawley matrix ``jac``, the one the covariance cut.
+
+    Called only where the covariance formed, so an eigensolver failure here
+    stays loud, :func:`_guarded_covariance`'s rule for its discard test: a
+    ``None`` would hand the reader the solver's unresolved matrix unmarked."""
+    from .statistics import resolved_table
+
+    rho, unresolved, esd = resolved_table(corr_full[:n_table, :n_table], jac,
+                                          col_maps, eigen)
+    own = stderr_full[:n_table]
+    return ResolvedTable(rho, own if esd is None else np.where(unresolved, own, esd))
+
+
 def _guarded_covariance(jac, fun, n_free: int, n_data: int, *,
-                        row_weight: np.ndarray | None = None
+                        row_weight: np.ndarray | None = None, eigen=None
                         ) -> tuple[np.ndarray | None, np.ndarray | None,
                                    float | None, str | None,
                                    tuple[int, np.ndarray] | None,
@@ -893,13 +971,16 @@ def _guarded_covariance(jac, fun, n_free: int, n_data: int, *,
     :func:`~.statistics.estimable` whether the data determine *it*.
     ``None`` where nothing was touched.
     Returns ``(stderr, corr, factor, error, discards, subspace)``.
+
+    ``eigen`` is :func:`_shared_eigen`'s of this ``jac``, where the caller has it.
     """
     from .statistics import discarded_directions, equilibrated_eigen
 
     try:
         # one eigensolve for both readers (WP-2315): the covariance inverts
         # it and the discard test reads the cut off it, as each did off its own
-        eigen = equilibrated_eigen(jac) if _SHARE_EIGEN else None
+        if eigen is None and _SHARE_EIGEN:
+            eigen = equilibrated_eigen(jac)
         stderr, corr, factor = _covariance_and_inflation(jac, fun, n_free,
                                                          n_data=n_data,
                                                          eigen=eigen,
@@ -5466,6 +5547,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       esd_inflation=unc.esd_inflation,
                       moment_angle_tests=unc.moment_angle_tests,
                       face_esd_ratios=unc.face_ratios,
+                      resolved=unc.resolved,
                       background_esd=unc.background_esd,
                       bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
                       active_rows=_table_rows(res, solver, n_table))
@@ -5530,6 +5612,7 @@ class Uncertainties:
     subspace: DiscardedSubspace | None = None
     moment_angle_tests: list[MomentAngleTest] | None = None
     face_ratios: dict[str, float] | None = None
+    resolved: ResolvedTable | None = None
     background_esd: np.ndarray | None = None
 
 
@@ -5563,9 +5646,11 @@ def measure_uncertainties(model: CompiledModel, table: ParameterTable,
         from ..refine import _flat_rotation_checks
         moment_angle_tests = _flat_rotation_checks(model, table, x, moment_angle_tests)
     held_out = _without_columns(jac, stationary)
+    eigen = _shared_eigen(held_out) if model.pawley is not None else None
     (stderr_full, corr_full, esd_inflation, covariance_error,
      discards, subspace) = _guarded_covariance(held_out, fun, len(x),
-                                               n_data=model.n_points)
+                                               n_data=model.n_points,
+                                               eigen=eigen)
     if stderr_full is None:
         return Uncertainties(covariance_error=covariance_error,
                              moment_angle_tests=moment_angle_tests)
@@ -5579,6 +5664,8 @@ def measure_uncertainties(model: CompiledModel, table: ParameterTable,
         model.pawley.group_sum_stderr = _group_sum_stderr(
             model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
             corr_full, subspace)
+    resolved = (_pawley_resolved(held_out, corr_full, stderr_full, n_table, eigen=eigen)
+                if model.pawley is not None else None)
     curve = None
     if background_esd and model.pawley is not None:
         curve = _data_background_esd(model, table, x, held_out, fun)
@@ -5587,7 +5674,7 @@ def measure_uncertainties(model: CompiledModel, table: ParameterTable,
         stderr_full=stderr_full, esd_inflation=esd_inflation, discards=discards,
         subspace=None if subspace is None else subspace.take(slice(0, n_table)),
         moment_angle_tests=moment_angle_tests, face_ratios=face_ratios,
-        background_esd=curve)
+        resolved=resolved, background_esd=curve)
 
 
 def without_esd(stderr: np.ndarray, subspace: DiscardedSubspace | None,
@@ -6126,6 +6213,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                                   for m, w in zip(models, weights, strict=True)]))
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
     stderr_full = discards = subspace = corr_full = subspace_full = face_ratios = None
+    resolved = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # the single-pattern rule (WP-1929) on the stacked residual: a
         # moment angle's column is every pattern's rows of it, and a shared
@@ -6139,10 +6227,12 @@ def run_multi_least_squares(models: list[CompiledModel],
         # off the full vector, the Pawley blocks with it, then sliced: the
         # single fit's rule, so the table esds carry the intensities'
         # correlation (``run_least_squares``)
+        held_out = _without_columns(res.jac, stationary)
+        eigen = _shared_eigen(held_out) if n_aux else None
         (stderr_full, corr, esd_inflation, covariance_error, discards,
-         subspace) = _guarded_covariance(_without_columns(res.jac, stationary),
-                                         res.fun, len(res.x), n_data=n_data_total,
-                                         row_weight=row_weight)
+         subspace) = _guarded_covariance(held_out, res.fun, len(res.x),
+                                         n_data=n_data_total,
+                                         row_weight=row_weight, eigen=eigen)
         if stderr_full is not None:
             face_ratios = _face_esd_ratios(
                 models, mtable.tables,
@@ -6153,6 +6243,10 @@ def run_multi_least_squares(models: list[CompiledModel],
                 face_ratios, mtable.free_paths, stderr_full, subspace)
         corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
+            if n_aux:
+                resolved = _pawley_resolved(
+                    held_out, corr, stderr_full, n_table, eigen=eigen,
+                    col_maps=[mtable.col_map(h) for h in range(len(mtable.tables))])
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
             if subspace is not None:
                 subspace = subspace.take(slice(0, n_table))
@@ -6191,6 +6285,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                       esd_inflation=esd_inflation,
                       moment_angle_tests=moment_angle_tests,
                       face_esd_ratios=face_ratios,
+                      resolved=resolved,
                       jacobian_layout=layout,
                       jac_all_rows=jac_table,
                       # the single fit's count (WP-1938 D8): without it a
