@@ -111,10 +111,10 @@ atoms and ranks nothing.
   needs about 2 GB.
 - *Named.* The members of a class that fit the cell are its `conjugates`. #1225 and this
   file call them domains, but the number of domain states is the index (ITA A1 Lemma
-  1.2.7.2.2). The name is proposed in the PR, for Yue to rule.
-- *Left.* The four questions above have proposed answers in the PR body and wait for
-  Yue's ruling. Chunk D's check of `maximal` against the list is in the PR's tests.
-  Chunks B and C are open.
+  1.2.7.2.2). Yue kept `conjugates` on 2026-12-28.
+- *Left.* Yue left the four questions above to Mike on 2026-12-28; the PR body gives the
+  answers. Chunk D's check of `maximal` against the list is in the PR's tests. Chunks B
+  and C are open.
 
 - **2026-11-17** — Ruled by Yue 2026-11-17: Mike's statement on #1225 is accepted. The
   collaborator that WP-1419's 2026-10-06 entry names is his own group. So this proposal is
