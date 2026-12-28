@@ -1505,9 +1505,9 @@ ROWS: tuple[Row, ...] = (
                   'a density or a weight fraction, since the site now puts fewer atoms in the '
                   'cell')),
     Row("CIF_SPECIES_NOT_IN_FORMULA", "code", tier=1, ambiguity=3, response="warning",
-        responds=("check the element of each atom named against the source before using the "
-                  "structure: it was read off a label, and the file's own formula has no "
-                  "such element"),
+        responds=("check the element of each atom named against the source before quoting an "
+                  "occupancy or a weight fraction: the calculated intensities use an element "
+                  "read off a label, and the file's own formula has no such element"),
         evidence=("arithmetic on two statements of one file, a set membership with no "
                   "tolerance (cif._doubtful_species): the element read off an atom label where "
                   "the file has no type symbol, against the elements of "
@@ -1520,8 +1520,8 @@ ROWS: tuple[Row, ...] = (
                  "labelled Ho1 is hydrogen, and a dopant the formula leaves out is the element "
                  "read. So the reader reports the pair and picks neither (issue #752)")),
     Row("CIF_SPECIES_UNREAD", "code", tier=1, ambiguity=3, response="warning",
-        responds=("name the element of each atom listed: no pattern can be calculated from the "
-                  "phase before that"),
+        responds=("name the element of each atom listed: no intensity can be calculated from "
+                  "the phase before that"),
         evidence=("fires exactly where neither the X-ray form factor table nor the neutron "
                   "scattering length table reads the species the reader kept "
                   "(cif._names_no_scatterer), so every phase it names is refused when a "

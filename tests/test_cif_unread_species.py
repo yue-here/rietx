@@ -93,7 +93,7 @@ def test_an_element_the_formula_lacks_is_said_and_kept(tmp_path, tag):
 
 
 @pytest.mark.parametrize("formula", [
-    None, "?", ".", "HOCU", "C6 H6 x(H2 O)", "Ho Cu O2", "HO CU O2", "Ho0.02 Cu0.98 O2"])
+    None, "?", ".", "HOCU", "CU2HO", "C6 H6 x(H2 O)", "Ho Cu O2", "HO CU O2", "Ho0.02 Cu0.98 O2"])
 def test_a_formula_that_settles_nothing_or_has_the_element_is_silent(tmp_path, formula):
     assert _read(tmp_path, ["Cu1", "Ho1"], formula=formula)[1] == []
 
@@ -105,10 +105,37 @@ def test_a_stated_type_is_not_compared_with_the_formula(tmp_path):
 @pytest.mark.parametrize("formula,elements", [
     ("Cu H O2 S", {"Cu", "H", "O", "S"}), ("D2 O", {"H", "O"}), ("H2O", {"H", "O"}),
     ("CU O4 S", {"C", "U", "Cu", "O", "S"}), ("CO2", {"C", "O", "Co"}), ("Fe.5 O", {"Fe", "O"}),
+    ("CU2O", {"C", "U", "Cu", "O"}), ("NI2O3", {"N", "I", "Ni", "O"}), ("CaCO3", {"Ca", "C", "O"}),
     ("CUSO4", None), ("Xx O", None), ("", None), ("Fe2+ O", None)])
 def test_the_elements_of_a_formula(formula, elements):
     assert _formula_elements(formula) == (None if elements is None else frozenset(elements))
     assert gemmi.Element("Xx").atomic_number == 0
+
+
+def test_the_assignment_follows_its_atom_when_the_model_changes(tmp_path):
+    """The GUI shows a file's notes for as long as its atoms are there."""
+    from rietx.history.tree import _rows_now
+
+    structure, said = _read(tmp_path, ["Cu1", "Ow1", "Wat1"])
+    first, _ = _read(tmp_path, ["O1"])
+    [phase], [other] = structure.phases, first.phases
+    other = other.model_copy(update={"name": "other"})
+    now = phase.model_copy(update={"atoms": phase.atoms[1:]})
+    [row] = _rows_now(said, structure, rx.Structure(phases=[other, now]))
+    assert row.where == ["phases.1.atoms.Ow1.species", "phases.1.atoms.Wat1.species"]
+    assert "structure.phases[1].atoms[0].species" in row.suggestion
+    assert "structure.phases[1].atoms[1].species" in row.suggestion
+    # one of the two is gone, so the list of assignments is not the model's
+    gone = phase.model_copy(update={"atoms": phase.atoms[:2]})
+    [row] = _rows_now(said, structure, rx.Structure(phases=[gone]))
+    assert row.where == ["phases.0.atoms.Ow1.species"] and row.suggestion is None
+
+
+def test_a_formula_with_long_counts_is_read_in_one_pass():
+    """Each count had many splits, so a word that failed late took hours."""
+    word = "".join(f"{s}1234567890" for s in ("C", "H", "N", "O", "S", "P", "K", "F", "B"))
+    assert _formula_elements(word + "-") is None
+    assert _formula_elements(word) == frozenset("CHNOSPKFB")
 
 
 def test_the_fit_time_refusal_lists_every_unread_atom(tmp_path):

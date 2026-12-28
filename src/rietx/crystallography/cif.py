@@ -413,17 +413,21 @@ def _formula_elements(formula: str) -> frozenset[str] | None:
     wholly element symbols with counts.
 
     ``D`` and ``T`` count as H.  A formula in capitals with its symbols run
-    together (``CUSO4``) has no one reading, so it gives None.  ``CO2`` and
-    ``CU`` give the elements of both of their readings.
+    together (``CUSO4``) has no one reading, so it gives None.  Two capitals
+    together in a word without lower case (``CO2``, ``CU2O``) give the elements
+    of both of their readings.
     """
     found: set[str] = set()
     for word in formula.split():
         if re.search(r"[A-Z]{3}", word):
             return None
-        run = re.fullmatch(r"(?:[A-Z][a-z]?(?:\d+\.?\d*|\.\d+)?)+", word)
-        one = re.fullmatch(r"([A-Za-z]{1,2})(?:\d+\.?\d*|\.\d+)?", word)
+        run = re.fullmatch(r"(?:[A-Z][a-z]?(?:\d+(?:\.\d*)?|\.\d+)?)+", word)
+        one = re.fullmatch(r"([A-Za-z]{1,2})(?:\d+(?:\.\d*)?|\.\d+)?", word)
         if run:
             found.update(re.findall(r"[A-Z][a-z]?", word))
+            if word.isupper():      # CU2O is copper to a file in capitals
+                pairs = (p.capitalize() for p in re.findall(r"[A-Z]{2}", word))
+                found.update(p for p in pairs if gemmi.Element(p).atomic_number)
         if one:
             symbol = one[1].capitalize()
             if not run or gemmi.Element(symbol).atomic_number:

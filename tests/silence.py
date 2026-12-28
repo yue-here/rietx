@@ -209,7 +209,7 @@ def _cif_labels(labels, formula) -> list:
     return _read_cif(cif(labels, formula=formula))
 
 
-def _topas_cell(cell: str) -> list:
+def _topas_cell_missing(cell: str) -> list:
     """A ``P21/c`` phase stating ``cell``, built (``topas._cell_values_missing``)."""
     from rietx.io.projects.topas import read_topas_inp, to_structure
     from tests.test_topas_missing_cell_value import inp
@@ -3753,8 +3753,8 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_topas_tof_flags, "!"),
         "tests/test_projects_topas_tof.py::test_a_refined_macro_argument_the_bank_cannot_carry_is_named"),
     "TOPAS_CELL_VALUE_MISSING": Pair(
-        functools.partial(_topas_cell, "a 5.1 b 5.2 c 5.3"),
-        functools.partial(_topas_cell, "a 5.1 b 5.2 c 5.3 be 99"),
+        functools.partial(_topas_cell_missing, "a 5.1 b 5.2 c 5.3"),
+        functools.partial(_topas_cell_missing, "a 5.1 b 5.2 c 5.3 be 99"),
         "tests/test_topas_missing_cell_value.py"),
     "TOPAS_VALUE_UNSETTLED": Pair(
         functools.partial(_topas_edit, "if 1 { existing_prm w = 0.25; }"),
