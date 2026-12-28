@@ -46,7 +46,7 @@ ruling that a parameter a person fixed is never freed later by the package).
 A torsion and a dihedral about one bond are never free together
 (``RIGID_BODY_TORSION_REACH``), so where different stages refined the two, the
 arm frees the one the fit freed last and holds the other at the fit's value
-(:func:`_one_per_bond`).
+(:func:`_held_about_a_bond`).
 
 **What riding by tie is.**  The tie is on the coordinate DOFs, which are
 displacements in fractional coordinates, so at a held cell the parent–H
@@ -448,31 +448,38 @@ def _later_bodies(ip: int, b: int):
     return hit
 
 
-def _one_per_bond(ref, body, base: str, last: dict[str, int]) -> set[str]:
-    """The paths of ``last`` one stage can free together, for one body.
+def _held_about_a_bond(ref, body, base: str, refined: dict[str, int],
+                       free: tuple[str, ...]) -> set[str]:
+    """The refined rows the body arm holds so that one stage can free the rest.
 
-    ``last`` is the body's twists and Z internals the caller's fit refined, each
-    with the last stage that freed it.  A torsion and a dihedral about the same
-    bond may not be free together (``RIGID_BODY_TORSION_REACH``,
-    ``ParameterTable.refuse_free_internals``), but a fit may refine them in
-    turn, so ``last`` can hold both.  Of such a pair the one freed last stays,
-    which is the one the fit left free where it left either.  A row is read
-    with the rows tied to it, since a tied dihedral moves with its source.
+    A torsion and a dihedral about the same bond may not be free together
+    (``RIGID_BODY_TORSION_REACH``, ``ParameterTable.refuse_free_internals``),
+    but a fit may refine them in turn.  Per bond, over all its torsions and
+    dihedrals at once, the side the fit freed last stays, which is the one it
+    left free where it left either.  ``refined`` maps each path the fit
+    refined to the last stage that freed it, and a path the caller's ``free``
+    globs name is free in the arm whatever the fit did, so its side stays.  A
+    path counts by every row that moves with it (``entry_reach``): a dihedral
+    may follow a named variable or another line's.
     """
-    keep = set(last)
+    held: set[str] = set()
     if not (body.torsions and body.zmatrix):
-        return keep
-    reach = ref._table_for(ref.fitted_structure).entry_reach()
-    for t, torsion in enumerate(body.torsions):
+        return held
+    table = ref._table_for(ref.fitted_structure)
+    reach = table.entry_reach()
+    last = {**refined, **dict.fromkeys(table.would_free(list(free)), math.inf)}
+    for bond in {frozenset(t.axis) for t in body.torsions}:
+        twists = {f"{base}.torsions.{t}.twist" for t, torsion in enumerate(body.torsions)
+                  if set(torsion.axis) == bond}
         dihedrals = {f"{base}.zmatrix.{k}.dihedral" for k, z in enumerate(body.zmatrix)
                      if z.dihedral is not None
-                     and {body.zmatrix[z.b].atom, body.zmatrix[z.c].atom} == set(torsion.axis)}
-        twist = [p for p in keep if f"{base}.torsions.{t}.twist" in reach.get(p, [p])]
-        turns = [p for p in keep if dihedrals & set(reach.get(p, [p]))]
-        if twist and turns:
-            keep -= set(turns if max(last[p] for p in twist) > max(last[p] for p in turns)
-                        else twist)
-    return keep
+                     and {body.zmatrix[z.b].atom, body.zmatrix[z.c].atom} == bond}
+        turns, bends = ([p for p in last if rows & set(reach.get(p, [p]))]
+                        for rows in (twists, dihedrals))
+        if turns and bends:
+            held |= set(bends if max(last[p] for p in turns) > max(last[p] for p in bends)
+                        else turns)
+    return held
 
 
 def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
@@ -599,8 +606,8 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             own = [f"{bb}.torsions.{t}.twist" for t in range(len(body.torsions))]
             own += [f"{bb}.zmatrix.{k}.{name}" for k, line in enumerate(body.zmatrix)
                     for name, _p in line.internals()]
-            kept = _one_per_bond(ref, body, bb, {q: refined[q] for q in own if q in refined})
-            shape = [q for q in own if q in kept]
+            held = _held_about_a_bond(ref, body, bb, refined, free)
+            shape = [q for q in own if q in refined and q not in held]
             ref_a, res_a, _ = _fit(ref, base.model_copy(deep=True), data,
                                [*free, f"{bb}.origin.dof.*", f"{bb}.rotation.*",
                                 *shape], max_iter)

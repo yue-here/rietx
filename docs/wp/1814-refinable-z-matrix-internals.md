@@ -84,15 +84,18 @@ after a fit that refined a torsion and a dihedral about one bond in turn.
 - `set_riding_lengths` places the Z-matrix at the old and the new length, one H at a time, and refuses
   where another line's point moves by more than `RIGID_BODY_DRIFT_TOL`, the 1e-6 Å within which a
   template and its Z-matrix are one geometry. `_moved_by` now only supplies the names for the message.
-- `body_misfit._one_per_bond` keeps, of a torsion and the dihedrals about its bond, the one the fit freed
-  last. It reads each row with the rows tied to it, so a dihedral that moves by its tie counts.
+- `body_misfit._held_about_a_bond` keeps, of the torsions and the dihedrals about one bond, the side the
+  fit freed last, or the side the caller's `free=` names. It reads each row with the rows that follow it,
+  so a dihedral driven by a tie or a named variable counts.
 - The manual and the skill say what to do where `deviations` are small and the fit held a torsion: refine
   it and run the check again. A torsion changes no template bond or angle, so `deviations` barely show it.
 
 *Measured* (macOS arm64, Python 3.12)
 - Yue's flat ring: H3 moves 0.153 Å and C4 2e-17 Å. Over 6000 random Z-matrices the placement and the
   reference rule agree on every one. Over 6000 flat ones, the reference rule refused 244 where nothing
-  moves. A point that stays put moves by at most 1e-13 Å, and the others by at least 8e-6 Å.
+  moves. Over these and 20 000 more, rounding moves a point that stays put by at most 3e-12 Å.
+- A torsion held 10° from its true value (the chain body of `test_body_misfit.py`): p = 2.9e-176, ΔBIC
+  +820, and the largest of `deviations` is 0.19 restraint widths.
 - With H3 0.1° out of the ring's plane C4 moves by 2e-4 Å, so that length is still refused.
 
 *Next*

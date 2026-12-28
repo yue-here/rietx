@@ -189,7 +189,11 @@ def set_riding_lengths(body, classes: Mapping[str, str], radiation: str):
             r = lines[k].r.model_copy(update={
                 "value": riding_length(cls, radiation), "vary": False})
             trial = [*lines[:k], lines[k].model_copy(update={"r": r}), *lines[k + 1:]]
-            at = placed(trial)
+            try:
+                at = placed(trial)
+            except ValueError as exc:       # the H lands on a line it helps to place
+                raise ValueError(f"rigid body {body.name!r}: {h!r} cannot ride at "
+                                 f"{trial[k].r.value:g} Å: {exc}") from None
             # the tolerance the template and its Z-matrix are one geometry within
             moved = set(np.flatnonzero(
                 np.linalg.norm(at - points, axis=1) > RIGID_BODY_DRIFT_TOL).tolist()) - {k}

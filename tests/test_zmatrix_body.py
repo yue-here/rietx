@@ -303,6 +303,17 @@ def test_a_refused_riding_length_names_the_h_that_moves_a_line_and_no_other():
     assert "'H5' is the b of line 6 (O6)" in str(err.value) and "H3" not in str(err.value)
 
 
+def test_a_riding_length_that_lands_on_a_line_it_places_names_the_h():
+    """H3 at 1.083 Å from C0 lies on the line C1–C2, so C4's three references
+    are collinear and place no point: the refusal says which H did it."""
+    x, z = 1.083 * math.sin(math.radians(60)), 1.083 * math.cos(math.radians(60)) - 1.39
+    lines = [("C",), ("C", 0, 1.39), ("C", 1, 2.6, 0, math.degrees(math.atan2(x, -z))),
+             ("H", 0, 0.93, 1, 60.0, 2, 0.0), ("C", 2, 1.39, 1, 120.0, 3, 180.0)]
+    body = zbody_structure(lines).phases[0].rigid_bodies[0]
+    with pytest.raises(ValueError, match=r"'H3' cannot ride at 1\.083 Å: .*collinear"):
+        set_riding_lengths(body, {"H3": "aromatic_CH"}, "neutron")
+
+
 def test_an_h_that_starts_the_zmatrix_is_refused_for_having_no_parent():
     """The first line has no length to set, whatever else is placed from it."""
     body = zbody_structure([("H",), ("O", 0, 0.90), ("C", 1, 1.43, 0, 109.0)]
@@ -1210,13 +1221,13 @@ class _BodyArm(Exception):
     """Carries the body arm's result out of the check, before the released arm."""
 
 
-def _body_arm(ref, pattern):
+def _body_arm(ref, pattern, **kw):
     """The rows the misfit check's body arm refined, from its own result."""
     def stop(_body, arm, result):
         raise _BodyArm(arm, result)
 
     with pytest.raises(_BodyArm) as caught:
-        ref.check_rigid_bodies(pattern, on_arm=stop)
+        ref.check_rigid_bodies(pattern, on_arm=stop, **kw)
     arm, result = caught.value.args
     assert arm == "body"
     return {p.path for p in result.parameters if p.vary}
@@ -1280,12 +1291,50 @@ def test_a_torsion_and_a_dihedral_refined_in_turn_leave_the_last_in_the_body_arm
     if tied:
         ref.tie(tied, stages[0][0] if stages[1] == [TWIST] else stages[1][0], offset=-70.0)
     rows = [p for globs in stages for p in globs]
-    ref.fit(pattern, plan=RefinementPlan(stages=[
+    _save_fit_png(ref.fit(pattern, plan=RefinementPlan(stages=[
         Stage(f"s{k}", ["phases.*.scale", *globs], max_iter=3,
               turn_off=[p for p in rows if p not in globs])
-        for k, globs in enumerate(stages)]))
+        for k, globs in enumerate(stages)])), "zmatrix_in_turn_fit")
     refined = _body_arm(ref, pattern)
     assert {p for p in refined if p in rows} == {kept}
+
+
+@pytest.mark.parametrize("last", ["variable", "torsion"])
+@pytest.mark.parametrize("named", [False, True])
+def test_a_dihedral_refined_through_a_variable_is_the_torsions_rival_too(last, named):
+    """The same pair with the dihedral driven by ``vars.phi``.  The arm frees a
+    variable only where ``free=`` names it, and then the torsion is held
+    whichever of the two came last."""
+    s = zbody_structure(torsions=[BodyTorsion(name="t", axis=("C1", "C3"),
+                                              moves=["H6", "H7"])])
+    pattern = synthesize(s)
+    ref = Refinement(s, INS, history=False)
+    ref.add_variable("phi", value=-60.0)
+    ref.tie(DIHEDRAL, "vars.phi")
+    turn = [TWIST, "vars.phi"] if last == "variable" else ["vars.phi", TWIST]
+    _save_fit_png(ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("a", ["phases.*.scale", turn[0]], max_iter=3),
+        Stage("b", [turn[1]], turn_off=[turn[0]], max_iter=3)])), "zmatrix_in_turn_variable")
+    refined = _body_arm(ref, pattern, **(
+        {"free": ("phases.*.scale", "instrument.background.*", "vars.*")} if named else {}))
+    assert ("vars.phi" in refined) is named
+    assert (TWIST in refined) is (last == "torsion" and not named)
+
+
+@pytest.mark.parametrize("order", [("H6", "H7"), ("H7", "H6")])
+def test_what_the_body_arm_holds_about_a_bond_does_not_hang_on_the_torsions_order(order):
+    """Two torsions about one bond and a dihedral between them in the plan: the
+    torsions were freed last, so both stay and the dihedral is held."""
+    s = zbody_structure(torsions=[BodyTorsion(name=h, axis=("C1", "C3"), moves=[h])
+                                  for h in order])
+    pattern = synthesize(s)
+    twist = {h: f"{B0}.torsions.{t}.twist" for t, h in enumerate(order)}
+    turn = [twist["H6"], DIHEDRAL, twist["H7"]]
+    ref = Refinement(s, INS, history=False)
+    _save_fit_png(ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage(f"s{k}", ["phases.*.scale", p], turn_off=[q for q in turn if q != p], max_iter=3)
+        for k, p in enumerate(turn)])), "zmatrix_in_turn_two_torsions")
+    assert _body_arm(ref, pattern) & set(turn) == set(twist.values())
 
 
 def test_the_misfit_check_returns_a_row_after_a_torsion_and_a_dihedral_in_turn():
