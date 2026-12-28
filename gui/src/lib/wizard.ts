@@ -195,11 +195,14 @@ export function anodeChoice(state: WizardState): string {
   return takesWavelength(state.preset) && !state.tube ? "" : state.values.radiation ?? "";
 }
 
-/** Choose an anode, or a custom wavelength with "". */
+/** Choose an anode, or a custom wavelength with "". A K the header filled in is
+ *  its own source's, and its box is folded away, so it goes with that source. */
 export function chooseAnode(state: WizardState, name: string): WizardState {
   const tube = takesWavelength(state.preset) ? name !== "" : state.tube;
-  return { ...state, tube,
-    values: name ? { ...state.values, radiation: name } : state.values };
+  const values: Record<string, string> = { ...state.values, ...(name ? { radiation: name } : {}) };
+  const read = state.pattern?.instrument_hint?.polarization;
+  if (read != null && values.polarization === String(read)) delete values.polarization;
+  return { ...state, tube, values };
 }
 
 /**

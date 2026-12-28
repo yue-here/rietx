@@ -246,6 +246,17 @@ describe("the capillary form's anode list (WP-2369)", () => {
     expect(anodeChoice(seedPreset(plate, "debye_scherrer"))).toBe("");
   });
 
+  it("drops the K a header filled in with the source it was for, and keeps a typed one", () => {
+    const hint = { preset: "debye_scherrer", radiation: "CuKa", polarization: 0.5555 };
+    const state = absorbPattern(emptyWizard(), { ...PATTERN, instrument_hint: hint });
+    expect(presetSpec(state)).toEqual(hint);
+    expect(presetSpec(chooseAnode(state, "MoKa")))
+      .toEqual({ preset: "debye_scherrer", radiation: "MoKa" });
+    expect(presetSpec(chooseAnode(state, ""))).toEqual({ preset: "debye_scherrer" });
+    const typed = { ...state, values: { ...state.values, polarization: "0.9" } };
+    expect(presetSpec(chooseAnode(typed, "MoKa")).polarization).toBe(0.9);
+  });
+
   it("carries the header's anode to every geometry, and drops it with the file", () => {
     const hint = { preset: "bragg_brentano", radiation: "CuKa", why: "Cu" };
     const state = absorbPattern(emptyWizard(), { ...PATTERN, instrument_hint: hint });
