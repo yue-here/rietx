@@ -31,6 +31,7 @@ alone is gone with ``SEQUENTIAL_RWP_OUTLIER``: re-measured on seed 0 at 24
 and 248, both are now strict xfails.
 """
 
+import csv
 import json
 from pathlib import Path
 
@@ -47,6 +48,7 @@ from tests.planted_series import (
     refine,
     signals,
     surfaced,
+    write_outputs,
 )
 
 pytestmark = pytest.mark.xdist_group("planted-series")
@@ -260,18 +262,24 @@ def test_the_committed_output_carries_the_same_mapping():
 
 
 @pytest.mark.slow
-def test_the_full_length_series_reproduces_its_committed_signals():
+def test_the_full_length_series_reproduces_its_committed_signals(tmp_path):
     """The 248-pattern series of #141, regenerated and refitted (35-60 s for both
-    arms), on the numpy path the fixtures declare: every signal except the reseeds — which follow the ladder's first
-    rung budget and mark no event — equals the committed record, and the
-    null's is empty."""
+    arms), on the numpy path the fixtures declare: every signal except the reseeds equals the
+    committed record, and the null's is empty.  The one reseed is the blank
+    frame, where two equal fits compete and the last digit picks one (WP-2003).
+    ``table.csv`` is held too: until 2026-12-28 nothing read it, and it stood
+    a column and a stopping rule behind the package."""
     series = generate(248, seed=0)
     record = json.loads((DATA / "signals.json").read_text(encoding="utf-8"))
     result = refine(series)
     got = signals(result)
-    for key in ("steps", "unrecovered", "phase_unconstrained"):
+    for key in ("steps", "unrecovered", "phase_unconstrained", "not_carried"):
         assert got[key] == record["signals"][key], key
+    # the codes come back as tuples and the file holds lists
+    assert [list(c) for c in got["codes"]] == record["signals"]["codes"]
     _same_ratios(got, record["signals"])
+    write_outputs(series, result, tmp_path)
+    _same_table(tmp_path / "table.csv", DATA / "table.csv")
     assert {k: surfaced(result, k, i) for k, i in series.events.items()} == (
         record["surfaced"])
 
@@ -282,6 +290,28 @@ def test_the_full_length_series_reproduces_its_committed_signals():
     _same_ratios(null_got, null_record)
     assert ({k: v for k, v in null_got.items() if k != "rwp_over_median"}
             == {k: v for k, v in null_record.items() if k != "rwp_over_median"})
+
+
+def _same_table(got: Path, committed: Path) -> None:
+    """One table is the other: the same columns, the same words on every row,
+    and each fitted value within half its esd.  Six figures round the cell by
+    up to 0.15 esd in each file, and a fit may stop anywhere under a tenth of
+    an esd from its answer (``shift_over_esd_tol``).  The rung of a frame the
+    chain stepped over is left out, for the reason its reseed is."""
+    with got.open(encoding="utf-8") as g, committed.open(encoding="utf-8") as c:
+        new, old = list(csv.DictReader(g)), list(csv.DictReader(c))
+    assert list(new[0]) == list(old[0])
+    assert len(new) == len(old)
+    for n, o in zip(new, old, strict=True):
+        words = ["index", "label", "status", "carried"]
+        if o["carried"] == "True":
+            words.append("rung")
+        assert [n[w] for w in words] == [o[w] for w in words]
+        for path in TABLE_PATHS:
+            assert bool(n[path]) == bool(o[path]), (o["label"], path)
+            if o[f"{path}_esd"]:
+                away = abs(float(n[path]) - float(o[path])) / float(o[f"{path}_esd"])
+                assert away < 0.5, (o["label"], path, away)
 
 
 def _same_ratios(got: dict, committed: dict) -> None:
