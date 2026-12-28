@@ -353,9 +353,10 @@ and is not proposed here. No code is ported.
       to name a centring. Then land it.
 - [x] Manual Part 1, § The extinction symbol: the contract, and the corundum
       numbers re-measured.
-- [ ] Skill: `references/diagnostics-indexing.md`'s recipe screens the
+- [x] Skill: `references/diagnostics-indexing.md`'s recipe screens the
       Le Bail-refined cell (or states the contract), inside
-      `tests/skill_caps.py`'s budget; a diagnostic code adds its row.
+      `tests/skill_caps.py`'s budget; a diagnostic code adds its row. *It states
+      the contract: the screen's default refines the cell first.*
 - [x] Tests, with obs/calc/diff PNGs to `tests/output/`. *PR #1178.*
 - [x] The default's confident misses (PR #1178's four strict xfails). *Out of date
       2026-12-25, not built: WP-2076 cured all four.* *Ruled
