@@ -9296,7 +9296,9 @@ class Refinement:
             lebail_settled = settled if lebail_settled is None else lebail_settled and settled
 
         guard = check_guards(table, outcome, correlation_guard, model=model,
-                             scan_exchangeability=stage_index == n_stages)
+                             scan_exchangeability=stage_index == n_stages,
+                             withheld=_cell_runaway_withheld(
+                                 table, (p for p, _, _ in cell_runaway)))
         # what the frozen windows drop at the answer, against windows sized
         # there (WP-2047): after the collapse and the Le Bail update, so it
         # reads the answer the stage hands on.  The frozen Bragg curve is
@@ -19945,11 +19947,11 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         # at, or the default where the node is not a stage (WP-2002, B1)
         phase_support_sigma=node.action.phase_support_sigma,
         held_scales=set(node.metrics.held_scale_phases))
+    withheld = _cell_runaway_withheld(table, (
+        p for d in node.diagnostics if d.code == "CELL_RUNAWAY" for p in d.where))
     if esds:
         # each row's esd is the one the fit recorded, whatever the recomputed
         # covariance can say of two rows; a runaway cell's stays withheld
-        withheld = _cell_runaway_withheld(table, (
-            p for d in node.diagnostics if d.code == "CELL_RUNAWAY" for p in d.where))
         for row in result.parameters:
             # and a merged site's directions are numbered again since the fit
             site, _, direction = row.path.partition(".dof.")
@@ -19971,7 +19973,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         # through the screens a solve's own is read by.  No step stores it
         guard = GuardReport()
         measure_screens(guard, table, measured, solved, scan_exchangeability=True,
-                        absent=measured.withheld)
+                        absent=measured.withheld, withheld=withheld)
         result.identifiability = _identifiability(guard)
     result.node_id = node.id
     result.tree_id = tree.header.tree_id

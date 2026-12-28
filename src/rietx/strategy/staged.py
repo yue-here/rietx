@@ -3427,7 +3427,8 @@ def _correlation_findings(corr, free: list[str], threshold: float
     joined into groups and each group is one finding (WP-1460: one degeneracy
     across n parameters was n(n-1)/2 rows).  The pairs at or above
     ``FLAT_DIRECTION_RHO`` are grouped the same way into flat directions.  Every
-    pair's own ρ stays in ``Identifiability.correlation``.
+    pair's own ρ stays in ``Identifiability.correlation``, ``None`` where a member
+    has no esd (:func:`quoted_correlation`).
 
     **A group is a connected component**, so a member is above the threshold
     against at least one other and not always against all of them.  It is no
@@ -3491,8 +3492,93 @@ def _group_findings(corr, linked, free: list[str], pair,
     return out
 
 
+def answer_correlation(outcome, free: list[str], *, col_maps=None,
+                       withheld: Iterable[str] = ()):
+    """The correlation matrix the guards threshold and a result carries, for
+    both runners (WP-1990), ``None`` where the solve formed none.
+
+    A ρ against a direction the Jacobian cannot resolve is rounding
+    (:func:`~rietx.optimize.statistics.resolved_correlation`, WP-2050), so such
+    a pair is ``nan`` and never crosses a threshold.  It is not shown to a user;
+    the unresolved mask is the developer's signal, asserted by a nightly test
+    (ruled 2026-11-01).  A joint fit gives ``col_maps``, each pattern's columns
+    (``MultiParameterTable.col_map``), which keep that cut from growing with the
+    patterns.  A direction only a restraint or a penalty fixes stays determined,
+    because every row the covariance held is read.
+
+    **A free parameter whose esd the result withholds has no ρ either**: a
+    column that moved nothing, a Stephens coefficient whose esd the strain
+    tangent's floor sets (``face_esd_ratios``), and the paths in ``withheld``,
+    which the caller names because only the runner knows a cell was put back
+    after the last solve (``StageResult.cell_reset``).
+
+    A Pawley solve resolved its own matrix, whose intensity columns are not on
+    the outcome (``LSQOutcome.resolved``).
+    """
+    import numpy as np
+
+    from ..optimize.least_squares import covariance_jacobian, floor_sets_esd
+    from ..optimize.statistics import blank_unmeasured_pairs, resolved_correlation
+
+    if outcome.correlation is None:
+        return None
+    corr = np.asarray(outcome.correlation)
+    if getattr(outcome, "resolved", None) is not None:
+        corr = np.asarray(outcome.resolved)
+    elif outcome.jac is not None and not outcome.n_aux and len(free) > 1:
+        try:
+            corr, _ = resolved_correlation(
+                corr, covariance_jacobian(outcome, free), col_maps)
+        except np.linalg.LinAlgError:
+            # ``soft_modes``' rule: the stage's ``COVARIANCE_UNAVAILABLE``
+            # already said so
+            if getattr(outcome, "covariance_error", None) is None:
+                raise
+    gone = {p for p, r in (getattr(outcome, "face_esd_ratios", None) or {}).items()
+            if floor_sets_esd(r)}
+    gone.update(withheld)
+    return blank_unmeasured_pairs(corr, getattr(outcome, "stderr_internal", None),
+                                  [i for i, p in enumerate(free) if p in gone])
+
+
+def quoted_correlation(corr, outcome, free: list[str]):
+    """:func:`answer_correlation`'s matrix as the result quotes it: ``nan`` too
+    for every pair of a parameter with no esd (WP-1990).
+
+    What is left of those lie on a direction the covariance solve discarded
+    (WP-2219).  The pseudo-inverse gives such a parameter the spread along the
+    directions it kept, and its ρ rests on that spread: 0.85, −0.58 and −0.06
+    inside one fluorite triple, and +1.000 for two scales that can only trade
+    against each other.  That is no measurement of ρ.  The guards
+    still threshold the number, since a |ρ| near 1 is how ``FLAT_DIRECTION``
+    names an exact pair, and ``COVARIANCE_DIRECTION_DISCARDED`` leaves such a
+    pair to it.
+
+    A pair holding a moment keeps its number.
+    ``report.magnetic._pair_degenerate_moments`` finds two moments the powder
+    measures only together by their row in ``top_correlations``, on both esds
+    being absent.  It reads pairs of moments alone, and the exception covers a
+    moment's other pairs too, because what a magnetic fit prints is the magnetic
+    path's owner's to change (#1075).
+    """
+    import numpy as np
+
+    stderr = getattr(outcome, "stderr_internal", None)
+    if corr is None or stderr is None or np.shape(stderr) != np.shape(corr)[:1]:
+        return corr
+    moment = np.array([".moment." in p for p in free], dtype=bool)
+    gone = ~np.isfinite(np.asarray(stderr, dtype=float)) & ~moment
+    if not gone.any():
+        return corr
+    out = np.array(corr, dtype=float)
+    out[(gone[:, None] | gone) & ~(moment[:, None] | moment)] = np.nan
+    np.fill_diagonal(out, np.diag(corr))
+    return out
+
+
 def measure_screens(report: GuardReport, table, outcome, model=None, *,
-                    scan_exchangeability: bool = False, absent: Sequence[str] = ()):
+                    scan_exchangeability: bool = False, absent: Sequence[str] = (),
+                    withheld: Iterable[str] = ()):
     """Fill ``report``'s ``measured_*`` fields and return the correlation they read.
 
     The one writer of those fields: :func:`check_guards` calls it on a solve's
@@ -3506,15 +3592,16 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
     column.  The worst pairs, the soft modes and the exchange scan rank or
     span every column, so any absent column leaves all three empty, and the
     whole matrix they are cut from ``None``.
+
+    ``withheld`` names the paths whose esds the result withholds, and is
+    :func:`answer_correlation`'s.
     """
     import numpy as np
 
     from ..optimize.identifiability import exchangeability_scan, soft_modes, top_correlations
     from ..optimize.statistics import (
         background_absorption,
-        blank_unmeasured_pairs,
         extra_peak_absorption,
-        resolved_correlation,
         roughness_absorption,
     )
     from ..schemas.results import CorrelationMatrix
@@ -3523,32 +3610,15 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
     if len(free) < 2:
         return None
     gone = [i for i, p in enumerate(free) if p in absent]
-    corr = None
-    if outcome.correlation is not None:
-        corr = np.asarray(outcome.correlation)
-        if outcome.jac is not None and not outcome.n_aux:
-            # a ρ against a direction the Jacobian cannot resolve is rounding
-            # (WP-2050): such a pair is nan here and never crosses a threshold.
-            # It is not shown to a user; the unresolved mask is the developer's
-            # signal, asserted by a nightly test (ruled 2026-11-01)
-            from ..optimize.least_squares import covariance_jacobian
-
-            try:
-                corr, _ = resolved_correlation(
-                    corr, covariance_jacobian(outcome, free))
-            except np.linalg.LinAlgError:
-                # ``soft_modes``' rule below: the stage already said so
-                if getattr(outcome, "covariance_error", None) is None:
-                    raise
-        # a column that moved nothing is undetermined too, not independent
-        corr = blank_unmeasured_pairs(
-            corr, getattr(outcome, "stderr_internal", None))
-        # measured once (WP-1056): the same matrix the guards threshold
-        if not gone:
-            report.measured_top_correlations = top_correlations(corr, free)
-            if corr.shape == (len(free), len(free)):
-                # and the whole of it, which top_correlations cuts to five (WP-1990)
-                report.measured_correlation = CorrelationMatrix.from_square(free, corr)
+    corr = answer_correlation(outcome, free, withheld=withheld)
+    # measured once (WP-1056): the matrix the guards threshold, less the pairs
+    # of a parameter with no esd
+    if corr is not None and not gone:
+        quoted = quoted_correlation(corr, outcome, free)
+        report.measured_top_correlations = top_correlations(quoted, free)
+        if quoted.shape == (len(free), len(free)):
+            # and the whole of it, which top_correlations cuts to five (WP-1990)
+            report.measured_correlation = CorrelationMatrix.from_square(free, quoted)
 
     if outcome.jac is not None:
         jac = outcome.jac
@@ -3582,13 +3652,15 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
 
 
 def check_guards(table, outcome, threshold: float,
-                 model=None, scan_exchangeability: bool = False) -> GuardReport:
+                 model=None, scan_exchangeability: bool = False,
+                 withheld: Iterable[str] = ()) -> GuardReport:
     """Correlation, bound, ADP-, strain- and
     resolution-shape guards.
 
     ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
     scan (one extra evaluate-only Jacobian), which only the answer-producing
     stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    ``withheld`` is :func:`answer_correlation`'s.
     """
     import numpy as np
 
@@ -3605,7 +3677,8 @@ def check_guards(table, outcome, threshold: float,
     free = table.free_paths
 
     corr = measure_screens(report, table, outcome, model,
-                           scan_exchangeability=scan_exchangeability)
+                           scan_exchangeability=scan_exchangeability,
+                           withheld=withheld)
     if corr is not None:
         report.high_correlations, report.flat_directions = (
             _correlation_findings(corr, free, threshold))
