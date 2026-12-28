@@ -95,7 +95,20 @@ def measure(name, ref, res, b, peaks, area):
         t = area[tuple(hkl[:3])]
         got.append((r.two_theta, (r.intensity - t) / (e * r.intensity / i),
                     r.intensity, t))
-    return dict(rwp=100 * res.statistics.rwp, status=res.status,
+    # each overlap group's sum, which is what such a fit measures (`overlap_groups`)
+    unit = {tuple(h[:3]): i / rows[tuple(h[:3])].intensity
+            for h, i in zip(state.hkl, state.intensity, strict=True)
+            if tuple(h[:3]) in rows and rows[tuple(h[:3])].intensity}
+    groups = []
+    for g in res.overlap_groups:
+        members = [tuple(h[:3]) for h in g.hkl]
+        k = [unit[h] for h in members if h in unit]
+        if not k or not g.stderr or any(h not in rows for h in members):
+            continue
+        t = float(np.median(k)) * sum(area[h] for h in members)
+        groups.append((float(np.mean([rows[h].two_theta for h in members])),
+                       (g.intensity - t) / g.stderr, g.intensity, t, max(k) / min(k)))
+    return dict(rwp=100 * res.statistics.rwp, status=res.status, groups=groups,
                 bkg_end=100 * float((yb / bt - 1)[end].mean()),
                 net_end=100 * float(net[end].sum() / peaks[end].sum() - 1),
                 net_mid=100 * float(net[mid].sum() / peaks[mid].sum() - 1),
@@ -132,7 +145,30 @@ def summary(rows):
                 q = refl[(refl[:, 0] >= lo) & (refl[:, 0] < hi), 1]
                 line += (f"  I {lo}-{hi} deg: {100*np.mean(abs(q)<1):.0f}/{100*np.mean(abs(q)<2):.0f}%"
                          f" mean z {q.mean():+.2f}" if len(q) else f"  I {lo}-{hi}: none")
+            g = np.array([(q[0], q[1]) for m in v for q in m["groups"]])
+            for lo, hi in ((3, 15), (15, 29), (29, 32)):
+                q = g[(g[:, 0] >= lo) & (g[:, 0] < hi), 1] if len(g) else g
+                line += (f"  group sums {lo}-{hi} deg: {100*np.mean(abs(q)<1):.0f}/"
+                         f"{100*np.mean(abs(q)<2):.0f}% mean z {q.mean():+.2f}" if len(q) else "")
             print(line, flush=True)
+        paired(name, mine)
+
+
+def paired(name, mine):
+    """The penalised fit's group sums with the free fit's esds, last 3 deg, on the groups
+    both fits made of the same reflections (one true sum)."""
+    free, under, _ = mine[0]
+    n, z = 0, []
+    for m in mine:
+        esd = {round(t, 9): (i - t) / zz for _, zz, i, t, _ in m[free]["groups"]}
+        for tt, _, i, t, _ in m[under]["groups"]:
+            n += tt >= 29
+            if tt >= 29 and round(t, 9) in esd:
+                z.append((i - t) / esd[round(t, 9)])
+    if z:
+        print(f"{name:16s}penalised sums, free fit's esds, 29-32 deg: {len(z)} of {n} groups, "
+              f"inside 1/2 esd {100*np.mean(np.abs(z) < 1):.0f}/{100*np.mean(np.abs(z) < 2):.0f}%, "
+              f"worst {np.max(np.abs(z)):.2f}", flush=True)
 
 
 if __name__ == "__main__":

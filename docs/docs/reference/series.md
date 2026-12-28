@@ -110,7 +110,6 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `mode` | `"rietveld"` | as for a single fit: `"rietveld"`, `"lebail"` or `"pawley"` |
 | `plan` | `"mccusker_default"` | the plan run on the first pattern and on any pattern refitted from the starting models |
 | `staged` | `None` | `None` walks the plan on the first pattern and collapses it into one stage for a warm-started one; `True` walks it on every pattern; `False` refines everything at once on every pattern |
-| `pawley_intensity_penalty` | `None` | each pattern's own, as [`Refinement.fit` takes it](derived.md#pawley-penalty); about three times the fits |
 | `two_theta_limits`, `d_limits` | `None` | one fit range, in degrees 2θ or in Å, applied to every pattern |
 | `direction` | `"forward"` | `"forward"`, `"backward"` or `"both"` ([Forward and backward chains](#forward-and-backward-chains)) |
 | `reseed`, `reseed_factor` | `True`, `None` | whether a rejected or raised warm start climbs the ladder, and your own Rwp fence as a multiple of the accepted median, none by default ([Restart ladder](#restart-ladder)) |
@@ -121,7 +120,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `constrain` | `None` | `(index, ref) -> None`, called on each pattern's `Refinement` before its fit, where a tie, a named variable or a hold is declared |
 | `on_result` | `None` | `(index, result) -> None`, called with each pattern's full result as it finishes |
 | `on_error` | `"carry"` | what a pattern on which every attempt raised does to the chain: `"carry"` warm-starts its successor from the last accepted pattern, `"skip"` starts it cold, `"raise"` ends the chain in the exception |
-| `events`, `cancel`, `telemetry`, `label`, `progress` | `None` | as on `Refinement.fit`, per pattern ([Events, history and cancellation](#events-history-and-cancellation)) |
+| `pawley_intensity_penalty`, `events`, `cancel`, `telemetry`, `label`, `progress` | `None` | as on `Refinement.fit`, per pattern ([Events, history and cancellation](#events-history-and-cancellation)) |
 
 `staged` sets the first attempt on each warm-started pattern, and the ladder may use the full plan later ([Restart ladder](#restart-ladder)).
 The staged order keeps early stages well conditioned from a poor starting model, and a converged neighbour is not a poor starting model, so the default collapses the plan.

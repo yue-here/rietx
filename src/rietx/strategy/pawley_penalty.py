@@ -18,15 +18,16 @@ whatever the plan.  Read from each stage's start, ΣI₀² fell as the penalty
 shrank the intensities, and one weight penalised more in three stages than in
 one (``docs/wp/2368-probe/penalty_scale.py``).
 
-The third is what keeps the penalty out of the answer.  Left on, w = 0.3 moved
-the simulated cells by a median 3.2 and at worst 17.7 of their esds; held and
-refitted, by 0.9 and 4.5, as with the true background held (the WP, § Part B).
+The third is what keeps the penalty out of the answer.  In the WP's first probe,
+which read I₀ at each stage's start, a penalty left on moved the simulated cells
+by a median 3.2 and at worst 17.7 of their esds; held and refitted, by 0.9 and
+4.5, as with the true background held (the WP, § Part B).
 
 The first two are the package's own fits.  They run on copies, so the history
 gains no node from them, and they emit no event.  The third is made of verbs a
 caller has: the values are a ``set_value`` step, the hold a ``set_vary`` one,
 then the plan's stages, then the caller's own settings back.  So a checkout, a
-replay and a session script need nothing new, and no document gains a field but
+replay and a project need nothing new, and no document gains a field but
 the result (:class:`~rietx.schemas.results.PawleyIntensityPenalty`).
 """
 
@@ -50,11 +51,14 @@ if TYPE_CHECKING:
     from ..schemas.results import RefinementResult
     from .staged import RefinementPlan
 
+
 def check_pawley_intensity_penalty(value: object, mode: str) -> float | None:
     """``value`` as a fit's ``pawley_intensity_penalty``, or ``ValueError``.
 
     ``None`` and 0 are no penalty, in any mode.  A weight outside
-    ``mode="pawley"`` has no intensity to act on.
+    ``mode="pawley"`` is refused.  A Rietveld fit holding a phase with
+    ``intensities="pawley"`` refines such intensities too, and the penalty was
+    never measured there.
     """
     if value is None:
         return None
@@ -68,9 +72,9 @@ def check_pawley_intensity_penalty(value: object, mode: str) -> float | None:
         return None
     if mode != "pawley":
         raise ValueError(
-            "pawley_intensity_penalty acts on the intensities a Pawley fit "
-            f"refines, and mode={mode!r} is not one. Pass mode='pawley', or "
-            "leave pawley_intensity_penalty out")
+            "pawley_intensity_penalty works in mode='pawley' alone, where every "
+            f"phase has free intensities, and this fit has mode={mode!r}. Pass "
+            "mode='pawley', or leave pawley_intensity_penalty out")
     return float(value)
 
 

@@ -250,6 +250,15 @@ small too, since the esd measures the freedom the curve was given. A channel
 that a direction the data do not fix reaches has no esd, as
 {eq}`est-derived`'s absent cases have none.
 
+A fit with `pawley_intensity_penalty` holds the background that
+{eq}`fm-pawley-penalty` placed, so its $J$ has no background column and every esd
+is conditional on that curve. Wright {cite}`wright2004` keeps the background's columns
+and leaves the penalty's rows out of the matrix he reports. A refit at a held
+background is a different estimator, and its esds of the high-angle intensities
+are too small. On four simulated crowded patterns, 50 noise seeds each,
+44 to 97 % of the sums over overlapped reflections in the last 3° lay within two
+esds of the truth, where the fit without the penalty covered every one.
+
 ## A derived esd describes one basin
 
 Every esd of {eq}`est-cov` and {eq}`est-derived` is built from the curvature of

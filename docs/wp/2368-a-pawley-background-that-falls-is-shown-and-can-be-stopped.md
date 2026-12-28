@@ -299,6 +299,64 @@ Jacobian writes the diagonal, and `_pawley_tail_pattern` lists it, so the sparse
 equations above the BVLS cut (WP-2011) see it. Not built yet: any caller. `refine` and `joint`
 still call the builder with no penalty, so no fit can reach the rows until the remedy lands.
 
+### Part B, the argument, measured 2026-12-28
+
+Windows 11, Python 3.12.16, `[dev,jax]`. Scripts in [`2368-probe/`](2368-probe/), each with its
+`.txt`: `penalty_api.py`, `penalty_scale.py`, `penalty_real.py`, `penalty_crowded.py`; and
+`penalty_figure.py`, which draws. The weight was 0.3 throughout, fixed before the first run.
+
+`fit(mode="pawley", pawley_intensity_penalty=w)` runs the plan three times: free (χ²_R and ΣI₀²),
+penalised (the background), and the answer, with that background held and no penalty.
+`strategy/pawley_penalty.py` holds it.
+
+**ΣI₀² comes from the free fit, once for every stage.** The first probe read it at each stage's start.
+There one weight ended the background at −10 % in three stages and −17 % at once (organic, seed 1).
+From the free fit it ends at −17 % both ways, and within 2.3 points on eight more fits
+(`penalty_scale.txt`). So the numbers above, § Part B, are at a slightly stronger penalty.
+
+**Simulated, 50 seeds each**, on two structures the WP had not used, COD 1567181 (P2₁/a, 1206 Å³) and
+COD 4003235 (C2cb, 4118 Å³). "5×" and "50×" are peak height over background. Medians over the last 3°,
+no penalty → penalty; cell errors in esd, root mean square, penalty / true background held:
+
+| | Background | Net intensity | Cell | Overlap-group sums within 2 esd: none / penalty / true |
+|---|---|---|---|---|
+| organic 5× | −65 → −13 % | +2663 → +517 % | 1.26 / 1.22 | 100 / 97 / 100 % |
+| organic 50× | −272 → −94 % | +1117 → +383 % | 0.83 / 0.75 | 100 / **44** / 100 % |
+| hybrid 5× | −36 → −10 % | +1241 → +352 % | 0.89 / 0.73 | 100 / 96 / 100 % |
+| hybrid 50× | −41 → −34 % | +141 → +119 % | 0.65 / 0.64 | 100 / 84 / 100 % |
+| few peaks (LaB₆) | 0 → 0 % | 0 → −2 % | 0.92 / 0.92 | none overlap |
+
+- **Net intensity: the row passes**, on every one of the 200 crowded patterns.
+- **Cell no worse than with the true background held: the row fails, by at most 0.16 esd.** The largest
+  error is larger with the penalty on 29 to 31 of 50 seeds in each crowded case.
+- **The esds of the high-angle intensities are not honest.** They take the held background as exact. The
+  worst sum is 9 esd off (organic 50×). The free fit's esds cover: put around the penalised sums, every
+  sum both fits group alike (1436 of 2619) lies within 0.8 esd of the truth. That is Wright's own practice.
+- One reflection at a time hides it: 99 to 100 % within 2 esd over the last 3°, since neighbours trade. On few peaks
+  the intensities read 0.5 to 0.6 esd low, 88 % within 2 esd over the last 3° against 100 %.
+
+**Real patterns**, end of the background against a Rietveld fit's, no penalty → penalty:
+
+| Pattern | Crowding | Background | `y_background_esd` there, % of counts |
+|---|---|---|---|
+| WO₃, Cu Kα to 150°, Chebyshev 10 | 28 | −283 → −47 % | 637 |
+| acridine form IX, 0.70 Å, Chebyshev 10 + hump | 11 | −2.1 → −2.6 % | 37 |
+| ZrP₂O₇ + Si + Al₂O₃, median 8 counts | 1 | 0.0 → +1.2 % | 5.0 |
+| PbSO₄ X-ray, three backgrounds | 6 | −18.7 / −18.5 / −17.1 → −17.7 / −17.8 / −16.5 % | § Task 2 |
+| PbSO₄ neutron, same | 6 | −3.2 / −4.4 / −2.4 → −2.6 / −3.7 / −1.5 % | § Task 2 |
+| Ba₂FeSbSe₅ 200 K, same | 5 | −1.2 / −4.6 / +0.4 → +2.0 / −3.0 / +4.7 % | § Task 2 |
+
+- **Towards the Rietveld background: the row holds on 8 of 12 fits and fails on 4** (Ba₂FeSbSe₅ with 6
+  terms and with a P-spline, acridine, ZrP₂O₇). Where the background had fallen far, on WO₃, it comes most of the way
+  back. The four that moved away started within 2.1 % of it and moved by 0.5 to 4.3 points.
+- **The standards stay put.** Fourteen fits move by at most 0.6 points, the cells by at most 0.09 esd.
+- **Part A's second half holds.** Both crowded patterns read above every standard with a Chebyshev
+  background (1.4 to 4.9 %).
+
+**Not asked for, nothing moves.** Seven standards in Rietveld, Pawley and Le Bail (21 fits) against
+`main` at `9d93fe024`, compared with ==: curves, σ, values, esds, Pawley and Le Bail intensities, status, codes and
+the printed result are identical. The committed goldens are pinned to macOS and skip here.
+
 ### Inherited
 
 - **2026-12-13, from WP-2352 (closed): the skill now prefers Pawley to Le Bail without a
@@ -336,6 +394,10 @@ Each comes with its measurement, at the task that needs it.
    title line says "No band yet" where the next Refine brings a band. (2) A pending hold shows no
    band, as built. (3) A stretch the data do not fix is a gap, as built.
 
+7. **What closes Part B** (asked 2026-12-28, the brief in that day's entry): whether the
+   acceptance rows on the cell and on the real patterns stand as measured, and whether the esds of an
+   answer whose background is held should carry that background's own uncertainty.
+
 ## Non-goals
 
 - A default penalty on the answer, or a weight chosen from the data.
@@ -351,9 +413,9 @@ Each comes with its measurement, at the task that needs it.
 - [x] Run both candidates and both remedies on real public patterns not used above, and choose
       the number or bring the table: brought, since neither sees the PbSO₄ X-ray fall
       (2026-12-11, § Task 1; Decisions, item 5)
-- [ ] Two real, public, crowded patterns and one low-count one, none used above, each with its
+- [x] Two real, public, crowded patterns and one low-count one, none used above, each with its
       source and the structure for a Rietveld reference, named before running anything. Run
-      `real_patterns.py`'s measurements on them. Waits on Decisions, item 4. Named 2026-12-28,
+      `real_patterns.py`'s measurements on them. Run 2026-12-28 (§ Part B, the argument). Named 2026-12-28,
       before any was run, all three already on hand: crowded, acridine form IX (COD 2242872 in
       `tests/data`, synchrotron, 0.70 Å) and WO₃ (the first scan of the TOPAS tutorial's series,
       Cu Kα to 150°, `tests/local_data.py`); low-count, ZrP₂O₇ with Si and Al₂O₃ (the first scan of
@@ -367,18 +429,22 @@ Each comes with its measurement, at the task that needs it.
       number is bit-identical; each backend has its row in `tests/test_cross_backend.py`: built
       2026-12-20 as `build_pawley_restraint(intensity_penalty=P)`, a diagonal
       (`PawleyBlock.penalty_cols`/`penalty_scale`), row `pawley_penalty` (§ Part B rows)
-- [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
-      coverage of cell and intensity over at least 50 seeds
+- [x] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
+      coverage of cell and intensity over at least 50 seeds: built 2026-12-28 as
+      `fit(pawley_intensity_penalty=w)`, PR #2679 (§ Part B, the argument)
+- [ ] Decision 7: the two acceptance rows that fail, and whether the answer's esds take the
+      background's columns back
 - [x] Decision 3's build (ruled (a) and built 2026-12-23, PR #2577): on a fit with refined Pawley intensities the
       Background graph's band draws the result's `y_background_esd`. Every other fit keeps today's
       band. Serve the field and do not recompute it. Settle first what the graph shows where the
       field is absent: a reopened project before its next Refine, a channel whose element is
       `None`, and a pending hold (Decisions, item 6). [The review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md) has the pictures
-- [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
+- [x] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
       Part A's half landed 2026-12-12: equation `est-background` in `theory/esds.md`, the field and
       its two blind spots in `reference/derived.md` § The background of a Pawley fit, one row in
       the skill's `judging.md` § 2 rule 4. The field adds no `_audit` row, being a measurement with
-      no threshold. Part B's half waits on Part B
+      no threshold. Part B's half landed 2026-12-28: equation `fm-pawley-penalty`, `reference/derived.md`
+      § Keeping the background up, three `caller` rows in `_audit`, and the same skill row extended
 
 ## Acceptance
 
@@ -400,7 +466,10 @@ Each comes with its measurement, at the task that needs it.
 .venv/bin/python docs/wp/2368-probe/real_patterns.py . /tmp/plots
 .venv/bin/python docs/wp/2368-probe/esd_checks.py .
 .venv/bin/python docs/wp/2368-probe/levels.py .
-.venv/bin/python -m pytest tests/test_pawley.py tests/test_cross_backend.py
+.venv/bin/python docs/wp/2368-probe/penalty_api.py . /tmp/cov.json "organic crowded,organic tall,hybrid crowded,hybrid tall,few peaks" 50 5
+.venv/bin/python docs/wp/2368-probe/penalty_real.py . 1
+.venv/bin/python docs/wp/2368-probe/penalty_crowded.py 3
+.venv/bin/python -m pytest tests/test_pawley.py tests/test_pawley_penalty_argument.py tests/test_cross_backend.py
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
 .venv/bin/python -m ruff check src tests examples
 ```

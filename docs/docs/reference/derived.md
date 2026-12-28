@@ -272,6 +272,69 @@ Two failures pass it.
 An element is `None` where a direction the data do not fix reaches that channel, because such a channel's esd is undetermined, never small.
 The whole field is `None` outside a Pawley fit, on a joint fit, where no free parameter reaches the background, and where no covariance was computed.
 
+(pawley-penalty)=
+### Keeping the background up
+
+`pawley_intensity_penalty` finds the background under a penalty on the size of the intensities, and then holds it {cite}`wright2004`:
+
+<!-- api-doc: no-exec — it needs a crowded pattern and its model -->
+```python
+result = ref.fit(data, mode="pawley", plan="pawley_default", pawley_intensity_penalty=0.3)
+```
+
+The plan runs three times from the same start.
+The first fit has no penalty and sets its scale.
+The second has the penalty of equation {eq}`fm-pawley-penalty` and finds the background.
+The third holds that background, drops the penalty and gives the result.
+The call therefore takes about three times as long.
+A declared hump is part of the background curve and is held with it.
+Your own refine settings come back afterwards.
+
+| Field | Holds |
+|---|---|
+| `PawleyIntensityPenalty.weight` | the weight you gave |
+| `PawleyIntensityPenalty.chi2_free` | the first fit's sum of squared weighted residuals, which the weight is a fraction of |
+| `PawleyIntensityPenalty.held` | the background parameters the third fit held |
+| `PawleyIntensityPenalty.penalised_status` | how the second fit ended |
+
+`RefinementResult.pawley_intensity_penalty` holds this record, a `PawleyIntensityPenalty`, and is `None` on every other fit.
+The history shows the third fit alone, after a step that sets the background and a step that holds it.
+`refine`, `Project.fit` and a series' `fit` take the argument too, and a joint fit does not.
+A mode other than `"pawley"` (a Rietveld fit holding a Pawley phase included), a negative or non-finite weight, and a fit that refines no background raise `ValueError` before any work.
+
+The weight is yours to choose, and no rule for it exists.
+Too small a weight leaves the background low, and too large a one lifts it above the data's own minima.
+The scale comes from the first fit, whose own intensities are too large where its background fell far, so one weight acts more weakly there.
+Draw the result, as [the check above](#the-background-of-a-pawley-fit) says.
+Measured at 0.3, over the last tenth of the range and against a Rietveld fit's background of the same form (`docs/wp/2368-probe/`):
+
+| Pattern | Background without the penalty | With it |
+|---|---|---|
+| WO₃, Cu Kα to 150°, crowded, 10 Chebyshev terms | 283 % below | 47 % below |
+| acridine, 0.70 Å, crowded, 10 Chebyshev terms and a hump | 2.1 % below | 2.6 % below |
+| PbSO₄, X-ray, three backgrounds | 17-19 % below | 17-18 % below |
+| Ba₂FeSbSe₅, 6 Chebyshev terms | 1.2 % below | 2.0 % above |
+| Ba₂FeSbSe₅, P-spline | 0.4 % above | 4.7 % above |
+| seven real standards, two backgrounds each | 13 % below to 4.2 % above | within 0.6 points of that |
+
+The result's esds take the held background as exact, and `y_background_esd` is `None` because nothing free reaches the curve.
+An intensity's esd therefore leaves out the error of the background under it.
+Over 50 noise seeds of each of four simulated crowded patterns at a weight of 0.3 (`docs/wp/2368-probe/penalty_api.py`):
+
+| Overlap-group sums over the last 3°, share within two esds of the truth | No penalty | Penalty | True background held |
+|---|---|---|---|
+| organic, peaks 5 times the background | 100 % | 97 % | 100 % |
+| the same, 50 times | 100 % | 44 % | 100 % |
+| lead iodide hybrid, 5 times | 100 % | 96 % | 100 % |
+| the same, 50 times | 100 % | 84 % | 100 % |
+
+The fit without the penalty has the larger esds, which do cover the truth.
+Quote those beside an intensity of this fit: every sum that both fits grouped alike then lay within one such esd of the truth.
+Wright {cite}`wright2004` likewise reports the weight matrix without the penalty.
+The intensities themselves came closer to the truth on all 200 patterns and were still too high.
+The net intensity of the last 3° was 119 to 517 % above the truth in the median, against 141 to 2663 % without the penalty.
+The cell's errors stayed near those with the true background held: 0.65 to 1.26 esd (root mean square), against 0.64 to 1.22.
+
 (pawley-band)=
 ### Its band in the GUI
 

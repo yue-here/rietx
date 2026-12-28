@@ -133,7 +133,7 @@ def job(a):
                 f"whole range mean |.| {100*np.mean(abs(yb/yr-1)):5.1f}%")
         if q.y_background_esd is not None:
             e = np.array([np.nan if v is None else v for v in q.y_background_esd])
-            line += f", its esd {100*np.nanmean(e[end]/y[end]):.1f}% of the counts"
+            line += f", its esd {100*np.nanmean(e[end])/y[end].mean():.1f}% of the counts"
         for p in q.parameters:
             if ".cell." in p.path and p.stderr and p.path in base and arm != "no penalty":
                 line += (f"  {p.path[7:].replace('.cell.', ' ')} "

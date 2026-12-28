@@ -7804,7 +7804,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "space group are refined as one intensity, and their sums are in "
             "`ReflectionState.merged_groups`. An empty list means no reflections overlap. "
             "`None` outside a Pawley fit. A joint fit has one list per pattern, on "
-            "`patterns[h].overlap_groups`."
+            "`patterns[h].overlap_groups`. After `pawley_intensity_penalty`, `stderr` "
+            "leaves out the error of the background that fit held."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(

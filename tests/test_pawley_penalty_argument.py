@@ -61,12 +61,12 @@ def test_a_value_that_is_no_weight_is_refused_before_any_work(pattern, value):
 
 @pytest.mark.usefixtures("no_compile")
 @pytest.mark.parametrize("mode", ["rietveld", "lebail"])
-def test_a_mode_with_no_refined_intensity_is_refused_before_any_work(
+def test_a_mode_other_than_pawley_is_refused_before_any_work(
         pattern, mode):
     s, ins = perturbed_models()
-    with pytest.raises(ValueError, match="pawley_intensity_penalty acts on .*mode='pawley'"):
+    with pytest.raises(ValueError, match="pawley_intensity_penalty works in mode='pawley' alone"):
         rx.refine(pattern, s, ins, mode=mode, plan=PLAN, pawley_intensity_penalty=W)
-    with pytest.raises(ValueError, match="pawley_intensity_penalty acts on"):
+    with pytest.raises(ValueError, match="works in mode='pawley' alone"):
         rx.refine_sequential([pattern] * 2, s, ins, mode=mode, plan=PLAN,
                              pawley_intensity_penalty=W)
 
@@ -188,7 +188,7 @@ def test_the_whole_curve_is_held_and_a_variable_that_moves_it(pattern):
         ref.edit(instrument=ref.instrument.model_copy(update={"extra_components": [
             rx.HumpComponent(position=P(value=12.0), height=P(value=5.0, min=0.0),
                              fwhm=P(value=6.0, min=2.0)),
-            rx.PeakComponent(position=P(value=15.0), area=P(value=1.0, min=0.0))]}))
+            rx.PeakComponent(center=P(value=15.0, min=14.5, max=15.5), area=P(value=1.0, min=0.0))]}))
         ref.tie_equal(BKG[1:], source=BKG[1])
         ref.set_vary(["instrument.background.*", "phases.0.cell.a",
                       "instrument.extra_components.*.height",

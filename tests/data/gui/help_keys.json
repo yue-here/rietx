@@ -575,6 +575,7 @@
   "result_fields:RefinementResult.parametric_form",
   "result_fields:RefinementResult.parametric_form_joint",
   "result_fields:RefinementResult.patterns",
+  "result_fields:RefinementResult.pawley_intensity_penalty",
   "result_fields:RefinementResult.phase_agreement",
   "result_fields:RefinementResult.provenance",
   "result_fields:RefinementResult.qpa",
