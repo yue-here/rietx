@@ -15576,7 +15576,8 @@ def _polarization_diagnostics(model: CompiledModel,
             remedy += (" If no crystal stands in the beam, declare what does, "
                        "source.kbeta = 'filter' or 'mirror', and declare the "
                        "Kα2 line too unless it was stripped from the data "
-                       f"(radiation='{line.split()[0]}Ka').")
+                       f"({line.split()[0]} Kα1/Kα2, in Python "
+                       f"radiation='{line.split()[0]}Ka').")
     return [Diagnostic(
         level="warning", code="POLARIZATION_DEFAULT_CONTRADICTED", where=[path],
         value=float(held),
