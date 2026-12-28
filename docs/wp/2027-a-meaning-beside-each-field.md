@@ -1,6 +1,6 @@
 # WP-2027 — A meaning beside each field of a model
 
-Milestone: unscheduled · Status: ✅ 2026-12-28 — every field on the everyday API pages says what it means; WP-2427 has the rest (PR #NNNN)
+Milestone: unscheduled · Status: ✅ 2026-12-28 — every field on the everyday API pages says what it means; WP-2427 has the rest (PR #2672)
 Track: The repo's own process
 Depends on: 2024 soft (its register and gate are the pattern; fields render by `py:fields`, not `:param:`)
 
@@ -90,7 +90,7 @@ measured.
 
 ## Handover log
 
-- **2026-12-28** — Closed in PR #NNNN. The manual's everyday API pages now say in a sentence or two what each field of
+- **2026-12-28** — Closed in PR #2672. The manual's everyday API pages now say in a sentence or two what each field of
   each model means: what the number is, how to read it, and what an empty value stands for. `help(rx.Phase)` in Python
   shows the same text. The settings a fit reads and the results it returns are covered. The other models, about 1 370 fields, are
   a WP of their own. A new field on the everyday pages can no longer arrive without a description.
