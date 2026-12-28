@@ -1,0 +1,42 @@
+{
+  "source": "transcribed 2026-12-28 from the tables and alert lists in docs/wp/1319-structure-interchange.md and docs/wp/1933-the-cif-module-beyond-the-structure-block.md; the reports themselves were not kept",
+  "settings": "checkCIF web form, 'Validation of CIF only', HTML report, VRF for A and B alerts, CCDC duplicate check off; PLATON of 2026-06-20, check.def of 2026-06-19",
+  "runs": [
+    {
+      "name": "baseline",
+      "tree": "d7cd3266",
+      "blocks": {
+        "LaB6 to_cif": {"A": 22, "B": 0, "C": 1, "G": 8},
+        "fluorapatite to_cif": {"A": 22, "B": 0, "C": 3, "G": 10},
+        "FAP refinement": {"A": 6, "B": 0, "C": 3, "G": 7},
+        "NAC refinement, NAC block": {"A": 6, "B": 0, "C": 5, "G": 9},
+        "NAC refinement, CaF2 block": {"A": 14, "B": 0, "C": 1, "G": 16}
+      }
+    },
+    {
+      "name": "after C-d",
+      "tree": "0071e887",
+      "blocks": {
+        "FAP refinement": {"A": 3, "B": 0, "C": 1, "G": 4,
+          "A alerts": ["DIFF003", "PLAT197", "PLAT198"]},
+        "NAC refinement, NAC block": {"A": 3, "B": 0, "C": 3, "G": 6,
+          "A alerts": ["DIFF003", "PLAT197", "PLAT198"]},
+        "NAC refinement, CaF2 block": {"A": 11, "B": 0, "C": 0, "G": 13,
+          "A alerts": ["EXPT005", "ATOM007", "PLAT183", "PLAT184", "PLAT185", "PLAT699", "PLAT880", "PLAT881"],
+          "A alerts not named in the record": 3}
+      }
+    }
+  ],
+  "answered": [
+    {"alerts": ["SYMM001", "PLAT104"], "item": "_space_group_crystal_system", "in": "structure"},
+    {"alerts": ["SYMM004", "PLAT124"], "item": "_space_group_symop_operation_xyz", "in": "structure"},
+    {"alerts": ["PLAT125"], "item": "_space_group_name_Hall", "in": "structure"},
+    {"alerts": ["PLAT043"], "item": "_chemical_formula_weight", "in": "structure"},
+    {"alerts": ["PLAT044"], "item": "_exptl_crystal_density_diffrn", "in": "structure"},
+    {"alerts": ["PLAT045"], "item": "_cell_formula_units_Z", "in": "structure"},
+    {"alerts": ["PLAT151"], "item": "_cell_volume", "in": "refinement", "with_su": true},
+    {"alerts": ["REFI015"], "item": "_refine_ls_shift/su_max", "in": "refinement"},
+    {"alerts": ["PLAT981"], "item": "_atom_type_scat_dispersion_real", "in": "refinement"},
+    {"alerts": ["PLAT986"], "item": "_atom_type_scat_dispersion_imag", "in": "refinement"}
+  ]
+}
