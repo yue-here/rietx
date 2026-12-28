@@ -35,6 +35,8 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
   whether the renderer reads the base's section or links to it, before writing them.
 - **Fields `rietx.help` owns** are linked and never restated. `FIELD_PATHS` and `FIELD_ARMS` in
   `docs/reference_pages.py` hold the links. `rx.TOFSource` and the indexing controls (`SEARCH_FIELD_HELP`) need a row.
+- **The mistake to expect.** Review found six of WP-2027's entries that gave only some of the reasons for an empty
+  value. Read every early return of the function that fills the model before writing what `None` means.
 
 ## Non-goals
 
