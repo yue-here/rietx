@@ -337,8 +337,6 @@ Two things therefore do not show as a shortfall:
 Neither is visible in the fractions, because both leave a set that sums to 1.
 The fit shows them.
 An amorphous fraction is a broad hump the background has to absorb, and a missing phase is a set of peaks with no tick under them, which the report's Layer 0 names ([The fit report](report.md)).
-`PatternDiagnostics.amorphous_hump_score` is the pattern-level reading of the first, measured before any fit ([Pattern diagnostics](pattern-diagnostics.md)).
-It is the RMS of what remains in the background envelope after a cubic and a 1/(2θ) term, over the median level, so it measures broad structure no ordinary background shape accounts for.
 
 Quote a fraction as a share of the crystalline content: 57.3 % corundum is wrong if the specimen is 20 % glass, while 57.3 % of the crystalline content is right either way.
 

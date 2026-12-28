@@ -733,7 +733,7 @@ def test_a_trial_the_package_runs_is_not_a_run(tmp_path, monkeypatch, pattern,
     assert len(runs.discover(tmp_path)) == 1
 
     action = SuggestedAction(
-        kind="refine_zero_shift", confidence=0.9,
+        kind="refine_zero_shift",
         rationale="a trial, for the telemetry guard",
         parameter_paths=["instrument.zero_shift"])
     predict_then_verify(ref, pattern, action)

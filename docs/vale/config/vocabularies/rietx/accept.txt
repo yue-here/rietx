@@ -94,6 +94,7 @@ Conograph
 [cC]ovariances
 Cowan
 Cracknell
+[cC]renel
 [cC]ryostat
 [cC]rystallite
 [cC]rystallites
@@ -341,6 +342,7 @@ Rp
 [rR]utile
 Rwp
 SARAh
+[sS]awtooth
 [sS]calings
 Scarlett
 [sS]catterer

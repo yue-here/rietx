@@ -51,6 +51,7 @@ collinear
 collinearity
 conjugacy
 coset
+crenel
 cryostat
 crystallite
 crystallites
@@ -136,6 +137,7 @@ pyridine
 pyroelectric
 rhombohedral
 rutile
+sawtooth
 scatterer
 scatterers
 Shubnikov

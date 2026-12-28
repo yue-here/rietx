@@ -102,13 +102,12 @@ The model has five tabs:
 | `Interactive` | sliders that move a value and show the pattern before you apply it |
 | `Plan` | the stages a fit runs, and what each one frees |
 | `Text` | the whole project as one editable text document |
-| `Agent` | your coding agent's work on this project, and your notes to it |
+| `History` | every state the refinement has passed through, to compare or return to, with your coding agent's work among them |
 
 Under the model is the action bar, with `Run plan` and `Refine ticked`. Under everything is the
 status bar. The button at its left end, `>_`, opens the bottom panel.
-That panel has three tabs: `Console`, the log of what ran; `History`, every
-state the refinement has passed through; and `Report`, what the package says
-about the last fit.
+That panel has two tabs: `Console`, the log of what ran, and `Report`, what the
+package says about the last fit.
 
 Each tab strip ends in a `?`. It opens a short note on the tab that is up, with
 a link to the section of this manual about it. Rest the pointer on any button,
@@ -227,8 +226,11 @@ four rows:
    tab keeps both after the project is made.
 3. `Instrument`. One line says the geometry and the source, and a tag says
    where that came from: the data file's header, a saved instrument profile, or
-   `assumed`. `Change…` opens the form. An instrument profile that needed a
-   correction says so as a CIF does.
+   `assumed`. `Change…` opens the form. Its `Radiation` list names the
+   tube, commonest first. A capillary's list also has `Custom wavelength`, for a
+   synchrotron or any other source, and you type the value in Å. The form starts
+   there unless the file's header names an anode. An instrument profile that
+   needed a correction says so as a CIF does.
 4. `Project`. The name and the folder the `.rex` directory goes in. Both follow
    the data file until you type in them.
 

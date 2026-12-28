@@ -1,9 +1,8 @@
 # WP-2024 — A Parameters list under each call: the format, the gate, and the Refinement calls
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — PR #1622 open; the browser look done 2026-12-23
+Milestone: unscheduled · Status: ✅ 2026-12-28 — closed: a call on the manual's API pages lists its arguments, and a test holds the list to the signature (PR #1622)
 Track: The repo's own process
 Depends on: — (2023 soft: either order works; both edit the same pages' rendering)
-Priority: P3 2026-10-23 — a reference that names every argument and explains a fifth of them; reading the source is the workaround
 
 ## Goal
 
@@ -82,16 +81,6 @@ WP-2025 and WP-2026 then write the rest without deciding anything.
   goes to 2013's list rather than being half-fixed here.
 - Tier: no rule, threshold, default or automatic action; documentation only.
 
-### Inherited
-
-- **From WP-2023 (2026-10-23).** API signatures are now coloured with the code blocks' Pygments
-  tokens by `docs/py_highlight.py`, on `doctree-resolved` ahead of the twin, and it touches only
-  `desc_signature` nodes: a `:param:`/`:type:` field list is not one, so its types stay one
-  colour. If the list's types should match the signature's, call that module's `_annotation`
-  on the field list's type nodes rather than writing a second classifier. Whatever renders the
-  list, the twin test (`test_a_signature_is_coloured_token_by_token_and_its_twin_is_unchanged`'s
-  two-build shape) is the pattern for proving the classes carry no text.
-
 ## Non-goals
 
 - The rest of the everyday page (WP-2025), the techniques page (WP-2026), model and dataclass
@@ -150,6 +139,34 @@ WP-2025 and WP-2026 then write the rest without deciding anything.
 - Sphinx, *The Python domain*, § Info field lists (`:param:`), sphinx-doc.org.
 
 ## Handover log
+
+- **2026-12-28** — closed. A call on the manual's API pages can now say what each of its arguments does,
+  in a list under its signature. The format is written down. A test fails when a list names an
+  argument the call does not have, and when a new argument has no entry. The calls a fit is made of were
+  written first, to prove it. WP-2025 has since written the rest of the everyday pages with nothing left to
+  decide, which was this work's purpose.
+
+  PR #1622 merged on 2026-12-26 (`a4c25e24de`), and the header still called it open. This entry is
+  bookkeeping, written by a ghostshift runner (PR #2669). It changes no code.
+
+  *Checked*, each ticked task against `main` `1f316a7802`:
+  - The format is in `CONTRIBUTING.md` § A Parameters section under each call, with the worked entry.
+  - `docs/reference_pages.py` renders the section. The built `api.html` and its Markdown twin show it as a list.
+  - The gate is in `tests/test_reference_pages.py`. The baseline holds 236 lines and its cap is 236.
+  - The everyday page is three pages. Their twins are 44 054, 21 069 and 16 900 characters, under the cap of 50 000.
+  - The Refinement section is 23 calls and 105 arguments today, and none of them is in the baseline.
+  - The look in Chromium at 390 and 1280 px, in both themes, is in the review of PR #1622 (2026-12-23).
+  - The skill's index is unchanged: `make_api_index.py --check` exits 0.
+
+  *Measured* (Windows 11, `[dev]`, Python 3.12): the acceptance files gave 416 passed.
+  The manual builds with `-W`.
+
+  *Filed.* The techniques page will not hold WP-2026's entries under its cap (that WP's § Inherited).
+
+  *Review.* `/code-review` was skipped, since only prose changed. § Inherited held one note, on the colour of types
+  in the list. The list shows no types, so the note is moot and is deleted.
+
+  Next: WP-2026, the technique calls. Its page is cut first.
 
 - **2026-12-23** — (PR #1622, on a merge of `main` `34159f957`.) Every entry was read again against the
   code it describes, and the wrong ones were corrected. The commonest mistake was a time-of-flight pattern:

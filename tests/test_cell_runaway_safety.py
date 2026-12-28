@@ -791,6 +791,11 @@ def test_fit_re_derives_theta_after_a_reset_with_no_solve_after_it(monkeypatch):
     row = result.parameter(late)
     assert row.vary is True and row.stderr is None
     assert row.value == pytest.approx(TRUE_A, rel=1e-14)
+    # no esd, so no ρ either (WP-1990): the solve's describes the escaped cell
+    c = result.identifiability.correlation
+    others = [p for p in c.paths if p != late]
+    assert late in c.paths and [c.rho(late, p) for p in others] == [None] * len(others)
+    assert not any(v is None for v in (c.rho(a, b) for a in others for b in others))
     assert captured, "the spy never ran -- fit() must call _build_result by name"
 
     for path, entry_value in captured["entry_values"].items():

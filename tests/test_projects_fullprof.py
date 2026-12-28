@@ -1247,6 +1247,51 @@ def test_the_occupancy_column_reduces_to_a_common_factor(tmp_path):
     assert [a.occ.value for a in atoms] == pytest.approx([1.0] * 4)
 
 
+def _mixed_cr(tmp_path, cr: str, mo: str):
+    """The four-site phase with Mo beside Cr on one position; 0.5 fills it."""
+    line = _PHASE_SITES.splitlines()[0]
+    codes = _PHASE_SITES.splitlines()[1]
+    mixed = [line.replace("0.50000", cr), codes,
+             line.replace("0.50000", mo).replace("Cr     CR", "Mo     MO"), codes]
+    sites = "\n".join(mixed + _PHASE_SITES.splitlines()[2:])
+    return read_fullprof_pcr(_pcr(tmp_path, "mixed_cr.pcr", _phase(nat=5, atoms=sites)))
+
+
+def test_the_atoms_of_a_mixed_site_are_added_before_the_sites_are_compared(tmp_path):
+    """A solid solution writes one line per element, each with its part of the
+    site's ``Occ``.  Cr at 0.35 and Mo at 0.15 fill the site that 0.5 fills, so
+    the column reduces and each occupancy is the atom's part of that site."""
+    model = _mixed_cr(tmp_path, "0.35000", "0.15000")
+    assert occupancy_factor(model.phases[0]) == pytest.approx(2.0, rel=1e-4)
+    diagnostics: list = []
+    atoms = to_structure(model, diagnostics=diagnostics).phases[0].atoms
+    assert [a.occ.value for a in atoms] == pytest.approx([0.7, 0.3, 1.0, 1.0, 1.0])
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
+
+
+def test_a_mixed_site_that_is_not_full_is_refused_as_one_site(tmp_path):
+    with pytest.raises(FullProfPcrError, match=r"Cr\+Mo=1\.800000"):
+        to_structure(_mixed_cr(tmp_path, "0.35000", "0.10000"))
+
+
+def test_a_mixed_site_just_short_of_full_warns_on_both_its_atoms(tmp_path):
+    diagnostics: list = []
+    structure = to_structure(_mixed_cr(tmp_path, "0.35000", "0.14900"),
+                             diagnostics=diagnostics)
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.where == ["phases.0.atoms.Cr.occ", "phases.0.atoms.Mo.occ"]
+    assert row.value == pytest.approx(0.002, rel=1e-3)
+    cr, mo = structure.phases[0].atoms[:2]
+    assert cr.occ.value + mo.occ.value == pytest.approx(1.0)
+
+
+def test_two_lines_that_each_fill_one_position_are_read_as_before(tmp_path):
+    """Both lines state a full atom, so adding them would refuse a file that
+    reads; each keeps its own full occupancy."""
+    atoms = to_structure(_mixed_cr(tmp_path, "0.50000", "0.50000")).phases[0].atoms
+    assert [a.occ.value for a in atoms] == [1.0] * 5
+
+
 def _cr_occ(tmp_path, occ: str):
     """The four-site phase with Cr's ``Occ`` rewritten; ``0.50000`` is full."""
     sites = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
@@ -2275,6 +2320,22 @@ def test_a_single_site_phase_says_its_occupancy_check_did_not_discriminate(
     # the two codes agree: the origin note does not quote the check as support
     (origin,) = [d for d in diagnostics if d.code == "FULLPROF_ORIGIN_CHOICE"]
     assert "accepted" not in origin.message
+
+
+def test_an_alloy_on_one_site_shares_it_and_is_still_unchecked(tmp_path):
+    """Two elements on the only site give the origin test one ratio, as one
+    element does, and each takes its half of the site."""
+    line = ("{0}1    {1}      0.12500  0.12500  0.12500  0.35000   0.06250"
+            "   0   0   0    1\n"
+            "                  0.00     0.00     0.00     0.00      0.00")
+    cell = "   8.068200   8.068200   8.068200  90.000000  90.000000  90.000000"
+    pcr = _pcr(tmp_path, "alloy.pcr",
+               _phase(nat=2, sg="F D -3 M", cell=cell, cell_codes=_PHASE_CELL_CODES,
+                      atoms=line.format("Co", "CO") + "\n" + line.format("Ni", "NI")))
+    diagnostics: list = []
+    structure = to_structure(read_fullprof_pcr(pcr), diagnostics=diagnostics)
+    assert [a.occ.value for a in structure.phases[0].atoms] == pytest.approx([0.5, 0.5])
+    assert "FULLPROF_OCCUPANCY_UNCHECKED" in {d.code for d in diagnostics}
 
 
 def test_a_single_site_phase_with_one_origin_setting_raises_nothing(tmp_path):

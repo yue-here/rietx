@@ -161,6 +161,15 @@ the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#2641, a false refusal): `fit` refuses a model whose mode amplitudes put an atom
+  1·10⁻⁴ to 4·10⁻⁴ from a special position.** Reproduced at `c00d000f8d` (Windows, `[dev]`) on the LaMnO₃ statement of
+  `tests/test_displacive_statement.py`, with `mccusker_structural`. `set_values` on one amplitude moved O4 to
+  y = 0.2501, 0.25027 and 0.2504. Each was stored as 0.25, and `fit` raised `ValueError`. At 0.25001, 0.2506 and 0.251 the fit ran.
+  The message tells the caller to set the amplitudes, which they had just done.
+  *Cause.* `Refinement._merge_twins` moves a site onto a special position within `TWIN_COORD_TOL` (5·10⁻⁴), and it
+  does so for a site whose coordinates come from its modes. The parameter table then finds that the coordinate
+  and the amplitudes disagree. The reporter proposes to leave a mode-placed atom out of the merge (not built).
+  Who meets it: a search from random amplitudes (2 of 21,600 starts in the reporter's census). *The call is Mike's.*
 - **2026-12-23, ruled by Mike on
   [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7982896688): the distortion
   block test charges the block's own size, and its refits change too.** He builds it as his own PR

@@ -151,7 +151,7 @@ def test_the_peak_verbs_round_trip_with_their_echoes(served, client):
     target = round((tts[0] + tts[1]) / 2, 3)
     status, added = client.post("/api/peaks/add", {"two_theta": target})
     assert status == 200 and added["n_total"] == n + 1
-    assert added["api_call"] == f"session.add_peak({target:g})"
+    assert added["api_call"] == f"session.add_peak({target:.12g})"
     manual = [p for p in added["peaks"] if p["origin"] == "manual"]
     assert len(manual) == 1
 
@@ -161,7 +161,7 @@ def test_the_peak_verbs_round_trip_with_their_echoes(served, client):
     status, moved = client.post("/api/peaks/move",
                                 {"index": i, "two_theta": ask})
     assert status == 200
-    assert moved["api_call"] == f"session.move_peak({i}, {ask:g})"
+    assert moved["api_call"] == f"session.move_peak({i}, {ask:.12g})"
     edited = [p for p in moved["peaks"] if p["origin"] == "edited"]
     assert len(edited) == 1
     assert abs(edited[0]["two_theta"] - ask) < 0.05

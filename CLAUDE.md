@@ -455,8 +455,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
 - **The FitReport must never return a confident wrong singleton.** Every Layer-1 statement passes
   four region gates (`GateCode`: local-χ²_red significance, the basis's local R², resolvability on
   the *scale-normalised* Gram, 0.4·FWHM validity radius) and share-based global maturity. Collinear angular templates are compared
-  as *nested single fits* and reported non-separable. Confidence weights importance (share of χ²),
-  not just statistical significance.
+  as *nested single fits* and reported non-separable. Suggestions are ordered by their trend's
+  share of χ², not by statistical significance.
 - **A new correction, default or automatic action answers by its kind** (Rules 1 and 4). **Never
   an Rwp comparison as its evidence**: several corrections cannot move Rwp, or move it the wrong
   way when right (`docs/milestones/v0.5.md`). **Nor an R_Bragg comparison** (WP-1069): I(obs) is

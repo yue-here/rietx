@@ -42,10 +42,10 @@ reads as an answer (WP-1076).
 **Profile coefficients are named per function type, and the types disagree.**
 CW function 2's fourth coefficient is ``LX`` and function 3's fourth is ``GP``,
 so an index-to-name map that did not ask the type would mis-assign every width
-in the file.  :data:`CW_PROFILE_COEFFICIENTS` is that map, and a type this
-module cannot name is **refused by name** rather than read positionally — the
-Bruker ``.raw`` v3 precedent in ``io/CLAUDE.md``, that an uncorroborated layout
-is how a reader comes to return a plausible wrong model.
+in the file.  :data:`CW_PROFILE_COEFFICIENTS` is that map, and the coefficients
+of a type this module cannot name keep their positions for names (``#1``) and
+carry no unit.  A phase that used such a type is reported.  An unused default
+set is not, since GSAS copies every set of the instrument file into the ``.EXP``.
 
 **Two places where the specification contradicts itself, settled by GSAS's own
 output.**  Both are recorded here because the next reader of the manual will
@@ -99,6 +99,8 @@ from .import_loss import (
     Item,
     corrections_left_out,
     listed,
+    polarization_left_out,
+    polarization_unread,
     settings_left_out,
 )
 
@@ -124,7 +126,7 @@ IRAD_ANODES: tuple[str, ...] = ("Cr", "Fe", "Cu", "Mo", "Ag", "Ti", "Co", "Ta", 
 #: Coefficient names per constant-wavelength profile function, from the
 #: manual's own naming sentences.  **The order differs between types** — type 2
 #: has ``LX`` fourth and type 3 has ``GP`` fourth — which is why this is keyed
-#: by type and why a type absent from here is refused rather than read.
+#: by type and why the coefficients of a type absent from here stay unnamed.
 #:
 #: Types 4 and upward are deliberately absent.  The manual describes type 4 as
 #: "between 14 and 27 coefficients … ``S400``, etc.", which does not enumerate
@@ -831,17 +833,10 @@ def _profile(payload: str, coefficients: list[float], *, path: str,
         raise GsasExpError(
             f"{path}: {where} states no profile function type — the "
             f"coefficients below it cannot be named without one")
-    names = CW_PROFILE_COEFFICIENTS.get(function)
-    if names is None:
-        known = ", ".join(str(k) for k in sorted(CW_PROFILE_COEFFICIENTS))
-        raise GsasExpError(
-            f"{path}: {where} uses constant-wavelength profile function "
-            f"{function}, whose coefficient order this build does not carry "
-            f"(it names functions {known}).  The coefficients differ in order "
-            f"between functions — type 2's fourth is LX and type 3's is GP — "
-            f"so reading them positionally under another function's names "
-            f"would mis-assign every width in the file.  The numbers are on "
-            f"the record and readable; what is refused is naming them")
+    # A function with no table keeps its numbers under their positions, ``#1``
+    # upward, with no unit: naming them by another function's list would
+    # mis-assign every width.
+    names = CW_PROFILE_COEFFICIENTS.get(function, ())
 
     if len(coefficients) < n_cof:
         raise GsasExpError(
@@ -1203,6 +1198,16 @@ def read_gsas_exp(path: str | Path, *,
                   diagnostics: list[Diagnostic] | None = None) -> GsasModel:
     """Read a GSAS-I ``.EXP`` experiment file.
 
+    Parameters
+    ----------
+    path
+        The ``.EXP`` file.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each thing in the file that rietx
+        has no place for. ``None`` collects none.
+
+    Notes
+    -----
     Returns what the file states — phases with their refine flags, histograms
     with their wavelengths and excluded regions, and the profile coefficients
     each phase refined in each histogram.  Call :func:`to_structure` for a
@@ -1316,6 +1321,11 @@ def read_gsas_exp(path: str | Path, *,
             profile = _profile(
                 head, _continuation(block, "PRCF", path=p.name, where=where),
                 path=p.name, where=where)
+            if profile.function not in CW_PROFILE_COEFFICIENTS:
+                reported.append(
+                    f"{where} used profile function {profile.function}, whose "
+                    f"coefficients this build does not name. They are left "
+                    f"unnamed.")
         prefo = []
         for key in sorted(k for k in block if k.startswith("PREFO")):
             row = block[key]
@@ -1522,6 +1532,20 @@ def _left_out(model: GsasModel, chosen: GsasPhase,
                              "", f"histogram {hist.number}"))
     corrections_left_out(diagnostics, named, corrections,
                          held="The numbers are on model.hap[...].")
+    beams = [h for h in model.histograms if h.is_powder and h.is_constant_wavelength
+             and h.kind[1:2] == "X" and h.polarization is not None
+             and (not model.hap or (chosen.number, h.number) in model.hap)]
+    # IPOLA 0 is the convention read_gsas_prm takes POLA in, as rietx's K
+    polarization_left_out(diagnostics, named, [
+        (h.polarization, f"POLA {h.polarization:g}",
+         h.wavelengths[0] if h.wavelengths else None, f"histogram {h.number}")
+        for h in beams if not h.polarization_type])
+    if typed := [h for h in beams if h.polarization_type]:
+        polarization_unread(
+            diagnostics, named, listed(f"POLA {h.polarization:g} under IPOLA "
+                                       f"{h.polarization_type} in histogram {h.number}"
+                                       for h in typed),
+            "what an IPOLA other than 0 means is not established here")
     settings_left_out(diagnostics, named, settings,
                       held="The numbers are on model.histograms and model.hap.")
 
@@ -2373,6 +2397,21 @@ def write_gsas_exp(structure: Structure, path: str | Path, *, title: str = "",
                    diagnostics: list[Diagnostic] | None = None) -> None:
     """Write ``structure`` to ``path`` as a GSAS-I ``.EXP``.
 
+    Parameters
+    ----------
+    structure
+        The phases to write, with no instrument or data. A phase with a cell and no
+        atoms is refused, and so is an anisotropic site.
+    path
+        The file to write. An existing one is overwritten.
+    title
+        A line of your own for the experiment's title. Empty leaves it blank.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out or
+        rounds to fit its columns. ``None`` collects none.
+
+    Notes
+    -----
     ``latin-1``, because a ``.EXP`` is a byte format — the same decoding
     :func:`_records` reads one with.  See :func:`from_structure` for exactly
     what carries and what does not.

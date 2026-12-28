@@ -66,6 +66,50 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-28, from WP-1460: Layer 2 gives a false reason for a missing esd.** `COVARIANCE_DIRECTION_DISCARDED` is not
+  reported where the discarded direction is one pair that a `FLAT_DIRECTION` finding already holds. `report/layer2.py`'s
+  `t_reason` reads the missing esd's reason off that code alone. So for such a pair it falls through to "the data carry no
+  gradient in this column", which is false: the data move both, and cannot tell them apart. Read in the code, not run. Two
+  ways out: read `FLAT_DIRECTION` there too, or always report the discarded direction.
+
+- **2026-12-26, from hunt 13: a texture the caller did not declare is seen before the atoms are freed, and
+  the final report no longer says it.** Seven COD deposits whose intensities a March-Dollase r explains were
+  fitted from the published structure with no `preferred_orientation`, by the structural recipe (Pawley for
+  the profile, then `mccusker_structural`). The texture screen was read with the atoms held, and again after
+  the plan had refined them.
+
+  | COD | Rwp, no r → r (published) | atoms held: top axis, R², detected | atoms refined |
+  |---|---|---|---|
+  | 7714351 | 0.291 → 0.112 (0.113) | (001), 0.93, yes | 0.44, **no** |
+  | 4343088 | 0.201 → 0.108 (0.096) | (100), 0.85, yes | 0.60, yes, no axis named |
+  | 2242869 | 0.175 → 0.148 (0.125) | (100), 0.70, yes | 0.36, **no** |
+  | 2300734 | 0.132 → 0.103 (0.079) | (101), 0.89, yes; (001) is third, 0.80 | 0.44, **no** |
+  | 4341500 | 0.216 → 0.069 (0.036) | (001), 0.85, **no** | 0.59, **no** |
+  | 2022377 | 0.094 → 0.084 (0.076) | (111), 0.55, **no** | 0.18, **no** |
+  | 7712660 | 0.046 → 0.035 (0.036) | (10−1), 0.60, **no** | 0.35, **no** |
+
+  The atoms take up the texture. In 7714351 one oxygen ends 1.5 Å from its place with B = 24 Å², and
+  the actions offered are axial asymmetry and the profile widths. With r refined it is back within 1.6 of
+  the published esds. Three deposits state their axis (2242869, 4341500, 2022377), and it ranks first in all
+  three with the atoms held. Three state a March-Dollase correction without its axis. 2300734 states none,
+  and r was refined there along (001), the one its own intensity table shows. The first four carry the action
+  in `stage_reports` up to the cell stage, so `references/history.md`'s "a rung that names a cause the final
+  report does not" is this case, behind a flag that is off. The last three miss `TEXTURE_DELTA_BIC`. A few strong lines hold the weight: from the printed
+  ΔBIC, the effective count is about 5 of 76 reflections in 4341500 and about 8 of 510 in 2022377. Seven
+  other deposits were read the same way (five state no texture, one says nothing, one states r = 0.97), and
+  none was detected.
+
+  *Options.* (a) `report()` also scores the texture at the coordinates the fit began from, with the scale
+  refitted, and gives the action from there, naming that state. It has the same test and no new number.
+  (b) The default plan keeps each stage's texture entry and the final report repeats one that has gone.
+  (c) A skill line: read `report.texture` with the atoms held before freeing them. (d) Nothing.
+  *Lean:* (a). A rough start raised no false alarm: five of the seven other deposits, their coordinates displaced at
+  random by 0.1 and by 0.3 Å (standard deviation, scaled by a; four seeds each), gave none in 40 fits. It costs
+  power instead. 7714351 is detected in one of its eight displaced starts, so the action helps a user whose structure is
+  nearly right. *(Dated 2026-12-27: that count was of larger displacements than stated. The trial scaled each by a,
+  so 0.1 Å along the 21 Å c axis was 0.35 Å. In true Å it is detected in 8 of 8 starts up to 0.1 Å and in 4 of 9 from 0.2
+  to 0.5 Å. Built, and taken out the same day on Yue's word: the entries of that date.)* The three missed throughout are a separate question, about the threshold.
+
 - **From WP-2348 (2026-12-23): `strain._GAUSS_NEWTON_ITERATIONS` fails the tier-1 route
   `2004-batch/rows.json` gives it.** *(Dated 2026-12-24: answered. The constant and the step
   limits went with the extraction; this file's entry of that date, under "The strain screen", has the new solver.)* That route asks for a test that the error of four steps
@@ -167,6 +211,11 @@ open under the same track; neither tiers a gate.
   `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` and `MOMENT_UNSUPPORTED` reopen with it.
   `SEQUENTIAL_MOMENT_HOLD` reads the same constant (`sequential.py`). The ruling is on the
   magnetic path, so it is Michael's under #1075.
+  *Added 2026-12-28 by WP-2003 at its close:* he ruled the cut on 2026-12-27 (#1059, "The numbers all stay"). The rows of
+  `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` and `SEQUENTIAL_MOMENT_HOLD` in `rietx._audit` still say they reopen with that ruling. Whether it
+  settles their tiers is his to say. It is the last item open on issue #1411. WP-2003 also expected the bracket row,
+  `SEQUENTIAL_MOMENT_ONSET`, to become a field and one summary line once the cut was ruled (its 2026-12-14 entry). That is not
+  built, and the stored format is Yue's.
 - **From WP-2054 (2026-11-05, PR #1430, issue #1106): a noise-only t on `BasisCoefficient`, an ask that is yours to answer.** Issue #1106 stays open for it, and it is a public report field, so what a reader gets goes to the maintainer. The reporter's comment of 2026-10-29 (no code, no threshold) fits the residual per peak region on the model's own net line P and its derivatives P′, P″, P‴, each with a counting-noise t not divided by the serial-correlation factor f. The terms roll up as a coherent z, an incoherent χ² and an rms t. Synthetic, from rietx's own forward model: axial asymmetry 0.02 with FCJ off, which Layer 1 read as position (rms t 4.6-5.0), shows shift rms 5.9-6.6 and odd rms 3.4-3.8 in 3 of 3. A 5 % high-angle second line, silent in Layer 1, shows odd rms 2.83-3.51. The null over 20 clean fits has the largest per-term rms at 1.32. Dividing by f biases the null low and eats the signal: the second line falls to 1.99-2.17 against 1.18. On four public patterns with FCJ refined every term reads far above N(0,1), and the odd term is one-signed on SRM 1976a (coherent z +31.5) and FAP (+16.3) with no net sign on SRM 660c (+0.5). So an always-present odd column would report something on most lab fits. The ask: a `t_noise` field beside `stderr` and `significant`, the per-term roll-ups printed ungated on both maturity branches, and `significant` untouched until this WP rules on the gates. It costs about 1.6 ms in `report()`, plus one extra run per additive fixed component, which reads a blank mismatch (2e-4 in d gives 3/3, its control 0/3). The reporter recommends the Layer 1 seat over a Layer 0 field, and states the tiers: the statistic tier 2 (Rao 1948 score test, Ramsey 1969, Turin 1960), the null tier 1, the region rule (4 % of peak height, at least 6 points) tier 3, and a BH q per region that never gates. Checked at d87c8cc91: `BasisCoefficient` carries `kind`, `value`, `stderr`, `significant`, `share`, and no noise-only t. WP-2054 took direction (b), which needed none of this.
 
 - **From WP-1977 (2026-11-02, PR #1295, reworked to Yue's ruling of 2026-11-01): `build_report`'s `min_peak_sigma` (5.0) now sets two more levels, and Layer 2 reads them.** Layer 0 records on every `unmatched_obs` row whether the observed curve rises from it into a drawn peak (`UnmatchedPeak.flank`, measured by `report/layer0.on_drawn_flank`), using that same 5σ twice: the drawn apex's prominence and the deepest observed dip that still counts as unresolved. No row leaves the list. `layer2.layer0_actions` no longer counts a row with `flank.on_flank` toward `add_impurity_phase`, so the dip level decides which rows can buy that call. The default is at no declared seat, so the audit table cannot see it; tier it with the detection level when this WP seats `build_report`. On the twelve QPA round-robin fits and SRM 660c, 66 of 116 rows are on a flank, and the call left cpd-1b and SRM 660c with the apertures at 0. `THRESHOLDS_VERSION` went 1.13 → 1.14 for the new field and the withheld call. A bump this WP owes starts from 1.14.
@@ -346,6 +395,86 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-27 (last of the day) — the preferred-orientation suggestion is taken out (ghostshift runner)
+
+**Ruled by Yue, 2026-12-27:** drop, asked whether to keep the suggestion to refine preferred orientation or to drop it "if rietx should never suggest a correction the user hasn't turned on". It applies his ruling of 2026-11-04 (WP-1944) to this suggestion and covers no other.
+
+- `refine_preferred_orientation` leaves `ActionKind`, and `texture_actions` goes. A stored report that holds it opens without it.
+- `FitReport.texture` keeps every field, and the limits it reads stay, since `detected` and the ranking read all of them.
+- A stage report no longer computes the texture. It has no field for it, and only the suggestion carried it there.
+- An abstained report now suggests nothing, because this was the one suggestion that did not rest on Layer 1.
+- A phase that declares the block with r fixed loses the line too, and in the GUI the Apply button that freed r. `FitReport.texture` still shows what remains beyond that r.
+
+**Next.** WP-1974's third task, a suggestion that names a harmonic order, was not part of the question.
+
+### 2026-12-27 (night) — the line with the three largest atom shifts is taken out (ghostshift runner)
+
+Settled by Claude through the decision funnel, checked blind.
+`summary(deliverable="structure")` no longer prints the line, and `geometry.atom_shifts` goes with it.
+Grounds: the number does not tell one fit from another.
+Four of 14 sound deposits read 1 to 2 Å, from a hydrogen or a split site.
+The history tree's `diff(a, b)` already gives the change of each coordinate.
+The entries below keep the measurements.
+
+### 2026-12-27 — numbers nothing read, and the score on a suggestion, taken out (ghostshift runner)
+
+Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them."
+
+- **10.** `rx.diagnose` loses `coverage_regions` (with `CoverageRegion`, `COVERAGE_INFLATION_THRESHOLD` and `COVERAGE_SMOOTH_DEG`), `n_peaks`, `peak_density_per_deg`, `peak_fraction` and `noise_sigma_median`; `FitReport.cumulative_chi2_breakpoints` and the code `EXTRA_PEAK_ON_REFLECTION` go too. Nothing in rietx read any of them, so no computation was kept in private. `counting_coverage` returns the plateau alone. `LAYER0_MATCH_TOL_DEG` has one reader left, the indexing count (Mike's).
+- **11.** `SuggestedAction.confidence` goes, with its caps and discounts. The list follows `TrendAnalysis.misfit_share`; within a trend the best-fitting shape is first, and `refine_profile_widths` stays after the sample terms. Settled by Claude: "listed apart" is the end of the one list, with no new field, because the share is already on `FitReport.trends` and in each trend's rationale. Alternatives: a `chi2_share` field on the action, or a second list. The closed-loop test now refuses an action whose trend is not separable, where it read the 0.3 cap.
+
+### 2026-12-27 (last) — the texture reading at the starting atoms and the shifts' field are taken out (ghostshift runner, batch 30)
+
+**Taken out on Yue's word, 2026-12-27:** "where did this come from? my lean is against". Nobody had asked for the check. An agent
+built it after one published pattern, COD 7714351, where the refined atoms hid a texture. What went: `FitReport.texture_at_start`,
+the suggestion read from it, and `build_report(start_values=)`. `FitReport.atom_shifts` and `AtomShift` went with it, an agent's
+addition too. The line that prints the three largest atom shifts stays. The two entries below keep the measurements.
+
+### 2026-12-27 (later) — the atom shifts are a field (ghostshift runner, branch `ahead-1227`)
+
+*(Taken out the same day: the entry above.)* One commit, which reverts alone. `FitReport.atom_shifts` lists
+one `AtomShift` (`phase_index`, `atom`, `shift` in Å, `stderr`) per refined atom, largest first, from `geometry.atom_shifts`.
+`Refinement.report()` fills it, and the printed line reads its three largest, so the summary's text does not change.
+
+**Settled by Claude, checked by a second agent** (which could see the code): a refined atom that did not move is a row of 0 with no
+esd, since without it the atom would look unrefined. `None` means that no start is known, and `[]` that no atom was refined.
+
+**Not generalised.** A joint fit's report and a series entry know no start and hold `None`.
+
+### 2026-12-27 — the atoms' shift is printed, and the texture is read where they began (ghostshift runner, branch `texture-at-start-1227`, on `hunt13-1226`)
+
+Answers the hunt 13 item under § Inherited. Two parts, and the second, fc079e2b09, reverts alone.
+
+**1. The structure summary prints the three largest atom shifts** from the coordinates the fits began from, in Å with
+esds (`geometry.atom_shifts`). No field, no limit. **Settled by Claude as a printed number under the 2026-11-22
+delegation, checked blind.** The blind check would also put the number in a result field. That was built and taken out the same day.
+No existing code speaks of a shift, a bond length or a contact: on COD 7714351 the oxygen ends 1.72 Å from another oxygen
+and what prints is about negative Biso, polarisation, axial divergence and widths.
+
+**2. `FitReport.texture_at_start`, taken out the same day (the first entry of this date)** (a new field name, and a limit firing a suggestion in one more
+place). The same check and limits, with the atoms' coordinates put back and all else at the answer, on a phase that
+declares no texture. Fits with no texture in the model:
+
+| Fits | n | detected at the answer | added at the start |
+|---|---|---|---|
+| 7 textured deposits, starts up to 0.1 Å off | 56 | 8 | 15 |
+| the same, 0.2 to 0.5 Å off | 63 | 9 | 4 |
+| 14 deposits with no texture, 0 to 0.5 Å off | 238 | 0 | 0 |
+| simulated, March r 0.5 to 1.4, eight structures | 768 | 230 | 230 |
+| simulated, r = 1, with model errors and rough starts | 192 | 0 | 0 |
+| the package's standards, brucite's undeclared texture among them | 8 | 0 | 0 (fluorite has no atom to move) |
+
+The simulated rows also put the starting Biso back, which the shipped check does not. On the deposits the two detect
+equally often (25 fits each), and the Biso names an axis more often (9 against 3).
+
+Following it: on the four detected deposits Rwp falls to 0.100-0.148 (from 0.131-0.291), and the worst heavy atom goes from
+0.13-1.47 Å off the published place to 0.04-0.33 Å. Of the 230 simulated cases 207 had an atom more than 0.1 Å off. With r freed
+after the atoms, the preset's order, 98 stay off from the first start and 119 from the end. With r freed first, 33 do.
+That is evidence for `ahead-texture-order`. Goodness of fit rose in one refit of the 690.
+
+**Not generalised.** A joint fit's report and a series entry read no start. A reopened project has no record of one, so both
+parts are absent there. 2022377, 4341500 and 7712660 are missed either way: the limit's question, still open.
+
 ### 2026-12-26 (hunt 10, L1) — `suggest()` ranks the polarisation fraction and does not pick it (ghostshift runner, branch `feedback-ranking-1226`, its last commit)
 
 K is fixed by the beam optics, and a wrong Biso, absorption or roughness raises the same gain on it. Where K is in the leading
@@ -390,7 +519,8 @@ table are hunt 10's controls, whose Biso starts 0.15 to 0.2 off; one is now name
 
 Half the slope gives the planted Biso error within about 35 %. The imitators cannot be told apart, so the suggestion names them,
 its confidence stops at 0.3, the cap an inseparable trend already had, and it gives the implied error in Å². The
-printed unit, Å⁻²·rel, was wrong. The harness of `2017-batch/pass_20261226_report.py`, which holds the scale, still
+printed unit, Å⁻²·rel, was wrong. *(2026-12-27: the suggestion was taken out, and the unit is corrected on its own in batch 30. The error is
+dimensionless and sin²θ/λ² is in Å⁻², so the slope is in Å².)* The harness of `2017-batch/pass_20261226_report.py`, which holds the scale, still
 reads 28 abstained, 36 of 70 listed, 23 first and 118 others, so the audit rows quoting it stand.
 
 **The seven other misleading first suggestions** (wrong element twice, missing atom, tetragonal cell, doubled cell, undeclared

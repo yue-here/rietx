@@ -149,6 +149,37 @@ def _x_of(result) -> np.ndarray:
 class RefinedParameter(Base):
     """One row of :attr:`RefinementResult.parameters`.
 
+    Attributes
+    ----------
+    path
+        The parameter's name, such as ``phases.0.cell.a``.
+    value
+        The value the fit ended at, in the parameter's own unit.
+    stderr
+        The esd, widened for neighbouring residuals that rise and fall together.
+        ``None`` where the data could not measure one.
+    stderr_uncorrected
+        The same esd without that widening, as GSAS-II and FullProf print it.
+        Compare this one with theirs. ``None`` where ``stderr`` is, and on a result
+        from before 1.10.
+    vary
+        ``False`` marks a row that followed another through a tie. A parameter the
+        fit held has no row at all.
+    at_bound
+        ``True`` where a limit stopped the value and the data still pushed against
+        it. ``False`` where none did. ``None`` where that is not known, as on a tied
+        row, unless the fit held the tied value on a limit of its own.
+    equations
+        The names of the equations across patterns that set the value ([Parametric
+        refinement](parametric.md)). Empty where none did, and ``None`` on a result
+        from before 1.10.
+    interval
+        The 95 % interval found by refitting at fixed values, given for a magnetic
+        moment whose esd leaves out an angle of its direction. ``None`` on other
+        rows.
+
+    Notes
+    -----
     The membership filter **is the contract** (WP-1003, ratifying 1053): a row
     appears iff the fit could move it — a fixed parameter is *absent*, not
     present with ``vary=False``.  "Could move" is
@@ -166,9 +197,9 @@ class RefinedParameter(Base):
     which is evaluate-only, and any hand-built result); a history step the GUI
     draws again reads its own recorded findings, and where none names a width an
     inequality held (as Γ_G² ≥ 0 holds U, V and W; WP-1990), it does not know; and a **tied** row,
-    which is not in the free vector and so is never tested — its value
-    follows its sources, and it can sit on its own declared bound while every
-    source is interior; and a row at a corner where more limits meet than the
+    which is not in the free vector — its value follows its sources, and it reads
+    ``True`` only where the fit held it on its own declared bound (WP-1325,
+    ``staged.tied_bound_findings``), never ``False``; and a row at a corner where more limits meet than the
     gradient can tell apart, so that the load has no single split between this
     limit and the others (``staged.undetermined_bounds``, issue #2507).  A free scale or width on its floor of 0 is tested
     like any other bound (WP-1938), so an absent phase's scale reads ``True``
@@ -269,6 +300,46 @@ class RefinedParameter(Base):
 class Statistics(Base):
     """Agreement indices, defined per Toby (2006), Powder Diffraction 21, 67.
 
+    Attributes
+    ----------
+    rwp
+        The weighted profile R factor, the misfit the refinement makes small. It is
+        a fraction, so 0.09 is 9 %.
+    rp
+        The profile R factor without weights, as a fraction. Strong peaks decide it.
+    rexp
+        The Rwp that counting noise alone would leave, as a fraction. It depends on
+        the esds of the data.
+    chi2
+        The reduced χ², the square of ``gof``. A value of 1 means the misfit is the
+        size the esds predict.
+    gof
+        The goodness of fit, ``rwp`` divided by ``rexp``.
+    rwp_background_subtracted
+        Rwp with the fitted background taken off the measured and calculated
+        patterns. Read it where the background is high, which makes ``rwp`` look
+        small.
+    rwp_without_phases
+        The Rwp of the background fitted alone. A ``rwp`` close to it means the
+        phases explain almost nothing. ``None`` where it was not computed, as on a
+        joint fit's combined statistics.
+    durbin_watson
+        About 2 where neighbouring residuals are independent. Well below 2, they run
+        together, a sign of misfit that Rwp does not show.
+    esd_inflation
+        The factor by which each ``stderr`` was widened for neighbouring residuals
+        that run together (Bérar and Lelann). Noise alone gives about 1.13.
+    n_points
+        The number of measured points fitted.
+    n_free_parameters
+        The number of parameters refined, a Pawley fit's intensities included. Tied
+        rows are not counted.
+    max_shift_over_esd
+        The largest last step of any parameter, as a fraction of its esd. A fit has
+        converged at 0.1 or below. ``None`` where no step was measured.
+
+    Notes
+    -----
     Per-fit only: ``n_iterations`` is on :class:`~rietx.schemas.sequential.SeriesEntry`
     (a series has one count per pattern, not one pooled figure here), and an
     residual-peak count is the report's — ``FitReport.residual_peaks`` (rows) or
@@ -320,7 +391,7 @@ class Statistics(Base):
     ``STAGE_MAX_ITER`` reports how far it was still moving, in esd units.
     ``run_least_squares`` computes it, ``refine`` copies it, nothing else
     derives it (WP-1076).  ``None`` wherever it cannot be measured: no
-    accepted step, no esds, or an evaluate-only ``replay``.  A joint
+    accepted step, no esds, or an evaluate-only ``replay``.  A
     joint fit has it too (WP-1341): one shift per column of the
     joint θ against the esd the joint covariance gives that column, so the
     pattern weights change the number and leave its meaning alone
@@ -474,13 +545,113 @@ class CorrelationPair(Base):
     ``rho`` is the signed correlation from the solver's final undamped
     Jacobian, with any direction the Jacobian cannot resolve projected out
     (WP-2050, :func:`~rietx.optimize.statistics.resolved_correlation`).  It is
-    the same matrix the ``HIGH_CORRELATION`` guard read, so the two can never
-    disagree; the list is ordered worst first.
+    the matrix the ``HIGH_CORRELATION`` guard read, less the pairs of
+    a parameter with no esd (:class:`CorrelationMatrix`); the list is ordered worst first.
     """
 
     path_a: str
     path_b: str
     rho: float
+
+
+class CorrelationMatrix(Base):
+    """The full parameter correlation matrix at the answer (WP-1990).
+
+    ``paths`` are the free parameters in table order; ``lower`` is the
+    matrix's lower triangle, diagonal included, packed row by row:
+    ρ(0,0), ρ(1,0), ρ(1,1), ρ(2,0), … — P(P+1)/2 entries for P paths.  It is
+    the solver's final matrix, with any direction the Jacobian cannot resolve
+    projected out (WP-2050,
+    :func:`~rietx.optimize.statistics.resolved_correlation`), and the one the
+    ``HIGH_CORRELATION`` guard thresholds at the answer.  A pair in
+    ``top_correlations`` is its entry bit for bit.  A staged fit's
+    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage that flagged the same
+    parameters, so its value can be above the entry.  A row over three or more parameters names the group and
+    its range of |ρ| (WP-1460), and each pair's own ρ is read here.
+
+    ``None`` is a pair the data does not determine: one parameter lies on a
+    direction the data does not resolve, or moves no channel, and the other
+    does not.  A parameter with no esd has ``None`` against every other one.
+    That is one on a direction the covariance discarded, which
+    ``FLAT_DIRECTION`` (with the solver's ρ) or
+    ``COVARIANCE_DIRECTION_DISCARDED`` names; a cell parameter that the last
+    stage put back after its final solve (``StageResult.cell_reset``); and a
+    Stephens coefficient whose esd a floor sets
+    (``STEPHENS_ESD_UNAVAILABLE``).  A cell parameter put back and held for a
+    second solve has no row.
+
+    Three cases keep a number that is no measurement.  Two parameters of one
+    unresolved direction the covariance kept have the solver's ρ, near ±1.  A
+    pair with a magnetic moment in it keeps the solver's ρ whatever its esds.
+    An exact direction whose columns are less accurate than the cut assumes
+    reads as resolved (zincite's width triple, ``statistics.resolved_correlation``).
+    A Pawley fit's matrix is read against the whole solve, its intensities
+    included.
+
+    ρ rather than the covariance, because it is unitless and χ²_red and the
+    Bérar-Lelann factor cancel in it.  It is carried on the result only,
+    never on a history node: at P = 300 the triangle is 45 150 numbers,
+    about 120 history nodes' worth (WP-1990's storage measurement).
+
+    On a joint fit's :meth:`RefinementResult.for_pattern` view the matrix
+    covers that pattern's own rows and the shared ones, spelled as the view's
+    ``parameters`` are.  A pair with another pattern's own row, and the
+    ``where`` of any diagnostic that keeps the ``pattern.<h>.`` spelling, is
+    looked up on the joint result's matrix, not the view's.
+    """
+
+    paths: list[str]
+    lower: list[float | None]
+
+    @model_validator(mode="after")
+    def _triangle_fits(self) -> CorrelationMatrix:
+        n = len(self.paths)
+        if len(self.lower) != n * (n + 1) // 2:
+            raise ValueError(
+                f"a packed lower triangle over {n} paths holds {n * (n + 1) // 2} "
+                f"entries, not {len(self.lower)}")
+        return self
+
+    @classmethod
+    def from_square(cls, paths: list[str], matrix) -> CorrelationMatrix:
+        """Pack a P×P matrix over ``paths``; ``nan`` becomes ``None``.
+
+        Each entry ρ(i, j), i ≥ j, is read from ``matrix[j, i]``, the upper
+        half: a correlation formed in floating point is symmetric only to an
+        ulp or so, and the upper half is the one the guard and
+        :func:`~rietx.optimize.identifiability.top_correlations` read, so a
+        pair quoted there is this entry bit for bit."""
+        m = np.asarray(matrix, dtype=float)
+        n = len(paths)
+        if m.shape != (n, n):
+            raise ValueError(f"a {m.shape} matrix over {n} paths")
+        rows, cols = np.tril_indices(n)
+        return cls(paths=list(paths),
+                   lower=[float(v) if np.isfinite(v) else None
+                          for v in m[cols, rows]])
+
+    def matrix(self) -> np.ndarray:
+        """The symmetric P×P array, ``nan`` where a pair is not determined."""
+        n = len(self.paths)
+        out = np.empty((n, n))
+        rows, cols = np.tril_indices(n)
+        vals = np.array([np.nan if v is None else v for v in self.lower], dtype=float)
+        out[rows, cols] = vals
+        out[cols, rows] = vals
+        return out
+
+    def rho(self, path_a: str, path_b: str) -> float | None:
+        """ρ between two free paths, ``None`` where the data does not
+        determine it.  Raises ``KeyError`` naming a path that is not one of this
+        matrix's paths."""
+        try:
+            i, j = self.paths.index(path_a), self.paths.index(path_b)
+        except ValueError:
+            missing = path_a if path_a not in self.paths else path_b
+            raise KeyError(f"{missing!r} is not one of this matrix's paths") from None
+        if i < j:
+            i, j = j, i
+        return self.lower[i * (i + 1) // 2 + j]
 
 
 class SoftMode(Base):
@@ -593,7 +764,9 @@ class Identifiability(Base):
     the one that was solved, and named by the joint paths (shared bare, a
     pattern's own ``pattern.<h>.``); a view keeps each entry that touches its
     own rows or a shared one, whole, its own rows unscoped, and drops one made
-    only of other patterns' own rows.  ``exchangeability`` stays empty on a joint fit: not measured,
+    only of other patterns' own rows.  ``correlation`` is the joint solve's
+    whole matrix (WP-1990), and a view carries its block over its own and the
+    shared rows.  ``exchangeability`` stays empty on a joint fit: not measured,
     the same reading as ``None``.
     """
 
@@ -601,9 +774,6 @@ class Identifiability(Base):
     #: The same statistic asked of the component seam's *other* member
     #: (WP-1103): R² of each screened structural column on the span of the
     #: **declared sharp peaks**.  Evidence only: no threshold fires on it.
-    #: ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
-    #: evidence beside, and it is a *positional* test rather than a
-    #: correlational one.
     #:
     #: The two tables **partition** the declared components: a component is in
     #: one block or the other, never both, by its declared aggregate.  Empty
@@ -620,6 +790,15 @@ class Identifiability(Base):
     top_correlations: list[CorrelationPair] = Field(default_factory=list)
     soft_modes: list[SoftMode] = Field(default_factory=list)
     exchangeability: list[ExchangeRow] = Field(default_factory=list)
+    #: The whole matrix ``top_correlations`` is cut from (WP-1990).  ``None``
+    #: where it was not measured: fewer than two free parameters, a covariance
+    #: that could not be computed, or a history step whose esds could not be
+    #: computed again.  A joint multi-pattern fit carries the joint
+    #: solve's matrix, over the joint free paths, resolved as a single fit's
+    #: is; :meth:`RefinementResult.for_pattern` hands each view its own
+    #: block, unscoped.  Export it with
+    #: :func:`rietx.io.exporters.write_correlation_table`.
+    correlation: CorrelationMatrix | None = None
 
 
 class PhaseQuantity(Base):
@@ -1370,8 +1549,8 @@ class GeometryTable(Base):
     where the dummy atom the mode requires is not a structure.  ``notes``
     records every place coverage was bounded — a per-atom contact cap, a phase
     too large to search, a torsion cap, a chain with a straight bond angle
-    and so no torsion — because a table that silently stopped early reads
-    exactly like one that found nothing more.
+    and so no torsion, a listing too long to make — because a table that
+    silently stopped early reads exactly like one that found nothing more.
 
     ``torsions`` (WP-1815) lists every torsion A–B–C–D over bonded chains
     (A–B, B–C and C–D each a bond of this table), once per chain and not
@@ -1379,7 +1558,8 @@ class GeometryTable(Base):
     about each asymmetric-unit atom.  The central bond's first atom B sits at its published
     position.  ``None`` means the listing never ran (an older document carries
     no ``torsions`` key); ``[]`` means it ran and found no torsion, as for a
-    structure with no chain of three bonds.
+    structure with no chain of three bonds, or that ``notes`` names the phase
+    it left out.
     """
 
     distances: list[GeometryDistance] = Field(default_factory=list)
@@ -2424,7 +2604,7 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
     return lines
 
 
-#: Above this many *distinct* pairs, a printed diagnostics list stops growing
+#: Above this many *distinct* pairs and groups, a printed diagnostics list stops growing
 #: and names the rest as one count instead (WP-1302). Display-only: it caps
 #: what `_diagnostic_lines` renders, never `RefinementResult.diagnostics`
 #: itself — `sequential._code_counts` counts `HIGH_CORRELATION`
@@ -2436,8 +2616,8 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
 HIGH_CORRELATION_MAX = 10
 
 
-#: The pair-keyed codes :func:`_cap_pairs` bounds, each with what one row is
-#: called.
+#: The codes :func:`_cap_pairs` bounds, a row of each naming a pair or a group
+#: of parameters (WP-1460).
 #:
 #: **Each gets its own budget of** :data:`HIGH_CORRELATION_MAX`, never a shared
 #: one.  A flat direction emits a ``FLAT_DIRECTION`` *and* the
@@ -2445,8 +2625,7 @@ HIGH_CORRELATION_MAX = 10
 #: budget would make them compete for the same ten slots on a key that cannot
 #: separate them — which of the two survives would then be decided by sort
 #: stability rather than by anything about the fit.
-_CAPPED_PAIR_CODES = {"HIGH_CORRELATION": "correlated pair",
-                      "FLAT_DIRECTION": "flat direction"}
+_CAPPED_PAIR_CODES = ("HIGH_CORRELATION", "FLAT_DIRECTION")
 
 
 def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
@@ -2460,7 +2639,7 @@ def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
     it is no diagnostic: until WP-2004 it was two codes of its own.
     """
     out: list[DiagnosticRow | str] = list(rows)
-    for code, noun in _CAPPED_PAIR_CODES.items():
+    for code in _CAPPED_PAIR_CODES:
         is_hit = [not isinstance(r, str) and r.diagnostic.code == code for r in out]
         n = sum(is_hit) - HIGH_CORRELATION_MAX
         if n <= 0:
@@ -2471,7 +2650,7 @@ def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
         last = max(i for i, hit in enumerate(is_hit) if hit)
         at = last - sum(is_hit[:last])
         out = [r for r, hit in zip(out, is_hit, strict=True) if not hit]
-        out[at:at] = [*kept, f"{n} more {noun}{'' if n == 1 else 's'}, none stronger; "
+        out[at:at] = [*kept, f"{n} more {code} row{'' if n == 1 else 's'}, none stronger; "
                              "result.diagnostics holds every row"]
     return out
 
@@ -3780,8 +3959,10 @@ class RefinementResult(Base):
         Paths are spelled as a single fit spells them (WP-1341).  The joint
         result scopes a per-pattern row ``pattern.<h>.``; the view keeps
         pattern ``h``'s rows, unscoped, and drops every other pattern's,
-        in ``parameters``, ``instrument_at_defaults`` and the background
-        screen alike.  A shared row
+        in ``parameters``, ``instrument_at_defaults``, the background screen
+        and the correlation matrix alike: the view's matrix is the joint
+        one's block over the rows its ``parameters`` keep, so
+        ``correlation.rho`` takes the view's own paths.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
         shared column: a bank's K/L in Å⁻¹ when a bank is listed, otherwise
         the coefficient at pattern 0's wavelength.  A negative ``h`` counts from
@@ -3804,7 +3985,9 @@ class RefinementResult(Base):
         h %= n
         hr = self.patterns[h]
         prefix = f"pattern.{h}."
-        view = self.model_copy(deep=True)
+        # the joint matrix is P² numbers and the view takes a block of it, so
+        # it is cut from ``self`` below and never copied whole per view
+        view = self.model_copy(update={"identifiability": None}).model_copy(deep=True)
         view.parameters = [
             p.model_copy(update={"path": p.path[len(prefix):]})
             if p.path.startswith(prefix) else p
@@ -3868,8 +4051,8 @@ class RefinementResult(Base):
         for d in self.diagnostics:
             if _names_pattern(d, h) and d not in view.diagnostics:
                 view.diagnostics.append(d.model_copy(deep=True))
-        if view.identifiability is not None:
-            ident = view.identifiability
+        if self.identifiability is not None:
+            ident = self.identifiability
 
             def mine(screen: dict[str, float]) -> dict[str, float]:
                 return {k[len(prefix):]: v for k, v in screen.items()
@@ -3895,7 +4078,9 @@ class RefinementResult(Base):
             # pattern's keeping theirs.  An entry made only of other
             # patterns' own rows is theirs and is dropped (a Caglioti trade-
             # off in pattern 0's instrument is no part of pattern 1's report).
-            view.identifiability = ident.model_copy(update={
+            update: dict = {
+                "exchangeability": [e.model_copy(deep=True)
+                                    for e in ident.exchangeability],
                 "background_absorption": mine(ident.background_absorption),
                 "extra_peak_absorption": mine(ident.extra_peak_absorption),
                 "roughness_absorption": mine(ident.roughness_absorption),
@@ -3907,7 +4092,22 @@ class RefinementResult(Base):
                 "soft_modes": [
                     m.model_copy(update={"loadings": {
                         spelt(k): v for k, v in m.loadings.items()}})
-                    for m in ident.soft_modes if seen(m.loadings)]})
+                    for m in ident.soft_modes if seen(m.loadings)]}
+            joint = ident.correlation
+            if joint is not None:
+                # and its block of the joint matrix, over the rows
+                # ``parameters`` keeps, spelled as they are (WP-1990): a
+                # pair with another pattern's own row stays on the joint
+                # result, since a view's matrix must match its parameters
+                keep = [i for i, p in enumerate(joint.paths)
+                        if p.startswith(prefix) or not p.startswith("pattern.")]
+                # ``keep`` ascends, so i ≥ j and ρ(i, j) is at i(i+1)/2 + j
+                update["correlation"] = (CorrelationMatrix(
+                    paths=[spelt(joint.paths[i]) for i in keep],
+                    lower=[joint.lower[i * (i + 1) // 2 + j]
+                           for a, i in enumerate(keep) for j in keep[:a + 1]])
+                    if len(keep) > 1 else None)
+            view.identifiability = ident.model_copy(update=update)
         view.patterns = []
         return view
 

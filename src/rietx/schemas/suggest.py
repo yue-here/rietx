@@ -108,6 +108,29 @@ class ParameterCandidate(Base):
 class CandidateGroup(Base):
     """One candidate, or a tie of candidates the data cannot split.
 
+    Attributes
+    ----------
+    members
+        The parameters of the group. More than one means the data cannot tell them
+        apart.
+    gain
+        The fall in χ² predicted from refining the whole group. No fit was run to
+        measure it.
+    resolved
+        ``True`` for a single parameter, and ``False`` for a tie. Choose within a
+        tie on what you know of the sample or the instrument.
+    delta_bic
+        The same gain after a charge for each added parameter (ΔBIC). Above 0
+        favours refining the group. ``None`` where the prediction breaks down.
+    delta_bic_raw_n
+        ΔBIC with every data point counted as independent, which overstates the
+        evidence. Compare it with ``delta_bic``.
+    rho2
+        How alike the members are, as the squared correlation the fit would report
+        between them. ``None`` for a single parameter.
+
+    Notes
+    -----
     ``resolved`` is ``False`` exactly when the group has more than one member
     — the pairwise-ρ² union-find merged candidates whose projected columns
     are interchangeable, and ``gain`` is then the *joint* gain of freeing the
@@ -172,6 +195,37 @@ class CandidateGroup(Base):
 class SuggestionResult(Base):
     """Ranked, gated answer to "which parameter should be freed next?".
 
+    Attributes
+    ----------
+    groups
+        The parameters worth refining next, largest gain first. Empty means none
+        would improve the fit by more than noise.
+    non_separable
+        Parameters whose effect the refined ones can already imitate. Each one's
+        ``absorption`` says how fully.
+    bound_limited
+        Parameters the data would move, but only past one of their limits.
+    below_floor
+        The other parameters scored, whose gain is no more than noise. ``None`` on a
+        result from before this field.
+    skipped
+        Paths that change nothing in the calculated pattern at the current values.
+    n_evaluated
+        How many parameters were scored. At 0, an empty ``groups`` says nothing
+        about the fit.
+    chi2_red
+        The reduced χ² of the current fit, from which ``noise_floor`` is set.
+    noise_floor
+        The gain a group must exceed to be listed in ``groups``.
+    summary
+        The answer in one sentence.
+    n_effective
+        How many independent observations the data are worth, below the number of
+        points where neighbouring residuals run together. ``delta_bic`` uses it.
+        ``None`` where that was not measured.
+
+    Notes
+    -----
     ``groups`` is ranked by descending gain and carries only candidates above
     ``noise_floor`` — a converged fit therefore has an *empty* list, which is
     the correct suggestion.  ``below_floor`` holds the separable candidates at

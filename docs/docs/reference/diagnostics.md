@@ -19,7 +19,8 @@ The codes are filed by the part of the package that raises them:
 - [Peaks and indexing](diagnostics-indexing.md): peak picking, the indexing search and the extinction screen.
 - [Reading files](diagnostics-files.md): patterns, instrument files and recipes.
 - [Refinement history](diagnostics-history.md): a project's history log.
-- [Other programs' projects](diagnostics-projects.md): GSAS-II, GSAS, FullProf and TOPAS files.
+- [GSAS and GSAS-II projects](diagnostics-gsas.md): `.EXP` and `.gpx` files, and the CIFs written for GSAS-II.
+- [Other programs' projects](diagnostics-projects.md): FullProf, TOPAS and Jana files, and what any import or export left out.
 - [Structures and magnetism](diagnostics-structures.md): structures, symmetry and magnetic structures.
 
 ```{toctree}
@@ -35,6 +36,7 @@ diagnostics-tof
 diagnostics-indexing
 diagnostics-files
 diagnostics-history
+diagnostics-gsas
 diagnostics-projects
 diagnostics-structures
 ```

@@ -25,8 +25,8 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
-from tests.test_gui_layout_browser import _keep_no_edits
-from tests.test_gui_server import Client, _start
+from tests.test_gui_layout_browser import _keep_choosers, _keep_no_edits
+from tests.test_gui_server import Client, _start, pattern_file  # noqa: F401 - a fixture
 
 playwright = pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -66,6 +66,7 @@ def page(served):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.dismiss())
     _keep_no_edits(page)
+    _keep_choosers(page)
     page.goto(httpd.link)
     page.wait_for_selector("section.model .tabs button")
     yield page
@@ -117,6 +118,38 @@ def test_new_project_asks_for_the_pattern_once_in_one_box(page):
     page.keyboard.press("Escape")
 
 
+def test_a_capillary_takes_an_anode_or_a_custom_wavelength(page, pattern_file):  # noqa: F811
+    """Yue, 2026-12-28: "a custom wave length should be allowed" (WP-2369)."""
+    _file_menu(page)
+    page.get_by_role("menuitem", name="New project…").first.click()
+    dialog = page.get_by_role("dialog", name="New project")
+    with page.expect_file_chooser() as chooser:
+        dialog.locator("label.slot").click()
+    chooser.value.set_files(str(pattern_file))
+    dialog.locator(".spark").wait_for()
+    dialog.get_by_role("button", name="Change…").click()
+    dialog.get_by_label("Geometry").select_option("debye_scherrer")
+
+    anode = dialog.locator("label.fld", has_text="Radiation").locator("select")
+    wavelength = dialog.locator("label.fld", has_text="Wavelength").locator("input")
+    create = dialog.get_by_role("button", name="Create project", exact=True)
+    drawn = [text.split(" (")[0].strip() for text in anode.locator("option").all_inner_texts()]
+    assert drawn[:4] == ["CuKa", "CuKa1", "Custom wavelength", "MoKa"], drawn
+    assert anode.input_value() == "" and wavelength.is_visible() and create.is_disabled()
+
+    anode.focus()
+    page.keyboard.type("CuKa")  # a closed list takes what is typed
+    assert anode.input_value() == "CuKa"
+    wavelength.wait_for(state="detached")
+    assert dialog.get_by_text("Debye-Scherrer, Cu Kα1/Kα2").is_visible()
+    assert create.is_enabled()
+
+    anode.select_option(label="Custom wavelength")
+    wavelength.fill("0.4139")
+    assert dialog.get_by_text("Debye-Scherrer, λ 0.4139 Å").is_visible()
+    dialog.get_by_role("button", name="Cancel").click()
+
+
 def test_the_background_graph_has_no_title_and_one_plus_minus(page):
     """Yue, 2026-12-18: "drop the title completely, since it's aleady in the
     tab. Can we drop the +- in the band size too? looks cluttered. Either use
@@ -166,19 +199,14 @@ def test_the_plan_menu_parts_its_groups_by_a_rule(page):
     page.keyboard.press("Escape")
 
 
-def test_the_history_node_stands_clear_of_the_picked_rows_bar(page):
-    page.locator(".statusbar button").first.click()
+def test_the_history_node_stands_clear_of_its_rows_edge(page):
     page.get_by_role("tab", name="History").first.click()
-    row = page.locator(".graph .grow").last
+    page.get_by_role("group", name="History view").get_by_role("button", name="Graph").click()
+    row = page.locator(".feed.graph > .row.cur")
     row.wait_for()
-    row.click()
-    page.wait_for_selector(".graph .grow.sel")
-    # the accent bar is the row's inset 3px at its left edge
-    assert "inset" in _style(row, "boxShadow")
-    bar_right = _box(row)["x"] + 3
-    index = page.locator(".graph .grow").count() - 1
-    node = _box(page.locator(".rails circle").nth(index))
-    assert node["x"] - bar_right >= 6, (bar_right, node)
+    # the current row's ground begins at its left edge, and its dot is the largest
+    node = _box(page.locator(".rails circle[r='4.5']"))
+    assert node["x"] - _box(row)["x"] >= 9, (_box(row), node)
 
 
 def test_the_export_dialog_leads_with_what_is_lost(page):
