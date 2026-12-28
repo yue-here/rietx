@@ -9466,9 +9466,12 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.reduce.SCREEN_MARGIN", "constant", tier="invariant", value=2.0,
         evidence=("moves the clock, never a verdict: a pair it settles has chi-squared above "
                   "the threshold on one axis alone (Cauchy-Schwarz), and the factor is room for "
-                  "rounding. tests/test_indexing_engines.py "
-                  "(test_the_screen_settles_a_monoclinic_harvest_in_few_tests) asserts the "
-                  "screened pass builds the plain pass's groups")),
+                  "rounding. tests/test_indexing_engines.py asserts that the screened pass "
+                  "builds the plain pass's groups "
+                  "(test_the_screen_settles_a_monoclinic_harvest_in_few_tests), and that every "
+                  "pair it settles, in six crystal systems, has a computed chi-squared at least "
+                  "this many times the threshold "
+                  "(test_a_screened_pair_is_past_the_threshold_by_the_margin)")),
     Row("rietx.indexing.reduce.SELLING_GATE_RELATIVE", "constant", tier="invariant", value=0.05,
         evidence=("the same selector without covariances, ten times the rule it stands before "
                   "(CELL_EQUALITY_RELATIVE); twice the gate gives 181 pairs, joined and "

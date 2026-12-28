@@ -2102,7 +2102,7 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
                 order = sorted(ids[lo:hi] + unbounded)
             else:
                 order = sorted(ids + unbounded)
-            mine = screen.row(red, cov, gate)
+            mine = screen.row(red, cov, gate, cand.system)
             if order and cov is not None:
                 order = np.asarray(order)
                 order = order[~surely_distinct(mine, screen.rows[order])].tolist()
@@ -2154,12 +2154,19 @@ class _ScreenRows:
 
     @staticmethod
     def row(red: np.ndarray, cov: np.ndarray | None,
-            gate: np.ndarray | None) -> np.ndarray:
+            gate: np.ndarray | None, system: str) -> np.ndarray:
         """A..F, their variances, the Selling gate inputs.  NaN where a
-        candidate has none of a kind, which the screen reads as unknown."""
+        candidate has none of a kind, which the screen reads as unknown.
+
+        A covariance that misses a direction of its system's metric counts as
+        none.  Lines that fix only a combination of A..F (l = 2h throughout)
+        leave one, at zero variance, and the χ² test weighs nothing there while
+        a single axis still sees it (``reduce.surely_distinct``)."""
+        from .reduce import spans_metric
+
         out = np.full(26, np.nan)
         out[:6] = red
-        if cov is not None:
+        if cov is not None and spans_metric(cov, system):
             out[6:12] = np.diagonal(cov)
         if gate is not None:
             out[12:] = gate

@@ -976,6 +976,28 @@ def equal_reduced_many(red_a: np.ndarray, reds_b: Sequence[np.ndarray], *,
 SCREEN_MARGIN = 2.0
 
 
+def spans_metric(cov: np.ndarray, system: str) -> bool:
+    """Does this covariance of A..F reach every metric direction ``system``
+    leaves free?  :func:`surely_distinct` may read its variances only if so.
+
+    A fit whose lines fix only a combination of two terms comes back with the
+    other combination at zero variance (``statistics.PINV_RCOND``'s cut), and
+    its A..F need not lie in what is left.  Rank is the same in the reduced
+    frame as in the engine's own, the map between them being invertible.
+
+    A direction counts from 1e-9 of the largest eigenvalue, far above rounding
+    (1e-16) and above the 1e-15 of :data:`CELL_PINV_RCOND`, so that it survives
+    in the sum of two covariances too.  The engines' full-rank fits read 1e-5
+    or more.  A wrong ``False`` only sends a pair to the χ² test.
+    """
+    from .qspace import METRIC_DOF
+    try:
+        lam = np.linalg.eigvalsh(cov)
+    except np.linalg.LinAlgError:
+        return False
+    return int(np.count_nonzero(lam > 1e-9 * lam[-1])) >= METRIC_DOF[system]
+
+
 def surely_distinct(mine: np.ndarray, theirs: np.ndarray) -> np.ndarray:
     """Which of ``theirs`` (k, 26) :func:`equal_reduced` calls distinct from
     ``mine`` (26,), read without a pseudo-inverse.  ``True`` is that verdict,
@@ -989,8 +1011,10 @@ def surely_distinct(mine: np.ndarray, theirs: np.ndarray) -> np.ndarray:
     not looked at again.
 
     The inequality holds for a Δ in the range of Σ, and two fits of one crystal
-    system give that: each vector lies in its own covariance's range, since both
-    come from one metric basis, and the range of a sum holds both.  A direction
+    system give that where each covariance spans the system's metric
+    (:func:`spans_metric`, the caller's to ask): each vector then lies in its own
+    covariance's range, since both come from one metric basis, and the range of a
+    sum holds both.  A row whose covariance does not carries NaN.  A direction
     the symmetry fixes is outside it, so an axis whose variance is rounding,
     under 1e-12 of the trace, is not read.  A NaN (no covariance, or a metric
     that is no lattice) compares false, which asks the test or stops the gate.

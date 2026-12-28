@@ -2071,9 +2071,7 @@ def test_the_screen_settles_a_monoclinic_harvest_in_few_tests(monkeypatch):
     The shape of a monoclinic trial-and-error harvest: lattices of one volume,
     each met many times at a metric moved by its own error, in two settings, so
     no verdict is cached and every candidate asks its whole volume band.  The
-    groups must be the plain pass's and the tests a small share of it.  Every
-    pair the screen settles must be one the test calls distinct, asked here of
-    each pair alone.
+    groups must be the plain pass's and the tests a small share of it.
     """
     from rietx.indexing import engines, reduce
     from rietx.indexing.qspace import cell_from_af
@@ -2097,9 +2095,7 @@ def test_the_screen_settles_a_monoclinic_harvest_in_few_tests(monkeypatch):
             cands.append(_fitted(cell, cov, "monoclinic", "trial_error"))
 
     asked = {"plain": 0, "fast": 0}
-    screened = []
-    real, real_many, real_screen = (reduce.equal_reduced, reduce.equal_reduced_many,
-                                    reduce.surely_distinct)
+    real, real_many = reduce.equal_reduced, reduce.equal_reduced_many
 
     def one(*args, **kw):
         asked["plain"] += 1
@@ -2109,32 +2105,55 @@ def test_the_screen_settles_a_monoclinic_harvest_in_few_tests(monkeypatch):
         asked["fast"] += len(reds_b)
         return real_many(red_a, reds_b, **kw)
 
-    def screen(mine, theirs):
-        out = real_screen(mine, theirs)
-        screened.extend((mine, row) for row in theirs[out])
-        return out
-
     monkeypatch.setattr(reduce, "equal_reduced", one)
     plain = engines._dedup_groups(cands, fast=False)
     monkeypatch.setattr(reduce, "equal_reduced", real)
     monkeypatch.setattr(reduce, "stacked_pinv_exact", lambda: True)
     monkeypatch.setattr(reduce, "equal_reduced_many", many)
-    monkeypatch.setattr(reduce, "surely_distinct", screen)
     fast = engines._dedup_groups(cands, fast=True)
     assert [[id(c) for c in g] for g in fast] == [[id(c) for c in g] for g in plain]
     assert 40 <= len(plain) < 60, len(plain)
     assert asked["plain"] > 5000 and asked["fast"] < 3 * len(cands), asked
 
-    # the screen's own claim, pair by pair, on the covariances it saw
-    by_red = {}
-    for cand in cands:
-        red, t = reduce.reduction(cand.fit.af)
-        by_red[red.tobytes()] = (red, reduce.reduced_covariance(cand.fit.cov_af, t))
-    assert len(screened) > 5000, len(screened)
-    for mine, row in screened[::7]:
-        (red_a, cov_a), (red_b, cov_b) = (by_red[r[:6].tobytes()] for r in (mine, row))
-        same, _chi2 = real(red_a, red_b, cov_a=cov_a, cov_b=cov_b)
-        assert not same, (red_a, red_b)
+
+@pytest.mark.parametrize("system", ["cubic", "tetragonal", "hexagonal",
+                                    "orthorhombic", "monoclinic", "triclinic"])
+def test_a_screened_pair_is_past_the_threshold_by_the_margin(system):
+    """WP-2415: the screen's bound against the χ² test's own computed number.
+
+    Pairs from the same lattice to many σ apart.  Each one the screen settles
+    must be distinct to the pair test, with the χ² of the two vectors as given
+    at ``SCREEN_MARGIN`` times the threshold or more, so rounding has the whole
+    margin to itself.  Pairs near enough to be asked must be among them."""
+    from rietx.indexing import reduce
+    from rietx.indexing.engines import _ScreenRows
+
+    rng = np.random.default_rng(24152)
+    basis = np.asarray(metric_basis(system))
+    settled = asked = 0
+    for _ in range(12):
+        af = np.asarray(af_from_cell(_random_cell(rng, system)))
+        sigma = 1e-5 * np.abs(af).max()
+        rows, pairs = [], []
+        for k in range(16):
+            g = rng.normal(0.0, 0.5, (len(basis),) * 2) + np.eye(len(basis))
+            cov = basis.T @ (g @ g.T) @ basis * sigma ** 2
+            moved = af + rng.normal(0.0, sigma * 3.0 ** (k % 6), len(basis)) @ basis
+            red, t = reduce.reduction(moved)
+            cov = reduce.reduced_covariance(cov, t)
+            pairs.append((red, cov))
+            rows.append(_ScreenRows.row(red, cov, reduce._gate_inputs(red, cov), system))
+        out = reduce.surely_distinct(rows[0], np.stack(rows[1:]))
+        for (red, cov), distinct in zip(pairs[1:], out):
+            asked += not distinct
+            if distinct:
+                settled += 1
+                same, _chi2 = reduce.equal_reduced(pairs[0][0], red, cov_a=pairs[0][1],
+                                                   cov_b=cov)
+                _same, chi2 = reduce._equal_as_given(pairs[0][0], red, pairs[0][1], cov)
+                assert not same
+                assert chi2 >= (1.0 - 1e-6) * reduce.SCREEN_MARGIN * reduce.CELL_EQUALITY_CHI2
+    assert settled > 40 and asked > 10, (settled, asked)
 
 
 def test_the_screen_answers_only_where_the_chi2_test_must_say_no():
@@ -2172,6 +2191,34 @@ def test_the_screen_answers_only_where_the_chi2_test_must_say_no():
     gate = _gate_inputs(red, cov)
     passed = np.concatenate([far, np.diagonal(cov), gate])
     assert not surely_distinct(np.concatenate([mine[:12], gate]), passed[None]).any()
+
+
+def test_a_fit_its_lines_leave_undetermined_is_never_screened():
+    """WP-2415: lines with l = 2h throughout fix A + 4C and not A or C.
+
+    The covariance then has no variance along the direction they leave, and the
+    fitted A..F differ along it, so one axis is far past the threshold where the
+    χ² test, which weighs nothing there, joins the pair."""
+    from rietx.indexing import engines, reduce
+    from rietx.indexing.engines import EngineCandidate
+    from rietx.indexing.qspace import design_matrix, refine_candidate
+
+    hkl = np.array([[1, 0, 2], [1, 1, 2], [1, 2, 2], [0, 2, 0], [1, 3, 2],
+                    [2, 0, 4], [2, 1, 4]])
+
+    def cand(stretch, seed):
+        af = af_from_cell((7.0 * stretch, 9.0, 11.0 * stretch, 90.0, 90.0, 90.0))
+        noise = np.random.default_rng(seed).normal(0.0, 1e-6, len(hkl))
+        fit = refine_candidate(design_matrix(hkl) @ af + noise,
+                               np.full(len(hkl), 1e-6), hkl, system="orthorhombic")
+        return EngineCandidate(fit=fit, system="orthorhombic", centring="P",
+                               engine="svd", hkl=hkl, line_index=np.arange(len(hkl)),
+                               n_lines=len(hkl))
+
+    pair = [cand(1.0, 1), cand(1.0 + 2e-5, 2)]
+    assert not any(reduce.spans_metric(c.fit.cov_af, c.system) for c in pair)
+    plain, fast = (engines._dedup_groups(pair, fast=f) for f in (False, True))
+    assert len(plain) == len(fast) == 1
 
 
 def test_a_harvest_that_did_not_grow_is_not_walked_again(monkeypatch):
