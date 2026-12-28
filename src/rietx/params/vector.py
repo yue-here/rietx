@@ -61,7 +61,7 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
-from ..crystallography.twins import coordinate_snapshot, keeps_landed_tensor
+from ..crystallography.twins import coordinate_snapshot, keeps_landed_tensor, mode_moved_atoms
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -1253,15 +1253,6 @@ def _candidate_sites(rec: _OriginPhase, f: tuple[int, int, int]) -> set[str]:
     return {d.rsplit(".dof.", 1)[0] for d in rec.candidates[f]}
 
 
-def _mode_moved_atoms(phase) -> set[int]:
-    """The indices of the atoms some distortion mode of ``phase`` moves."""
-    modes = phase.distortion_modes
-    if modes is None:
-        return set()
-    return {j for j in range(len(phase.atoms))
-            if any(any(v != 0.0 for v in mode.vectors[j]) for mode in modes.modes)}
-
-
 def _symmetry_position(base: str, site, site_positions) -> np.ndarray:
     """The position a site's symmetry is read at: its own, unless
     ``site_positions`` (:class:`ParameterTable`) names another."""
@@ -1288,7 +1279,7 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
     for ip, phase in enumerate(structure.phases):
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
         placed = {label for body in phase.rigid_bodies for label in body.atoms}
-        moved = _mode_moved_atoms(phase)
+        moved = mode_moved_atoms(phase)
         sites = [(_atom_paths.base(ip, phase.atoms, j), atom) for j, atom in enumerate(phase.atoms)
                  if atom.label not in placed and j not in moved]
         sites += [(f"phases.{ip}.rigid_bodies.{b}.origin", body.origin)
@@ -2300,7 +2291,7 @@ class ParameterTable:
             tuple(paths), tuple(mode.parent_invariant for mode in modes.modes),
             tuple(all(Fraction(c).denominator == 1 for c in mode.k) for mode in modes.modes),
             strains)
-        return _mode_moved_atoms(phase)
+        return mode_moved_atoms(phase)
 
     def _collect_mode_atom_coords(self, base: str, sg, phase, j: int) -> None:
         """An atom a distortion mode moves: x, y, z derived from the amplitudes.

@@ -1381,7 +1381,7 @@ def applied_twin_merges(sg, cell, xyzs: Sequence[np.ndarray | None],
     """Which sites' coinciding images the merge acts on, and which it leaves as stored.
 
     ``xyzs[j]`` is site j's stated position, ``None`` for a site that takes no
-    part (a rigid-body atom); ``occs[j]`` its occupancy.  Returns
+    part (its coordinates are derived); ``occs[j]`` its occupancy.  Returns
     ``(applied, kept)``, each ``{j: TwinMerge}``.  One gate at every boundary,
     readers included (maintainer's ruling, #1014 round 5): where the occupancy
     at the site's position, summed over every atom there with each × (images
@@ -1439,6 +1439,15 @@ def applied_twin_merges(sg, cell, xyzs: Sequence[np.ndarray | None],
     return applied, kept
 
 
+def mode_moved_atoms(phase) -> set[int]:
+    """The indices of the atoms some distortion mode of ``phase`` moves."""
+    modes = phase.distortion_modes
+    if modes is None:
+        return set()
+    return {j for j in range(len(phase.atoms))
+            if any(any(v != 0.0 for v in mode.vectors[j]) for mode in modes.modes)}
+
+
 def merge_site_twins(structure: Structure, *,
                      diagnostics: list[Diagnostic] | None = None,
                      source: str | None = None) -> Structure:
@@ -1448,10 +1457,12 @@ def merge_site_twins(structure: Structure, *,
     :data:`~.symmetry.TWIN_COORD_TOL` of its coordinates, per coordinate, is one
     atom counted twice; it is moved to the special position its orbit collapses
     to, and one ``SITE_TWINS_MERGED`` warning per site is appended to
-    ``diagnostics``.  A split site, a site already on its position and a
-    rigid-body atom (the body's pose writes it; a body across a symmetry
-    element is the body's own question, #876) are left alone.  Returns the
-    argument itself when nothing moved, and never mutates it.
+    ``diagnostics``.  A split site, a site already on its position and an atom
+    whose coordinates something else writes are left alone: a rigid-body atom
+    (the body's pose; a body across a symmetry element is the body's own
+    question, #876) and an atom a distortion mode moves (its amplitudes; the
+    parameter table refuses a coordinate moved away from them, #2641).
+    Returns the argument itself when nothing moved, and never mutates it.
 
     A moved site is also made fit for its new position: coordinates the
     position fixes lose ``vary``, and an anisotropic tensor is projected onto
@@ -1480,13 +1491,15 @@ def merge_site_twins(structure: Structure, *,
         except (ValueError, RuntimeError):
             continue             # the symbol's own refusal is someone else's
         bodied = {label for body in phase.rigid_bodies for label in body.atoms}
+        placed = mode_moved_atoms(phase) | {
+            j for j, a in enumerate(phase.atoms) if a.label in bodied}
         cell = phase.cell.lengths_angles()
         atoms = list(phase.atoms)
         stated = {j: np.array([a.x.value, a.y.value, a.z.value])
                   for j, a in enumerate(atoms)}
         applied, kept = applied_twin_merges(
             sg, cell,
-            [None if a.label in bodied else stated[j] for j, a in enumerate(atoms)],
+            [None if j in placed else stated[j] for j in range(len(atoms))],
             [a.occ.value for a in atoms])
         found = {**applied, **kept}
 

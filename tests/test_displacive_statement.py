@@ -51,6 +51,7 @@ import rietx as rx
 from rietx.crystallography.cif import structure_from_cif
 from rietx.crystallography.magnetic.isotropy import distortion_candidates
 from rietx.crystallography.representation import distortion as D
+from rietx.crystallography.twins import merge_site_twins
 from rietx.params.vector import ParameterTable
 from rietx.schemas.structure import Structure
 
@@ -1073,3 +1074,31 @@ def test_march_dollase_on_a_stated_child_averages_over_the_childs_group():
     assert gap((1, 1, 1), (1, 1, -1), {}) < 1e-12            # parent-related at the parent
     assert gap((1, 1, 1), (1, 1, -1), moved) > 1e-3          # and only there
     assert gap((1, 1, 1), (1, 2, 1), moved) > 1e-3
+
+
+@pytest.mark.parametrize("y", [-0.2501, -0.2504])
+def test_an_atom_its_modes_place_near_a_special_position_stays_there(y):
+    """#2641: the twin merge moved O4 onto the mirror at y = -1/4, and the table then
+    refused the coordinate its amplitudes do not give, in ``fit`` and on a checkout."""
+    phase = D.displacive_statement(lamno3_parent(), lamno3_child(), LAMNO3_T).phase
+    j = [a.label for a in phase.atoms].index("O4")
+    record = phase.distortion_modes
+    m, mode = max(enumerate(record.modes), key=lambda im: abs(im[1].vectors[j][1]))
+    placed = record.base[j][1] + sum(q.amplitude.value * q.vectors[j][1] for q in record.modes)
+    ref = rx.Refinement(Structure(phases=[phase]), neutron())
+    ref.set_values({f"phases.0.distortion_modes.modes.{m}.amplitude":
+                    mode.amplitude.value + (y - placed) / mode.vectors[j][1]})
+    tt = np.arange(11.0, 135.0, 0.25)
+    flat = rx.PatternData(two_theta=tt.tolist(), intensity=[300.0] * len(tt))
+    ref.fit(flat, plan=rx.RefinementPlan(stages=[
+        rx.Stage(name="background", turn_on=["instrument.background.c0"])]))
+    ref.checkout(ref.history.head)
+    assert ref.structure.phases[0].atoms[j].y.value == pytest.approx(y, abs=1e-9)
+    # an atom no mode moves is still merged: Mn, a little off the inversion centre
+    k = [a.label for a in phase.atoms].index("Mn2")
+    off = ref.structure.model_copy(deep=True)
+    off.phases[0].atoms[k].x.value += 2e-4
+    found = []
+    merged = merge_site_twins(off, diagnostics=found)
+    assert [d.code for d in found] == ["SITE_TWINS_MERGED"]
+    assert merged.phases[0].atoms[k].x.value == phase.atoms[k].x.value
