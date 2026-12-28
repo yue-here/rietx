@@ -1,6 +1,6 @@
 # WP-2427 — A meaning beside each field of the other models
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here
 Track: The repo's own process
 Depends on: 2027 (where the text lives, how the page shows it, the gate)
 Priority: P3 2026-12-28 — as WP-2027: a reader can still find most of these in the class's prose
