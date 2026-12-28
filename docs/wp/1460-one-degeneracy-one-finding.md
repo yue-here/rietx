@@ -1,6 +1,6 @@
 # WP-1460 — one degeneracy, one finding
 
-Milestone: unscheduled · Status: ✅ 2026-12-28 — correlated parameters are one row per group, built per stage, and the two workarounds are undone
+Milestone: unscheduled · Status: ✅ 2026-12-28 — correlated parameters are one row per group, built per stage, and the two workarounds are undone (PR #2676)
 Track: What fires, and what stays silent
 Depends on: 1990 soft (its PR #1475, which the grouping waited for, merged 2026-12-28; its Pawley task can remove rows); 1454 soft (it removed the commonest source); 1302 soft (the render cap)
 
