@@ -2451,11 +2451,18 @@ class SolvedLines(Base):
     reach the list a solve ran on cannot be recovered from the answer alone:
     judged again there, the line can drop out and the curve is not the fit's.
     Like a Le Bail intensity it is state, and it is stored.
+
+    Attributes
+    ----------
+    tof_range
+        The first and last flight time fitted, in µs. The list holds for this
+        range only, and a fit of another range makes its own.
+    hkl
+        One list per phase, in the phases' order: the ``[h, k, l]`` of each line
+        past the margin. An empty list is a phase with none.
     """
 
-    #: the first and last flight time fitted, µs: the list is of this range
     tof_range: tuple[float, float]
-    #: per phase, the hkl of its lines past the margin, ``[]`` for none
     hkl: list[list[list[int]]]
 
 
@@ -2498,6 +2505,13 @@ class PatternResult(Base):
     pattern's residual block (1.0 = unit weight, each point's own esd
     governs); it is also recorded in ``Provenance.notes`` so a non-unit
     weighting is never silent.
+
+    Attributes
+    ----------
+    solved_lines
+        On a time-of-flight bank, the lines past the margin of its data that the
+        fit was solved with. ``JointRefinement.refit(result=)`` solves with them.
+        ``None`` on an angle scan and on a result written before the field.
     """
 
     label: str = ""
@@ -2532,10 +2546,6 @@ class PatternResult(Base):
     #: A satellite (WP-1326) is ``[h, k, l, m]`` — its parent H and its order —
     #: because H alone does not identify it; a nuclear row keeps three.
     tick_hkl: dict[str, list[list[int]]] = Field(default_factory=dict)
-    #: On a time-of-flight bank, the lines past its margin the fit was solved
-    #: with, one list per phase in the phases' order (#2531).
-    #: ``JointRefinement.refit(result=)`` solves with them.  ``None`` on an
-    #: angle scan and on a result written before the field.
     solved_lines: SolvedLines | None = None
     #: This pattern's own radiation, which a joint fit's other patterns
     #: need not share (WP-2042); :meth:`RefinementResult.for_pattern` swaps
