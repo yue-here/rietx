@@ -133,7 +133,8 @@ For a format that reports only at build, that tuple is always empty and says not
 A project file states a whole experiment, and `to_structure` builds the phases.
 Two codes name what you would otherwise miss, with the file's own values:
 
-- [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried), a warning. The file's fit used a term that changes the intensities, such as a March–Dollase ratio, an extinction or an absorption. The structure built here has none, so rietx computes other intensities until you declare the term. A `.gpx` carries a March-Dollase ratio, an extinction and a texture [where one conversion holds](foreign-models.md#march-dollase-extinction-and-stephens-strain). A CIF that counts attached hydrogens without giving their positions is named here too.
+- [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried), a warning. The file's fit used a term that changes the intensities, such as a March–Dollase ratio, an extinction or an absorption. The structure built here has none, so rietx computes other intensities until you declare the term. A `.gpx` carries a March-Dollase ratio, an extinction and a texture [where one conversion holds](foreign-models.md#size-strain-march-dollase-and-extinction). A CIF that counts attached hydrogens without giving their positions is named here too.
+  An X-ray polarisation is named where an `Instrument` preset sets another K at the file's wavelength: 0.5 at a tube's Kα line, 0.99 elsewhere. A wrong K moves every B and barely moves Rwp, so set the file's value on the instrument and hold it. `fullprof.to_instrument`, `gsas2.to_instrument` and `topas.to_instrument` set it for you.
 - [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried), an info. The file departs from the usual refinement, for example with an excluded region, an anisotropic broadening or a phase the fit did not use. It also names every record or key the reader does not know.
 
 A term at its off state, such as a ratio of 1, is not named.
@@ -269,6 +270,13 @@ An emission line's `la` or `lo` that the reader cannot read, with no `: 0`, is r
 `occ Ni n` with `n` declared nowhere, and `occ Ni q 0.5` where `q` is both a parameter and a keyword of a site, are read as an occupancy of 1.
 In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
 
+A phase can also leave out a cell value altogether.
+A value that the space group ties or fixes is not reported, such as `b` and the angles of a cubic cell.
+A hexagonal phase has to state `ga 120`: without it γ is read as 90°, and the first calculation refuses the cell.
+Where the space group leaves the value free, `to_structure` reads a missing length as `a` and a missing angle as 90°, and [`TOPAS_CELL_VALUE_MISSING`](diagnostics-projects.md#topas_cell_value_missing) names each one.
+A `P21/c` phase with no `be` is read with β = 90°, for example.
+Add the value to the file, or set it on the structure before a fit.
+
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).
@@ -323,6 +331,10 @@ It leaves a path as it is, and says why in `TopasConstraints.skipped`, when:
 - the parameter table refuses the tie.
 
 `to_structure(scale="rietx")` converts TOPAS's scale from what the file states about its radiation: ÷ 100 under `neutron_data`, and ÷ K under `LP_Factor`.
+It also multiplies by the `la` of the file's reference emission line, because TOPAS's pattern grows with `la` and rietx's first line has weight 1.
+A tube macro such as `CuKa5(…)` states no `la`, and that factor is then left out.
+It is also left out, with no diagnostic, where a line's `la` or `lo` is missing or does not read, where two `lam` cards state different lines, and under `no_th_dependence`.
+Multiply the scale by the reference line's `la` yourself in those cases.
 It refuses a file stating neither.
 A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)).
 The magnetic widths and the extinction come back from parameters named `p<i>_magnetic_lor_size`, `p<i>_magnetic_lor_strain` and `p<i>_extinction`, since TOPAS has no keyword for them.

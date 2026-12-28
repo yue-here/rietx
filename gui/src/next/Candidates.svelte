@@ -54,7 +54,7 @@
   import type { CandidateOverlay } from "../lib/plot";
   import { levelWord } from "../lib/report";
   import type { RunState } from "../lib/stream";
-  import { serverScript, type Say } from "./console";
+  import { structureScript, type Say } from "./console";
   import { tip } from "../lib/keys";
   import { escapeDrops } from "../lib/typedbox";
 
@@ -204,8 +204,8 @@
   async function screenExtinctions(i: number) {
     failure = "";
     try {
-      await api.screenExtinctions(i);
-      say("call", `screen = rx.determine_extinction_symbol(data, result.candidates[${i}], instrument)`, null);
+      const run: any = await api.screenExtinctions(i);
+      say("call", run.api_call, null);
     } catch (exc) {
       failure = (exc as Error).message;
     }
@@ -217,7 +217,11 @@
     try {
       // Pawley is the structure-free default (the maintainer, 2026-11-23)
       const a = await api.adoptCandidate(pending.index, pending.group ?? undefined, "pawley");
-      if (a?.api_call) say("call", a.api_call, serverScript(a.api_call));
+      // the candidate is this window's, so the script carries the cell adopted
+      if (a?.api_call) {
+        say("call", a.api_call, structureScript(a.structure));
+        for (const line of a.calls ?? []) say("call", line);
+      }
       pending = null;
       onadopted();
     } catch (exc) {
@@ -443,9 +447,9 @@
       // the settings pressed just before are on their way: the search reads them
       await wire;
       const sent = [...asked];
-      await api.index();
+      const run: any = await api.index();
       runAsked = sent;
-      say("call", "result = rx.index_pattern(peaks, data=data, instrument=instrument)", null);
+      say("call", run.api_call, null);
     } catch (exc) {
       failure = (exc as Error).message;
     }

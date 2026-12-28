@@ -28,7 +28,7 @@
    * person did not type steps aside when a filter is set: the two together
    * would leave an empty list.
    */
-  import { type Say } from "./console";
+  import { structureScript, type Say } from "./console";
   import { api } from "../api";
   import { entryLines, noteTone, siteLines, symbolChanged } from "../lib/symmetry";
   import SymbolText from "../SpaceGroup.svelte";
@@ -174,9 +174,9 @@
     busy = true;
     error = "";
     try {
-      await api.setSymmetry(phase, wanted);
+      const answer: any = await api.setSymmetry(phase, wanted);
       say("call", `structure.phases[${phase}].space_group = ${JSON.stringify(wanted)}  # ref.edit(structure=…)`,
-          null);
+          structureScript(answer.structure));
       onchanged();
       onclose();
     } catch (exc) {

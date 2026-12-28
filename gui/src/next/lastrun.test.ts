@@ -107,6 +107,8 @@ describe("the two runs", () => {
     expect(tickedCall(false, false)).toBe("p.fit(plan=rx.PlanSpec(stages=[...]), staged=False)  # the ticked parameters");
     expect(planCall({ doc: { plan: { stages: [] } } })).toBe("p.fit(plan=p.doc.plan)");
     expect(planCall({ doc: {} })).toBe('p.fit(plan="mccusker_default")');
+    // every phase marked Pawley, which the project's mode does not say
+    expect(planCall({ doc: { mode: "rietveld" }, method: "pawley" })).toBe('p.fit(plan="pawley_default")');
   });
 
   it("names a run of the first choice in History by its button", () => {

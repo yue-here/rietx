@@ -46,6 +46,45 @@ promise stages every break).
 
 ### Inherited
 
+- **2026-12-26, from hunt 13: a weight column with nulls at its ends is dropped whole, and with it the points
+  the authors left out.** This bears on the ruling of 2026-10-26 (#1181), so it is Yue's. Of 431 powder
+  deposits read from the COD, 404 state `_pd_proc_ls_weight`, and 180 of those hold `.` on some rows.
+  In 177 the nulls are only at the two ends, and in 176 the calculated column is null on the same rows, which
+  is how GSAS writes a point outside its range. The reader then drops the column. 107 of the files also
+  hold zero weights, whose exclusion is lost. In 51 of 171 the file's σ differs from the Poisson one by more
+  than 1.2 times, and in 16 by more than 3. The only word is the info `PATTERN_WEIGHT_UNUSABLE`.
+
+  *What it does to a fit.* COD 2300558 (NiSi in a diamond cell, synchrotron) has 594 nulls, every
+  point past 25.5°. The detector reads zero past 31.1°. As read, it fits at Rwp 0.273 with a 0.034 Å too long.
+  With the file's zero and null weights as exclusions it fits at 0.027 with a 0.0046 Å short, 1.1 esd (published
+  Rwp 0.011).
+
+  *Options.* (a) A null weight at either end of the column, where the file's calculated column is null
+  too, is a point the authors left out: weight zero, by `PATTERN_ZERO_WEIGHT_EXCLUDED`'s route and count. A null inside
+  the range still drops the column. (b) Any null is such a point. (c) As now. *Lean:* (a). The file says it
+  twice, and `docs/practice.md` reads GSAS-II's unused code to the same intent. The ruling was made on the
+  column as a whole, before this count.
+
+  *Counted by kind, 2026-12-27 (all 404).* 97 files leave out a range: 20 or more `.` rows at one end or both, with the
+  calculated column `.` on exactly the same rows, and a median of 47 % of the file's points. 80 have one `.`, on the
+  last row. 3 state `?` on every row, a missing column. No null stands inside a range. Where the authors also
+  say in words what they left out, the ends agree (2242861 below 3°, 4001888 above 39.2°). The pdCIF dictionary gives a
+  zero the meaning "not used for refinement" and a null none, so it does not settle this. Fox does use the
+  column, point by point, which the ruling's survey had not found (`docs/practice.md`). A fifth option:
+  (d) the column stays dropped, and the zeros in it, the dictionary's own mark, still exclude their points (107 files).
+  A sixth: (f) the exclusions of (a) with the Poisson σ kept, which leaves the ruling's σ half as it stands. 4 of the 177
+  columns look like esds. The file's σ is off the Poisson one by over 1.2 times in 47 of the 97 and 4 of the 80.
+  The blind check of 2026-12-27 found that the ruling covers the case, and picked (a) for `.` alone. If (a) is ruled,
+  `PATTERN_ZERO_WEIGHT_EXCLUDED`'s message ("carry _pd_proc_ls_weight = 0") needs other words and the share of points.
+  *Answered 2026-12-27.* Yue left the call to Claude's judgement. **Settled by Claude: (f).** The range is excluded, and σ
+  stays as the ruling of 2026-10-26 has it. (a) had been built ahead of the answer (§ Handover log).
+- **2026-12-26, from hunt 13: a case for Ruling 23's origin warning.** The TiO₂ CIF of Zenodo 24091690 states
+  `I 41/a m d` with origin-2 coordinates and no operators. rietx keeps origin 1 and warns, naming O16 Ti8
+  against O8 Ti4. A user who reads past it gets 5.0 wt% of it in a four-phase mixture where origin 2
+  gives 11.8 and GSAS-II 12.4(10). Rwp is 0.146 and 0.145, so the fit does not show it. The warning is the reader's, and
+  `summary(deliverable='qpa')` does not repeat it unless the caller hands the reader's list on
+  ([2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md)'s subject). Nothing is asked.
+
 - **2026-12-23, from WP-2416: `LINE_DISPERSION_TOL` and its refusal are gone.** An emission line
   whose f′ or f″ differs from line 0's by more than 0.5 % of Z has a structure factor of its own
   (`LINE_SHARE_TOL`). § Rulings 16 has nothing left to approve for the old number. The merge of
@@ -358,6 +397,78 @@ check's rule, so it warns past the printed digits and refuses from 0.5 %. `_OCCU
 reading defaults.
 
 ## Handover log
+
+### 2026-12-27 (last) — the possible-peak-list warning is taken out (ghostshift runner)
+
+Settled by Claude through the decision funnel, checked blind.
+`PATTERN_MAY_BE_PEAK_LIST` goes, with the even-step test behind it.
+Grounds: nothing is built before a case needs it, and no real `.pks` or `.udi` file is known.
+A `.pks` or `.udi` that does not read as plain columns is refused as before.
+A bare list of eight or more reflections under one of those names opens as a scan, as in 1.14.
+
+### 2026-12-27 (last) — the net column's warning becomes a number on its note (ghostshift runner)
+
+Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them." Item 13.
+`PATTERN_NET_HAS_BACKGROUND` and its bar of 5σ are gone.
+The number, the column's smallest y/σ, is the value of `PATTERN_INTENSITY_NET`, and a sentence of its message.
+No intensity, σ or fitted number changes.
+
+### 2026-12-27 (later) — the range the authors left out is excluded, and σ stays as it was (ghostshift runner, batch 30)
+
+Yue left the call to Claude's judgement on 2026-12-27. **Settled by Claude, checked blind: option (f)** of the first item under
+§ Inherited. It replaces the build of the entry below in two ways.
+
+- *σ.* An empty weight still drops the column to the Poisson σ, and `PATTERN_WEIGHT_UNUSABLE` still says so. That is the
+  ruling of 2026-10-26. A zero weight in such a column, or beside an su, excludes nothing, as before.
+- *The message* now says how to fit the points again, and quotes `_pd_proc_info_excluded_regions` where the file has it.
+
+*The blind check* picked (f) too. It called leaving the zeros unread a lean: if the zeros of the 107 files stand in
+contiguous runs inside the scan, excluding them as well is the next step. That was not counted.
+
+A run is excluded only where the weight and every calculated column are `.`, at an end of the scan, whichever item gave σ.
+The entry's fits were run on (a) and were not repeated. The one file where the two σ differ, 2243204, has both numbers there. A project saved before keeps its points, and its note says how to leave them out.
+
+### 2026-12-27 — a range the authors left out is excluded, built ahead of the answer (ghostshift runner, branch `ahead-1227`)
+
+*(Changed the same day: the entry above.)* This is option (a) of the first item under § Inherited.
+
+*Built.* A run of `.` weights at an end of the scan, on points whose calculated intensity is `.` too, becomes an ordinary
+excluded region (`pdcif._left_out_ends`). `PATTERN_ZERO_WEIGHT_EXCLUDED` gives the number of points, their share and the 2θ
+spans. Any other null still drops the column. The regions live in `PatternData.excluded_regions`, so a project, a series and a
+plain pattern keep them, and no stored key is new.
+
+*Two premises of the item were wrong.* 55 of the 97 files take σ from an su, so the reader never looked at their weight column
+and said nothing at all. The marks are now read whichever item gave σ. And the choice between the file's weights (a) and Poisson
+weights (f) matters in one file: of the 66 readable deposits with 20 or more excluded points and σ from the weights, only 2243204
+has σ off √y by more than 1.2 times anywhere in the fitted range. The 47 files counted before are those with an su.
+
+*Fitted both ways.* Six of the 97, chosen before any fit, with one recipe: `mccusker_structural`, 12 background terms, no
+restraints. The seventh is the file where the weights differ. "Cell" is the largest difference of a, b and c from the published one.
+
+| COD | Data | Points left out | Rwp all / excluded / authors | Cell, ppm, all / excluded |
+|---|---|---|---|---|
+| 2300655 | synchrotron, diamond cell | 41 % | 0.049 / 0.0063 / 0.0075 | 83 000 / 5 560 |
+| 4002100 | synchrotron | 73 % (77 % with the zeros) | 0.122 / 0.053 / 0.043 | 776 / 233 |
+| 2242861 | laboratory Mo | 24 % | 0.0350 / 0.0347 / 0.0214 | 1 290 / 503 |
+| 4001054 | neutron | 40 % (44 % with the zeros) | 0.067 / 0.047 / 0.065 | 1 448 / 1 367 |
+| 4000747 | laboratory Cu | 17 % | 0.0206 / 0.0201 / 0.0143 | 1 236 / 1 108 |
+| 4003332 | synchrotron | 58 % | 0.049 / 0.034 / 0.047 | 109 / 121 |
+| 2243204 | synchrotron | 65 % | 0.121 / 0.108 / 0.101 | 36 / 70 (Poisson σ: 37, Rwp 0.113) |
+
+The two Rwp columns cover different points, so the cell is the comparison. It moves nearer the authors' by a factor of 2.6 to 15 in
+2300655, 2242861 and 4002100, and is no better or worse than the esd in the other four (109 and 121 ppm in 4003332 are 1 and 2 esd).
+The large gain is where the scan runs past the edge of the detector, in a diamond cell. Without restraints the atoms do not land on the published places: the worst is
+1.8 Å off in 2242861, 3.5 Å in 2300655 and 5.0 Å in 4003332, and in the last two the exclusion made it worse (0.7 and 1.4 Å).
+NiSi (2300558) does not converge to a good cell with this recipe; § Inherited has the earlier fits.
+
+*Settled by Claude, checked by a second agent* (which could see the code): the marks are read whichever item gave σ; `.` marks a
+point and `?` does not, by CIF's own definitions; the existing code carries it; a project saved before keeps its points and its σ,
+and the note gives the call that leaves the points out. The check found that note wrong where the user had already excluded a wider
+region, and it is fixed.
+
+*Seen on the way, not fixed.* A report on a fit with many reflections can outlast the fit by far. `summary()` on 4002100 with every
+point (49 499 points to 150°) had not finished after 14 minutes and held 7.9 GB, against 337 s for the fit. The time goes in
+`report/texture.py` (`_Heights`, a dense solve over the reflections, and the search for r).
 
 ### 2026-12-26 (later) — a code of its own for missing points, and two rulings on readers
 
