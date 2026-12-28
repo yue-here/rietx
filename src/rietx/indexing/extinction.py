@@ -1295,7 +1295,8 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     - GSAS-II fluorapatite, FWHM 0.11° at 90°: held −6250 to +3000 (0.72° and
       0.34°), refined first −5750 to +7000;
     - round-robin corundum, FWHM 0.22° at 90°: held −5100 to +8500 (0.59° and
-      0.96°), refined first −5000 to +14250.
+      0.96°), refined first −5000 to +14250, counted from the SRM 676a
+      certified cell, which this specimen is not.
 
     Past an edge the screen abstains or returns a wrong class: the synthetic
     held 600 ppm short returns ``P 1 21 1``.  The ranges are no guarantee for
@@ -1306,8 +1307,9 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     weighted power unexplained, every absence test would read that misfit, so
     the screen still ranks the classes but sets ``status="unreliable"``, says
     ``EXTINCTION_SCREEN_UNRELIABLE`` and :meth:`ExtinctionScreen.best_or_none`
-    abstains.  A cell the prefit could not bring into its basin (0.4 % off at
-    synchrotron resolution) lands here rather than on a confident wrong class.
+    abstains.  A cell the prefit could not bring into its basin usually lands
+    here rather than on a confident wrong class, but not always: corundum 0.7 %
+    short passes at 0.705 and returns ``R - - -``.
     ``perfect_fit_rwp_net`` beside it is what a fit leaving only the noise
     would read, and the diagnostic says from the pair whether the data are too
     weak for the bound or the reference misfits them.  The denominator is the

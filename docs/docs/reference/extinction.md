@@ -112,6 +112,7 @@ The shift is how far the error at each end moves a line at the top of the fitted
 | round-robin corundum, 20–90° | `R - c -` | 0.22° | −5100 to +8500 ppm | 0.59°, 0.96° | −5000 to +14250 ppm | 0.58°, 1.60° |
 
 The errors are counted from the cell the pattern was computed with, GSAS's refined cell and the SRM 676a certified cell.
+The corundum specimen is not SRM 676a (`tests/data/qarr/corundum.prn`), so that cell is a reference point and not a certified value for this specimen.
 The cell-free fit of the default lands 14, 165 and 271 ppm short of those.
 On fluorapatite `best_or_none` returns `None` over the whole range, the right cell included, because [one testable line](#on-real-data) is too little evidence.
 
@@ -132,13 +133,13 @@ The screen abstains either way: `P c - a` leads the specimen's `P c - n` by ΔBI
 When the absence-free class's own fit leaves more than half of the net signal's weighted power unexplained, every absence test would read that misfit.
 `ExtinctionScreen.reference_rwp_net` is that quantity, the weighted misfit over the net signal, taken against the peak picker's background envelope so no fit can move it, and `rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` is the bound (1/√2, after Toby {cite}`toby2006`).
 Above it the screen still ranks the classes, sets `ExtinctionScreen.status` to `"unreliable"`, says [`EXTINCTION_SCREEN_UNRELIABLE`](diagnostics-indexing.md#extinction_screen_unreliable), and `ExtinctionScreen.best_or_none` returns `None`.
-A cell outside the basin the screen can refine it from lands there rather than on a confident wrong class.
+A cell outside the basin the screen can refine it from usually lands there rather than on a confident wrong class.
 On a synthetic Si pattern at synchrotron resolution that basin ends between 1 % and 1.5 % long with the cell-free fit, and below 0.4 % with the cell held; the two out-of-basin cells read 0.78 and 0.79 against 0.02 at the true cell.
 Real patterns behave the same way.
 The round-robin corundum at 1.02 times the SRM 676a certified cell reads 0.87, where the certified cell reads 0.15.
 The GSAS-II fluorapatite at 0.99 times its cell reads 0.85, where its own cell reads 0.11.
 In both the cell-free fit leaves the cell more than 1 % off.
-The gate is not proved to catch every such cell.
+The gate does not catch every such cell: corundum about 0.7 % and 1.5 % too short passes it, as [above](#the-cell-it-is-screened-at).
 Under the Le Bail pre-fit the screen ran before 1.14, the PbSO₄ X-ray pattern at 0.99 times its index cell was left 0.2 % short and read 0.26, under the bound.
 The Pawley pre-fit brings that cell back to within 0.014 %, where it reads 0.12.
 
