@@ -599,6 +599,43 @@ def test_a_centre_with_too_many_ligands_is_drawn_without_its_polyhedron(lab6, mo
     assert drawn["atoms"] and drawn["polyhedra"] == [] and "possible ligands" in drawn["note"]
 
 
+def test_a_cell_too_small_to_list_its_images_is_drawn_without_them(lab6, monkeypatch):
+    """Below 0.1 Å the images within a ligand search are too many to hold, and
+    listing them filled the memory before the screen's bound was reached.
+
+    LaB6's widest search lists 2 401.  At that bound the picture is unchanged,
+    and one under it no polyhedron is drawn and the note counts the ligands.
+    """
+    listed = []
+    orbit = s3._orbit
+
+    def seen(*args):
+        out = orbit(*args)
+        listed.append(len(out["cart"]))
+        return out
+
+    monkeypatch.setattr(s3, "_orbit", seen)
+    whole = s3.build(lab6)
+    assert max(listed) == 2401
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 2401)
+    assert s3.build(lab6) == whole
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 2400)
+    cut = s3.build(lab6)
+    assert cut["polyhedra"] == [] and cut["bonds"] == whole["bonds"]
+    # the density's estimate of the 264 B round La
+    assert "up to 270 possible ligands" in cut["note"], cut["note"]
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 4_000_000)
+    # 11 million images unbounded: 1.4 GB, so a lost bound fails here and
+    # does not fill the machine
+    tiny = lab6.model_copy(deep=True)
+    for k in "abc":
+        getattr(tiny.phases[0].cell, k).value /= 40.0
+    listed.clear()
+    drawn = s3.build(tiny)
+    assert listed and max(listed) == 0
+    assert drawn["atoms"] and drawn["polyhedra"] == [] and "possible ligands" in drawn["note"]
+
+
 def test_every_bond_ends_on_an_atom_that_is_drawn(lab6):
     """Found by looking at the picture, not at the payload.
 
