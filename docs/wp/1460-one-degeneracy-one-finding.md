@@ -327,7 +327,10 @@ reachable.
   `auto_background`'s default spline again, and tutorial 01 no longer gives the flood as its reason. Tutorial 02b reads the group row.
   `docs/practice.md` § How many findings several tangled parameters make is the survey. The air-term task was already decided by WP-2017.
 
-  *Measured* (Windows, `[dev]`, no jax). FASTCOUNTS The suite-alarm pin moved, since
+  *Measured* (Windows, `[dev]`, no jax). Fast suite on current main merged in: 28305 passed, 655 skipped, 30 xfailed. Main's own count was
+  not measured here. Nine tests are new, 0.02 s together, and one was renamed. The slow rows of 13 files that read these codes: 88 passed, 1 xfailed.
+  The full suite did not run. The ten fixture files re-run with the grouping in place: 2204 flagged pairs became 187 rows, one for each component, on every call.
+  The suite-alarm pin moved, since
   each pair row was a warning under a purpose: warnings per standard fall from 4.125 to 2.75 under calibration, and from 1.0 to 0.5
   under cell. On the worked example the spline gives the Chebyshev's cell to 0.1 esd and every Biso within 1.4, with no correlation row
   either way. Its Layer 1 report abstains where the Chebyshev's did not. FAP.XRA's last channel reads zero counts and pulls both
