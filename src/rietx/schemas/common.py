@@ -764,9 +764,10 @@ class _InheritsDeclaredDefaults(Base):
 
     **The two passes are told apart by :data:`_ASSIGNING`**, which
     ``__setattr__`` sets to its class and the validator clears as it reads it.
-    That pass runs before pydantic validates the assigned value, so a model
-    built from a dict inside that value (``phase.atoms = [{...}]``) finds it
-    cleared and inherits.  ``info.field_name`` cannot tell them apart.
+    That pass runs before pydantic validates the assigned value, so a model of
+    the same class built from a dict inside that value finds it cleared and
+    inherits.  A model of another class (``phase.atoms = [{...}]``) never
+    matches it.  ``info.field_name`` cannot tell them apart.
     Before pydantic 2.12 it is ``None`` on both passes.  From 2.12 a model
     nested in a parent is given the parent's field name, so every nested dict
     read as an assignment and lost its declared range.
@@ -822,7 +823,8 @@ class _InheritsDeclaredDefaults(Base):
                 raise ValidationError.from_exception_data(cls.__name__, [{
                     "type": "value_error", "loc": (name,), "input": value,
                     "ctx": {"error": exc}}]) from None
-        token = _ASSIGNING.set(cls)
+        # a property's setter runs no validator, so none would clear the mark
+        token = _ASSIGNING.set(cls if name in cls.model_fields else None)
         try:
             super().__setattr__(name, value)
         finally:

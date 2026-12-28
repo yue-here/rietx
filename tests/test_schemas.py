@@ -411,7 +411,8 @@ def test_inheriting_does_not_touch_the_callers_parameter_on_any_class():
 
 
 def _inheriting_classes():
-    """Every class that inherits declared ranges, found by walking the family."""
+    """Every class that inherits declared ranges, found by walking the family,
+    apart from this file's own."""
     from rietx.schemas.common import _InheritsDeclaredDefaults
 
     seen, stack = [], list(_InheritsDeclaredDefaults.__subclasses__())
@@ -420,7 +421,7 @@ def _inheriting_classes():
         if cls not in seen:
             seen.append(cls)
             stack.extend(cls.__subclasses__())
-    return seen
+    return [cls for cls in seen if cls.__module__ != __name__]
 
 
 def _minimal_instance(cls):
@@ -596,6 +597,30 @@ def test_a_dict_assigned_inside_an_inheriting_class_inherits():
         phase.no_such_field = 1
     base = phase.model_dump(exclude={"lor_size"})
     assert Phase(**base, lor_size={"value": 0.01}).lor_size.min == 0.0
+
+
+class _Nested(Atom):
+    """An atom holding one of its own kind, with a property that builds one."""
+    child: "_Nested | None" = None
+
+    @property
+    def twin(self):
+        return self.child
+
+    @twin.setter
+    def twin(self, data):
+        self.child = type(self)(**data)
+
+
+def test_only_the_assignments_own_pass_takes_the_mark():
+    """The mark is cleared as it is read, so a model of the assigned class
+    inside the value is built and inherits.  A property's setter runs no
+    validator, so it leaves no mark for the model it builds."""
+    outer = _Nested(**_sparse_atom())
+    outer.child = _sparse_atom(child=_sparse_atom())
+    assert (outer.child.occ.min, outer.child.child.occ.min) == (0.0, 0.0)
+    outer.twin = _sparse_atom()
+    assert outer.child.occ.min == 0.0
 
 
 def test_a_nested_dict_stating_an_infinite_bound_keeps_it():
