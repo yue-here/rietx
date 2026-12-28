@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (free to start: #2018 merged 2026-12-22), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2026-12-28 — R11 marks a joint fit's strain esds too (PR #NNNN). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -873,6 +873,13 @@ what it costs here.
       windows goes to Mike. Settled by Claude under Rule 5 *Direction* and
       `/pr-review`'s contributor order, checked blind (handover, 2026-12-20).
       2026-12-22: #2018 merged, so the measurement can start.*
+      *Measured 2026-12-28 (handover): no joint fit of measured data ends past its
+      tolerance (0.04 % lost at most against 2 %, or 8e-6 against 1e-3 after a closing
+      stage). Three synthetic X-ray + X-ray fits do, at their own plans. A
+      re-solve moves the specimen's size width by 2-3 esd in two of them,
+      onto its known value in the one checked. Recommended: build R7's one
+      re-solve in the joint runner. Its trigger on a time-of-flight bank,
+      whose `window_loss` is `None`, is Mike's.*
 - [x] The Stephens cone's step on a large Pawley block. On the user's case the
       Stephens fit spends 84 % of its time in `scipy.optimize.nnls`, inside the
       least-distance problem `lm._solve_constrained_step` builds over every
@@ -1019,6 +1026,160 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-28 — a joint fit marks a strain esd the solver's floor sets; three joint fits end on stale windows (joint runner; PR #NNNN)
+
+A joint fit no longer prints an anisotropic strain esd that is the solver's convention and not the
+data's. It leaves that esd out and says why, as a single fit has done since 1.14.0, and no refined
+value moves. The second task was a measurement. Three joint fits in the tests end with their peaks
+cut off by windows sized before the peaks broadened. On the one with a known crystallite width, the
+joint fit lands 2.3 esd off it, while each pattern fitted alone comes out right. All three are
+synthetic, and no joint fit of measured data does this. The repair is not built.
+
+**Done.**
+- *R11 in a joint fit.* `run_multi_least_squares` runs `least_squares._face_esd_ratios`, the single
+  fit's function, which now takes the models, tables and column maps of a stack. A single fit is a
+  stack of one. The covariance is the joint one, with its weights, and each pattern's σ²(M) is read
+  at that pattern's own floor. `_strain_face_diagnostics` writes the same two codes, once for the
+  fit (`DIAGNOSTIC_SCOPES`: `FIT`). A block held per pattern is named with its pattern.
+- *Time of flight.* Nothing is left out and nothing goes to Mike: a bank's compile refuses a
+  Stephens block (`test_forward_tof.py`), so a bank has no σ²(M).
+- `/code-review high --fix` found two items. One is fixed: the mark now names each S_HKL row as the
+  result spells it (`joint._joint_row_reach`). The other is the proposal below.
+- *The joint re-solve* is measured only. Its task stays open, with the case written in.
+
+**Measured** (Windows 11, `[dev]` venv, Python 3.12, compiled tier on; development data).
+
+*R11.* Before the change, a synthetic brucite pair (Cu Kα1 and Mo Kα1) with no 00l strain printed
+S004 = 0 ± 0.34, where both single fits leave that esd out. Now the joint fit leaves it out too, at
+a ratio of 0.316. CPD brucite and corundum, each split into interleaved halves (ratio of the esd with
+the floor lowered tenfold; under 0.742 it is absent):
+
+| fit | dof.0 | dof.1 | dof.2 | dof.3 |
+|---|---|---|---|---|
+| brucite, whole pattern | 0.325 absent | – | 0.579 absent | 0.940 marked |
+| half 0 | 0.345 absent | 0.776 marked | 0.731 absent | – |
+| half 1 | 0.322 absent | – | 0.584 absent | 0.949 marked |
+| joint fit of the halves | 0.344 absent | 0.774 marked | 0.743 marked | – |
+| corundum, joint | – | – | – | – |
+
+A dash is an esd the test leaves alone. On corundum the whole pattern and half 0 are silent too, and
+half 1 marks dof.3 at 0.935.
+
+The joint fit's dof.2 sits 0.2 % above the ruled line, so whether it is kept could change with the
+platform. It reads −981 ± 5684, which is zero either way. Off the face every joint esd is
+bit-identical to a fit without the test, and on it only the absent ones differ. Refined values are
+identical in both. A pattern fitted beside its own copy gives the single fit's ratios to 1e-6, at
+unequal weights and in both Jacobian layouts.
+
+*The joint re-solve.* Every joint fit in the test files that build one was recorded (529 fits,
+slow rows included), with PbSO₄ and the CPD halves run beside them. A stage's tolerance is 2 % of the Bragg
+intensity, or 0.1 % on a closing stage.
+
+| joint fit | data | loss at the answer |
+|---|---|---|
+| mg090, 11-BM X-ray + BT-1 neutron, three plans | measured | 2.5e-5 at most, closing stage |
+| PbSO₄, D1A neutron + Cu Kα | measured | 8e-6, closing stage (8.3e-4 on the stage before) |
+| CPD brucite and corundum halves, X-ray + X-ray, no closing stage | measured | 9.1e-5 at most |
+| other X-ray + neutron fits | synthetic | none past |
+| one 400 Å LaB₆ specimen at 0.4139 and 0.7107 Å, `lor_size` freed last | synthetic | **7.1 %** |
+| the same, instrument X started at 0.01 and held | synthetic | **3.8 %** |
+| LaB₆ 2 % off in the cell beside a blank pattern, `mccusker_default` | synthetic | **29 %** |
+
+The patterns' own plans were used. `STAGE_WINDOWS_STALE` fires on the first two (checked); the third
+was not read for it. Solved once more from the answer on fresh windows (`refit`):
+
+| fit | Rwp | `lor_size` | scales | background, most |
+|---|---|---|---|---|
+| 400 Å specimen | 0.1074 → 0.0578 | 2.1 esd, 0.05209(56) → 0.05326(6); truth 0.05336 | 1.8 and 1.3 esd | 10 esd |
+| the same with X held | 0.0809 → 0.0606 | 3.1 esd | 2.3 and 2.0 esd | 13 esd |
+| cell 2 % off beside a blank | 0.05663 → 0.05661 | not free | ≤ 0.2 esd | 1.4 esd |
+
+The esds are the stale fit's. On the two width fits they are 9 and 3.5 times the refit's. There the
+cell moves by 0.04 esd at most, and a second refit moves `lor_size` by 0.05 esd at most, so
+one re-solve is enough. Each pattern
+fitted alone re-solves by itself (`window_refit_loss` 3.8 % and 7.5 %) and reads 0.05332(8) and
+0.09119(20), against 0.05336 and 0.09162.
+
+**The case for building the re-solve.** In the two width fits the last stage frees a specimen width
+from near zero, and no closing stage follows. A plan has had no closing stage by default since WP-2222. A joint fit's size then comes out 2-3 esd off its fresh-window answer, and the single fits
+of the same patterns do not have the problem. The task's trigger was "a real joint fit". No measured
+one goes past its tolerance, and three synthetic ones do at their own plans, so the reading of "real"
+decides. This session recommends building R7's one re-solve in `JointRefinement._run_plan`. `window_loss` is `None` on a time-of-flight bank, so a
+mixed fit would be triggered by its other patterns alone. Whether a bank needs its own reading is
+Mike's.
+
+**Proposals, not built.**
+- *Which shared-row findings a pattern's view carries.* `result.for_pattern(h)` shows a shared
+  coefficient with no esd, and `STEPHENS_ESD_UNAVAILABLE` stays on the joint result.
+  `COVARIANCE_UNAVAILABLE`, which blanks every esd, does too. Nobody has asked. A reader who holds one view
+  (the CLI's `--pattern`, `report(h)`, an exporter) would use it. The smallest form is both codes in
+  `FINDINGS_IN_EVERY_VIEW`, the strain one only where its `where` names no pattern.
+- *`STAGE_WINDOWS_STALE`'s advice on a joint fit.* It says "do not polish this answer". In the fits
+  above one `refit` is the repair. Building the re-solve removes most of the cases.
+
+**Settled by Claude**, each checked blind (`decision-check`), which agreed.
+- *A joint fit prints what a single fit prints, the info mark included.* Grounds: R11's text and Rule
+  5 *Convention*. Alternatives: no info mark; the esds as they were.
+- *The view's rule stays, with the gap recorded.* Grounds: WP-2028's documented placement, and Rule 5
+  (a convention is changed everywhere or not at all). Alternative: admit the two strain codes alone.
+
+**Generality** (the `generality-review` judge on the two changed rows, its sections as it wrote them with the
+headings turned to bold). The three evidence texts were changed on its findings: both joint readings of dof.2 are in the two
+rows, and `_FACE_ABSENT_SHARE`'s "any line from 0.24 to 0.67 gives the same split" now names the fits it covers. The judge has
+not read the new texts. The small gap it names, that a shared block's message does not say which pattern's reflection sits on the
+face, is left.
+
+Terms used in both sections:
+- **S term**: a Stephens anisotropic-strain coefficient.
+- **Face**: where a reflection's strain variance is exactly zero. The peak width has no slope there, so the derivative reads the variance at a small internal floor.
+- **Ratio**: the esd with that floor lowered tenfold, divided by the esd as computed. Below 0.742, the floor sets more than half the esd's variance.
+- **R11**: the maintainer's ruling on these esds, 2026-12-02, with the line set on 2026-12-05.
+- **dof.0 to dof.3**: brucite's four free S terms.
+
+**`STEPHENS_ESD_UNAVAILABLE` (warning: this strain coefficient has no esd)**
+
+**holds.** The case for acting is stronger: the arithmetic is the same on a joint covariance, and an exact test shows it.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "quote the named anisotropic strain coefficients without an esd" (`_audit.py`, `responds`) | A joint fit now withholds an esd it used to print unmarked. On brucite that was dof.0, about 0 ± 661, and the five S terms it sets. The refined values are equal with the test on or off (log; `test_a_joint_fit_marks_the_esd_its_single_fits_mark`). | clear |
+| 2. Kind of ambiguity | `ambiguity=1` | Agree. The ruling speaks of "an S esd" and is not limited to single fits. The WP listed the joint fit as an open task under it. | agree |
+| 3. Case against acting | None given for the joint fit | A shared coefficient may be fixed by a second pattern whose reflections lie off the face. The test handles that: the floor's share is read on the joint covariance, so it falls as other data contribute. I found no refiner who would quote a number mostly set by an internal constant. No program holds the variance non-negative (`docs/practice.md`, lines 2055-2063). | weak |
+| 4. Case for acting | "A joint fit runs it on the joint covariance since 2026-12-28" (`evidence`) | One pattern fitted beside its own copy gives the single fit's ratios to 1e-6. This holds at unequal weights and in both matrix layouts (`test_one_pattern_twice_reads_the_single_fits_ratios`). Before this change, the same specimen lost its esd in a single fit and kept a meaningless one in a joint fit. | strong |
+| 5. Tier and source | tier 1 | Unchanged. The statistic is arithmetic. The line is the separate tier-3 constant `_FACE_ABSENT_SHARE`, which the maintainer approved. This change does not touch it. | holds |
+| 6. Families and reference | "brucite's two interleaved halves fitted together read x0.344 where each half alone reads x0.345 and x0.322" (`evidence`) | True for dof.0, but **selective**. The row leaves out dof.2, which every single fit withholds (0.579, 0.731, 0.584) and the joint fit keeps (0.743). A reader would conclude that joint and single fits always agree. The data are one development pattern split in two. No joint fit of two instruments, wavelengths or 2θ ranges was measured. | adequate for arithmetic; the wording misleads |
+| 7. What says it fired | `RefinedParameter.stderr is None` | The warning, with the coefficient and its S terms in `where`; a per-pattern block is named with its pattern. For a shared block, the message does not say which pattern's reflection sits on the face. | holds, small gap |
+
+Would change the verdict: a joint fit of two different patterns where an esd at a ratio near 0.32 follows the data and not the floor.
+
+**`STEPHENS_ESD_FACE_DEPENDENT` (info: this strain esd rests partly on the internal floor)**
+
+**weak**, on its evidence text only. The tier, kind and behaviour hold, and the case for reporting is stronger. But the row gives no joint measurement, although the author has two, and one lies almost on the ruled line.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "the number stays and quoting it is the reader's call" (`responds`) | The same in a joint fit. It states the ratio and keeps the esd. | clear |
+| 2. Kind of ambiguity | `ambiguity=3` | Agree. It reports the statistic and stops. | agree |
+| 3. Case against acting | None given for the joint fit | In the joint brucite fit, dof.2 keeps its esd at 0.7431, against a line at 0.7416. That is a floor share of 0.498 against 0.5. The whole pattern and each half alone withhold it. The margin is 0.2 %. The same coefficient on the whole pattern reads 0.628 in the row (macOS, 2026-12-05) and 0.579 in today's log. So whether the joint fit keeps or withholds this esd could change with platform or version. | moderate |
+| 4. Case for acting | "the number stays below half, as the maintainer ruled 2026-12-05" (`evidence`) | The code follows the ruled line exactly, and any line has cases beside it. The ratio travels with the mark, so the reader sees 0.74. Little is at stake here: dof.2 is −981 ± 5684, which reads as zero either way. | strong |
+| 5. Tier and source | tier 1 | Unchanged, and I agree. The two lines are separate tier-3 rows. | holds |
+| 6. Families and reference | "A joint fit runs it on the joint covariance since 2026-12-28" (`evidence`) | Joint measurement: **none given**. The log has two firings in the joint brucite fit: dof.2 at 0.743 and dof.1 at 0.774. The dispatch does not mention dof.1. Corundum was also not wholly off the face: one half alone fires at 0.935, and the joint corundum fit is silent. All of this is development data from one round robin. | weak |
+| 7. What says it fired | the info code | `value` holds the ratio. `where` names rows the joint result really has (`test_a_per_pattern_strain_mark_names_rows_the_result_holds`). | holds |
+
+Would change the verdict to `holds`: one clause in the row, for example "in the joint fit of brucite's two halves it marks dof.1 (x0.774) and dof.2 (x0.743, at the line of 0.742; each single fit withholds dof.2)".
+
+**Checked.** CHECKED_LINE
+
+**In flight.** Draft PR #2556 adds a twin of this test for the Gaussian width's floor to
+`least_squares.py` and `joint.py`. It already conflicts with main there. This branch adds three
+conflicts to the seven in `least_squares.py`, all in `run_multi_least_squares`: the face Jacobian,
+the covariance block and the outcome. It adds none in `joint.py`. #2556's joint test should
+take the stacked signature.
+
+**Next.**
+1. Decide the joint re-solve on the case above, then build it with the three fits as its tests.
+2. R10 at overlap weight 0, on a machine with the local data root.
 
 ### 2026-12-26, second entry — `compare_freed` refuses two fits on different cuts (#2648, ghostshift runner)
 
