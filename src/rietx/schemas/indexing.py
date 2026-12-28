@@ -1236,6 +1236,15 @@ class PawleyValidation(Base):
     bigger cell fits at least as well.
 
     The fit is **single-phase**, since a candidate is one lattice.
+
+    Attributes
+    ----------
+    background_terms
+        The number of Chebyshev terms in the fit's background, where
+        ``size_background=True`` chose it from the data. Never fewer than the
+        instrument declared. ``None`` where the background was fitted as
+        declared, either because sizing was not asked for or because its scan
+        raised (``INDEX_VALIDATION_BACKGROUND_UNSIZED``).
     """
 
     rwp: float
