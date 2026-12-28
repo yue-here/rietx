@@ -34,7 +34,7 @@ count passes too: root CLAUDE.md § Invariants):
   the integer tables agree with exact Fraction products, and a transposed action
   would not; every conjugate's (P, p), rebuilt from gemmi's setting of its symbol,
   is that conjugate and no other.
-* **Refusals** with their text (D40): a string, a (P, p) pair, a wrong shape, a
+* **Refusals** with their text: a string, a (P, p) pair, a wrong shape, a
   singular cell, a column outside the parent's lattice.
 * **Slow**: the 2a, 2b, 2c cell of Pm-3m (7082 subgroups in 1427 classes, the
   #1225 spike's count reproduced), with every child of ``distortion_candidates``
