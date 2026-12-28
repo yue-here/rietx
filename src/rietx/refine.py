@@ -4624,7 +4624,7 @@ class Refinement:
             return
         self._model = model
         self._answer_covariance = (None if measured is None else (
-            result, table, measured.theta, measured.stderr,
+            result, table, measured.theta, measured.stderr_internal,
             measured.correlation, measured.subspace))
         self._answer = self._freeze_answer() | {
             "from_node": True,
@@ -4826,6 +4826,14 @@ class Refinement:
     def checkout(self, node_id: str) -> "Refinement":
         """Restore the state recorded at ``node_id`` (a node id or a tag).
 
+        Parameters
+        ----------
+        node_id
+            A step's id or tag, or ``"head"``, from this refinement's ``history``. An
+            unknown one raises ``KeyError``.
+
+        Notes
+        -----
         Mutates this object's working state, like ``git checkout``.  The node
         itself is untouched.  A project's log records the move, so it raises
         ``ProjectInUseError`` while another program writes the project.  To read
@@ -5027,6 +5035,14 @@ class Refinement:
     def branch(self, node_id: str | None = None) -> "Refinement":
         """A second working tree over the same history, for a rival strategy.
 
+        Parameters
+        ----------
+        node_id
+            The step the new tree starts from, by id or tag. ``None`` starts it where
+            this refinement stands.
+
+        Notes
+        -----
         ``node_id`` moves the new tree there, as :meth:`checkout` does, and the
         history's head with it.  So in a project it puts back the settings that
         step was made under, and ``fit(project.data)`` fits the step's channels.
@@ -7817,6 +7833,21 @@ class Refinement:
               label: str = "") -> str:
         """Three-way merge of another branch into the current state.
 
+        Parameters
+        ----------
+        other
+            The step to merge into the present state, by id or tag, normally the last
+            one of another branch.
+        prefer
+            Which side wins where both changed a parameter: ``"theirs"`` is ``other``
+            and ``"ours"`` the present state. That side also gives everything but the
+            parameter values, such as the phases, the background's type and which
+            parameters are free.
+        label
+            The history step's name. Empty names it after the merged step.
+
+        Notes
+        -----
         Parameter values are merged per dot-path against the two branches'
         **common ancestor** (git semantics): a path changed on only one side
         takes that side's value; a path changed on both takes ``prefer``
@@ -7875,13 +7906,21 @@ class Refinement:
     def cherry_pick(self, node_id: str, data: PatternData) -> RefinementResult:
         """Re-run another node's *stage action* on top of the current state.
 
+        Parameters
+        ----------
+        node_id
+            The step whose stage to run again, by id or tag. A step that ran no stage,
+            such as an edit, raises ``ValueError``.
+        data
+            The pattern to fit.
+
+        Notes
+        -----
         Takes the recorded action (stage name, turn-on globs, iteration
         budget, and the absent-phase threshold and correlation guard it ran
         at) — not the recorded parameter values — and executes it from
         here, exactly like ``git cherry-pick`` replays a commit's diff.  This
-        is the enabling verb for reusing a refined strategy on a different
-        branch (and, in v0.5, on a different sample via
-        ``SequentialRefinement``).
+        is the verb for reusing a stage on a different branch.
         """
         require_matched_axis(data, "Refinement.cherry_pick()",
                              instrument=self.instrument)
@@ -9303,7 +9342,9 @@ class Refinement:
         stage_reports
             Build the report at every stage boundary and keep the reports on
             ``stage_reports_``. Each one costs a whole report build. It changes no
-            number the fit produces.
+            number the fit produces. A ``cancel`` set while one is built drops that
+            report and keeps its stage. After the last stage the fit then returns its
+            result.
         progress
             A text stream or a path that gets one line per stage boundary. ``None``
             writes none.
@@ -10282,7 +10323,12 @@ class Refinement:
         completed stage to :attr:`stage_reports_`.  A cancelled run keeps the
         rungs of the stages that *did* complete, for the same reason
         :class:`~rietx.optimize.cancel.RefinementCancelled` carries them:
-        the in-flight stage is abandoned, the ones before it happened.
+        the in-flight stage is abandoned, the ones before it happened.  A
+        cancel read while a rung is built drops that rung and nothing else
+        (WP-1335): its stage has finished, so the node is recorded, and the
+        next stage reads the same token and is the one abandoned.  After the
+        last stage the fit returns its answer, as it does when a cancel lands
+        in the refits of ``attach_stationary_intervals``.
 
         ``HIGH_CORRELATION`` findings are collected as the loop runs
         (``correlation_hits``) rather than extended straight into
@@ -10519,16 +10565,23 @@ class Refinement:
                 stage.name, outcome, table)
             if stage_reports:
                 t_report = time.perf_counter()
-                self.stage_reports_.append(self._stage_report(
-                    stage.name, plan, data, mode, table, model, outcome, guard,
-                    stage_record, significance=hold.significance,
-                    curves=hold.curves))
+                try:
+                    self.stage_reports_.append(self._stage_report(
+                        stage.name, plan, data, mode, table, model, outcome,
+                        guard, stage_record, significance=hold.significance,
+                        curves=hold.curves,
+                        check=(None if cancel is None
+                               else _cancel_check(cancel, stage.name))))
+                except RefinementCancelled:
+                    pass        # the rung alone: this stage's node is still owed
                 self._stage_report_seconds += time.perf_counter() - t_report
             for sink in sinks:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
                 sink.write_snapshot(model, table, outcome, stage.name)
+            # before the next stage takes the copies a cancel goes back to: with
+            # no history they held the values this stage started from (WP-1335)
+            self._write_back_stage(table)
             if tree is not None:
-                self._write_back_stage(table)
                 action = NodeAction(
                     kind="stage", name=stage.name, turn_on=list(stage.turn_on),
                     turn_off=list(stage.turn_off),
@@ -10704,7 +10757,7 @@ class Refinement:
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
                       guard, stage_diagnostics, *, significance=None,
-                      curves=None) -> StageReport:
+                      curves=None, check=None) -> StageReport:
         """One trajectory rung: the report at this stage's end (WP-1058).
 
         The result it reads is transient — built here from the state the stage
@@ -10724,6 +10777,7 @@ class Refinement:
 
         ``curves`` is the stage's own evaluation at its answer
         (``_StageHold.curves``), read rather than repeated (WP-2354, C2).
+        ``check`` raises to stop the build.
         """
         from .report import _built
 
@@ -10749,7 +10803,7 @@ class Refinement:
                         values=table.decode(outcome.theta), plan=plan,
                         structure=self.structure, instrument=self.instrument,
                         free_paths=list(table.free_paths),
-                        covariance=covariance)
+                        covariance=covariance, check=check)
         return report.for_stage(name)
 
     def _retry_specimen_absorption(self) -> None:
@@ -12408,6 +12462,14 @@ class Refinement:
         else:
             raise RuntimeError("no QPA on this result (Rietveld fits only)")
         write_qpa_table(self.result_.qpa, path, **kw)
+
+    def write_correlation_table(self, path: str | Path, **kw) -> None:
+        """Write the last fit's full parameter correlation matrix to CSV/TSV
+        (WP-1990; see :func:`rietx.io.exporters.write_correlation_table`)."""
+        from .io.exporters import write_correlation_table
+
+        self._need_file_answer()
+        write_correlation_table(self.result_, path, **kw)
 
     def _phase_index(self, phase: str | int, verb: str) -> int:
         names = [ph.name for ph in self.structure.phases]
@@ -15778,7 +15840,8 @@ def _identifiability(guard) -> Identifiability | None:
         roughness_absorption=dict(guard.measured_roughness_absorption),
         top_correlations=list(guard.measured_top_correlations),
         soft_modes=list(guard.measured_soft_modes),
-        exchangeability=list(guard.measured_exchangeability))
+        exchangeability=list(guard.measured_exchangeability),
+        correlation=guard.measured_correlation)
     return found if any(value for _, value in found) else None
 
 
@@ -19460,6 +19523,18 @@ def _tie_refusal_text(path: str, refused: tuple[str, str]) -> str:
 def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementResult:
     """Recompute the curves and statistics of a recorded node.
 
+    Parameters
+    ----------
+    tree
+        The history that holds the step, such as ``ref.history``.
+    node_id
+        The step to recompute, by id or tag.
+    data
+        The pattern the history was recorded on. Another one raises. The step's own
+        excluded regions replace the pattern's.
+
+    Notes
+    -----
     The model is compiled fresh at the node's own parameter values, so the
     statistics returned here can differ marginally from
     ``node.metrics.statistics``, which the optimiser measured on a model
@@ -19704,7 +19779,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     result = _build_result(
         model, table, theta, mode=state.mode,
         **({} if measured is None else
-           {"stderr_internal": measured.stderr, "correlation": measured.correlation,
+           {"stderr_internal": measured.stderr_internal,
+            "correlation": measured.correlation,
             "discarded": measured.subspace, "esd_inflation": measured.esd_inflation,
             "background_esd": measured.background_esd}),
         status=node.metrics.status or "converged",
@@ -20365,6 +20441,18 @@ def _fit_range(data: PatternData, limits: tuple[float, float] | None,
 def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
     """Starting µR for a packed capillary, from composition and geometry.
 
+    Parameters
+    ----------
+    structure
+        The phases in the capillary. Their compositions, cells and scales set the
+        attenuation coefficient.
+    instrument
+        The instrument, whose geometry gives ``capillary_radius_mm`` and
+        ``packing_fraction`` and whose source gives the wavelength. The answer is
+        ``None`` for a geometry that is not a capillary or has no radius.
+
+    Notes
+    -----
     Combines each phase's linear attenuation coefficient — McMaster tables
     (:mod:`rietx.crystallography.attenuation`) on an X-ray source, Sears
     (1992) cross-sections (:mod:`rietx.crystallography.neutron`) on a

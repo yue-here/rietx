@@ -609,6 +609,7 @@ token.reset()
 `CancelToken.reset` clears the token for the next run.
 
 The fit reads the token between residual evaluations, so it never stops part-way through one.
+It also reads it while a [stage report](report.md#reports-at-every-stage) is built.
 The stage in flight is abandoned: it commits no history node, and the structure and instrument go back to the values that stage started from.
 That restore matters for a seeding stage, which writes to the models before it solves.
 The fit then raises `RefinementCancelled`, which carries what completed:

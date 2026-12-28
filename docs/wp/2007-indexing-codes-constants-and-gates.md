@@ -40,6 +40,12 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-28, from WP-2025: `index_pattern`'s `two_theta_limits` does not reach the peak picking.** With
+  `peaks=None` the call picks from `data` and `instrument` over the whole pattern, and the range bounds only the
+  Pawley fits that check the candidates. A limit set to leave out bad data therefore still indexes the peaks
+  inside it, and nothing says so. The docstring now says it and gives the way round
+  (`peaks=pick_peaks(data, instrument, two_theta_limits=...)`). Passing the range on would make the two agree.
+  Read in the code at 27c321a3, no run made.
 - **2026-12-27, from the issue triage (#2650, a bug in two parts): one search does return both C lattices, and a centred
   prior cell is listed as P.** Mike has a fix with tests on his fork (`fix/index-cc-merge-prior`) and asks that nobody
   start on it. Both parts reproduce at `c00d000f8d` (Windows, `[dev]`).

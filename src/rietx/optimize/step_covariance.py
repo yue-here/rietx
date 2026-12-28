@@ -63,7 +63,9 @@ class StepCovariance:
     """What a result build needs in place of a solve's outcome."""
 
     theta: np.ndarray
-    stderr: np.ndarray
+    #: as :class:`~.least_squares.LSQOutcome` spells it, ``inf`` where a column
+    #: measured nothing, which ``measure_screens`` blanks a pair on
+    stderr_internal: np.ndarray
     correlation: np.ndarray
     subspace: object | None
     esd_inflation: float | None
@@ -231,7 +233,7 @@ def covariance_at(model, table, recorded: dict[str, float],
     # no factor to make up, so this residual is the solve's and its own
     # serial-correlation factor is the one in the esds
     same = np.isclose(read.factor, 1.0, rtol=0.0, atol=1e-6)
-    return StepCovariance(theta=read.at.x[:len(free)], stderr=stderr,
+    return StepCovariance(theta=read.at.x[:len(free)], stderr_internal=stderr,
                           correlation=read.unc.correlation, subspace=subspace,
                           esd_inflation=(read.unc.esd_inflation if same
                                          else statistics.esd_inflation),
