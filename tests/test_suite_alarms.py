@@ -18,6 +18,8 @@ rule whose only evidence is rietx's own test data is overfit in prose form
 
 from __future__ import annotations
 
+import itertools
+
 import pytest
 
 from rietx.help import DIAGNOSTIC_HELP
@@ -162,12 +164,13 @@ def test_a_joint_fit_carries_no_number_for_a_pair_the_data_do_not_determine(layo
     assert len(others) > 1
     assert all(corr.rho(m, p) is None for m in members for p in others)
     # the resolved pairs stay numbers, and each HIGH_CORRELATION row quotes
-    # its pair's entry, never a blank one (42 rows on this fit)
+    # its strongest pair's entry, never a blank one
     assert all(corr.rho(a, b) is not None for a in others for b in others)
     high = [d for d in result.diagnostics if d.code == "HIGH_CORRELATION"]
     assert high
     for d in high:
-        assert corr.rho(*d.where) == pytest.approx(d.value, abs=1e-12), d.where
+        rho = [corr.rho(a, b) for a, b in itertools.combinations(d.where, 2)]
+        assert max(rho, key=abs) == pytest.approx(d.value, abs=1e-12), d.where
     # a view's block keeps the blanks, under its own spelling
     view = result.for_pattern(1).identifiability.correlation
     assert view.rho(w, "phases.0.cell.a") is None

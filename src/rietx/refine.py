@@ -10472,7 +10472,7 @@ class Refinement:
         # a dataclass validates nothing, so the plan's threshold is checked
         # where it is read, in the words its mirror uses (WP-2002, B1)
         phase_support_sigma = check_phase_support_sigma(plan.phase_support_sigma)
-        correlation_hits: dict[frozenset, list[tuple[str, Diagnostic]]] = {}
+        correlation_hits: dict[frozenset, list[tuple[int, str, Diagnostic]]] = {}
         answer_runaway: list[Diagnostic] = []
         #: the last stage's ``_StageHold.significance`` (WP-1523), which the
         #: result's ``PHASE_UNCONSTRAINED`` quotes
@@ -10569,7 +10569,7 @@ class Refinement:
             for d in stage_diagnostics:
                 if d.code == "HIGH_CORRELATION":
                     correlation_hits.setdefault(
-                        frozenset(d.where), []).append((stage.name, d))
+                        frozenset(d.where), []).append((k, stage.name, d))
                 elif d.code in _REVISABLE_CODES:
                     continue          # re-taken on the converged vector below
                 elif d.code == "COVARIANCE_UNAVAILABLE" and k < len(stages):
@@ -13077,6 +13077,38 @@ def _bound_message(finding) -> str:
     return f"{text}, and the fit would take it {'lower' if side == 'lower' else 'higher'}."
 
 
+def _flat_suggestion(paths: Sequence[str]) -> str:
+    """What ``FLAT_DIRECTION`` asks for over a pair or a group of parameters.
+
+    It names no member to fix, since which value is known independently is the
+    caller's fact.  The axial pair is flat by the model's own symmetry, so
+    staging the two apart separates nothing and a tie is the third way out
+    (WP-2012), in a larger group as alone.  A joint fit's group can hold one
+    axial pair per pattern, and each gets its tie, in the order of ``paths``."""
+    heads = dict.fromkeys(p.partition("instrument.")[0] for p in paths)
+    axial = [pair for head in heads
+             if len(pair := [p for p in paths if p in
+                             {head + q for q in AXIAL_PATHS}]) == 2]
+    ties = " and ".join(f"ref.tie_equal({pair})" for pair in axial)
+    fix_axial = "" if not axial else (
+        "Swapping S/L and H/L gives the same pattern, so freeing "
+        "them in different stages does not help. Fix H/L at half the "
+        "receiving slit's height over the goniometer radius, or where "
+        f"the height is not known call {ties}. If both "
+        "started at one "
+        "value, first refit from unequal values: a pair started equal "
+        "stays equal, even where the data want two values. ")
+    if len(paths) > 2:
+        return ("Fix one at an independently known value and refine the others. "
+                "If the refit still reports a flat direction among them, fix "
+                f"another. Say in the result which were held. {fix_axial}"
+                "Do not quote any of them as measured from this fit.")
+    return (fix_axial or
+            "Fix one at an independently known value and refine the other, and say "
+            "in the result which one was held. ") + (
+                "Do not quote either as measured from this fit.")
+
+
 def _guard_diagnostics(guard) -> list[Diagnostic]:
     """Guard findings as diagnostics — one prose message per :class:`GuardFinding`.
 
@@ -13092,7 +13124,8 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
     for finding in guard.high_correlations:
         out.append(Diagnostic(
             level="info", code="HIGH_CORRELATION",
-            message=f"Correlated pair: {finding}.",
+            message=(f"Correlated {'pair' if len(finding.paths) == 2 else 'group'}: "
+                     f"{finding}."),
             where=list(finding.paths), value=finding.value,
         ))
     for finding in guard.at_bounds:
@@ -13201,29 +13234,11 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                        "from them.",
         ))
     for finding in guard.flat_directions:
-        # The axial pair is flat by the model's own symmetry, so staging the
-        # two apart separates nothing and a tie is the third way out (WP-2012)
-        axial = any({head + p for p in AXIAL_PATHS} == set(finding.paths)
-                    for head in {p.partition("instrument.")[0]
-                                 for p in finding.paths})
         out.append(Diagnostic(
             level="warning", code="FLAT_DIRECTION",
             where=list(finding.paths), value=finding.value,
             message=f"Flat direction: {finding}.",
-            suggestion=(
-                "Swapping S/L and H/L gives the same pattern, so freeing "
-                "them in different stages does not help. Fix H/L at half the "
-                "receiving slit's height over the goniometer radius, or where "
-                "the height is not known call "
-                f"ref.tie_equal({list(finding.paths)}). If both started at one "
-                "value, first refit from unequal values: a pair started equal "
-                "stays equal, even where the data want two values. Do not "
-                "quote either as measured from this fit."
-                if axial else
-                "Fix one at an independently known value and refine "
-                "the other, and say "
-                "in the result which one was held. Do not quote "
-                "either as measured from this fit."),
+            suggestion=_flat_suggestion(finding.paths),
         ))
     for finding in guard.discarded_directions:
         out.append(Diagnostic(
@@ -13543,31 +13558,42 @@ def _magnetic_width_rungs(held: dict[str, tuple], released: dict[str, tuple],
 
 
 def _dedup_high_correlations(
-    hits: dict[frozenset, list[tuple[str, Diagnostic]]],
+    hits: dict[frozenset, list[tuple[int, str, Diagnostic]]],
 ) -> list[Diagnostic]:
-    """One ``HIGH_CORRELATION`` per pair.
+    """One ``HIGH_CORRELATION`` per set of parameters.
 
-    A pair that stays correlated fires on every stage that re-measures the
-    Jacobian after it becomes free, so ``hits`` — built by the caller as it
-    walks the stage loop — routinely holds several entries under one
-    pair.  Keeps the worst |ρ| (correlation only ever
-    strengthens or weakens; the largest magnitude is the most informative
-    one to show) and names every stage the pair was flagged in, because
+    A pair or group that stays correlated fires on every stage that re-measures
+    the Jacobian after it becomes free, so ``hits`` (a stage's place, its name
+    and its row, built by the caller as it walks the stage loop) routinely
+    holds several entries under one set.  Keeps the worst |ρ| (correlation only
+    ever strengthens or weakens; the largest magnitude is the most informative
+    one to show) and names every stage the set was flagged in, because
     "still correlated at the last stage" and "correlated once, early, and
     never again" are different findings a client should be able to tell
     apart without re-running the fit.
+
+    **A set that grew is one finding** (WP-1460).  A plan frees more of a group
+    as it goes, so a set inside a larger one flagged at a later stage folds
+    into it.  Each stage's own rows stay on its history node.  A set that
+    shrank keeps both rows: the smaller one is what the later stages hold,
+    which the larger row must not claim.
     """
     out = []
-    # nothing here reads the key: the paths come off ``worst``
-    for stage_hits in hits.values():
-        stage_names = list(dict.fromkeys(name for name, _ in stage_hits))
-        worst = max(stage_hits, key=lambda sd: abs(sd[1].value))[1]
-        message = worst.message if len(stage_names) == 1 else (
-            f"{worst.message} Flagged in stages: {', '.join(stage_names)}.")
+    for key, stage_hits in hits.items():
+        last = stage_hits[-1][0]
+        # one stage's groups share no member, so a larger set is never seen
+        # last at the same stage as one inside it
+        if any(key < other and last < seen[-1][0] for other, seen in hits.items()):
+            continue
+        worst = max((d for _, _, d in stage_hits), key=lambda d: abs(d.value))
+        message = worst.message
+        names = list(dict.fromkeys(name for _, name, _ in stage_hits))
+        if len(names) > 1:
+            message += f" Flagged in stages: {', '.join(names)}."
         out.append(Diagnostic(
-            # worst.where, never list(pair): the dict key is a frozenset for
+            # worst.where, never list(key): the dict key is a frozenset for
             # dedup only, and its iteration order is hash-randomized per
-            # process — list(pair) could name the two paths in the opposite
+            # process — list(key) could name the paths in another
             # order from the one worst.message already spelled them in
             level=worst.level, code=worst.code, message=message,
             where=list(worst.where), value=worst.value, suggestion=worst.suggestion))

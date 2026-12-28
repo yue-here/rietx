@@ -1970,6 +1970,27 @@ undetermined. rietx takes GSAS-II's mechanism at a cut derived from its own Jaco
 accuracy (`statistics.resolved_correlation`): GSAS-II's 1e-6 would also have removed
 brucite's zero-shift/displacement direction at 1.4e-10, whose correlations hold to 2e-5.
 
+## How many findings several tangled parameters make
+
+Read 2026-12-28 for WP-1460. When n refined parameters are all strongly correlated with each
+other, does a program list n(n−1)/2 pairs, or say once that the n belong together? rietx
+listed pairs, up to 832 on one pattern.
+
+| Source | What it does | Mark |
+|---|---|---|
+| GSAS-II | Lists pairs above a cut that follows the largest correlation, `max(0.95, 0.99 × the largest)`. Beside them it gives the count of discarded directions and the parameters most involved (`setHcorr`, `setSVDwarn`; the row above) | checked (source) |
+| TOPAS, FullProf | Print the matrix, on request (the rows above). No list and no group | checked (manuals) |
+| SAS `PROC REG`, option `COLLIN`; Belsley, Kuh & Welsch (1980) | Goes by direction. A direction with a condition index of 30 or more is a dependency, and the variables with more than half their variance on it are its members | checked (SAS/STAT guide); the book not read |
+| `collin` in R's FME; Brun, Reichert & Künsch (2001) Water Resour. Res. 37, 1015 | Goes by set. One collinearity index per set of parameters, and a set above about 20 is not identifiable together | checked (package manual); the paper not read |
+| caret's `findCorrelation`; scikit-learn's multicollinearity example | Goes by set, from the correlations. caret drops members one at a time until no pair is above the cut. scikit-learn's example clusters the features and keeps one from each cluster | checked (documentation) |
+
+**The practice.** No diffraction program read here groups. Statistics does, by direction or by
+set. rietx takes the set: the pairs above its guard, joined where they share a parameter
+(WP-1460). Measured there on the comparison standards and ten test files, Belsley's rule left 42 of 980
+pairs named by no row, and named 90 members that are in no pair. A set makes no claim
+about how many directions it holds, so the row gives its lowest |ρ| beside its highest. The
+way out is caret's, one member at a time: fix one, refit, look again.
+
 ## The esd of a parameter on a direction the data does not determine
 
 Read 2026-11-18 for WP-2028 (PR #1668's open question). Several parameters can trade along a

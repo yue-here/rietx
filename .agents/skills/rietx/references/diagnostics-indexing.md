@@ -297,7 +297,7 @@ Three things about the screen that change how you use its answer:
 ```python
 for d in result.diagnostics:
     if d.code == "HIGH_CORRELATION":
-        a, b = d.where          # the degenerate pair, as dot-paths
+        paths = d.where         # two or more, as dot-paths
 ```
 
 And ask the package what it can do rather than assuming: `rietx.capabilities()`

@@ -66,6 +66,12 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-28, from WP-1460: Layer 2 gives a false reason for a missing esd.** `COVARIANCE_DIRECTION_DISCARDED` is not
+  reported where the discarded direction is one pair that a `FLAT_DIRECTION` finding already holds. `report/layer2.py`'s
+  `t_reason` reads the missing esd's reason off that code alone. So for such a pair it falls through to "the data carry no
+  gradient in this column", which is false: the data move both, and cannot tell them apart. Read in the code, not run. Two
+  ways out: read `FLAT_DIRECTION` there too, or always report the discarded direction.
+
 - **2026-12-26, from hunt 13: a texture the caller did not declare is seen before the atoms are freed, and
   the final report no longer says it.** Seven COD deposits whose intensities a March-Dollase r explains were
   fitted from the published structure with no `preferred_orientation`, by the structural recipe (Pawley for
