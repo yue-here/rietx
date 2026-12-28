@@ -2037,6 +2037,7 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
         reduced_covariance,
         reduction,
         stacked_pinv_exact,
+        surely_distinct,
     )
 
     #: reduce **once** per candidate, not once per comparison, and keep the map
@@ -2072,6 +2073,8 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
     #: each kept group's Selling gate inputs (WP-1932), held beside ``kept`` so
     #: a stacked solve reads them rather than looking them up per pair
     kept_gates: list[np.ndarray | None] = []
+    #: and the rows :func:`~.reduce.surely_distinct` reads, one per group
+    screen = _ScreenRows()
     tested: dict[tuple[tuple, int], bool] = {}
     # per (system, centring): finite volumes sorted, their groups beside them,
     # and the groups whose volume is not finite
@@ -2095,6 +2098,10 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
                 order = sorted(ids[lo:hi] + unbounded)
             else:
                 order = sorted(ids + unbounded)
+            mine = screen.row(red, cov, gate)
+            if order and cov is not None:
+                order = np.asarray(order)
+                order = order[~surely_distinct(mine, screen.rows[order])].tolist()
         else:
             order = range(len(kept))
         size = DEDUP_STACK_FIRST if stacked and cov is not None else 0
@@ -2127,9 +2134,38 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
                     ids.insert(at, len(kept))
                 else:
                     unbounded.append(len(kept))
+                screen.append(mine)
             kept.append(([cand], red, volume, cov))
             kept_gates.append(gate)
     return [group for group, _red, _vol, _cov in kept]
+
+
+class _ScreenRows:
+    """The kept groups' rows for :func:`~.reduce.surely_distinct`, one array
+    that doubles as it fills, so a band is one fancy index and not a stack."""
+
+    def __init__(self) -> None:
+        self.rows = np.empty((64, 26))
+        self.n = 0
+
+    @staticmethod
+    def row(red: np.ndarray, cov: np.ndarray | None,
+            gate: np.ndarray | None) -> np.ndarray:
+        """A..F, their variances, the Selling gate inputs.  NaN where a
+        candidate has none of a kind, which the screen reads as unknown."""
+        out = np.full(26, np.nan)
+        out[:6] = red
+        if cov is not None:
+            out[6:12] = np.diagonal(cov)
+        if gate is not None:
+            out[12:] = gate
+        return out
+
+    def append(self, row: np.ndarray) -> None:
+        if self.n == len(self.rows):
+            self.rows = np.concatenate([self.rows, np.empty_like(self.rows)])
+        self.rows[self.n] = row
+        self.n += 1
 
 
 def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:

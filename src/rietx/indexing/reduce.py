@@ -967,6 +967,39 @@ def equal_reduced_many(red_a: np.ndarray, reds_b: Sequence[np.ndarray], *,
     return out
 
 
+#: How far past :data:`CELL_EQUALITY_CHI2` one axis alone must put a pair before
+#: :func:`surely_distinct` answers for the χ² test (WP-2415).  The bound it reads
+#: is exact, so 1 would do in exact arithmetic, and the rest is room for the
+#: rounding of the computed χ².
+SCREEN_MARGIN = 2.0
+
+
+def surely_distinct(mine: np.ndarray, theirs: np.ndarray) -> np.ndarray:
+    """Which of ``theirs`` (k, 26) :func:`equal_reduced` calls distinct from
+    ``mine`` (26,), read without a pseudo-inverse.  ``True`` is that verdict,
+    ``False`` is *ask the test*.  A row is A..F, their variances and
+    :func:`_gate_inputs`' fourteen numbers (``engines._ScreenRows``).
+
+    Both halves of :func:`equal_reduced` have to say no.  *As given*: with
+    Σ = Σa + Σb, Cauchy-Schwarz gives χ² = ΔᵀΣ⁺Δ ≥ Δ_k²/Σ_kk on every axis k, so
+    one axis past the threshold settles the pair.  *Across the boundaries*:
+    :func:`_selling_gate` is that half's own first step, and a pair it stops is
+    not looked at again.
+
+    The inequality needs e_k in the range of Σ.  A direction the
+    pseudo-inverse cuts is one the metric's symmetry fixes, where two vectors
+    differ by rounding, so an axis whose variance is rounding too is given a
+    floor of 1e-12 of the trace.  A NaN (no covariance, or a metric that is no
+    lattice) compares false, which asks the test or stops the gate.
+    """
+    delta = mine[:6] - theirs[:, :6]
+    var = mine[6:12] + theirs[:, 6:12]
+    limit = (SCREEN_MARGIN * CELL_EQUALITY_CHI2
+             * (var + 1e-12 * var.sum(axis=1, keepdims=True)))
+    return (np.any(delta * delta > limit, axis=1)
+            & ~_selling_gate(mine[12:], theirs[:, 12:]))
+
+
 # ----------------------------------------------------------------------------
 # WP-1932: the comparison across the reduction's boundaries, in Selling's form
 # ----------------------------------------------------------------------------
