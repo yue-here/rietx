@@ -2952,12 +2952,14 @@ class SequentialRefinement:
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
             # the hook edits a copy of the declared structure, whose restraints
-            # still name its atoms as declared (WP-2140); the message names
+            # still name its atoms as declared (WP-2140), at the warm values, so
+            # it is compared with those: an atom it renamed is otherwise
+            # unchanged.  The message names
             # no pattern, so a hook that does this to every pattern warns once
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             try:
-                structure, dropped, followed = carry_restraints(self.structure, structure)
+                structure, dropped, followed = carry_restraints(warm, structure)
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:

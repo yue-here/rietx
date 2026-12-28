@@ -8236,7 +8236,12 @@ def _named_structure(ref, atoms: dict) -> Structure:
     for i, names in renamed.items():
         for body in tree["phases"][i]["rigid_bodies"]:
             _rename_body_atoms(body, names)
-    return _validate(Structure, tree, "structure", EDIT_CANDIDATE)
+    named = _validate(Structure, tree, "structure", EDIT_CANDIDATE)
+    for i, names in renamed.items():
+        # said here, since a species typed beside the label leaves the edit no
+        # way to tell a renamed atom from another put in its place
+        named.phases[i]._atoms_renamed = names
+    return named
 
 
 def _rename_body_atoms(body: dict, names: dict[str, str]) -> None:

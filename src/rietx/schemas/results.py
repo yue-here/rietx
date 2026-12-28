@@ -545,8 +545,8 @@ class CorrelationPair(Base):
     ``rho`` is the signed correlation from the solver's final undamped
     Jacobian, with any direction the Jacobian cannot resolve projected out
     (WP-2050, :func:`~rietx.optimize.statistics.resolved_correlation`).  It is
-    the same matrix the ``HIGH_CORRELATION`` guard read, so the two can never
-    disagree; the list is ordered worst first.
+    the matrix the ``HIGH_CORRELATION`` guard read, less the pairs of
+    a parameter with no esd (:class:`CorrelationMatrix`); the list is ordered worst first.
     """
 
     path_a: str
@@ -571,16 +571,22 @@ class CorrelationMatrix(Base):
 
     ``None`` is a pair the data does not determine: one parameter lies on a
     direction the data does not resolve, or moves no channel, and the other
-    does not.  Four cases keep a number that is no measurement.  Two parameters
-    of the same unresolved direction keep the solver's ρ, near ±1 or, where the
-    covariance discarded the direction and their esds are ``None``, any value.
-    A Pawley fit's matrix is the solver's own, not resolved, so a ρ against
-    such a direction is set by rounding there.  A cell parameter that the last
-    stage put back after its final solve (``StageResult.cell_reset``) has no
-    esd, and its ρ is that of the value where the solve stopped; one held for a
-    second solve has no row.  A Stephens coefficient whose esd is absent because
-    a floor sets it (``STEPHENS_ESD_UNAVAILABLE``) keeps a ρ that rests on the
-    same floor.
+    does not.  A parameter with no esd has ``None`` against every other one.
+    That is one on a direction the covariance discarded, which
+    ``FLAT_DIRECTION`` (with the solver's ρ) or
+    ``COVARIANCE_DIRECTION_DISCARDED`` names; a cell parameter that the last
+    stage put back after its final solve (``StageResult.cell_reset``); and a
+    Stephens coefficient whose esd a floor sets
+    (``STEPHENS_ESD_UNAVAILABLE``).  A cell parameter put back and held for a
+    second solve has no row.
+
+    Three cases keep a number that is no measurement.  Two parameters of one
+    unresolved direction the covariance kept have the solver's ρ, near ±1.  A
+    pair with a magnetic moment in it keeps the solver's ρ whatever its esds.
+    An exact direction whose columns are less accurate than the cut assumes
+    reads as resolved (zincite's width triple, ``statistics.resolved_correlation``).
+    A Pawley fit's matrix is read against the whole solve, its intensities
+    included.
 
     ρ rather than the covariance, because it is unitless and χ²_red and the
     Bérar-Lelann factor cancel in it.  It is carried on the result only,
@@ -785,8 +791,9 @@ class Identifiability(Base):
     soft_modes: list[SoftMode] = Field(default_factory=list)
     exchangeability: list[ExchangeRow] = Field(default_factory=list)
     #: The whole matrix ``top_correlations`` is cut from (WP-1990).  ``None``
-    #: where it was not measured: fewer than two free parameters, no
-    #: correlation formed.  A joint multi-pattern fit carries the joint
+    #: where it was not measured: fewer than two free parameters, a covariance
+    #: that could not be computed, or a history step whose esds could not be
+    #: computed again.  A joint multi-pattern fit carries the joint
     #: solve's matrix, over the joint free paths, resolved as a single fit's
     #: is; :meth:`RefinementResult.for_pattern` hands each view its own
     #: block, unscoped.  Export it with
