@@ -11732,8 +11732,7 @@ class Refinement:
             The plan the fit ran, its ``PlanSpec`` or its preset name, which the
             suggested actions are checked against. ``None`` checks none.
         **kw
-            Passed on to :func:`build_report`: ``top_n``, ``match_tol_deg`` and
-            ``min_peak_sigma``.
+            Passed on to :func:`build_report`: ``top_n`` and ``min_peak_sigma``.
 
         Notes
         -----
