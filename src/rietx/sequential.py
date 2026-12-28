@@ -809,6 +809,24 @@ def _onto(source: tuple, hooked: Mapping[str, str | None] | None
             for path, now in back.items()}
 
 
+def _phases_onto(source: tuple, structure: Structure,
+                 hooked: Mapping[str, str | None] | None) -> dict[str, str | None]:
+    """Where each phase of ``source`` is in ``structure``, for its extracted intensities.
+
+    A phase that ``prepare`` adds to both patterns is in no declared structure,
+    so :func:`_onto` has no answer for it, and its name says which it is.
+    """
+    out = atom_moves(source[0], structure, placed=False, through=_onto(source, hooked))
+    back = getattr(source, "declared", None)
+    if back is not None and hooked is not None:
+        placed = set(hooked.values())
+        added = {p.name: path for i, p in enumerate(structure.phases)
+                 if (path := f"phases.{i}") not in placed}
+        out.update({path: added[p.name] for i, p in enumerate(source[0].phases)
+                    if back.get(path := f"phases.{i}") is None and p.name in added})
+    return out
+
+
 def _values_onto(source: tuple[Structure, Instrument], structure: Structure,
                  hooked: Mapping[str, str | None] | None = None) -> dict[str, float]:
     """Every entry value of ``source``'s table, keyed by ``structure``'s paths.
@@ -3048,15 +3066,25 @@ class SequentialRefinement:
             # is the same channel a checkout uses to restore a node's
             # ReflectionState, matched by hkl at the first stage's compile.
             ref._pending_reflections = _on_their_phases(
-                previous_hkl, atom_moves(previous[0], ref.structure, placed=False,
-                                         through=_onto(previous, hooked)), ref.structure)
+                previous_hkl, _phases_onto(previous, ref.structure, hooked), ref.structure)
         if constrain is not None:
             # ``displaced`` reads the declared numbering and ``ref`` the built
             # one, which the warm start's merge (or a site leaving its
             # position) renumbered; read before the hook, whose ties follow
             # the build
             displaced = _displaced_as_built(displaced, moves)
+            if hooked is not None:
+                built = ref.structure.model_copy(deep=True)
+                handed = [(p, list(p.atoms)) for p in ref.structure.phases]
             _constrain_in_declared_numbering(ref, self.structure, constrain, index, hooked)
+            if hooked is not None:
+                # this hook may edit the structure too
+                there, back = value_moves(built, ref.structure, handed)
+                hooked = {p: None if q is None else renumber_path(q, there)
+                          for p, q in hooked.items()}
+                unhooked = {p: None if q is None else unhooked.get(q)
+                            for p, q in back.items()}
+                ref._from_declared = (hooked, unhooked)
             if previous is not None:
                 _reanchor_carried(ref, displaced, previous, previous_vars or {}, hooked)
             if hold_source is not None or hold_vars:
