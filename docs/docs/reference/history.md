@@ -52,7 +52,7 @@ A `RefinementTree` passed to the constructor takes new nodes on top of its head,
 | `HistoryNode.label` | `str` | a short name from `Refinement.edit`, `Refinement.merge` or `RefinementTree.annotate` |
 | `HistoryNode.created_utc` | `str` | when it was committed, as `2026-10-19T23:58:38Z` |
 | `HistoryNode.scores` | `dict[str, float]` | numbers attached to the node afterwards |
-| `HistoryNode.notes` | `dict[str, str]` | strings attached to the node afterwards |
+| `HistoryNode.notes` | `dict[str, str]` | strings attached to the node, by rietx when it commits one or by you afterwards |
 | `HistoryNode.schema_version` | `str` or `None` | the data-contract version of the release that committed it; `None` on a node written before the field |
 
 `HistoryNode.parent` returns the first parent, or `None` at the root.
@@ -91,7 +91,7 @@ The other fields of `NodeAction` are the arguments of the operation, and the kin
 |---|---|---|---|
 | `NodeAction.name` | `str` | `stage`, `edit_model`, `merge` | the stage's name; the edit's label, or `model edited`; the merge's label, or `merge n0005 (prefer theirs)` |
 | `NodeAction.turn_on` | `list[str]` | `stage`, `set_vary` | the globs the stage freed; the paths `set_vary` freed |
-| `NodeAction.turn_off` | `list[str]` | `set_vary` | the paths `set_vary` fixed |
+| `NodeAction.turn_off` | `list[str]` | `stage`, `set_vary` | the globs the stage fixed; the paths `set_vary` fixed |
 | `NodeAction.unset` | `list[str]` | `set_vary` | the paths `set_vary(paths, None)` returned to the plan |
 | `NodeAction.values` | `dict[str, float]` | `set_value` | the values `set_values` was called with |
 | `NodeAction.ties` | `dict[str, TieSpec]` | `set_tie` | the ties declared, by dependent path |

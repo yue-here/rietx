@@ -253,7 +253,7 @@ def _basis_unread(p: Path, unit: str) -> Diagnostic:
                  f"a count per µs, so whether a channel holds the counts it "
                  f"recorded ('counts') or those counts already divided by the "
                  f"channel width ('density') is not settled. The two differ "
-                 f"by W(T), a slope in flight time that a displacement "
+                 f"by the channel width W(T), a slope in flight time that a displacement "
                  f"parameter pays for, not a scale a refinement absorbs. The "
                  f"pattern is read with intensity_basis None, and a fit of it "
                  f"is refused until one is declared."),
