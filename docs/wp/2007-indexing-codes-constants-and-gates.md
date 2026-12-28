@@ -40,6 +40,9 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-28, from WP-2415: asking `same_face_centred_lattice` of C with C is cheaper than the entry on two C
+  lattices says.** `_dedup_admits` now sees only the pairs the axis screen leaves, 16 337 where it saw 570 676 on
+  set F's longest saved pass.
 - **2026-12-28, from WP-2025: `index_pattern`'s `two_theta_limits` does not reach the peak picking.** With
   `peaks=None` the call picks from `data` and `instrument` over the whole pattern, and the range bounds only the
   Pawley fits that check the candidates. A limit set to leave out bad data therefore still indexes the peaks

@@ -1,9 +1,8 @@
 # WP-2415 — Removing duplicate cells takes more than half of a monoclinic trial-and-error unit
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: ✅ 2026-12-28 — duplicate removal costs a third to under half of what it did, and a finished search returns the same bits; PR #@@PR@@
 Track: A long run is not one fit
 Depends on: 2383 soft (PR #2465 edits the same call and the function under it)
-Priority: P3 2026-12-22 — cost only, with no wrong answer: 120 of 205 CPU seconds of one unit on one public list
 
 ## Goal
 
@@ -60,13 +59,10 @@ WP-1520 met the same question and asked Mike.
 to him with both lists. Tiers: none expected; the literal 2 000 is a cost setting, and a new value
 for it needs its row in `rietx._audit` if the table walks it.
 
-### Inherited
-
-- **From WP-2383, 2026-12-28.** The table above still holds: on main at `fab5fd156a` (Windows) the same four passes take in and keep the
-  same counts. The loop now holds `n_deduped`, the count the last pass left, so "this base added no cell" is `len(found) == n_deduped`.
-  This unit does not end near 205 s. Left without a limit it reached 54 passes in two hours and was stopped there, its last
-  pass 240 CPU s over 37 844 cells. `tests.unit_replay` holds no unit with an in-loop pass. Set F searched as orthorhombic
-  has 11 of them and finishes in 45 CPU s, so use it to show a fix keeps the bits.
+**Checked at the start** (2026-12-28, main at `38a14247cb`, Windows). Both costs were still there. Set F's
+first ten passes take in and keep the counts of the table. Set F stands with Bb, below. `tests.unit_replay` holds no unit
+with a pass inside its loop, so set F searched as orthorhombic (11 of them, finishes) is the finished unit to compare.
+`trial_error` and `svd` now hold `n_deduped`, the count the last pass left.
 
 ## Non-goals
 
@@ -76,17 +72,18 @@ for it needs its row in `rietx._audit` if the table walks it.
 
 ## Tasks
 
-- [ ] Count on more than one list: the share of the unit and the passes per unit for set F, one
+- [x] Count on more than one list: the share of the unit and the passes per unit for set F, one
       other public monoclinic list and `tests/repro_780.py`'s case, and the same for `svd`. Close
-      if set F stands alone.
-- [ ] Say why about 10 100 near-equal cells of one base each reach the χ² test, and whether a
-      cheaper test settles most of them with the same verdict.
-- [ ] Skip a pass when the base added no cell. Check that this alone is bit-identical.
-- [ ] The fix, if the first two tasks support one. Every finished unit replays to its digest, or
+      if set F stands alone. *(It does not: Bb spends as much. #780's case and `svd` spend about 1 %.)*
+- [x] Say why about 10 100 near-equal cells of one base each reach the χ² test, and whether a
+      cheaper test settles most of them with the same verdict. *(Each asks every lattice within 1 % of its volume, 53 on average.
+      One axis settles 97 % of the tests: `reduce.surely_distinct`.)*
+- [x] Skip a pass when the base added no cell. Check that this alone is bit-identical. *(All three engines.)*
+- [x] The fix, if the first two tasks support one. Every finished unit replays to its digest, or
       the difference goes to Mike.
-- [ ] Tests: the fast and plain passes agree on a harvest shaped like set F's (many distinct
+- [x] Tests: the fast and plain passes agree on a harvest shaped like set F's (many distinct
       metrics, few lattices). Assert counts of χ² tests, never seconds.
-- [ ] Skill: none expected, since no call an agent makes changes.
+- [x] Skill: none expected, since no call an agent makes changes. *(None.)*
 
 ## Acceptance
 
@@ -106,6 +103,91 @@ WP-1509 and WP-1519 (the pass's caches and stacked tests), WP-1518 (the covarian
 reduced frame), WP-1924 (its stop), WP-2383 (the measurement).
 
 ## Handover log
+
+- **2026-12-28** — built and closed, PR #@@PR@@ (a ghostshift runner, Windows desktop).
+
+  Indexing a monoclinic pattern spent more time finding out which of its trial cells were the same lattice than it spent
+  searching. That step now costs between a third and under half of what it did, so the same search takes about two thirds of the time on
+  one public list and about half on another. A search that finishes gives the same cells in the same order. A
+  search stopped by its time limit gets further, so it can list different cells.
+
+  *Done.* Three changes, none of which moves a verdict.
+  1. `reduce.surely_distinct` reads the six differences and their variances of a whole volume band at once. With
+     Σ the sum of the two covariances, χ² ≥ Δ_k²/Σ_kk on every axis k, so one axis past twice the threshold settles a pair,
+     provided the Selling gate has already ruled out its other descriptions. Set F's pass over 10 718 cells asked
+     570 676 χ² tests for 8 996 matches, and now asks 16 337.
+  2. `reduce._options` keeps each reduced vector's descriptions across the boundaries. They used to be rebuilt for every pair.
+  3. A pass over a harvest that did not grow is skipped, in `trial_error`, `svd` and `dichotomy`. No run measured
+     reaches it in the last two.
+
+  *Share per unit* (main, 200 CPU s, manual mode): set F monoclinic 123 of 201 s in 10 passes, Bb monoclinic 121 of 208 in 5,
+  F orthorhombic 19 of 42 in 12 (finishes). #780's case 1.3 of 202. `svd`: F 0.4 of 41, #780 0.2 of 84.
+
+  *Measured* (Windows x86-64, Python 3.12, `[dev]`, one BLAS thread, CPU seconds, old and new side by side, each stopped
+  after the same pass). Rounds 1-3 ran before the review's fix, and 7-9 on the tree that merges. The
+  machine filled up during 8 and 9, which nearly doubled both columns, so read the ratio.
+
+  | unit | rounds 1-3: main | branch | rounds 7-9: main | branch | ratio, all rounds |
+  |---|---|---|---|---|---|
+  | F monoclinic, 10 passes | 174-181 | 107-120 | 210-332 | 142-211 | 0.61-0.68 |
+  | Bb monoclinic, 5 passes | 201-225 | 106-128 | 253-417 | 128-227 | 0.50-0.57 |
+  | F orthorhombic, whole | 33-36 | 26-28 | 32-58 | 29-46 | 0.78-0.92 |
+
+  (The orthorhombic row's first pair is rounds 4-6, both trees started together.) The passes alone went from 110-114 to
+  45-50 s on F, and from 132-152 to 41-51 on Bb, in rounds 1-3 (F 133-215 to 60-90 and Bb 169-281 to 54-94 in 7-9).
+
+  *The same bits.* After every pass the kept cells are equal in metric, covariance, cell, line count, χ², centring and order, in all
+  rounds, and so is each ranked list. All 22 units of `tests.unit_replay` and its three pools give main's
+  digests. Corundum's tetragonal `dichotomy` unit spent 13.1 s of 179 in its one pass and spends 3.1. The other
+  high-symmetry units spend nothing there, so they gain nothing.
+
+  *What a cut unit reaches.* On 200 CPU s, F gets through 14 passes where it got through 10, and Bb 7 where it got 5. At the
+  default 30 s a unit (whole `index_pattern` runs, F and Bb, manual mode) the published cell stays first on both, with the same
+  cell on top and the same confidence.
+
+  *Review* (`/code-review high --fix`): one real defect, fixed. The bound needs each A..F to lie in the range of its own covariance.
+  A fit whose lines tie two free terms (l = 2h throughout) keeps a finite covariance with a direction missing, and the
+  first version then split a pair the χ² test joins. `reduce.spans_metric` now sends such a fit to the test. The blind
+  check and the generality judge each found the same hole. The reviewer found 606 of 2 778 such fits in a short monoclinic search of
+  a five-line tetragonal list, and none is in the F, Bb or #780 harvests.
+
+  *Settled by Claude*, checked blind.
+  - Margin 2, a named constant with an audit row. Its options were 1 (19 % fewer tests), 4 and an inline literal.
+  - The covariance's rank is checked per candidate (about 8 µs), the checker's pick. The first version only stated the condition.
+  - The skip goes to all three engines, although only `trial_error` was seen to need it.
+  - A unit whose budget runs out after its last base, with nothing new to remove, is `search_complete=True`. Ground: Mike's answer of
+    2026-12-22 on #1059, and a unit holding under 2 000 cells already does this. The checker agreed, and asked
+    that Mike be told.
+  - Landed although high-symmetry searches gain nothing, since the low-symmetry units are the slow ones.
+
+  *Generality* (`generality-review`, twice). The first pass called `SCREEN_MARGIN` **weak**: no test asserted the margin, and the docstring's
+  premise was too broad. Its second pass, on the changed diff, abridged only of its preamble:
+
+  - **`rietx.indexing.reduce.SCREEN_MARGIN` = 2.0** (tier `invariant`): **holds.** "The case for acting is stronger, and both faults from the
+    first pass are fixed." (1, 2) It decides which pairs skip the χ² test. Kind 1, arithmetic. (3) No dissenting refiner found.
+    `spans_metric` now sends the rank-deficient fits to the χ² test. (4) 570 676 tests to 16 337. (5) The row's test asserts exactly
+    its claim, over six systems that cover every distinct metric. (6) Digests on development data, enough for an invariance claim. (7)
+    Nothing owed; an `invariant` row carries no approval date. *Would change the verdict:* a pair the χ² test joins and the screen splits.
+  - **Inline 1e-12 variance floor in `surely_distinct`**: **holds.** It would be tier 1, a numerical floor like `_SETTING_TIE`. Set too
+    high, it only asks more tests. *Would change the verdict:* a symmetry-fixed term that comes out of the reduction
+    above the floor and more than 5.8 of its own esd apart for one lattice.
+  - **Inline 1e-9 eigenvalue floor in `spans_metric`**: **holds.** Only a wrong `True` could hurt, and that needs a missing direction to show
+    above 1e-9, about a million times rounding. One remote limit: a direction can fail to survive in the sum of two covariances if one
+    fit's esds are over about 1000 times the other's and the two reduce to different settings. "I know of no such pair."
+    *Would change the verdict:* a fit with a missing direction that still returns `True`.
+
+  *Answer:* its one correction is made (9.5e-6, not 1e-5). The smallest ratio per harvest, counted over 11 saved passes: #780 9.5e-6
+  (`trial_error`) and 1.6e-5 (`svd`), F monoclinic 2.1e-5, Bb 3.0e-5, F orthorhombic 2.4e-3. None is under 1e-9.
+
+  *Gates.* `tests/test_acceptance_indexing.py` in full: 45 passed. @@FAST@@ `python -m tests.reader_output` @@RO@@
+  The graded benchmark (`tests.bethanechol_benchmark`) did not run. It grades searches cut at 30 s, so
+  its board can move, for the better reach. WP-2007 already owes a run of it.
+
+  *Not done.* What is left of a pass is flat, about 0.5 ms a cell: reducing it, its Selling form, and
+  one stacked test. A compiled kernel would be the next step, and nobody has asked for it. The literal 2000 stays.
+
+  *Next actions.* None on this WP. Mike should hear of the two effects on cut units, in a note on #1059 the shift lead
+  holds. The slow suite on this branch is the shift lead's to start.
 
 - **2026-12-22** — created, from the 2026-12-22 issue triage (PR #2493). The finding was in PR #2465's "Not
   done" and had no issue. Checked against the tree at `d3ee6cddd`: the call is unchanged there, and

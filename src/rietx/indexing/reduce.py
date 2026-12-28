@@ -987,8 +987,8 @@ def spans_metric(cov: np.ndarray, system: str) -> bool:
 
     A direction counts from 1e-9 of the largest eigenvalue, far above rounding
     (1e-16) and above the 1e-15 of :data:`CELL_PINV_RCOND`, so that it survives
-    in the sum of two covariances too.  The engines' full-rank fits read 1e-5
-    or more.  A wrong ``False`` only sends a pair to the χ² test.
+    in the sum of two covariances too.  The engines' full-rank fits read
+    9.5e-6 or more on the lists WP-2415 counted.  A wrong ``False`` only sends a pair to the χ² test.
     """
     from .qspace import METRIC_DOF
     try:
