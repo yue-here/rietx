@@ -2753,6 +2753,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Fe3+17 is Fe3+, and C1A is C."
         ),
     ),
+    "CIF_SPECIES_NOT_IN_FORMULA": HelpEntry(
+        title="Element not in the file's chemical formula",
+        description=(
+            "The file has no element column, so each element was read off its atom label. "
+            "The file's chemical formula does not have the elements named here. A "
+            "label can also spell another element: the hydrogen of an OH group "
+            "labelled Ho1 reads as holmium. The atom keeps the element that was read, and "
+            "the calculated intensities use it. A minor element that the formula "
+            "leaves out gives the same message, and then the element is right."
+        ),
+    ),
+    "CIF_SPECIES_UNREAD": HelpEntry(
+        title="No element read for the atom",
+        description=(
+            "The file gives no element that the scattering tables know for these atoms. "
+            "Most often it has no element column, and the label is a name such as Ow1 or "
+            "Wat1 for water, or M1 for a metal site. The label is kept as the species, and "
+            "a pattern cannot be calculated until each atom has an element. A site that "
+            "two elements share needs one atom for each."
+        ),
+    ),
     "COMPARISON_UNCONVERGED": HelpEntry(
         title="A comparison rests on a fit short of its optimum",
         description=(
@@ -6407,6 +6428,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "group does not tie the two edges either, so they can refine apart. That is "
             "a different refinement from the one in the file. Tie the edges on the "
             "refinement before you fit."
+        ),
+    ),
+    "TOPAS_CELL_VALUE_MISSING": HelpEntry(
+        title="Cell value missing from the TOPAS file",
+        description=(
+            "The phase leaves out a cell length or angle that its space group does not "
+            "determine, such as be of a monoclinic cell. A missing length was read as a, "
+            "and a missing angle as 90°. Neither comes from the file. A wrong value moves "
+            "the peaks, and a fit started from it can stop at a wrong cell. A value the "
+            "space group determines, such as b of a cubic cell, is not reported."
         ),
     ),
     "TOPAS_FEATURES_NOT_IMPORTED": HelpEntry(
