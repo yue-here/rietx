@@ -34,6 +34,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _run_answered,
     _serve,
     _wait_idle,
+    _until,
     browser,  # noqa: F401 - the shared fixture
 )
 from tests.test_gui_server import _packed  # noqa: E402
@@ -419,8 +420,8 @@ def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
             page.wait_for_function(
                 "(words) => document.querySelector('footer.statusbar').textContent"
                 ".includes(words)", arg=words)
-            _frames(page)
-            assert "other channels" not in title.inner_text()
+            _until(page, lambda: "other channels" not in title.inner_text(),
+                   "the step's fit is drawn as if over other channels")
         _bottom(page, "Console")
         assert "# Excluded regions put back: none." in page.locator("section.bottom").inner_text()
         assert not page.errors
