@@ -293,7 +293,7 @@ Your own refine settings come back afterwards.
 | Field | Holds |
 |---|---|
 | `PawleyIntensityPenalty.weight` | the weight you gave |
-| `PawleyIntensityPenalty.chi2_free` | the first fit's sum of squared weighted residuals, which the weight is a fraction of |
+| `PawleyIntensityPenalty.chi2_free` | the first fit's sum of squared weighted residuals, which the weight multiplies |
 | `PawleyIntensityPenalty.held` | the background parameters the third fit held |
 | `PawleyIntensityPenalty.intensity_sum_free` | the first fit's sum of squared intensities, the other half of the scale; at 0 there was nothing to scale by and no penalty acted |
 | `PawleyIntensityPenalty.free_status`, `PawleyIntensityPenalty.penalised_status` | how the first and the second fit ended |
@@ -314,9 +314,12 @@ Measured at 0.3, over the last tenth of the range and against a Rietveld fit's b
 | WO₃, Cu Kα to 150°, crowded, 10 Chebyshev terms | 283 % below | 47 % below |
 | acridine, 0.70 Å, crowded, 10 Chebyshev terms and a hump | 2.1 % below | 2.6 % below |
 | PbSO₄, X-ray, three backgrounds | 17-19 % below | 17-18 % below |
+| PbSO₄, neutron, three backgrounds | 2.4-4.4 % below | 1.5-3.7 % below |
+| Ba₂FeSbSe₅, 13 Chebyshev terms | 4.6 % below | 3.0 % below |
 | Ba₂FeSbSe₅, 6 Chebyshev terms | 1.2 % below | 2.0 % above |
 | Ba₂FeSbSe₅, P-spline | 0.4 % above | 4.7 % above |
-| seven real standards, two backgrounds each | 13 % below to 4.2 % above | within 0.6 points of that |
+| ZrP₂O₇ with Si and Al₂O₃, 8 counts a point | the same | 1.2 % above |
+| seven real standards, two backgrounds each | 14 % below to 4.2 % above | within 0.6 points of that |
 
 The result's esds take the held background as exact, and `y_background_esd` is `None` because nothing free reaches the curve.
 An intensity's esd therefore leaves out the error of the background under it.
@@ -335,7 +338,8 @@ Quote those beside an intensity of this fit: on the half of the sums that both f
 Wright {cite}`wright2004` likewise reports the weight matrix without the penalty.
 The intensities themselves came closer to the truth on all 200 patterns and were still too high.
 The net intensity of the last 3° was 119 to 517 % above the truth in the median, against 141 to 2663 % without the penalty.
-Away from the end the fit without the penalty was closer: fitted to 32°, its net intensity below 20° was within 5 % of the truth in the median of ten seeds, and below 25° within 4 % on three of the four and 25 % on the other.
+Without the penalty the error sits at that end.
+Over ten seeds of each pattern, fitted to 32°, the median net intensity below 20° was within 5 % of the truth, so leaving out the intensities at the end is another remedy.
 The cell's errors stayed near those with the true background held: 0.65 to 1.26 esd (root mean square), against 0.64 to 1.22.
 
 (pawley-band)=
