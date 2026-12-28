@@ -1,9 +1,8 @@
 # WP-2424 — An automatic divergence slit is a fact the fit can be told
 
-Milestone: unscheduled · Status: 🔄 2026-12-26
+Milestone: unscheduled · Status: ✅ 2026-12-27 — the readers name the slit a file states, and `Geometry.divergence_slit` corrects a fit told of it; Yue answered the names and the rule on 2026-12-26
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 0508 (shipped, the flat-plate factor whose seam this uses)
-Priority: P2 2026-12-26 — a common laboratory setting that turns Biso negative without a word
 
 ## Goal
 
@@ -83,6 +82,16 @@ holds the topic as not yet validated, since no test in the repository makes this
 `.venv/bin/python -m pytest tests/test_divergence_slit.py tests/test_cross_backend.py`
 
 ## Handover log
+
+- **2026-12-27, closed** (PR #2658, docs only, by a ghostshift runner) — a scan measured with an automatic divergence slit is
+  named as one when it is read, and a fit told of the slit gives the Biso a fixed-slit scan gives. Both tasks are
+  on `main`, and the questions this WP asked Yue were answered on 2026-12-26.
+  - *Checked* at `c00d000f8d`: `PATTERN_MEASURED_WITH_AUTOMATIC_SLIT`, `PATTERN_COUNTS_DIVIDED_BY_TIME` and
+    `Geometry.divergence_slit` are the names in `src/`, and the old two appear in no source file.
+    `tests/test_divergence_slit.py` passes (Windows 11, Python 3.12, `[dev]`).
+  - *Not built*, listed in § Context: a GUI control, the TOPAS writer and reader, and `.xrdml`'s `<divergenceCorrections>`.
+    None has an owner, since no user has asked and no real file for the last was found.
+  - *Next.* Nothing here.
 
 - **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
   chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.

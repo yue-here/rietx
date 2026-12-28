@@ -128,7 +128,7 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   step reads it. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Yue.** A warning read off the residual that suggests an opt-in correction is
   removed. Findability means documentation, with the skill row "as concise as possible".
-  12-23: "Drop both" (two suggestions). 12-27: the preferred-orientation suggestion, only.
+  12-23: "Drop both" (two suggestions). 12-27: preferred orientation; harmonic order (WP-1974).
   Sources:
   [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md),
   [WP-2004](wp/2004-the-fitreport-reasons-for-the-caller.md).

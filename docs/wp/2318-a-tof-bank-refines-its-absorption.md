@@ -86,6 +86,13 @@ ships **not yet validated**.
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#1467, item 1): no measured neutron µR is held, so the absorption
+  estimate is verified and not validated.** WP-1132 checked the estimate against a hand value from the same table
+  (µR = 0.135045). A constant-wavelength capillary fit cannot supply a measured one, since µR trades exactly with
+  scale and Biso. What would close it is a data set whose µR, or whose can radius, density and composition, was
+  measured apart from the fit. #1867, this WP's issue, names #1467 as the place for it. Whether to look for one is
+  the maintainer's. Item 2 of #1467 landed as `capabilities().radiations[].absorption_estimable` (PR #1611). Item 3,
+  a refusal that reads how far λ sits from a resonance, is on ROADMAP § v2+ with rung T-4.
 - **2026-12-01, from PR #1548's reviews (round 5 item 1).**
   `Instrument.tof_neutron_bank(mu_r=…)` accepts a value that every fit then
   refuses at compile. Checked at `bf76c1009`: `mu_r=0.3` constructs. Refusing

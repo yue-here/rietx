@@ -1,12 +1,4 @@
-/**
- * The DAG's geometry and labels, asserted without a DOM.
- *
- * The shapes tested are the ones this history actually grows: a straight run of
- * stages, a fork (running a stage from a node that already has a child — which is
- * the *only* way a branch appears here, since there are no moving refs), and a
- * merge. Lane reuse after a merge is asserted because the alternative is a log
- * that widens forever down a long session.
- */
+/** A step's labels, numbers and colours, asserted without a DOM. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -14,8 +6,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   DIFF_CAP, LANE_HUES, PATH_CHARS, PERCENT_CHARS, PLACES, VALUE_CHARS, diffRows,
-  edgeSegments, formatDelta, isDiscarded, passChips, passVerdict, formatFor, formatPercent, formatSide, laneColor,
-  layout, nodeLabel, rwpDelta, type Edge, type HistoryNode,
+  formatDelta, isDiscarded, passChips, passVerdict, formatFor, formatPercent, formatSide, laneColor,
+  nodeLabel, rwpDelta, type HistoryNode,
 } from "./history";
 
 function node(id: string, parents: string[], over: Partial<HistoryNode> = {}): HistoryNode {
@@ -28,56 +20,6 @@ function node(id: string, parents: string[], over: Partial<HistoryNode> = {}): H
     ...over,
   };
 }
-
-describe("lane layout", () => {
-  it("keeps a linear history in one lane", () => {
-    const { placed, edges, lanes } = layout([
-      node("n0000", [], { kind: "root" }),
-      node("n0001", ["n0000"]),
-      node("n0002", ["n0001"]),
-    ]);
-    expect(placed.map((p) => p.lane)).toEqual([0, 0, 0]);
-    expect(placed.map((p) => p.row)).toEqual([0, 1, 2]);
-    expect(edges).toHaveLength(2);
-    expect(lanes).toBe(1);
-  });
-
-  it("opens a lane for the second child of a node — where a fork appears", () => {
-    const { placed, lanes } = layout([
-      node("n0000", [], { kind: "root" }),
-      node("n0001", ["n0000"]),
-      node("n0002", ["n0001"]),
-      node("n0003", ["n0001"]), // ran a stage from n0001 again: a fork
-      node("n0004", ["n0003"]),
-    ]);
-    expect(placed.map((p) => p.lane)).toEqual([0, 0, 0, 1, 1]);
-    expect(lanes).toBe(2);
-  });
-
-  it("frees the lane a merge consumed, so a long log does not widen forever", () => {
-    const { placed, edges } = layout([
-      node("n0000", [], { kind: "root" }),
-      node("n0001", ["n0000"]),
-      node("n0002", ["n0000"]),
-      node("n0003", ["n0001", "n0002"], { kind: "merge" }),
-      node("n0004", ["n0003"]),
-      node("n0005", ["n0003"]), // a fork after the merge reuses lane 1
-    ]);
-    expect(placed.map((p) => p.lane)).toEqual([0, 0, 1, 0, 0, 1]);
-    const merge = edges.filter((e) => e.to === "n0003");
-    expect(merge).toHaveLength(2);
-    // only the *second* parent is dashed: the first is the lineage, and dashing
-    // both put three dashed rows in the middle of the trunk (WP-1217, seen in a
-    // browser once the runs stopped being curves)
-    expect(merge.map((e) => [e.from, e.merge]))
-      .toEqual([["n0001", false], ["n0002", true]]);
-  });
-
-  it("draws no edge to a parent outside the payload", () => {
-    const { edges } = layout([node("n0009", ["n0008"])]);
-    expect(edges).toEqual([]);
-  });
-});
 
 describe("node labels and badges", () => {
   it("says what the action was, not what the node is called", () => {
@@ -137,88 +79,6 @@ describe("the two-node diff", () => {
     const diff = { "phases.0.cell.a": [1, 2], "instrument.zero_shift": [0, 0.01] };
     expect(diffRows(diff, "cell").map((r) => r.path)).toEqual(["phases.0.cell.a"]);
     expect(diffRows(diff, "nothing")).toEqual([]);
-  });
-});
-
-/** A straight run of `n` stages under a root, plus whatever forks are asked for. */
-function chain(n: number, forks: Array<[string, string]> = []): HistoryNode[] {
-  const nodes = [node("n0000", [], { kind: "root" })];
-  for (let i = 1; i <= n; i += 1) {
-    nodes.push(node(`n${String(i).padStart(4, "0")}`,
-                    [`n${String(i - 1).padStart(4, "0")}`]));
-  }
-  for (const [id, parent] of forks) nodes.push(node(id, [parent]));
-  return nodes;
-}
-
-describe("edge segments", () => {
-  it("never leans over more than one row, whatever the gap", () => {
-    // the user's report: "if nodes are very far away, the shallow line is ugly
-    // and hard to read".  The old `edgePath` drew one Bézier over the whole
-    // vertical gap, so a fork from n0001 landing ten rows down was a diagonal
-    // across ten rows.
-    const { edges, placed } = layout(chain(10, [["n0011", "n0001"]]));
-    const fork = edges.find((e) => e.to === "n0011") as Edge;
-    expect(fork.toRow - fork.fromRow).toBe(10);
-    for (const edge of edges) {
-      for (const part of edgeSegments(edge)) {
-        const diagonal = part.fromLane !== part.toLane;
-        expect(diagonal ? Math.abs(part.toRow - part.fromRow) : 1).toBe(1);
-      }
-    }
-    // every edge's `toLane` was a `-1` placeholder until the child was placed,
-    // and a lane of −1 is drawn off the rail rather than raising
-    const laneOf = new Map(placed.map((p) => [p.node.id, p.lane]));
-    for (const edge of edges) expect(edge.toLane).toBe(laneOf.get(edge.to));
-    // and the pieces still join the two nodes end to end
-    const parts = edgeSegments(fork);
-    expect([parts[0].fromLane, parts[0].fromRow]).toEqual([fork.fromLane, fork.fromRow]);
-    const last = parts[parts.length - 1];
-    expect([last.toLane, last.toRow]).toEqual([fork.toLane, fork.toRow]);
-    expect(placed[11].lane).toBe(1);
-  });
-
-  it("crosses below the parent for a fork and above the child for a merge", () => {
-    // which end it steps at is the lane algorithm's answer, not a second rule:
-    // an edge leaves the lane that goes on without it
-    const forked = layout(chain(3, [["n0004", "n0001"]]));
-    const fork = forked.edges.find((e) => e.to === "n0004") as Edge;
-    expect(edgeSegments(fork)).toEqual([
-      { fromLane: 0, fromRow: 1, toLane: 1, toRow: 2 },   // step out at once
-      { fromLane: 1, fromRow: 2, toLane: 1, toRow: 4 },   // then straight down
-    ]);
-
-    const merged = layout([
-      node("n0000", [], { kind: "root" }),
-      node("n0001", ["n0000"]),
-      node("n0002", ["n0000"]),
-      node("n0003", ["n0001"]),
-      node("n0004", ["n0003", "n0002"], { kind: "merge" }),
-    ]);
-    const merge = merged.edges.find((e) => e.from === "n0002") as Edge;
-    expect(edgeSegments(merge)).toEqual([
-      { fromLane: 1, fromRow: 2, toLane: 1, toRow: 3 },   // down its own lane
-      { fromLane: 1, fromRow: 3, toLane: 0, toRow: 4 },   // and in at the last row
-    ]);
-  });
-
-  it("leaves an arc's lane alone until it arrives, so no line crosses a dot", () => {
-    // the reservation is what makes the one-row crossing drawable at all: a
-    // tip-following pass frees a lane the moment its node is drawn, and a fork
-    // ten rows later could be handed the lane an edge was still travelling down.
-    const { placed, edges } = layout(chain(10, [["n0011", "n0001"], ["n0012", "n0002"]]));
-    const dots = new Set(placed.map((p) => `${p.lane}:${p.row}`));
-    const ends = new Map(placed.map((p) => [p.node.id, p]));
-    for (const edge of edges) {
-      for (const part of edgeSegments(edge)) {
-        if (part.fromLane !== part.toLane) continue;
-        for (let row = part.fromRow; row <= part.toRow; row += 1) {
-          const own = ends.get(edge.from)?.row === row || ends.get(edge.to)?.row === row;
-          expect(own || !dots.has(`${part.fromLane}:${row}`))
-            .toBe(true);
-        }
-      }
-    }
   });
 });
 
