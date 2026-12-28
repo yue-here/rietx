@@ -412,31 +412,30 @@ def _formula_elements(formula: str) -> frozenset[str] | None:
     """The elements of a ``_chemical_formula_sum``, or None where it is not
     wholly element symbols with counts.
 
-    ``D`` and ``T`` count as H.  A formula in capitals with its symbols run
-    together (``CUSO4``) has no one reading, so it gives None.  Two capitals
-    together in a word without lower case (``CO2``, ``CU2O``) give the elements
-    of both of their readings.
+    ``D`` and ``T`` count as H.  Two capitals together in a word without lower
+    case give every reading that is made of elements: ``AL2`` is Al, and
+    ``CO2`` is C, O and Co.  Three together (``CUSO4``) have no one reading and
+    give None.
     """
+    def known(symbol: str) -> bool:
+        return symbol in ("D", "T") or gemmi.Element(symbol).atomic_number > 0
+
     found: set[str] = set()
     for word in formula.split():
-        if re.search(r"[A-Z]{3}", word):
+        if word.islower():          # a formula in lower case: "cu o2"
+            word = word.capitalize()
+        if (re.search(r"[A-Z]{3}", word)
+                or not re.fullmatch(r"(?:[A-Z][a-z]?(?:\d+(?:\.\d*)?|\.\d+)?)+", word)):
             return None
-        run = re.fullmatch(r"(?:[A-Z][a-z]?(?:\d+(?:\.\d*)?|\.\d+)?)+", word)
-        one = re.fullmatch(r"([A-Za-z]{1,2})(?:\d+(?:\.\d*)?|\.\d+)?", word)
-        if run:
-            found.update(re.findall(r"[A-Z][a-z]?", word))
-            if word.isupper():      # CU2O is copper to a file in capitals
-                pairs = (p.capitalize() for p in re.findall(r"[A-Z]{2}", word))
-                found.update(p for p in pairs if gemmi.Element(p).atomic_number)
-        if one:
-            symbol = one[1].capitalize()
-            if not run or gemmi.Element(symbol).atomic_number:
-                found.add(symbol)
-        if not run and not one:
-            return None
-    if not found or any(not gemmi.Element(s).atomic_number for s in found):
-        return None
-    return frozenset("H" if s in ("D", "T") else s for s in found)
+        for token in re.findall(r"[A-Z][a-z]|[A-Z]{2}(?![a-z])|[A-Z]", word):
+            readings = [list(token) if token.isupper() else [token]]
+            if len(token) == 2 and word.isupper():
+                readings.append([token.capitalize()])
+            real = [s for symbols in readings if all(map(known, symbols)) for s in symbols]
+            if not real:
+                return None
+            found.update(real)
+    return frozenset("H" if s in ("D", "T") else s for s in found) or None
 
 
 def _doubtful_species(path: str, block, atoms: list[Atom], from_label: set[str]
@@ -489,12 +488,12 @@ def _doubtful_species(path: str, block, atoms: list[Atom], from_label: set[str]
         if element not in elements:
             foreign[k] = element
     if foreign:
-        named = ", ".join(f"{atoms[k].label!r} as {element}"
+        named = ", ".join(f"{atoms[k].label!r} was read as {element}"
                           for k, element in foreign.items())
         out.append(Diagnostic(
             level="warning", code="CIF_SPECIES_NOT_IN_FORMULA", where=where(foreign),
-            message=(f"{path}: the atom labels were read as elements that the "
-                     f"file's formula {formula!r} does not have: {named}."),
+            message=(f"{path}: the file's formula {formula!r} does not have every "
+                     f"element read from its atom labels: {named}."),
             suggestion=("If an atom is another element, name it before a fit: "
                         + fixes(foreign))))
     return out

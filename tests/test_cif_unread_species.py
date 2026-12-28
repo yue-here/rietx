@@ -88,7 +88,7 @@ def test_an_element_the_formula_lacks_is_said_and_kept(tmp_path, tag):
     assert [a.species for a in structure.phases[0].atoms] == ["Cu", "Ho"]
     assert (said.code, said.level) == (FOREIGN, "warning")
     assert said.where == ["phases.0.atoms.Ho1.species"]
-    assert "'H2 Cu O2'" in said.message and "'Ho1' as Ho" in said.message
+    assert "'H2 Cu O2'" in said.message and "'Ho1' was read as Ho" in said.message
     assert 'structure.phases[0].atoms[1].species = "<element>"' in said.suggestion
 
 
@@ -106,6 +106,8 @@ def test_a_stated_type_is_not_compared_with_the_formula(tmp_path):
     ("Cu H O2 S", {"Cu", "H", "O", "S"}), ("D2 O", {"H", "O"}), ("H2O", {"H", "O"}),
     ("CU O4 S", {"C", "U", "Cu", "O", "S"}), ("CO2", {"C", "O", "Co"}), ("Fe.5 O", {"Fe", "O"}),
     ("CU2O", {"C", "U", "Cu", "O"}), ("NI2O3", {"N", "I", "Ni", "O"}), ("CaCO3", {"Ca", "C", "O"}),
+    ("AL2 O3", {"Al", "O"}), ("NA CL", {"Na", "Cl"}), ("COs2", {"C", "Os"}), ("cu o2", {"Cu", "O"}),
+    ("T2 O", {"H", "O"}),
     ("CUSO4", None), ("Xx O", None), ("", None), ("Fe2+ O", None)])
 def test_the_elements_of_a_formula(formula, elements):
     assert _formula_elements(formula) == (None if elements is None else frozenset(elements))
@@ -146,6 +148,6 @@ def test_the_fit_time_refusal_lists_every_unread_atom(tmp_path):
     with pytest.raises(ValueError) as refused:
         _predict(structure)
     message = str(refused.value)
-    assert "phase 'x' atom 0 ('Ow1')" in message and "phase 'x' atom 2 ('Wat1')" in message
+    assert "phase 'x' atom 0 ('Ow1')" in message and "; atom 2 ('Wat1')" in message
     assert "phase 'second' atom 1 ('M1')" in message
     assert message.count("; ") == 2 and "Cu1" not in message

@@ -1513,8 +1513,8 @@ ROWS: tuple[Row, ...] = (
                   "the file has no type symbol, against the elements of "
                   "_chemical_formula_sum. Silent where the file states a type symbol, and "
                   "where the formula is absent, null, or not wholly element symbols with "
-                  "counts (cif._formula_elements; D and T count as H, and a formula in run-on "
-                  "capitals has no one reading). The element is kept as read. It fired on none of 346 CIFs (COD and tests/data) whose elements "
+                  "counts (cif._formula_elements; D and T count as H, and three capitals together "
+                  "have no one reading). The element is kept as read. It fired on none of 346 CIFs (COD and tests/data) whose elements "
                   "came from labels, all 346 with a formula it could compare (2026-12-28)"),
         grounds=("Which of the two is right depends on facts outside the file: a hydroxyl H "
                  "labelled Ho1 is hydrogen, and a dopant the formula leaves out is the element "
@@ -5819,7 +5819,8 @@ ROWS: tuple[Row, ...] = (
                   "an absent angle as 90 deg, and neither is in the file"),
         evidence=("the one site, topas._cell_values_missing: a cell key the str does not state "
                   "and symmetry.free_cell_names leaves free in the phase's own setting. "
-                  "Silent for a value the setting ties or fixes, which is no choice. The value "
+                  "Silent for a value the setting ties or fixes, which is no choice: one built off "
+                  "what the setting fixes (gamma of P63/mmc) is refused at first use. The value "
                   "built is the one built before the code existed. What TOPAS does with an "
                   "absent angle of a str was not run"),
         grounds=("The value is a measurement the file leaves out, so nothing in the file "

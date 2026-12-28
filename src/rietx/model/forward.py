@@ -6493,9 +6493,9 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False, later=()):
         return [*lines, normalize_species]
 
     def _faults(phase, disp):
-        """``(error, sentence)`` of each atom a lookup stops at, the one the
+        """``(error, atom, reason)`` of each atom a lookup stops at, the one the
         compile choked on first."""
-        found: dict[int, tuple[Exception, str]] = {}
+        found: dict[int, tuple[Exception, str, str]] = {}
         for check in _passes(disp):
             for index, atom in enumerate(phase.atoms):
                 if index in found:
@@ -6506,8 +6506,8 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False, later=()):
                     # ``str(KeyError(...))`` re-quotes its arg; take the message itself
                     reason = atom_exc.args[0] if atom_exc.args else str(atom_exc)
                     hint = "" if neutron else species_spelling_hint(atom.species)
-                    found[index] = (atom_exc, f"phase {phase.name!r} atom {index} "
-                                              f"({atom.label!r}): {reason}{hint}")
+                    found[index] = (atom_exc, f"atom {index} ({atom.label!r})",
+                                    f"{reason}{hint}")
         return list(found.values())
 
     found = _faults(phase, disp)
@@ -6516,13 +6516,13 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False, later=()):
     # A species no table reads (a KeyError) is the caller's to restate, so every
     # one is listed, in later phases too.  A ValueError is about the wavelength
     # and can hold for every atom, so the first says it.
+    said = [(phase, found[:1])]
     if isinstance(found[0][0], KeyError):
-        for other, other_disp in later:
-            found.extend(_faults(other, other_disp))
-        found = [fault for fault in found if isinstance(fault[0], KeyError)]
-    else:
-        found = found[:1]
-    raise ValueError("; ".join(sentence for _, sentence in found)) from exc
+        said = [(p, [fault for fault in faults if isinstance(fault[0], KeyError)])
+                for p, faults in [(phase, found), *((p, _faults(p, d)) for p, d in later)]]
+    raise ValueError("; ".join(
+        f"phase {p.name!r} " + "; ".join(f"{atom}: {reason}" for _, atom, reason in faults)
+        for p, faults in said if faults)) from exc
 
 
 # ----------------------------------------------------------------------
