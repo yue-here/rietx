@@ -3158,16 +3158,42 @@ class Structure(Base):
                  ) -> "Structure":
         """Read a CIF, or a **magCIF**, into a :class:`Structure`.
 
-        ``moment_ions`` and ``moment_g`` state, per site label, the two
-        quantities the magnetic dictionary has no item for: the ion whose form
-        factor a moment scatters with (``{"Mn1": "Mn3+"}``) and the Landé g a
-        4f moment needs.  Forwarded, not interpreted — see
-        ``crystallography.cif.structure_from_cif`` for the whole of the read
-        and for the two magnetic constructs it refuses by name (WP-1328).
-        ``nuclear_group`` chooses which group a magCIF's atom positions refine
-        under: ``"auto"`` (the highest tabulated group the file's atoms
-        satisfy, reported either way), ``"parent"`` or ``"file"`` (issue
-        #457).
+        Parameters
+        ----------
+        path
+            The CIF or magCIF file. One with several data blocks is refused, unless all but
+            one of them are empty.
+        phase_name
+            The name of the phase. ``None`` takes the name of the file's data block, or
+            ``"phase_1"`` where the block has none.
+        aniso
+            ``True`` keeps the anisotropic displacement parameters of each site that has
+            them, as ``Atom.aniso``. ``False`` reads every site as isotropic.
+        moment_ions
+            For a magCIF, the ion whose magnetic form factor each moment scatters with,
+            by site label: ``{"Mn1": "Mn3+"}``. A site left out takes the ion the file
+            states, and is refused where the file states only an element. A label with
+            no moment in the file raises.
+        moment_g
+            For a magCIF, the Landé g factor by site label, which a moment on a
+            lanthanide or actinide ion needs. A label with no moment in the file raises.
+        nuclear_group
+            For a magCIF, the space group the atom positions refine under. ``"auto"``
+            takes the highest tabulated group that the file's atoms satisfy,
+            ``"parent"`` the parent group the file names, and ``"file"`` the file's own.
+            ``"parent"`` raises where that group cannot carry the atoms. A file with no
+            magnetic structure ignores this.
+        diagnostics
+            A list that collects what the reader changed or assumed. ``None`` drops
+            those notes.
+
+        Notes
+        -----
+        ``moment_ions`` and ``moment_g`` state the two quantities the magnetic
+        dictionary has no item for.  Every argument is forwarded, not
+        interpreted: see ``crystallography.cif.structure_from_cif`` for the
+        whole of the read and for the two magnetic constructs it refuses by
+        name (WP-1328).
         """
         from ..crystallography.cif import structure_from_cif
 

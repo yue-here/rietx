@@ -408,6 +408,14 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         The last stage's hold list (``StageResult.held``), so the directions
         ``FitReport.magnetic`` calls unmeasured are the refinement's answer
         rather than a second opinion about it.  ``None`` states no holds.
+    top_n
+        How many regions of the pattern ``FitReport.regions`` lists, largest share of χ²
+        first.  Layer 1 reads only the regions listed, so a small number can change
+        the suggested actions and whether the report abstains.  ``n_regions_total``
+        counts them all, and the list of residual peaks is never cut.
+    min_peak_sigma
+        How far a peak of the difference curve must rise to be listed in
+        ``FitReport.residual_peaks``, in units of the esd of the intensity there.
     covariance
         The live covariance of the fit that produced ``result``, which
         ``Refinement.report()`` passes and nothing serializes.  With it, a

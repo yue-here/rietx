@@ -67,9 +67,7 @@ def test_a_checkout_leaves_the_interactive_tab_naming_the_phase(browser, tmp_pat
 
         # the scale stage's node is current; make the project's first node current
         before = client.get("/api/history")[1]["head"]
-        page.get_by_role("button", name="Show the console", exact=True).click()
-        page.locator("section.bottom .tabs [role=tab]").filter(
-            has_text=re.compile(r"^History")).first.click()
+        _model_tab(page, "History")
         page.get_by_role("group", name="History view").get_by_role(
             "button", name="Table", exact=True).click()
         rows = page.locator("table.hist tbody tr[data-node]")

@@ -726,8 +726,10 @@ def test_answers_reach_the_agent_with_their_reason(window):  # noqa: F811
     assert [(r.kind, r.node, r.text) for r in said] == [
         ("declined", first, "too bold"), ("accepted", second, ""), ("went_back", second, "")]
     assert "too bold" in str(said[0]) and "no reason" in str(said[2])
+    # the second goes on from the first, so taking it took both, and the reason
+    # they gave for declining the first is not what they think of it now
     turn = next(t for t in _turns(session) if t["tip"] == first)
-    assert (turn["answer"], turn["reason"]) == ("declined", "too bold")
+    assert (turn["answer"], turn["reason"]) == ("accepted", "")
 
 
 def test_an_older_waiting_proposal_can_be_answered(window):  # noqa: F811
@@ -790,6 +792,18 @@ def test_a_note_sorts_by_the_steps_there_were_when_it_was_written(window):  # no
     session.agent_note({"text": "after"})
     assert [i["after"] for i in session.agent()["notes"]] == [n, n + 1]
     assert _turns(session)[-1]["index"] == n
+
+
+def test_checks_and_notes_with_no_step_between_keep_the_order_they_happened(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    for k in range(2):
+        live.finish_without_proposal(f"Check {k}")
+        session.agent_note({"text": f"note {k}", "two_theta": [30.0, 35.0] if k else None})
+    now = session.agent()
+    said = sorted(now["notes"] + now["rows"], key=lambda i: i["seq"])
+    assert [i.get("title") or i["text"] for i in said] == ["Check 0", "note 0", "Check 1", "note 1"]
+    assert len({i["after"] for i in said}) == 1
 
 
 # ----------------------------------------------------------------------
@@ -1005,3 +1019,34 @@ def test_the_head_says_whether_the_agent_read_a_note_or_an_answer():
     assert give("note")["heard"] == "note"
     assert give("went_back", "note")["heard"] == "both"
     assert give("stopped")["heard"] == "answer"
+
+
+def test_the_line_speaks_of_the_newest_note():
+    """"Agent has read your note" stood over a note marked ``sent`` (2026-12-28)."""
+    from rietx.gui.agent import AgentDesk
+
+    desk = AgentDesk()
+
+    def read(*kinds):
+        for kind in kinds:
+            desk.send(kind, 0)
+        desk.wait_begins()
+        desk.wait_ends(heard=True)
+
+    read("note")
+    assert desk.state()["state"] == "read"
+    desk.send("note", 0)
+    assert desk.state()["state"] == "away"
+    read()
+    assert (desk.state()["state"], desk.state()["heard"]) == ("read", "note")
+    # an answer it has not been given leaves the newest note read
+    desk.send("declined", 0)
+    assert desk.state()["state"] == "read"
+    # and the same holds of an answer
+    read()
+    assert desk.state()["heard"] == "answer"
+    desk.send("accepted", 0)
+    assert desk.state()["state"] == "away"
+    # work it has named goes on, whatever waits for it
+    desk.working("Freeing the cell")
+    assert desk.state()["state"] == "working"

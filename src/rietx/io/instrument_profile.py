@@ -110,6 +110,17 @@ FORMAT_VERSION = "1"
 def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
     """Write the instrument's calibrated state to a JSON profile file.
 
+    Parameters
+    ----------
+    instrument
+        The calibrated instrument. The background, the extra peaks and the values that
+        describe one specimen (displacement, transparency, roughness and absorption) are
+        left out of the file. The instrument passed in does not change.
+    path
+        The JSON file to write. An existing file is replaced.
+
+    Notes
+    -----
     The background, the specimen displacement/transparency, any surface
     roughness and the **specimen absorption** (µR/µt and the dimensions they
     are computed from) are stripped: they describe one measurement, not the
@@ -166,6 +177,17 @@ def load_instrument_profile(path: str | Path, *,
                             diagnostics: list[Diagnostic] | None = None) -> Instrument:
     """Read a profile file back as a **frozen** instrument.
 
+    Parameters
+    ----------
+    path
+        A profile file written by :func:`save_instrument_profile`. Any other file raises
+        ``ValueError``.
+    diagnostics
+        A list that collects what the read repaired in a file from an older version.
+        ``None`` drops those notes.
+
+    Notes
+    -----
     Every stored parameter comes back with ``vary=False`` — the calibration
     is data, not a starting guess, and no plan frees it (WP-2341, ruled
     2026-12-06).  That covers every parameter the file holds: the widths, the
