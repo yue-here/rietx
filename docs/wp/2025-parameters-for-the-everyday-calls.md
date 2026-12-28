@@ -56,7 +56,7 @@ argument when this closes.
 - [x] Fit report (4 calls, 11 parameters)
 - [x] History, projects, with `Project`'s constructor (8 calls, 31 parameters)
 - [x] Peaks and indexing (4 calls, 34 parameters)
-- [ ] Export and plots (8 calls, 39 parameters)
+- [x] Export and plots (8 calls, 39 parameters)
 - [ ] `UNDOCUMENTED_PARAMETERS` holds no everyday-page entry; the page(s) under `PAGE_CHAR_CAP`;
   the manual builds `-W`
 - [ ] Skill: none expected (the index stays signature-only, WP-2024); re-check at close

@@ -3068,6 +3068,19 @@ def _sites(n: int, letter: str = "U") -> str:
 def format_su(value: float, esd: float | None, *, decimals: int = 6) -> str:
     """A number with its standard uncertainty in ``value(su)`` notation.
 
+    Parameters
+    ----------
+    value
+        The number to write.
+    esd
+        Its standard uncertainty, in the same unit. ``None``, zero, a negative or a
+        non-finite one writes the number alone.
+    decimals
+        How many decimals the number has when it is written alone. With an esd, the esd
+        sets them.
+
+    Notes
+    -----
     The su carries **two significant figures** and the value is quoted to
     exactly that precision — ``4.59370(25)``, not ``4.593700(250)`` — the
     crystallographic convention (IUCr; Schwarzenbach et al., 1989, Acta Cryst.
