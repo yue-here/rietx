@@ -2332,6 +2332,12 @@ class Phase(_InheritsDeclaredDefaults):
     # known.  Private, so no document stores it: a dump made before that warns
     # (``Structure._dump_phases``).  ``None`` on every other phase.
     _own_width: Any = PrivateAttr(default=None)
+    # Old label to new of every atom an edit renames, where its maker knows: the
+    # GUI's typed names, which may change the species too.  ``None`` leaves
+    # ``crystallography.twins._renamed`` to tell from the atoms.
+    # ``Refinement.edit`` sets it back, and it is private, so no document stores
+    # it (WP-2140).
+    _atoms_renamed: dict[str, str] | None = PrivateAttr(default=None)
     # WP-1343.  The **magnetic** component's own extra Lorentzian broadening,
     # in the same deg-2θ units and under the same two laws as the pair above:
     # ``magnetic_lor_size`` as 1/cosθ (Scherrer, with the magnetic coherence

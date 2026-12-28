@@ -1,9 +1,9 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — every reference names its atom by label and stays on it through a reorder, an insertion or a removal; left: an edit that renames an atom beside another change drops its tie, where a bond restraint refuses the edit, and one question for Yue
+Milestone: unscheduled · Status: 🔄 2026-12-28 — every reference names its atom by label and stays on it through a reorder, an insertion or a removal; an atom renamed beside another change keeps what names it; left: one question for Yue, on atoms labelled `cell`
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-28 — was P2: the silent wrong answers are gone, and what is left warns when it happens
+Priority: P3 2026-12-28 — was P2: the work is done, and what is left is a minor question for Yue
 
 ## Goal
 
@@ -106,7 +106,7 @@ still opens.
   `_matched_atoms` leaves "a rename beside a removal" without a partner. Whether atoms take the
   same refusal, or label paths make the case moot, is this WP's to decide.
   *2026-12-28:* moot for a hold, which since WP-2341 is the parameter's own setting and moves with its atom.
-  Not moot for a tie (§ Tasks, the open part of "Every atom reference by label").
+  A tie takes the same refusal (§ Design: which old atom a new one is).
 
 ## Findings: the assessment (task 1, 2026-11-16)
 
@@ -304,7 +304,7 @@ edit.
 `Structure.restraints`, ties, plan globs and dot-paths. `twins.carry_restraints` renumbers the first
 two alone. An edit that takes the label of a tied atom, or of one a
 `ValueRestraint` names, away beside an arrival still drops the tie or restraint with a warning. It
-should be refused the same way.
+should be refused the same way. (2026-12-28: it is, § Design: which old atom a new one is.)
 
 ## Design: paths on labels (tasks 4 and 5, second half, 2026-12-25)
 
@@ -399,6 +399,54 @@ against the models that run fitted. Neither format is in a release.
 - *A rename changes the paths of the atom it renames.* An edit typed in the GUI while a rename is
   on its way follows its atom (`Params.svelte`, `follow`).
 
+## Design: which old atom a new one is (2026-12-28)
+
+An edit hands rietx a whole new atom list. Where a label is gone and another has arrived, the package has to
+say whether the atom was renamed or replaced. It used the place in the list: with the list's length unchanged,
+the missing and the arrived label at one place were one atom. That put a reference on the wrong atom. Rename
+O5 to X9, remove O4 and append Pb9, and Pb9 stands where O5 stood: a bond restraint, a tie and every
+restraint on a path moved to Pb9.
+
+**The rule.** An atom is renamed when an arrived atom holds exactly what the missing one held, the label
+apart (`twins._renamed`). Species, coordinates, occupancy, displacement, their bounds and their fix or refine
+settings all count, and the comparison is exact. Two missing or two arrived atoms that hold the same name
+neither. So nothing is matched on being near in position or in occupancy.
+
+| The edit, with O5 named by a reference | What each kind of reference does |
+|---|---|
+| O5 renamed, with any atom added, removed or moved beside it | follows, and a warning says so |
+| O5 removed, nothing added | dropped, and a warning says so |
+| O5 gone, and an atom arrives that is not O5 unchanged | the edit is refused, and the message names both |
+| the labels O3 and O5 traded | stays with the label |
+| O5 renamed or removed in `ref.structure` itself, then `edit()`, `fit()` or `run_stage()` | refused |
+
+"Each kind" is the six geometric restraints, a value, a linear and a formula restraint, and a tie as target,
+as source or in a formula.
+
+**Three callers know more than the atoms do.** The GUI's Apply can send a new label and a new species for one
+atom together, so it states its renames (`Phase._atoms_renamed`, private and never stored). A cell put in
+place of a model holds a placeholder atom, which is no atom's new name, so its ties are dropped with a
+warning, as before. A series compares a `prepare` hook's result with the structure the hook was given and not
+with the declared one, whose values a fit has since moved.
+
+**Settled by Claude,** each checked blind by a `decision-check` agent that picked the same.
+1. *Exact contents identify a renamed atom.* Grounds: Design Rule 1, first kind, since no competent refiner
+   would read it otherwise. Alternatives: refuse every rename beside an arrival; match on position.
+2. *Every kind refuses where the atom cannot be told.* Grounds: § Design (restraints on labels) already said
+   so, and `docs/rulings.md` 2026-12-05 decided the same for a list entry. Alternative: drop every kind with a
+   warning.
+3. *A new label and a changed value on one atom, in one Python edit, refuses.* Alternative: go by the place
+   in the list where the length is unchanged. The place put references on a wrong atom.
+4. *Traded labels stay with the label.* Grounds: Yue, 2026-11-09, "labels for everything".
+5. *A fit refuses a tie on an atom the list lost in place.* It ran without the tie and warned. Grounds: a
+   restraint in the same state already refused the fit. A lean, since a script that ignored the warning now
+   stops. `parameters()` still skips such a tie with a warning.
+
+**Not generalised.** Where the values differ because a fit moved them, contents cannot match, so a series'
+carry between patterns and a history step applied to another state still use label, then place. Phases are
+matched by name (§ Non-goals): renaming phase B beside adding C drops the ties on B with a warning, and
+putting C in B's place leaves them on `phases.1` in silence.
+
 ## Non-goals
 
 - Phase keys. Phases are matched by name where unique (WP-1991), and `phases.0` stays an index
@@ -439,7 +487,7 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       project formats, the GSAS-II `.gpx`), decide by name what a duplicate label does: refused
       naming the file and the labels, or renamed with a `Diagnostic` naming each rename. Never a
       silent rename.
-- [ ] **Every atom reference by label.** Restraints of all seven kinds, ties, holds, plan and
+- [x] **Every atom reference by label.** Restraints of all seven kinds, ties, holds, plan and
       stage globs, and whatever the assessment adds. Rigid bodies already comply.
       (2026-12-25: the six geometric restraint kinds, § Design. The seventh, `ValueRestraint`,
       holds a dot-path and moves with the ties, holds, globs and paths.)
@@ -449,23 +497,9 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
   - [x] **The switch to the label**, with the migration, the format bumps, the tests, docs, skill
         and GUI below, in one change. An index a caller writes is refused. (2026-12-25.)
   - [x] **The renumbering the switch makes dead goes.** (2026-12-25.)
-  - [ ] **What names a lost atom by a path refuses the edit, as a bond does.** Where one edit takes a named
-        label away and brings another in, the labels cannot say whether the atom was renamed or removed. The six
-        geometric restraints refuse the edit. A tie, a `ValueRestraint`, a `LinearRestraint` and an
-        `ExpressionRestraint` are dropped with a warning. § Design (restraints) already says that they "should
-        be refused the same way". The call, on the PbSO₄ of `tests/test_atom_paths.py`:
-
-        ```python
-        ref.tie("phases.0.atoms.O5.biso", "phases.0.atoms.O3.biso")
-        s = ref.structure.model_copy(deep=True)
-        s.phases[0].atoms[4].label = "X9"            # O5 renamed
-        new = s.phases[0].atoms[0].model_copy(deep=True)
-        new.label, new.occ.value, new.y.value = "Pb9", 0.01, 0.6
-        s.phases[0].atoms.append(new)                # and another atom added
-        ref.edit(structure=s)                        # warns, and X9 has no tie
-        ```
-
-        With a bond on S2–O5 in place of the tie, the same edit raises and asks for one change per edit.
+  - [x] **What names a lost atom by a path refuses the edit, as a bond does.** (2026-12-28,
+        `twins.unplaced_atoms`, § Design: which old atom a new one is. An atom that is otherwise unchanged
+        keeps its references, so most such edits no longer refuse at all.)
 - [x] **Migration at read.** Every old index-keyed file opens: projects, histories, saved plans,
       `.rxt`. A test opens a project saved before the change and fits from its head.
       (2026-12-25: histories and structure documents whose geometric restraints hold integers,
@@ -489,12 +523,37 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
 - [x] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
       position, or a refusal that names the restraint. (2026-12-11: the refusal,
       `twins.restraint_images_moved`, called by `Refinement.edit` after the carry.)
-- [ ] **An atom labelled `cell`, `texture` or `microstrain`** (for Yue, open since the 2026-12-26 entry on
-      plan patterns). `ref.set_vary("phases.*.cell.*")` on PbSO₄ with Pb1 renamed `cell` returns the three cell
-      edges and also `phases.0.atoms.cell.x`, `.z`, `.dof.0`, `.dof.1`, `.occ` and `.biso`, since a `*` crosses
-      dots. A shipped plan frees them the same way. Refusing the words as labels would add to Yue's ruling of
-      2026-12-11 on what a label may hold. No real file is known with such a label, and the blind check of
-      2026-12-26 would leave it as it is.
+- [ ] **An atom labelled `cell`, `texture` or `microstrain`** (for Yue, open since 2026-12-26).
+
+      > **Source.** Found by a ghostshift runner on 2026-12-26 while it tested which atoms a plan's patterns
+      > pick (§ Handover log, "a plan pattern that picks no atom says so"). Nobody has reported it.
+      >
+      > **The decision.** May an atom be labelled `cell`, `texture` or `microstrain`? It comes to you because
+      > refusing the words adds to your ruling of 2026-12-11 on what a label may hold.
+      >
+      > **Why it matters.** Minor. A plan's step for the unit cell frees every parameter that matches
+      > `phases.*.cell.*`. The `*` also matches across dots, so the step frees an atom called `cell` as well. On
+      > PbSO₄ with Pb1 renamed `cell`, `ref.set_vary("phases.*.cell.*")` returns the three cell edges, and also
+      > that atom's x, z, occupancy and Biso. The user sees the lead position and occupancy refine at the
+      > step meant for the cell. The parameter list shows them as refining, and no warning says why. The occupancy is
+      > the harm, since the user may never have meant to refine it. `texture` and `microstrain` do the same
+      > at their own steps. In the 10 shipped plans those three words are all.
+      >
+      > **How often.** No file we hold has such a label. A CIF label normally starts with the element symbol.
+      >
+      > **Options.**
+      > - *Leave it.* No cost. A person who types `cell` as a label in the GUI or in Python meets the effect above.
+      > - *Refuse the three words.* A `Phase` with such a label raises, and a file that has one is read with the
+      >   atom renamed (`cell_2`) and a message, as for a label with a dot. A small change, and it can be undone.
+      >   Each new block a phase gains (`rigid_bodies` is one) then adds a word to the list.
+      >
+      > Dropped: rewriting the pattern matching so that `*` stops at a dot. Every saved plan relies on it crossing.
+      >
+      > **Practice.** Not checked in the other programs' manuals. TOPAS and GSAS-II do not select parameters by a
+      > pattern over a dotted path (recall), so the clash is rietx's own.
+      >
+      > **Recommendation.** Leave it: a clear call. The choice turns on whether anyone will write such a label. A
+      > blind check on 2026-12-26 also chose this. One real file with such a label would change it.
 - [x] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
       mutation of `ref.structure`, a literal-index plan glob, a duplicate label at construction
       and at read, an old project opening. (`tests/test_atom_paths.py`.)
@@ -519,7 +578,8 @@ npm --prefix gui test
 
 - **2026-12-28** — each kind of reference was checked again, to see whether this work could close. It cannot
   yet. A restraint, a tie, a fixed parameter or a plan stays on its atom whatever is added, removed or moved
-  beside it, and no reference landed on a wrong atom. One case still loses something: rename an atom and add
+  beside it, and no reference landed on a wrong atom. (Corrected the same day, in the entry above: one that
+  renames, removes and adds atoms at once did.) One case still loses something: rename an atom and add
   another in the same edit, and a tie on the first atom is dropped. A warning says so. A bond restraint in the same
   place stops the edit and asks for one change at a time.
 

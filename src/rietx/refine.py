@@ -88,6 +88,7 @@ from .crystallography.twins import (
     merge_site_twins,
     numbering_moves,
     recount_bodies,
+    refuse_unplaced,
     renumber_entry,
     renumber_path,
     restate_landed_tensors,
@@ -97,6 +98,7 @@ from .crystallography.twins import (
     same_body,
     same_body_atoms,
     site_of,
+    unplaced_atoms,
 )
 from .crystallography.wyckoff import axial_basis, coordinate_basis, stabilizer_rotations
 from .help import help_key_for, undeclared_opt_in
@@ -5383,22 +5385,25 @@ class Refinement:
         **Holds, ties and restraints follow their atoms.**  A restraint names
         its atoms by label, so an atom removed, inserted or reordered leaves
         the restraints on the others as they were
-        (:func:`~.crystallography.twins.carry_restraints`, WP-2140).  One on an
-        atom the edit renamed takes the new label, and one on an atom the edit
-        removed is dropped; a warning names each.  An edit that both takes away
-        the label of an atom a geometric restraint names and brings in another
-        atom does not say which happened, so it is refused: make one change per
-        edit.  An atom's
-        dot-path is its label, so each hold, each tie and the path of a
-        ``ValueRestraint`` follows a rename (#1264, WP-2121) and is untouched
-        by a reorder.  A
+        (:func:`~.crystallography.twins.carry_restraints`, WP-2140).  An atom's
+        dot-path is its label, so the same is true of each hold, each tie and
+        each restraint on a path (#1264, WP-2121).  An atom under a new label
+        that is otherwise unchanged was renamed, whatever else the edit did to
+        the list, and what named it takes the new label.  What named an atom
+        the edit removed is dropped.  A warning names each.  An edit that takes
+        a label away and brings in an atom that is not one it lost, unchanged,
+        does not say which happened.  It is refused where a tie or a restraint names the
+        missing atom: make one change per edit, or take the reference off
+        first.  A
         value restraint appended after those the structure held was written for
         the new structure and is read as written; one changed in the same edit
         that renames or removes its atom or renumbers its phase could mean
         either structure, so it refuses the edit: change the atoms alone, then
         the restraint.  A restraint, rigid body or
         distortion-mode record that names an atom the new structure lacks
-        refuses the edit, since a list changed in place re-ran no check.
+        refuses the edit, since a list changed in place re-ran no check.  So
+        does a tie on an atom the working list lost in place, which a fit
+        refuses too.
         A carried restraint whose ``op_index`` numbers an orbit the edit
         changed, by moving its atom onto or off a special position, refuses
         the edit too and names the restraint
@@ -5463,6 +5468,10 @@ class Refinement:
             # first that the edit does not say which atom a restraint is on,
             # the second that a record names an atom the structure lacks.
             try:
+                unplaced = unplaced_atoms(self.structure, candidate)
+                for path, spec in self._ties.items():
+                    refuse_unplaced(unplaced, [path, *spec.sources],
+                                    f"the tie {path} = {spec.describe()}")
                 candidate, restraints_dropped, followed = carry_restraints(
                     self.structure, candidate)
             except ValueError as exc:
@@ -5499,6 +5508,7 @@ class Refinement:
                               self.instrument if instrument is None else instrument)
         if entries.unsure:
             self._refuse_unsure_entries(entries.unsure, moves)
+        self._refuse_ties_on_no_atom(candidate, "the edit is refused rather than recorded: ")
         origin_before = self._origin_held_now(moves, candidate)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
@@ -5553,6 +5563,8 @@ class Refinement:
         self._carry_split(candidate)
         if structure is not None or resized:
             self.structure = candidate.model_copy(deep=True)
+            for phase in self.structure.phases:
+                phase._atoms_renamed = None
             self._twin_findings.extend(merged)
         if instrument is not None:
             self.instrument = instrument.model_copy(deep=True)
@@ -5593,6 +5605,38 @@ class Refinement:
             self._answer_split = _counts_follow_bodies({
                 now: kept for was, kept in self._answer_split.items()
                 if (now := renumber_path(was, moves)) is not None}, self.structure, new)
+
+    def _refuse_ties_on_no_atom(self, structure: Structure, why: str = "",
+                                modes: Sequence[str] | None = None) -> None:
+        """Refuse a tie on an atom that neither the working model nor ``structure`` has.
+
+        The caller changed the atom list in place, so nothing says whether the
+        atom was renamed or removed.  A restraint in that state is refused by
+        name (``Structure._check_atom_references``), and a tie is too: skipped,
+        the fit answered a model without a constraint its caller declared
+        (WP-2140).  A listing still skips it with a warning
+        (:meth:`_apply_ties`).  ``modes``, each phase's, leaves out the phases
+        whose atoms a fit does not read.  A place in the list that a stored
+        history kept past its end reads as no label and is left out.
+        """
+        for path, spec in self._ties.items():
+            for p in [path, *spec.sources]:
+                at = _atom_paths.split(p)
+                if at is None or at.atom.isdecimal() or any(
+                        at.phase >= len(s.phases)
+                        or _atom_paths.place(at.atom, s.phases[at.phase].atoms) is not None
+                        for s in (self.structure, structure)):
+                    continue
+                phase = structure.phases[at.phase]
+                if modes is not None and modes[at.phase] != "rietveld":
+                    continue
+                raise ValueError(
+                    f"{why}the tie {path} = {spec.describe()} names atom {at.atom!r}, "
+                    f"which phase {phase.name!r} does not have; its atoms are "
+                    f"{', '.join(repr(a.label) for a in phase.atoms)}. Release it with "
+                    f"untie({path!r}), and tie the renamed atom again. A rename or a "
+                    f"removal made on a copy and handed to edit(structure=...) takes "
+                    f"the ties along")
 
     def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
         """Refuse an edit that leaves a tied list entry unidentifiable.
@@ -9507,6 +9551,8 @@ class Refinement:
         if not self._evaluating:
             _refuse_without_atoms(self.structure, mode, "fit()")
             _refuse_unstated_texture(self.structure, self.instrument, mode, "fit()")
+            self._refuse_ties_on_no_atom(self.structure,
+                                         modes=phase_modes(self.structure, mode))
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
@@ -11000,6 +11046,8 @@ class Refinement:
         _refuse_without_atoms(self.structure, mode or self._mode, "run_stage()")
         _refuse_unstated_texture(self.structure, self.instrument,
                                  mode or self._mode, "run_stage()")
+        self._refuse_ties_on_no_atom(
+            self.structure, modes=phase_modes(self.structure, mode or self._mode))
         self._retry_specimen_absorption()
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
         shift_over_esd_tol = check_shift_over_esd_tol(shift_over_esd_tol)

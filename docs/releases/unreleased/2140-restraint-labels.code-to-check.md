@@ -3,6 +3,9 @@
   in the list, raises where the restraint is built and says where to find the label.
   `anti_bump_restraints(atoms=...)` and the pairs `stale_anti_bump_pairs` returns are labels too, and
   so is `RestraintRow.atoms` in a new result.
-- `Refinement.edit` refuses a change that takes away the label of an atom such a restraint names and
-  brings in a new atom at once, since it cannot tell a rename from a removal. Make one change per edit. A plain rename
-  takes the restraint with it, and a warning says so.
+- In `Refinement.edit`, a renamed atom takes its restraints and ties with it, and a warning says so. This holds
+  whatever else the edit adds, removes or moves, as long as the atom keeps everything but its label.
+- `Refinement.edit` refuses a change that takes away an atom a restraint or a tie names and brings in an atom that is
+  not that one unchanged, since it cannot tell a rename from a removal. Make one change per edit.
+- `Refinement.fit` and `run_stage` refuse a tie on an atom that is no longer in `ref.structure`. The fit ran without
+  the tie before, with a warning. Release it with `untie`.
