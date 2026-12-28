@@ -67,6 +67,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import NamedTuple
 
 import numpy as np
 
@@ -1101,6 +1102,13 @@ class _SellingForm:
     scale: float         # trace of g
 
 
+@lru_cache(maxsize=1)
+def _gstar_units() -> tuple[np.ndarray, ...]:
+    """dG*/d(A..F), one matrix per slot."""
+    from .qspace import gstar_from_af
+    return tuple(gstar_from_af(e) for e in np.eye(6))
+
+
 @lru_cache(maxsize=16384)
 def _selling_form(red: bytes) -> _SellingForm | None:
     """The Selling form of a reduced A..F vector, or ``None`` for a metric
@@ -1114,7 +1122,7 @@ def _selling_form(red: bytes) -> _SellingForm | None:
     v4 = _selling_vectors(g)
     if v4 is None:
         return None
-    dg = np.stack([-g @ gstar_from_af(e) @ g for e in np.eye(6)])
+    dg = np.stack([-g @ e @ g for e in _gstar_units()])
     s = _selling_scalars(v4, g)
     jac = np.column_stack([_selling_scalars(v4, d) for d in dg])
     return _SellingForm(g, dg, v4, s, np.argsort(s, kind="stable"), jac,
@@ -1130,20 +1138,33 @@ def _selling_variance(red: bytes, cov: bytes) -> np.ndarray:
 
 
 def _option_variance(form: _SellingForm, v4: np.ndarray,
-                     cov: np.ndarray | None) -> np.ndarray | None:
-    if cov is None:
-        return None
+                     cov: np.ndarray) -> np.ndarray:
     # ds_p/d(A..F)_e = v_i·dG_e·v_j for each Selling pair p = (i, j)
     jac = np.einsum("ai,eij,bj->abe", v4, form.dg, v4)[_SELLING_ROWS, _SELLING_COLS]
     return np.clip(np.einsum("ki,ij,kj->k", jac, cov, jac), 0.0, None)
 
 
+class _Options(NamedTuple):
+    """One side's descriptions, stacked in the order they were found."""
+
+    v4: np.ndarray             # (n, 4, 3) the four vectors, integer rows
+    s: np.ndarray              # (n, 6) their Selling scalars
+    var: np.ndarray | None     # (n, 6) the scalars' variances
+    back: np.ndarray           # (n, 3, 3) the inverse of the first three
+
+
 def _selling_options(form: _SellingForm, near: float, depth: int
-                     ) -> list[np.ndarray]:
+                     ) -> tuple[list[np.ndarray], list[np.ndarray], float, float]:
     """The reduced four vectors and their images through every boundary whose
     scalar lies within ``near`` of zero, to ``depth`` steps, without repeats
-    (one set of four up to order and overall sign is one description)."""
-    out, frontier, seen = [], [form.v4], set()
+    (one set of four up to order and overall sign is one description), and
+    each one's scalars.
+
+    The two floats are the range [lo, hi) of ``near`` that gives this same
+    list: the largest size crossed and the smallest not crossed.
+    """
+    out, scalars, frontier, seen = [], [], [form.v4], set()
+    lo, hi = 0.0, float("inf")
     for level in range(depth + 1):
         nxt = []
         for v4 in frontier:
@@ -1153,11 +1174,47 @@ def _selling_options(form: _SellingForm, near: float, depth: int
                 continue
             seen.add(key)
             out.append(v4)
+            s = _selling_scalars(v4, form.g)
+            scalars.append(s)
             if level < depth:
-                s = _selling_scalars(v4, form.g)
-                nxt += [_selling_step(v4, p) for p in range(6) if abs(s[p]) <= near]
+                for p, size in enumerate(np.abs(s).tolist()):
+                    if size <= near:
+                        lo = max(lo, size)
+                        nxt.append(_selling_step(v4, p))
+                    else:
+                        hi = min(hi, size)
         frontier = nxt
-    return out
+    return out, scalars, lo, hi
+
+
+@lru_cache(maxsize=4096)
+def _options_of(red: bytes, cov: bytes | None, depth: int
+                ) -> list[tuple[float, float, _Options]]:
+    """The option lists built so far for one reduced vector, each with the
+    range of ``near`` it answers.  Empty at first, filled by :func:`_options`."""
+    return []
+
+
+def _options(red: bytes, cov: bytes | None, near: float, depth: int) -> _Options:
+    """:func:`_selling_options` with each description's variances and inverse,
+    built once per vector and range of ``near`` (WP-2415): dedup asks a kept
+    group for them once per candidate that passes the gate."""
+    known = _options_of(red, cov, depth)
+    for lo, hi, options in known:
+        if lo <= near < hi:
+            return options
+    form = _selling_form(red)
+    v4s, scalars, lo, hi = _selling_options(form, near, depth)
+    var = None
+    if cov is not None:
+        c = np.frombuffer(cov, dtype=np.float64).reshape(6, 6)
+        var = np.stack([_option_variance(form, v4, c) for v4 in v4s])
+    options = _Options(
+        np.stack(v4s), np.stack(scalars), var,
+        np.stack([np.rint(np.linalg.inv(v4[:3].astype(np.float64))).astype(np.int64)
+                  for v4 in v4s]))
+    known.append((lo, hi, options))
+    return options
 
 
 #: A..F slot → (row, column) of G*, and the factor 2 on D, E, F
@@ -1267,23 +1324,20 @@ def _equal_across_boundaries(red_a, red_b, cov_a, cov_b, *, gated: bool = False
             near = SELLING_GATE_SIGMAS * float(np.sqrt(mine[13] + theirs[13])) + floor
         else:
             near = SELLING_GATE_RELATIVE * max(fa.scale, fb.scale)
-        ns = []
-        options_b = [(v4, _selling_scalars(v4, fb.g),
-                      _option_variance(fb, v4, cov_b if with_cov else None))
-                     for v4 in _selling_options(fb, near, _SELLING_DEPTH[1])]
-        for v4a in _selling_options(fa, near, _SELLING_DEPTH[0]):
-            s_a = _selling_scalars(v4a, fa.g)
-            v_a = _option_variance(fa, v4a, cov_a if with_cov else None)
-            back = np.rint(np.linalg.inv(v4a[:3].astype(np.float64))).astype(np.int64)
-            for v4b, s_b, v_b in options_b:
-                gap = np.abs(s_a - s_b[_PERMUTED_SCALARS])
-                lim = (SELLING_GATE_SIGMAS * np.sqrt(v_a + v_b[_PERMUTED_SCALARS])
-                       + floor if with_cov else near)
-                for k in np.flatnonzero(np.all(gap <= lim, axis=1)):
-                    ns.append(back @ v4b[_FOUR_PERMUTATIONS[k]][:3])
-        if not ns:
+        ours = _options(red_a.tobytes(), cov_a.tobytes() if with_cov else None,
+                        near, _SELLING_DEPTH[0])
+        others = _options(red_b.tobytes(), cov_b.tobytes() if with_cov else None,
+                          near, _SELLING_DEPTH[1])
+        # every description of a against every relabelled description of b,
+        # (n_a, n_b, 24, 6), found in the order a loop over the three would
+        gap = np.abs(ours.s[:, None, None] - others.s[:, _PERMUTED_SCALARS])
+        lim = (SELLING_GATE_SIGMAS * np.sqrt(ours.var[:, None, None]
+                                             + others.var[:, _PERMUTED_SCALARS])
+               + floor if with_cov else near)
+        i, j, k = np.nonzero(np.all(gap <= lim, axis=-1))
+        if not len(i):
             return None
-        ts = _af_maps(np.stack(ns))
+        ts = _af_maps(ours.back[i] @ others.v4[j[:, None], _FOUR_PERMUTATIONS[k, :3]])
         images = ts @ red_b
         deltas = red_a - images
         if not with_cov:
