@@ -5435,9 +5435,9 @@ class Refinement:
         what named the phase is dropped with a warning.  A reference stays with
         its name or label: where the edit gives that to another phase or atom, a
         warning says so.  A phase list reordered, or a phase taken out, in
-        ``ref.structure`` itself is refused here and by :meth:`fit`,
-        :meth:`run_stage` and :meth:`tie` where a constraint names a phase that
-        moved.
+        ``ref.structure`` itself is refused here, by :meth:`fit` and
+        :meth:`run_stage`, and by every verb that records a step, where a
+        constraint names a phase that moved.
         A carried restraint whose ``op_index`` numbers an orbit the edit
         changed, by moving its atom onto or off a special position, refuses
         the edit too and names the restraint
@@ -5685,7 +5685,7 @@ class Refinement:
                 out[f"phases.{i}"] = None if k is None else f"phases.{k}"
         return out
 
-    def _settle_phases(self, why: str = "") -> None:
+    def _settle_phases(self, why: str = "", *, released: Sequence[str] = ()) -> None:
         """Refuse a tie or restraint whose phase number now names another phase, or none.
 
         A path numbers its phase, so taking a phase out of ``ref.structure``
@@ -5695,10 +5695,18 @@ class Refinement:
         WP-2140, WP-2429).  A restraint written since the change names what it says.  The
         free set and the recorded intensities are nobody's declaration, so they
         follow their phases.
+
+        Every verb that records a step asks first.  A step recorded with a
+        constraint on the wrong phase would be taken as right by the next checkout.
+        ``released`` holds the ties :meth:`untie` is about to take off.
         """
         moved = self._phases_moved()
         if moved:
-            for said, r, paths in references(self.structure, self._ties):
+            ties = {p: spec for p, spec in self._ties.items() if p not in released}
+            # all of them at once, since untie() refuses while one is left
+            off = [*released, *(p for p, spec in ties.items() if any(
+                ".".join(q.split(".")[:2]) in moved for q in (p, *spec.sources)))]
+            for said, r, paths in references(self.structure, ties):
                 if r is not None and (not isinstance(
                         r, (ValueRestraint, LinearRestraint, ExpressionRestraint))
                         or not self._row_is_known(r, paths)):
@@ -5714,8 +5722,10 @@ class Refinement:
                         f"the phase list was changed in place since: " + (
                             f"{at} is now {names[i]!r}" if i < len(names) else
                             f"there is no {at}")
-                        + (". Release it with untie(" + repr(paths[0]) + ") and tie it again"
-                           if r is None else ". Write its path again")
+                        + (f". Release it with untie({off if len(off) > 1 else off[0]!r}) and "
+                           f"tie it again" if r is None else
+                           ". Take it out of the structure, then add it for the phases as "
+                           "they are now with edit(structure=...)")
                         + ", or check out the last step. A change made on a copy and handed "
                           "to edit(structure=...) takes the constraints along")
             self._free_paths = [q for p in self._free_paths
@@ -6129,6 +6139,7 @@ class Refinement:
                 f"set_vary takes vary=True (refine in every fit), False (fixed) "
                 f"or None (left to the plan), not {vary!r}")
         self._before_write()
+        self._settle_phases()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         hits, findings = self._write_vary(globs, vary)
         for message in findings:
@@ -6258,6 +6269,7 @@ class Refinement:
         as ``ref.fit(data, plan="instrument_calibrate")``.
         """
         self._before_write()
+        self._settle_phases()
         preset = current_preset(preset)
         check_choice("preset", preset, tuple(PLAN_PRESETS))
         plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind)
@@ -6287,6 +6299,7 @@ class Refinement:
         node is recorded when there are none.
         """
         self._before_write()
+        self._settle_phases()
         before = set(self._working_table().free_paths)
         self._free_paths = list(dict.fromkeys([*self._free_paths, *paths]))
         now = set(self._working_table().free_paths)
@@ -6392,6 +6405,7 @@ class Refinement:
         computed row outside its limits: a warm start from an answer that
         ended there (``sequential._carry_variables``) goes on from it."""
         self._before_write()
+        self._settle_phases()
         table = self._working_table()
         by_path = self._refuse_value_edits(table, values)
         before = {p: e.value for p, e in by_path.items()}
@@ -6747,6 +6761,7 @@ class Refinement:
         first, so the history records that the old one ended.
         """
         self._before_write()
+        self._settle_phases()
         if not name or not name.isidentifier():
             raise ValueError(
                 f"variable name {name!r} must be a single identifier — no dots "
@@ -6797,6 +6812,7 @@ class Refinement:
         Returns the path removed.
         """
         self._before_write()
+        self._settle_phases()
         if name not in self._variables:
             raise ValueError(
                 f"no variable named {name!r}; declared: "
@@ -7111,6 +7127,7 @@ class Refinement:
         if not hits:
             _warn_each(empty)
             return []
+        self._settle_phases(released=hits)
         derived = table.derived_paths()
         previous = dict(self._ties)
         for path in hits:
@@ -7175,6 +7192,7 @@ class Refinement:
         ``declare=rietx.Declaration(held=[...])`` (WP-2300).
         """
         self._before_write()
+        self._settle_phases()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         table.refuse_numbered(globs, past_end=True)
@@ -7339,6 +7357,7 @@ class Refinement:
         ``ParameterTable.held_by``'s answer.
         """
         self._before_write()
+        self._settle_phases()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         ties = set(self._applied_ties)
@@ -8123,6 +8142,7 @@ class Refinement:
         left out.  Returns the merge node's id.
         """
         self._before_write()
+        self._settle_phases()
         check_choice("prefer", prefer, ("ours", "theirs"))
         tree = self._require_history()
         ours_id = self._head_id

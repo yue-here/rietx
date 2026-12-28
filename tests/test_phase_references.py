@@ -281,6 +281,58 @@ def test_an_untied_reference_no_longer_refuses():
     assert _names(ref) == {"A", "B"}
 
 
+@pytest.mark.parametrize("verb", [
+    lambda ref: ref.set_values({"phases.0.scale": 1.1}),
+    lambda ref: ref.set_vary("phases.0.scale", True),
+    lambda ref: ref.hold("phases.0.scale"),
+    lambda ref: ref.add_variable("w", 1.0)])
+@pytest.mark.parametrize("kind", ["tie", "linear"])
+def test_no_step_records_a_reference_on_another_phase(verb, kind):
+    """The step was recorded, and a checkout of it fitted with the tie on C."""
+    ref = _model(kind, history=True)
+    data = _pattern(ref)
+    ref.run_stage(data, SCALES)
+    last = ref._head_id
+    _insert_in_front(ref.structure.phases)
+    with pytest.raises(ValueError, match="the phase list was changed in place"):
+        verb(ref)
+    assert ref._head_id == last
+    ref.checkout(last)
+    ref.run_stage(data, SCALES)
+    assert _names(ref) == {"A", "B"}
+
+
+def test_the_refusal_names_every_tie_to_release():
+    ref = _model("tie", history=True)
+    ref.tie("phases.1.gauss_size", "phases.0.gauss_size")
+    data = _pattern(ref)
+    ref.run_stage(data, SCALES)
+    _insert_in_front(ref.structure.phases)
+    both = ["phases.1.lor_size", "phases.1.gauss_size"]
+    for call in (lambda: ref.run_stage(data, SCALES), lambda: ref.untie(both[0])):
+        with pytest.raises(ValueError, match=re.escape(f"untie({both!r})")):
+            call()
+    assert list(ref._ties) == both
+    ref.untie(both)
+    ref.run_stage(data, SCALES)
+
+
+def test_a_restraint_on_the_same_path_can_be_written_for_the_new_phase():
+    """The way out the message names, where the path reads as it did."""
+    ref = _model("linear")
+    data = _pattern(ref)
+    _replace(ref.structure.phases)
+    rows = list(ref.structure.restraints)
+    with pytest.raises(ValueError, match="Take it out of the structure"):
+        ref.run_stage(data, SCALES)
+    ref.structure.restraints.clear()
+    changed = ref.structure.model_copy(deep=True)
+    changed.restraints = rows
+    ref.edit(structure=changed)
+    ref.run_stage(data, SCALES)
+    assert _names(ref) == {"A", "C"}
+
+
 def test_a_restraint_written_after_the_change_is_taken_as_written():
     ref = _model()
     data = _pattern(ref)
@@ -371,6 +423,67 @@ def test_a_step_picked_from_another_branch_frees_its_own_phase():
     assert ref.history[ref._head_id].action.turn_on == []
 
 
+def test_a_step_picked_does_not_free_an_atom_that_took_the_label():
+    """O1 taken out in one edit and another O1 written in the next is another atom."""
+    ref = _model(history=True)
+    data = _pattern(ref)
+    ref.run_stage(data, SCALES)
+    shared = ref._head_id
+    ref.run_stage(data, rx.Stage("biso", ["phases.1.atoms.O1.biso"], max_iter=2))
+    other = ref._head_id
+    ref.checkout(shared)
+    _edit(ref, lambda phases: phases[1].atoms.pop())
+
+    def write(phases):
+        phases[1].atoms = [*phases[1].atoms, _phase("F", 4.0, "F").atoms[1].model_copy(
+            update={"species": "F"})]
+
+    _edit(ref, write)
+    with pytest.warns(UserWarning, match="does not have, and they were dropped"):
+        ref.cherry_pick(other, data)
+    assert ref.history[ref._head_id].action.turn_on == []
+
+
+def test_a_series_tells_two_atoms_of_one_label_apart():
+    """``prepare`` gives O1 the label La1 and writes a new O1, so the labels read as before."""
+    declared = _model().structure
+    data = _pattern(rx.Refinement(declared, INSTRUMENT, history=False))
+    began = []
+
+    def prepare(index, data, structure, instrument):
+        phase = structure.phases[0]
+        began.append({a.label: a.biso.value for a in phase.atoms})
+        if index:
+            return
+        la, o = phase.atoms
+        o.biso.value = 0.3
+        new = la.model_copy(deep=True, update={"label": "O1", "species": "Sr"})
+        new.biso.value = 2.2
+        o.label = "La1"
+        phase.atoms = [o, new]
+
+    rx.SequentialRefinement(declared, INSTRUMENT, history=False).fit(
+        [data] * 2, plan=rx.RefinementPlan(stages=[SCALES]), prepare=prepare)
+    assert began[1] == {"La1": 1.0, "O1": 0.3}
+
+
+@pytest.mark.parametrize("prepare", [None, lambda index, data, structure, instrument: None])
+def test_a_series_follows_a_phase_that_constrain_moved(prepare):
+    """With any ``prepare``, A took the cell of the phase put in front of it."""
+    declared = _model().structure
+    data = _pattern(rx.Refinement(declared, INSTRUMENT, history=False))
+    began = []
+
+    def constrain(index, ref):
+        began.append({p.name: p.cell.a.value for p in ref.structure.phases})
+        _edit(ref, _insert_in_front)
+
+    rx.SequentialRefinement(declared, INSTRUMENT, history=False).fit(
+        [data] * 2, plan=rx.RefinementPlan(stages=[SCALES]), prepare=prepare,
+        constrain=constrain)
+    assert began == [{"A": 4.0, "B": 3.6}] * 2
+
+
 def _put_f_for_o(structure):
     """The hook of #1264's kind: La1 renamed, O1 taken out, F1 written where it was."""
     phase = structure.phases[0]
@@ -415,6 +528,28 @@ def test_a_series_hands_a_value_to_its_own_atom(hook, lost):
             assert b.biso.value == (a.biso.value if a.label in lost and j == 0
                                     else 0.5 + j + 0.1 * k)
         assert now.cell.a.value == was.cell.a.value
+
+
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_a_series_hands_on_the_intensities_of_a_phase_prepare_adds(mode, monkeypatch):
+    """C is in no declared structure, and each pattern has it by its name."""
+    declared = Structure(phases=[_phase("A", 4.0, "La")])
+    both = Structure(phases=[_c(), _phase("A", 4.0, "La")])
+    data = _pattern(rx.Refinement(both, INSTRUMENT, history=False))
+    began = []
+    fit = rx.Refinement.fit
+
+    def spy(self, *args, **kw):
+        began.append({self.structure.phases[r.phase_index].name
+                      for r in self._pending_reflections})
+        return fit(self, *args, **kw)
+
+    monkeypatch.setattr(rx.Refinement, "fit", spy)
+    rx.SequentialRefinement(declared, INSTRUMENT, history=False).fit(
+        [data] * 2, mode=mode, plan=rx.RefinementPlan(
+            stages=[rx.Stage("bg", ["instrument.background.*"], max_iter=2)]),
+        prepare=lambda index, data, structure, instrument: structure.phases.insert(0, _c()))
+    assert began == [set(), {"A", "C"}]
 
 
 # -- a name another one took ---------------------------------------------------

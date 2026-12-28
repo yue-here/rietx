@@ -47,7 +47,8 @@ a formula, a linear and a formula restraint, and a value restraint held by eithe
 | `cherry_pick` of a stage on B, where C stands now | it freed C | the path is left out, with a warning |
 
 **In place, the phase object tells.** `Refinement` remembers which phase object each number was
-(`_phases_known`). `_settle_phases` compares at `fit`, `run_stage`, `edit` and `tie`. A restraint written since the
+(`_phases_known`). `_settle_phases` compares at `fit`, `run_stage`, `edit` and every verb that records a step, since a
+checkout takes a recorded step as right. A restraint written since the
 change is read as written.
 
 **A series asks for the object first** (`twins.value_moves`), then the contents, then the label. A value belongs to
@@ -58,6 +59,7 @@ made it, before a fit moved the values.
 
 **A name another one took.** O5 renamed while O4 takes the label O5: a reference stays with the label (Yue,
 2026-11-09). A warning now says it is on another atom. The same holds for a phase's name.
+The warning needs O5 to be otherwise unchanged. An edit that also changes it leaves nothing to say where it went.
 
 ### What stops now
 
@@ -68,7 +70,7 @@ With a tie or a restraint on phase B, each of these went through before.
 - An edit that removes B and adds a phase.
 - An edit that renames B and appends an unchanged copy of it.
 - An edit that renames B on a structure kept from before a fit.
-- `edit`, `fit`, `run_stage` and `tie` after phases were inserted ahead of B, reordered, replaced or removed in
+- `edit`, `fit`, `run_stage` and every verb that records a step, after phases were inserted ahead of B, reordered, replaced or removed in
   `ref.structure` itself.
 - A series whose `prepare` replaces a phase a restraint names, or renames and changes it.
 
@@ -79,6 +81,8 @@ added as another phase, and a project opened again (`tests/test_phase_references
 ### Not generalised
 
 - A joint fit takes its structure once and has no edit.
+- `ref.structure` replaced by a copy and then reordered, where two phases share a name: the objects are new
+  and the names are alike, so nothing tells which moved. Two phases of one name are rare.
 - A series' trajectories match a phase by its name alone, as WP-1991 built them, so a phase `prepare` renames is
   a phase of its own there.
 - The free set and a site's count still follow the place where the list keeps its length. Both are read again: the
