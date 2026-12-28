@@ -2946,15 +2946,39 @@ class Instrument(_InheritsDeclaredDefaults):
 
         Parameters
         ----------
+        wavelength
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). Give it or ``radiation``;
+            neither or both raises. A calibration can refine it.
         radiation
             An anode's name, such as ``"CuKa"`` or ``"CuKa1"``, for a laboratory
             capillary, in place of ``wavelength`` ([preset
             fields](settings.md#instrument-preset-fields)). Its wavelengths are
             fixed.
+        polarization
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). ``None`` is 0.99 beside a
+            ``wavelength`` and 0.5, an unpolarised beam, beside a ``radiation``.
         ka2_ratio
             The preset field of that name ([preset
             fields](settings.md#instrument-preset-fields)). It acts only where
             ``radiation`` names a doublet.
+        goniometer_radius_mm
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). A capillary's displacement
+            can refine only where it is given.
+        capillary_radius_mm
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). Giving it turns the
+            absorption correction on, at the µR the fit estimates.
+        packing_fraction
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). It acts only on that
+            estimate.
+        mu_r
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). A value replaces the
+            estimate from ``capillary_radius_mm``.
 
         Notes
         -----
@@ -3015,6 +3039,36 @@ class Instrument(_InheritsDeclaredDefaults):
                        thickness_mm: float | None = None) -> "Instrument":
         """Lab flat-plate diffractometer preset with a Kα1/Kα2 doublet.
 
+        Parameters
+        ----------
+        radiation
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). The wavelengths of the anode
+            it names are fixed.
+        goniometer_radius_mm
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)).
+        monochromator_two_theta
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)), for a crystal between the
+            specimen and the detector. Giving it also records that Kβ is removed
+            (``Source.kbeta``). ``None`` means no monochromator.
+        ka2_ratio
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). It acts only where
+            ``radiation`` names a doublet.
+        mu_t
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). ``None`` with no
+            ``thickness_mm`` is a thick specimen.
+        thickness_mm
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). The fit estimates µt from it
+            where ``mu_t`` is ``None``, for a specimen packed to the fraction in
+            ``Geometry.packing_fraction``.
+
+        Notes
+        -----
         ``radiation`` names an anode in :data:`_RADIATIONS` — ``"CrKa"``,
         ``"FeKa"``, ``"CoKa"``, ``"CuKa"``, ``"MoKa"``, ``"AgKa"``, or the
         ``…Ka1`` variant of any of them for an incident-side-monochromated beam

@@ -53,15 +53,31 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
                  **options: Any) -> PatternData:
     """Read any supported pattern file, dispatching on *content* first.
 
+    Parameters
+    ----------
+    path
+        The pattern file. Its content decides the format, and its suffix only where the
+        content does not. A file no reader claims raises ``ValueError``.
+    diagnostics
+        A list that collects what the reader repaired, assumed or found suspect. The
+        same notes are on the returned pattern's ``diagnostics`` whether or not a list
+        is passed.
+    **options
+        Reader options, such as ``scan=`` or ``block=`` ([reader
+        options](settings.md#reader-options)). An option this file's format does not
+        take is ignored and noted as ``READER_OPTION_IGNORED``. A name no format takes
+        raises ``ValueError``.
+
+    Notes
+    -----
     GSAS raw files are recognised by their ``BANK`` record rather than by
     suffix — the format is written with a zoo of extensions (``.fxye``,
     ``.gsas``, ``.gda``, ``.xra``, ``.raw``, …) and the record is unambiguous.
 
     ``options`` are the reader keywords in :data:`READER_OPTIONS` — ``block``
-    for a pdCIF's data block, and later the ``scan`` a multi-scan vendor file
-    holds several of.  They are named rather than positional precisely so a
-    caller (or a project reopening its own pattern) need not know which reader
-    will claim the file: an option this format does not take is dropped, while
+    for a pdCIF's data block, ``scan`` for a vendor file that holds several.
+    They are named rather than positional precisely so a caller (or a project
+    reopening its own pattern) need not know which reader will claim the file: an option this format does not take is dropped, while
     an option *no* format takes is a typo and raises.  See
     :func:`~rietx.io.formats.base.reader_options_for` for that distinction.
 

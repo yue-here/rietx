@@ -1208,6 +1208,42 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
                                 cancel=None) -> ExtinctionScreen:
     """Rank the extinction classes of a lattice.
 
+    Parameters
+    ----------
+    data
+        The pattern, on a 2θ axis. A time-of-flight pattern is refused.
+    candidate
+        The cell to screen, such as an entry of ``IndexingResult.candidates``. Its
+        crystal system and centring are taken as given.
+    instrument
+        The instrument the pattern was measured with. Its peak widths are refined once,
+        then held while the classes are compared.
+    peaks
+        The peak list the cell was indexed from. The starting peak width is taken from
+        it where the instrument's is far off. ``None`` starts from the instrument's.
+    two_theta_limits
+        The ``(low, high)`` range in degrees 2θ to fit. ``None`` is the whole pattern.
+    k_sigma
+        How much intensity rules a class out: the sum above the calculated pattern at a
+        line the class forbids, in units of its esd.
+    max_classes
+        The most classes to fit, those that forbid the fewest lines first. The rest come
+        back with ``screened=False``, and ``best_or_none`` then answers ``None``.
+        ``None`` fits every class.
+    refine_cell
+        ``True`` refines the cell first and screens at the refined one. ``False`` holds
+        the candidate's cell, which must then be good to a few parts in 10⁴.
+    restrict
+        What you know of the specimen, as an ``ExtinctionPrior`` or its dict, such as
+        ``{"centrosymmetric": False}``. It takes space groups off each class's list and
+        does not change the ranking. ``None`` states nothing.
+    cancel
+        A ``CancelToken`` another thread can set. The screen stops and returns with
+        ``status="cancelled"``, and the classes it did not reach have
+        ``screened=False``. ``None``: no token.
+
+    Notes
+    -----
     2θ only: every step below is a whole-pattern fit, which is the forward
     model.  Every fit, the cell-free prefit included, is a Pawley
     (:data:`SCREEN_MODE`, WP-2076, WP-2062).

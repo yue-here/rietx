@@ -284,6 +284,16 @@ def delta_bic(chi2_restricted: float, chi2_full: float,
 def compare_freed(restricted, full) -> FreedComparison:
     """ΔBIC of the parameters ``full`` frees beyond ``restricted``, each one's t beside it.
 
+    Parameters
+    ----------
+    restricted
+        The :class:`Refinement` with the fewer free parameters, already fitted.
+    full
+        The :class:`Refinement` that frees those and more, fitted to the same pattern in
+        the same mode. A pair that is not nested so raises ``ValueError``.
+
+    Notes
+    -----
     Both arguments are :class:`~rietx.Refinement` objects the caller has
     already fitted, on the same pattern and in the same mode, with ``full``
     freeing everything ``restricted`` frees and more.  A branch that ran one
@@ -1190,13 +1200,28 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
                         min_improvement: float = 0.01) -> VerificationOutcome:
     """Try an action on a trial fit and say whether χ² improves; ``refinement`` keeps its own fit.
 
+    Parameters
+    ----------
+    refinement
+        A :class:`Refinement` holding a fit. The trial runs on a copy, so its own fit
+        and values do not change.
+    data
+        The pattern it was fitted to.
+    action
+        A suggested action from the report. One that frees no parameter here runs no
+        trial and is rejected with the reason.
+    min_improvement
+        The drop in χ² that accepts the action, as a fraction of the present χ²: 0.01 is
+        1 %.
+
+    Notes
+    -----
     The trial runs on a branch of the refinement history, or on a copy of the
     models where the history is disabled, so your working state and
     ``refinement.result_`` stay as they were whatever the verdict (WP-2341, A9).
     Where the action is accepted, ``reason`` ends in the ``run_stage`` call that
-    makes the same change to ``refinement``.  ``min_improvement`` is the
-    fractional χ² reduction required to accept.  Where a fit short of its optimum could
-    flip that rule, ``accepted`` is ``None`` and ``reason`` names the fit
+    makes the same change to ``refinement``.  Where a fit short of its optimum
+    could flip the ``min_improvement`` rule, ``accepted`` is ``None`` and ``reason`` names the fit
     (:func:`_judged`, WP-2220).
 
     An action none of whose paths can be freed here runs no trial, and
@@ -1367,6 +1392,21 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
                    ) -> RivalComparison:
     """Fit each member of an exchange pair alone, the other at its null.
 
+    Parameters
+    ----------
+    refinement
+        A :class:`Refinement` holding a fit. Both fits run on trial copies, so its own
+        fit and values do not change.
+    data
+        The pattern it was fitted to.
+    finding
+        An entry of ``FitReport.identifiability.exchanges``, or a pair of dot-paths.
+        Each of the two must be a correction that is off at zero: the zero shift, the
+        specimen displacement or transparency, or a capillary offset. Any other path
+        raises, and so does one you fixed.
+
+    Notes
+    -----
     This is the experiment that settles an exchange, run on demand — the
     on-branch, solve-bearing peer of :func:`predict_then_verify`, and like it
     a *pull*: nothing in :func:`~rietx.report.build_report` calls it, so
