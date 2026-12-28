@@ -299,10 +299,6 @@ def test_compare_restore_and_the_keys_work_the_same(heavy, view):
     expect(page.locator(".legend")).to_contain_text(node)
     compare.click()
     expect(page.locator(".legend")).not_to_contain_text(node)
-    row.get_by_role("button", name="Restore", exact=True).click()
-    # the generator gives each step the same values
-    expect(page.locator(".hnote")).to_contain_text(f"{node} has the working values already")
-    page.get_by_role("button", name="Dismiss").click()
     (row if view == "Table" else row.locator(".pick").first).focus()
     page.keyboard.press("Enter")
     opened = page.locator(".opened" if view == "Table" else f'.stp[data-node="{node}"]')
@@ -314,6 +310,13 @@ def test_compare_restore_and_the_keys_work_the_same(heavy, view):
     page.keyboard.press("Enter")
     expect(opened).to_have_count(0)
     assert session.project.history.head == head
+    # it goes back at once, and every later step stays
+    n, restore = len(session.project.history.order), row.get_by_role("button", name="Restore", exact=True)
+    restore.click()
+    expect(row).to_contain_text("current")
+    expect(restore).to_be_disabled()
+    expect(page.locator(".hnote")).to_have_count(0)
+    assert (session.project.refinement._head_id, len(session.project.history.order)) == (node, n)
 
 
 def test_the_table_sorts_to_the_lowest_rwp(heavy):
