@@ -91,7 +91,7 @@ fields that no release has yet; to run what it shows,
 | Python ≥ 3.11 | |
 | `numpy` ≥ 1.26 | the fp64 arrays the core computes in |
 | `scipy` ≥ 1.11 | the bounded linear solves inside the default driver, and the `trf` driver |
-| `pydantic` ≥ 2.6 | the data models: validation, defaults, JSON round-trip |
+| `pydantic` ≥ 2.8 | the data models: validation, defaults, JSON round-trip |
 | `gemmi` ≥ 0.6.5 | CIF reading, space groups, symmetry operations |
 | `spglib` ≥ 2.8 | site symmetry, Wyckoff positions, cell reduction |
 | `rietx-kernels` ≥ 1.4, < 2 | the compiled peak kernels, one wheel per platform ({ref}`the-compiled-kernels`) |
