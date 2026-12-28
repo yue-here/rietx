@@ -1981,7 +1981,7 @@ class GuardFinding:
         span = high if low == high else f"{low} to {high}"
         return cls(code, tuple(paths), float(rho),
                    f"{_compress_paths(list(paths))} ({len(paths)} parameters, "
-                   f"|ρ| {span}{claim})")
+                   f"|ρ| {span} between any two{claim})")
 
     @classmethod
     def at_bound(cls, path: str, cos: float | None = None,

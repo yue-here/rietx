@@ -88,14 +88,13 @@ def test_distinct_pairs_stay_distinct_and_sort_worst_first():
 # --- a set that changes between stages (WP-1460) --------------------------
 
 
-def test_a_set_that_grew_is_one_finding_naming_both_runs_of_stages():
+def test_a_set_that_grew_is_one_finding():
     small, large = _corr("a", "b", 0.999), _group("a", "b", "c", rho=0.99)
     (row,) = _staged([small], [small], [large], [large])
     assert row.where == ["a", "b", "c"]
     # the row's own strongest ρ, never the folded pair's
     assert row.value == 0.99
-    assert row.message == ("a, b, c. Flagged in stages: s3, s4. "
-                           "Part of it was flagged in stages: s1, s2.")
+    assert row.message == "a, b, c. Flagged in stages: s3, s4."
 
 
 def test_a_set_that_shrank_keeps_both_rows():
@@ -113,8 +112,7 @@ def test_a_chain_of_growth_folds_into_the_last_and_two_sets_can_merge():
     (row,) = _staged([ab, cd], [_group("a", "b", "e"), cd],
                      [_group("a", "b", "c", "d", "e")])
     assert row.where == ["a", "b", "c", "d", "e"]
-    assert row.message.endswith("Flagged in stages: s3. "
-                                "Part of it was flagged in stages: s1, s2.")
+    assert row.message == "a, b, c, d, e."
 
 
 def test_sets_that_only_overlap_stay_apart():

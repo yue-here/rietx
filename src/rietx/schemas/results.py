@@ -565,8 +565,8 @@ class CorrelationMatrix(Base):
     :func:`~rietx.optimize.statistics.resolved_correlation`), and the one the
     ``HIGH_CORRELATION`` guard thresholds at the answer.  A pair in
     ``top_correlations`` is its entry bit for bit.  A staged fit's
-    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage, so its value can
-    be above the entry.  A row over three or more parameters names the group and
+    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage that flagged the same
+    parameters, so its value can be above the entry.  A row over three or more parameters names the group and
     its range of |ρ| (WP-1460), and each pair's own ρ is read here.
 
     ``None`` is a pair the data does not determine: one parameter lies on a

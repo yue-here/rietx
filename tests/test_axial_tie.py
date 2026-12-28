@@ -491,3 +491,12 @@ def test_a_larger_flat_group_still_says_to_tie_the_axial_pair():
     assert len(d.where) == 3
     assert f"tie_equal({[SL, HL]})" in d.suggestion
     assert d.suggestion.startswith("Fix one at an independently known value")
+
+
+def test_a_joint_group_says_to_tie_each_patterns_axial_pair_in_order():
+    """One tie per pattern, in the group's order and never a set's (WP-1460)."""
+    pairs = [[f"pattern.{h}.{p}" for p in (SL, HL)] for h in range(3)]
+    paths = [p for pair in pairs for p in pair]
+    _, flat = _correlation_findings(np.ones((6, 6)), paths, 0.98)
+    (d,) = _guard_diagnostics(GuardReport(flat_directions=flat))
+    assert " and ".join(f"ref.tie_equal({pair})" for pair in pairs) in d.suggestion

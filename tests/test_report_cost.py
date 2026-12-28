@@ -474,7 +474,7 @@ def test_a_group_reaches_past_the_pairs_that_join_it():
     assert flat == []
     assert (row.code, row.paths, row.value) == (
         "HIGH_CORRELATION", ("p.a", "p.b", "p.c"), -0.99)
-    assert str(row) == "p.a, p.b, p.c (3 parameters, |ρ| 0.950 to 0.990)"
+    assert str(row) == "p.a, p.b, p.c (3 parameters, |ρ| 0.950 to 0.990 between any two)"
 
 
 def _lines_run(call) -> tuple[int, object]:

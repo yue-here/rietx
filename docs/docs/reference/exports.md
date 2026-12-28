@@ -27,7 +27,7 @@ Both work on a base install.
 
 `Identifiability.correlation` holds the correlation ρ of every pair of free parameters at the answer, as a `CorrelationMatrix`.
 `Identifiability.top_correlations` is cut from it ([Identifiability](result.md#identifiability)).
-The [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it too, and keeps the worst ρ of any stage, so its value can be above the matrix's.
+The [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it too, and keeps the worst ρ of any stage that flagged the same parameters, so its value can be above the matrix's.
 A finding over three or more parameters gives only its range of |ρ|, and the matrix holds each pair's.
 It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, or a result from `rietx.replay`.
 

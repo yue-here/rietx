@@ -13011,15 +13011,18 @@ def _flat_suggestion(paths: Sequence[str]) -> str:
     It names no member to fix, since which value is known independently is the
     caller's fact.  The axial pair is flat by the model's own symmetry, so
     staging the two apart separates nothing and a tie is the third way out
-    (WP-2012), in a larger group as alone."""
-    axial = next((pair for head in {p.partition("instrument.")[0] for p in paths}
-                  if len(pair := [p for p in paths if p in
-                                  {head + q for q in AXIAL_PATHS}]) == 2), None)
-    fix_axial = "" if axial is None else (
+    (WP-2012), in a larger group as alone.  A joint fit's group can hold one
+    axial pair per pattern, and each gets its tie, in the order of ``paths``."""
+    heads = dict.fromkeys(p.partition("instrument.")[0] for p in paths)
+    axial = [pair for head in heads
+             if len(pair := [p for p in paths if p in
+                             {head + q for q in AXIAL_PATHS}]) == 2]
+    ties = " and ".join(f"ref.tie_equal({pair})" for pair in axial)
+    fix_axial = "" if not axial else (
         "Swapping S/L and H/L gives the same pattern, so freeing "
         "them in different stages does not help. Fix H/L at half the "
         "receiving slit's height over the goniometer radius, or where "
-        f"the height is not known call ref.tie_equal({axial}). If both "
+        f"the height is not known call {ties}. If both "
         "started at one "
         "value, first refit from unequal values: a pair started equal "
         "stays equal, even where the data want two values. ")
@@ -13499,35 +13502,22 @@ def _dedup_high_correlations(
 
     **A set that grew is one finding** (WP-1460).  A plan frees more of a group
     as it goes, so a set inside a larger one flagged at a later stage folds
-    into it, and that row names the earlier stages as holding part of it.  A
-    set that shrank keeps both rows: the smaller one is what the later stages
-    hold, which the larger row must not claim.
+    into it.  Each stage's own rows stay on its history node.  A set that
+    shrank keeps both rows: the smaller one is what the later stages hold,
+    which the larger row must not claim.
     """
-    # latest first, so a set folds into the last larger one, never one that
-    # has itself folded.  One stage's groups share no member, so no larger set
-    # is seen at the same stage
-    folded: dict[frozenset, list[tuple[int, str]]] = {}
-    for key in sorted(hits, key=lambda key: hits[key][-1][0], reverse=True):
-        host = next((h for h in folded if key < h), None)
-        if host is None:
-            folded[key] = []
-        else:
-            folded[host] += [(k, name) for k, name, _ in hits[key]]
-
-    def named(stages) -> str:
-        return ", ".join(dict.fromkeys(name for _, name in sorted(stages)))
-
     out = []
     for key, stage_hits in hits.items():
-        if key not in folded:
+        last = stage_hits[-1][0]
+        # one stage's groups share no member, so a larger set is never seen
+        # last at the same stage as one inside it
+        if any(key < other and last < seen[-1][0] for other, seen in hits.items()):
             continue
-        own = [(k, name) for k, name, _ in stage_hits]
         worst = max((d for _, _, d in stage_hits), key=lambda d: abs(d.value))
         message = worst.message
-        if folded[key] or len({name for _, name in own}) > 1:
-            message += f" Flagged in stages: {named(own)}."
-        if folded[key]:
-            message += f" Part of it was flagged in stages: {named(folded[key])}."
+        names = list(dict.fromkeys(name for _, name, _ in stage_hits))
+        if len(names) > 1:
+            message += f" Flagged in stages: {', '.join(names)}."
         out.append(Diagnostic(
             # worst.where, never list(key): the dict key is a frozenset for
             # dedup only, and its iteration order is hash-randomized per

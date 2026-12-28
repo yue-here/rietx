@@ -207,8 +207,10 @@ all four calls.
    lowest and highest |ρ| between any two of them. A group of two keeps the text a pair always had. The row says
    "group" and never "one degeneracy", since a component can hold two directions.
 2. *A set that grew folds into the larger one.* Groups are built per stage. A set inside a larger set last seen at a
-   later stage becomes part of that row, which names the stages that held part of it. A set that shrank keeps both rows.
-3. *`COVARIANCE_DIRECTION_DISCARDED` keeps its reach.* It is dropped only beside a flat group that holds its one pair, as before.
+   later stage adds no row of its own. A set that shrank keeps both rows. The first draft also printed the stages that had flagged
+   part of the group. A blind reader check found that no reader could act on that, so it went. Each stage's own rows stay on its history node.
+3. *`COVARIANCE_DIRECTION_DISCARDED` keeps its reach.* It is dropped only where it names one pair that a flat finding holds,
+   alone or within a group. A set of three or more is always reported.
 4. *A flat group asks for one hold at a time*: fix one member, refit, and fix another where the refit still
    reports a flat direction. A group that holds the axial pair S/L and H/L still says to tie that pair.
 
@@ -246,7 +248,8 @@ holding the other.
 fit" is superseded. On the holder guide's five patterns, the zero shift and the five heights are now one `FLAT_DIRECTION`
 instead of five or more, and one `HIGH_CORRELATION` names those six with the two cell lengths.
 
-*What a caller loses.* An earlier stage's \|ρ\| of a single pair inside a group is no longer on the result. The answer's is in the matrix.
+*What a caller loses.* An earlier stage's \|ρ\| of a pair that a larger group later took in is no longer on the result, even
+where it was the higher. The answer's is in the matrix.
 
 **The air term (task 4) was decided elsewhere.** WP-2017 (2026-12-27, Yue) removed it from `auto_background`, so the default declares
 none and the path that declared one over 40-110° is gone. FAP.XRA with the default spline now gives no

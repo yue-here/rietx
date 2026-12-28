@@ -1566,7 +1566,7 @@ ROWS: tuple[Row, ...] = (
                   "only a combination of them; hold one known independently and refit"),
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
                   "dropped under PINV_RCOND (tier 1), unless they are one pair a FLAT_DIRECTION already "
-                  "names, whose esds the solve left absent (WP-2219; "
+                  "names, alone or within a group, whose esds the solve left absent (WP-2219; "
                   "least_squares._guarded_covariance, staged.outcome_discarded_directions); "
                   "a parameter that is not estimable has no standard error (Searle 1971 p. 169; "
                   "R lm prints NA), where GSAS-II and TOPAS quote the truncated-SVD esd "
@@ -1726,8 +1726,8 @@ ROWS: tuple[Row, ...] = (
                   "row waits for a date")),
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         response="warning",
-        responds=("quote none of these values, whether a cell, a width or a scale: the data fix only a "
-                  "combination of them; hold one at an independently known value and refit"),
+        responds=("quote none of these values, whether a cell, a width or a scale: the data fix only "
+                  "combinations of them; hold one at an independently known value and refit"),
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
                   "'1.000 as printed'; read off the answer's covariance alone since WP-2004 "
@@ -2794,7 +2794,7 @@ ROWS: tuple[Row, ...] = (
                   "Pairs that share a parameter are one finding, a connected component of the pairs "
                   "(WP-1460; the maintainer ruled 2026-11-17 that a group replaces its pairs), which "
                   "adds no threshold, claims no single direction, and prints the smallest and largest "
-                  "|rho| between any two members; every pair stays in Identifiability.correlation. "
+                  "|rho| between any two members; every pair's rho at the answer stays in Identifiability.correlation. "
                   "Practice (docs/practice.md, Correlations): GSAS-II 5.8.4 lists pairs in its log, "
                   "TOPAS v9 gives the matrix and flags nothing, FullProf 8.20 writes the matrix on "
                   "request and its manual advises refining separately any pair above about 50 %; "
@@ -18169,8 +18169,7 @@ ROWS: tuple[Row, ...] = (
                   "histogram and refines a texture against one; names no value")),
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair or group, "
-                  "FLAT_DIRECTION's own (tiered on its row) or none for HIGH_CORRELATION; adds no "
-                  "advice")),
+                  "which HIGH_CORRELATION, the one code it reads, never has; adds no advice")),
 )
 
 #: The names allowed at ``unaudited``, sorted.  Written once at the open

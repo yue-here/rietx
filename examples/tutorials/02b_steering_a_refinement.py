@@ -105,7 +105,7 @@ both = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=(15, 130))
 # The [`HIGH_CORRELATION`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#high-correlation) finding names one group: the cell's a and c, the zero shift and the displacement.
 # Its highest |ρ|, 1.000, is between the zero shift and the displacement.
 # The fit could trade one against the other without changing the pattern, so neither value is a measurement.
-# The lowest, 0.994, says a and c move with them.
+# The lowest, 0.993, says a and c move with them.
 # [About correlations and esds](https://rietx.org/docs/stable/concepts/correlations.html#what-to-do-about-a-correlation) lists the ways out.
 #
 # ## Go back, and hold one of the two shifts

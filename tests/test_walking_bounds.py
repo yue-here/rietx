@@ -464,7 +464,7 @@ def test_a_flat_group_asks_for_one_hold_at_a_time():
     (d,) = _guard_diagnostics(GuardReport(flat_directions=flat))
     assert d.where == names
     assert d.message == ("Flat direction: phases.0.cell.a, .c, instrument.zero_shift "
-                         "(3 parameters, |ρ| 1.000; the data does not separate them).")
+                         "(3 parameters, |ρ| 1.000 between any two; the data does not separate them).")
     assert d.suggestion.startswith(
         "Fix one at an independently known value and refine the others.")
     assert "still reports a flat direction" in d.suggestion
