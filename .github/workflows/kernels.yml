@@ -86,9 +86,29 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  draft:
+    # Whether the pull request is a draft now.  The event can say draft of one
+    # readied since (ci.yml's header, WP-2413).  No answer builds.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      now: ${{ steps.now.outputs.now }}
+    steps:
+      - id: now
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          now=false
+          if [ -n "$PR" ]; then
+            now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft) || now=unknown
+          fi
+          echo "now=$now" | tee -a "$GITHUB_OUTPUT"
+
   build:
     name: wheel ${{ matrix.platform }}
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: draft
+    if: needs.draft.outputs.now != 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
