@@ -28,7 +28,7 @@ def _rho(cov):
     return cov / np.outer(s, s)
 
 
-def _jac(noise_seed=None, n=400):
+def _jac(noise_seed=None, n=400, noise=0.1):
     """Columns 0-3 independent; 4 = 0 + 1 to within a forward difference's
     error, and 3 leans weakly on 4, as brucite's Lorentzian terms do on its
     Gaussian triple."""
@@ -37,7 +37,7 @@ def _jac(noise_seed=None, n=400):
     j[:, 3] += 0.3 * j[:, 0]
     j[:, 4] = j[:, 0] + j[:, 1]
     if noise_seed is not None:
-        j[:, 4] += 0.1 * FD_STEP * np.random.default_rng(noise_seed).standard_normal(n)
+        j[:, 4] += noise * FD_STEP * np.random.default_rng(noise_seed).standard_normal(n)
     return j
 
 
@@ -62,8 +62,12 @@ def test_the_members_of_an_unresolved_direction_are_named():
 
 
 def test_a_member_pair_keeps_the_full_matrix_value():
-    """The FLAT_DIRECTION reading: ρ = ±1 to rounding, at every nudge."""
-    j = _jac(noise_seed=1)
+    """The FLAT_DIRECTION reading: ρ = ±1 to rounding, at every nudge.
+
+    The noise is a full difference step.  At a tenth the eigenvalue is 2e-15,
+    where the covariance's own cut (``PINV_RCOND``) keeps or drops the direction
+    by rounding: four of eight 1e-14 nudges read 0.45."""
+    j = _jac(noise_seed=1, noise=1.0)
     corr = _full(j)
     rho, _ = resolved_correlation(corr, j)
     assert rho[0, 4] == corr[0, 4]
@@ -327,32 +331,41 @@ def test_a_flat_direction_through_a_shared_column_is_cut_alike_in_both_layouts(
 def test_a_turned_body_keeps_a_pawley_solves_resolved_correlations():
     """A rigid body's commit mixes its rotation columns (``rechart_outcome``).
     The intensities' columns are not on the outcome, so the resolved matrix is
-    carried through the turn: it is what resolving J·T gives, blanks included."""
-    from rietx.optimize.least_squares import LSQOutcome, rechart_outcome
+    carried through the turn: it is what resolving J·T gives, blanks included.
+
+    Whatever the rounding: a 1e-14 nudge moves the solver's own esds by 3e-4
+    here, through the unresolved direction, and a turn made on those moved the
+    ρ by 6e-5 on five of eleven nudges and on Linux."""
+    from rietx.optimize.least_squares import LSQOutcome, _pawley_resolved, rechart_outcome
 
     j = _pawley_jac()
     turn = np.array([[0.9, -0.3], [0.4, 1.1]])
 
     def outcome_of(jac):
         cov, _ = normal_covariance(jac, np.ones(len(jac)), jac.shape[1])
-        sd = np.sqrt(np.diag(cov))[:5]
-        corr = cov[:5, :5] / np.outer(sd, sd)
-        return LSQOutcome(np.zeros(5), 1.0, 1.0, 1, "converged", jac[:, :5], sd, corr,
-                          n_aux=40, resolved=resolved_correlation(corr, jac, n_exact=40)[0])
+        sd = np.sqrt(np.diag(cov))
+        corr = cov / np.outer(sd, sd)
+        return LSQOutcome(np.zeros(5), 1.0, 1.0, 1, "converged", jac[:, :5], sd[:5],
+                          corr[:5, :5], n_aux=40, resolved=_pawley_resolved(jac, corr, sd, 5))
 
     # two resolved columns: the numbers of the turned solve
     t = np.eye(5)
     t[np.ix_([2, 3], [2, 3])] = turn
     whole = np.eye(45)
     whole[:5, :5] = t
-    got = rechart_outcome(outcome_of(j), np.zeros(5), t).resolved
     want = outcome_of(j @ whole).resolved
-    assert np.array_equal(np.isnan(got), np.isnan(want)) and np.isnan(got[0, 2])
-    assert got[2, 3] == pytest.approx(want[2, 3], abs=1e-6)
+    rng = np.random.default_rng(5)
+    for size in [0.0] + [1e-14] * 5:
+        nudged = outcome_of(j * (1.0 + size * rng.standard_normal(j.shape)))
+        got = rechart_outcome(nudged, np.zeros(5), t).resolved
+        assert np.array_equal(np.isnan(got.rho), np.isnan(want.rho)) and np.isnan(got.rho[0, 2])
+        assert got.rho[2, 3] == pytest.approx(want.rho[2, 3], abs=1e-9)
+        # the esds turn with it, up to their common factor
+        assert got.esd[2] / got.esd[3] == pytest.approx(want.esd[2] / want.esd[3], rel=1e-9)
     # a resolved column mixed with an unresolved one has no ρ with either kind
     t = np.eye(5)
     t[np.ix_([1, 2], [1, 2])] = turn
-    got = rechart_outcome(outcome_of(j), np.zeros(5), t).resolved
+    got = rechart_outcome(outcome_of(j), np.zeros(5), t).resolved.rho
     assert np.isnan(got[2, [0, 1, 3, 4]]).all() and got[2, 2] == pytest.approx(1.0)
 
 
