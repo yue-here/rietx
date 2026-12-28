@@ -1,6 +1,6 @@
 # WP-2430 — a series started from a single fit keeps what the fit was told
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-28
+Milestone: gui-overhaul · Status: 🔄 2026-12-28 — built; three questions wait on Yue (§ Open)
 Depends on: 1441 (the `constrain` hook a series re-declares ties with), 2243 (the workflow)
 Priority: P1 2026-12-28 — a tie set in a single fit was dropped by the series with no word, so the phase scales a user quotes were wrong
 
@@ -82,7 +82,8 @@ redesign it: see § Open.
   taken for review.
 - **Yue's: the longer "Refined in each pattern" list.** The old list knew scales, cells,
   background, zero, displacement and profile. It now shows whatever the plan frees, so a plan
-  that refines atoms, size, strain or texture adds one row for each such group.
+  that refines atoms, size, strain or texture adds one row for each such group. Two background
+  humps have one name between them, so those rows carry the parameter's path as well.
 - **Trends still draws nothing until the run ends.** It reads the finished `SeriesResult`.
   Drawing each fit as it lands needs the server to answer with a partial record, and the
   page to hold a record that grows. That was judged too large for this WP. A watched series
@@ -108,5 +109,36 @@ WP-1441 (issue #376), WP-2243 task 9 and 10, WP-2341, WP-2418.
 
 ## Handover log
 
+- **2026-12-28 (PR #PRNUM)** — A series run in the window now fits every pattern under the
+  ties, named variables and fixed values of the fit it starts from. Before this, a phase scale
+  a user had tied was refined freely in every pattern and nothing said so, so the phase
+  fractions of such a series were wrong. The Series page now says what it starts from, lists
+  what the run refines, and keeps the last finished fit on the graph while the next pattern is
+  fitted. A series started from a Python script still loses the ties without a word.
+
+  *Done.* `series.constraints_of` is the one place that knows what a fit was told outside its
+  two models. A new fact of that kind on `Refinement` is added there. `refined_groups` reads
+  the plan's own answer (`plan_resolve`), and `starts_from` is counted by `_series_start`.
+  In the page, `graphed` is what the Pattern graph draws and `drawn` is what the tables, Trends
+  and the Map mark. `RunProgress.landed` sets `graphed` once the run has moved on from a fit,
+  so a fit about to be tried again never shows.
+
+  *Measured* (Windows, `[dev]` venv). CuO scale over CuCr₂O₄ scale, tied at 0.1, on
+  `seqrefine_cucr2o4`: 0.156, 0.168 and 0.170 before, 0.1 on every pattern and in the First fit
+  after. MEASURED
+
+  *Review.* `/code-review high --fix` found three faults and fixed them: ↑ ↓ on Trends and the
+  Map stepped from the graph's pattern during a run; a second walk's fit with no first-walk
+  curve blanked the graph; and two background humps shared one row name.
+
+  *Gotchas.* The site count of a collapsed split pair is declared through the member's own
+  `_sites_began`. Without it, a pattern's log replays the atom at half count. An atom a
+  rigid body places is left out of that, so its log may replay at half count (not tested).
+
+  *Not done.* Trends draws at the end of a run (§ Open). A saved series' `run.json` does not
+  list the ties; each pattern's own log does.
+
+  Next: Yue answers § Open. The words are a one-line change in `seriesfirst.ts` (`startText`,
+  `keepsText`). Then this WP closes, and as a P1 for a silent wrong answer it owes a release.
 - **2026-12-28** — created. No open WP owned it: 2411, 2243, 2376 and 1441 are closed, and
   1317 (open) covers the trace and its annotations alone.
