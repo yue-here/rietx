@@ -1018,6 +1018,28 @@ class SuggestedAction(Base):
 class FreedParameter(Base):
     """One parameter the fuller fit frees and the restricted fit held.
 
+    Attributes
+    ----------
+    path
+        The parameter's name, such as ``phases.0.cell.a``.
+    held_at
+        The value it was held at in the smaller (restricted) fit. ``None`` where
+        that model has no such parameter, as with an added phase.
+    value
+        The value the larger (full) fit ended at.
+    esd
+        Its esd in the larger fit. ``None`` where the data could not measure one.
+    t_ratio
+        How far it moved from ``held_at``, in esds. ``None`` where ``held_at`` or
+        ``esd`` is.
+    at_bound
+        ``True`` where a limit stopped it in the larger fit. ``t_ratio`` is then no
+        measure of significance. ``None`` where that was not tested.
+    t_reason
+        Why ``t_ratio`` is ``None``. ``None`` where there is a ratio.
+
+    Notes
+    -----
     ``t_ratio`` is (``value`` − ``held_at``)/``esd``: how far the parameter
     moved from where the restricted fit held it, in its own esd.  The esd is
     the fuller fit's, already Bérar-Lelann inflated.  ``held_at`` is ``None``
@@ -1047,6 +1069,50 @@ class FreedParameter(Base):
 class FreedComparison(Base):
     """The effect of freeing parameters, as ΔBIC with each one's t-ratio beside it.
 
+    Attributes
+    ----------
+    freed
+        The parameters the larger (full) fit refined and the smaller (restricted)
+        one held.
+    n_added
+        How many more parameters the larger fit refined.
+    n_charged
+        How many parameters ΔBIC charges for. It differs from ``n_added`` where a
+        fit held a parameter the data could not move.
+    n_points
+        The number of measured points, the same in both fits.
+    chi2_restricted
+        The smaller fit's χ², the plain weighted sum of squares.
+    chi2_full
+        The larger fit's χ², the plain weighted sum of squares.
+    esd_inflation
+        The smaller fit's factor for neighbouring residuals that run together, from
+        which ``n_effective`` is set.
+    n_effective
+        How many independent observations the data are worth: ``n_points`` divided
+        by ``esd_inflation`` squared.
+    delta_bic
+        The fall in χ² set against the parameters added (ΔBIC). Above 0 favours the
+        larger model. ``None`` where either χ² is not positive.
+    delta_bic_raw_n
+        ΔBIC with every point counted as independent, which overstates the evidence.
+    status_restricted
+        How the smaller fit ended. ΔBIC compares two best fits, so both should be
+        ``converged``.
+    status_full
+        How the larger fit ended.
+    chi2_ordered
+        ``False`` where the larger model fitted worse than the smaller one it
+        contains. The larger fit then stopped short, and ``delta_bic`` is not to be
+        used.
+    n_identified
+        How many freed parameters have an esd and lie off their limits. Fewer than
+        ``n_charged`` means some added nothing.
+    diagnostics
+        ``COMPARISON_UNCONVERGED`` where either fit stopped short. Empty otherwise.
+
+    Notes
+    -----
     Built by :func:`~rietx.report.compare_freed` from two fits the caller ran
     (WP-1417, issue #270).  ``delta_bic`` is charged at ``n_effective`` =
     N/f², with f the **restricted** fit's ``esd_inflation``, which is the
@@ -1849,7 +1915,82 @@ class MomentEvidence(Base):
 
 # ----------------------------------------------------------------------
 class FitReport(Base):
-    """All three layers.  Layer 1/2 fields stay empty when not computed."""
+    """All three layers.  Layer 1/2 fields stay empty when not computed.
+
+    Attributes
+    ----------
+    thresholds_version
+        The version of the thresholds behind the report. Two reports compare only
+        where it is the same.
+    rwp
+        The fit's weighted profile R factor, as a fraction.
+    gof
+        The fit's goodness of fit.
+    regions
+        The stretches of 2θ that hold the most misfit. Empty on a time-of-flight
+        bank.
+    n_regions_total
+        How many such stretches there were before the list was cut.
+    residual_peaks
+        The peaks of the difference curve, above and below it, largest first. Empty
+        on a time-of-flight bank.
+    tof_regions
+        The same as ``regions`` for a time-of-flight bank, in µs. Empty on a 2θ
+        scan.
+    tof_residual_peaks
+        The same as ``residual_peaks`` for a time-of-flight bank, in µs. Empty on a
+        2θ scan.
+    satellites
+        For each phase, whether the unexplained peaks fit a propagation vector.
+        Empty on a time-of-flight bank, and on a report made from the result alone.
+    magnetic
+        For each magnetic atom, how well its moment is measured. Empty where no
+        phase has a moment, and on X-ray data.
+    lebail_gap
+        How far Rwp falls when the intensities are free, which tells a wrong
+        structure from wrong positions or widths. ``None`` on a Le Bail or Pawley
+        fit, and on a time-of-flight bank.
+    background
+        Whether the background is too flexible or too stiff for the data. ``None``
+        where the result has no background curve.
+    identifiability
+        What decides how far to trust the esds: correlated residuals and correlated
+        parameters. ``None`` where the result has no fitted points.
+    summary
+        The report in sentences, one a line. Read it first.
+    attribution
+        For each region, the errors in position, width or intensity that would
+        explain its misfit.
+    trends
+        How the errors in position, width and intensity change across the pattern,
+        and what could cause each. Empty where ``layer1_available`` is ``False``.
+    texture
+        For each phase, whether its intensities show preferred orientation. Empty
+        outside a Rietveld fit, and on a time-of-flight bank.
+    strain
+        For each phase, whether its peak widths depend on direction in the crystal.
+        Empty where ``texture`` is.
+    restraints
+        How far each soft restraint ended from its target. ``None`` where the fit
+        had none.
+    geometry
+        Bond lengths and angles with their esds. It passes no judgement on them.
+        ``None`` where the result has none.
+    microstructure
+        For each phase, the domain size and microstrain its widths imply.
+    layer1_available
+        ``True`` where the fit is good enough for its misfit to be traced to causes.
+    abstained_reason
+        Why the misfit was not traced to causes. ``None`` where it was, and on a
+        report made from the result alone.
+    abstained_kind
+        ``immature`` means Rwp is still too high, so correct the model or its
+        starting values first. ``unreadable`` means there is real misfit that cannot
+        be read reliably. ``None`` in every other case.
+    suggested_actions
+        What to try next, the one that answers the most misfit first. Empty where
+        ``layer1_available`` is ``False``.
+    """
 
     thresholds_version: str = THRESHOLDS_VERSION
 
