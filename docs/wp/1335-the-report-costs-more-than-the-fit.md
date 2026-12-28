@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-27 — a stop asked while a stage report is built is read within about a second, where it waited for the whole report (up to minutes on a large cell); a report still costs more than its fit there; three items are left in Tasks
+Milestone: unscheduled · Status: 🔄 2026-12-28 — a stop asked while a stage report is built is read within 3 s, where it waited for the whole report (minutes on a large cell); a report still costs more than its fit there; three items are left in Tasks
 Track: A long run is not one fit
 Depends on: —
 Priority: P3 2026-12-24 — was P2: the report of several minutes and the 4 GB design are gone, and what is left is cost alone, near a minute at 2 100 reflections
@@ -258,7 +258,7 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
 - [ ] The misfit twin's windows (Inherited, WP-2347).
 - [ ] A cheaper product for the Le Bail gap's Hessian, chosen on density (Inherited, WP-2004).
 - [x] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
-      report is built (Inherited, WP-2004). **Done 2026-12-27** (that day's second entry).
+      report is built (Inherited, WP-2004). **Done 2026-12-28** (that entry).
 - [x] A large normal matrix no longer costs 60 times more on many BLAS threads than on one
       (`lapack.gram`, 2026-12-24).
 - [ ] `eigh` and `solve` still slow down on every logical core (2026-12-24 entry, *Left*). The cure
@@ -286,6 +286,73 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-28 — a stop is read while a stage report is built (ghostshift runner)
+
+A person who stops a fit while it builds a stage report no longer waits for the whole report. On a
+simulated pattern of 8 156 reflections the wait was minutes and is now at most 3 s. No fitted
+number changed. A stop there never loses the stage it follows, because that stage has already finished.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, four BLAS threads, one run each; the
+simulated phase is P 2₁2₁2₁ with 20 atoms, and the plan has two stages). Other shifts loaded the
+machine, so read the waits as sizes. The wait runs from the stop to the exception. The 209 s and the
+16 s were read on the tree before #2657.
+
+| reflections, points | stop asked | before | now |
+|---|---|---|---|
+| 3 335, 5 800 | 1 to 3 s into the Le Bail gap | 35 s (16 s in a quieter run) | 0.5 s |
+| 8 156, 29 000 | 0.3 to 1 s into the gap | 209 s (the whole gap takes 98 s in a quieter run) | 0.3-0.9 s |
+| 8 156, 29 000 | 15 s into the gap | not run | 1.5-3.0 s |
+| 8 156, 29 000 | as the report starts | not run | 0.6-1.8 s |
+
+- *Where a stage report spends its time* at 8 156 reflections: the gap 98 s, the two model compiles
+  1.2 s, the regions 1.0 s, the transient result 0.7 s. The texture screen took 5 s and left stage
+  reports with #2657, which merged during this work. So the gap is the one part that needed a check.
+- *No cancel asked.* On 11-BM NAC with six stages, `main` and this branch give the same bytes for
+  the result, the models, every stage report, the final report and every history node, with history
+  on and off, and with an unset token and none. Processor time for four such fits, three runs each:
+  26-29 s on `main`, 24-27 s here.
+
+*Done.*
+- `report._built` takes a private `check` and hands it to `lebail_gap`, which passes it to
+  `lebail_update`. It is the check the solver already uses (`_cancel_check`). It is also read before
+  and after the two compiles.
+- A cancel read there drops that stage report alone. The stage's node is recorded. The next stage
+  reads the same token and is the one abandoned, through the existing path.
+- *A sibling, found on the way.* With `history=False` a cancel in stage 2 put the models back to
+  where stage 1 started, though `completed_stages` listed stage 1. Finished values are now written
+  back at the end of every stage, as they were with history on.
+- *From the code review.* A stop pressed in `rietx watch` during the last stage's report left
+  `cancelled_by` beside a `done` run, and the GUI's agent panel printed "Fit stopped" for it. The
+  recorder now drops the field once a run is done. The review's second point is the first call below.
+- Three tests (four cases) in `tests/test_report_cost.py`. They count the gap's cycles and time nothing. Before the
+  change, both stop tests failed, with history on and off.
+
+*Settled by Claude*, checked blind by a fresh agent, which picked the same three:
+- **A stop during the last stage's report returns the result**, one stage report short. The
+  alternative was to raise with every stage listed as finished. Grounds: the refits a fit runs after
+  its last stage already swallow a cancel this way, and a series would lose the whole pattern to an
+  exception. The cost is that the caller's token stays set. A script that reuses one token over
+  several fits gets `RefinementCancelled` from the next one unless it calls `reset()`.
+- **The write-back happens with history off whether or not a token is given.** The alternative was
+  only with a token, which would make the state after an error depend on the token.
+- **`Refinement.report()` takes no `cancel=`.** Nothing can ask it to stop today: the GUI's stop acts
+  on a run, and its report request is not one. Grounds: DESIGN-RULES Rule 5, Direction. It reopens
+  when a script or the GUI needs to stop one, and the strain screen would then need a check too.
+
+*Every other caller.* A joint fit builds no stage reports. A series passes no `stage_reports=`. A
+Le Bail or Pawley fit has no gap to compute.
+
+*Left.* After its last stage a Le Bail fit extracts its intensities once more on the answer's windows
+(`_on_answer_windows`), and that partition reads no token. It is part of the result, so stopping it
+needs a decision on what the fit returns. It was not timed.
+
+*Reader output*: unchanged. *Generality*: no heuristic was added, so the judge was not run.
+
+*Gates.* @@GATES@@
+
+Next: the three open tasks. The Hessian's product comes first, since the gap is now most of a stage
+report. It moves the rounding of every Le Bail fit.
 
 ### 2026-12-27 — the strain screen finishes on a pattern whose peaks nearly all overlap (ghostshift runner)
 
