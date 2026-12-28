@@ -349,7 +349,10 @@ needs a decision on what the fit returns. It was not timed.
 
 *Reader output*: unchanged. *Generality*: no heuristic was added, so the judge was not run.
 
-*Gates.* @@GATES@@
+*Gates.* PR #2662. The fast selection on `main` at `fab5fd156` merged in: 28 229 passed, 653 skipped,
+30 xfailed (Windows 11, `[dev]`, Python 3.12, eight workers). No skip is new. The added tests took
+1.7 s together in that run. CI's lint steps pass, Vale included. The slow suite was not run here, since
+no measured number moves; it was started on the branch.
 
 Next: the three open tasks. The Hessian's product comes first, since the gap is now most of a stage
 report. It moves the rounding of every Le Bail fit.
