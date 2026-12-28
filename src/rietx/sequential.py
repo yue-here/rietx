@@ -284,6 +284,7 @@ from .schemas.structure import (
 )
 from .strategy.calibration import settle_wavelength
 from .strategy.parameter_interval import attach_stationary_intervals
+from .strategy.pawley_penalty import check_pawley_intensity_penalty
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
     _all_at_once,
@@ -1836,6 +1837,7 @@ class SequentialRefinement:
         #: when the run finishes.  ``None`` on a one-direction run, which has no
         #: halfway point — the peer of :attr:`backward_`.
         self.forward_: SeriesResult | None = None
+        self._pawley_intensity_penalty: float | None = None
         self._structures: list[Structure] = []
         self._instruments: list[Instrument] = []
         #: every pattern on which every rung raised, populated whether
@@ -1852,6 +1854,7 @@ class SequentialRefinement:
             mode: Mode = "rietveld",
             plan: RefinementPlan | PlanSpec | str | None = None,
             staged: bool | None = None,
+            pawley_intensity_penalty: float | None = None,
             two_theta_limits: tuple[float, float] | None = None,
             d_limits: tuple[float, float] | None = None,
             direction: str = "forward",
@@ -1909,6 +1912,11 @@ class SequentialRefinement:
             1.04-1.29× above ``staged=True`` with no reseed, and what named it was
             ``RESOLUTION_UNCONSTRAINED`` on U, V and W in most patterns, now
             counted on ``SeriesResult.code_counts`` (issue #475, WP-1469).
+        pawley_intensity_penalty:
+            Each pattern's own, as :meth:`Refinement.fit
+            <rietx.refine.Refinement.fit>` takes it: every fit of every pattern
+            finds and holds its own background, so the series takes about three
+            times as long. ``None``: no penalty.
         two_theta_limits, d_limits:
             The fit range of every pattern, ``(low, high)`` in degrees 2θ or in
             Å; one at most.  ``d_limits`` becomes degrees once, for the whole
@@ -2143,6 +2151,9 @@ class SequentialRefinement:
             patterns[0], "refine_sequential()", instrument=self.instrument,
             two_theta_limits=two_theta_limits, d_limits=d_limits, reaches=False)
         check_mode(mode)
+        # every rung and every verify refit reads it (:meth:`_fit_one`)
+        self._pawley_intensity_penalty = check_pawley_intensity_penalty(
+            pawley_intensity_penalty, mode)
         self.structure._refuse_unstated_moment_ions()
         if prepare is None and constrain is None and declare is None:
             # a hook may supply the atoms or the geometry and a declaration fix the scale, and
@@ -3030,6 +3041,7 @@ class SequentialRefinement:
         try:
             result = ref.fit(data, mode=mode, plan=plan,
                              two_theta_limits=two_theta_limits,
+                             pawley_intensity_penalty=self._pawley_intensity_penalty,
                              events=(None if stream is None
                                      else _SeriesStream(stream, **(stamp or {}))),
                              # the series is the run, recorded on ``stream`` or

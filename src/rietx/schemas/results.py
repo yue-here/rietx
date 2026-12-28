@@ -3372,6 +3372,25 @@ def _names_pattern(d: Diagnostic, h: int) -> bool:
     return any(p.startswith(prefix) for p in d.where)
 
 
+class PawleyIntensityPenalty(Base):
+    """What ``fit(pawley_intensity_penalty=w)`` did before the fit it returns (WP-2368).
+
+    ``weight`` is w in the penalty w·χ²_R·ΣI²/ΣI₀² (Wright, 2004) and
+    ``chi2_free`` is χ²_R, the sum of squared weighted residuals of the same plan
+    fitted first with no penalty.  ``held`` names the background parameters that
+    were then held, at the values the penalised fit found.
+    ``penalised_status`` is how that fit ended.
+
+    Every esd beside this record is conditional on the held background.  None
+    of them says how well the penalty placed it.
+    """
+
+    weight: float
+    chi2_free: float
+    held: list[str]
+    penalised_status: Literal["converged", "max_iter"]
+
+
 class MagneticWidthRungs(Base):
     """One moment fitted with the magnetic widths held, and again with them free.
 
@@ -3493,6 +3512,10 @@ class RefinementResult(Base):
     #: was computed, and on a result written before the field.  One writer:
     #: ``refine._build_result``, from the answer stage's solve.
     y_background_esd: list[float | None] | None = None
+    #: What ``fit(pawley_intensity_penalty=w)`` did: the weight, and the
+    #: background it held for this answer.  ``None`` on every fit not asked for
+    #: it, and on a result written before the field.
+    pawley_intensity_penalty: PawleyIntensityPenalty | None = None
     # per-point σ actually used in the fit (file esds when present, Poisson
     # fallback otherwise) — the FitReport weights with these, never re-derives
     sigma: list[float] = Field(default_factory=list)

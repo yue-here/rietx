@@ -314,6 +314,7 @@ from .schemas.structure import (
     needs_atoms,
 )
 from .strategy.calibration import settle_stage, settle_wavelength
+from .strategy.pawley_penalty import check_pawley_intensity_penalty, fit_under_penalty
 from .strategy.pinned_start import ScanTable
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
@@ -4351,6 +4352,11 @@ class Refinement:
         #: a tube's fixed wavelength the calibration passed over, which
         #: ``HOLD_BLOCKED_PLAN`` leaves to ``StageResult.blocked_by_hold``
         self._tube_wavelength: frozenset[str] = frozenset()
+        #: P in P·ΣI²/ΣI₀² on every Pawley stage's rows, on the one copy whose
+        #: background ``pawley_intensity_penalty`` holds (WP-2368); and the rows
+        #: held for it while the answer is fitted, which ``HOLD_BLOCKED_PLAN`` skips
+        self._pawley_penalty: float | None = None
+        self._held_by_penalty: frozenset[str] = frozenset()
         self._sigma_from_file: bool | None = None
         #: ``None`` before any fit, and at a step that does not record them
         self._excluded_regions: list[tuple[float, float]] | None = None
@@ -8778,7 +8784,7 @@ class Refinement:
             # the off-data ridge, and the equal-split rows where their weight is
             # above its default of 0, scaled to the current intensities
             # (constant within the coming least-squares run)
-            model.build_pawley_restraint()
+            model.build_pawley_restraint(intensity_penalty=self._pawley_penalty)
         # the grouping at the stage's start, read the way _run_stage reads it
         # at the answer (WP-2317): only a stage whose answer is final asks
         layout_start = (pawley_layout_at(model, table.decode(table.x0()))
@@ -9308,7 +9314,9 @@ class Refinement:
             d_limits: tuple[float, float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
             stage_reports: bool = False, progress=None,
-            staged: bool | None = None, **retired) -> RefinementResult:
+            staged: bool | None = None,
+            pawley_intensity_penalty: float | None = None,
+            **retired) -> RefinementResult:
         """Refine the parameters you set, or run a named plan.
 
         ``plan`` — ``None`` (the default) refines exactly the parameters set
@@ -9424,6 +9432,13 @@ class Refinement:
             frees a parameter that fit held. ``True`` always runs in stages. ``False``
             frees everything at once, and is refused for a plan with a ``turn_off``
             stage.
+        pawley_intensity_penalty
+            Under ``mode="pawley"``, the weight w of a penalty on the size of the
+            intensities, which finds a background that crowded reflections would
+            otherwise pull down. The plan runs three times: as it is, with the penalty,
+            and with the background held where the penalty put it, whose result is
+            returned. ``None`` (or 0) adds nothing. The weight is yours to choose, and
+            no one value suits every pattern.
         **retired
             Takes no setting. It catches ``refit=``, which raises ``TypeError`` naming
             ``staged=``, and any other unknown keyword, which raises too.
@@ -9507,10 +9522,12 @@ class Refinement:
         if not self._evaluating:
             _refuse_without_atoms(self.structure, mode, "fit()")
             _refuse_unstated_texture(self.structure, self.instrument, mode, "fit()")
+        penalty = check_pawley_intensity_penalty(pawley_intensity_penalty, mode)
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
         refuse_numbered_stages(plan.stages, self.structure)
+        asked = plan
         plan, self._wavelength_note, self._tube_wavelength = settle_wavelength(
             plan, self._working_table(), self.instrument)
         check_staged(staged, plan)
@@ -9526,6 +9543,13 @@ class Refinement:
                             tof_limits=tof_limits, d_limits=d_limits)
         require_counts(data, "Refinement.fit()", limits=limits)
         self._before_write()
+        if penalty is not None:
+            return fit_under_penalty(
+                self, data, penalty, plan=asked, limits=limits, staged=staged,
+                window=dict(two_theta_limits=two_theta_limits, tof_limits=tof_limits,
+                            d_limits=d_limits),
+                events=events, cancel=cancel, telemetry=telemetry, label=label,
+                stage_reports=stage_reports, progress=progress)
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
         converged_here = (staged is None and self._refit_key is not None
@@ -10274,7 +10298,7 @@ class Refinement:
                                                         outcome, table.column_reach()))
             diagnostics.extend(_stage_run_diagnostics(
                 plan.stages, stage_results, outcome, guard, table,
-                self.instrument, tube=self._tube_wavelength))
+                self.instrument, tube=self._tube_wavelength | self._held_by_penalty))
             diagnostics.extend(self._plan_diagnostics(stage_results, table, mode))
             diagnostics.extend(_answer_diagnostics(
                 model, table, self.structure, stage_results, origins=origins,
@@ -10687,7 +10711,7 @@ class Refinement:
                         plan.stages if final else [stage],
                         stage_results if final else stage_results[-1:],
                         outcome, guard, table, self.instrument,
-                        tube=self._tube_wavelength),
+                        tube=self._tube_wavelength | self._held_by_penalty),
                      *(self._plan_diagnostics(stage_results, table, mode)
                        if final else ())],
                     stage_results if final else stage_results[-1:],
@@ -20842,6 +20866,7 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
            history: bool | str | Path | RefinementTree = False,
            events=None, cancel=None, telemetry=None,
            label: str | None = None, staged: bool | None = None,
+           pawley_intensity_penalty: float | None = None,
            **retired) -> RefinementResult:
     """One-shot fit: ``refine(data, structure, instrument)``.
 
@@ -20903,6 +20928,9 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         ``True``, ``False`` or ``None``, as in ``Refinement.fit``. ``None`` repeats in
         one stage only when ``history`` is a tree whose head is an accepted fit of
         ``data`` at these models' values.
+    pawley_intensity_penalty
+        The weight of a penalty on the intensities of a ``mode="pawley"`` fit, as in
+        ``Refinement.fit``. ``None``: no penalty.
     **retired
         Takes no setting. It catches ``refit=``, which raises ``TypeError`` naming
         ``staged=``, and any other unknown keyword, which raises too.
@@ -20941,4 +20969,4 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    tof_limits=tof_limits, d_limits=d_limits,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
-                   staged=staged)
+                   staged=staged, pawley_intensity_penalty=pawley_intensity_penalty)
