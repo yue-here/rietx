@@ -587,8 +587,10 @@ def _correlation_of(source: RefinementResult | CorrelationMatrix) -> Correlation
     if ident is None or ident.correlation is None:
         raise ValueError(
             "this result carries no correlation matrix: it was not measured "
-            "(fewer than two free parameters, no correlation formed, or a "
-            "result from rietx.replay)")
+            "(fewer than two free parameters, a covariance that could not be "
+            "computed, a history step whose esds could not be computed again, "
+            "a result from rietx.replay, or one stored before the matrix was "
+            "kept)")
     return ident.correlation
 
 
