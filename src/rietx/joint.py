@@ -247,6 +247,7 @@ from .refine import (
     _species_fallback_diagnostics,
     _split_by_site,
     _start_support,
+    _strain_face_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
     _tie_terms,
@@ -549,10 +550,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (ABSENT,), "_lebail_cap_diagnostics' one finding, which the single "
                    "fit's answer partition words too (#2648)"),
     "_strain_face_diagnostics": (
-        (ABSENT,), "not built for the joint solve (WP-2317 R11): its S esds on "
-                   "the cone's face keep the floor's number, unmarked, since "
-                   "the ruling's probe saw single fits only; an open WP-2317 "
-                   "task"),
+        (FIT,), "read off the one joint covariance (WP-2317 R11), each pattern's "
+                "strain variances at its own floor; a pattern's own coefficient "
+                "is named with its pattern, and a time-of-flight bank refuses "
+                "the block at compile"),
     "_slow_descent_diagnostics": (
         (FIT,), "the slow-descent rule reads the one joint solve's cost"),
     "_absorb_second_codes": (
@@ -1192,7 +1193,7 @@ def _only_unseen(mtable, reached: list[str], absent: list[set[int]],
                                        instrument_absent) for q in moved)
 
 
-def _joint_column_reach(mtable) -> dict[str, list[str]]:
+def _joint_column_reach(mtable, spell=None) -> dict[str, list[str]]:
     """Per joint column, every entry it moves in any pattern that carries it.
 
     :meth:`~rietx.params.vector.ParameterTable.column_reach` across the stack
@@ -1203,7 +1204,10 @@ def _joint_column_reach(mtable) -> dict[str, list[str]]:
     rather than one bare name standing for all of them.  With no parametric equation every
     column reaches itself and its symmetry dependents, which share its phase,
     so every freeze reading this decides exactly what the old name test did.
+
+    ``spell(h, path)`` names an entry otherwise (:func:`_joint_row_reach`).
     """
+    spell = mtable._canonical if spell is None else spell
     names = mtable.free_paths
     out: dict[str, dict[str, None]] = {p: {} for p in names}
     for h, table in enumerate(mtable.tables):
@@ -1212,8 +1216,20 @@ def _joint_column_reach(mtable) -> dict[str, list[str]]:
             local = table.free_paths[c]
             moved = out[names[int(k)]]
             for q in reach.get(local, [local]):
-                moved[mtable._canonical(h, q)] = None
+                moved[spell(h, q)] = None
     return {p: list(v) for p, v in out.items()}
+
+
+def _joint_row_reach(mtable) -> dict[str, list[str]]:
+    """:func:`_joint_column_reach` with each entry under the name its row has
+    in the joint result (:func:`_row_name`), for a finding's ``where``.
+
+    The two differ where a shared-looking row follows a per-pattern column:
+    ``per_pattern=["phases.*.microstrain.dof.*"]`` names no S_HKL row, yet each
+    pattern has its own, which ``_canonical`` spells bare.
+    """
+    return _joint_column_reach(
+        mtable, lambda h, q: _row_name(mtable, h, mtable.tables[h], q))
 
 
 def _joint_reach_beyond_self(columns: list[str], reach: dict[str, list[str]]
@@ -4605,6 +4621,8 @@ class JointRefinement:
             # reported esd is read off (WP-1333)
             diagnostics = diagnostics + _covariance_diagnostics(
                 stage_results[-1].name, outcome, answer=True)
+            diagnostics = diagnostics + _strain_face_diagnostics(
+                stage_results[-1].name, outcome, _joint_row_reach(mt))
             # the single fit's builder, off the same stage's record (WP-1929).
             # The rows carry no interval: a joint fit computes none unasked, and
             # the finding says so (WP-2002).  ``profile_interval`` has it on request

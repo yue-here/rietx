@@ -1,15 +1,17 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens, findings and files are the fit's (PR #2615), it stores what the run said, and going back to it restores its settings; PR #1475 builds the other tasks; no printed block and a joint fit carrying its matrix are the maintainer's rulings of 2026-11-17
+Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix and four smaller tasks are left
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
-Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
+Priority: P3 2026-12-28 — the matrix has landed; what is left is a ρ printed as a number where nothing measured it, in cases the manual already names, and a band on one figure
 
 ## Goal
 
 A `RefinementResult` carries the full parameter correlation matrix with its
 paths, a caller can export it in one call, and the `HIGH_CORRELATION_OMITTED`
-suggestion points at a field that exists.
+suggestion points at a field that exists. (*2026-12-28:* WP-2004 has since
+removed the `HIGH_CORRELATION_OMITTED` and `FLAT_DIRECTION_OMITTED` rows, so no
+suggestion is left to correct.)
 
 ## Context
 
@@ -89,6 +91,7 @@ disagree.
 - The GUI Correlations view (heatmap, threshold filter, click-to-select in
   Params). #992 asks for it as a second WP on this one's field; it is filed
   when this lands, or folded here if the maintainer decides one WP.
+  *2026-12-28:* the field has landed and no WP owns the view, so #992 stays open.
 - Any change to what `HIGH_CORRELATION` fires on (WP-1460 owns its
   per-pair duplication).
 
@@ -136,6 +139,10 @@ disagree.
   resolves every `result.…` name it quotes through the declared fields, and
   failed on the old text. Its clause saying a joint fit carries neither went
   with the 2026-11-17 ruling (`9d32fe7e0`).
+  *2026-12-28:* both rows are gone from `main`. WP-2004 replaced them with one plain
+  line at the end of the printed list, which counts the rest and names
+  `result.diagnostics` (`schemas.results._cap_pairs`). The test now checks that line
+  (`test_the_line_counting_the_rest_names_a_field_that_exists`).
 - [x] Tests (round-trip, the field equal to `LSQOutcome.correlation`, the
   joint fit's matrix)
   `tests/test_correlation_matrix.py` (11), plus the joint matrix and each
@@ -146,6 +153,30 @@ disagree.
   field, or "none" if the package's own suggestion now carries it
   The row names the field and its `None`, since the suggestion prints only
   past ten pairs.
+  *2026-12-28:* that row went with its code (WP-2004). The `HIGH_CORRELATION` row of
+  `references/diagnostics.md` names the field and its `None` now.
+- [ ] **A Pawley fit's matrix, resolved.** It is the solver's own today: `measure_screens`
+  (`strategy/staged.py`) skips `resolved_correlation` where `outcome.n_aux` is set. Resolve
+  it on the full Jacobian with its intensity columns. In the same change, blank the pairs
+  inside one discarded direction. Show brucite's `HIGH_CORRELATION` rows before and after,
+  since some can go (round 4 of PR #1475). The limit: `_pair_degenerate_moments`
+  (`report/magnetic.py`) finds a pair of moments by both esds being absent in
+  `top_correlations`, and gives their determined quadrature sum. So that report has to keep
+  its pair, and not every pair with two absent esds may be blanked. How is Mike's call.
+- [ ] **ρ is `None` where its parameter's esd is withheld**: a cell put back after the last
+  solve (`StageResult.cell_reset`), and a Stephens coefficient whose esd a floor sets
+  (`STEPHENS_ESD_UNAVAILABLE`). Both keep a number today, and `CorrelationMatrix`'s docstring
+  and `reference/exports.md` say so. Settled in round 5 of PR #1475 under Design Rule 4: a
+  person who reads the CSV never sees the manual's caveat. Show the `HIGH_CORRELATION` rows
+  before and after.
+- [ ] **The export's refusal names every case.** `io.exporters._correlation_of` lists fewer than
+  two free parameters, no correlation formed, and `rietx.replay`. A reopened step whose esds
+  do not match the recorded ones has no matrix either. A clause such as "or a history step
+  whose esds could not be computed again" covers it, there and in `reference/exports.md`.
+- [ ] **A comment in `tests/test_joint_report.py`**, above `joint_too`, says that each view
+  carries the joint matrix "whole". It carries its own block.
+- [ ] **The confidence band on the strain surface** (§ Inherited, issue #1624 item 2), on
+  `rx.viz.plot_strain_surface`. Its two conditions are met: PR #1620 and the field have landed.
 
 ## Acceptance
 
@@ -162,6 +193,38 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-28** — the correlation matrix is on `main` (PR #1475 by mustachefeeling, merged as
+  `6bf2962559`). A finished fit now carries how strongly each pair of its refined parameters moved
+  together, where it kept only the five worst pairs. One call writes the table to a file. A blank
+  cell marks a pair the data do not determine. In a few cases a number still stands where nothing
+  was measured. The manual names them, and they are the work left here.
+
+  This entry is bookkeeping, written by a ghostshift runner after the merge (PR #2669). It changes no code.
+
+  *Done.* The tasks above are ticked for what merged. Two of them describe the
+  `HIGH_CORRELATION_OMITTED` and `FLAT_DIRECTION_OMITTED` rows. WP-2004 removed both, and each task
+  says what stands there now. The four points of the review's fifth round, and the Pawley matrix
+  promised in the fourth, had no line here. Each is a task now, read against `main` `1f316a7802`:
+  all of them still hold.
+
+  *Measured at the merge check.*
+  - The slow rows on `ca0ce48db2`: 59 passed, 2 xfailed.
+  - The matrix's JSON is 2.7k characters at 15 free parameters and 112k at 100. It grows as the square.
+
+  *Proposed, not built.* A blind reader of the merge check suggested that the `HIGH_CORRELATION` line of
+  the skill's `references/diagnostics.md` say how large the matrix is, and how to leave it out:
+  `result.model_dump(exclude={"identifiability": {"correlation"}})`. The reader it would help is an
+  agent that dumps a whole result into its context. Today `reference/exports.md` gives the
+  size at 1000 parameters alone.
+
+  *Filed.* WP-1460's grouping of the pair rows waited for this PR and can start (its § Inherited).
+
+  *Review.* `/code-review` and the test suites were skipped, since only prose changed.
+
+  Next: the Pawley matrix, because it can remove `HIGH_CORRELATION` rows and WP-1460 will group what is
+  left. The withheld esds fit the same pull request. The refusal's clause and the test comment are a few
+  words each. The GUI view of #992 has no WP, and the issue stays open for it.
 
 - **2026-12-25** (our own search for wrong results, PR #1475) — a step reopened
   from the history leaves the same pairs blank as its fit did.

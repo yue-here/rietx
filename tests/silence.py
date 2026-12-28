@@ -2142,17 +2142,15 @@ def _strain_face(on_face: bool) -> list:
     import importlib
     from types import SimpleNamespace
 
-    from rietx.optimize.least_squares import _face_esd_ratios
-    from tests.test_stephens import _L4_ROW, _brucite_coef, _face_state
+    from tests.test_stephens import _L4_ROW, _brucite_coef, _face_state, _single_ratios
 
     coef = _brucite_coef(600.0)
     if on_face:
         coef[_L4_ROW] = 0.0
     model, table, jacobian, x, fun, stderr = _face_state(coef)
-    ratios = _face_esd_ratios(model, table, jacobian, x, fun, [], stderr,
-                              backend="numpy")
+    ratios = _single_ratios(model, table, jacobian, x, fun, stderr)
     build = importlib.import_module("rietx.refine")._strain_face_diagnostics
-    return build("strain", SimpleNamespace(face_esd_ratios=ratios), table)
+    return build("strain", SimpleNamespace(face_esd_ratios=ratios), table.column_reach())
 
 
 # ------------------------------------------- WP-2006's tier-3 rows (Rulings 16-17)
