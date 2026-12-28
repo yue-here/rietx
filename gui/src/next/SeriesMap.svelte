@@ -898,12 +898,6 @@
     flex-direction: column;
   }
 
-  /* five controls stand here, so the title gives way to nothing before the
-     last of them is cut (B1) */
-  .ghead .gtitle {
-    min-width: 0;
-  }
-
   .gtitle > :first-child {
     margin-left: 0;
   }
