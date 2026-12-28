@@ -298,16 +298,49 @@ def carry_body_sites(old, new, tol: float = 0.0) -> None:
     stands within ``tol`` of where ``old`` has it.
 
     For an edit, whose document holds no mark, and for a series' next pattern,
-    which solves for the coordinates it takes over.
+    which solves for the coordinates it takes over.  A body ``old`` lacks is the
+    caller's statement, whatever fit it was copied from.
     """
     kept = body_sites_kept(old)
-    for (i, b), (io, bo) in body_partners(old, new).items():
-        phase = new.phases[i]
-        body = phase.rigid_bodies[b]
-        start = kept.get(f"phases.{io}.rigid_bodies.{bo}.origin")
-        body.origin._began_at = (
-            (start, _body_stands(phase, body))
-            if start is not None and same_body(old, (io, bo), new, (i, b), tol) else None)
+    partners = body_partners(old, new)
+    for i, phase in enumerate(new.phases):
+        for b, body in enumerate(phase.rigid_bodies):
+            io, bo = partners.get((i, b), (None, None))
+            start = kept.get(f"phases.{io}.rigid_bodies.{bo}.origin")
+            if start is not None and same_body(old, (io, bo), new, (i, b), tol):
+                body.origin._began_at = (start, _body_stands(phase, body))
+            elif start is not None or body.origin._began_at:
+                _as_stated(phase, body)
+
+
+def _as_stated(phase, body) -> None:
+    """Unmark ``body``, and unset ``vary=True`` on an origin its position fixes.
+
+    The fit set the flag down there, not the caller, and a table refuses it.
+    """
+    origin = body.origin
+    origin._began_at = None
+    sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    if not len(coordinate_basis(stabilizer_rotations(sg, np.array(origin.values())))):
+        for param in (origin.x, origin.y, origin.z):
+            if param.vary:
+                param.vary = None
+
+
+def as_stated_bodies(structure):
+    """``structure`` with no body marked, a copy where one was.
+
+    For a constructor: a body another fit left is this caller's statement.
+    """
+    if not any(body.origin._began_at for phase in structure.phases
+               for body in phase.rigid_bodies):
+        return structure
+    structure = structure.model_copy(deep=True)
+    for phase in structure.phases:
+        for body in phase.rigid_bodies:
+            if body.origin._began_at:
+                _as_stated(phase, body)
+    return structure
 
 
 def off_body_site(sg, phase, atom):
@@ -321,20 +354,28 @@ def off_body_site(sg, phase, atom):
 
 
 def recount_bodies(structure, split) -> None:
-    """Unmark a body with an atom on an element of its own that ``split`` counts afresh.
+    """Unmark a body with an atom ``split`` counts afresh on an element its fit began off.
 
-    The refusal's reason then holds: the next stage would count other images.
+    The refusal's reason then holds: a turn the fit had takes the atom off, and
+    the next stage would count other images.  Read at the start the mark holds,
+    since the origin may have landed on the element with the atom.
     """
     for phase, ops in zip(structure.phases, split, strict=True):
-        if not any(b.origin._began_at for b in phase.rigid_bodies):
+        marked = {lab: b for b in phase.rigid_bodies if b.origin._began_at
+                  for lab in b.atoms}
+        if not marked:
             continue
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
         for atom, (rot, _) in zip(phase.atoms, ops, strict=True):
+            body = marked.get(atom.label)
+            if body is None or (mark := body.origin._began_at) is None:
+                continue
             orbit = site_orbit(sg, np.array(_landed_here(atom)[:3]))
             if len(orbit.stabilizer_ops) == 1 or len(rot) > orbit.multiplicity:
                 continue
-            if (body := off_body_site(sg, phase, atom)) is not None:
-                body.origin._began_at = None
+            if not {int(g) for g in orbit.stabilizer_ops} <= set(
+                    site_stabilizer_indices(sg, mark[0])):
+                _as_stated(phase, body)
 
 
 def _tensor_text(u6) -> str:

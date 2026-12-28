@@ -12,6 +12,8 @@ import pytest
 
 import rietx as rx
 from rietx.crystallography.bodies import body_from_atoms
+from rietx.crystallography.structure_factor import phase_orbit_split
+from rietx.crystallography.twins import body_sites_kept, keep_body_sites, recount_bodies
 from rietx.history.tree import RefinementTree
 from rietx.params.vector import ParameterTable
 from rietx.refine import replay
@@ -153,6 +155,73 @@ def test_a_joint_fit_and_its_next_call_keep_the_body(case):
     assert again.statistics.n_free_parameters == res.statistics.n_free_parameters
 
 
+def test_a_new_joint_fit_reads_a_landed_body_as_stated(case):
+    """``fitted_structures`` hold the fit's marks, and a new object counts the
+    sites afresh: with the atom on the mirror it took half its scattering, and
+    converged at Rwp 0.065 for the fit's 0.00095."""
+    start, data, _, which = case
+    pair = [_instrument(), _instrument()]
+    joint = rx.JointRefinement(start(), pair)
+    joint.fit([data] * 2, plan=PLAN)
+    fitted = joint.fitted_structures[0]
+    if which == "atom":
+        with pytest.raises(ValueError, match="RIGID_BODY_NOT_INVARIANT"):
+            rx.JointRefinement(fitted, pair)
+    else:
+        assert sum(r.path.startswith(BODY) and (".dof." in r.path or ".rotation." in r.path)
+                   for r in rx.JointRefinement(fitted, pair).parameters()) == 3
+    assert body_sites_kept(fitted)      # the caller's object keeps its own
+
+
+@pytest.mark.parametrize("own", [("origin.dof.1",), ("origin.dof.1", "rotation.*")],
+                         ids=["y", "y and the turn"])
+def test_a_saved_fit_of_some_freedoms_keeps_them_all(tmp_path, own):
+    """y alone lands the origin: no esd names ``dof.2``, and on the mirror
+    ``dof.1`` would be z."""
+    data = _pattern(_on_origin(0.0, body=False))
+    log = tmp_path / "h.jsonl"
+    ref = rx.Refinement(_on_origin(), _instrument(), history=log)
+    res = ref.fit(data, plan=rx.RefinementPlan([rx.Stage(
+        "y", ["phases.*.scale", *(f"phases.*.rigid_bodies.*.{g}" for g in own)],
+        max_iter=200)]))
+    assert _off_mirror(ref.structure, "origin") < 5e-5
+    free = res.statistics.n_free_parameters
+    assert replay(RefinementTree.load(log), res.node_id, data
+                  ).statistics.n_free_parameters == free
+    back = rx.Refinement.from_node(_loaded(log), res.node_id)
+    assert len(body_sites_kept(back.structure)) == 1
+    assert sum(r.path.startswith(BODY) and (".dof." in r.path or ".rotation." in r.path)
+               for r in back.parameters()) == 5
+    assert back.run_stage(data, HOLD).statistics.n_free_parameters == free
+
+
+def test_an_edit_that_brings_in_a_landed_body_states_it(case):
+    """From another fit's structure, onto a refinement that has no body."""
+    start, data, _, which = case
+    ref = rx.Refinement(start(), _instrument())
+    ref.fit(data, plan=PLAN)
+    other = rx.Refinement(start(body=False), _instrument())
+    if which == "atom":
+        with pytest.raises(ValueError, match="RIGID_BODY_NOT_INVARIANT"):
+            other.edit(structure=ref.fitted_structure)
+    else:
+        other.edit(structure=ref.fitted_structure)
+        assert not body_sites_kept(other.structure)
+
+
+def test_a_body_whose_atoms_are_counted_afresh_takes_the_elements_freedoms():
+    """Origin and atoms all on the mirror, counted as one body there: a tilt
+    would take the atoms off, and the next call would count them twice."""
+    flat = _on_origin(0.0, 0.0)
+    began = ParameterTable(_on_origin(0.012, 0.0), _instrument())
+    keep_body_sites(flat, began.body_sites)
+    split = [phase_orbit_split(p) for p in _on_origin(0.012, 0.0).phases]
+    recount_bodies(flat, split)
+    assert body_sites_kept(flat)        # the fit's own count: kept
+    recount_bodies(flat, [phase_orbit_split(p) for p in flat.phases])
+    assert not body_sites_kept(flat)
+
+
 def test_a_series_carries_a_landed_body(case):
     """The next pattern moves the body off again, and its own history replays it."""
     start, data, moved, which = case
@@ -197,10 +266,50 @@ def test_a_body_begun_on_a_mirror_keeps_the_mirrors_freedoms():
         return [p for p in table._paths if p.startswith(BODY) and (
             ".dof." in p or ".rotation." in p)]
 
-    from rietx.crystallography.twins import keep_body_sites
     begun = ParameterTable(build(0.02), _instrument())
     assert len(dofs(begun)) == 3
     landed = build(0.0)
     assert len(dofs(ParameterTable(landed, _instrument()))) == 1
     keep_body_sites(landed, begun.body_sites)
     assert dofs(ParameterTable(landed, _instrument())) == dofs(begun)
+
+
+@pytest.fixture(scope="module")
+def on_a_centre(tmp_path_factory):
+    """A fit that ends with a body's origin on a centre, its origin set to vary."""
+    def body(d):
+        middle, half = np.array([d, d, 0.5 + d]), np.array([0.07, 0.06, 0.05])
+        return _structure(tuple(middle + half), tuple(middle - half))
+
+    start = body(0.004)
+    origin = start.phases[0].rigid_bodies[0].origin
+    for param in (origin.x, origin.y, origin.z):
+        param.vary = True
+    data = _pattern(body(0.0))
+    log = tmp_path_factory.mktemp("centre") / "history.jsonl"
+    ref = rx.Refinement(start, _instrument(), history=log)
+    res = ref.fit(data, plan=PLAN)
+    assert res.statistics.n_free_parameters == 6
+    assert ref.structure.phases[0].rigid_bodies[0].origin.x.vary is True
+    return ref, res, data, log
+
+
+def test_a_loaded_history_reads_an_origin_set_to_vary_on_a_centre(on_a_centre):
+    ref, res, _, log = on_a_centre
+    loaded = RefinementTree.load(log)
+    root = loaded.order[0]
+    # the file holds no mark, so its step lacks the three DOF rows, which read zero
+    said = {p: v for p, v in loaded.diff(root, res.node_id).items() if v[1] is not None}
+    assert said == ref.history.diff(root, res.node_id)
+
+
+def test_the_answer_with_an_origin_set_to_vary_on_a_centre_starts_a_new_fit(on_a_centre):
+    """The fit set the flag down there, so the new object is not refused for it."""
+    ref, _, data, _ = on_a_centre
+    single = rx.Refinement(ref.fitted_structure, _instrument(), history=False)
+    assert single.fit(data, plan=PLAN).statistics.n_free_parameters == 3
+    joint = rx.JointRefinement(ref.fitted_structure, [_instrument()] * 2)
+    joint.fit([data] * 2, plan=PLAN)
+    # an occupancy set after the fit states the body there, and is taken too
+    ref.set_values({"phases.0.atoms.O1.occ": 0.51})
+    assert ref.parameters()

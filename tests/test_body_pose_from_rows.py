@@ -70,11 +70,32 @@ def _one_arm() -> Structure:
     return Structure(phases=[phase])
 
 
+def _methyl(group: str, y: float, origin: str) -> Structure:
+    """C1–C2 with three half H twisted about it: the torsion leaves only its axis."""
+    P = Parameter
+    cell = Cell(a=P(value=8.0), b=P(value=7.0), c=P(value=6.0), alpha=P(value=90.0),
+                beta=P(value=90.0), gamma=P(value=90.0))
+    points = {"C1": (0.0, 0.0, 0.0), "C2": (1.5, 0.0, 0.0)} | {
+        f"H{k}": (1.86, 1.03 * np.cos(t), 1.03 * np.sin(t))
+        for k, t in enumerate(np.radians([20.0, 140.0, 260.0]))}
+    phase = Phase(name="me", space_group=group, cell=cell, atoms=[
+        Atom(label=lab, species=lab[0], occ=P(value=1.0 if lab[0] == "C" else 0.5),
+             disorder_group=None if lab[0] == "C" else "-1",
+             x=P(value=0.2 + p[0] / 8.0), y=P(value=y + p[1] / 7.0), z=P(value=0.3 + p[2] / 6.0))
+        for lab, p in points.items()])
+    phase.rigid_bodies = [body_from_atoms(phase, list(points), "me", origin=origin)]
+    phase.rigid_bodies[0].torsions = [
+        BodyTorsion(name="t", axis=("C1", "C2"), moves=["H0", "H1", "H2"])]
+    return Structure(phases=[phase])
+
+
 SHAPES = {"free": (lambda: body_structure(Q_TRUE), 3, 0),
           "linear": (lambda: linear_structure(Q_TRUE), 2, 0),
           "on a mirror": (lambda: _mirror_triangle(0.25, 0.25), 1, 0),
           "on a -4 axis": (_one_arm, 1, 0),
           "chained torsions": (_chained, 3, 3),
+          "a methyl on a mirror": (lambda: _methyl("P 1 m 1", 0.0, "C1"), 1, 1),
+          "an origin off the one axis": (lambda: _methyl("P 1", 0.13, "H0"), 3, 1),
           "z-matrix": (zbody_structure, 3, 0)}
 
 
@@ -206,5 +227,28 @@ def test_a_result_of_another_template_is_refused():
     body = phase["rigid_bodies"][0]
     body["template"] = [tuple(1.05 * v for v in t) for t in body["template"]]
     longer = Structure(phases=[place_body_atoms(Phase.model_validate(phase))])
+    joint = _joint(longer)
+    was = {r.path: r.value for r in joint.parameters()}
     with pytest.raises(ValueError, match="rigid body 'c6br' cannot stand where these rows"):
-        _joint(longer).refit(data, result=result, telemetry=False)
+        joint.refit(data, result=result, telemetry=False)
+    # refused whole: the scale, background and origin it wrote first are put back
+    assert {r.path: r.value for r in joint.parameters()} == pytest.approx(was, abs=1e-12)
+
+
+def test_a_result_that_lacks_the_cell_its_body_was_fitted_in_says_so():
+    """The cell fitted, then held for the last fit: no row of the result has it."""
+    data = _two_radiations(body_structure(Q_TRUE))
+    start = body_structure(_turned(Q_TRUE, 3.0))
+    start.phases[0].cell.a.value *= 1.0005
+    start = Structure(phases=[place_body_atoms(start.phases[0])])
+    joint = _joint(start)
+    joint.fit(data, telemetry=False, plan=RefinementPlan(stages=[
+        Stage("body", [*BODY_GLOBS, "phases.*.cell.a"], max_iter=200)]))
+    joint.hold("phases.*.cell.*")
+    result = _saved(joint.fit(data, plan=PLAN, telemetry=False))
+    again = _joint(start)
+    with pytest.raises(ValueError, match="other values of phases.0.cell.a"):
+        again.refit(data, result=result, telemetry=False)
+    again.set_values({"phases.0.cell.a": joint.fitted_structures[0].phases[0].cell.a.value})
+    refit = again.refit(data, result=result, telemetry=False)
+    assert refit.statistics.rwp == pytest.approx(result.statistics.rwp, rel=1e-6)

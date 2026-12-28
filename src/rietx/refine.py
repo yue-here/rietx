@@ -69,6 +69,7 @@ from .crystallography.symmetry import (
 )
 from .crystallography.twins import (
     NumberingMoves,
+    as_stated_bodies,
     atom_moves,
     body_partners,
     carry_action_constraints,
@@ -95,7 +96,7 @@ from .crystallography.twins import (
     same_body,
     site_of,
 )
-from .crystallography.wyckoff import coordinate_basis, stabilizer_rotations
+from .crystallography.wyckoff import axial_basis, coordinate_basis, stabilizer_rotations
 from .help import help_key_for, undeclared_opt_in
 from .history.events import _attach_progress, as_event_stream
 from .history.store import fingerprint, refuse_existing_log
@@ -4084,9 +4085,7 @@ class Refinement:
                          if a.aniso is not None):
                 atom.aniso._landed_at = None
             # and so is a rigid body it left
-            for phase in self.structure.phases:
-                for body in phase.rigid_bodies:
-                    body.origin._began_at = None
+            self.structure = as_stated_bodies(self.structure)
         self._merge_twins()
         # A magnetic group has to be a symmetry of the structure it decorates
         # (issue #597).  Judged here, where a statement enters a fit, and not
@@ -4408,8 +4407,10 @@ class Refinement:
                        for j, a in enumerate(phase.atoms) if a.label in body.atoms}
             turns[base], body.orientation = body.orientation, before.orientation
             twists[base] = [t.angle for t in body.torsions]
-            for torsion, was in zip(body.torsions, before.torsions, strict=True):
-                torsion.angle = was.angle
+            # by name: a ``prepare`` hook may have added or removed one
+            stated = {t.name: t.angle for t in before.torsions}
+            for torsion in body.torsions:
+                torsion.angle = stated.get(torsion.name, torsion.angle)
             for axis in "xyz":
                 param = getattr(body.origin, axis)
                 warm[f"{base}.origin.{axis}"] = param.value
@@ -20038,10 +20039,12 @@ def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Struct
     symmetry element (WP-2418).
 
     ``ParameterTable``'s ``site_positions``.  The curve is the same wherever the
-    body began, so the Rwp :func:`_fitted_sites` chooses by cannot tell, and the
-    steps' esds do: they name the fit's own directions, and one the element does
-    not allow says the fit had it.  The origin is then the nearest one before it
-    off the element.  A step that restates the body ends the search.
+    body began, so the Rwp :func:`_fitted_sites` chooses by cannot tell.  A fitted
+    step whose parent has the origin off the element carried it there.  Where a
+    value set the origin there, the steps' esds tell: they name the fit's own
+    directions, and one the element does not allow says the fit had it.  The
+    origin is then the nearest one before it off the element.  A step that
+    restates the body ends the search.
     """
     out: dict[str, tuple[float, float, float]] = {}
     for ip, phase in enumerate(structure.phases):
@@ -20050,16 +20053,21 @@ def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Struct
             here = set(site_stabilizer_indices(sg, body.origin.values()))
             if len(here) == 1:
                 continue
-            allowed = len(coordinate_basis(stabilizer_rotations(sg, body.origin.values())))
-            step, at, wider = node, (ip, b), False
+            rots = stabilizer_rotations(sg, body.origin.values())
+            # the first DOF of each kind the element does not allow
+            shifts, turns = len(coordinate_basis(rots)), len(axial_basis(rots))
+            step, at, wider, fitted = node, (ip, b), False, False
             while True:
-                base = f"phases.{at[0]}.rigid_bodies.{at[1]}.origin"
+                base = f"phases.{at[0]}.rigid_bodies.{at[1]}"
                 xyz = step.state.structure.phases[at[0]].rigid_bodies[at[1]].origin.values()
-                wider |= any(f"{base}.dof.{k}" in step.metrics.stderr
-                             for k in range(allowed, 3))
-                if wider and set(site_stabilizer_indices(sg, xyz)) < here:
+                wider |= any(p in step.metrics.stderr for p in (
+                    *(f"{base}.origin.dof.{k}" for k in range(shifts, 3)),
+                    *(f"{base}.rotation.{k}" for k in range(turns, 3))))
+                # ``fitted``: the step after this one is a fit, which began here
+                if (wider or fitted) and set(site_stabilizer_indices(sg, xyz)) < here:
                     out[f"phases.{ip}.rigid_bodies.{b}.origin"] = xyz
                     break
+                fitted = step.metrics.statistics is not None
                 if step.parent is None or step.action.kind == "merge":
                     break
                 before = tree[step.parent]

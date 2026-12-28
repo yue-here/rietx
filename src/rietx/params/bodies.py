@@ -755,7 +755,9 @@ class RigidBodyBlock(DerivedBlock):
         ``points`` is fractional, (n, 3) in template order.  The cell, the
         origin and the Z-matrix internals are read off ``x``; its θ and δφ are
         ignored.  A torsion's angle is the change of a dihedral no other
-        torsion touches (:meth:`_own_dihedral`).  The turn is then the
+        torsion touches (:meth:`_own_dihedral`), read from the body's origin
+        or a direction its site holds still where every atom the torsion
+        leaves is on its axis (:meth:`_still_points`).  The turn is then the
         least-squares rotation about the origin: Kabsch's
         (``fragments.proper_rotation``) for a body free to turn, and one angle
         about the site's axis on a special position.
@@ -769,11 +771,13 @@ class RigidBodyBlock(DerivedBlock):
         y = (np.asarray(points, dtype=np.float64) - x[6:9]) @ m.T
         template = self._template(x)
         phi = self.phi0.copy()
+        still = self._still_points()
+        before, after = np.vstack([template, still @ self.r0]), np.vstack([y, still])
         for t, (ia, ib, _) in enumerate(self.torsions):
-            ends = self._own_dihedral(t, template)
+            ends = self._own_dihedral(t, before)
             if ends is not None:
                 four = [ends[0], ia, ib, ends[1]]
-                phi[t] = wrap_degrees(_dihedral(*y[four]) - _dihedral(*template[four]))
+                phi[t] = wrap_degrees(_dihedral(*after[four]) - _dihedral(*before[four]))
         a = apply_torsions(template, self.torsions, phi) @ self.r0.T
         if self.n_rot == 0:
             turn = np.eye(3)
@@ -789,13 +793,28 @@ class RigidBodyBlock(DerivedBlock):
         return (np.asarray(q, dtype=np.float64), phi,
                 float(np.sqrt((miss * miss).sum(axis=1)).max()))
 
+    def _still_points(self) -> np.ndarray:
+        """Points (Å, Cartesian from the origin) that no turn of this body moves, (k, 3).
+
+        The origin, and on a special position the end of the axis the site
+        turns about, or of all three axes where it allows no turn.  A twist
+        whose axis misses one of them is no turn of the whole body, so it can
+        be read from that point: a methyl group on a mirror, its C–C in the
+        mirror, leaves only the two C.
+        """
+        ends = (np.eye(3) if self.n_rot == 0 else
+                self.axes.T if self.n_rot == 1 else np.zeros((0, 3)))
+        return np.vstack([np.zeros((1, 3)), ends])
+
     def _own_dihedral(self, t: int, pts: np.ndarray) -> tuple[int, int] | None:
         """Atoms (i, j) whose dihedral i–a–b–j torsion ``t`` alone changes, or ``None``.
 
         a–b is the torsion's axis, i an atom it leaves and j one it moves, both
-        off the axis line.  Another torsion leaves the dihedral alone where it
+        off the axis line.  ``pts`` is the template, then
+        :meth:`_still_points`, which no torsion moves and which serve as i
+        where no atom does.  Another torsion leaves the dihedral alone where it
         carries i, a, b together and a, b, j together, an atom on its own axis
-        going with either side.  ``None`` where no pair serves: every atom left
+        going with either side.  ``None`` where no pair serves: every point left
         behind lies on the axis, so the twist is a turn of the whole body, or
         the other torsions cut every pair.
         """

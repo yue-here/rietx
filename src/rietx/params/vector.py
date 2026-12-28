@@ -1286,7 +1286,8 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
     other atom and every body origin against its stabiliser.  Returns
     ``(base path, site)`` pairs in walk order, the site being the structure's
     own ``Atom`` or ``BodyOrigin``.  ``site_positions`` is
-    :class:`ParameterTable`'s.
+    :class:`ParameterTable`'s.  A body's origin a fit carried there keeps its
+    flag (``twins.keep_body_sites``) and is not named.
     """
     found: list[tuple[str, object]] = []
     for ip, phase in enumerate(structure.phases):
@@ -1296,7 +1297,8 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
         sites = [(_atom_paths.base(ip, phase.atoms, j), atom) for j, atom in enumerate(phase.atoms)
                  if atom.label not in placed and j not in moved]
         sites += [(f"phases.{ip}.rigid_bodies.{b}.origin", body.origin)
-                  for b, body in enumerate(phase.rigid_bodies)]
+                  for b, body in enumerate(phase.rigid_bodies)
+                  if body.origin._began_at is None]
         for base, site in sites:
             if not any(getattr(site, c).vary for c in ("x", "y", "z")):
                 continue
@@ -1667,8 +1669,9 @@ class ParameterTable:
                                           tuple[bool, ...], tuple[str, ...]]] = {}
         # every fixed site at once, before the walk, which would stop at the
         # first (WP-1913, #728 item 4)
-        _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(
-            structure, self._site_positions)])
+        if not recorded:        # a fit may have ended there with the flag set
+            _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(
+                structure, self._site_positions)])
         self._collect(structure, instrument)
         self._hold_fixed_settings()
         self._rebuild()
@@ -2256,9 +2259,6 @@ class ParameterTable:
         """
         xyz = _symmetry_position(base, atom, self._site_positions)
         basis = coordinate_basis(stabilizer_rotations(sg, xyz))
-        want_vary = any(getattr(atom, c).vary is True for c in ("x", "y", "z"))
-        if len(basis) == 0 and want_vary:
-            _refuse_fixed_but_free([base])
         dof_paths = [f"{base}.dof.{k}" for k in range(len(basis))]
         for c_idx, c in enumerate(("x", "y", "z")):
             p: Parameter = getattr(atom, c)
@@ -5023,10 +5023,18 @@ class ParameterTable:
             q, angles, worst = block.pose_at(read(block.inputs),
                                              read(block.outputs).reshape(-1, 3))
             if worst > RIGID_BODY_DRIFT_TOL:
+                # a row held in the last fit is in no result, whatever an
+                # earlier one made of it, and is read from this table
+                absent = [p for p in block.inputs if p not in coordinates and p not in own
+                          and not (e := self.entries[self._paths[p]]).locked
+                          and (e.tie is None or e.tie.terms)]
                 raise ValueError(
                     f"rigid body {name!r} cannot stand where these rows put its atoms: "
                     f"the nearest pose leaves one {worst:.3g} Å away, so they were "
-                    "fitted with another template or other torsions")
+                    "fitted with another template or other torsions" + (
+                        "" if not absent else
+                        f", or with other values of {', '.join(absent)}, which these rows "
+                        "do not hold (set those to the fit's own first)"))
             orientations[bbase], torsions[bbase] = q, angles
         moved = self._displace_body_rotations(orientations, named)
         moved += self._displace_body_torsions(torsions, named)
