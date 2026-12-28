@@ -1549,8 +1549,8 @@ class GeometryTable(Base):
     where the dummy atom the mode requires is not a structure.  ``notes``
     records every place coverage was bounded — a per-atom contact cap, a phase
     too large to search, a torsion cap, a chain with a straight bond angle
-    and so no torsion — because a table that silently stopped early reads
-    exactly like one that found nothing more.
+    and so no torsion, a listing too long to make — because a table that
+    silently stopped early reads exactly like one that found nothing more.
 
     ``torsions`` (WP-1815) lists every torsion A–B–C–D over bonded chains
     (A–B, B–C and C–D each a bond of this table), once per chain and not
@@ -1558,7 +1558,8 @@ class GeometryTable(Base):
     about each asymmetric-unit atom.  The central bond's first atom B sits at its published
     position.  ``None`` means the listing never ran (an older document carries
     no ``torsions`` key); ``[]`` means it ran and found no torsion, as for a
-    structure with no chain of three bonds.
+    structure with no chain of three bonds, or that ``notes`` names the phase
+    it left out.
     """
 
     distances: list[GeometryDistance] = Field(default_factory=list)

@@ -11030,8 +11030,8 @@ ROWS: tuple[Row, ...] = (
                   "completeness (WP-2002)")),
     Row("rietx.model.geometry.MAX_CONTACTS_PER_ATOM", "constant", tier=1, value=24,
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): the note counts "
-                  "exactly what the cap drops, the kept contacts are the nearest and bonds are "
-                  "never dropped (31 on corundum with the cap at 2, "
+                  "exactly what the cap drops, the kept contacts are the nearest and it drops "
+                  "no bond (31 on corundum with the cap at 2, "
                   "tests/test_geometry_table.py); tests/data's structures reach 20 a site "
                   "(WP-2002)")),
     Row("rietx.model.geometry.MAX_TORSIONS_PER_ATOM", "constant", tier=1, value=36,
@@ -11043,6 +11043,19 @@ ROWS: tuple[Row, ...] = (
                   "every chain of a molecule whose atoms have at most four bonds is listed "
                   "whole: the five molecular structures in tests/data never reach it, while "
                   "LaB6 (La with 24 B) has 4 374 chains (WP-1815)")),
+    Row("rietx.model.geometry._ROOM_BONDS_PER_ATOM", "constant", tier=1, value=24,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21), as the three caps "
+                  "above. 24 bonds on each of 200 atoms make 4 800 bonds, 55 200 angles and "
+                  "2 764 800 chains. A phase with more chains lists no torsion, one with more "
+                  "angles no angle either, one with more bonds only each atom's nearest 24, "
+                  "and one whose density puts more neighbours than that many chains within "
+                  "reach lists nothing. GeometryTable.notes and the CIF count what was left "
+                  "out, and a table that just fits is unchanged (tests/test_geometry_table.py). "
+                  "A runaway guard: a cell typed in nanometres has 1000 times the atom density, "
+                  "so 1e10 chains. 24 is LaB6's La, the most bonds of an atom in the structure "
+                  "CIFs of tests/data, where no phase asks for over 462 angles or 6 453 chains. "
+                  "SHELXL's CONN keeps the nearest 12 by default, and CrysFML sizes its lists "
+                  "from the search radius and stops where one overflows (WP-2428)")),
     Row("rietx.model.geometry.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
         evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring)"),
     Row("rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR", "constant", tier=1, value=1e-12,

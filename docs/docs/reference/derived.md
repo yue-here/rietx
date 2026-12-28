@@ -29,11 +29,20 @@ Past the slack a pair is still listed, as a contact, out to `GeometryTable.conta
 The guidelines ask for both kinds: "interatomic distances (both bonding and nonbonding) should be reasonable" {cite}`mccusker1999`.
 The slack and the search radius are conventions rather than physical constants, and the table records the values it used.
 
-Four limits write a note at fit close.
+Five limits write a note at fit close.
 Each atom keeps its 24 nearest contacts, and a note counts the contacts the cap dropped.
 Each atom keeps 36 torsions about the bonds it starts, and a note counts the torsions that cap dropped.
 A chain with a straight bond angle has no torsion, and a note counts those chains.
 At fit close a phase with more than 200 asymmetric-unit atoms is not searched, and a note names it; `rietx.geometry_table` lifts that cap.
+A phase has room for 4 800 bonds, 55 200 angles and 2 764 800 chains to search for torsions, which is what 24 bonds on each of 200 atoms make.
+A listing that needs more is left out, and a note that says "too many to list" counts it.
+Where the bonds need more, each atom keeps its 24 nearest.
+Where the neighbours alone outnumber the chains, the phase is not searched and lists nothing.
+An exported CIF repeats these notes in `_geom_special_details`.
+
+Read such a note as a question about the cell.
+No structure rietx is tested on comes near those numbers.
+A cell typed in nanometres does, because it packs 1000 times the atoms into each cubic ångström.
 
 A row's value is `GeometryDistance.distance` in ångströms, or `GeometryAngle.angle` in degrees.
 Each row names its atoms twice.
