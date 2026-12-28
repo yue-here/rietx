@@ -9342,7 +9342,9 @@ class Refinement:
         stage_reports
             Build the report at every stage boundary and keep the reports on
             ``stage_reports_``. Each one costs a whole report build. It changes no
-            number the fit produces.
+            number the fit produces. A ``cancel`` set while one is built drops that
+            report and keeps its stage. After the last stage the fit then returns its
+            result.
         progress
             A text stream or a path that gets one line per stage boundary. ``None``
             writes none.
@@ -10321,7 +10323,12 @@ class Refinement:
         completed stage to :attr:`stage_reports_`.  A cancelled run keeps the
         rungs of the stages that *did* complete, for the same reason
         :class:`~rietx.optimize.cancel.RefinementCancelled` carries them:
-        the in-flight stage is abandoned, the ones before it happened.
+        the in-flight stage is abandoned, the ones before it happened.  A
+        cancel read while a rung is built drops that rung and nothing else
+        (WP-1335): its stage has finished, so the node is recorded, and the
+        next stage reads the same token and is the one abandoned.  After the
+        last stage the fit returns its answer, as it does when a cancel lands
+        in the refits of ``attach_stationary_intervals``.
 
         ``HIGH_CORRELATION`` findings are collected as the loop runs
         (``correlation_hits``) rather than extended straight into
@@ -10558,16 +10565,23 @@ class Refinement:
                 stage.name, outcome, table)
             if stage_reports:
                 t_report = time.perf_counter()
-                self.stage_reports_.append(self._stage_report(
-                    stage.name, plan, data, mode, table, model, outcome, guard,
-                    stage_record, significance=hold.significance,
-                    curves=hold.curves))
+                try:
+                    self.stage_reports_.append(self._stage_report(
+                        stage.name, plan, data, mode, table, model, outcome,
+                        guard, stage_record, significance=hold.significance,
+                        curves=hold.curves,
+                        check=(None if cancel is None
+                               else _cancel_check(cancel, stage.name))))
+                except RefinementCancelled:
+                    pass        # the rung alone: this stage's node is still owed
                 self._stage_report_seconds += time.perf_counter() - t_report
             for sink in sinks:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
                 sink.write_snapshot(model, table, outcome, stage.name)
+            # before the next stage takes the copies a cancel goes back to: with
+            # no history they held the values this stage started from (WP-1335)
+            self._write_back_stage(table)
             if tree is not None:
-                self._write_back_stage(table)
                 action = NodeAction(
                     kind="stage", name=stage.name, turn_on=list(stage.turn_on),
                     turn_off=list(stage.turn_off),
@@ -10743,7 +10757,7 @@ class Refinement:
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
                       guard, stage_diagnostics, *, significance=None,
-                      curves=None) -> StageReport:
+                      curves=None, check=None) -> StageReport:
         """One trajectory rung: the report at this stage's end (WP-1058).
 
         The result it reads is transient — built here from the state the stage
@@ -10763,6 +10777,7 @@ class Refinement:
 
         ``curves`` is the stage's own evaluation at its answer
         (``_StageHold.curves``), read rather than repeated (WP-2354, C2).
+        ``check`` raises to stop the build.
         """
         from .report import _built
 
@@ -10788,7 +10803,7 @@ class Refinement:
                         values=table.decode(outcome.theta), plan=plan,
                         structure=self.structure, instrument=self.instrument,
                         free_paths=list(table.free_paths),
-                        covariance=covariance)
+                        covariance=covariance, check=check)
         return report.for_stage(name)
 
     def _retry_specimen_absorption(self) -> None:
