@@ -628,8 +628,12 @@ plate it lies in the plate, and both senses reverse. In a capillary it is
 perpendicular to the capillary, so needles along the capillary give $r > 1$, the
 sense they have on a reflection plate. FullProf's manual (p. 55) states a reversal
 for Debye-Scherrer geometry in general.
-[How to correct for preferred orientation](../guides/preferred_orientation.md) works an example.
 ```
+
+`FitReport.texture` tests each phase for this correction, declared or not, and ranks
+the axes ([Texture](../reference/report.md#texture)). The report does not suggest the
+correction. Declare it with `Phase.preferred_orientation`, giving the axis, and refine $r$.
+[How to correct for preferred orientation](../guides/preferred_orientation.md) works an example.
 
 ## Preferred orientation (spherical harmonics)
 

@@ -112,6 +112,26 @@ def select(geometry: Mapping, *, species=None, element=None, label=None, site=No
            boundary: bool | None = None) -> np.ndarray:
     """The atoms of the named sites, as a boolean array over ``atoms``.
 
+    Parameters
+    ----------
+    geometry
+        The dict ``rietx.gui.structure3d.build`` returns.
+    species
+        The species as the legend writes it, ``"Na1+"``, or a list of them. ``None``
+        takes any. An atom must meet every criterion given.
+    element
+        The element symbol, or a list. ``None`` takes any.
+    label
+        The site label, or a list. ``None`` takes any.
+    site
+        The place of the site in the geometry's ``sites``, counted from 0, or a list.
+        ``None`` takes any.
+    boundary
+        ``True`` takes only the atoms drawn outside the cell, ``False`` only those
+        inside it. ``None`` takes both.
+
+    Notes
+    -----
     ``species`` is as the legend spells it (``"Na1+"``), ``element`` a symbol,
     ``label`` a site label, ``site`` an index or indices into ``sites``; each
     takes one value or several.  ``boundary=True`` keeps only the images
@@ -145,6 +165,26 @@ def plane(geometry: Mapping, hkl, distance: float, *, width: float | None = None
           inverse: bool = False, units: str = "d") -> np.ndarray:
     """The atoms on the origin side of the plane (hkl) at ``distance``.
 
+    Parameters
+    ----------
+    geometry
+        The dict ``rietx.gui.structure3d.build`` returns.
+    hkl
+        The indices of the plane, three numbers that are not all zero.
+    distance
+        Where the plane sits along its normal. 0 passes through the origin and 1 is the
+        next plane of the family (hkl), one d-spacing on.
+    width
+        The thickness of a slab to keep, from ``distance`` to ``distance + width``.
+        ``None`` keeps everything on the origin's side of the plane.
+    inverse
+        ``True`` returns the atoms the plane or slab would have left out.
+    units
+        ``"d"`` reads ``distance`` and ``width`` in d-spacings of (hkl), ``"angstrom"``
+        in Å.
+
+    Notes
+    -----
     The planes of the family (hkl) are spaced ``d`` apart, so ``distance=1``
     is the first plane beyond the origin's and ``distance=0`` the origin's own
     (VESTA's cutoff plane).  ``units="angstrom"`` reads ``distance`` and
@@ -179,6 +219,17 @@ def plane(geometry: Mapping, hkl, distance: float, *, width: float | None = None
 def sphere(geometry: Mapping, centre, radius: float) -> np.ndarray:
     """The atoms within ``radius`` Å of ``centre``, itself included.
 
+    Parameters
+    ----------
+    geometry
+        The dict ``rietx.gui.structure3d.build`` returns.
+    centre
+        The index of an atom in the geometry's ``atoms``, or a Cartesian point in Å.
+    radius
+        In Å. An atom whose centre is at this distance is inside.
+
+    Notes
+    -----
     ``centre`` is an index into ``atoms`` or a Cartesian point in Å.  An index,
     because a label names several images; ``select(label=)`` finds them.
     """
@@ -199,6 +250,19 @@ def sphere(geometry: Mapping, centre, radius: float) -> np.ndarray:
 def component(geometry: Mapping, atom: int, *, via: str = "bonds") -> np.ndarray:
     """The connected piece of the figure holding ``atom``.
 
+    Parameters
+    ----------
+    geometry
+        The dict ``rietx.gui.structure3d.build`` returns.
+    atom
+        The index in the geometry's ``atoms`` of an atom in the piece you want.
+    via
+        ``"bonds"`` follows the bonds. ``"corners"``, ``"edges"`` and ``"faces"`` follow
+        the polyhedra that share at least one, two or three vertices, and the last two
+        need ``atom`` to be the centre of a polyhedron.
+
+    Notes
+    -----
     ``via="bonds"`` walks the bonds.  ``"corners"``, ``"edges"`` and ``"faces"``
     walk the polyhedra that share at least one, two or three vertices, and the
     piece is their centres and vertices.  The second kind is needed where the
@@ -254,6 +318,17 @@ def component(geometry: Mapping, atom: int, *, via: str = "bonds") -> np.ndarray
 def periodicity(geometry: Mapping, mask) -> int:
     """How many independent lattice directions the atoms ``mask`` keeps repeat in, 0 to 3.
 
+    Parameters
+    ----------
+    geometry
+        The dict ``rietx.gui.structure3d.build`` returns.
+    mask
+        The atoms to look at, as :func:`component` returns them. A mask of the cell's
+        own atoms alone can read 0 for a chain or a layer, because the bonds to the next
+        cell are cut.
+
+    Notes
+    -----
     A molecule is 0, a chain 1, a layer 2 and a framework 3 (Larsen et al.,
     2019, *Phys. Rev. Materials* 3, 034003; pymatgen's
     ``get_dimensionality_larsen``).  The bonds between kept atoms join them in
@@ -303,6 +378,22 @@ COMPLETE = (False, True, "bonds", "polyhedra")
 def keep(geometry: Mapping, mask, *, complete: bool | str = False) -> dict:
     """The geometry with only the atoms ``mask`` keeps, every index consistent.
 
+    Parameters
+    ----------
+    geometry
+        The dict ``rietx.gui.structure3d.build`` returns, or one a call on this page
+        returned. It is not modified.
+    mask
+        A boolean array with one entry per atom, as :func:`select`, :func:`plane`,
+        :func:`sphere` and :func:`component` return. Combine several with ``&``, ``|``
+        and ``~``.
+    complete
+        ``True`` adds back the atoms bonded to a kept atom and the corners of each
+        polyhedron whose centre is kept. ``"bonds"`` or ``"polyhedra"`` adds back one of
+        the two. ``False`` keeps the mask alone.
+
+    Notes
+    -----
     A bond survives when both its ends do, a polyhedron when its centre and
     every vertex do.  Those cut from a survivor are counted in ``note``
     (``"3 polyhedra cut · 12 bonds cut"``), so a cut figure says what it lost,
@@ -370,6 +461,19 @@ def keep(geometry: Mapping, mask, *, complete: bool | str = False) -> dict:
 def recolour(geometry: Mapping, mask, colour) -> dict:
     """The geometry with the masked atoms, and the polyhedra centred on them, in ``colour``.
 
+    Parameters
+    ----------
+    geometry
+        The dict ``rietx.gui.structure3d.build`` returns, or one :func:`keep` returned.
+        It is not modified.
+    mask
+        A boolean array with one entry per atom, as :func:`select` and the calls beside
+        it return. A polyhedron takes the colour of its centre.
+    colour
+        ``"#rrggbb"``, ``"white"`` or ``"black"``.
+
+    Notes
+    -----
     Each site the mask reaches is copied once, in the new colour and marked
     ``"recoloured": True``, and the masked atoms point at the copy, so the
     scene rules are untouched and the rest of the site keeps its colour.

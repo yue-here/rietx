@@ -99,7 +99,12 @@ from typing import TYPE_CHECKING
 
 from ... import _atom_paths
 from ...schemas.common import Diagnostic
-from .import_loss import Item, corrections_left_out, settings_left_out
+from .import_loss import (
+    Item,
+    corrections_left_out,
+    polarization_unread,
+    settings_left_out,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -1372,6 +1377,22 @@ def _left_out(model: JanaModel, m41: dict[str, Keyed],
                               "model.m41_phases.")
     settings_left_out(diagnostics, named, settings,
                       held="They are on the model read_jana returned.")
+    # a crystal at 0° is none, and radtype 2 is neutrons, which have no K
+    angle = model.experiment.get("monangle", "")
+    if model.radtype != 2 and _angle(angle):
+        polarization_unread(
+            diagnostics, named, " ".join(
+                f"{key} {model.experiment[key]}" for key in ("lpfactor", "monangle")
+                if key in model.experiment),
+            "what Jana's lpfactor codes mean is not established here")
+
+
+def _angle(text: str) -> float:
+    """The angle a ``.m50`` writes, 0 where it writes none."""
+    try:
+        return float(text)
+    except ValueError:
+        return 0.0
 
 
 def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[str],

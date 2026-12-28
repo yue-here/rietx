@@ -47,6 +47,14 @@ this). When the tie lands, the row's second sentence should say what the flag fr
 
 ### Inherited
 
+- **2026-12-28, from WP-1460 (#2229, open): a stuck axial pair and an equal one read the same.** The pattern is symmetric in
+  S/L and H/L, so a stage that frees both from equal values stays on S/L = H/L, and `FLAT_DIRECTION` fires as it does where the
+  two truly are equal. Reproduced on the issue's rutile at `c00d000f8d` (Windows, `[dev]`), planted at 0.05 and 0.01: from 0.03 and 0.03 it ends at
+  0.03322 twice at Rwp 0.1125; from 0.035 and 0.025 it ends at 0.04997 and 0.00995 at Rwp 0.0438. The message already says to refit
+  from unequal values first, and the lab presets tie the pair (WP-2012). The issue measured what tells them apart: with the sum held,
+  χ² falls on both sides of the line at the trap and rises at a true equal pair. A probe would fire on a threshold over χ², so
+  `docs/rulings.md` § Triggers applies. Near the line the esds are also too small (3.4 to 3.6 esd off in one seed).
+
 - **2026-12-23, from WP-2012.** A plan can now carry the tie. `Stage.tie_axial_ratios="auto"` ties
   H/L to S/L before the stage solves, joins the refinement's own ties and is recorded in
   `StageResult.tied`. It fires only where H/L is 0, so a recipe's H/L at half of `SH/L`

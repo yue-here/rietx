@@ -524,11 +524,13 @@ FILE_FEATURES: tuple[Feature, ...] = (
     # --------------------------------------------------------------- ignored
     _f("widths of the emission lines", Stance.IGNORED,
        "widths of the emission lines", "lh", "lg",
-       why="an EmissionLine holds a wavelength and a weight"),
+       why="an EmissionLine holds a wavelength and a weight, so peaks calculated "
+           "here are narrower by this natural width"),
     _f("fixed-width emission profile", Stance.IGNORED,
        "an emission profile that does not widen with angle",
        "no_th_dependence", "No_Th_Dependence",
-       why="a rietx line sits at its own Bragg angle"),
+       why="a rietx line sits at its own Bragg angle, and TOPAS 6 draws one here "
+           "`lo` degrees from the peak (issue #1650)"),
     _f("Lorentz factor", Stance.IGNORED,
        "a Lorentz factor with no polarisation", "Lorentz_Factor",
        why="rietx applies its own, with the polarisation the source states"),
@@ -543,8 +545,12 @@ FILE_FEATURES: tuple[Feature, ...] = (
     _f("calculation grid", Stance.IGNORED,
        "how finely and how far the run computes a peak",
        "x_calculation_step", "convolution_step", "ymin_on_ymax", "extra_X",
-       "extra_X_left", "extra_X_right", "min_X", "max_X", "calculate_Lam",
-       "Lam"),
+       "extra_X_left", "extra_X_right", "min_X", "max_X", "calculate_Lam"),
+    _f("angle of the polarisation factor", Stance.IGNORED,
+       "a wavelength for the angle of the Lorentz-polarisation factor", "Lam",
+       why="rietx takes the factor at each line's own Bragg angle. TOPAS 6 takes "
+           "it at this wavelength's, and draws the lines where they were "
+           "(issue #1650)"),
     _f("run figures", Stance.IGNORED,
        "a figure of the run that wrote the file",
        "r_p", "r_exp", "r_p_dash", "r_wp_dash", "r_exp_dash",

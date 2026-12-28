@@ -638,8 +638,7 @@ class BasisCoefficient(Base):
     #: (|aⱼ|·‖colⱼ‖)² normalised over the basis.  Statistical significance
     #: alone is not importance: at high counting statistics the second-order
     #: leakage of a peak shift into the width column (y(x−δ) ≈ y − δy′ + ½δ²y″)
-    #: is significant but carries a per-cent-level share, and confidence must
-    #: reflect that.
+    #: is significant but carries a per-cent-level share.
     share: float = 0.0
 
 
@@ -734,9 +733,8 @@ class TrendAnalysis(Base):
     separability_ratio: float = 0.0
     separable: bool = True
     #: share of the pattern's total χ² this observable accounts for, summed
-    #: over regions.  Drives how confident the derived actions may be: a term
-    #: explaining 2 % of the misfit is not a headline no matter how many σ
-    #: it stands at.
+    #: over regions.  Orders the derived actions: a term explaining 2 % of the
+    #: misfit is not a headline no matter how many σ it stands at.
     misfit_share: float = 0.0
 
 
@@ -898,7 +896,6 @@ ActionKind = Literal[
     "refine_sample_strain_broadening",
     "refine_axial_asymmetry",
     "refine_biso",
-    "refine_preferred_orientation",
     "refine_scale",
     "increase_background_flexibility",
 ]
@@ -909,6 +906,7 @@ ActionKind = Literal[
 _REMOVED_KINDS = frozenset({"add_impurity_phase",
                             "collect_better_data",
                             "decrease_background_flexibility",
+                            "refine_preferred_orientation",
                             "reindex_or_recheck_cell"})
 
 
@@ -970,8 +968,7 @@ class SuggestedAction(Base):
     ``tests/test_report_apply.py``, WP-1012).  It is **one number per report, not
     per action**: :func:`~rietx.report.build_report` computes
     :func:`.layer2.estimate_delta_chi2` once and stamps it on every
-    Layer-1-derived action, so it cannot rank or distinguish suggestions — the
-    texture actions, whose evidence is per-reflection, carry ``None`` instead.
+    Layer-1-derived action, so it cannot rank or distinguish suggestions.
     And it is **not a bound on what applying the action achieves**: it bounds the
     misfit the linear model attributes inside the *gated* regions, while the
     refinement also moves regions that failed a gate and stretches no region entry
@@ -981,6 +978,11 @@ class SuggestedAction(Base):
     action could move, or held it because the data do not determine it.  A
     parameter the caller fixed (``vary=False``) leaves the action active, and
     ``rationale`` names it.
+
+    A report lists its actions by the share of χ² behind them
+    (:attr:`TrendAnalysis.misfit_share` on ``FitReport.trends``, quoted in the
+    rationale), largest first.  Axial asymmetry comes after them, because its
+    evidence has no such share.
 
     ``execution`` is the recipe table's ``how`` (``report/apply.py``), stamped
     by :func:`~rietx.report.build_report` on every action it emits — the fact
@@ -992,7 +994,6 @@ class SuggestedAction(Base):
     """
 
     kind: ActionKind
-    confidence: float = Field(ge=0.0, le=1.0)
     rationale: str
     parameter_paths: list[str] = Field(default_factory=list)
     expected_delta_chi2: float | None = None
@@ -1000,6 +1001,14 @@ class SuggestedAction(Base):
     two_theta_range: tuple[float, float] | None = None
     vetoed_by: str | None = None
     execution: How | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed_fields(cls, value: Any) -> Any:
+        """Open an action stored by 1.14 or earlier, which carried a score."""
+        if isinstance(value, dict):
+            value = {k: v for k, v in value.items() if k != "confidence"}
+        return value
 
     @property
     def active(self) -> bool:
@@ -1009,6 +1018,28 @@ class SuggestedAction(Base):
 class FreedParameter(Base):
     """One parameter the fuller fit frees and the restricted fit held.
 
+    Attributes
+    ----------
+    path
+        The parameter's name, such as ``phases.0.cell.a``.
+    held_at
+        The value it was held at in the smaller (restricted) fit. ``None`` where
+        that model has no such parameter, as with an added phase.
+    value
+        The value the larger (full) fit ended at.
+    esd
+        Its esd in the larger fit. ``None`` where the data could not measure one.
+    t_ratio
+        How far it moved from ``held_at``, in esds. ``None`` where ``held_at`` or
+        ``esd`` is.
+    at_bound
+        ``True`` where a limit stopped it in the larger fit. ``t_ratio`` is then no
+        measure of significance. ``None`` where that was not tested.
+    t_reason
+        Why ``t_ratio`` is ``None``. ``None`` where there is a ratio.
+
+    Notes
+    -----
     ``t_ratio`` is (``value`` − ``held_at``)/``esd``: how far the parameter
     moved from where the restricted fit held it, in its own esd.  The esd is
     the fuller fit's, already Bérar-Lelann inflated.  ``held_at`` is ``None``
@@ -1038,6 +1069,50 @@ class FreedParameter(Base):
 class FreedComparison(Base):
     """The effect of freeing parameters, as ΔBIC with each one's t-ratio beside it.
 
+    Attributes
+    ----------
+    freed
+        The parameters the larger (full) fit refined and the smaller (restricted)
+        one held.
+    n_added
+        How many more parameters the larger fit refined.
+    n_charged
+        How many parameters ΔBIC charges for. It differs from ``n_added`` where a
+        fit held a parameter the data could not move.
+    n_points
+        The number of measured points, the same in both fits.
+    chi2_restricted
+        The smaller fit's χ², the plain weighted sum of squares.
+    chi2_full
+        The larger fit's χ², the plain weighted sum of squares.
+    esd_inflation
+        The smaller fit's factor for neighbouring residuals that run together, from
+        which ``n_effective`` is set.
+    n_effective
+        How many independent observations the data are worth: ``n_points`` divided
+        by ``esd_inflation`` squared.
+    delta_bic
+        The fall in χ² set against the parameters added (ΔBIC). Above 0 favours the
+        larger model. ``None`` where either χ² is not positive.
+    delta_bic_raw_n
+        ΔBIC with every point counted as independent, which overstates the evidence.
+    status_restricted
+        How the smaller fit ended. ΔBIC compares two best fits, so both should be
+        ``converged``.
+    status_full
+        How the larger fit ended.
+    chi2_ordered
+        ``False`` where the larger model fitted worse than the smaller one it
+        contains. The larger fit then stopped short, and ``delta_bic`` is not to be
+        used.
+    n_identified
+        How many freed parameters have an esd and lie off their limits. Fewer than
+        ``n_charged`` means some added nothing.
+    diagnostics
+        ``COMPARISON_UNCONVERGED`` where either fit stopped short. Empty otherwise.
+
+    Notes
+    -----
     Built by :func:`~rietx.report.compare_freed` from two fits the caller ran
     (WP-1417, issue #270).  ``delta_bic`` is charged at ``n_effective`` =
     N/f², with f the **restricted** fit's ``esd_inflation``, which is the
@@ -1840,14 +1915,93 @@ class MomentEvidence(Base):
 
 # ----------------------------------------------------------------------
 class FitReport(Base):
-    """All three layers.  Layer 1/2 fields stay empty when not computed."""
+    """All three layers.  Layer 1/2 fields stay empty when not computed.
+
+    Attributes
+    ----------
+    thresholds_version
+        The version of the thresholds behind the report. Two reports compare only
+        where it is the same.
+    rwp
+        The fit's weighted profile R factor, as a fraction.
+    gof
+        The fit's goodness of fit.
+    regions
+        The stretches of 2θ that hold the most misfit. Empty on a time-of-flight
+        bank.
+    n_regions_total
+        How many such stretches there were before the list was cut.
+    residual_peaks
+        The peaks of the difference curve, above and below it, largest first. Empty
+        on a time-of-flight bank.
+    tof_regions
+        The same as ``regions`` for a time-of-flight bank, in µs. Empty on a 2θ
+        scan, and on a report made from the result alone.
+    tof_residual_peaks
+        The same as ``residual_peaks`` for a time-of-flight bank, in µs. Empty on a
+        2θ scan.
+    satellites
+        For each phase, whether the unexplained peaks fit a propagation vector.
+        Empty on a time-of-flight bank, and on a report made from the result alone.
+    magnetic
+        For each magnetic atom, how well its moment is measured. Empty where no
+        phase has a moment, on X-ray data, and on a report made from the result
+        alone.
+    lebail_gap
+        How far Rwp falls when the intensities are free, which tells a wrong
+        structure from wrong positions or widths. ``None`` on a Le Bail or Pawley
+        fit, on a time-of-flight bank, and on a report made from the result alone.
+    background
+        Whether the background is too flexible or too stiff for the data. ``None``
+        where the result has no background curve.
+    identifiability
+        What decides how far to trust the esds: correlated residuals and correlated
+        parameters. ``None`` where the result has no fitted points.
+    summary
+        The report in sentences, one a line. Read it first.
+    attribution
+        For each region, the errors in position, width or intensity that would
+        explain its misfit. Empty on a time-of-flight bank, and on a report made
+        from the result alone.
+    trends
+        How the errors in position, width and intensity change across the pattern,
+        and what could cause each. Empty where ``layer1_available`` is ``False``.
+    texture
+        For each phase, whether its intensities show preferred orientation. Empty
+        outside a Rietveld fit, on a time-of-flight bank, and on a report made from
+        the result alone.
+    strain
+        For each phase, whether its peak widths depend on direction in the crystal.
+        Empty where ``texture`` is.
+    restraints
+        How far each soft restraint ended from its target. ``None`` where the fit
+        had none.
+    geometry
+        Bond lengths and angles with their esds. It passes no judgement on them.
+        ``None`` where the result has none.
+    microstructure
+        For each phase, the domain size and microstrain its widths imply.
+    layer1_available
+        ``True`` where the fit is good enough for its misfit to be traced to causes.
+    abstained_reason
+        Why the misfit was not traced to causes. ``None`` where it was, and on a 2θ
+        scan's report made from the result alone. A time-of-flight bank always
+        gives a reason.
+    abstained_kind
+        ``immature`` means Rwp is still too high, so correct the model or its
+        starting values first. ``unreadable`` means there is real misfit that cannot
+        be read reliably. ``None`` in every other case.
+    suggested_actions
+        What to try next, the one that answers the most misfit first. An
+        action whose ``vetoed_by`` is set is not worth applying, and that field says
+        why. Empty where ``layer1_available`` is ``False``.
+    """
 
     thresholds_version: str = THRESHOLDS_VERSION
 
     # -- Layer 0
     rwp: float
     gof: float
-    cumulative_chi2_breakpoints: list[float] = Field(default_factory=list)
     regions: list[Region] = Field(default_factory=list)
     n_regions_total: int = 0
     #: every peak of the difference curve, above and below, largest first
@@ -1942,6 +2096,10 @@ class FitReport(Base):
     @model_validator(mode="before")
     @classmethod
     def _open_without_removed_kinds(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            # 1.14 and earlier: where one channel held over 5 % of χ²
+            value = {k: v for k, v in value.items()
+                     if k != "cumulative_chi2_breakpoints"}
         return _residual_peaks_from_unmatched(
             _drop_removed_kinds(value, "suggested_actions"))
 
@@ -1951,7 +2109,7 @@ class FitReport(Base):
         keeps every field."""
         lines = [f"FitReport: Rwp {self.rwp:.4f}, GoF {self.gof:.2f}"]
         lines += [f"  {line}" for line in self.summary.splitlines()]
-        lines += [f"  suggestion: {a.kind}, confidence {a.confidence:.2f}"
+        lines += [f"  suggestion: {a.kind}"
                   for a in self.suggested_actions if a.active]
         return "\n".join(lines)
 

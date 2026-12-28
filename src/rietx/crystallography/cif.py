@@ -393,6 +393,112 @@ def _label_species(label: str) -> tuple[str, str | None]:
     return element, "the element its atom site label starts with"
 
 
+def _names_no_scatterer(species: str) -> bool:
+    """True where neither scattering table reads ``species``, so that no fit of
+    either radiation can use the atom."""
+    from .neutron import b_coh
+    from .scattering import normalize_species
+
+    for lookup in (normalize_species, b_coh):
+        try:
+            lookup(species)
+        except KeyError:
+            continue
+        return False
+    return True
+
+
+def _formula_elements(formula: str) -> frozenset[str] | None:
+    """The elements of a ``_chemical_formula_sum``, or None where it is not
+    wholly element symbols with counts.
+
+    ``D`` and ``T`` count as H.  Two capitals together in a word without lower
+    case give every reading that is made of elements: ``AL2`` is Al, and
+    ``CO2`` is C, O and Co.  Three together (``CUSO4``) have no one reading and
+    give None.
+    """
+    def known(symbol: str) -> bool:
+        return symbol in ("D", "T") or gemmi.Element(symbol).atomic_number > 0
+
+    found: set[str] = set()
+    for word in formula.split():
+        if word.islower():          # a formula in lower case: "cu o2"
+            word = word.capitalize()
+        if (re.search(r"[A-Z]{3}", word)
+                or not re.fullmatch(r"(?:[A-Z][a-z]?(?:\d+(?:\.\d*)?|\.\d+)?)+", word)):
+            return None
+        for token in re.findall(r"[A-Z][a-z]|[A-Z]{2}(?![a-z])|[A-Z]", word):
+            readings = [list(token) if token.isupper() else [token]]
+            if len(token) == 2 and word.isupper():
+                readings.append([token.capitalize()])
+            real = [s for symbols in readings if all(map(known, symbols)) for s in symbols]
+            if not real:
+                return None
+            found.update(real)
+    return frozenset("H" if s in ("D", "T") else s for s in found) or None
+
+
+def _doubtful_species(path: str, block, atoms: list[Atom], from_label: set[str]
+                      ) -> list[Diagnostic]:
+    """What the reader could not settle about the atoms' elements, each fact in
+    one warning (issue #752).
+
+    ``CIF_SPECIES_UNREAD`` lists the atoms no element was read for.
+    ``CIF_SPECIES_NOT_IN_FORMULA`` lists those of ``from_label``, whose element
+    came from the atom label, where the file's own formula has no such element.
+    """
+    from .dispersion import normalize_element
+
+    def fixes(found) -> str:
+        """Four assignments in full, then the index alone: a mineral file can
+        name sixty such atoms."""
+        spelt = [f'structure.phases[0].atoms[{k}].species = "<element>"'
+                 for k in list(found)[:4]]
+        rest = ", ".join(f"atoms[{k}]" for k in list(found)[4:])
+        return "; ".join([*spelt, *([f"and the same for {rest}"] if rest else [])])
+
+    def where(found) -> list[str]:
+        return [f"{_atom_paths.base(0, atoms, k)}.species" for k in found]
+
+    out: list[Diagnostic] = []
+    unread = [k for k, a in enumerate(atoms) if _names_no_scatterer(a.species)]
+    if unread:
+        named = ", ".join(
+            repr(atoms[k].label) + ("" if atoms[k].species == atoms[k].label
+                                    else f" (species {atoms[k].species!r})")
+            for k in unread)
+        out.append(Diagnostic(
+            level="warning", code="CIF_SPECIES_UNREAD", where=where(unread),
+            message=f"{path}: no element could be read for {named}.",
+            suggestion=f"Name each element before a fit: {fixes(unread)}"))
+    formula = " ".join(gemmi.cif.as_string(
+        block.find_value("_chemical_formula_sum")
+        or block.find_value("_chemical_formula.sum") or "?").split())
+    elements = _formula_elements(formula)
+    if elements is None:
+        return out
+    foreign: dict[int, str] = {}
+    for k, atom in enumerate(atoms):
+        if atom.label not in from_label:
+            continue
+        try:
+            element = normalize_element(atom.species)
+        except KeyError:            # unread, or a form only the neutron table reads
+            continue
+        if element not in elements:
+            foreign[k] = element
+    if foreign:
+        named = ", ".join(f"{atoms[k].label!r} was read as {element}"
+                          for k, element in foreign.items())
+        out.append(Diagnostic(
+            level="warning", code="CIF_SPECIES_NOT_IN_FORMULA", where=where(foreign),
+            message=(f"{path}: the file's formula {formula!r} does not have every "
+                     f"element read from its atom labels: {named}."),
+            suggestion=("If an atom is another element, name it before a fit: "
+                        + fixes(foreign))))
+    return out
+
+
 def species_spelling_hint(species: str) -> str:
     """A refusal-message suffix naming the spelling that would resolve, or ``""``.
 
@@ -1291,12 +1397,29 @@ _SITE_TAGS = ("_atom_site_label", "_atom_site.label",
               "_atom_site_fract_x", "_atom_site.fract_x")
 
 
+#: Where the IUCr modulated-structures dictionary (``cif_ms.dic`` 3.2.5) states
+#: the fraction of the modulation period a site exists over: ``(site label,
+#: width)``, for a crenel and a sawtooth, each in its flat and its dotted name.
+#: A zigzag's ``w`` is none: its two branches cover twice the width, and the
+#: dictionary's example gives a fully occupied site the width 0.5.
+_EXISTENCE_TAGS = (
+    ("_atom_site_occ_special_func_atom_site_label",
+     "_atom_site_occ_special_func_crenel_w"),
+    ("_atom_site_occ_crenel.atom_site_label", "_atom_site_occ_crenel.w"),
+    ("_atom_site_displace_special_func_atom_site_label",
+     "_atom_site_displace_special_func_sawtooth_w"),
+    ("_atom_site_displace_sawtooth.atom_site_label",
+     "_atom_site_displace_sawtooth.w"))
+
+
 #: The loops this reader reads that name a site by its label, in both
-#: spellings: an anisotropic tensor, a magnetic moment, and the moment items
-#: rietx's own writer adds (``magcif.read_private_moment_items``).
+#: spellings: an anisotropic tensor, a magnetic moment, the moment items
+#: rietx's own writer adds (``magcif.read_private_moment_items``), and a
+#: modulated site's width.
 _SITE_REFERENCE_TAGS = ("_atom_site_aniso_label", "_atom_site_aniso.label",
                         "_atom_site_moment_label", "_atom_site_moment.label",
-                        "_rietx_atom_site_moment.label")
+                        "_rietx_atom_site_moment.label",
+                        *(label for label, _ in _EXISTENCE_TAGS))
 
 
 #: Every item gemmi's small-structure builder or this reader reads by its DDL1
@@ -2146,9 +2269,8 @@ def _magnetic_content(text: str) -> bool:
     The gate on the magnetic arm of :func:`structure_from_cif`, and a
     deliberately *textual* test: it decides whether this file is one the
     magnetic vocabulary applies to at all, so a nuclear CIF takes exactly the
-    path it always did — including a displacively modulated one, whose average
-    structure this reader has always returned and which is WP-1319's to fence,
-    not this rung's.
+    path it always did — including a modulated one, whose average structure
+    this reader returns and :func:`_modulation` names as such.
     """
     text = magcif._without_text_fields(text)   # prose is not a tag (review of #1284)
     if re.search(rf"(?m){magcif._INDENT}_atom_site_moment[._]", text):
@@ -2198,6 +2320,170 @@ def _bare_moment_sites_refusal(path, unstated: dict[str, str],
               if need_g else "")
     return (f"{path}: the moment site(s) {sites} carry a moment, and a "
             f"site's type symbol is the ion it scatters with. {reasons}{fix}{g_note}")
+
+
+def _tag_columns(block, *prefixes: str) -> dict[str, list[str]]:
+    """The raw values of every item of ``block`` under one of ``prefixes``, by
+    its lower-case flat name, so an item reads the same flat or dotted."""
+    def name(tag: str) -> str:
+        return tag.lower().replace(".", "_")
+
+    columns: dict[str, list[str]] = {}
+    for item in block:
+        if item.pair is not None:
+            tag, value = item.pair
+            if name(tag).startswith(prefixes):
+                columns[name(tag)] = [value]
+        elif item.loop is not None:
+            for tag in item.loop.tags:
+                if name(tag).startswith(prefixes):
+                    columns[name(tag)] = list(block.find_values(tag))
+    return columns
+
+
+def _said(values: list[str]) -> list[str]:
+    """The stated ones of a column's raw values, unquoted, on one line each."""
+    return [" ".join(gemmi.cif.as_string(v).split())
+            for v in values if not _states_nothing(v)]
+
+
+def _refuse_composite(path: str, block) -> None:
+    """Raise where the block states a composite crystal, naming its subsystems.
+
+    A composite's subsystems each have a cell of their own (IUCr
+    modulated-structures dictionary ``cif_ms.dic``, ``_cell_subsystem.matrix_W``),
+    and a phase has one.  Built in the first subsystem's cell the others have
+    the wrong number of atoms: the 16 Ge of COD 7713484 are 6.568 by the file's
+    own formula (issue #1450).  A file stating one subsystem is no composite.
+    """
+    columns = _tag_columns(block, "_cell_subsystem", "_atom_site_subsystem_code",
+                           "_atom_site_type_symbol", "_atom_site_label")
+    number = next((int(n) for v in _said(columns.get("_cell_subsystems_number", []))
+                   if (n := gemmi.cif.as_number(v)) > 1), 0)     # NaN compares False
+    listed = max((len(_said(values)) for tag, values in columns.items()
+                  if tag.startswith("_cell_subsystem_")), default=0)
+    # the atoms of each subsystem the sites name
+    atoms: dict[str, dict[str, None]] = {}
+    kinds = columns.get("_atom_site_type_symbol") or columns.get("_atom_site_label", [])
+    for code, kind in zip(columns.get("_atom_site_subsystem_code", []), kinds,
+                          strict=False):
+        if not _states_nothing(code):
+            atoms.setdefault(gemmi.cif.as_string(code), {})[gemmi.cif.as_string(kind)] = None
+    stated = [what for what, count in (
+        (f"_cell_subsystems_number {number}", number),
+        ("the _cell_subsystem loop", listed),
+        ("_atom_site_subsystem_code", len(atoms))) if count > 1]
+    if not stated:
+        return
+    names = ([f"{code} ({', '.join(held)})" for code, held in atoms.items()]
+             if len(atoms) > 1 else _said(columns.get("_cell_subsystem_code", [])))
+    raise ValueError(
+        f"{path} describes a composite crystal of {max(number, listed, len(atoms))} "
+        f"subsystems{': ' + ', '.join(names) if len(names) > 1 else ''} (from "
+        f"{', '.join(stated)}). Each subsystem has a cell of its own and a rietx "
+        f"phase has one, so building them together would put the wrong number of "
+        f"atoms in it. To read one subsystem, write it to a CIF of its own, in its "
+        f"own cell and space group, without the other sites and the subsystem "
+        f"items. That gives the subsystem's main reflections only.")
+
+
+def _modulation(block) -> str | None:
+    """What the block states of a modulated structure, or ``None`` (#1450).
+
+    In the names of the IUCr modulated-structures dictionary (``cif_ms.dic``),
+    flat or dotted.  It is read from **stated values**, never from the tags:
+    Jana writes a modulation loop the structure does not use with a row of
+    ``?`` (COD 7243652).
+    """
+    columns = _tag_columns(block, "_cell_", "_space_group_", "_superspace_group_")
+
+    def said(tag: str) -> list[str]:
+        return _said(columns.get(tag, []))
+
+    vectors = [row for row in zip(*(columns.get(f"_cell_wave_vector_{c}", [])
+                                    for c in "xyz"), strict=False)
+               if not any(_states_nothing(v) for v in row)]
+    dimension = [n for v in said("_cell_modulation_dimension")
+                 if (n := gemmi.cif.as_number(v)) >= 1]       # NaN compares False
+    symbol = next((s for tag in ("_space_group_ssg_name", "_superspace_group_name",
+                                 "_space_group_ssg_name_it", "_superspace_group_name_it")
+                   for s in said(tag)), None)
+    operators = (said("_space_group_symop_ssg_operation_algebraic")
+                 or said("_superspace_group_symop_operation_algebraic"))
+    if not (vectors or dimension or symbol or operators):
+        return None
+    parts = []
+    if symbol:
+        parts.append(f"superspace group {symbol}")
+    if vectors:
+        parts.append(f"wave vector{'s' if len(vectors) > 1 else ''} "
+                     + ", ".join(f"({', '.join(row)})" for row in vectors))
+    if not parts:
+        parts.append(f"_cell_modulation_dimension {int(dimension[0])}" if dimension
+                     else "superspace-group operators")
+    return " and ".join(parts)
+
+
+def _printed_su(token: str) -> float:
+    """The su a CIF number carries, 0 where it prints none."""
+    number = _number_and_su(gemmi.cif.as_string(token))
+    return float(number[1]) if number and number[1] else 0.0
+
+
+def _existence_widths(block) -> dict[str, tuple[float, float]]:
+    """The fraction of the modulation period each site exists over and its su,
+    by label, for the sites the block gives one below 1 (:data:`_EXISTENCE_TAGS`).
+
+    A crenel of width w is 1 inside an interval of that length and 0 outside
+    (``cif_ms.dic``, ATOM_SITE_OCC_CRENEL; Petricek, van der Lee & Evain 1995,
+    Acta Cryst. A51, 529).  A sawtooth displaces the atom on such an interval
+    and places none outside it: the dictionary's own example, delta1-CoZn7.8
+    (Lind et al. 2003, Acta Cryst. B59, 720), has Zn/Co = 7.80 with its
+    sawtooth and crenel widths counted and 2.5 without.  Its text does not say so.
+    """
+    widths: dict[str, tuple[float, float]] = {}
+    for label_tag, width_tag in _EXISTENCE_TAGS:
+        for label, width in zip(block.find_values(label_tag),
+                                block.find_values(width_tag), strict=False):
+            w = gemmi.cif.as_number(width)
+            if 0.0 < w < 1.0:                       # NaN compares False
+                name = gemmi.cif.as_string(label)
+                widths[name] = min((w, _printed_su(width)), widths.get(name, (1.0, 0.0)))
+    return widths
+
+
+def _width_is_apart(occ: float, occ_su: float, width: float, width_su: float) -> int:
+    """1 where a listed occupancy is above its site's width, -1 where it is
+    below, 0 where the two may be one number.
+
+    One number, refined as the site's average and printed twice, differs by its
+    rounding (:data:`OCCUPANCY_TOLERANCE`) or by three of the difference's su.
+    """
+    bar = max(OCCUPANCY_TOLERANCE, 3.0 * math.hypot(occ_su, width_su))
+    return int(_past(occ - width, bar)) - int(_past(width - occ, bar))
+
+
+def _report_averaged(path: str, atoms, averaged: dict[str, tuple[float, float]],
+                     diagnostics: list[Diagnostic]) -> None:
+    """Give the listed and the average occupancy of each site read at its average."""
+    from ..io.projects.import_loss import listed
+
+    held = {k: (a.label, *averaged[a.label])
+            for k, a in enumerate(atoms) if a.label in averaged}
+    if not held:
+        return
+    diagnostics.append(Diagnostic(
+        level="warning", code="CIF_OCCUPANCY_AVERAGED",
+        where=[f"{_atom_paths.base(0, atoms, k)}.occ" for k in held],
+        message=(f"{path} lists an occupancy above the fraction of the modulation "
+                 f"period the site exists over, so it is not the average over the "
+                 f"period. The average, the listed occupancy times that fraction, "
+                 f"was read: "
+                 + listed(f"{label} at {occ * width:.4g} ({occ:.4g} × {width:.4g})"
+                          for label, occ, width in held.values()) + "."),
+        suggestion=("Compare the composition or the density with the file's own. "
+                    "Where they differ, check the width and the occupancy against the "
+                    "source: a wave on the site's occupancy would add to the average.")))
 
 
 def _name_left_out(block, path, atoms, diagnostics: list[Diagnostic]) -> None:
@@ -2290,7 +2576,21 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     failing at the first stage compile.  Pass ``diagnostics=`` a list to
     record what changed: each species the rewritten forms came to appends one
     ``CIF_SPECIES_NORMALISED`` diagnostic naming the forms, with
-    ``where`` carrying every affected atom path.
+    ``where`` carrying every affected atom path.  An atom whose element could
+    not be read keeps its label as its species, and one ``CIF_SPECIES_UNREAD``
+    (warning) lists them all.  An element read off a label that the file's
+    ``_chemical_formula_sum`` does not have is kept, with
+    ``CIF_SPECIES_NOT_IN_FORMULA`` (warning).
+
+    A **modulated structure** is read as its average, and ``diagnostics`` says so
+    with ``IMPORT_CORRECTION_NOT_CARRIED`` (warning).  A site that exists over a
+    fraction w of the modulation period (a crenel or sawtooth width) averages at
+    most w.  So one listed at a larger occupancy is listed at the value inside
+    that part, and is read at the listed occupancy × w, with
+    ``CIF_OCCUPANCY_AVERAGED`` (warning) giving both numbers.  One listed at w,
+    within the two numbers' errors, or below it is read as listed.  A file naming a superspace
+    group and no ordinary space group is refused, and so is a **composite**, whose
+    subsystems each have a cell of their own.
 
     A **bracketed** H-M label beside an operation loop is a phase carrying its
     own operation list (what :func:`write_structure_block` writes for one), and
@@ -2464,6 +2764,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         magcif.refuse_other_transform_spellings(block, path)
         magnetic_symmetry = magcif.read_magnetic_symmetry(
             block, text, path, diagnostics=diagnostics)
+    _refuse_composite(path, source)
 
     listed = None
     if split_group_label(small.spacegroup_hm or "") is not None and small.symops:
@@ -2519,6 +2820,13 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 f"built from them would carry the wrong absences and the wrong "
                 f"site multiplicities.")
         if hm is None:
+            if (stated := _modulation(source)) is not None:
+                raise ValueError(
+                    f"{path} describes a modulated structure, with {stated}, "
+                    f"and names no ordinary space group. rietx refines no "
+                    f"modulation of a nuclear structure. To read the average "
+                    f"structure alone, add its space group to a copy of the "
+                    f"file as _space_group_name_H-M_alt")
             raise ValueError(f"CIF {path} has no resolvable space group")
         if block is not None and magnetic_symmetry is not None:
             # The nuclear group of a magCIF is derived from the file's own
@@ -2555,6 +2863,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     cell = small.cell
     atoms: list[Atom] = []
     rewrites: dict[str, tuple[str, str, list[str]]] = {}
+    from_label: set[str] = set()
     # CIF tags are case-insensitive, so the gate that spares an ordered file its
     # second parse is too
     disorder = (_disorder_columns(source)
@@ -2568,6 +2877,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     typed = len(source.find_values("_atom_site_type_symbol")) > 0
     written = {new: old for _, old, new in renames}
     collapsed: list[str] = []
+    # a magnetic file that states a modulation was refused above
+    widths = _existence_widths(source) if block is None else {}
+    averaged: dict[str, tuple[float, float]] = {}
+    unsettled: dict[str, tuple[float, float]] = {}
     for site in small.sites:
         has_aniso = site.aniso.nonzero()
         if has_aniso and not aniso:
@@ -2589,20 +2902,29 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         else:
             raw = written.get(site.label, site.label)
             species, note = _label_species(raw)
+            from_label.add(site.label)
         if note is not None:
             rewrites.setdefault(raw, (species, note, []))[2].append(site.label)
+        # an occupancy the file leaves out, or writes as a null ('?' or
+        # '.'), reads as 1.0: the default `_enumeration_default 1.0` of
+        # `_atom_site_occupancy` in the IUCr core dictionary 2.4.5 (DDL1).
+        # The DDLm core 3.3.0 vendored in tests/data states none (#913)
+        occ = site.occ if site.occ or said.get("occ") else 1.0
+        width, width_su = widths.pop(site.label, (1.0, 0.0))
+        apart = 0 if width == 1.0 else _width_is_apart(
+            occ, said.get("occ_su", 0.0), width, width_su)
+        if apart > 0:
+            averaged[site.label] = (occ, width)
+            occ *= width            # before the tests below that sum occupancies
+        elif apart < 0:
+            unsettled[site.label] = (occ, width)
         atoms.append(Atom(
             label=site.label,
             species=species,
             x=Parameter(value=site.fract.x),
             y=Parameter(value=site.fract.y),
             z=Parameter(value=site.fract.z),
-            # an occupancy the file leaves out, or writes as a null ('?' or
-            # '.'), reads as 1.0: the default `_enumeration_default 1.0` of
-            # `_atom_site_occupancy` in the IUCr core dictionary 2.4.5 (DDL1).
-            # The DDLm core 3.3.0 vendored in tests/data states none (#913)
-            occ=Parameter(value=(site.occ if site.occ or said.get("occ")
-                                 else 1.0), min=0.0),
+            occ=Parameter(value=occ, min=0.0),
             biso=Parameter(value=b_iso, unit="A^2"),
             aniso=(AnisoU.from_values([site.aniso.u11, site.aniso.u22, site.aniso.u33,
                                        site.aniso.u12, site.aniso.u13, site.aniso.u23])
@@ -2804,6 +3126,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                          f"{canonical!r} ({note})."),
                 where=[f"{_atom_paths.base(0, atoms, index[label])}.species"
                        for label in labels if label in index]))
+        diagnostics.extend(_doubtful_species(path, source, atoms, from_label))
         diagnostics.extend(snap_diagnostics(
             sg, [(a.label, (a.x.value, a.y.value, a.z.value)) for a in atoms],
             source=path, prefix="phases.0"))
@@ -2824,6 +3147,16 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 where=[f"{_atom_paths.base(0, atoms, k)}.biso" for k in kept]))
 
         _name_left_out(source, path, atoms, diagnostics)
+        # a magnetic file is magcif.refuse_modulation's to judge
+        stated = _modulation(source) if block is None else None
+        if stated is None and (averaged or unsettled or widths):
+            stated = "a site that exists over part of the modulation period"
+        if stated is not None:
+            from ..io.projects.import_loss import modulation_left_out
+
+            modulation_left_out(diagnostics, str(path), stated,
+                                unsettled=unsettled, no_site=widths)
+        _report_averaged(path, atoms, averaged, diagnostics)
 
     phase = Phase(
         # gemmi names a bare `data_` block " ", which is no name
@@ -2861,6 +3194,19 @@ def _sites(n: int, letter: str = "U") -> str:
 def format_su(value: float, esd: float | None, *, decimals: int = 6) -> str:
     """A number with its standard uncertainty in ``value(su)`` notation.
 
+    Parameters
+    ----------
+    value
+        The number to write.
+    esd
+        Its standard uncertainty, in the same unit. ``None``, zero, a negative or a
+        non-finite one writes the number alone.
+    decimals
+        How many decimals the number has when it is written alone. With an esd, the esd
+        sets them.
+
+    Notes
+    -----
     The su carries **two significant figures** and the value is quoted to
     exactly that precision — ``4.59370(25)``, not ``4.593700(250)`` — the
     crystallographic convention (IUCr; Schwarzenbach et al., 1989, Acta Cryst.
@@ -2914,7 +3260,7 @@ def _site_statements(block) -> dict[str, dict]:
 
     ``small.sites`` holds ``u_iso = 0`` and ``occ = 1`` for a column the file
     does not carry and for one that states them, so "stated zero" and "absent"
-    are not told apart there.  Returns ``{label: {"iso": bool, "occ": bool,
+    are not told apart there.  Returns ``{label: {"iso": bool, "occ": bool, "occ_su": float,
     "multiplicity": int | None, "wyckoff": bool, "printed": tuple | None}}`` read from the block
     itself; a null (``.`` or ``?``) is not a statement.  The multiplicity comes
     from ``_atom_site_symmetry_multiplicity``, else the number leading a
@@ -2944,6 +3290,7 @@ def _site_statements(block) -> dict[str, dict]:
                         if stated(k) else None for k in (6, 7, 8))
         out.setdefault(gemmi.cif.as_string(row[0]), {
             "iso": stated(1) or stated(2), "occ": stated(3),
+            "occ_su": _printed_su(row[3]) if stated(3) else 0.0,
             "multiplicity": multiplicity, "wyckoff": wyckoff,
             "printed": None if None in printed else printed})
     return out

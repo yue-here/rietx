@@ -29,19 +29,24 @@
   import Browse from "./Browse.svelte";
   import ReadNotes from "./ReadNotes.svelte";
   import {
+    CUSTOM_WAVELENGTH,
     PRESET_FIELDS,
     PRESET_TITLES,
     absorbPattern,
     addTypedCell,
+    anodeChoice,
     basicField,
     blocked,
     cellBlocked,
+    chooseAnode,
+    radiationChoices,
     createBody,
     emptyWizard,
     freeCellFields,
     instrumentSummary,
     modeFor,
     patternFacts,
+    presetFields,
     presetHelp,
     projectPath,
     scanCount,
@@ -50,6 +55,7 @@
     seedPreset,
     sourceTag,
     sparkline,
+    takesWavelength,
     type NewPhase,
   } from "../lib/wizard";
   import { tip } from "../lib/keys";
@@ -231,6 +237,10 @@
   function setValue(name: string, value: string) {
     wiz.values = { ...wiz.values, [name]: value };
     wiz.source = "user";
+  }
+
+  function setAnode(name: string) {
+    wiz = { ...chooseAnode(wiz, name), source: "user" };
   }
 
   function pickWhere(dir: string) {
@@ -503,13 +513,17 @@
               <label class="fld">
                 <span class="muted" class:cap={/^[a-z]{2}/.test(f.label)}><Help for={presetHelp(f)}>{f.label}</Help>{f.unit ? ` (${f.unit})` : ""}</span>
                 {#if f.kind === "anode"}
-                  <select value={wiz.values[f.name] ?? f.initial ?? ""}
-                    onchange={(e) => setValue(f.name, (e.currentTarget as HTMLSelectElement).value)}
+                  <select value={anodeChoice(wiz)}
+                    onchange={(e) => setAnode((e.currentTarget as HTMLSelectElement).value)}
                     title="Choose the X-ray tube's anode">
-                    {#each anodes as anode (anode.name)}
-                      <option value={anode.name}>
-                        {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
-                      </option>
+                    {#each radiationChoices(anodes, takesWavelength(wiz.preset)) as anode (anode?.name ?? "")}
+                      {#if anode}
+                        <option value={anode.name}>
+                          {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
+                        </option>
+                      {:else}
+                        <option value="">{CUSTOM_WAVELENGTH}</option>
+                      {/if}
                     {/each}
                   </select>
                 {:else}
@@ -520,13 +534,13 @@
                 {/if}
               </label>
             {/snippet}
-            {#each PRESET_FIELDS[wiz.preset].filter(basicField) as f (f.name)}
+            {#each presetFields(wiz).filter(basicField) as f (f.name)}
               {@render field(f)}
             {/each}
             <details class="more">
               <summary class="muted" title="Show or hide the advanced settings">Advanced</summary>
               <div class="iform">
-                {#each PRESET_FIELDS[wiz.preset].filter((f) => !basicField(f)) as f (f.name)}
+                {#each presetFields(wiz).filter((f) => !basicField(f)) as f (f.name)}
                   {@render field(f)}
                 {/each}
               </div>

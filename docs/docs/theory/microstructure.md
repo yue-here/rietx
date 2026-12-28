@@ -418,7 +418,8 @@ floor, so the esd's move gives that part's share. Where the floor sets more than
 result, and nor do the $S_{HKL}$ it sets. `STEPHENS_ESD_UNAVAILABLE` names
 them. An esd that moves by more than {{ FACE_TEST_MOVE_PCT }} % but stays under
 that share keeps its number, and `STEPHENS_ESD_FACE_DEPENDENT` gives the ratio.
-A joint fit does not run this test.
+A joint fit runs the test once, on the joint covariance, with each pattern's
+floor set by its own reflections.
 
 TOPAS's shipped Stephens macros take `Sqrt(Max(mhkl, 0))`, the same clamp, and
 report nothing. `Stephens_tetragonal` takes `Abs()` first, which folds a

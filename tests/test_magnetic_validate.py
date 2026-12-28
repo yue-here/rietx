@@ -901,6 +901,18 @@ def test_the_series_and_joint_fits_check_the_reach_too(spy, monkeypatch):
     assert spy == [None, pytest.approx(D_MIN_140)] * 2
 
 
+def test_a_joint_refit_from_the_answer_does_not_check_the_reach_again():
+    """A leave-one-out refit starts from refined state, built under
+    ``_refined_state``: only a caller's statement is judged below 1 Å."""
+    from rietx.refine import _refined_state
+
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    instrument = rx.Instrument.constant_wavelength_neutron(1.0)
+    assert rx.JointRefinement(structure, [instrument])._magnetic_statement
+    with _refined_state():
+        assert not rx.JointRefinement(structure, [instrument])._magnetic_statement
+
+
 @pytest.mark.parametrize("bad", [
     {"direction": "forwards"}, {"mode": "rietveldt"}, {"staged": "always"},
     {"on_error": "ignore"}])

@@ -1,6 +1,6 @@
 """Export a finished refinement in the forms other codes and people consume.
 
-Three artefacts, all built from state the refinement already computed and would
+Four artefacts, all built from state the refinement already computed and would
 otherwise discard:
 
 - a **reflection table** — one row per (emission line, reflection): hkl, d, 2θ,
@@ -15,6 +15,10 @@ otherwise discard:
   against itself (export → re-read is the cheapest correctness test).
 - a **QPA table** — the Hill-Howard weight fractions, carrying the
   "crystalline modelled content only" caveat into the file, not just the API.
+- a **correlation table** — the full parameter correlation matrix at the
+  answer, labelled by dot-path on both axes (WP-1990): the numbers
+  ``Identifiability.correlation`` carries, of which ``top_correlations`` and
+  the ``HIGH_CORRELATION`` rows are the worst few.
 
 References
 ----------
@@ -43,6 +47,7 @@ from ..crystallography.lattice import d_spacings
 from ..crystallography.stephens import S_NAMES
 from ..model.components import COMPONENT_AGGREGATE
 from ..model.forward import CompiledModel
+from ..model.geometry import _room_notes
 from ..optimize.qpa import unmeasured_reason
 from ..params.vector import BANK_SIZE_UNITS
 from ..schemas.common import Parameter
@@ -58,6 +63,7 @@ from ..schemas.instrument import (
 )
 from ..schemas.pattern import PatternData, require_matched_axis
 from ..schemas.results import (
+    CorrelationMatrix,
     PhaseAgreement,
     QuantitativePhaseAnalysis,
     RefinementResult,
@@ -209,6 +215,18 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                      structure: Structure) -> list[ReflectionRow]:
     """Reflection rows for every (emission line, reflection) of every phase.
 
+    Parameters
+    ----------
+    model
+        The ``CompiledModel`` of the fit. :meth:`Refinement.reflection_table` supplies
+        all three arguments itself.
+    values
+        The refined value of every parameter, by dot-path, in the parameter's own unit.
+    structure
+        The structure the model was compiled from. It gives the phases their names.
+
+    Notes
+    -----
     On a time-of-flight bank, one row per reflection placed by its flight
     time, with no wavelength or 2θ (:class:`ReflectionRow`, issue #1985).
 
@@ -351,6 +369,19 @@ def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                            delimiter: str | None = None) -> None:
     """Write reflection rows to CSV/TSV (delimiter inferred from suffix).
 
+    Parameters
+    ----------
+    rows
+        The rows, from :meth:`Refinement.reflection_table`. Rows of a scan and of a
+        time-of-flight bank cannot share a file.
+    path
+        The file to write. An existing file is replaced.
+    delimiter
+        The character between columns. ``None`` is a tab for a ``.tsv`` or ``.tab`` file
+        and a comma for any other.
+
+    Notes
+    -----
     A bank's rows are written under :data:`BANK_REFLECTION_COLUMNS`, with the
     flight time where a scan's table has its line, wavelength and 2θ."""
     p = Path(path)
@@ -518,7 +549,18 @@ def qpa_table_csv(qpa: QuantitativePhaseAnalysis, *, delimiter: str = ",") -> st
 
 def write_qpa_table(qpa: QuantitativePhaseAnalysis, path: str | Path, *,
                     delimiter: str | None = None) -> None:
-    """Write the QPA table to CSV/TSV (delimiter inferred from suffix)."""
+    """Write the QPA table to CSV/TSV (delimiter inferred from suffix).
+
+    Parameters
+    ----------
+    qpa
+        The phase fractions, from ``result.qpa``.
+    path
+        The file to write. An existing file is replaced.
+    delimiter
+        The character between columns. ``None`` is a tab for a ``.tsv`` or ``.tab`` file
+        and a comma for any other.
+    """
     p = Path(path)
     if delimiter is None:
         delimiter = "\t" if p.suffix.lower() in (".tsv", ".tab") else ","
@@ -530,6 +572,67 @@ def write_qpa_table(qpa: QuantitativePhaseAnalysis, path: str | Path, *,
     # already opens this way; this one did not.
     with p.open("w", newline="", encoding="utf-8") as fh:
         fh.write(qpa_table_csv(qpa, delimiter=delimiter))
+
+
+# ======================================================================
+# correlation table
+# ======================================================================
+
+
+def _correlation_of(source: RefinementResult | CorrelationMatrix) -> CorrelationMatrix:
+    """The matrix a result carries, or a refusal saying why it carries none."""
+    if isinstance(source, CorrelationMatrix):
+        return source
+    ident = source.identifiability
+    if ident is None or ident.correlation is None:
+        raise ValueError(
+            "this result carries no correlation matrix: it was not measured "
+            "(fewer than two free parameters, a covariance that could not be "
+            "computed, a history step whose esds could not be computed again, "
+            "a result from rietx.replay, or one stored before the matrix was "
+            "kept)")
+    return ident.correlation
+
+
+def correlation_table_csv(source: RefinementResult | CorrelationMatrix, *,
+                          delimiter: str = ",") -> str:
+    """The correlation matrix as CSV text: a labelled square, one row and one
+    column per free parameter in table order.
+
+    The first row is ``path`` followed by every dot-path; each later row is a
+    path followed by its ρ against each.  The matrix is written whole, both
+    halves and the unit diagonal, so a spreadsheet or a plotting call reads
+    it as it stands.  An empty cell is a pair the data does not determine
+    (:class:`~rietx.schemas.results.CorrelationMatrix`), never a zero.
+    """
+    import io as _io
+
+    corr = _correlation_of(source)
+    m = corr.matrix()
+    buf = _io.StringIO()
+    w = csv.writer(buf, delimiter=delimiter)
+    w.writerow(["path", *corr.paths])
+    for path, row in zip(corr.paths, m):
+        w.writerow([path, *("" if not np.isfinite(v) else _g(v) for v in row)])
+    return buf.getvalue()
+
+
+def write_correlation_table(source: RefinementResult | CorrelationMatrix,
+                            path: str | Path, *, delimiter: str | None = None) -> None:
+    """Write the correlation matrix to CSV/TSV (delimiter inferred from suffix).
+
+    ``source`` is a result or its ``identifiability.correlation``.  Raises
+    ``ValueError`` when the result carries none, saying why one may be absent.
+    """
+    p = Path(path)
+    if delimiter is None:
+        delimiter = "\t" if p.suffix.lower() in (".tsv", ".tab") else ","
+    # built before the file is opened, so a refusal leaves an earlier file alone
+    text = correlation_table_csv(source, delimiter=delimiter)
+    # newline="": the csv writer's own \r\n must not be translated again
+    # (write_qpa_table's comment, WP-1002)
+    with p.open("w", newline="", encoding="utf-8") as fh:
+        fh.write(text)
 
 
 # ======================================================================
@@ -1167,7 +1270,7 @@ def _write_phase_agreement(block, row: PhaseAgreement | None) -> None:
         block.set_pair("_refine_ls_number_reflns", str(row.n_reflections))
 
 
-def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
+def _write_geometry_loops(block, result: RefinementResult, ip: int, name: str) -> None:
     """``_geom_bond`` / ``_geom_contact`` / ``_geom_angle`` / ``_geom_torsion``.
 
     Tag names are the COMCIFS core dictionary's, checked rather than
@@ -1217,7 +1320,9 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
     refined, or symmetry fixes it) is written as a plain number rather than an
     invented zero, its shortest ``repr`` (:func:`rietx.io.cif.numbers.number`),
     and ``_geom_special_details`` says so with the method (McCusker et al. 1999
-    § 10).
+    § 10).  It also says where the table had no room for a listing
+    (:func:`~rietx.model.geometry._room_notes`), since a cut loop reads as a
+    whole one.
     """
     geometry = result.geometry
     if geometry is None:
@@ -1226,7 +1331,8 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
                  if d.phase_index == ip and d.atom_index_1 <= d.atom_index_2]
     angles = [a for a in geometry.angles if a.phase_index == ip]
     torsions = [t for t in geometry.torsions or () if t.phase_index == ip]
-    if not distances and not angles and not torsions:
+    no_room = _room_notes(geometry, name)
+    if not distances and not angles and not torsions and not no_room:
         return
 
     def coded(rows, n: int):
@@ -1293,6 +1399,7 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
             "(_pd_proc_ls_special_details)." if result._derived_esds_lost else
             "A value written without su depends on nothing refined, "
             "or is fixed by symmetry.")
+    details.extend(f"{note[0].upper()}{note[1:]}." for note in no_room)
     if dropped:
         details.append(f"{dropped} row{'s' if dropped > 1 else ''} whose image "
                        "needs a lattice translation beyond the one-digit symmetry "
@@ -1446,7 +1553,7 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # factors are: the labels a _geom_ loop names are that block's
         # _atom_site labels, and a code is resolved against that block's symop
         # loop.  Nothing is written when the fit produced no table.
-        _write_geometry_loops(block, result, ip)
+        _write_geometry_loops(block, result, ip, phase.name)
         if len(doc) == 1:
             # refinement scalars + the pattern loop live on the first block, so
             # a single-phase export is one self-contained block that both
@@ -1468,7 +1575,29 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
                          verify: bool = True) -> None:
     """Write a refinement CIF.
 
-    It holds the structure, the fit and the pattern.  The structure carries
+    Parameters
+    ----------
+    result
+        The fit's result. A joint result of several patterns is refused.
+    structure
+        The refined phases with their esds: ``Refinement.fitted_structure``.
+    instrument
+        The refined instrument: ``Refinement.fitted_instrument``.
+    path
+        The file to write. An existing file is replaced.
+    pattern
+        The pattern the fit was given. With it the file lists every measured point, and
+        marks those the fit left out with a weight of 0. ``None`` lists only the fitted
+        points.
+    verify
+        ``True`` checks each phase carrying moments with
+        :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase` and
+        refuses one it finds in error (``MAGNETIC_P1_MISMATCH``) before anything is
+        written. ``False`` writes it anyway.
+
+    Notes
+    -----
+    The file holds the structure, the fit and the pattern.  The structure carries
     its esds.  The fit is its R factors, wavelength, and profile and
     background models.
 
@@ -1487,20 +1616,10 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
     ``result.for_pattern(h)`` with that pattern's
     ``JointRefinement.fitted_structures[h]`` and ``fitted_instruments[h]``.
 
-    ``pattern`` is the pattern the fit was given.  With it the profile loop
-    carries every measured point, a weight of 0 marking each the fit did not
-    use; without it, only the fitted points (:mod:`rietx.io.cif.powder`).
+    :mod:`rietx.io.cif.powder` writes the profile loop.
     :meth:`~rietx.Refinement.write_cif` also writes the ``_refln`` loop, from
     the reflection table only a fit's compiled model can build
     (:func:`refinement_cif_doc`'s ``reflections``).
-
-    Parameters
-    ----------
-    verify
-        ``True`` checks each phase carrying moments with
-        :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase` and
-        refuses one it finds in error (``MAGNETIC_P1_MISMATCH``) before anything is
-        written. ``False`` writes it anyway.
     """
     result = _cif_pattern(result, "write_refinement_cif()")
     if pattern is not None:

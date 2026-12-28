@@ -1184,6 +1184,32 @@ LEBAIL_MISFIT_STREAK = 3
 _PARTITION_BLOCK = 512
 
 
+def _split_product(b: sp.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
+    """``b @ v`` for a vector or a matrix ``v``, its rows shared over the compiled
+    tier's pool where the product is long enough to pay for it.  Each row is
+    summed as the whole product sums it, so the split moves no bit."""
+    parts: list[tuple[int, sp.csr_matrix]] = []
+    n_parts = compiled.n_threads()
+
+    def product(v: np.ndarray) -> np.ndarray:
+        if n_parts < 2 or b.nnz * (v.size // len(v)) < compiled._THREAD_MIN_NS:
+            return b @ v        # about a nanosecond an entry
+        if not parts:
+            edge = np.linspace(0, b.shape[0], n_parts + 1).astype(int).tolist()
+            parts.extend((lo, b[lo:hi]) for lo, hi in zip(edge, edge[1:], strict=False)
+                         if hi > lo)
+        out = np.empty((b.shape[0], *v.shape[1:]))
+
+        def run(first: int, last: int) -> None:
+            for lo, rows in parts[first:last]:
+                out[lo:lo + rows.shape[0]] = rows @ v
+
+        compiled._spread(run, len(parts), True)
+        return out
+
+    return product
+
+
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.spmatrix, net: np.ndarray, groups: list[list[int]],
@@ -1258,6 +1284,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
     b = a.tocsr() if firsts.size == n else (a @ ratio).tocsr()
     bt = b.T        # the same arrays, read by column
+    drawn = _split_product(b)
     # b a block of points at a time, over the columns whose windows reach it:
     # a Lorentzian's window covers much of a pattern, where a dense product
     # costs a tenth of a sparse one (WP-2004)
@@ -1274,13 +1301,14 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     area_b = ratio.T @ area
     dead = area_b <= 0.0
 
-    def objective(v: np.ndarray) -> float:
+    def objective(v: np.ndarray, y: np.ndarray | None = None) -> float:
         # clamped where the cycle drops a point, so f has no step for a trial
         # that empties a point holding counts
-        return float(area_b @ v) - float(net @ np.log(np.maximum(b @ v, 1e-12)))
+        y = drawn(v) if y is None else y
+        return float(area_b @ v) - float(net @ np.log(np.maximum(y, 1e-12)))
 
     def em(v: np.ndarray) -> np.ndarray:
-        y = b @ v
+        y = drawn(v)
         r = np.divide(net, y, out=np.zeros_like(y), where=y > 1e-12)
         return np.maximum(np.divide(v * (bt @ r), area_b, out=v.copy(), where=~dead), floor)
 
@@ -1290,7 +1318,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         if check is not None:
             check()
         run += 1
-        y = b @ s
+        y = drawn(s)
         live = y > 1e-12
         r = np.divide(net, y, out=np.zeros_like(y), where=live)
         grad = area_b - bt @ r
@@ -1334,15 +1362,24 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
             streak = streak + 1 if near(y, decrement / variance) else 0
             if streak == LEBAIL_MISFIT_STREAK:
                 break
-        alpha, accepted = 1.0, False
-        for _ in range(40):
-            trial = np.maximum(s + alpha * step, floor)
-            trial[dead] = s[dead]
-            f_trial = objective(trial)
-            if f_trial <= fs and f_trial <= fs + 1e-4 * float(grad @ (trial - s)):
-                accepted = True
-                break
-            alpha *= 0.5
+        # as many lengths drawn at once as were tried before them: one product
+        # of eight curves costs a third of eight products, and where many
+        # reflections overlap a search halves the step a dozen times
+        tried, most, accepted = 0, 40, False
+        while tried < most and not accepted:
+            trials = []
+            for halvings in range(tried, min(max(2 * tried, 1), most)):
+                trial = np.maximum(s + 0.5 ** halvings * step, floor)
+                trial[dead] = s[dead]
+                trials.append(trial)
+            curves = (drawn(trials[0])[:, None] if len(trials) == 1
+                      else drawn(np.stack(trials, axis=1)))
+            for halvings, trial in enumerate(trials, start=tried):
+                f_trial = objective(trial, curves[:, halvings - tried])
+                if f_trial <= fs and f_trial <= fs + 1e-4 * float(grad @ (trial - s)):
+                    accepted = True
+                    break
+            tried += len(trials)
         if not accepted:
             trial = em(s)
             f_trial = objective(trial)
@@ -1351,7 +1388,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                  if held_counts > 0.0 else 0.0)
         s, fs = trial, f_trial
         # a fallback cycle's share is a crawl's, so only a full step may stop
-        if share <= tol and accepted and alpha == 1.0:
+        if share <= tol and accepted and halvings == 0:
             break
     else:
         return np.maximum(ratio @ s, floor), run, False
@@ -6367,8 +6404,8 @@ class DerivativeBases:
         return out
 
 
-def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
-    """Name the phase, atom and label behind a species lookup that failed.
+def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False, later=()):
+    """Name the phase, atom and label behind each species lookup that failed.
 
     ``species`` is validated when the model *compiles*, not when the object is
     built (``docs/docs/reference/data.md`` § Atom): the scattering lookups are the
@@ -6382,7 +6419,9 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
 
     So this re-walks the atoms **in whichever table the compile actually
     consulted**, to find the one it choked on, and re-raises naming the index,
-    label and species.  That table is decided by the source, exactly as
+    label and species, of that atom first and then of every other no table
+    reads (#752).  ``later`` is the phases the compile had not reached, each with
+    its own ``disp``.  That table is decided by the source, exactly as
     ``compile_phase_sites`` decides it: a ``neutron_cw`` source resolves bound
     coherent scattering lengths (``neutron.b_coh``, keyed by nuclide), and every
     other source resolves X-ray form factors (``resolve_dispersion`` then
@@ -6435,40 +6474,55 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
     table with full confidence, which is worse than the anonymous ``KeyError``
     it replaced.
     """
-    def _name_atom(index, atom, atom_exc):
-        # ``str(KeyError(...))`` re-quotes its arg; take the message itself
-        reason = atom_exc.args[0] if atom_exc.args else str(atom_exc)
-        hint = "" if neutron else species_spelling_hint(atom.species)
-        raise ValueError(
-            f"phase {phase.name!r} atom {index} ({atom.label!r}): "
-            f"{reason}{hint}") from exc
+    def _passes(disp):
+        """The compile's lookups over one phase, in its order."""
+        if neutron:
+            # The parse pass, then the table pass — compile_phase_sites' own
+            # two, in its order.  b_coh does both in one call, which is why the
+            # lookup pass alone is not enough: it would refuse a
+            # parseable-but-untabulated species before the parse pass had
+            # reached a later unreadable label.
+            return [neutron_normalize_species, neutron_b_coh]
+        # X-ray: the dispersion pass first (all atoms), then the form-factor
+        # pass (all atoms) — matching compile_model's two passes, so the atoms
+        # named are the ones the compile actually choked on and in the table it
+        # choked in.
+        lines = [] if disp is None else [
+            lambda species, lam=lam: resolve_dispersion([species], lam, disp.overrides)
+            for lam in lams]
+        return [*lines, normalize_species]
 
-    def _walk(check):
-        """One full pass of ``check`` over the atoms, naming the first to fail."""
-        for index, atom in enumerate(phase.atoms):
-            try:
-                check(atom.species)
-            except (KeyError, ValueError) as atom_exc:
-                _name_atom(index, atom, atom_exc)
+    def _faults(phase, disp):
+        """``(error, atom, reason)`` of each atom a lookup stops at, the one the
+        compile choked on first."""
+        found: dict[int, tuple[Exception, str, str]] = {}
+        for check in _passes(disp):
+            for index, atom in enumerate(phase.atoms):
+                if index in found:
+                    continue
+                try:
+                    check(atom.species)
+                except (KeyError, ValueError) as atom_exc:
+                    # ``str(KeyError(...))`` re-quotes its arg; take the message itself
+                    reason = atom_exc.args[0] if atom_exc.args else str(atom_exc)
+                    hint = "" if neutron else species_spelling_hint(atom.species)
+                    found[index] = (atom_exc, f"atom {index} ({atom.label!r})",
+                                    f"{reason}{hint}")
+        return list(found.values())
 
-    if neutron:
-        # The parse pass, then the table pass — compile_phase_sites' own two,
-        # in its order.  b_coh does both in one call, which is why the lookup
-        # pass alone is not enough: it would refuse a parseable-but-untabulated
-        # species before the parse pass had reached a later unreadable label.
-        _walk(neutron_normalize_species)
-        _walk(neutron_b_coh)
+    found = _faults(phase, disp)
+    if not found:
         raise exc
-
-    # X-ray: the dispersion pass first (all atoms), then the form-factor pass
-    # (all atoms) — matching compile_model's two passes, so the atom named is
-    # the one the compile actually choked on and in the table it choked in.
-    if disp is not None:
-        for lam in lams:
-            _walk(lambda species, lam=lam: resolve_dispersion(
-                [species], lam, disp.overrides))
-    _walk(normalize_species)
-    raise exc
+    # A species no table reads (a KeyError) is the caller's to restate, so every
+    # one is listed, in later phases too.  A ValueError is about the wavelength
+    # and can hold for every atom, so the first says it.
+    said = [(phase, found[:1])]
+    if isinstance(found[0][0], KeyError):
+        said = [(p, [fault for fault in faults if isinstance(fault[0], KeyError)])
+                for p, faults in [(phase, found), *((p, _faults(p, d)) for p, d in later)]]
+    raise ValueError("; ".join(
+        f"phase {p.name!r} " + "; ".join(f"{atom}: {reason}" for _, atom, reason in faults)
+        for p, faults in said if faults)) from exc
 
 
 # ----------------------------------------------------------------------
@@ -7415,7 +7469,10 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 phase, None if lines_anom is None else lines_anom[0], neutron=neutron,
                 ops=None if orbit_split is None else orbit_split[ip])
         except (KeyError, ValueError) as exc:
-            _reraise_species_fault(phase, phase_disp, lams, exc, neutron=neutron)
+            _reraise_species_fault(
+                phase, phase_disp, lams, exc, neutron=neutron,
+                later=[(structure.phases[k], disp if pmodes[k] == "rietveld" else None)
+                       for k in range(ip + 1, len(structure.phases))])
         line_sites = None
         if lines_anom is not None and any(f is not lines_anom[0] for f in lines_anom):
             line_sites = tuple(
