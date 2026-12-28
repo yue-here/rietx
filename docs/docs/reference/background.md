@@ -31,8 +31,7 @@ The choice is about what the background is allowed to imitate.
 One `lambda_smooth` means the same stiffness in counts, in a normalised unit and at any step size.
 It does not make the penalty's cost independent of the counts: on a well-counted pattern with a broad hump, the default of 1 can be stiffer than the data supports ([What the pure number leaves to the counts](../theory/background.md#what-the-pure-number-leaves-to-the-counts)).
 
-The air term is absent unless you declare it, for example with `Parameter(value=1e-3, min=0.0)`, or `auto_background` does.
-`auto_background` declares it only when the pattern diagnostics report the rise.
+The air term is absent unless you declare it, for example with `Parameter(value=1e-3, min=0.0)`.
 Absent, it has no parameter name, so no plan can free it.
 
 `BackgroundPSpline.for_range` builds uniform knots over a 2θ range, about `knot_step_deg` apart (default 5°), with no air term.
@@ -44,10 +43,12 @@ bkg = BackgroundPSpline.for_range(2.0, 40.0, knot_step_deg=5.0)
 assert len(bkg.coefficients) == len(bkg.breakpoints) + 2
 ```
 
-`auto_background` sizes a model to a pattern.
-It takes the knot spacing from the amorphous-hump score, and adds the air term only where the diagnostics ask for it.
+`auto_background` builds a model over a pattern's range.
+It puts a P-spline knot every 3° and declares no air term.
+For another spacing call `BackgroundPSpline.for_range(lo, hi, knot_step_deg=...)`.
+The 3° spacing is not tested on neutron data, or on peaks several degrees broad.
 With `kind="chebyshev"` it gives a polynomial whose order BIC chose.
-It returns a `BackgroundChoice`, which carries the model and the scores each choice was made on.
+It returns a `BackgroundChoice`, which carries the model with its knot spacing or its order scan.
 Assign `BackgroundChoice.background` to `Instrument.background`, as in `ins.background = rx.auto_background(data).background`.
 Before 1.10 the call returned the model alone.
 
@@ -55,14 +56,11 @@ Before 1.10 the call returned the model alone.
 |---|---|
 | `BackgroundChoice.background` | the model, a P-spline or a Chebyshev |
 | `BackgroundChoice.kind` | `"pspline"` or `"chebyshev"` |
-| `BackgroundChoice.amorphous_hump_score`, `BackgroundChoice.hump_trigger` | the score the knot spacing was chosen on, and the trigger above which the knots are 3° apart rather than 8° |
-| `BackgroundChoice.knot_step_deg` | the knot spacing chosen, in degrees 2θ |
-| `BackgroundChoice.air_scatter_gain`, `BackgroundChoice.air_scatter_trigger` | the score the 1/(2θ) term was chosen on, and the trigger above which it is declared |
-| `BackgroundChoice.air_scatter` | whether the model carries the 1/(2θ) term |
+| `BackgroundChoice.knot_step_deg` | the knot spacing, 3° 2θ |
 | `BackgroundChoice.selection` | the Chebyshev order scan: every order tried, with its BIC and Durbin-Watson d, and whether d reached the stop |
 | `BackgroundChoice.seed_level` | the count every coefficient starts at under `seed=True` |
 
-A field the kind made no choice on is `None`: the P-spline fields on a Chebyshev, `selection` on a P-spline, and `seed_level` without `seed=True`.
+A field that does not apply is `None`: `knot_step_deg` on a Chebyshev, `selection` on a P-spline, and `seed_level` without `seed=True`.
 
 The order scan is a `BackgroundSelection`, the same object `rietx.background.select_chebyshev_order` returns.
 

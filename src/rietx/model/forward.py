@@ -1184,6 +1184,32 @@ LEBAIL_MISFIT_STREAK = 3
 _PARTITION_BLOCK = 512
 
 
+def _split_product(b: sp.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
+    """``b @ v`` for a vector or a matrix ``v``, its rows shared over the compiled
+    tier's pool where the product is long enough to pay for it.  Each row is
+    summed as the whole product sums it, so the split moves no bit."""
+    parts: list[tuple[int, sp.csr_matrix]] = []
+    n_parts = compiled.n_threads()
+
+    def product(v: np.ndarray) -> np.ndarray:
+        if n_parts < 2 or b.nnz * (v.size // len(v)) < compiled._THREAD_MIN_NS:
+            return b @ v        # about a nanosecond an entry
+        if not parts:
+            edge = np.linspace(0, b.shape[0], n_parts + 1).astype(int).tolist()
+            parts.extend((lo, b[lo:hi]) for lo, hi in zip(edge, edge[1:], strict=False)
+                         if hi > lo)
+        out = np.empty((b.shape[0], *v.shape[1:]))
+
+        def run(first: int, last: int) -> None:
+            for lo, rows in parts[first:last]:
+                out[lo:lo + rows.shape[0]] = rows @ v
+
+        compiled._spread(run, len(parts), True)
+        return out
+
+    return product
+
+
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.spmatrix, net: np.ndarray, groups: list[list[int]],
@@ -1258,6 +1284,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
     b = a.tocsr() if firsts.size == n else (a @ ratio).tocsr()
     bt = b.T        # the same arrays, read by column
+    drawn = _split_product(b)
     # b a block of points at a time, over the columns whose windows reach it:
     # a Lorentzian's window covers much of a pattern, where a dense product
     # costs a tenth of a sparse one (WP-2004)
@@ -1274,13 +1301,14 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     area_b = ratio.T @ area
     dead = area_b <= 0.0
 
-    def objective(v: np.ndarray) -> float:
+    def objective(v: np.ndarray, y: np.ndarray | None = None) -> float:
         # clamped where the cycle drops a point, so f has no step for a trial
         # that empties a point holding counts
-        return float(area_b @ v) - float(net @ np.log(np.maximum(b @ v, 1e-12)))
+        y = drawn(v) if y is None else y
+        return float(area_b @ v) - float(net @ np.log(np.maximum(y, 1e-12)))
 
     def em(v: np.ndarray) -> np.ndarray:
-        y = b @ v
+        y = drawn(v)
         r = np.divide(net, y, out=np.zeros_like(y), where=y > 1e-12)
         return np.maximum(np.divide(v * (bt @ r), area_b, out=v.copy(), where=~dead), floor)
 
@@ -1290,7 +1318,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         if check is not None:
             check()
         run += 1
-        y = b @ s
+        y = drawn(s)
         live = y > 1e-12
         r = np.divide(net, y, out=np.zeros_like(y), where=live)
         grad = area_b - bt @ r
@@ -1334,15 +1362,24 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
             streak = streak + 1 if near(y, decrement / variance) else 0
             if streak == LEBAIL_MISFIT_STREAK:
                 break
-        alpha, accepted = 1.0, False
-        for _ in range(40):
-            trial = np.maximum(s + alpha * step, floor)
-            trial[dead] = s[dead]
-            f_trial = objective(trial)
-            if f_trial <= fs and f_trial <= fs + 1e-4 * float(grad @ (trial - s)):
-                accepted = True
-                break
-            alpha *= 0.5
+        # as many lengths drawn at once as were tried before them: one product
+        # of eight curves costs a third of eight products, and where many
+        # reflections overlap a search halves the step a dozen times
+        tried, most, accepted = 0, 40, False
+        while tried < most and not accepted:
+            trials = []
+            for halvings in range(tried, min(max(2 * tried, 1), most)):
+                trial = np.maximum(s + 0.5 ** halvings * step, floor)
+                trial[dead] = s[dead]
+                trials.append(trial)
+            curves = (drawn(trials[0])[:, None] if len(trials) == 1
+                      else drawn(np.stack(trials, axis=1)))
+            for halvings, trial in enumerate(trials, start=tried):
+                f_trial = objective(trial, curves[:, halvings - tried])
+                if f_trial <= fs and f_trial <= fs + 1e-4 * float(grad @ (trial - s)):
+                    accepted = True
+                    break
+            tried += len(trials)
         if not accepted:
             trial = em(s)
             f_trial = objective(trial)
@@ -1351,7 +1388,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                  if held_counts > 0.0 else 0.0)
         s, fs = trial, f_trial
         # a fallback cycle's share is a crawl's, so only a full step may stop
-        if share <= tol and accepted and alpha == 1.0:
+        if share <= tol and accepted and halvings == 0:
             break
     else:
         return np.maximum(ratio @ s, floor), run, False

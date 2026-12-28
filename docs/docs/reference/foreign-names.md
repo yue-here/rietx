@@ -75,7 +75,9 @@ Axial divergence
 
 Polarisation
 : GSAS-II's `Polariz.` is rietx's K.
+  GSAS's `POLA` is too, where `IPOLA` is 0.
   TOPAS states an angle c in `LP_Factor(c)`, and K = 1/(1 + cos² c).
+  FullProf states `Cthm`, and K = 1/(1 + `Cthm`) unless `Ilo` is 3.
 
 Magnetic moment
 : TOPAS's `mlx`, `mly` and `mlz` are components along the fractional axes.

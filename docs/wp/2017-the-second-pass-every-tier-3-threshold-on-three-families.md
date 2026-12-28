@@ -914,6 +914,16 @@ No row this WP lists still names the second pass as owed.
 
 ## Handover log
 
+### 2026-12-27 — auto_background picks nothing for a P-spline (ghostshift runner)
+
+Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them." Item 12.
+`auto_background` puts a knot every 3° on every pattern and declares no air-scatter term.
+This replaces Yue's rulings of 2026-10-20 and 2026-11-16 (decision 9), which kept the pick.
+`HUMP_TRIGGER`, `AIR_SCATTER_TRIGGER`, the 8° step, `AIR_GAIN_CHEBYSHEV_TERMS`, `amorphous_hump_score` and `air_scatter_gain` are gone.
+Not tested on neutron data or on very broad peaks.
+`2017-batch/always_3_20261227_summary.md` has the measurement.
+Settled by Claude: `diagnostics=`, `wavelength=` and `source=` leave the call, because they reached only `diagnose`, which the verb no longer runs. The alternative was to keep three arguments that do nothing.
+
 ### 2026-12-26 — every tier-3 row sorted, and the owed ones measured on today's code (ghostshift runner)
 
 The table has 332 tier-3 rows. 229 are ours and 103 are Mike's.

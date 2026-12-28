@@ -1,14 +1,13 @@
 /**
  * What the report panel shows, and the four ways a renderer could lie about a
  * report whose numbers are correct: hide an abstention, sort a vetoed suggestion
- * out of sight, colour a deliberately-capped confidence like a high one, or print
+ * out of sight, or print
  * a whole-report estimate in a per-row column.
  */
 import { describe, expect, it } from "vitest";
 
 import {
   actionRows,
-  confidenceTone,
   findingCounts,
   findingWords,
   headline,
@@ -24,7 +23,7 @@ import {
 
 function suggestion(kind: string, over: Partial<Suggestion> = {}): Suggestion {
   return {
-    kind, confidence: 0.5, rationale: "because", parameter_paths: [`${kind}.path`],
+    kind, rationale: "because", parameter_paths: [`${kind}.path`],
     expected_delta_chi2: 16.19, alternatives: [], two_theta_range: null,
     vetoed_by: null, ...over,
   };
@@ -40,52 +39,41 @@ function arm(kind: string, over: Partial<ApplyArm> = {}): ApplyArm {
 
 describe("the suggestion strip", () => {
   it("pairs an action with its arm by position, not by kind", () => {
-    // two textured phases: same kind, different phases, different applicability
+    // two phases: same kind, different phases, different applicability
     const actions = [
-      suggestion("refine_preferred_orientation", {
-        parameter_paths: ["phases.0.preferred_orientation.r"], confidence: 0.8 }),
-      suggestion("refine_preferred_orientation", {
-        parameter_paths: ["phases.1.preferred_orientation.r"], confidence: 0.7 }),
+      suggestion("refine_scale", {
+        parameter_paths: ["phases.0.scale"] }),
+      suggestion("refine_scale", {
+        parameter_paths: ["phases.1.scale"] }),
     ];
     const arms = [
-      arm("refine_preferred_orientation", { can_apply: false,
-        refusal: "phases.0.preferred_orientation.r: not declared on the phase yet",
+      arm("refine_scale", { can_apply: false,
+        refusal: "phases.0.scale: every match is held",
         stage: null, api_call: null }),
-      arm("refine_preferred_orientation", { paths: ["phases.1.preferred_orientation.r"] }),
+      arm("refine_scale", { paths: ["phases.1.scale"] }),
     ];
     const rows = actionRows(actions, arms);
     // the applicable one leads, and it is phase 1's — keying by kind would have
     // attached phase 1's button to phase 0's action
-    expect(rows[0].action.parameter_paths).toEqual(["phases.1.preferred_orientation.r"]);
+    expect(rows[0].action.parameter_paths).toEqual(["phases.1.scale"]);
     expect(rows[0].arm?.can_apply).toBe(true);
     expect(rows[1].arm?.can_apply).toBe(false);
   });
 
   it("shows a vetoed action after the applicable ones and never drops it", () => {
     const rows = actionRows(
-      [suggestion("refine_scale", { confidence: 0.9, vetoed_by: "already refined by the staged plan" }),
-       suggestion("increase_background_flexibility", { confidence: 0.6 }),
-       suggestion("refine_cell", { confidence: 0.3 })],
+      [suggestion("refine_scale", { vetoed_by: "already refined by the staged plan" }),
+       suggestion("increase_background_flexibility"),
+       suggestion("refine_cell"), suggestion("refine_biso")],
       [arm("refine_scale", { can_apply: false, refusal: "vetoed: …", stage: null }),
        arm("increase_background_flexibility", { how: "advice", note: "add a term first", can_apply: false,
          refusal: "not a one-click action — add a term first", stage: null }),
-       arm("refine_cell")],
+       arm("refine_cell"), arm("refine_biso")],
     );
-    // applicable (0.3) first even at the lowest confidence, then the veto, then advice
+    // applicable first, in the report's order, then the veto, then advice
     expect(rows.map((r) => r.action.kind)).toEqual([
-      "refine_cell", "refine_scale", "increase_background_flexibility"]);
-    expect(rows).toHaveLength(3);
-  });
-
-  it("bands confidence at the values Layer 2 caps at", () => {
-    // 0.3 is the cap on a non-separable attribution, 0.4 on an unresolved
-    // texture axis: both are the report declining to call it, so neither is
-    // allowed to look like a confident suggestion
-    expect(confidenceTone(0.3)).toBe("low");
-    expect(confidenceTone(0.4)).toBe("medium");
-    expect(confidenceTone(0.6)).toBe("high");
-    expect(confidenceTone(1.0)).toBe("high");
-    expect(confidenceTone(0)).toBe("low");
+      "refine_cell", "refine_biso", "refine_scale", "increase_background_flexibility"]);
+    expect(rows).toHaveLength(4);
   });
 });
 

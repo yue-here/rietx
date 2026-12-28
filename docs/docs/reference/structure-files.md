@@ -159,6 +159,28 @@ The occupancy test sums over every atom sharing the position, so Fe 0.5 and Mn 0
 Two sites of one species on one orbit, to within 0.005 of a cell edge on every axis, with occupancies that sum to more than 1 and identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
 A pair that differs in any property is refused.
 
+### A modulated structure
+
+A CIF of a modulated structure, such as Jana writes, is read as its average structure.
+It has no satellite reflections, and the intensities of its main reflections lack the modulation.
+[`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) gives the superspace group and the wave vectors the file states.
+A file that names only a superspace group is refused. To read its average, add the average structure's space group to a copy as `_space_group_name_H-M_alt`.
+
+In a modulated structure a site may exist over part of the modulation period only, the width `w` of its crenel or sawtooth function.
+Its average occupancy is then at most `w`, so a listed occupancy above `w` is the one inside that part.
+Such a site is read at the listed occupancy times `w`, and [`CIF_OCCUPANCY_AVERAGED`](diagnostics-structures.md#cif_occupancy_averaged) gives both numbers.
+COD 4002590 lists Na and Mn at one position, each at occupancy 1 with `w` = 0.5. Each is read at 0.5, which gives 4.24 g/cm³, the density the file states.
+An occupancy that equals `w` within `rietx.crystallography.cif.OCCUPANCY_TOLERANCE`, or within three standard uncertainties of their difference, is taken as the average and is read as listed.
+One below `w` could be either. It is read as listed too, and the modulation warning names it.
+A wave on the occupancy itself is not counted.
+
+A composite crystal is refused, because each of its subsystems has a cell of its own and a phase has one.
+Built in one cell it would hold the wrong number of atoms: COD 7713484 would have 16 Ge where its formula gives 6.57.
+A file is a composite where `_cell_subsystems_number` is above 1, or where the `_cell_subsystem` loop or `_atom_site_subsystem_code` names more than one subsystem.
+Each subsystem can be read from a CIF of its own, in its own cell and space group. That gives its main reflections only.
+
+A magnetic file that calls its structure modulated is refused, see {ref}`below <magcif-refusals>`.
+
 ## Space-group settings
 
 A bare Hermann-Mauguin symbol resolves to the first setting the tables hold, and 40 symbols hold more than one: the `:1`/`:2` origin choices and the rhombohedral `:H`/`:R` axes.
@@ -248,6 +270,7 @@ A group whose rotations are in no tabulated orientation, such as a two-fold axis
 An operation list takes its crystal system and cell ties from the tabulated group with the same rotations, and there is none.
 A file whose space group cannot be resolved at all, from an ordinary tag or a parent symbol, is refused by name.
 
+(magcif-refusals)=
 ### What a magCIF read refuses
 
 A file using the pre-2016 draft magnetic tags (`_magnetic_atom_site_*`, `_magnetic_cell_*`, `_magnetic_space_group_symop_operation_*`) is refused by name.
@@ -255,8 +278,9 @@ The magnetic dictionary defines none of them, and reading the file as an ordinar
 
 A modulated structure is refused by name, because reading only its amplitude at k = 0 would return a collinear structure for a modulated one.
 That covers a moment, displacement, occupancy or rotation stated as Fourier amplitudes or a special function, a cell or site wave vector, a superspace group, and a moment row flagged as modulated.
-A file that names a magnetic superspace group (`_space_group_magn.ssg_name`, `.ssg_number` or the `_space_group_magn_ssg_transforms` loop) and states no modulation is refused too, naming each item.
-Its operator loops describe a commensurate structure, and reading it as one would drop without a word the statement that it is a section of a modulated one.
+A file that calls its structure modulated and states no modulation is refused too, naming each item.
+It does so by a magnetic superspace group (`_space_group_magn.ssg_name`, `.ssg_number` or the `_space_group_magn_ssg_transforms` loop), a superspace group or its operators (`_space_group_ssg_*`, `_space_group_symop_ssg_*`), or a `_cell_modulation_dimension` other than 0.
+Its magnetic operator loops describe a commensurate structure, and reading it as one would drop without a word the statement that it is a section of a modulated one.
 These items are matched in any case.
 
 A structure stated in a cell that is not its parent's, or a k ≠ 0 stated in the parent cell, is refused by name.
@@ -310,7 +334,7 @@ The matrix is always the BNS transform.
 A loop row may be, so the loop is refused unless every row's `_space_group_magn_transforms.source` names `OG` or `data_block_CURRENT`, in any case; the refusal names each row sourced `BNS` or stating no source.
 A loop of only such rows is read past: a `data_block_CURRENT` row is the identity, and an `OG` row is read past as `_space_group_magn.transform_OG_Pp_abc` is.
 Beside `transform_BNS_Pp_abc` they are all read past, and the setting is read from it.
-A superspace-group or transform item whose own value is `?` or `.` states nothing, and refuses nothing, wherever the file writes it: on the line after its tag, second on a line, or as the only row of a loop.
+A superspace-group, modulation-dimension or transform item whose own value is `?` or `.` states nothing, and refuses nothing, wherever the file writes it: on the line after its tag, second on a line, or as the only row of a loop.
 
 `MagneticSymmetry.uni_number` is derived from the operators through spglib, so it is the same on both sides of a round trip.
 Where no tabulated magnetic group matches, it is `None`, with [`CIF_MAGNETIC_UNIDENTIFIED`](diagnostics-structures.md#cif_magnetic_unidentified).

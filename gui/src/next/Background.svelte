@@ -65,6 +65,7 @@
   import { fontLoads } from "./fonts";
   import { ApiError, api, type InstrumentEdit } from "../api";
   import { isShortcutTarget } from "../lib/palette";
+  import Choice from "./Choice.svelte";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
     BAND_LEVEL,
@@ -144,6 +145,14 @@
   const pending = $derived(sending > 0);
   let lastEdit: Promise<unknown> = Promise.resolve();
   let seq = 0;
+
+  const KINDS: { id: Kind; label: string; title: string }[] = [
+    { id: "chebyshev", label: "Chebyshev", title: "A Chebyshev polynomial, its terms refined" },
+    { id: "pspline", label: "P-spline", title: "A smooth spline co-refined under a stiffness penalty" },
+    { id: "manual", label: "Manual", title: "A curve through points placed on the graph, their heights refined" },
+  ];
+  const BANDS = BAND_MULTIPLIERS.map((m) => ({
+    id: m, label: `${BAND_LEVEL * m}`, alone: `±${BAND_LEVEL * m} esd`, title: `Draw the band at ±${BAND_LEVEL * m} esd` }));
 
   /** Every pending hold: the band is fetched with them. */
   const sentHolds = $derived(pendingHolds(holds));
@@ -750,35 +759,20 @@
       {:else if bandOwed}<span>No band yet</span>{/if}
     </div>
     <div class="gctl">
+      <!-- where the line runs out of room Type folds first, because people set it
+           once. Band folds last, because people go between 3, 15 and 60 while
+           they judge the curve (WP-2368) -->
       {#if kind === "chebyshev" || kind === "pspline" || kind === "manual"}
-        <span class="vg">Type
-          <span class="segmented" role="group" aria-label="Type">
-            <button class:on={kind === "chebyshev"} aria-pressed={kind === "chebyshev"}
-              disabled={busy} title="A Chebyshev polynomial, its terms refined"
-              onclick={() => chooseKind("chebyshev")}>Chebyshev</button>
-            <button class:on={kind === "pspline"} aria-pressed={kind === "pspline"}
-              disabled={busy} title="A smooth spline co-refined under a stiffness penalty"
-              onclick={() => chooseKind("pspline")}>P-spline</button>
-            <button class:on={kind === "manual"} aria-pressed={kind === "manual"}
-              disabled={busy} title="A curve through points placed on the graph, their heights refined"
-              onclick={() => chooseKind("manual")}>Manual</button>
-          </span>
-        </span>
+        <Choice label="Type" before="Type" rank={1} options={KINDS} value={kind} onchoose={chooseKind}
+          disabled={busy} hint="Choose the kind of background" />
       {/if}
       <!-- each choice names the half-width it draws (Yue, 2026-12-18: "The
            total reads ± 3 ESD, but band drawn is indicated at X1. What does
            that mean?"), the ± written once before them (Yue, 2026-12-18:
            "Either use it once or not at all") -->
-      <span class="vg" title={header ? bandTitle(header, esd, watching) : null}>Band ±
-        <span class="segmented" role="group" aria-label="Band">
-          {#each BAND_MULTIPLIERS as m (m)}
-            <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}
-              aria-label={`±${BAND_LEVEL * m} esd`}
-              onclick={() => (multiplier = m)} title={`Draw the band at ±${BAND_LEVEL * m} esd`}>{BAND_LEVEL * m}</button>
-          {/each}
-        </span>
-        esd
-      </span>
+      <Choice label="Band" before="Band ±" after="esd" lead="Band" rank={2} options={BANDS} value={multiplier}
+        onchoose={(m) => (multiplier = m)} disabled={!esd} hint="Choose how wide the band is drawn"
+        about={header ? bandTitle(header, esd, watching) : ""} />
     </div>
   </div>
 
@@ -893,36 +887,11 @@
     margin-left: 0;
   }
 
-  /* and the line keeps no room for a title, so beside a model panel as wide
-     as the atom table needs its controls stay inside the graph (WP-2388) */
+  /* and the line keeps room for a state alone ("No band yet" is the widest
+     that stays). The room is kept while no state shows, so a click that brings
+     one moves nothing. */
   .gtitle {
-    min-width: 0;
-  }
-
-  /* Narrower than the two choices side by side, Type stands over the band's
-     choice, and the state word takes the room left beside one of them. A line
-     kept for the word would be empty until a preview, and one that came with
-     it would move the plot (WP-2378) */
-  .bggraph {
-    container-type: inline-size;
-  }
-
-  @container (max-width: 38em) {
-    .gctl {
-      display: contents;
-    }
-
-    .gctl > .vg {
-      color: var(--muted);
-    }
-
-    .gctl > .vg:first-child:not(:last-child) {
-      order: -1;
-    }
-
-    .gtitle {
-      min-width: 5em;
-    }
+    min-width: 5.6em;
   }
 
   .view {

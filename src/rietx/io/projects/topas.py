@@ -181,7 +181,14 @@ from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
 from . import coverage as _coverage
-from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
+from ._held_widths import (
+    dip_outside,
+    hold_at,
+    judge_spans,
+    negative_spans,
+    one_width_for_every_phase,
+)
+from .import_loss import polarization_left_out, polarization_unread
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -435,9 +442,9 @@ class TopasPhase:
 
 @dataclass
 class SkippedBlock:
-    """A ``str`` block this reader saw but could not read as a phase — it stated
-    no ``phase_name`` or no ``space_group``, so naming it would be the
-    neighbour's-name bleed :data:`_BLOCK` fixes. Recorded rather than passed
+    """A ``str`` block this reader saw but could not read as a phase: it stated
+    no ``space_group``, or no ``phase_name`` beside a magnetic group, a moment or
+    no cell (:func:`read_topas_inp` names the others). Recorded rather than passed
     over in silence (WP-1118), and recording *what it lacked and what it did
     carry*, so :func:`to_structure` can tell a block that plainly states a cell
     or a site — a phase in all but its name, whose loss unbalances the weight
@@ -558,12 +565,12 @@ class TopasModel:
     #: Whether any of them is refined (``@``). ``False`` is a held list
     #: (``bkg ! c0 c1``), ``None`` is a file stating no ``bkg`` list.
     background_refined: bool | None = None
-    #: One :class:`SkippedBlock` per ``str`` block that states no ``phase_name``
-    #: or no ``space_group``, saying what it lacked and what it did carry (its
-    #: cell, scale and weight_percent). Such a
-    #: block cannot be read as a phase and is not one this reader may name —
-    #: taking the name from the next block is exactly the bleed :data:`_BLOCK`
-    #: fixes. But *silence* about it is the other half of that bug, because the
+    #: One :class:`SkippedBlock` per ``str`` block that states no
+    #: ``space_group``, or no ``phase_name`` beside a magnetic group, a moment
+    #: or no cell, saying what it lacked and what it did carry (its cell, scale
+    #: and weight_percent). A block with a group and a cell and no
+    #: ``phase_name`` is a phase, read as ``phase N``. Taking a name from the
+    #: next block is the bleed :data:`_BLOCK` fixes. But *silence* about it is the other half of that bug, because the
     #: zero-phase refusal then reports "a Pawley or indexing-only .inp is legal
     #: and has none" about a file carrying a cell and two sites. So it is
     #: recorded, and :func:`to_structure` quotes it instead.
@@ -598,9 +605,10 @@ class TopasModel:
     #: as ``expr``, and in ``refs`` every declared parameter that equation
     #: reaches, transitively — the ones whose refine flags it depends on.
     symbols: dict = field(default_factory=dict)
-    #: Whether the file states ``neutron_data``, and the ``LP_Factor`` angle it
-    #: states (``None`` where none): the two facts TOPAS's scale convention
-    #: depends on (``to_structure(scale="rietx")``).
+    #: Whether the file states ``neutron_data``, and the first ``LP_Factor``
+    #: angle it states (``None`` where none): the two facts TOPAS's scale
+    #: convention depends on (``to_structure(scale="rietx")``). A file of
+    #: several datasets may state one each, and a build reads its own dataset's.
     neutron: bool = False
     lp_factor: float | None = None
     #: Every ``TCHZ_Peak_Type(…)`` call the file makes, in file order, one
@@ -648,6 +656,9 @@ class TopasModel:
     #: Why a ``TCHZ_Peak_Type`` argument, an ``Rs`` or a ``Radius(…)`` has no
     #: value (:attr:`_Symbols.unread`), for :func:`to_instrument`'s refusal.
     _unread: dict = field(default_factory=dict, repr=False, compare=False)
+    #: ``(dataset, the call's text, the angle)`` per ``LP_Factor`` call, the
+    #: angle ``None`` where it does not resolve (:func:`_lp_calls`).
+    _lp_calls: list = field(default_factory=list, repr=False, compare=False)
     #: ``dataset -> (start_X, finish_X)`` (:func:`_fitted_ranges`), the range
     #: :func:`to_instrument` judges a width in.
     _ranges: dict = field(default_factory=dict, repr=False, compare=False)
@@ -3621,11 +3632,13 @@ _ARG_NUMBER = re.compile(rf"({_NUM})`?(?:_\S*)?")
 _ARG_EQUATION_REST = re.compile(rf"(?:_\S*)?(?:{_ADP_WINDOW.pattern})*\s*")
 
 
-def _enclosing_phase(active: str, openers: list, offset: int) -> str:
+def _enclosing_phase(active: str, openers: list, offset: int,
+                     read: dict[int, str] | None = None) -> str:
     """The phase a card at ``offset`` belongs to: the ``phase_name`` of the
-    phase block it sits in (``str``, ``hkl_Is``, ``xo_Is``, ``d_Is``), the
-    opener's keyword where that block names none, and ``""`` where it sits at
-    dataset or top level."""
+    phase block it sits in (``str``, ``hkl_Is``, ``xo_Is``, ``d_Is``), and ``""``
+    where it sits at dataset or top level. A block that names none goes by the
+    name ``read`` gives it (``opener end -> phase name``, the phases as read),
+    else by its opener's keyword."""
     block = None
     for opener in openers:
         if opener.start() > offset:
@@ -3637,7 +3650,9 @@ def _enclosing_phase(active: str, openers: list, offset: int) -> str:
                len(active))
     body = active[block.end():end]
     name = _stated_text("phase_name", r'"?([^"\n]+)', body, _masked(body))
-    return name.group(1).strip() if name else f"<unnamed {block['kw']}>"
+    if name:
+        return name.group(1).strip()
+    return (read or {}).get(block.end(), f"<unnamed {block['kw']}>")
 
 
 def _slot_value(raw: str, symbols: dict[str, float]) -> float | None:
@@ -3710,21 +3725,30 @@ def _fitted_ranges(located: str, text: str, symbols: dict[str, float],
 _PHASE_OPENERS = ("str", "STR", "dummy_str", "hkl_Is", "xo_Is", "d_Is")
 
 
-def _phase_datasets(active: str, openers: list) -> dict[str, tuple]:
+def _phase_datasets(active: str, openers: list,
+                    read: dict[int, str] | None = None) -> dict[str, tuple]:
     """Every phase block's name (:func:`_enclosing_phase`) with the datasets
     it sits in (``TopasModel.phase_datasets``)."""
     out: dict[str, list] = {}
     for opener in openers:
         if opener["kw"] in _PHASE_OPENERS:
-            name = _enclosing_phase(active, openers, opener.start())
+            name = _enclosing_phase(active, openers, opener.start(), read)
             at = out.setdefault(name, [])
             if (ds := _dataset_at(openers, opener.start())) not in at:
                 at.append(ds)
     return {name: tuple(ds) for name, ds in out.items()}
 
 
+def _made_name(ordinal: int, taken) -> str:
+    """The name of a ``str`` that states no ``phase_name``: ``phase N``, the
+    N-th ``str`` of the file, or the next N no phase of the file goes by."""
+    while f"phase {ordinal}" in taken:
+        ordinal += 1
+    return f"phase {ordinal}"
+
+
 def _tchz_calls(unquoted: str, active: str, symbols: dict[str, float],
-                openers: list) -> list[TopasTCHZ]:
+                openers: list, read: dict[int, str] | None = None) -> list[TopasTCHZ]:
     """Every ``TCHZ_Peak_Type(…)`` call, read into a :class:`TopasTCHZ`."""
     calls = []
     for m in re.finditer(r"\bTCHZ_Peak_Type\s*\(", unquoted):
@@ -3743,9 +3767,58 @@ def _tchz_calls(unquoted: str, active: str, symbols: dict[str, float],
                                   named=named))
         calls.append(TopasTCHZ(
             args=tuple(args), values=tuple(values), vary=tuple(vary),
-            phase=_enclosing_phase(active, openers, m.start()),
+            phase=_enclosing_phase(active, openers, m.start(), read),
             dataset=_dataset_at(openers, m.start())))
     return calls
+
+
+def _lp_calls(unquoted: str, symbols: dict[str, float], openers: list) -> list:
+    """Every ``LP_Factor(c)`` or ``LP_Factor(name, c)`` call, as
+    ``TopasModel._lp_calls``. The angle is the last argument of both forms, as
+    TOPAS's other macros of one value state theirs."""
+    calls = []
+    for m in re.finditer(r"\bLP_Factor\s*\(", unquoted):
+        args = _call_args(unquoted, m.end() - 1)
+        if args is None:
+            continue
+        angle = _slot_value(args[-1].strip(), symbols) if len(args) in (1, 2) else None
+        if angle is not None and not math.isfinite(angle):
+            angle = None
+        calls.append((_dataset_at(openers, m.start()),
+                      f"LP_Factor({', '.join(a.strip() for a in args)})", angle))
+    return calls
+
+
+def _the_lp_factor(model: TopasModel, datasets: set) -> tuple[float | None, list[str]]:
+    """The one ``LP_Factor`` angle the ``datasets`` state, and the calls that
+    leave it open: several angles, or one that does not resolve. A call above
+    every dataset (``None``) holds for all of them."""
+    read = next((a for _, _, a in model._lp_calls if a is not None), None)
+    if not model._lp_calls or model.lp_factor != read:   # set by the caller
+        return model.lp_factor, []
+    calls = [c for c in model._lp_calls if c[0] is None or c[0] in datasets
+             or None in datasets]
+    angles = {angle for _, _, angle in calls}
+    if len(angles) == 1 and None not in angles:
+        return angles.pop(), []
+    return None, list(dict.fromkeys(text for _, text, _ in calls))
+
+
+def _lp_polarization(angle: float) -> float:
+    """rietx's K for ``LP_Factor(angle)``: 1/(1 + cos² angle), measured against
+    TOPAS 6's own intensities (:mod:`.topas_refined`)."""
+    return 1.0 / (1.0 + math.cos(math.radians(angle)) ** 2)
+
+
+def _the_beam(model: TopasModel) -> float | None:
+    """The wavelength of the file's one beam: its emission lines' or its tube
+    macro's. ``None`` where neither is stated, and for a file of several
+    datasets, whose lines the model does not sort by dataset."""
+    from ...schemas.instrument import _KA_DOUBLETS
+
+    if model.n_datasets > 1:
+        return None
+    return model.wavelength or _KA_DOUBLETS.get(model.anode or "", (None,))[0]
 
 
 def _secondary_radii(unquoted: str, masked: str, symbols: dict[str, float],
@@ -4346,8 +4419,10 @@ def read_topas_inp(path: str | Path, *,
     ``TOPAS_SPECIES_NORMALISED`` naming the substitution and every atom path it
     touched; each translated space-group origin suffix (``Pn-3mZ`` → ``Pn-3m:2``,
     which *selects* the origin — dropping it silently takes the other) appends
-    one ``TOPAS_ORIGIN_TRANSLATED``. Each ``str`` block that stated no
-    ``phase_name``/``space_group`` — recorded on ``model.skipped_blocks`` whether
+    one ``TOPAS_ORIGIN_TRANSLATED``. Each ``str`` block with a space group and a
+    cell and no ``phase_name`` is read as ``phase N``, the file's N-th ``str``,
+    and appends one ``TOPAS_PHASE_UNNAMED``. Each one that could not be read as a
+    phase — recorded on ``model.skipped_blocks`` whether
     or not a list is passed, so the read never drops it in silence — also reports
     one ``TOPAS_BLOCK_SKIPPED`` naming what it lacked and what it carried. A cell
     key read through ``Get`` on another key (``b = Get(a);``) appends one
@@ -4515,8 +4590,6 @@ def read_topas_inp(path: str | Path, *,
     refuse_hidden("", active, 0, ("str",))
     _unq = _unquoted(active)
     model.neutron = re.search(r"\bneutron_data\b", masked) is not None
-    if lp := re.search(r"\bLP_Factor\(\s*(" + _NUM + r")\s*\)", _unq):
-        model.lp_factor = float(lp.group(1))
 
     # A `str` block ends at the next block opener of any kind, not at the next
     # `str`: see `_BLOCK_OPENERS` for the numbers, and `test_projects_topas.py`
@@ -4627,6 +4700,11 @@ def read_topas_inp(path: str | Path, *,
     #: ``(start, end, phase name)`` of each `str` chunk that became a phase, so
     #: a construct found by the file-wide scan below says which phase stated it.
     phase_spans: list[tuple[int, int, str]] = []
+    #: The phases named here, each with its block's line, and every name a
+    #: phase of the file goes by.
+    made_names: list[tuple[str, int | None]] = []
+    taken = set(_phase_datasets(active, openers))
+    ordinal = 0
     from .topas_texture import R_KEY, read_march
 
     #: The statements of each March-Dollase correction read, so the scans below
@@ -4637,6 +4715,7 @@ def read_topas_inp(path: str | Path, *,
             dataset = 0 if dataset is None else dataset + 1
         if opener["kw"] != "str":
             continue
+        ordinal += 1
         end = (openers[index + 1].start() if index + 1 < len(openers)
                else len(active))
         chunk = active[opener.end():end]
@@ -4674,13 +4753,22 @@ def read_topas_inp(path: str | Path, *,
         # group's operators. Its nuclear group is `to_structure`'s to derive
         # (from the file's BNS/OG number, `_nuclear_groups`), so it is stored
         # here as "" — what the file states — and never as the number.
-        if not (name and (sg or mag_space_group)):
-            # Recorded rather than passed over in silence: `archive file 6`
-            # has a `str` block stating a cell and two sites and no
-            # `phase_name`, and it used to arrive named "CaO" with scale 1.0 —
-            # both read off the `hkl_Is` block below it. Naming it is the
-            # neighbour's number again; saying nothing about it is the
-            # confident wrong diagnosis. It records what it lacked *and* what it
+        # TOPAS runs a `str` that states no `phase_name`, and a name is a label,
+        # so a block with a group and a cell is a phase under a made one
+        # (WP-1911). A magnetic one stays skipped: its nuclear and magnetic
+        # parts are paired by their names (`split_magnetic_parts`).
+        made = None
+        if not name and sg and mag_space_group is None and not re.search(
+                r"\b(?:ml[xyz]|mag_only)\b", mchunk) and "a" in _cell_reads(
+                chunk, cmask, located, symbols)[0]:
+            made = _made_name(ordinal, taken)
+            taken.add(made)
+            made_names.append((made, line_of(opener.start())))
+        if not ((name or made) and (sg or mag_space_group)):
+            # Recorded rather than passed over in silence: a block that states
+            # a cell and two sites used to arrive named "CaO" with scale 1.0,
+            # both read off the `hkl_Is` block below it (`archive file 6`). It
+            # records what it lacked *and* what it
             # carried (cell/scale/weight_percent), because that is what lets
             # `to_structure` tell a phase in all but its name from an empty
             # block — and `to_structure` refuses where such a block is dropped.
@@ -4719,7 +4807,7 @@ def read_topas_inp(path: str | Path, *,
             continue
         raw_sg = sg.group(1).strip() if sg else ""
         norm_sg = normalize_space_group(sg.group(1)) if sg else ""
-        phase = TopasPhase(name=name.group(1).strip(), space_group=norm_sg,
+        phase = TopasPhase(name=made or name.group(1).strip(), space_group=norm_sg,
                            dataset=dataset, mag_space_group=mag_space_group)
         if norm_sg != raw_sg:
             origin_translations.append((phase.name, raw_sg, norm_sg))
@@ -5141,10 +5229,13 @@ def read_topas_inp(path: str | Path, *,
         march_read=march_read)
     # The TCHZ profile's slots, read for `to_instrument` and judged there
     # (WP-1455): a structure import never fails on a profile it does not use.
-    model.tchz = _tchz_calls(_unquoted(active), active, symbols, openers)
+    names = {start: name for start, _, name in phase_spans}
+    model.tchz = _tchz_calls(_unquoted(active), active, symbols, openers, names)
+    model._lp_calls = _lp_calls(_unquoted(active), symbols, openers)
+    model.lp_factor = next((a for _, _, a in model._lp_calls if a is not None), None)
     model._unread = symbols.unread
     model._ranges = _fitted_ranges(outside, active, symbols, openers)
-    model.phase_datasets = _phase_datasets(active, openers)
+    model.phase_datasets = _phase_datasets(active, openers, names)
     # Set before the site-count guard's refusal has a chance to fire, so that on
     # every path where a model exists at all it carries its own coverage.
     # A `"<name> magnetic part"` str of `mag_only` sites is the one form of
@@ -5293,6 +5384,13 @@ def read_topas_inp(path: str | Path, *,
                            "`topas_tof.to_tof_refinement` refuses this bank."),
                 suggestion="Read model.tof_banks for what the file states.",
                 where=[f"tof_banks.{k}"]))
+        for phase_name, line in made_names:
+            diagnostics.append(Diagnostic(
+                level="info", code="TOPAS_PHASE_UNNAMED",
+                message=(f"{path}: the `str` block{f' on line {line}' if line else ''} "
+                         f"states no phase_name, so its phase is named "
+                         f"{phase_name!r}."),
+                where=[f"phases.{phase_name}.name"]))
         for phase_name, raw, canonical in origin_translations:
             diagnostics.append(Diagnostic(
                 level="info", code="TOPAS_ORIGIN_TRANSLATED",
@@ -5833,16 +5931,6 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
         raise ValueError(f"scale must be 'file' or 'rietx', not {scale!r}")
     scale_divisor = 1.0
     reserved_read: list[tuple[int, str]] = []
-    if scale == "rietx":
-        if model.neutron:
-            scale_divisor = 100.0
-        elif model.lp_factor is not None:
-            scale_divisor = 1.0 / (1.0 + math.cos(math.radians(model.lp_factor)) ** 2)
-        else:
-            raise TopasInpError(
-                f"{model.path or '<model>'}: scale='rietx' needs the file's "
-                f"radiation (neutron_data, or an LP_Factor for X-rays), and this "
-                f"file states neither, so TOPAS's scale cannot be converted")
 
     # **A phase belongs to a pattern, and this reader will not concatenate two.**
     # The manual's own keyword tree (Technical Reference S5.1) makes `str` a
@@ -5876,6 +5964,19 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             f"them, or read `model.phases` (each carries its own `.dataset`).")
     else:
         phases_in = list(model.phases)
+    lp_angle, lp_open = _the_lp_factor(model, {ph.dataset for ph in phases_in})
+    if scale == "rietx":
+        if model.neutron:
+            scale_divisor = 100.0
+        elif lp_angle is not None:
+            scale_divisor = _lp_polarization(lp_angle)
+        else:
+            raise TopasInpError(
+                f"{model.path or '<model>'}: scale='rietx' needs the file's "
+                f"radiation (neutron_data, or an LP_Factor for X-rays), and "
+                + (f"{', '.join(lp_open)} give no one angle" if lp_open else
+                   "this file states neither")
+                + ", so TOPAS's scale cannot be converted")
     phases_in, magnetic_parts = split_magnetic_parts(phases_in, model.path or "<model>")
     merged_part_names = {p.name for p in magnetic_parts.values()}
 
@@ -6224,6 +6325,16 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     left_out(model, building, {ph.dataset for ph in phases_in}, diagnostics,
              ties=None if constraints is not None or diagnostics is None else
              _unread_ties(model, phases_in, structure))
+    if not model.neutron:
+        if lp_open:
+            polarization_unread(diagnostics, model.path or "<model>",
+                                ", ".join(lp_open), "its angle is not one number")
+        elif lp_angle is not None:
+            polarization_left_out(
+                diagnostics, model.path or "<model>",
+                [(_lp_polarization(lp_angle), f"LP_Factor({lp_angle:g})",
+                  _the_beam(model), "")],
+                reader="topas.to_instrument" if model.tchz else "")
     if constraints is not None:
         found = derive_ties(model, phases_in, structure)
         constraints.ties.extend(found.ties)
@@ -6269,20 +6380,23 @@ def to_instrument(model: TopasModel, instrument, *,
                   phase: str | None = None, dataset: int | None = None,
                   radius_mm: float | None = None,
                   diagnostics: list[Diagnostic] | None = None):
-    """The ``Instrument`` a ``.inp``'s TCHZ profile and radius state (WP-1455).
+    """The ``Instrument`` a ``.inp``'s TCHZ profile, radius and polarisation state.
 
     Parameters
     ----------
     model
         The file as :func:`read_topas_inp` read it.
     instrument
-        What supplies everything the profile and radius do not, such as the
-        source and the geometry kind. A changed copy is returned, and the one
+        What supplies everything the file's three do not, such as the
+        emission lines and the geometry kind. A changed copy is returned, and the one
         passed in never changes.
     phase
         The phase whose ``TCHZ_Peak_Type`` call to take, where phases state
         different ones. ``None`` takes every phase's, and is refused where they
-        differ or only some state one.
+        differ or only some state one. The instrument gives every phase the
+        chosen one's width, so choose the narrowest and put a broader phase's
+        difference on that phase: ``lor_size`` for slot 6 and ``lor_strain``
+        for slot 5.
     dataset
         The file's dataset to read, 0 for its first ``xdd``-family block, where
         datasets state different calls or radii. ``None`` reads ``phase``'s own
@@ -6294,16 +6408,19 @@ def to_instrument(model: TopasModel, instrument, *,
     diagnostics
         A list that gets one ``TOPAS_PROFILE_ADJUSTED`` (``info``) per profile
         parameter the read raised or widened a bound for, and one for widths
-        that go negative outside the range the file fits. ``None`` reads
-        silently and returns the same instrument.
+        that go negative outside the range the file fits. An ``LP_Factor``
+        that gives no one angle gets an ``IMPORT_CORRECTION_NOT_CARRIED``
+        (``warning``). ``None`` reads silently and returns the same instrument.
 
     Notes
     -----
     Returns a copy of ``instrument`` whose ``profile`` U, V, W, X, Y are the
     file's ``TCHZ_Peak_Type(…)`` call and whose
     ``geometry.goniometer_radius_mm`` is the file's secondary radius
-    (``TopasModel.secondary_radii``) where it states one. ``instrument``
-    supplies the rest — the source, the geometry kind and everything a
+    (``TopasModel.secondary_radii``) where it states one. An X-ray file's
+    ``LP_Factor(c)`` sets ``source.polarization`` to 1/(1 + cos² c), measured
+    against TOPAS 6 (issue #661). ``instrument``
+    supplies the rest — the emission lines, the geometry kind and everything a
     ``TopasModel`` carries no field for — and is chosen from the radiation and
     the experiment, as ``TopasModel.geometry`` says. Every profile parameter
     comes back ``vary=False``, the contract of
@@ -6443,7 +6560,8 @@ def to_instrument(model: TopasModel, instrument, *,
                       f"instrument describes one pattern: pass dataset= to read "
                       f"one dataset's")
         elif phase is None:
-            advice = "Pass phase= to choose the phase whose call to read"
+            advice = ("Pass phase= to choose the phase whose call to read"
+                      + one_width_for_every_phase("slot 6", "slot 5"))
         else:
             advice = (f"The call in phase {phase!r} and a dataset-level call "
                       f"disagree, and which one TOPAS applies to it is not "
@@ -6523,6 +6641,14 @@ def to_instrument(model: TopasModel, instrument, *,
             f"the {fitted[0]:g} to {fitted[1]:g}° the file fits"))
     if radius is not None:
         out.geometry.goniometer_radius_mm = radius
+    if out.source.kind == "xray_cw" and not model.neutron:
+        angle, unsettled = _the_lp_factor(model, {None} if scope is None else scope)
+        if angle is not None:
+            hold_at(out.source.polarization, _lp_polarization(angle))
+        elif unsettled:
+            polarization_unread(diagnostics, where, ", ".join(unsettled),
+                                "its angle is not one number, so the instrument "
+                                "passed keeps its own")
     return out
 
 
@@ -6580,7 +6706,8 @@ def _refuse_a_partly_stated_profile(model: TopasModel, calls, where: str,
         f"{', '.join(repr(n) for n in silent_names)} state none (another "
         f"peak shape or no call), so no phase of the file states the "
         f"instrument that would come back. Pass phase= to choose the phase "
-        f"whose call to read")
+        f"whose call to read. The instrument then gives every phase that one "
+        f"width")
 
 
 def _the_radius(model: TopasModel, where: str, radius_mm, in_scope,

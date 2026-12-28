@@ -106,6 +106,9 @@ and goes through the harness.
 
 ### Inherited
 
+- **2026-12-28, from WP-2025: the title "API: results and series" names calls the page no longer has.** This WP
+  moved the series calls to the techniques page. WP-2025 corrected the page's opening lines. The title and
+  the links that quote it are left.
 - **2026-12-23, from the merge round: `references/diagnostics-reading.md` is 49 bytes over its
   budget on `main`** (22 149 B against 22 100 B, `tests/skill_caps.py`). WP-2337's row and PR
   #2328's each fitted alone, and merged together they pass it. The lint step fails only a pull

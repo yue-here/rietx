@@ -110,6 +110,17 @@ FORMAT_VERSION = "1"
 def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
     """Write the instrument's calibrated state to a JSON profile file.
 
+    Parameters
+    ----------
+    instrument
+        The calibrated instrument. The background, the extra peaks and the values that
+        describe one specimen (displacement, transparency, roughness and absorption) are
+        left out of the file. The instrument passed in does not change.
+    path
+        The JSON file to write. An existing file is replaced.
+
+    Notes
+    -----
     The background, the specimen displacement/transparency, any surface
     roughness and the **specimen absorption** (µR/µt and the dimensions they
     are computed from) are stripped: they describe one measurement, not the
@@ -166,6 +177,17 @@ def load_instrument_profile(path: str | Path, *,
                             diagnostics: list[Diagnostic] | None = None) -> Instrument:
     """Read a profile file back as a **frozen** instrument.
 
+    Parameters
+    ----------
+    path
+        A profile file written by :func:`save_instrument_profile`. Any other file raises
+        ``ValueError``.
+    diagnostics
+        A list that collects what the read repaired in a file from an older version.
+        ``None`` drops those notes.
+
+    Notes
+    -----
     Every stored parameter comes back with ``vary=False`` — the calibration
     is data, not a starting guess, and no plan frees it (WP-2341, ruled
     2026-12-06).  That covers every parameter the file holds: the widths, the
@@ -1856,6 +1878,8 @@ def _instprm_instrument(items: dict[str, str], p: Path,
 
         geometry = Geometry(kind=geometry_kind, goniometer_radius_mm=radius)
         shl = number("SH/L")
+        if shl is not None and shl < 0.0:
+            shl = INSTPRM_SHL_FLOOR     # what GSAS-II draws it with
         if shl:
             half = 0.5 * shl
             geometry.axial_sl = Parameter(value=half, min=0.0)
@@ -1929,11 +1953,19 @@ def _instprm_reports(items: dict[str, str], read: list[str],
             where=[path for k in absent for path in _INSTPRM_PATHS[k]]))
     if geometry.axial_sl.value:
         half = geometry.axial_sl.value
+        stated = float(items["SH/L"])      # read above, so it parses
+        floored = stated < 0.0
         diagnostics.append(Diagnostic(
             level="info", code="GSAS2_INSTPRM_CONVENTION_ASSUMED",
             message=(
-                f"SH/L = {2.0 * half:g} is GSAS-II's combined (S+H)/L. It was "
-                f"split evenly into axial_sl = axial_hl = {half:g}."),
+                (f"SH/L = {stated:g} is negative, and GSAS-II draws any value "
+                 f"below {INSTPRM_SHL_FLOOR:g} as {INSTPRM_SHL_FLOOR:g}. That "
+                 if floored else
+                 f"SH/L = {2.0 * half:g} is GSAS-II's combined (S+H)/L. It ")
+                + f"was split evenly into axial_sl = axial_hl = {half:g}."
+                + ("" if floored else
+                   " On broad peaks GSAS-II draws the asymmetry of a ratio up "
+                   "to 1.59 times larger.")),
             where=["instrument.geometry.axial_sl",
                    "instrument.geometry.axial_hl"],
             value=half))

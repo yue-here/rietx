@@ -126,7 +126,7 @@ CALLERS = {
     "profile_interval": lambda ref, data: ref.profile_interval(data, A),
     "profile_fraction": lambda ref, data: ref.profile_fraction(data, "Si"),
     "predict_then_verify": lambda ref, data: predict_then_verify(
-        ref, data, SuggestedAction(kind="refine_zero_shift", confidence=1.0,
+        ref, data, SuggestedAction(kind="refine_zero_shift",
                                    rationale="", parameter_paths=[ZERO])),
     "compare_rivals": lambda ref, data: compare_rivals(ref, data, (ZERO, SHIFT)),
     "position_support": lambda ref, data: cosited_support._settle(
