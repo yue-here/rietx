@@ -1232,7 +1232,8 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         ``None`` fits every class.
     refine_cell
         ``True`` refines the cell first and screens at the refined one. ``False`` holds
-        the candidate's cell, which must then be good to a few parts in 10⁴.
+        the candidate's cell, and an error of a few parts in 10⁴ in it can then rule
+        out the true class.
     restrict
         What you know of the specimen, as an ``ExtinctionPrior`` or its dict, such as
         ``{"centrosymmetric": False}``. It takes space groups off each class's list and
@@ -1280,11 +1281,25 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     refined cell with its fitted instrument as the shared fit's start
     (``ExtinctionScreen.cell`` is that cell, ``prefit_rwp`` its Rwp); the
     classes still differ only in their reflection sets.  ``refine_cell=False``
-    holds the cell at ``candidate.cell``, so the screen takes it as certified
-    quality: a cell off by more than a few parts in 10⁴ leaves a tan θ position
-    error the shared fit's one shift cannot absorb, and the true class can be
-    refuted at an absent-line position (round-robin corundum: ``R - c -`` at the
-    SRM 676a certified cell, ``R - - -`` once the cell is scaled by 1.0012, #726).
+    holds the cell at ``candidate.cell``.  A cell error then leaves a tan θ
+    position error the shared fit's one shift cannot absorb, and the true class
+    can be refuted at an absent-line position.
+
+    **How wrong the cell may be depends on the pattern** (WP-1910, measured
+    2026-12-28 on three, every axis scaled together).  The true class ranked
+    first, unrefuted, over these errors in ppm, with the shift each edge gives a
+    line at the top of the fitted range:
+
+    - synthetic P 2₁/c, FWHM 0.065° at 70°: held −550 to +1700 (0.04° and
+      0.14°), refined first −2800 to +2600;
+    - GSAS-II fluorapatite, FWHM 0.11° at 90°: held −6250 to +3000 (0.72° and
+      0.34°), refined first −5750 to +7000;
+    - round-robin corundum, FWHM 0.22° at 90°: held −5100 to +8500 (0.59° and
+      0.96°), refined first −5000 to +14250.
+
+    Past an edge the screen abstains or returns a wrong class: the synthetic
+    held 600 ppm short returns ``P 1 21 1``.  The ranges are no guarantee for
+    another pattern, and nothing here checks the error of the cell it is given.
 
     **The reference fit is gated** (:data:`REFERENCE_NET_RWP_MAX`): when the
     absence-free class's own fit leaves more than half of the net signal's

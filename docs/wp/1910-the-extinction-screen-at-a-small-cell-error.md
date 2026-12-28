@@ -327,11 +327,11 @@ and is not proposed here. No code is ported.
 
 ## Tasks
 
-- [ ] A failing row: the corundum fixture at ×1.0008 refutes `R - c -` today.
+- [x] A failing row: the corundum fixture at ×1.0008 refutes `R - c -` today.
       Add the margin both ways at finer steps, and the same scan on FAP
       (`P 63 - -`) and the synthetic monoclinic, so the contract quotes a
-      margin per pattern, not one number. *Rows pinned by PR #1178; the
-      contract's prose waits for #1170 and #1140.*
+      margin per pattern, not one number. *Rows pinned by PR #1178; margins
+      re-measured and written 2026-12-28 (entry of that day).*
 - [x] Maintainer decision on point 1, recorded here: document only; refine
       the cell in the shared fit; a caution (code name settled at review);
       or a combination. *Decided 2026-10-06 on PR #747: document the
