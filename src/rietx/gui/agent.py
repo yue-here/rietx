@@ -88,15 +88,23 @@ class AgentDesk:
         #: rows for the agent's work that left no step
         self.rows: list[dict] = []
         self._n_rows = 0
+        #: what the person sent and the agent's rows, counted together: the
+        #: order of two things no step stands between
+        self._n_said = 0
         self._waits = 0
         self._waited = -math.inf
 
     # -- the person's side -------------------------------------------------
     def send(self, kind: str, after: int, **fields) -> dict:
         """Put a note or an answer where the agent's next wait finds it."""
-        item = {"id": len(self.sent), "kind": kind, "after": after, **fields}
+        item = {"id": len(self.sent), "seq": self._said(), "kind": kind,
+                "after": after, **fields}
         self.sent.append(item)
         return item
+
+    def _said(self) -> int:
+        self._n_said += 1
+        return self._n_said - 1
 
     def notes(self) -> list[dict]:
         """The person's notes, each saying whether the agent has been given it."""
@@ -168,8 +176,8 @@ class AgentDesk:
         self.title, self._thinking, self.since = None, False, time.time()
 
     def row(self, kind: str, after: int, **fields) -> None:
-        self.rows.append({"id": self._n_rows, "kind": kind, "after": after,
-                          **fields})
+        self.rows.append({"id": self._n_rows, "seq": self._said(), "kind": kind,
+                          "after": after, **fields})
         self._n_rows += 1
 
     def fits_told(self, copy: str | None = None) -> float | None:
@@ -191,14 +199,16 @@ class AgentDesk:
 
         ``working``: it named its work.  ``read``: it was given a note or an
         answer and has said nothing since, and ``heard`` says which (``note``,
-        ``answer`` or ``both``).  ``waiting``: the next note reaches
-        it at once.  ``away``: none of these, so a note waits for it.  A fit
+        ``answer`` or ``both``), and nothing newer of that kind, or no newer
+        note, is unread.  ``waiting``: the next note reaches it at once.  ``away``: none of these, so a note waits for it.  A fit
         running in its copy is told by ``GuiSession.agent_live``.
         """
+        # "has read your note" is of the newest note, and so of an answer
+        newer = any(i["kind"] == "note" or self._heard != "note" for i in self.unread())
         if self.title is not None:
             state = "working"
         elif self._thinking:
-            state = "read"
+            state = "away" if newer else "read"
         elif self._waits > 0 or time.monotonic() - self._waited < WAIT_GRACE:
             state = "waiting"
         else:
