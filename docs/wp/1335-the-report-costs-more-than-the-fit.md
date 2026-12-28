@@ -366,7 +366,7 @@ matrix is zero away from its diagonal. On matrices saved from these fits, scipy'
 1.6 ms at 1 342. The answers agree to 5e-8. Converting to banded form was not timed. Several phases must be
 put in 2θ order first, and small or fully overlapped patterns gain nothing.
 
-*Review.* `/code-review high --fix` found nothing to change. *Reader output*: unchanged.
+*PR*: #2694. *Review.* `/code-review high --fix` found nothing to change. *Reader output*: unchanged.
 
 *Generality* (the judge's verdict, summarised: its text stayed in the session that ran it). Both items hold:
 `_PARTITION_BLOCK` as an invariant, and the block's length taken from the median window. It found the
