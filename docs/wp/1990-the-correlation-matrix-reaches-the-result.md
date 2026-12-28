@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix no longer depends on rounding (PR #NNNN). The strain-surface band and zincite's width columns are left
+Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix gives no ρ where the data determine none, zincite's width columns excepted (PR #NNNN). The strain-surface band and zincite's width columns are left
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-12-28 — the matrix has landed and gives no ρ where nothing measured it, bar one lab standard's three width parameters; that and a band on one figure are left
@@ -276,7 +276,13 @@ disagree.
   for a pair with no esd, and for two identical phases' scales the sign is wrong (+1.000). The row could name
   the two and print no number.
 
-  *Generality.* GENERALITY
+  *Generality* (the `generality-review` judge). On its first reading it called two of three items weak, and both were reworked.
+  - `FD_COLUMN_ERROR`, value unchanged, now used on Pawley fits: **holds**. "A Pawley intensity's column is written
+    exactly, so it adds no difference error and n rightly leaves it out." No new reading by the maintainer:
+    "the value is unchanged and carries his date".
+  - `quoted_correlation`: **holds**, "for everything except pairs with a magnetic moment", on which it gives no verdict.
+  - `answer_correlation`: **holds**. "ρ is built from the same variance the package already refuses to quote, and no
+    new line is drawn." It notes that how far a Stephens ρ moves as the floor is lowered is not measured.
 
   *Gotchas.* A cold read of `top_correlations` finds no pair of a parameter without an esd, bar one with a moment.
   A consumer that looks for a degenerate pair there reads `FLAT_DIRECTION` or the covariance instead.

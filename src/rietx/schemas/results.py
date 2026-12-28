@@ -580,9 +580,11 @@ class CorrelationMatrix(Base):
     (``STEPHENS_ESD_UNAVAILABLE``).  A cell parameter put back and held for a
     second solve has no row.
 
-    Two cases keep a number that is no measurement.  Two parameters of one
+    Three cases keep a number that is no measurement.  Two parameters of one
     unresolved direction the covariance kept have the solver's ρ, near ±1.  A
     pair with a magnetic moment in it keeps the solver's ρ whatever its esds.
+    An exact direction whose columns are less accurate than the cut assumes
+    reads as resolved (zincite's width triple, ``statistics.resolved_correlation``).
     A Pawley fit's matrix is read against the whole solve, its intensities
     included.
 
